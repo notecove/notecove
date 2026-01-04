@@ -32,9 +32,10 @@ class ActivityLogger {
         self.instanceId = instanceId
 
         // Get the activity directory from the active SD
+        // IMPORTANT: Must match desktop path: <SD>/activity/ (not .notecove/activity/)
         if let activeDir = StorageDirectoryManager.shared.activeDirectory,
            let sdURL = activeDir.url {
-            self.activityDir = sdURL.appendingPathComponent(".notecove").appendingPathComponent("activity")
+            self.activityDir = sdURL.appendingPathComponent("activity")
 
             // Ensure directory exists
             try? FileManager.default.createDirectory(at: activityDir!, withIntermediateDirectories: true)

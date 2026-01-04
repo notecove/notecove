@@ -1,13 +1,104 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+// Singleton to handle folder picker and processing (survives view recreation)
+@MainActor
+class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject {
+    static let shared = FolderPickerHandler()
+
+    @Published var isProcessing: Bool = false
+    @Published var errorMessage: String?
+    @Published var isComplete: Bool = false
+
+    // Keep strong reference to picker so it doesn't get deallocated
+    private var currentPicker: UIDocumentPickerViewController?
+
+    private override init() {
+        super.init()
+    }
+
+    func reset() {
+        isProcessing = false
+        errorMessage = nil
+        isComplete = false
+    }
+
+    func presentPicker() {
+        reset()
+
+        guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let rootVC = windowScene.windows.first?.rootViewController else {
+            NSLog("[FolderPickerHandler] Could not find root view controller")
+            errorMessage = "Could not present folder picker"
+            return
+        }
+
+        // Find the topmost presented controller
+        var topVC = rootVC
+        while let presented = topVC.presentedViewController {
+            topVC = presented
+        }
+
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+
+        // Keep strong reference
+        currentPicker = picker
+        topVC.present(picker, animated: true)
+    }
+
+    nonisolated func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+
+        Task {
+            await MainActor.run {
+                self.currentPicker = nil
+            }
+            await FolderPickerHandler.shared.processSelectedFolder(url)
+        }
+    }
+
+    nonisolated func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        Task { @MainActor in
+            self.currentPicker = nil
+        }
+    }
+
+    func processSelectedFolder(_ url: URL) async {
+        isProcessing = true
+        errorMessage = nil
+
+        do {
+            let hasAccess = url.startAccessingSecurityScopedResource()
+
+            if !hasAccess {
+                errorMessage = "Cannot access this folder. Please try again."
+                isProcessing = false
+                return
+            }
+
+            let storageManager = StorageDirectoryManager.shared
+            try await storageManager.setActiveDirectoryAfterAccess(from: url)
+
+            isComplete = true
+            isProcessing = false
+
+        } catch let error as StorageDirectoryError {
+            errorMessage = error.errorDescription
+            isProcessing = false
+        } catch {
+            errorMessage = error.localizedDescription
+            isProcessing = false
+        }
+    }
+}
+
 /// Onboarding wizard for first-time setup
 struct OnboardingView: View {
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var storageManager: StorageDirectoryManager
-    @State private var showingFolderPicker = false
-    @State private var errorMessage: String?
-    @State private var isProcessing = false
+    @StateObject private var pickerHandler = FolderPickerHandler.shared
 
     var body: some View {
         VStack(spacing: 32) {
@@ -41,7 +132,7 @@ struct OnboardingView: View {
             Spacer()
 
             // Error message
-            if let error = errorMessage {
+            if let error = pickerHandler.errorMessage {
                 Text(error)
                     .foregroundStyle(.red)
                     .font(.callout)
@@ -64,9 +155,9 @@ struct OnboardingView: View {
 
             // Select folder button
             Button(action: {
-                showingFolderPicker = true
+                pickerHandler.presentPicker()
             }) {
-                if isProcessing {
+                if pickerHandler.isProcessing {
                     ProgressView()
                         .progressViewStyle(CircularProgressViewStyle(tint: .white))
                         .frame(maxWidth: .infinity)
@@ -79,17 +170,15 @@ struct OnboardingView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(isProcessing)
+            .disabled(pickerHandler.isProcessing)
             .padding(.horizontal, 40)
 
             Spacer()
         }
-        .fileImporter(
-            isPresented: $showingFolderPicker,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            handleFolderSelection(result)
+        .onChange(of: pickerHandler.isComplete) { _, isComplete in
+            if isComplete {
+                appState.completeOnboarding()
+            }
         }
     }
 
@@ -105,34 +194,6 @@ struct OnboardingView: View {
                 .font(.body)
 
             Spacer()
-        }
-    }
-
-    private func handleFolderSelection(_ result: Result<[URL], Error>) {
-        isProcessing = true
-        errorMessage = nil
-
-        switch result {
-        case .success(let urls):
-            guard let url = urls.first else {
-                errorMessage = "No folder selected"
-                isProcessing = false
-                return
-            }
-
-            do {
-                try storageManager.setActiveDirectory(from: url)
-                appState.completeOnboarding()
-            } catch let error as StorageDirectoryError {
-                errorMessage = error.errorDescription
-            } catch {
-                errorMessage = "Failed to access folder: \(error.localizedDescription)"
-            }
-            isProcessing = false
-
-        case .failure(let error):
-            errorMessage = "Failed to select folder: \(error.localizedDescription)"
-            isProcessing = false
         }
     }
 }

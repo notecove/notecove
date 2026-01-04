@@ -27,18 +27,29 @@ final class StorageDirectoryManager: ObservableObject {
     /// Set the active storage directory from a URL (e.g., from folder picker)
     /// - Parameter url: The URL from the document picker
     /// - Throws: StorageDirectoryError if validation fails
-    func setActiveDirectory(from url: URL) throws {
+    func setActiveDirectory(from url: URL) async throws {
+        NSLog("[StorageDirectoryManager] setActiveDirectory called with URL: %@", url.path)
+
         // Start accessing security-scoped resource
         guard url.startAccessingSecurityScopedResource() else {
+            NSLog("[StorageDirectoryManager] startAccessingSecurityScopedResource FAILED")
             throw StorageDirectoryError.accessDenied
         }
+        NSLog("[StorageDirectoryManager] startAccessingSecurityScopedResource succeeded")
+
+        try await setActiveDirectoryAfterAccess(from: url)
+    }
+
+    /// Set the active storage directory after security access has already been granted
+    /// - Parameter url: The URL from the document picker (must already have security access)
+    /// - Throws: StorageDirectoryError if validation fails
+    func setActiveDirectoryAfterAccess(from url: URL) async throws {
 
         // Keep access open - we'll maintain it for the duration of the session
-        // (previously we stopped it in a defer block which broke file operations)
         isAccessingSecurityScopedResource = true
 
-        // Validate the directory
-        let info = try validateStorageDirectory(at: url)
+        // Validate the directory (async to avoid blocking main thread)
+        let info = try await validateStorageDirectoryAsync(at: url)
 
         // Create and save bookmark
         let bookmarkData = try createBookmark(for: url)
@@ -195,25 +206,181 @@ final class StorageDirectoryManager: ObservableObject {
 
     // MARK: - Private Helpers
 
-    private func validateStorageDirectory(at url: URL) throws -> StorageDirectoryInfo {
-        // Check SD_ID file exists
+    /// Async version of validateStorageDirectory that doesn't block the main thread
+    private func validateStorageDirectoryAsync(at url: URL) async throws -> StorageDirectoryInfo {
+        NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: checking URL %@", url.path)
+
+        // Check SD_ID file - it might be an iCloud placeholder
         let sdIdURL = url.appendingPathComponent("SD_ID")
-        guard FileManager.default.fileExists(atPath: sdIdURL.path) else {
+        NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: checking SD_ID at %@", sdIdURL.path)
+
+        // First, list directory contents to see what files exist (including iCloud placeholders)
+        var foundSdIdInListing = false
+        do {
+            let contents = try FileManager.default.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey],
+                options: []
+            )
+            let fileNames = contents.map { $0.lastPathComponent }
+            NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: directory contents = %@", fileNames.joined(separator: ", "))
+
+            foundSdIdInListing = fileNames.contains("SD_ID")
+            NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID found in listing = %d", foundSdIdInListing ? 1 : 0)
+        } catch {
+            NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: failed to list directory: %@", error.localizedDescription)
+        }
+
+        // Check if file exists locally
+        var fileExists = FileManager.default.fileExists(atPath: sdIdURL.path)
+        NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: fileExists = %d", fileExists ? 1 : 0)
+
+        // If file is in listing but not downloaded, trigger download
+        if foundSdIdInListing && !fileExists {
+            NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID is iCloud placeholder, triggering download")
+            do {
+                try FileManager.default.startDownloadingUbiquitousItem(at: sdIdURL)
+            } catch {
+                NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: startDownloadingUbiquitousItem failed: %@", error.localizedDescription)
+            }
+
+            // Wait for download asynchronously (up to 5 seconds)
+            for i in 0..<50 {
+                try await Task.sleep(nanoseconds: 100_000_000) // 100ms
+                if FileManager.default.fileExists(atPath: sdIdURL.path) {
+                    NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID downloaded after %d retries", i)
+                    fileExists = true
+                    break
+                }
+            }
+        }
+
+        // Final check
+        guard fileExists else {
+            if foundSdIdInListing {
+                NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID exists in listing but not downloaded yet")
+                throw StorageDirectoryError.notAccessible
+            }
+            NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID file NOT FOUND")
             throw StorageDirectoryError.notStorageDirectory
         }
 
+        NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID file exists and accessible")
+
         // Read SD_ID
         let sdId = try String(contentsOf: sdIdURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID content = '%@'", sdId)
         guard !sdId.isEmpty else {
+            NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID is EMPTY")
+            throw StorageDirectoryError.invalidSdId
+        }
+
+        // Skip SD-TYPE reading for now - it's optional and reading can block on iCloud files
+        // TODO: Add proper async file reading with NSFileCoordinator for iCloud files
+        let sdType = "local"
+
+        return StorageDirectoryInfo(
+            id: sdId,
+            type: sdType,
+            url: url,
+            name: url.lastPathComponent
+        )
+    }
+
+    private func validateStorageDirectory(at url: URL) throws -> StorageDirectoryInfo {
+        NSLog("[StorageDirectoryManager] validateStorageDirectory: checking URL %@", url.path)
+
+        // Check SD_ID file - it might be an iCloud placeholder that fileExists doesn't see
+        let sdIdURL = url.appendingPathComponent("SD_ID")
+        NSLog("[StorageDirectoryManager] validateStorageDirectory: checking SD_ID at %@", sdIdURL.path)
+
+        // First, list directory contents to see what files exist (including iCloud placeholders)
+        var foundSdIdInListing = false
+        do {
+            let contents = try FileManager.default.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey],
+                options: []
+            )
+            let fileNames = contents.map { $0.lastPathComponent }
+            NSLog("[StorageDirectoryManager] validateStorageDirectory: directory contents = %@", fileNames.joined(separator: ", "))
+
+            // Check if SD_ID is in the listing (even if it's an iCloud placeholder)
+            foundSdIdInListing = fileNames.contains("SD_ID")
+            NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID found in listing = %d", foundSdIdInListing ? 1 : 0)
+        } catch {
+            NSLog("[StorageDirectoryManager] validateStorageDirectory: failed to list directory: %@", error.localizedDescription)
+        }
+
+        // Check iCloud download status
+        let downloadStatus = iCloudFileHelper.downloadStatus(for: sdIdURL)
+        NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID download status = %@", String(describing: downloadStatus))
+
+        // Also check with fileExists
+        let fileExists = FileManager.default.fileExists(atPath: sdIdURL.path)
+        NSLog("[StorageDirectoryManager] validateStorageDirectory: fileExists = %d", fileExists ? 1 : 0)
+
+        // If file is in listing but not downloaded, trigger download
+        if foundSdIdInListing && !fileExists {
+            NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID is iCloud placeholder, triggering download")
+            do {
+                try FileManager.default.startDownloadingUbiquitousItem(at: sdIdURL)
+            } catch {
+                NSLog("[StorageDirectoryManager] validateStorageDirectory: startDownloadingUbiquitousItem failed: %@", error.localizedDescription)
+            }
+
+            // Wait for download (SD_ID is tiny, should be fast)
+            var retries = 0
+            while retries < 30 { // 3 seconds max
+                if FileManager.default.fileExists(atPath: sdIdURL.path) {
+                    NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID downloaded after %d retries", retries)
+                    break
+                }
+                Thread.sleep(forTimeInterval: 0.1)
+                retries += 1
+            }
+        }
+
+        // Final check
+        guard FileManager.default.fileExists(atPath: sdIdURL.path) else {
+            if foundSdIdInListing {
+                NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID exists in listing but not downloaded yet - please wait for iCloud sync")
+                // More descriptive error for iCloud sync in progress
+                throw StorageDirectoryError.notAccessible
+            }
+            NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID file NOT FOUND")
+            throw StorageDirectoryError.notStorageDirectory
+        }
+
+        NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID file exists and accessible")
+
+        // Read SD_ID
+        let sdId = try String(contentsOf: sdIdURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID content = '%@'", sdId)
+        guard !sdId.isEmpty else {
+            NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID is EMPTY")
             throw StorageDirectoryError.invalidSdId
         }
 
         // Read SD-TYPE (optional, defaults to "local")
         var sdType = "local"
         let sdTypeURL = url.appendingPathComponent("SD-TYPE")
-        if FileManager.default.fileExists(atPath: sdTypeURL.path) {
+
+        // Check if SD-TYPE exists and trigger download if needed
+        var sdTypeFileNames: [String] = []
+        do {
+            let contents = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [])
+            sdTypeFileNames = contents.map { $0.lastPathComponent }
+        } catch {}
+
+        if sdTypeFileNames.contains("SD-TYPE") {
+            if !FileManager.default.fileExists(atPath: sdTypeURL.path) {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: sdTypeURL)
+                Thread.sleep(forTimeInterval: 0.5) // Brief wait
+            }
             sdType = (try? String(contentsOf: sdTypeURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)) ?? "local"
         }
+        NSLog("[StorageDirectoryManager] validateStorageDirectory: SD-TYPE = '%@'", sdType)
 
         return StorageDirectoryInfo(
             id: sdId,
