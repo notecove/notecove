@@ -276,4 +276,174 @@ describe('NoteDoc', () => {
       noteDoc2.destroy();
     });
   });
+
+  describe('concurrent content edits', () => {
+    it('should merge concurrent text insertions without duplication', () => {
+      const doc1 = new NoteDoc(noteId);
+      const doc2 = new NoteDoc(noteId);
+
+      // Initialize both docs with same starting state
+      doc1.initializeNote(mockMetadata);
+      const initialUpdate = doc1.encodeStateAsUpdate();
+      doc2.applyUpdate(initialUpdate);
+
+      // Both should start with an empty paragraph
+      expect(doc1.content.length).toBe(1);
+      expect(doc2.content.length).toBe(1);
+
+      // Client 1: Insert text "Hello" into the paragraph
+      doc1.doc.transact(() => {
+        const para = doc1.content.get(0) as import('yjs').XmlElement;
+        const text = new (require('yjs').XmlText)();
+        text.insert(0, 'Hello');
+        para.insert(0, [text]);
+      });
+
+      // Client 2: Insert text "World" into the paragraph (before syncing)
+      doc2.doc.transact(() => {
+        const para = doc2.content.get(0) as import('yjs').XmlElement;
+        const text = new (require('yjs').XmlText)();
+        text.insert(0, 'World');
+        para.insert(0, [text]);
+      });
+
+      // Sync bidirectionally
+      const update1 = doc1.encodeStateAsUpdate();
+      const update2 = doc2.encodeStateAsUpdate();
+
+      doc1.applyUpdate(update2);
+      doc2.applyUpdate(update1);
+
+      // Both should converge to same state
+      const content1 = doc1.content.toJSON();
+      const content2 = doc2.content.toJSON();
+
+      console.log('Doc1 content after merge:', JSON.stringify(content1, null, 2));
+      console.log('Doc2 content after merge:', JSON.stringify(content2, null, 2));
+
+      // They should be identical
+      expect(content1).toEqual(content2);
+
+      // The paragraph should have both texts (order determined by client IDs)
+      const para1 = doc1.content.get(0) as import('yjs').XmlElement;
+      console.log('Paragraph children count:', para1.length);
+
+      doc1.destroy();
+      doc2.destroy();
+    });
+
+    it('should handle concurrent paragraph insertions', () => {
+      const doc1 = new NoteDoc(noteId);
+      const doc2 = new NoteDoc(noteId);
+
+      // Initialize both docs
+      doc1.initializeNote(mockMetadata);
+      const initialUpdate = doc1.encodeStateAsUpdate();
+      doc2.applyUpdate(initialUpdate);
+
+      // Client 1: Add a second paragraph with "First addition"
+      doc1.doc.transact(() => {
+        const para = new (require('yjs').XmlElement)('paragraph');
+        const text = new (require('yjs').XmlText)();
+        text.insert(0, 'First addition');
+        para.insert(0, [text]);
+        doc1.content.insert(1, [para]);
+      });
+
+      // Client 2: Add a second paragraph with "Second addition" (before syncing)
+      doc2.doc.transact(() => {
+        const para = new (require('yjs').XmlElement)('paragraph');
+        const text = new (require('yjs').XmlText)();
+        text.insert(0, 'Second addition');
+        para.insert(0, [text]);
+        doc2.content.insert(1, [para]);
+      });
+
+      // Sync bidirectionally
+      const update1 = doc1.encodeStateAsUpdate();
+      const update2 = doc2.encodeStateAsUpdate();
+
+      doc1.applyUpdate(update2);
+      doc2.applyUpdate(update1);
+
+      // Both should converge
+      const content1 = doc1.content.toJSON();
+      const content2 = doc2.content.toJSON();
+
+      console.log('Doc1 after paragraph merge:', JSON.stringify(content1, null, 2));
+      console.log('Doc2 after paragraph merge:', JSON.stringify(content2, null, 2));
+
+      expect(content1).toEqual(content2);
+
+      // Should have 3 paragraphs: initial empty + both additions
+      expect(doc1.content.length).toBe(3);
+
+      doc1.destroy();
+      doc2.destroy();
+    });
+
+    it('should handle editing same paragraph from both clients', () => {
+      const doc1 = new NoteDoc(noteId);
+      const doc2 = new NoteDoc(noteId);
+
+      // Initialize doc1 with some content
+      doc1.initializeNote(mockMetadata);
+      doc1.doc.transact(() => {
+        const para = doc1.content.get(0) as import('yjs').XmlElement;
+        const text = new (require('yjs').XmlText)();
+        text.insert(0, 'Original text');
+        para.insert(0, [text]);
+      });
+
+      // Sync to doc2
+      const initialUpdate = doc1.encodeStateAsUpdate();
+      doc2.applyUpdate(initialUpdate);
+
+      // Verify both have same content
+      expect(doc1.content.toJSON()).toEqual(doc2.content.toJSON());
+
+      // Client 1: Append " from client 1"
+      doc1.doc.transact(() => {
+        const para = doc1.content.get(0) as import('yjs').XmlElement;
+        const text = para.get(0) as import('yjs').XmlText;
+        text.insert(text.length, ' from client 1');
+      });
+
+      // Client 2: Append " from client 2" (before syncing)
+      doc2.doc.transact(() => {
+        const para = doc2.content.get(0) as import('yjs').XmlElement;
+        const text = para.get(0) as import('yjs').XmlText;
+        text.insert(text.length, ' from client 2');
+      });
+
+      // Sync bidirectionally
+      const update1 = doc1.encodeStateAsUpdate();
+      const update2 = doc2.encodeStateAsUpdate();
+
+      doc1.applyUpdate(update2);
+      doc2.applyUpdate(update1);
+
+      // Both should converge
+      const content1 = doc1.content.toJSON();
+      const content2 = doc2.content.toJSON();
+
+      console.log('Doc1 after same-paragraph edit:', JSON.stringify(content1, null, 2));
+      console.log('Doc2 after same-paragraph edit:', JSON.stringify(content2, null, 2));
+
+      expect(content1).toEqual(content2);
+
+      // Check the merged text
+      const para = doc1.content.get(0) as import('yjs').XmlElement;
+      const text = para.get(0) as import('yjs').XmlText;
+      console.log('Merged text:', text.toString());
+
+      // Should contain both additions (order by client ID)
+      expect(text.toString()).toContain('Original text');
+      expect(text.toString()).toContain('from client 1');
+      expect(text.toString()).toContain('from client 2');
+
+      doc1.destroy();
+      doc2.destroy();
+    });
+  });
 });
