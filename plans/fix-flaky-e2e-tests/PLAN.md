@@ -142,13 +142,13 @@ All cross-machine sync tests now pass after instance ID fixes:
 
 These failures are NOT test issues - they are actual bugs in the application:
 
-- [ ] 🟥 **multi-sd-cross-instance Bug 7** - Notes list empties when switching SDs
-- [ ] 🟥 **multi-sd-cross-instance Bug 8** - Notes list empties when switching to All Notes
-- [ ] 🟥 **folder-bugs** - Folder sync across separate Electron instances
-- [ ] 🟥 **cross-sd-move-sync** (2 tests) - Cross-SD move sync issues
-- [ ] 🟥 **cross-sd-drag-drop** - Confirmation dialog on cross-SD drag
+- [x] ~~**multi-sd-cross-instance Bug 7 & 8**~~ - Fixed: Tests were looking for "Default" SD but it's named "Test Storage"
+- [ ] 🟥 **folder-bugs** - Folder rename across separate Electron instances doesn't work (dialog doesn't close)
+- [x] ~~**cross-sd-move-sync**~~ - Fixed: SD name mismatch
+- [x] ~~**cross-sd-drag-drop**~~ - Fixed: SD name mismatch
+- [ ] 🟥 **scroll-position-recall** (4 tests) - Scroll position restoration returns 0
 
-**Recommendation:** File these as separate bugs to fix in the application, not as test issues.
+**Recommendation:** The remaining bugs (folder rename across instances, scroll position restoration) need application-level fixes.
 
 ---
 
@@ -258,18 +258,16 @@ These failures expose real bugs, not test issues:
 3. `63d222f` - fix(e2e): update remaining cross-machine sync test instance IDs to 22 chars
 4. `d512f83` - fix(e2e): update remaining test instance IDs to 22 chars
 5. `128f50f` - fix(e2e): use keyboard.type for multi-line content in note tests
+6. `2eaa1cf` - fix(e2e): fix SD name mismatch in cross-instance tests
 
 ---
 
 ## Deferred Items
 
-| Item                         | Reason                        |
-| ---------------------------- | ----------------------------- |
-| Scroll position timing fix   | Needs app-level investigation |
-| Multi-SD Bug 7 & 8           | Actual application bugs       |
-| Folder sync across instances | Actual application bug        |
-| Cross-SD move sync issues    | Actual application bugs       |
-| Cross-SD drag-drop dialog    | Actual application bug        |
+| Item                           | Reason                           |
+| ------------------------------ | -------------------------------- |
+| Scroll position restoration    | App bug: returns 0 after restore |
+| Folder rename across instances | App bug: dialog doesn't close    |
 
 ---
 
