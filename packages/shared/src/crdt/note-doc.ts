@@ -6,10 +6,7 @@ import {
   type CommentReaction,
   generateCommentId,
 } from '../comments/types';
-import {
-  extractHeadingsFromFragment,
-  type HeadingInfo,
-} from '../utils/heading-extractor';
+import { extractHeadingsFromFragment, type HeadingInfo } from '../utils/heading-extractor';
 
 /**
  * Event types for comment changes detected by CRDT observers

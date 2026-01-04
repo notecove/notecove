@@ -3,6 +3,7 @@
 ## Ordering Review
 
 The plan ordering is correct:
+
 1. Backend tracking first (SDWatcherManager)
 2. IPC layer to expose it
 3. UI to consume it
@@ -33,12 +34,16 @@ yes
 ## Risk Assessment
 
 ### Race Condition Risk
+
 If many notes sync rapidly, the UI might flicker. Consider:
+
 - Debouncing the UI updates
 - Minimum display time per sync "session"
 
 ### Test Coverage
+
 Need to test:
+
 - Multiple concurrent syncs from different SDs
 - Sync completing while another starts
 - Very fast syncs (sub-second)
@@ -48,6 +53,7 @@ Need to test:
 ### Q1: Event-driven vs polling for UI?
 
 Should the UI:
+
 - **Poll every 2s** (current approach, simple)
 - **React to events** (immediate updates, better UX)
 - **Both** (events for reactivity, polling as fallback)

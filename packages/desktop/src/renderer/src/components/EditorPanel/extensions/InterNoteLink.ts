@@ -413,7 +413,9 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
               const currentNoteId = options?.getCurrentNoteId?.();
 
               if (!currentNoteId) {
-                console.warn('[InterNoteLink] No current note ID for same-note heading autocomplete');
+                console.warn(
+                  '[InterNoteLink] No current note ID for same-note heading autocomplete'
+                );
                 return [];
               }
 

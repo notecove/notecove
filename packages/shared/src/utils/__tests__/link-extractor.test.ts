@@ -235,10 +235,7 @@ describe('link-extractor', () => {
 
   describe('LINK_WITH_HEADING_PATTERN', () => {
     it('should match links without heading (backward compatible)', () => {
-      const validLinks = [
-        '[[550e8400-e29b-41d4-a716-446655440000]]',
-        '[[VQ6EAOKbQdSnFkRmVUQAAA]]',
-      ];
+      const validLinks = ['[[550e8400-e29b-41d4-a716-446655440000]]', '[[VQ6EAOKbQdSnFkRmVUQAAA]]'];
 
       validLinks.forEach((link) => {
         const regex = new RegExp(LINK_WITH_HEADING_PATTERN.source, LINK_WITH_HEADING_PATTERN.flags);
@@ -331,9 +328,9 @@ describe('link-extractor', () => {
   describe('extractHeadingFromLink', () => {
     it('should extract heading ID from link with heading', () => {
       // Heading IDs are case-sensitive (base64url encoding)
-      expect(
-        extractHeadingFromLink('[[550e8400-e29b-41d4-a716-446655440000#h_Abc12xYz]]')
-      ).toBe('h_Abc12xYz');
+      expect(extractHeadingFromLink('[[550e8400-e29b-41d4-a716-446655440000#h_Abc12xYz]]')).toBe(
+        'h_Abc12xYz'
+      );
       expect(extractHeadingFromLink('[[VQ6EAOKbQdSnFkRmVUQAAA#h_intro123]]')).toBe('h_intro123');
       expect(extractHeadingFromLink('[[#h_section1]]')).toBe('h_section1');
     });

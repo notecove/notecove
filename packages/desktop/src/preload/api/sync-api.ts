@@ -54,10 +54,7 @@ export const syncApi = {
   getActiveSyncs: (): Promise<ActiveSyncEntry[]> =>
     ipcRenderer.invoke('sync:getActiveSyncs') as Promise<ActiveSyncEntry[]>,
   onActiveSyncsChanged: (callback: (activeSyncs: ActiveSyncEntry[]) => void): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      activeSyncs: ActiveSyncEntry[]
-    ): void => {
+    const listener = (_event: Electron.IpcRendererEvent, activeSyncs: ActiveSyncEntry[]): void => {
       callback(activeSyncs);
     };
     ipcRenderer.on('sync:activeSyncsChanged', listener);

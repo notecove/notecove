@@ -165,6 +165,7 @@ Jump directly to a specific section within a note:
 4. The link displays as `[[Note Title#Heading Text]]`
 
 **Same-Note Heading Links**: Type `[[#` to link to a heading within the current note. This is perfect for:
+
 - Creating a table of contents at the top of a note
 - Cross-referencing sections within long documents
 - Building navigation for structured notes

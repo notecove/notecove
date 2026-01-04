@@ -232,9 +232,7 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                 <CircularProgress size={16} />
-                <Typography variant="body2">
-                  Syncing changes from other devices...
-                </Typography>
+                <Typography variant="body2">Syncing changes from other devices...</Typography>
               </Box>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                 {activeSyncs.map((sync) => (

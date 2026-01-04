@@ -697,7 +697,11 @@ declare global {
       };
 
       testing: {
-        createWindow: (options?: { noteId?: string; headingId?: string; minimal?: boolean }) => Promise<void>;
+        createWindow: (options?: {
+          noteId?: string;
+          headingId?: string;
+          minimal?: boolean;
+        }) => Promise<void>;
         setNoteTimestamp: (
           noteId: string,
           field: 'created' | 'modified' | 'deleted_at',

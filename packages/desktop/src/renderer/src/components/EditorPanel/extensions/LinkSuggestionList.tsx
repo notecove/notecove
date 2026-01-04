@@ -10,7 +10,15 @@
  */
 
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
-import { Paper, List, ListItem, ListItemButton, ListItemText, Box, Typography } from '@mui/material';
+import {
+  Paper,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemText,
+  Box,
+  Typography,
+} from '@mui/material';
 import type { SuggestionProps } from '@tiptap/suggestion';
 import type {
   SuggestionItem,
@@ -117,11 +125,7 @@ function HeadingItemContent({ item }: { item: HeadingSuggestionItem }): React.Re
 /**
  * Render an "entire note" suggestion item
  */
-function EntireNoteItemContent({
-  item,
-}: {
-  item: EntireNoteSuggestionItem;
-}): React.ReactElement {
+function EntireNoteItemContent({ item }: { item: EntireNoteSuggestionItem }): React.ReactElement {
   return (
     <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <Typography

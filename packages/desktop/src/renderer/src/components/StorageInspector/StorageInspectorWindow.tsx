@@ -315,12 +315,9 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
   }, [fileData, selectedNode, sdPath]);
 
   // Open note in new window
-  const handleOpenNote = useCallback(
-    (noteId: string) => {
-      void window.electronAPI.testing.createWindow({ noteId });
-    },
-    []
-  );
+  const handleOpenNote = useCallback((noteId: string) => {
+    void window.electronAPI.testing.createWindow({ noteId });
+  }, []);
 
   // Get note title for hover tooltip (searches across all SDs)
   const getNoteTitle = useCallback(async (noteId: string): Promise<string | null> => {

@@ -216,8 +216,11 @@ export const importApi = {
 };
 
 export const testingApi = {
-  createWindow: (options?: { noteId?: string; headingId?: string; minimal?: boolean }): Promise<void> =>
-    ipcRenderer.invoke('testing:createWindow', options) as Promise<void>,
+  createWindow: (options?: {
+    noteId?: string;
+    headingId?: string;
+    minimal?: boolean;
+  }): Promise<void> => ipcRenderer.invoke('testing:createWindow', options) as Promise<void>,
   // Test-only: Set note timestamp (only available in NODE_ENV=test)
   setNoteTimestamp: (
     noteId: string,

@@ -251,10 +251,7 @@ const HoverableId: React.FC<HoverableIdProps> = ({
     if (tooltipContent) {
       return (
         <Box>
-          <Typography
-            variant="caption"
-            sx={{ fontWeight: 'bold', whiteSpace: 'pre-line' }}
-          >
+          <Typography variant="caption" sx={{ fontWeight: 'bold', whiteSpace: 'pre-line' }}>
             {tooltipContent}
           </Typography>
           {clickable && (

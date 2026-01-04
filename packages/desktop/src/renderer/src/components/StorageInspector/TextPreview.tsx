@@ -50,7 +50,12 @@ function formatJson(text: string): { formatted: string; isValid: boolean } {
   }
 }
 
-export const TextPreview: React.FC<TextPreviewProps> = ({ data, fileType, maxHeight = 300, onRefresh }) => {
+export const TextPreview: React.FC<TextPreviewProps> = ({
+  data,
+  fileType,
+  maxHeight = 300,
+  onRefresh,
+}) => {
   const content = useMemo(() => {
     const text = decodeText(data);
 

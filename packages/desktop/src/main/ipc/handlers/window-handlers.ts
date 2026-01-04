@@ -15,7 +15,9 @@ const jsonViewerData = new Map<number, { json: unknown; noteTitle: string }>();
 /**
  * Get JSON data for a viewer window
  */
-export function getJSONViewerData(windowId: number): { json: unknown; noteTitle: string } | undefined {
+export function getJSONViewerData(
+  windowId: number
+): { json: unknown; noteTitle: string } | undefined {
   return jsonViewerData.get(windowId);
 }
 

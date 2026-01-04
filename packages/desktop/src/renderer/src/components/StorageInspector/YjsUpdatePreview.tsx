@@ -332,7 +332,10 @@ export const YjsUpdatePreview: React.FC<YjsUpdatePreviewProps> = ({ data, maxHei
                       flexWrap: 'wrap',
                     }}
                   >
-                    <Typography variant="caption" sx={{ color: 'grey.600', fontFamily: 'monospace' }}>
+                    <Typography
+                      variant="caption"
+                      sx={{ color: 'grey.600', fontFamily: 'monospace' }}
+                    >
                       id: {struct.id.client}:{struct.id.clock}
                     </Typography>
                     {struct.length > 1 && (
@@ -374,7 +377,12 @@ export const YjsUpdatePreview: React.FC<YjsUpdatePreviewProps> = ({ data, maxHei
                     >
                       <Typography
                         variant="caption"
-                        sx={{ color: 'error.light', fontFamily: 'monospace', display: 'block', mb: 0.5 }}
+                        sx={{
+                          color: 'error.light',
+                          fontFamily: 'monospace',
+                          display: 'block',
+                          mb: 0.5,
+                        }}
                       >
                         Client {String(client)}: {rangeList.length} range(s)
                       </Typography>

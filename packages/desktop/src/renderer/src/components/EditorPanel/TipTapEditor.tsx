@@ -713,9 +713,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       if (!container) return;
 
       // Find the heading element with matching data-heading-id
-      const headingElement = container.querySelector(
-        `[data-heading-id="${pendingHeadingId}"]`
-      );
+      const headingElement = container.querySelector(`[data-heading-id="${pendingHeadingId}"]`);
 
       if (headingElement) {
         // Scroll the heading into view
@@ -1062,9 +1060,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     const cleanup = window.electronAPI.menu.onViewNoteJSON(() => {
       const json = editor.getJSON();
       // Get the note title from first heading or use noteId as fallback
-      const firstHeading = json.content.find(
-        (node: { type?: string }) => node.type === 'heading'
-      );
+      const firstHeading = json.content.find((node: { type?: string }) => node.type === 'heading');
       const noteTitle =
         (firstHeading?.content?.[0] as { text?: string } | undefined)?.text ?? noteId;
 

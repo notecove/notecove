@@ -12,26 +12,27 @@ Change the sync status indicator to only show when there are **actual remote cha
 
 ## Design Decisions
 
-| Decision | Choice |
-|----------|--------|
-| UI updates | Event-driven (react to IPC events) |
-| Minimum display time | 1 second |
-| SyncStatusPanel | Include active syncs for debugging |
+| Decision             | Choice                             |
+| -------------------- | ---------------------------------- |
+| UI updates           | Event-driven (react to IPC events) |
+| Minimum display time | 1 second                           |
+| SyncStatusPanel      | Include active syncs for debugging |
 
 ## Current vs Desired Behavior
 
-| Scenario | Current | Desired |
-|----------|---------|---------|
-| Fast path waiting for sequence | Shows | Don't show (waiting, not syncing) |
-| Polling group entries (any reason) | Shows | Don't show |
-| Full repoll (30 min cycle) | Shows all notes | Don't show |
-| **Actual remote changes detected** | Shows (buried in count) | **Show only this** |
+| Scenario                           | Current                 | Desired                           |
+| ---------------------------------- | ----------------------- | --------------------------------- |
+| Fast path waiting for sequence     | Shows                   | Don't show (waiting, not syncing) |
+| Polling group entries (any reason) | Shows                   | Don't show                        |
+| Full repoll (30 min cycle)         | Shows all notes         | Don't show                        |
+| **Actual remote changes detected** | Shows (buried in count) | **Show only this**                |
 
 ## Architecture Approach
 
 Instead of tracking polling group entries, track **active syncs** - notes where we've detected remote changes and are actively loading them.
 
 New state to track:
+
 - `activeSyncs: Map<string, Set<string>>` (sdId -> noteIds) - notes currently being synced
 - Emit IPC event when active syncs change
 - UI listens for events and shows indicator with 1s minimum display time

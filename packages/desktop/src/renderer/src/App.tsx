@@ -202,7 +202,12 @@ function App(): React.ReactElement {
       }
 
       if (noteIdParam) {
-        console.log('[App] Opening note from URL parameter:', noteIdParam, 'heading:', headingIdParam);
+        console.log(
+          '[App] Opening note from URL parameter:',
+          noteIdParam,
+          'heading:',
+          headingIdParam
+        );
         setSelectedNoteId(noteIdParam);
         if (headingIdParam) {
           setPendingHeadingId(headingIdParam);

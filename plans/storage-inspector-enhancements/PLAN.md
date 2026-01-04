@@ -137,19 +137,23 @@
 ## Technical Notes
 
 ### Activity Log Format
+
 - File: `activity/{profileId}.{instanceId}.log`
 - Line format: `noteId|profileId|sequenceNumber`
 - Legacy formats use `_` delimiter (handled by activity-sync.ts)
 
 ### Profile Files
+
 - Location: `profiles/{profileId}.json`
 - Contains profile metadata for display in hover tooltip
 
 ### Note Path Structure
+
 - CRDT logs: `notes/{noteId}/logs/*.crdtlog`
 - Snapshots: `notes/{noteId}/snapshots/*.snapshot`
 
 ### Existing APIs to Leverage
+
 - `window.electronAPI.testing.createWindow({ noteId })` - open note in new window
 - `window.electronAPI.inspector.readFileInfo()` - read file data
 - `window.electronAPI.note.getInfo(noteId)` - get note metadata (for title)
@@ -158,13 +162,13 @@
 
 ## Design Decisions (from Plan Review)
 
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| **P1: Large activity logs** | Simple scrolling | No virtualization library available; 1000 entries is manageable |
-| **P2: Malformed log lines** | Fall back to raw view | Simpler than partial parsing; user can see actual file content |
-| **P3: Missing/invalid profiles** | Show error in tooltip | "Profile not found" or "Invalid profile" - explicit feedback |
-| **P4: Clipboard feedback** | Brief tooltip change | "Copied!" tooltip - lightweight, no snackbar infrastructure needed |
-| **P5: Cross-SD note lookup** | Look up across all SDs | More useful for debugging sync issues across SDs |
+| Decision                         | Choice                 | Rationale                                                          |
+| -------------------------------- | ---------------------- | ------------------------------------------------------------------ |
+| **P1: Large activity logs**      | Simple scrolling       | No virtualization library available; 1000 entries is manageable    |
+| **P2: Malformed log lines**      | Fall back to raw view  | Simpler than partial parsing; user can see actual file content     |
+| **P3: Missing/invalid profiles** | Show error in tooltip  | "Profile not found" or "Invalid profile" - explicit feedback       |
+| **P4: Clipboard feedback**       | Brief tooltip change   | "Copied!" tooltip - lightweight, no snackbar infrastructure needed |
+| **P5: Cross-SD note lookup**     | Look up across all SDs | More useful for debugging sync issues across SDs                   |
 
 ---
 
@@ -173,10 +177,12 @@
 ### Files Created/Modified
 
 **New Files:**
+
 - `ActivityLogPreview.tsx` - New component for parsed activity log display with HoverableId subcomponent
 - `ActivityLogPreview.test.tsx` - Tests for parsing logic
 
 **Modified Files:**
+
 - `StorageInspectorWindow.tsx` - Integrated ActivityLogPreview, added copy path, open note, getNoteTitle, getProfileData, note context display, profile navigation, SD path in toolbar
 - `RecordList.tsx` - Added onRefresh, noteId, noteExists, onOpenNote props
 - `TextPreview.tsx` - Added onRefresh prop
@@ -188,6 +194,7 @@
 ### Key Components Added
 
 **HoverableId** (in ActivityLogPreview.tsx):
+
 - Handles async tooltip loading on hover
 - Caches fetched data to avoid repeated fetches
 - Shows loading spinner while fetching
@@ -195,6 +202,7 @@
 - Used for both noteId (opens note) and profileId (navigates to profile file)
 
 **Note Context Display** (in StorageInspectorWindow.tsx):
+
 - Shows note title and path hierarchy when viewing CRDT log files
 - Visual tree showing: notes/{noteId} → logs → {filename}.crdtlog
 - Fetches note info on file selection for title display
