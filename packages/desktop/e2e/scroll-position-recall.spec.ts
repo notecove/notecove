@@ -389,7 +389,11 @@ test.describe('Scroll Position Recall - App Restart', () => {
       container.scrollTop = targetScroll;
       // Dispatch scroll event since programmatic scrollTop changes may not fire it
       container.dispatchEvent(new Event('scroll', { bubbles: true }));
-      return { targetScroll, actualScroll: container.scrollTop, scrollHeight: container.scrollHeight };
+      return {
+        targetScroll,
+        actualScroll: container.scrollTop,
+        scrollHeight: container.scrollHeight,
+      };
     });
     console.log(
       `[Test] Set scroll to ${scrollInfo.targetScroll}, actual: ${scrollInfo.actualScroll}, scrollHeight: ${scrollInfo.scrollHeight}`

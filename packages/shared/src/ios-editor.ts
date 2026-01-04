@@ -15,6 +15,7 @@ import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import { Link } from '@tiptap/extension-link';
 import { Placeholder } from '@tiptap/extension-placeholder';
+import { Collaboration } from '@tiptap/extension-collaboration';
 import * as Y from 'yjs';
 
 /**
@@ -172,7 +173,8 @@ const NotecoveBulletList = Node.create({
   },
 });
 
-import { yXmlFragmentToProseMirrorRootNode, prosemirrorJSONToYXmlFragment } from 'y-prosemirror';
+// Note: We use the Collaboration extension which handles Y.Doc <-> ProseMirror sync automatically
+// No need for manual yXmlFragmentToProseMirrorRootNode or prosemirrorJSONToYXmlFragment calls
 
 /**
  * TriStateTaskItem - Task list item with three states for iOS
@@ -455,8 +457,31 @@ let originalStateVector: Uint8Array | null = null; // Track original state for d
 
 // Auto-save debounce timer
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
-const AUTO_SAVE_DELAY_MS = 5000; // 5 seconds debounce
+const AUTO_SAVE_DELAY_MS = 1000; // 1 second debounce (reduced from 5s for faster persistence)
 let isLoadingNote = false; // Flag to prevent auto-save during note loading
+
+/**
+ * Convert base64 string to Uint8Array
+ */
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binaryString = atob(base64);
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Convert Uint8Array to base64 string
+ */
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
 
 /**
  * Cancel any pending auto-save timer
@@ -469,23 +494,20 @@ function cancelAutoSave() {
 }
 
 /**
- * Perform an auto-save: sync editor content to Y.Doc and send update to Swift
+ * Perform an auto-save: encode Y.Doc delta and send to Swift
+ *
+ * With the Collaboration extension, the Y.Doc is automatically kept in sync
+ * with the editor content. We just need to encode the delta since the last save.
+ *
+ * IMPORTANT: We no longer do "delete all + insert all" which caused content
+ * duplication when concurrent edits merged.
  */
 function performAutoSave() {
   if (!editor || !ydoc || !currentNoteId) return;
 
   try {
-    // Get the content fragment from the existing ydoc
-    const content = ydoc.getXmlFragment('content');
-
-    // Clear existing content and replace with current editor state
-    ydoc.transact(() => {
-      content.delete(0, content.length);
-      const json = editor!.getJSON();
-      prosemirrorJSONToYXmlFragment(editor!.schema, json, content);
-    });
-
-    // Encode the delta since the original state
+    // Y.Doc is already up-to-date thanks to Collaboration extension
+    // Just encode the delta since the last save
     const update = originalStateVector
       ? Y.encodeStateAsUpdate(ydoc, originalStateVector)
       : Y.encodeStateAsUpdate(ydoc);
@@ -496,11 +518,7 @@ function performAutoSave() {
       return;
     }
 
-    let binary = '';
-    for (let i = 0; i < update.length; i++) {
-      binary += String.fromCharCode(update[i]);
-    }
-    const updateBase64 = btoa(binary);
+    const updateBase64 = uint8ArrayToBase64(update);
 
     // Update the state vector for next save
     originalStateVector = Y.encodeStateVector(ydoc);
@@ -535,6 +553,9 @@ function scheduleAutoSave() {
 const NoteCoveEditor = {
   /**
    * Initialize the editor in a container element
+   *
+   * Creates a Y.Doc and binds it to the editor via the Collaboration extension.
+   * This ensures all editor changes automatically flow to the Y.Doc and vice versa.
    */
   init(containerId: string = 'editor') {
     const container = document.getElementById(containerId);
@@ -543,12 +564,17 @@ const NoteCoveEditor = {
       return false;
     }
 
+    // Create Y.Doc BEFORE editor - Collaboration extension needs it at init time
+    ydoc = new Y.Doc();
+
     editor = new Editor({
       element: container,
       extensions: [
         StarterKit.configure({
           heading: { levels: [1, 2, 3] },
           bulletList: false, // Use custom version that accepts taskItem
+          // IMPORTANT: Disable built-in history - Collaboration uses yUndoManager
+          history: false,
         }),
         // Custom BulletList that accepts both listItem and taskItem (matches desktop)
         NotecoveBulletList,
@@ -569,6 +595,12 @@ const NoteCoveEditor = {
         NotecoveImage,
         Placeholder.configure({
           placeholder: 'Start writing...',
+        }),
+        // Collaboration extension binds Y.Doc to editor
+        // Changes flow automatically: editor <-> Y.Doc
+        Collaboration.configure({
+          document: ydoc,
+          field: 'content', // Use 'content' fragment for ProseMirror content
         }),
       ],
       editorProps: {
@@ -640,6 +672,10 @@ const NoteCoveEditor = {
       },
       onBlur: () => {
         postToSwift('blurred');
+        // Save immediately on blur - this ensures changes are persisted
+        // when user navigates away (before onDisappear can call flushPendingChanges)
+        cancelAutoSave();
+        performAutoSave();
       },
     });
 
@@ -649,9 +685,12 @@ const NoteCoveEditor = {
 
   /**
    * Load content from a Yjs document state (base64 encoded)
+   *
+   * With the Collaboration extension, we just apply the update to the Y.Doc
+   * and the editor content syncs automatically.
    */
   loadFromYjs(noteId: string, stateBase64: string) {
-    if (!editor) {
+    if (!editor || !ydoc) {
       postToSwift('error', { message: 'Editor not initialized' });
       return false;
     }
@@ -662,25 +701,15 @@ const NoteCoveEditor = {
 
     try {
       currentNoteId = noteId;
-      ydoc = new Y.Doc();
 
-      // Decode and apply the state
-      const binaryString = atob(stateBase64);
-      const bytes = new Uint8Array(binaryString.length);
-      for (let i = 0; i < binaryString.length; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
-      }
-      Y.applyUpdate(ydoc, bytes);
+      // Decode the state
+      const bytes = base64ToUint8Array(stateBase64);
+
+      // Apply to Y.Doc - Collaboration extension automatically syncs to editor
+      Y.applyUpdate(ydoc, bytes, 'load');
 
       // Capture the state vector AFTER loading - this is our baseline for delta encoding
       originalStateVector = Y.encodeStateVector(ydoc);
-
-      // Get the content fragment and convert to ProseMirror
-      const content = ydoc.getXmlFragment('content');
-      const node = yXmlFragmentToProseMirrorRootNode(content, editor.schema);
-
-      // Set content in editor
-      editor.commands.setContent(node.toJSON());
 
       // Allow auto-saves now that loading is complete
       isLoadingNote = false;
@@ -713,9 +742,12 @@ const NoteCoveEditor = {
 
   /**
    * Create a new empty document
+   *
+   * The Y.Doc was already created during init() and is empty.
+   * We just need to set the noteId and capture the state vector.
    */
   newDocument(noteId: string) {
-    if (!editor) {
+    if (!editor || !ydoc) {
       postToSwift('error', { message: 'Editor not initialized' });
       return false;
     }
@@ -725,10 +757,8 @@ const NoteCoveEditor = {
     isLoadingNote = true;
 
     currentNoteId = noteId;
-    ydoc = new Y.Doc();
-    // For new documents, the original state is empty
+    // For new documents, the original state is the current (empty) state
     originalStateVector = Y.encodeStateVector(ydoc);
-    editor.commands.clearContent();
 
     // Allow auto-saves now
     isLoadingNote = false;
@@ -738,28 +768,22 @@ const NoteCoveEditor = {
   },
 
   /**
-   * Get the current Yjs state as base64
+   * Get the current Yjs state as base64 (full state, not delta)
    */
   getYjsState(): string | null {
     if (!ydoc) return null;
     const state = Y.encodeStateAsUpdate(ydoc);
-    let binary = '';
-    for (let i = 0; i < state.length; i++) {
-      binary += String.fromCharCode(state[i]);
-    }
-    return btoa(binary);
+    return uint8ArrayToBase64(state);
   },
 
   /**
-   * Sync editor content back to Yjs and return the update as base64.
+   * Get the update (delta) since the last save as base64.
    *
-   * This method properly handles CRDT updates by:
-   * 1. Clearing the existing ydoc content
-   * 2. Converting the current editor state to the ydoc
-   * 3. Encoding only the DELTA since the original state (not full state)
+   * With the Collaboration extension, the Y.Doc is automatically kept in sync
+   * with the editor. We just encode the delta since the original state.
    *
-   * This ensures that when merged with other devices' updates, content
-   * isn't duplicated.
+   * IMPORTANT: We no longer do "delete all + insert all" which caused content
+   * duplication when concurrent edits merged.
    *
    * Returns null if editor is not initialized.
    */
@@ -770,41 +794,63 @@ const NoteCoveEditor = {
     if (!editor || !ydoc) return null;
 
     try {
-      // Get the content fragment from the existing ydoc
-      const content = ydoc.getXmlFragment('content');
-
-      // Clear existing content and replace with current editor state
-      // We do this in a transaction so it's a single update
-      ydoc.transact(() => {
-        // Delete all existing content
-        content.delete(0, content.length);
-
-        // Convert current ProseMirror content to Y.XmlFragment
-        const json = editor!.getJSON();
-        prosemirrorJSONToYXmlFragment(editor!.schema, json, content);
-      });
-
-      // Encode the delta since the original state (not the full state!)
-      // This ensures we only send what changed, not duplicate existing content
+      // Y.Doc is already up-to-date thanks to Collaboration extension
+      // Just encode the delta since the original state
       const update = originalStateVector
         ? Y.encodeStateAsUpdate(ydoc, originalStateVector)
         : Y.encodeStateAsUpdate(ydoc);
-
-      let binary = '';
-      for (let i = 0; i < update.length; i++) {
-        binary += String.fromCharCode(update[i]);
-      }
 
       // Update the state vector for next save
       originalStateVector = Y.encodeStateVector(ydoc);
 
       postToSwift('synced', { noteId: currentNoteId });
-      return btoa(binary);
+      return uint8ArrayToBase64(update);
     } catch (error) {
       postToSwift('error', {
         message: `Failed to sync: ${error instanceof Error ? error.message : 'Unknown error'}`,
       });
       return null;
+    }
+  },
+
+  /**
+   * Apply a remote Yjs update to the current document.
+   *
+   * Called by Swift when ActivitySync detects changes from another instance.
+   * The Collaboration extension will automatically update the editor content.
+   *
+   * @param noteId - The note ID (must match current note)
+   * @param updateBase64 - Base64-encoded Yjs update
+   * @returns true if applied, false if note mismatch or error
+   */
+  applyRemoteUpdate(noteId: string, updateBase64: string): boolean {
+    if (!editor || !ydoc) {
+      console.log('[ios-editor] applyRemoteUpdate: editor not initialized');
+      return false;
+    }
+
+    if (currentNoteId !== noteId) {
+      console.log(
+        `[ios-editor] applyRemoteUpdate: note mismatch (current: ${currentNoteId}, received: ${noteId})`
+      );
+      return false;
+    }
+
+    try {
+      const bytes = base64ToUint8Array(updateBase64);
+
+      // Apply update with 'remote' origin - Collaboration extension syncs to editor
+      Y.applyUpdate(ydoc, bytes, 'remote');
+
+      // Update state vector for future delta encoding
+      originalStateVector = Y.encodeStateVector(ydoc);
+
+      console.log(`[ios-editor] Applied remote update: ${bytes.length} bytes`);
+      postToSwift('remoteUpdateApplied', { noteId });
+      return true;
+    } catch (error) {
+      console.error('[ios-editor] Failed to apply remote update:', error);
+      return false;
     }
   },
 
@@ -972,6 +1018,21 @@ const NoteCoveEditor = {
   },
 
   // MARK: - Cleanup
+
+  /**
+   * Flush any pending changes immediately.
+   *
+   * Called by Swift when the view is about to disappear. This ensures
+   * any changes made since the last auto-save are persisted.
+   *
+   * Unlike syncAndGetUpdate(), this doesn't return a value - it triggers
+   * the auto-save flow which sends the update via postToSwift('autoSave').
+   */
+  flushPendingChanges() {
+    // Cancel debounce timer and save immediately
+    cancelAutoSave();
+    performAutoSave();
+  },
 
   destroy() {
     cancelAutoSave();

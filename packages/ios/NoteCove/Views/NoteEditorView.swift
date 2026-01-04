@@ -119,7 +119,12 @@ struct NoteEditorView: View {
             loadNoteContent()
         }
         .onDisappear {
-            // Close note when view disappears
+            // Flush pending changes and close note when view disappears
+            if isEditing, let webView = editorWebView {
+                // Trigger immediate save of any pending changes
+                // This calls performAutoSave() which sends 'autoSave' message to Swift
+                webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
+            }
             if isEditing {
                 CRDTManager.shared.closeNote(noteId: note.id)
             }
@@ -254,6 +259,10 @@ struct NoteEditorView: View {
         errorMessage = nil
 
         Task { @MainActor in
+            // Small delay to allow any pending auto-saves to complete.
+            // See loadNoteForEditing for detailed explanation.
+            try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
+
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -279,6 +288,12 @@ struct NoteEditorView: View {
         }
 
         Task { @MainActor in
+            // Small delay to allow any pending auto-saves from the previous note to complete.
+            // WKWebView message delivery is async - even after evaluateJavaScript returns,
+            // the message might not have been delivered yet. 50ms is enough for the message
+            // to be delivered and handleAutoSave to run synchronously.
+            try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
+
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -816,19 +831,21 @@ struct TipTapWebView: UIViewRepresentable {
         }
 
         private func handleAutoSave(noteId: String, updateBase64: String) {
-            // Save the CRDT update to disk and sync to database for instant UI updates
-            Task { @MainActor in
-                do {
-                    // 1. Save CRDT to disk
-                    try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
-                    print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
+            // Save CRDT to disk SYNCHRONOUSLY to ensure it completes before we return
+            // This is important because WKWebView message delivery is async - we need
+            // the save to complete during this callback so navigating to another note
+            // reads the updated content
+            do {
+                try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+                print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
+            } catch {
+                print("[TipTapWebView] Auto-save CRDT failed for note \(noteId): \(error)")
+            }
 
-                    // 2. Sync to database for instant UI update (write-through)
-                    await BackgroundSyncService.shared.syncChangedNotes([noteId])
-                    print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
-                } catch {
-                    print("[TipTapWebView] Auto-save failed for note \(noteId): \(error)")
-                }
+            // Sync to database ASYNC - this is just for UI list update, doesn't need to block
+            Task {
+                await BackgroundSyncService.shared.syncChangedNotes([noteId])
+                print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
             }
         }
 
