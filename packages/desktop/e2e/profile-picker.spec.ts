@@ -170,38 +170,43 @@ test.describe('Profile Picker', () => {
   }, 60000);
 
   test('should skip picker when --profile flag is used', async () => {
-    // First, launch normally to create a profile
+    // First, launch normally to create a profile and its storage
     await launchAppWithProfilePicker();
     await pickerPage.waitForSelector('text=Select Profile', { timeout: 15000 });
 
-    // Get the Development profile that was auto-created
-    // Save the profiles.json for this test
-    await cleanup();
+    // Wait for Development profile to appear (auto-created in dev mode)
+    const devProfile = await pickerPage.locator('[data-testid^="profile-item-"]').first();
+    await expect(devProfile).toBeVisible({ timeout: 5000 });
 
-    // Now launch with --profile=Development
+    // Click on the profile to select it
+    await devProfile.click();
+
+    // Click "Launch" button to actually initialize the profile storage
+    const openButton = await pickerPage.locator('button:has-text("Launch")');
+    await openButton.click();
+
+    // Wait for main window to appear - this ensures the profile is fully initialized
+    const mainPage = await electronApp.waitForEvent('window', { timeout: 15000 });
+    await mainPage.waitForSelector('text=Folders', { timeout: 15000 });
+
+    // Save the userData directory path before closing
+    const savedUserDataDir = testUserDataDir;
+
+    // Close the app
+    try {
+      await Promise.race([
+        electronApp.close(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
+      ]);
+    } catch (err) {
+      console.error('[E2E Profile] Error closing app:', err);
+    }
+
+    // Now relaunch with --profile=Development using the SAME userData directory
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
-    testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-profile-cli-e2e-'));
-
-    // Pre-create profiles.json with Development profile
-    const profilesPath = join(testUserDataDir, 'profiles.json');
-    const profileId = `dev-${Date.now()}`;
-    writeFileSync(
-      profilesPath,
-      JSON.stringify({
-        profiles: [
-          {
-            id: profileId,
-            name: 'Development',
-            isDev: true,
-            createdAt: Date.now(),
-            lastUsed: Date.now(),
-          },
-        ],
-        defaultProfileId: null,
-        skipPicker: false,
-      })
-    );
+    // Reuse the existing userData directory (don't create a new one)
+    testUserDataDir = savedUserDataDir;
 
     electronApp = await electron.launch({
       args: [mainPath, `--user-data-dir=${testUserDataDir}`, '--profile=Development'],
@@ -214,15 +219,15 @@ test.describe('Profile Picker', () => {
     });
 
     // Should go directly to main app, not profile picker
-    const mainPage = await electronApp.firstWindow();
+    const mainPage2 = await electronApp.firstWindow();
 
     // If picker was skipped, we should see Folders panel
-    await mainPage.waitForSelector('text=Folders', { timeout: 15000 });
+    await mainPage2.waitForSelector('text=Folders', { timeout: 15000 });
 
     // Verify we're in main app, not picker
-    const foldersHeader = await mainPage.locator('text=Folders').first();
+    const foldersHeader = await mainPage2.locator('text=Folders').first();
     await expect(foldersHeader).toBeVisible();
-  }, 60000);
+  }, 90000);
 
   test('should recover from corrupted profiles.json', async () => {
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');

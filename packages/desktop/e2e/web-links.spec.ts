@@ -397,13 +397,7 @@ test.describe('Web Links - Toolbar Button', () => {
     await page.keyboard.type('Click here for more');
     await page.waitForTimeout(300);
 
-    // Select "Click here" text
-    await page.keyboard.press('Home');
-    await page.keyboard.press('Shift+End');
-    // Select just first 10 chars
-    for (let i = 0; i < 10; i++) {
-      await page.keyboard.press('Shift+ArrowLeft');
-    }
+    // Select "Click here" text (first 10 characters)
     await page.keyboard.press('Home');
     for (let i = 0; i < 10; i++) {
       await page.keyboard.press('Shift+ArrowRight');
@@ -415,28 +409,28 @@ test.describe('Web Links - Toolbar Button', () => {
     await linkButton.click();
     await page.waitForTimeout(300);
 
-    // Popup should appear with both text and URL inputs
+    // Popup should appear with URL input (text is already selected in editor)
     const popup = page.locator('.floating-popup-wrapper');
     await expect(popup).toBeVisible();
 
-    // Fill both text and URL inputs
-    const textInput = popup.getByPlaceholder(/text/i);
+    // When text is selected, only URL input is shown (text comes from selection)
     const urlInput = popup.getByPlaceholder(/URL/);
-    await expect(textInput).toBeVisible();
     await expect(urlInput).toBeVisible();
 
-    // Enter text (the selected text should be used) and URL
-    await textInput.fill('Click here');
+    // Enter URL
     await urlInput.fill('https://toolbar-test.com');
-    const saveButton = popup.locator('button[aria-label="Save link"]');
-    await saveButton.click();
+
+    // Save the link (click checkmark or press Enter)
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
 
-    // Verify link was created
+    // Verify link was created with the selected text
     const linkElement = page.locator('.ProseMirror a.web-link');
     await expect(linkElement).toBeVisible();
     const href = await linkElement.getAttribute('href');
     expect(href).toBe('https://toolbar-test.com');
+    const linkText = await linkElement.textContent();
+    expect(linkText).toBe('Click here');
   });
 
   test('should open edit popover when cursor is in existing link', async () => {

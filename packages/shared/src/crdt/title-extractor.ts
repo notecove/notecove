@@ -45,14 +45,10 @@ export function extractTitleFromFragment(fragment: Y.XmlFragment): string {
     }
     // Check if it's an XmlText node
     else if (node instanceof Y.XmlText) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const text = node.toString();
+      const text = extractPlainTextFromXmlText(node);
       console.log(`[TitleExtractor] Node ${i} is XmlText: "${text}"`);
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
       if (text.trim().length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
         console.log(`[TitleExtractor] ✅ Returning title from XmlText: "${text.trim()}"`);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
         return text.trim();
       }
     } else {
@@ -63,6 +59,20 @@ export function extractTitleFromFragment(fragment: Y.XmlFragment): string {
 
   console.log('[TitleExtractor] ❌ No title found, returning "Untitled"');
   return 'Untitled';
+}
+
+/**
+ * Extract plain text from an XmlText node without formatting tags.
+ *
+ * Y.XmlText.toString() includes formatting as XML tags (e.g., <bold>text</bold>).
+ * We use toDelta() to get just the text content.
+ *
+ * @param xmlText - The Y.XmlText to extract text from
+ * @returns Plain text content without formatting
+ */
+function extractPlainTextFromXmlText(xmlText: Y.XmlText): string {
+  const delta = xmlText.toDelta() as Array<{ insert?: string | object }>;
+  return delta.map((op) => (typeof op.insert === 'string' ? op.insert : '')).join('');
 }
 
 /**
@@ -77,7 +87,7 @@ function extractTextFromElement(element: Y.XmlElement): string {
   // Recursively collect text from child nodes
   element.forEach((child) => {
     if (child instanceof Y.XmlText) {
-      text += child.toString();
+      text += extractPlainTextFromXmlText(child);
     } else if (child instanceof Y.XmlElement) {
       text += extractTextFromElement(child);
     }

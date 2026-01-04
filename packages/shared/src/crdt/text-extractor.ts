@@ -8,6 +8,20 @@
 import * as Y from 'yjs';
 
 /**
+ * Extract plain text from an XmlText node without formatting tags.
+ *
+ * Y.XmlText.toString() includes formatting as XML tags (e.g., <bold>text</bold>).
+ * We use toDelta() to get just the text content.
+ *
+ * @param xmlText - The Y.XmlText to extract text from
+ * @returns Plain text content without formatting
+ */
+function extractPlainTextFromXmlText(xmlText: Y.XmlText): string {
+  const delta = xmlText.toDelta() as Array<{ insert?: string | object }>;
+  return delta.map((op) => (typeof op.insert === 'string' ? op.insert : '')).join('');
+}
+
+/**
  * Extract all text from a Yjs XmlFragment with proper newlines between blocks.
  *
  * Each top-level block element (paragraph, heading, code block, etc.) is
@@ -25,7 +39,7 @@ export function extractTextFromFragment(fragment: Y.XmlFragment): string {
       const text = extractTextFromElement(node);
       lines.push(text);
     } else if (node instanceof Y.XmlText) {
-      const text = String(node.toString());
+      const text = extractPlainTextFromXmlText(node);
       lines.push(text);
     }
   });
@@ -47,7 +61,7 @@ function extractTextFromElement(element: Y.XmlElement): string {
 
   element.forEach((child) => {
     if (child instanceof Y.XmlText) {
-      text += String(child.toString());
+      text += extractPlainTextFromXmlText(child);
     } else if (child instanceof Y.XmlElement) {
       text += extractTextFromElement(child);
     }
