@@ -355,6 +355,66 @@ describe('ActivitySync', () => {
     });
   });
 
+  describe('checkCRDTLogExists instanceId correctness', () => {
+    it('should call checkCRDTLogExists with instanceId from filename, not profileId from log entry', async () => {
+      // This test verifies the fix for the bug where profileId was incorrectly
+      // used as instanceId when calling checkCRDTLogExists.
+      //
+      // Activity log filename format: {profileId}.{instanceId}.log
+      // Activity log entry format: noteId|profileId|sequence
+      //
+      // The instanceId should come from the FILENAME, not the log entry.
+
+      // Use 22-character IDs to match real compact UUID format (required by parseActivityFilename validation)
+      const profileId = 'profileabc123xyz789abc'; // 22 chars
+      const instanceIdFromFilename = 'instancexyz789abc12cde'; // 22 chars
+      const filename = `${profileId}.${instanceIdFromFilename}.log`;
+
+      mockFs.listFiles.mockResolvedValue([filename]);
+      // Log entry format: noteId|profileId|sequence
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(`note-1|${profileId}|100\n`));
+
+      // Add checkCRDTLogExists mock
+      mockCallbacks.checkCRDTLogExists = jest.fn().mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(100);
+
+      // CRITICAL: checkCRDTLogExists should be called with instanceId from FILENAME
+      // NOT the profileId from the log entry
+      expect(mockCallbacks.checkCRDTLogExists).toHaveBeenCalledWith(
+        'note-1',
+        instanceIdFromFilename, // Should be 'instance-xyz789', NOT 'profile-abc123'
+        100
+      );
+
+      // Also verify reloadNote was called
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-1', 'test-sd');
+    });
+
+    it('should use correct instanceId even when profileId contains special characters', async () => {
+      // Profile IDs can contain underscores and hyphens (base64url alphabet)
+      const profileId = 'c7E4npjzRWiqvjSQPSo4_A'; // Contains underscore
+      const instanceIdFromFilename = 'SUAX-pcSQJKnUnppdyd8kg'; // Contains hyphen
+      const filename = `${profileId}.${instanceIdFromFilename}.log`;
+
+      mockFs.listFiles.mockResolvedValue([filename]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(`note-1|${profileId}|5\n`));
+
+      mockCallbacks.checkCRDTLogExists = jest.fn().mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(100);
+
+      // Should use instanceId from filename, not profileId
+      expect(mockCallbacks.checkCRDTLogExists).toHaveBeenCalledWith(
+        'note-1',
+        instanceIdFromFilename,
+        5
+      );
+    });
+  });
+
   describe('self-heal own stale entries', () => {
     it('should detect and clean up own stale entries for SAME note automatically', async () => {
       // Our own activity log has stale entries for the SAME note

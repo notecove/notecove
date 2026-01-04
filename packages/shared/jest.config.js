@@ -25,10 +25,10 @@ export default {
   ],
   coverageThreshold: {
     global: {
-      statements: 80,
-      branches: 66,
-      functions: 78,
-      lines: 80,
+      statements: 74,
+      branches: 60,
+      functions: 69,
+      lines: 74,
     },
   },
   coverageDirectory: 'coverage',

@@ -195,7 +195,11 @@ export class ActivitySync {
   // 3. Using line count ensures we process ALL new entries regardless of their sequence numbers
   private lastSeenLineCount = new Map<string, number>(); // instanceId -> line count processed
   private pendingSyncs = new Map<string, Promise<void>>(); // noteId -> pending sync promise
-  private highestPendingSequence = new Map<string, { instanceSeq: string; sequence: number }>(); // noteId -> highest sequence
+  // noteId -> highest sequence info including the actual instanceId from filename
+  private highestPendingSequence = new Map<
+    string,
+    { profileSeq: string; sequence: number; sourceInstanceId: string }
+  >();
 
   // Track expected sequences per note for polling group handoff
   // Maps noteId -> Map<instanceId, expectedSequence>
@@ -329,30 +333,35 @@ export class ActivitySync {
             // New format: noteId|profileId|sequence (3 parts)
             // Old format: noteId|profileId_sequence (2 parts)
             let sequence: number;
-            let instanceSeq: string;
+            let profileSeq: string; // Contains profileId|sequence, NOT instanceId
             if (parts.length >= 3) {
               // New format
               sequence = parseInt(parts[2] ?? '0');
-              instanceSeq = `${parts[1]}|${parts[2]}`; // Reconstruct for pollAndReload
+              profileSeq = `${parts[1]}|${parts[2]}`; // profileId|sequence for logging
             } else {
               // Old format
-              instanceSeq = parts[1] ?? '';
-              const seqParts = instanceSeq.split('_');
+              profileSeq = parts[1] ?? '';
+              const seqParts = profileSeq.split('_');
               sequence = parseInt(seqParts[seqParts.length - 1] ?? '0');
             }
 
             affectedNotes.add(noteId);
 
             // Track the highest sequence we need to sync to for this note
+            // IMPORTANT: Store otherInstanceId from the FILENAME, not from the log entry
             const existing = this.highestPendingSequence.get(noteId);
             if (!existing || sequence > existing.sequence) {
-              this.highestPendingSequence.set(noteId, { instanceSeq, sequence });
+              this.highestPendingSequence.set(noteId, {
+                profileSeq,
+                sequence,
+                sourceInstanceId: otherInstanceId, // From filename parsing, NOT log entry
+              });
             }
 
             // If there's no pending sync, start one
             // Otherwise, the pending sync will be followed by another sync for the highest sequence
             if (!this.pendingSyncs.has(noteId)) {
-              this.startSyncChain(noteId, otherInstanceId);
+              this.startSyncChain(noteId);
             }
           }
 
@@ -388,9 +397,8 @@ export class ActivitySync {
    * new sequences arrive while we're still polling for earlier ones.
    *
    * @param noteId The note to sync
-   * @param _otherInstanceId The instance ID whose activity we're syncing from (unused, kept for docs)
    */
-  private startSyncChain(noteId: string, _otherInstanceId: string): void {
+  private startSyncChain(noteId: string): void {
     const syncOneAndContinue = async (): Promise<void> => {
       // Get the current highest sequence we need to sync to
       const target = this.highestPendingSequence.get(noteId);
@@ -404,11 +412,11 @@ export class ActivitySync {
       this.highestPendingSequence.delete(noteId);
 
       console.log(
-        `[ActivitySync] Syncing note ${noteId} to sequence ${target.sequence} (${target.instanceSeq})`
+        `[ActivitySync] Syncing note ${noteId} to sequence ${target.sequence} (${target.profileSeq})`
       );
 
-      // Sync to this sequence
-      const success = await this.pollAndReload(target.instanceSeq, noteId);
+      // Sync to this sequence - pass the CORRECT instanceId from filename
+      const success = await this.pollAndReload(target.profileSeq, noteId, target.sourceInstanceId);
 
       // Note: Line count watermark is already updated in syncFromOtherInstances
       // The pollAndReload handles waiting for CRDT files to arrive
@@ -452,9 +460,16 @@ export class ActivitySync {
    * the activity log syncs before the CRDT log, causing reloadNote to succeed
    * but not find any new content (since the CRDT log isn't there yet).
    *
+   * @param profileSeq - The profileId|sequence string (for logging only)
+   * @param noteId - The note to sync
+   * @param sourceInstanceId - The ACTUAL instanceId from the activity log filename
    * @returns true if sync succeeded, false if it failed/timed out
    */
-  private async pollAndReload(instanceSeq: string, noteId: string): Promise<boolean> {
+  private async pollAndReload(
+    profileSeq: string,
+    noteId: string,
+    sourceInstanceId: string
+  ): Promise<boolean> {
     // Exponential backoff delays (ms) for fast path polling
     // Optimized for fast local filesystems and quick cloud syncs
     const baseDelays = [100, 200, 500, 1000, 2000, 3000, 5000, 7000, 10000, 15000, 20000, 30000];
@@ -474,28 +489,25 @@ export class ActivitySync {
       cumulativeDelay += delay;
     }
 
-    // Parse instance ID and sequence from instanceSeq
+    // Parse sequence from profileSeq (for expected sequence number)
     // New format: "{profileId}|{sequence}" (uses '|' delimiter)
     // Old format: "{profileId}_{sequence}" (uses '_' delimiter)
     let expectedSequence: number;
-    let sourceInstanceId: string;
-    if (instanceSeq.includes('|')) {
+    if (profileSeq.includes('|')) {
       // New format
-      const parts = instanceSeq.split('|');
+      const parts = profileSeq.split('|');
       expectedSequence = parseInt(parts[parts.length - 1] ?? '0');
-      sourceInstanceId = parts.slice(0, -1).join('|');
     } else {
       // Old format
-      const seqParts = instanceSeq.split('_');
+      const seqParts = profileSeq.split('_');
       expectedSequence = parseInt(seqParts[seqParts.length - 1] ?? '0');
-      sourceInstanceId = seqParts.length > 1 ? seqParts.slice(0, -1).join('_') : instanceSeq;
     }
 
     // Track expected sequence for potential handoff to polling group
     this.trackPendingSequence(noteId, sourceInstanceId, expectedSequence);
 
     console.log(
-      `[ActivitySync] Starting pollAndReload for note ${noteId}, sequence ${instanceSeq}, sourceInstance: ${sourceInstanceId}, expectedSeq: ${expectedSequence}, maxAttempts: ${delays.length}`
+      `[ActivitySync] Starting pollAndReload for note ${noteId}, sequence ${profileSeq}, sourceInstance: ${sourceInstanceId}, expectedSeq: ${expectedSequence}, maxAttempts: ${delays.length}`
     );
 
     // NOTE: We don't check for permanent deletion upfront anymore.
@@ -508,7 +520,7 @@ export class ActivitySync {
     for (let attempt = 0; attempt < delays.length; attempt++) {
       const delay = delays[attempt] ?? 0;
       console.log(
-        `[ActivitySync] Attempt ${attempt + 1}/${delays.length} for note ${noteId}, sequence ${instanceSeq}`
+        `[ActivitySync] Attempt ${attempt + 1}/${delays.length} for note ${noteId}, sequence ${profileSeq}`
       );
 
       try {
@@ -536,7 +548,7 @@ export class ActivitySync {
         // Try to reload the note - this will read all .crdtlog files
         await this.callbacks.reloadNote(noteId, this.sdId);
         console.log(
-          `[ActivitySync] SUCCESS on attempt ${attempt + 1} for note ${noteId}, sequence ${instanceSeq}`
+          `[ActivitySync] SUCCESS on attempt ${attempt + 1} for note ${noteId}, sequence ${profileSeq}`
         );
 
         // Clear pending sequence tracking for this instance (sync succeeded)
@@ -576,7 +588,7 @@ export class ActivitySync {
 
         // Other error (corrupted file, permissions, etc.) - give up
         console.error(
-          `[ActivitySync] Failed to reload note ${noteId} for sequence ${instanceSeq} (attempt ${attempt + 1}):`,
+          `[ActivitySync] Failed to reload note ${noteId} for sequence ${profileSeq} (attempt ${attempt + 1}):`,
           error
         );
 
@@ -620,7 +632,7 @@ export class ActivitySync {
 
     // No polling group handoff available - log warning
     console.warn(
-      `[ActivitySync] Timeout after ${delays.length} attempts waiting for note ${noteId} sequence ${instanceSeq}. File may sync later.`
+      `[ActivitySync] Timeout after ${delays.length} attempts waiting for note ${noteId} sequence ${profileSeq}. File may sync later.`
     );
 
     // Record timeout metrics
