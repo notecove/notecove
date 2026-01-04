@@ -110,10 +110,12 @@ export function useEditorStateRestoration(
 
     // For long notes, content may not be fully rendered immediately.
     // We retry scroll restoration until it succeeds or we give up.
+    // Note: On app restart, content can take 2-3 seconds to fully render,
+    // so we need generous retry parameters.
     const targetScrollTop = savedState.scrollTop;
     const targetCursorPosition = savedState.cursorPosition;
     let attempts = 0;
-    const maxAttempts = 15; // Increased from 10 to give more time for content
+    const maxAttempts = 30; // Give up to 3 seconds for content to render
     const retryDelay = 100; // ms between retries
 
     const attemptRestore = () => {

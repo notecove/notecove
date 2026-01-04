@@ -1330,37 +1330,50 @@ let isQuitting = false;
 // (macOS normally keeps app running when windows close)
 let isExplicitQuit = false;
 
-// Save window state BEFORE windows close
+// Save window state and CRDT snapshots BEFORE windows close
 // The before-quit event fires before any windows are destroyed
-let windowStateSaved = false;
+let beforeQuitSaved = false;
 app.on('before-quit', (event) => {
   // Mark that an explicit quit was requested (for window-all-closed on macOS)
   isExplicitQuit = true;
 
-  if (isQuitting || windowStateSaved) return; // Already saved or in shutdown
+  if (isQuitting || beforeQuitSaved) return; // Already saved or in shutdown
 
-  // Save window state - this must complete before windows close
-  if (windowStateManager) {
-    // Prevent quit until we've saved state
-    event.preventDefault();
-    windowStateSaved = true;
+  // Save state - this must complete before windows close
+  // IMPORTANT: CRDT snapshots must be saved here because once windows close,
+  // notes are unloaded and editCount is reset, causing flushSnapshots to skip them
+  event.preventDefault();
+  beforeQuitSaved = true;
 
-    console.log('[App] Saving window state (before-quit)...');
-    const states = windowStateManager.getCurrentState();
-    console.log(`[App] Captured ${states.length} window state(s)`);
+  console.log('[App] Saving state (before-quit)...');
 
-    // Save to database then continue quit
-    void (async () => {
-      try {
+  void (async () => {
+    try {
+      // 1. Save CRDT snapshots FIRST (while notes are still loaded)
+      if (crdtManager) {
+        console.log('[App] Flushing CRDT updates before quit...');
+        await crdtManager.flush();
+        const pendingCount = crdtManager.getPendingSnapshotCount();
+        if (pendingCount > 0) {
+          console.log(`[App] Creating pre-quit snapshots for ${pendingCount} notes...`);
+          await crdtManager.flushSnapshots();
+          console.log('[App] Pre-quit snapshots saved');
+        }
+      }
+
+      // 2. Save window state
+      if (windowStateManager) {
+        const states = windowStateManager.getCurrentState();
+        console.log(`[App] Captured ${states.length} window state(s)`);
         await windowStateManager.saveState();
         console.log('[App] Window state saved to database');
-      } catch (error) {
-        console.error('[App] Failed to save window state:', error);
       }
-      // Continue with quit now that state is saved
-      app.quit();
-    })();
-  }
+    } catch (error) {
+      console.error('[App] Failed to save state before quit:', error);
+    }
+    // Continue with quit now that state is saved
+    app.quit();
+  })();
 });
 
 app.on('will-quit', (event) => {
@@ -1395,43 +1408,15 @@ app.on('will-quit', (event) => {
         windowStateManager = null;
       }
 
-      // 1. Flush all pending CRDT updates to disk
+      // 1. Final flush of any remaining CRDT updates
+      // Note: Snapshots were already saved in before-quit (while notes were still loaded)
       const manager = crdtManager;
       if (manager) {
-        console.log('[App] Flushing pending CRDT updates...');
+        console.log('[App] Final CRDT flush...');
         await manager.flush();
-        console.log('[App] CRDT updates flushed successfully');
+        console.log('[App] CRDT updates flushed');
 
-        // 2. Create snapshots for modified notes (skip in test mode for faster shutdown)
-        if (!isTestMode) {
-          const pendingCount = manager.getPendingSnapshotCount();
-          if (pendingCount > 0) {
-            console.log(`[App] Creating shutdown snapshots for ${pendingCount} notes...`);
-
-            // Show progress UI if many notes need saving
-            const showProgress = pendingCount > 5;
-            const progressCallback = showProgress
-              ? (current: number, total: number) => {
-                  BrowserWindow.getAllWindows().forEach((window) => {
-                    window.webContents.send('shutdown:progress', { current, total });
-                  });
-                }
-              : undefined;
-
-            await manager.flushSnapshots(progressCallback);
-
-            // Signal completion
-            if (showProgress) {
-              BrowserWindow.getAllWindows().forEach((window) => {
-                window.webContents.send('shutdown:complete');
-              });
-            }
-
-            console.log('[App] Shutdown snapshots created successfully');
-          }
-        }
-
-        // 3. Destroy CRDT manager
+        // 2. Destroy CRDT manager
         console.log('[App] Destroying CRDT manager...');
         manager.destroy();
       }
