@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UIKit
 
 /// Manages access to storage directories (SDs) for NoteCove
 /// Handles security-scoped bookmarks, file access, and SD validation
@@ -63,8 +64,11 @@ final class StorageDirectoryManager: ObservableObject {
         // Save as active SD
         UserDefaults.standard.set(info.id, forKey: "activeStorageDirectoryId")
 
-        // Configure activity logger with SD ID as profile ID
-        ActivityLogger.shared.configure(profileId: info.id, instanceId: InstanceID.shared.id)
+        // Configure activity logger with proper profile ID (not SD ID!)
+        ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
+
+        // Write profile presence file to SD
+        await writeProfilePresence(to: url, sdId: info.id)
     }
 
     /// Restore access to the previously active storage directory
@@ -104,8 +108,13 @@ final class StorageDirectoryManager: ObservableObject {
             hasAccess = true
             accessError = nil
 
-            // Configure activity logger with SD ID as profile ID
-            ActivityLogger.shared.configure(profileId: info.id, instanceId: InstanceID.shared.id)
+            // Configure activity logger with proper profile ID (not SD ID!)
+            ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
+
+            // Write/update profile presence file to SD
+            Task {
+                await writeProfilePresence(to: url, sdId: info.id)
+            }
 
         } catch let error as StorageDirectoryError {
             accessError = error
@@ -205,6 +214,50 @@ final class StorageDirectoryManager: ObservableObject {
     }
 
     // MARK: - Private Helpers
+
+    /// Write profile presence file to SD for cross-device identification
+    /// Format matches desktop: {SD}/profiles/{profileId}.json
+    private func writeProfilePresence(to sdURL: URL, sdId: String) async {
+        let profileId = ProfileID.shared.id
+        let instanceId = InstanceID.shared.id
+
+        let profilesDir = sdURL.appendingPathComponent("profiles")
+        let presenceFile = profilesDir.appendingPathComponent("\(profileId).json")
+
+        // Create profiles directory if needed
+        do {
+            try FileManager.default.createDirectory(at: profilesDir, withIntermediateDirectories: true)
+        } catch {
+            NSLog("[StorageDirectoryManager] Failed to create profiles directory: %@", error.localizedDescription)
+            return
+        }
+
+        // Get device info
+        let hostname = ProcessInfo.processInfo.hostName
+        let platform = "ios"
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+
+        // Build presence data matching desktop format
+        let presence: [String: Any] = [
+            "profileId": profileId,
+            "instanceId": instanceId,
+            "profileName": "iOS",
+            "user": "ios-user",
+            "username": UIDevice.current.name,
+            "hostname": hostname,
+            "platform": platform,
+            "appVersion": appVersion,
+            "lastUpdated": Int(Date().timeIntervalSince1970 * 1000)
+        ]
+
+        do {
+            let data = try JSONSerialization.data(withJSONObject: presence, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: presenceFile)
+            NSLog("[StorageDirectoryManager] Wrote profile presence: %@", presenceFile.path)
+        } catch {
+            NSLog("[StorageDirectoryManager] Failed to write profile presence: %@", error.localizedDescription)
+        }
+    }
 
     /// Async version of validateStorageDirectory that doesn't block the main thread
     private func validateStorageDirectoryAsync(at url: URL) async throws -> StorageDirectoryInfo {

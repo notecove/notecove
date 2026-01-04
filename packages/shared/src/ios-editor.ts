@@ -6,10 +6,9 @@
  */
 
 import { Editor, Node, mergeAttributes } from '@tiptap/core';
+import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { StarterKit } from '@tiptap/starter-kit';
 import { Underline } from '@tiptap/extension-underline';
-import { TaskList } from '@tiptap/extension-task-list';
-import { TaskItem } from '@tiptap/extension-task-item';
 import { Table } from '@tiptap/extension-table';
 import { TableRow } from '@tiptap/extension-table-row';
 import { TableCell } from '@tiptap/extension-table-cell';
@@ -138,7 +137,296 @@ const NotecoveImage = Node.create({
     };
   },
 });
+
+/**
+ * Custom BulletList that accepts both listItem and taskItem
+ * This matches the desktop schema where taskItems live inside bulletList
+ */
+const NotecoveBulletList = Node.create({
+  name: 'bulletList',
+  group: 'block list',
+  content: '(listItem | taskItem)+',
+
+  parseHTML() {
+    return [{ tag: 'ul' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['ul', mergeAttributes(HTMLAttributes), 0];
+  },
+
+  addCommands() {
+    return {
+      toggleBulletList:
+        () =>
+        ({ commands }) => {
+          return commands.toggleList('bulletList', 'listItem');
+        },
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      'Mod-Shift-8': () => this.editor.commands.toggleBulletList(),
+    };
+  },
+});
+
 import { yXmlFragmentToProseMirrorRootNode, prosemirrorJSONToYXmlFragment } from 'y-prosemirror';
+
+/**
+ * TriStateTaskItem - Task list item with three states for iOS
+ *
+ * Simplified version of desktop's TriStateTaskItem.
+ * Supports: unchecked, checked (green ✓), nope (red ✗)
+ */
+type TaskItemState = 'unchecked' | 'checked' | 'nope';
+
+function getNextState(currentState: TaskItemState): TaskItemState {
+  if (currentState === 'unchecked') return 'checked';
+  if (currentState === 'checked') return 'nope';
+  return 'unchecked';
+}
+
+const TriStateTaskItem = Node.create({
+  name: 'taskItem',
+
+  addOptions() {
+    return {
+      nested: true,
+      HTMLAttributes: {},
+    };
+  },
+
+  content() {
+    return this.options.nested ? 'paragraph block*' : 'paragraph+';
+  },
+
+  defining: true,
+
+  addAttributes() {
+    return {
+      checked: {
+        default: 'unchecked' as TaskItemState,
+        keepOnSplit: false,
+        parseHTML: (element: HTMLElement) => {
+          const dataChecked = element.getAttribute('data-checked');
+          if (dataChecked === 'checked' || dataChecked === 'true') return 'checked';
+          if (dataChecked === 'nope') return 'nope';
+          return 'unchecked';
+        },
+        renderHTML: (attributes: Record<string, unknown>) => ({
+          'data-checked': attributes['checked'],
+        }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: `li[data-type="${this.name}"]`,
+        priority: 51,
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'li',
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
+        'data-type': this.name,
+      }),
+      [
+        'label',
+        { class: 'task-checkbox-wrapper', contenteditable: 'false' },
+        ['span', { class: 'task-checkbox' }],
+      ],
+      ['div', { class: 'task-content' }, 0],
+    ];
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => this.editor.commands.splitListItem(this.name),
+      'Shift-Tab': () => this.editor.commands.liftListItem(this.name),
+      Tab: () => this.editor.commands.sinkListItem(this.name),
+    };
+  },
+
+  addCommands() {
+    return {
+      toggleTaskItem:
+        () =>
+        ({ state, chain, editor: ed }) => {
+          const { $from } = state.selection;
+
+          // Check if we're in a taskItem
+          let inTaskItem = false;
+          let inListItem = false;
+          for (let depth = $from.depth; depth > 0; depth--) {
+            const node = $from.node(depth);
+            if (node.type.name === 'taskItem') {
+              inTaskItem = true;
+              break;
+            }
+            if (node.type.name === 'listItem') {
+              inListItem = true;
+              break;
+            }
+          }
+
+          if (inTaskItem) {
+            // Convert taskItem to listItem
+            const listItemType = ed.schema.nodes['listItem'];
+            if (!listItemType) return false;
+
+            let taskItemPos = -1;
+            for (let depth = $from.depth; depth > 0; depth--) {
+              if ($from.node(depth).type.name === 'taskItem') {
+                taskItemPos = $from.before(depth);
+                break;
+              }
+            }
+            if (taskItemPos === -1) return false;
+
+            return chain()
+              .command(({ tr }) => {
+                tr.setNodeMarkup(taskItemPos, listItemType, {});
+                return true;
+              })
+              .run();
+          }
+
+          if (inListItem) {
+            // Convert listItem to taskItem
+            let listItemPos = -1;
+            for (let depth = $from.depth; depth > 0; depth--) {
+              if ($from.node(depth).type.name === 'listItem') {
+                listItemPos = $from.before(depth);
+                break;
+              }
+            }
+            if (listItemPos === -1) return false;
+
+            return chain()
+              .command(({ tr }) => {
+                tr.setNodeMarkup(listItemPos, this.type, { checked: 'unchecked' });
+                return true;
+              })
+              .run();
+          }
+
+          // Not in a list - create bullet list then convert to task item
+          return chain()
+            .toggleBulletList()
+            .command(({ tr, state: newState }) => {
+              const { $from: newFrom } = newState.selection;
+              for (let depth = newFrom.depth; depth > 0; depth--) {
+                if (newFrom.node(depth).type.name === 'listItem') {
+                  const pos = newFrom.before(depth);
+                  tr.setNodeMarkup(pos, this.type, { checked: 'unchecked' });
+                  return true;
+                }
+              }
+              return false;
+            })
+            .run();
+        },
+    };
+  },
+
+  addNodeView() {
+    return ({ node, HTMLAttributes, getPos, editor }) => {
+      const listItem = document.createElement('li');
+      const checkboxWrapper = document.createElement('label');
+      const checkbox = document.createElement('span');
+      const content = document.createElement('div');
+
+      checkboxWrapper.className = 'task-checkbox-wrapper';
+      checkboxWrapper.contentEditable = 'false';
+      checkbox.className = 'task-checkbox';
+      content.className = 'task-content';
+
+      const updateVisualState = (state: TaskItemState) => {
+        listItem.dataset['checked'] = state;
+        listItem.dataset['type'] = 'taskItem';
+
+        checkbox.textContent = '';
+        checkbox.className = 'task-checkbox';
+
+        if (state === 'checked') {
+          checkbox.textContent = '✓';
+          checkbox.classList.add('task-checkbox-checked');
+        } else if (state === 'nope') {
+          checkbox.textContent = '✗';
+          checkbox.classList.add('task-checkbox-nope');
+        }
+      };
+
+      // Click handler for cycling through states
+      checkboxWrapper.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (!editor.isEditable) return;
+        if (typeof getPos !== 'function') return;
+
+        const position = getPos();
+        if (typeof position !== 'number') return;
+
+        const currentNode = editor.state.doc.nodeAt(position);
+        if (!currentNode) return;
+
+        const currentState = currentNode.attrs['checked'] as TaskItemState;
+        const nextState = getNextState(currentState);
+
+        editor
+          .chain()
+          .focus(undefined, { scrollIntoView: false })
+          .command(({ tr }) => {
+            const pos = getPos();
+            if (typeof pos !== 'number') return false;
+
+            tr.setNodeMarkup(pos, undefined, {
+              ...currentNode.attrs,
+              checked: nextState,
+            });
+
+            return true;
+          })
+          .run();
+      });
+
+      // Apply HTML attributes
+      Object.entries(this.options.HTMLAttributes).forEach(([key, value]) => {
+        listItem.setAttribute(key, String(value));
+      });
+      Object.entries(HTMLAttributes).forEach(([key, value]) => {
+        listItem.setAttribute(key, String(value));
+      });
+
+      // Set initial state
+      const initialState = node.attrs['checked'] as TaskItemState;
+      updateVisualState(initialState);
+
+      checkboxWrapper.appendChild(checkbox);
+      listItem.appendChild(checkboxWrapper);
+      listItem.appendChild(content);
+
+      return {
+        dom: listItem,
+        contentDOM: content,
+        update: (updatedNode: ProseMirrorNode) => {
+          if (updatedNode.type !== this.type) return false;
+          const newState = updatedNode.attrs['checked'] as TaskItemState;
+          updateVisualState(newState);
+          return true;
+        },
+      };
+    };
+  },
+});
 
 // Declare webkit message handler type
 declare global {
@@ -260,12 +548,12 @@ const NoteCoveEditor = {
       extensions: [
         StarterKit.configure({
           heading: { levels: [1, 2, 3] },
+          bulletList: false, // Use custom version that accepts taskItem
         }),
+        // Custom BulletList that accepts both listItem and taskItem (matches desktop)
+        NotecoveBulletList,
         Underline,
-        TaskList,
-        TaskItem.configure({
-          nested: true,
-        }),
+        TriStateTaskItem,
         Table.configure({
           resizable: false,
         }),
@@ -573,7 +861,7 @@ const NoteCoveEditor = {
   },
 
   toggleTaskList() {
-    editor?.chain().focus().toggleTaskList().run();
+    editor?.chain().focus().toggleTaskItem().run();
   },
 
   toggleBlockquote() {

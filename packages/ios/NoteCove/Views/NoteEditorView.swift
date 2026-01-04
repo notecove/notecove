@@ -410,7 +410,8 @@ struct ReadOnlyNoteWebView: UIViewRepresentable {
                 h2 { font-size: 1.5em; margin: 0.75em 0; font-weight: 600; }
                 h3 { font-size: 1.17em; margin: 0.83em 0; font-weight: 600; }
                 h4, h5, h6 { font-size: 1em; margin: 1em 0; font-weight: 600; }
-                p { margin: 1em 0; }
+                p { margin: 0 0 0.5em 0; }
+                p:last-child { margin-bottom: 0; }
                 a { color: var(--link-color); text-decoration: none; }
                 strong { font-weight: 600; }
                 em { font-style: italic; }

@@ -574,8 +574,8 @@ final class CRDTManager: ObservableObject {
         // Create logs directory if needed
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
-        // Get profile ID (SD ID), instance ID, and timestamp
-        let profileId = activeDir.id
+        // Get profile ID (unique per installation), instance ID, and timestamp
+        let profileId = ProfileID.shared.id
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
@@ -646,11 +646,11 @@ final class CRDTManager: ObservableObject {
         }
 
         // Save the initial state as a log file
-        let profileId = activeDir.id
+        let profileId = ProfileID.shared.id
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
-        // Generate log filename: {profileId}_{instanceId}_{timestamp}.crdtlog
+        // Generate log filename: {profileId}.{instanceId}_{timestamp}.crdtlog
         guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
               let filename = filenameResult.toString() else {
             throw CRDTError.javaScriptError("Failed to generate log filename")

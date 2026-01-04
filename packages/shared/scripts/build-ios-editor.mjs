@@ -7,11 +7,12 @@
 import * as esbuild from 'esbuild';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { writeFileSync, mkdirSync } from 'fs';
+import { writeFileSync, mkdirSync, copyFileSync, existsSync } from 'fs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const rootDir = join(__dirname, '..');
+const iosResourcesDir = join(rootDir, '..', 'ios', 'NoteCove', 'Editor', 'Resources');
 
 async function build() {
   const outDir = join(rootDir, 'dist', 'ios');
@@ -103,7 +104,8 @@ async function build() {
     .ProseMirror h1 { font-size: 2em; margin: 0.67em 0; font-weight: 700; }
     .ProseMirror h2 { font-size: 1.5em; margin: 0.75em 0; font-weight: 600; }
     .ProseMirror h3 { font-size: 1.17em; margin: 0.83em 0; font-weight: 600; }
-    .ProseMirror p { margin: 1em 0; }
+    .ProseMirror p { margin: 0 0 0.5em 0; }
+    .ProseMirror p:last-child { margin-bottom: 0; }
 
     .ProseMirror a { color: var(--link-color); text-decoration: none; }
     .ProseMirror strong { font-weight: 600; }
@@ -147,29 +149,59 @@ async function build() {
 
     .ProseMirror li { margin: 0.25em 0; }
 
-    /* Task list */
-    .ProseMirror ul[data-type="taskList"] {
-      list-style: none;
-      padding-left: 0;
-    }
-
-    .ProseMirror ul[data-type="taskList"] li {
+    /* Task items (inside bulletList, matching desktop schema) */
+    .ProseMirror li[data-type="taskItem"] {
       display: flex;
       align-items: flex-start;
       gap: 8px;
+      list-style: none;
+      margin-left: -1.5em;
     }
 
-    .ProseMirror ul[data-type="taskList"] li > label {
+    .ProseMirror .task-checkbox-wrapper {
       flex-shrink: 0;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
-    .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+    .ProseMirror .task-checkbox {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       width: 18px;
       height: 18px;
-      margin-top: 2px;
+      border: 2px solid var(--border-color);
+      border-radius: 4px;
+      margin-top: 3px;
+      font-size: 12px;
+      font-weight: bold;
+      color: white;
+      box-sizing: border-box;
+      background-color: transparent;
     }
 
-    .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
+    .ProseMirror .task-checkbox-checked {
+      background-color: #34c759;
+      border-color: #34c759;
+    }
+
+    .ProseMirror .task-checkbox-nope {
+      background-color: #ff3b30;
+      border-color: #ff3b30;
+    }
+
+    .ProseMirror .task-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .ProseMirror .task-content p {
+      margin: 0;
+    }
+
+    .ProseMirror li[data-type="taskItem"][data-checked="checked"] > .task-content,
+    .ProseMirror li[data-type="taskItem"][data-checked="nope"] > .task-content {
       text-decoration: line-through;
       opacity: 0.7;
     }
@@ -229,6 +261,13 @@ async function build() {
 
   writeFileSync(join(outDir, 'ios-editor.html'), html);
   console.log(`✅ iOS editor HTML created`);
+
+  // Copy to iOS package if it exists
+  if (existsSync(iosResourcesDir)) {
+    copyFileSync(join(outDir, 'ios-editor-bundle.js'), join(iosResourcesDir, 'ios-editor-bundle.js'));
+    copyFileSync(join(outDir, 'ios-editor.html'), join(iosResourcesDir, 'ios-editor.html'));
+    console.log(`✅ Copied to iOS package: ${iosResourcesDir}`);
+  }
 }
 
 build().catch((err) => {
