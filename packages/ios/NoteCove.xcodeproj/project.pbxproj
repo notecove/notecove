@@ -28,6 +28,7 @@
 		99BD7EACC1F2164596950FFD /* ios-editor.html in Resources */ = {isa = PBXBuildFile; fileRef = 00EF45CFF09D48777C4EEF8E /* ios-editor.html */; };
 		ACTMONBF1234567890ABCD12 /* ActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACTMONE1234567890ABCDEF /* ActivityMonitor.swift */; };
 		ACTSYNCBF1234567890ABC12 /* ActivitySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */; };
+		NEDBRGBF1234567890ABCD12 /* NoteEditorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = NEDBRGE1234567890ABCDEF /* NoteEditorBridge.swift */; };
 		B7A811B0739354864EB31DCD /* ActivityLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79EFB73F16328FB707275919 /* ActivityLogger.swift */; };
 		BB1C91DE9A5A251A087F15D1 /* ImageSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */; };
 		C3626DDCB1B05E5ACB08210A /* StorageDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26ADFF95122C4217035DF32A /* StorageDirectory.swift */; };
@@ -86,6 +87,7 @@
 		79EFB73F16328FB707275919 /* ActivityLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLogger.swift; sourceTree = "<group>"; };
 		ACTMONE1234567890ABCDEF /* ActivityMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityMonitor.swift; sourceTree = "<group>"; };
 		ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySync.swift; sourceTree = "<group>"; };
+		NEDBRGE1234567890ABCDEF /* NoteEditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditorBridge.swift; sourceTree = "<group>"; };
 		7B862C088E86BD2F092B1594 /* NoteCoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveUITests.swift; sourceTree = "<group>"; };
 		8A3CD2E8DAA5A6716F8A9CB9 /* Schema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Schema.swift; sourceTree = "<group>"; };
 		8A5B02D2F68923922EC149E1 /* NoteCoveUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = NoteCoveUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -170,6 +172,7 @@
 				16E583E76BAEF79D5F2FC2C6 /* iCloudFileHelper.swift */,
 				A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */,
 				CA73C9DA73F84661CDE4BC09 /* ImageStorage.swift */,
+				NEDBRGE1234567890ABCDEF /* NoteEditorBridge.swift */,
 				04DF904012BDCD4565160700 /* StorageDirectoryManager.swift */,
 				1EA06251314C23D9B3EB65A2 /* SyncMonitor.swift */,
 			);
@@ -422,6 +425,7 @@
 				E4F6125ED7A38337B32D6AD1 /* FolderTreeView.swift in Sources */,
 				BB1C91DE9A5A251A087F15D1 /* ImageSchemeHandler.swift in Sources */,
 				235F4B3EE752E68D43DC0316 /* ImageStorage.swift in Sources */,
+				NEDBRGBF1234567890ABCD12 /* NoteEditorBridge.swift in Sources */,
 				EA0887F1517CA465A941728C /* InstanceID.swift in Sources */,
 				3151CEFB67EE6299D9CB351C /* Note.swift in Sources */,
 				35308C91F9FB5404E8B3DF76 /* NoteCoveApp.swift in Sources */,

@@ -1007,7 +1007,7 @@ const NoteCoveEditor = {
     editor?.chain().focus().redo().run();
   },
 
-  // MARK: - Focus
+  // MARK: - Focus & Editable
 
   focus() {
     editor?.commands.focus();
@@ -1015,6 +1015,21 @@ const NoteCoveEditor = {
 
   blur() {
     editor?.commands.blur();
+  },
+
+  /**
+   * Set whether the editor is editable.
+   * Use false for read-only view mode.
+   */
+  setEditable(enabled: boolean) {
+    editor?.setEditable(enabled);
+  },
+
+  /**
+   * Check if the editor is currently editable.
+   */
+  isEditable(): boolean {
+    return editor?.isEditable ?? false;
   },
 
   // MARK: - Cleanup

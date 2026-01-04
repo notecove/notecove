@@ -950,6 +950,30 @@ final class CRDTManager: ObservableObject {
         return try getVisibleFolders(sdId: sdId).filter { $0.parentId == parentId }
     }
 
+    // MARK: - State Export
+
+    /// Get the full Yjs state for a note as base64
+    /// Used to push updates to the editor when remote changes arrive.
+    /// Note: The note must be loaded first via loadNoteInfo or loadNoteStateForEditor.
+    /// - Parameter noteId: The note ID
+    /// - Returns: Base64-encoded Yjs state, or nil if note not loaded
+    func getFullStateBase64(noteId: String) -> String? {
+        guard isInitialized, let bridge = bridge else {
+            print("[CRDTManager] getFullStateBase64: not initialized")
+            return nil
+        }
+
+        guard let result = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
+              let stateBase64 = result.toString(),
+              !stateBase64.isEmpty,
+              stateBase64 != "undefined" else {
+            print("[CRDTManager] getFullStateBase64: note \(noteId) not loaded or no state")
+            return nil
+        }
+
+        return stateBase64
+    }
+
     // MARK: - Memory Management
 
     /// Clear all cached documents

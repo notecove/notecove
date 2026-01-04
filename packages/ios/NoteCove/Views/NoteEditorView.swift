@@ -6,7 +6,6 @@ import PhotosUI
 struct NoteEditorView: View {
     let note: Note
     let startInEditMode: Bool
-    @State private var htmlContent: String?
     @State private var yjsStateBase64: String?
     @State private var isLoading = true
     @State private var isEditing = false
@@ -15,6 +14,8 @@ struct NoteEditorView: View {
     @State private var editorWebView: WKWebView?
     @State private var showingImagePicker = false
     @State private var selectedPhoto: PhotosPickerItem?
+    @State private var showSyncIndicator = false
+    @State private var isEditorReady = false
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
@@ -37,33 +38,61 @@ struct NoteEditorView: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if isEditing {
-                VStack(spacing: 0) {
-                    // Formatting toolbar
-                    EditorFormattingToolbar(webView: editorWebView, onInsertImage: {
-                        showingImagePicker = true
-                    })
-
-                    TipTapWebView(
-                        noteId: note.id,
-                        yjsStateBase64: yjsStateBase64,
-                        htmlContent: htmlContent,
-                        webViewBinding: $editorWebView,
-                        onContentChanged: { noteId, json in
-                            print("[NoteEditorView] Content changed for \(noteId)")
-                        },
-                        onReady: {
-                            print("[NoteEditorView] Editor ready")
-                        },
-                        onError: { error in
-                            print("[NoteEditorView] Editor error: \(error)")
-                            errorMessage = error
-                            isEditing = false
+            } else if yjsStateBase64 != nil || storageManager.activeDirectory != nil {
+                // Use TipTapWebView for both viewing and editing
+                ZStack(alignment: .topTrailing) {
+                    VStack(spacing: 0) {
+                        // Formatting toolbar - only show when editing
+                        if isEditing {
+                            EditorFormattingToolbar(webView: editorWebView, onInsertImage: {
+                                showingImagePicker = true
+                            })
                         }
-                    )
+
+                        TipTapWebView(
+                            noteId: note.id,
+                            yjsStateBase64: yjsStateBase64,
+                            htmlContent: nil,
+                            webViewBinding: $editorWebView,
+                            onContentChanged: { noteId, json in
+                                if isEditing {
+                                    print("[NoteEditorView] Content changed for \(noteId)")
+                                }
+                            },
+                            onReady: {
+                                print("[NoteEditorView] Editor ready (editable: \(isEditing))")
+                                isEditorReady = true
+                                // Set editable state
+                                editorWebView?.evaluateJavaScript("NoteCoveEditor.setEditable(\(isEditing))") { _, _ in }
+                                // Register with NoteEditorBridge for live updates
+                                if let webView = editorWebView {
+                                    NoteEditorBridge.shared.registerEditor(webView: webView, noteId: note.id)
+                                }
+                            },
+                            onError: { error in
+                                print("[NoteEditorView] Editor error: \(error)")
+                                errorMessage = error
+                            }
+                        )
+                    }
+
+                    // Sync indicator
+                    if showSyncIndicator {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.caption)
+                            Text("Synced")
+                                .font(.caption)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.green.opacity(0.8))
+                        .foregroundColor(.white)
+                        .cornerRadius(4)
+                        .padding(8)
+                        .transition(.opacity)
+                    }
                 }
-            } else if let html = htmlContent {
-                ReadOnlyNoteWebView(htmlContent: html, noteTitle: note.title)
             } else {
                 PlaceholderEditorView(note: note)
             }
@@ -73,7 +102,7 @@ struct NoteEditorView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 // Edit/Done toggle
-                if storageManager.activeDirectory != nil && htmlContent != nil {
+                if storageManager.activeDirectory != nil && yjsStateBase64 != nil {
                     Button(action: toggleEditMode) {
                         Label(
                             isEditing ? "Done" : "Edit",
@@ -103,31 +132,30 @@ struct NoteEditorView: View {
             }
         }
         .onAppear {
-            if startInEditMode && storageManager.activeDirectory != nil {
-                // Skip read-only view for new notes, go straight to editor
-                loadNoteForEditing()
-            } else {
-                loadNoteContent()
-            }
+            isEditing = startInEditMode
+            loadNote()
         }
         .onChange(of: note.id) { _, _ in
-            // Close previous note if editing
-            if isEditing {
-                CRDTManager.shared.closeNote(noteId: note.id)
+            // Flush and close previous note
+            if let webView = editorWebView {
+                webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
             }
+            CRDTManager.shared.closeNote(noteId: note.id)
+            NoteEditorBridge.shared.unregisterEditor()
+            isEditorReady = false
             isEditing = false
-            loadNoteContent()
+            loadNote()
         }
         .onDisappear {
             // Flush pending changes and close note when view disappears
-            if isEditing, let webView = editorWebView {
-                // Trigger immediate save of any pending changes
-                // This calls performAutoSave() which sends 'autoSave' message to Swift
+            if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
             }
-            if isEditing {
-                CRDTManager.shared.closeNote(noteId: note.id)
-            }
+            CRDTManager.shared.closeNote(noteId: note.id)
+            NoteEditorBridge.shared.unregisterEditor()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .noteDidSyncFromOtherInstance)) { notification in
+            handleSyncNotification(notification)
         }
         .photosPicker(isPresented: $showingImagePicker, selection: $selectedPhoto, matching: .images)
         .onChange(of: selectedPhoto) { _, newValue in
@@ -190,102 +218,34 @@ struct NoteEditorView: View {
 
     private func toggleEditMode() {
         if isEditing {
-            // Save changes before switching to read-only mode
-            saveAndExitEditMode()
-        } else {
-            // Switch to edit mode - load Yjs state
-            loadNoteForEditing()
-        }
-    }
-
-    private func saveAndExitEditMode() {
-        guard let webView = editorWebView else {
-            // No webview - just exit
+            // Exiting edit mode - save and switch to read-only
+            if let webView = editorWebView {
+                // Flush any pending changes
+                webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in
+                    // Set to read-only
+                    webView.evaluateJavaScript("NoteCoveEditor.setEditable(false)") { _, _ in }
+                }
+            }
             isEditing = false
-            CRDTManager.shared.closeNote(noteId: note.id)
-            loadNoteContent()
-            return
-        }
-
-        isSaving = true
-
-        // Call JS to sync editor content and get Yjs update
-        webView.evaluateJavaScript("NoteCoveEditor.syncAndGetUpdate()") { result, error in
-            Task { @MainActor in
-                defer {
-                    isSaving = false
-                    isEditing = false
-                    editorWebView = nil
-                    CRDTManager.shared.closeNote(noteId: note.id)
-                    loadNoteContent()
-                }
-
-                if let error = error {
-                    print("[NoteEditorView] Error syncing editor: \(error.localizedDescription)")
-                    return
-                }
-
-                guard let updateBase64 = result as? String, !updateBase64.isEmpty else {
-                    print("[NoteEditorView] No update to save")
-                    return
-                }
-
-                // Save the update to disk and sync to database (write-through)
-                do {
-                    // 1. Save CRDT to disk
-                    try CRDTManager.shared.saveNoteUpdate(noteId: note.id, updateBase64: updateBase64)
-                    print("[NoteEditorView] CRDT changes saved successfully")
-
-                    // 2. Sync to database for instant UI update
-                    await BackgroundSyncService.shared.syncChangedNotes([note.id])
-                    print("[NoteEditorView] Database sync completed")
-                } catch {
-                    print("[NoteEditorView] Error saving changes: \(error)")
-                }
+        } else {
+            // Entering edit mode
+            isEditing = true
+            if let webView = editorWebView {
+                webView.evaluateJavaScript("NoteCoveEditor.setEditable(true)") { _, _ in }
             }
         }
     }
 
-    private func loadNoteContent() {
-        // Check if we have an active storage directory
+    /// Load the note (Yjs state) for viewing or editing
+    private func loadNote() {
         guard storageManager.activeDirectory != nil else {
-            // No SD - show placeholder
             isLoading = false
-            htmlContent = nil
+            yjsStateBase64 = nil
             return
         }
 
         isLoading = true
         errorMessage = nil
-
-        Task { @MainActor in
-            // Small delay to allow any pending auto-saves to complete.
-            // See loadNoteForEditing for detailed explanation.
-            try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
-
-            do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
-                }
-
-                let html = try crdtManager.loadNoteContentAsHTML(noteId: note.id)
-                htmlContent = html
-                isLoading = false
-            } catch {
-                print("[NoteEditorView] Error loading note content: \(error)")
-                errorMessage = "Could not load note content"
-                isLoading = false
-            }
-        }
-    }
-
-    private func loadNoteForEditing() {
-        guard storageManager.activeDirectory != nil else {
-            isLoading = false
-            return
-        }
 
         Task { @MainActor in
             // Small delay to allow any pending auto-saves from the previous note to complete.
@@ -304,11 +264,28 @@ struct NoteEditorView: View {
                 let state = try crdtManager.loadNoteStateForEditor(noteId: note.id)
                 yjsStateBase64 = state
                 isLoading = false
-                isEditing = true
             } catch {
-                print("[NoteEditorView] Error loading note for editing: \(error)")
-                errorMessage = "Could not open note for editing"
+                print("[NoteEditorView] Error loading note: \(error)")
+                errorMessage = "Could not load note"
                 isLoading = false
+            }
+        }
+    }
+
+    private func handleSyncNotification(_ notification: Notification) {
+        guard let syncedNoteId = notification.userInfo?["noteId"] as? String,
+              syncedNoteId == note.id else {
+            return
+        }
+
+        // Show sync indicator briefly (update is pushed via NoteEditorBridge)
+        withAnimation {
+            showSyncIndicator = true
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            withAnimation {
+                showSyncIndicator = false
             }
         }
     }

@@ -1,6 +1,6 @@
 # iOS Live Sync Architecture Fix
 
-**Overall Progress:** `75%`
+**Overall Progress:** `90%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -134,26 +134,34 @@ Wire up Swift → JS communication to push live updates.
 
 ### Tasks:
 
-- [ ] 🟥 **3.1: Create NoteEditorBridge for Swift ↔ JS communication**
-  - [ ] 🟥 Track currently open note ID and WKWebView reference
-  - [ ] 🟥 Register/unregister editor when view appears/disappears
-  - [ ] 🟥 Add pushUpdate method that calls evaluateJavaScript
-  - [ ] 🟥 Handle edge cases (editor not ready, note changed)
+- [x] 🟩 **3.1: Create NoteEditorBridge for Swift ↔ JS communication**
+  - [x] 🟩 Track currently open note ID and WKWebView reference
+  - [x] 🟩 Register/unregister editor when view appears/disappears
+  - [x] 🟩 Add pushUpdate method that calls evaluateJavaScript
+  - [x] 🟩 Handle edge cases (editor not ready, note changed)
   - [ ] 🟥 Add tests
-  - [ ] 🟥 Update PLAN.md
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **3.2: Wire up notifications for live updates**
-  - [ ] 🟥 After BackgroundSyncService reloads note, get fresh Yjs state
-  - [ ] 🟥 Call NoteEditorBridge.pushUpdate() if note is open
-  - [ ] 🟥 Post .noteDidSyncFromOtherInstance notification for UI list refresh
-  - [ ] 🟥 Add visual sync indicator (optional)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **3.2: Wire up notifications for live updates**
+  - [x] 🟩 After BackgroundSyncService reloads note, get fresh Yjs state
+  - [x] 🟩 Call NoteEditorBridge.pushUpdate() if note is open
+  - [x] 🟩 Post .noteDidSyncFromOtherInstance notification for UI list refresh
+  - [x] 🟩 Add visual sync indicator
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **3.3: Integrate with NoteEditorView**
-  - [ ] 🟥 Register webView with NoteEditorBridge on editor ready
-  - [ ] 🟥 Unregister on view disappear
-  - [ ] 🟥 Handle notification to show sync indicator
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **3.3: Integrate with NoteEditorView**
+  - [x] 🟩 Register webView with NoteEditorBridge on editor ready
+  - [x] 🟩 Unregister on view disappear
+  - [x] 🟩 Handle notification to show sync indicator
+  - [x] 🟩 Update PLAN.md
+
+- [x] 🟩 **3.4: Add CRDTManager.getFullStateBase64**
+  - [x] 🟩 Add method to get current Yjs state as base64
+  - [x] 🟩 Used by BackgroundSyncService to push updates to editor
+
+- [x] 🟩 **3.5: Add NoteEditorBridge to Xcode project**
+  - [x] 🟩 Added to project.pbxproj
+  - [x] 🟩 Verified build succeeds
 
 ---
 

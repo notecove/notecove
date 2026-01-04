@@ -168,7 +168,7 @@ final class BackgroundSyncService: ObservableObject {
 
     /// Sync notes that changed (detected by SyncMonitor or ActivityMonitor)
     /// - Parameter noteIds: IDs of notes that changed
-    /// - Parameter fromOtherInstance: If true, posts per-note notifications for live updates
+    /// - Parameter fromOtherInstance: If true, posts per-note notifications and pushes live updates to open editor
     func syncChangedNotes(_ noteIds: [String], fromOtherInstance: Bool = false) async {
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
@@ -181,9 +181,20 @@ final class BackgroundSyncService: ObservableObject {
             do {
                 _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
 
-                // If this change came from another instance, post per-note notification
-                // This is used by the editor to know when to refresh content
+                // If this change came from another instance, push update to open editor
                 if fromOtherInstance {
+                    // Check if this note is open in the editor
+                    if NoteEditorBridge.shared.currentNoteId == noteId {
+                        // Load the note state to push to editor
+                        // This reloads from disk to get the merged state
+                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId) {
+                            NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
+                            // Close the note we just loaded (editor has its own copy)
+                            crdtManager.closeNote(noteId: noteId)
+                        }
+                    }
+
+                    // Post per-note notification for UI updates (e.g., sync indicator)
                     NotificationCenter.default.post(
                         name: .noteDidSyncFromOtherInstance,
                         object: nil,
