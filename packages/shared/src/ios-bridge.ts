@@ -459,17 +459,30 @@ const bridge: NoteCoveBridge = {
           html += '</li>';
           break;
 
+        case 'taskList':
+          html = '<ul class="task-list">';
+          elem.forEach((child) => {
+            if (child instanceof Y.XmlElement) {
+              html += convertToHTML(child);
+            }
+          });
+          html += '</ul>';
+          break;
+
         case 'taskItem': {
-          const checked = attrs.checked;
-          const isChecked = checked === 'true';
-          const checkState = isChecked ? '☑' : checked === 'indeterminate' ? '◐' : '☐';
-          html = `<li class="task-item" data-checked="${checked}">${checkState} `;
+          const checked = attrs.checked as string | boolean | undefined;
+          const isChecked = checked === 'true' || checked === true;
+          const checkboxClass = isChecked ? 'task-checkbox checked' : 'task-checkbox';
+          const contentClass = isChecked ? 'task-content completed' : 'task-content';
+          html = `<li class="task-item" data-checked="${isChecked}">`;
+          html += `<div class="${checkboxClass}"></div>`;
+          html += `<div class="${contentClass}">`;
           elem.forEach((child) => {
             if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
               html += convertToHTML(child);
             }
           });
-          html += '</li>';
+          html += '</div></li>';
           break;
         }
 

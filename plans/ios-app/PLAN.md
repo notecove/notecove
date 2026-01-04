@@ -159,14 +159,14 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
   - [x] 🟩 Context-aware error icons and colors in UI
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **2.8 Desktop-iOS Sync Testing**
-  - [ ] 🟥 Test: Create note on desktop, verify appears on iOS
-  - [ ] 🟥 Test: Edit note on desktop, verify updates on iOS
-  - [ ] 🟥 Test: Create folder on desktop, verify appears on iOS
-  - [ ] 🟥 Test: Move note on desktop, verify moves on iOS
-  - [ ] 🟥 Test on physical device (not just simulator)
-  - [ ] 🟥 Document any sync issues discovered
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **2.8 Desktop-iOS Sync Testing** ✅
+  - [x] 🟩 Test: Create note on desktop, verify appears on iOS
+  - [x] 🟩 Test: Edit note on desktop, verify updates on iOS
+  - [x] 🟩 Test: Create folder on desktop, verify appears on iOS
+  - [x] 🟩 Test: Move note on desktop, verify moves on iOS
+  - [x] 🟩 Test on physical device (not just simulator)
+  - [x] 🟩 Document any sync issues discovered
+  - [x] 🟩 Update PLAN.md
 
 ---
 

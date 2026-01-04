@@ -8572,6 +8572,54 @@ ${err.toString()}`);
     return generateCompactId();
   }
 
+  // src/utils/heading-extractor.ts
+  function generateHeadingId() {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+    let id2 = "h_";
+    for (let i = 0; i < 8; i++) {
+      id2 += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return id2;
+  }
+  function isValidHeadingId(id2) {
+    return /^h_[A-Za-z0-9_-]{8}$/.test(id2);
+  }
+  function extractHeadingsFromFragment(fragment) {
+    const headings = [];
+    for (let i = 0; i < fragment.length; i++) {
+      const node = fragment.get(i);
+      if (!node || !(node instanceof YXmlElement)) {
+        continue;
+      }
+      if (node.nodeName === "heading") {
+        const levelAttr = node.getAttribute("level");
+        const level = typeof levelAttr === "number" ? levelAttr : parseInt(String(levelAttr), 10) || 1;
+        const existingId = node.getAttribute("id");
+        const text2 = extractTextFromXmlElement(node);
+        if (text2.trim()) {
+          headings.push({
+            text: text2.trim(),
+            level,
+            // Use existing ID if valid, otherwise generate one
+            id: existingId && isValidHeadingId(existingId) ? existingId : generateHeadingId()
+          });
+        }
+      }
+    }
+    return headings;
+  }
+  function extractTextFromXmlElement(element2) {
+    let text2 = "";
+    element2.forEach((child) => {
+      if (child instanceof YXmlText) {
+        text2 += child.toString();
+      } else if (child instanceof YXmlElement) {
+        text2 += extractTextFromXmlElement(child);
+      }
+    });
+    return text2;
+  }
+
   // src/crdt/note-doc.ts
   var NoteDoc = class _NoteDoc {
     constructor(noteId, existingDoc) {
@@ -8708,6 +8756,13 @@ ${err.toString()}`);
      */
     getContentText() {
       return JSON.stringify(this.content.toJSON());
+    }
+    /**
+     * Get all headings from the note content.
+     * Returns headings with their text, level, and ID for autocomplete and link navigation.
+     */
+    getHeadings() {
+      return extractHeadingsFromFragment(this.content);
     }
     // ============================================================================
     // COMMENTS
@@ -9986,17 +10041,29 @@ ${err.toString()}`);
             });
             html2 += "</li>";
             break;
+          case "taskList":
+            html2 = '<ul class="task-list">';
+            elem.forEach((child) => {
+              if (child instanceof YXmlElement) {
+                html2 += convertToHTML(child);
+              }
+            });
+            html2 += "</ul>";
+            break;
           case "taskItem": {
             const checked = attrs.checked;
-            const isChecked = checked === "true";
-            const checkState = isChecked ? "\u2611" : checked === "indeterminate" ? "\u25D0" : "\u2610";
-            html2 = `<li class="task-item" data-checked="${checked}">${checkState} `;
+            const isChecked = checked === "true" || checked === true;
+            const checkboxClass = isChecked ? "task-checkbox checked" : "task-checkbox";
+            const contentClass = isChecked ? "task-content completed" : "task-content";
+            html2 = `<li class="task-item" data-checked="${isChecked}">`;
+            html2 += `<div class="${checkboxClass}"></div>`;
+            html2 += `<div class="${contentClass}">`;
             elem.forEach((child) => {
               if (child instanceof YXmlText || child instanceof YXmlElement) {
                 html2 += convertToHTML(child);
               }
             });
-            html2 += "</li>";
+            html2 += "</div></li>";
             break;
           }
           case "blockquote":
@@ -10255,9 +10322,7 @@ ${err.toString()}`);
      */
     createLogFileFromUpdate(updateBase64, timestamp, sequence = 1) {
       const updateBytes = base64ToUint8Array(updateBase64);
-      const logData = createLogFile([
-        { timestamp, sequence, data: updateBytes }
-      ]);
+      const logData = createLogFile([{ timestamp, sequence, data: updateBytes }]);
       return uint8ArrayToBase64(logData);
     },
     /**

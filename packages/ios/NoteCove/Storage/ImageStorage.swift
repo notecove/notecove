@@ -31,33 +31,37 @@ final class ImageStorage: Sendable {
         }
         let sdId = activeDir.id
 
+        // Normalize image orientation to .up before encoding
+        // This fixes issues where EXIF orientation isn't respected by all readers
+        let normalizedImage = normalizeImageOrientation(image)
+
         // Convert image to data
         let imageData: Data
         let fileExtension: String
 
         switch mimeType {
         case "image/png":
-            guard let data = image.pngData() else {
+            guard let data = normalizedImage.pngData() else {
                 throw ImageStorageError.encodingFailed
             }
             imageData = data
             fileExtension = "png"
         case "image/jpeg", "image/jpg":
-            guard let data = image.jpegData(compressionQuality: 0.85) else {
+            guard let data = normalizedImage.jpegData(compressionQuality: 0.85) else {
                 throw ImageStorageError.encodingFailed
             }
             imageData = data
             fileExtension = "jpg"
         case "image/heic":
             // For HEIC, convert to JPEG for compatibility
-            guard let data = image.jpegData(compressionQuality: 0.85) else {
+            guard let data = normalizedImage.jpegData(compressionQuality: 0.85) else {
                 throw ImageStorageError.encodingFailed
             }
             imageData = data
             fileExtension = "jpg"
         default:
             // Default to JPEG for unknown types
-            guard let data = image.jpegData(compressionQuality: 0.85) else {
+            guard let data = normalizedImage.jpegData(compressionQuality: 0.85) else {
                 throw ImageStorageError.encodingFailed
             }
             imageData = data
@@ -177,6 +181,27 @@ final class ImageStorage: Sendable {
         }
 
         return false
+    }
+
+    // MARK: - Image Orientation Normalization
+
+    /// Normalize image orientation to .up
+    ///
+    /// iOS images often have EXIF orientation metadata that some readers don't respect.
+    /// This function redraws the image with the correct pixel orientation.
+    private func normalizeImageOrientation(_ image: UIImage) -> UIImage {
+        // If already upright, return as-is
+        if image.imageOrientation == .up {
+            return image
+        }
+
+        // Redraw the image with normalized orientation
+        UIGraphicsBeginImageContextWithOptions(image.size, false, image.scale)
+        image.draw(in: CGRect(origin: .zero, size: image.size))
+        let normalizedImage = UIGraphicsGetImageFromCurrentImageContext()
+        UIGraphicsEndImageContext()
+
+        return normalizedImage ?? image
     }
 }
 
