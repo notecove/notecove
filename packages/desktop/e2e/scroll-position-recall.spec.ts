@@ -115,13 +115,15 @@ async function getScrollPosition(page: Page): Promise<number> {
 }
 
 /**
- * Set the scroll position of the editor container
+ * Set the scroll position of the editor container and dispatch scroll event
  */
 async function setScrollPosition(page: Page, scrollTop: number): Promise<void> {
   await page.evaluate((targetScroll) => {
     const container = document.querySelector('[data-testid="editor-scroll-container"]');
     if (container) {
       container.scrollTop = targetScroll;
+      // Dispatch scroll event since programmatic scrollTop changes may not fire it
+      container.dispatchEvent(new Event('scroll', { bubbles: true }));
     }
   }, scrollTop);
   // Wait for scroll to settle and be reported
@@ -129,13 +131,15 @@ async function setScrollPosition(page: Page, scrollTop: number): Promise<void> {
 }
 
 /**
- * Scroll to the bottom of the editor
+ * Scroll to the bottom of the editor and dispatch scroll event
  */
 async function scrollToBottom(page: Page): Promise<number> {
   return await page.evaluate(() => {
     const container = document.querySelector('[data-testid="editor-scroll-container"]');
     if (container) {
       container.scrollTop = container.scrollHeight;
+      // Dispatch scroll event since programmatic scrollTop changes may not fire it
+      container.dispatchEvent(new Event('scroll', { bubbles: true }));
       return container.scrollTop;
     }
     return 0;
@@ -176,6 +180,8 @@ test.describe('Scroll Position Recall - Note Switching', () => {
       const maxScroll = scrollHeight - clientHeight;
       const targetScroll = Math.floor(maxScroll * 0.5); // 50% of scrollable range
       container.scrollTop = targetScroll;
+      // Dispatch scroll event since programmatic scrollTop changes may not fire it
+      container.dispatchEvent(new Event('scroll', { bubbles: true }));
       return { scrollHeight, clientHeight, targetScroll, actualScroll: container.scrollTop };
     });
     console.log(
@@ -263,6 +269,8 @@ test.describe('Scroll Position Recall - Note Switching', () => {
         const maxScroll = container.scrollHeight - container.clientHeight;
         const targetScroll = Math.floor(maxScroll * (pct / 100));
         container.scrollTop = targetScroll;
+        // Dispatch scroll event since programmatic scrollTop changes may not fire it
+        container.dispatchEvent(new Event('scroll', { bubbles: true }));
         return container.scrollTop;
       }, percent);
     };
@@ -341,6 +349,8 @@ test.describe('Scroll Position Recall - App Restart', () => {
       const maxScroll = container.scrollHeight - container.clientHeight;
       const targetScroll = Math.floor(maxScroll * 0.5);
       container.scrollTop = targetScroll;
+      // Dispatch scroll event since programmatic scrollTop changes may not fire it
+      container.dispatchEvent(new Event('scroll', { bubbles: true }));
       return { targetScroll, actualScroll: container.scrollTop };
     });
     console.log(

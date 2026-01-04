@@ -54,7 +54,10 @@ export function useEditorStateRestoration(
     scrollTop: number;
     cursorPosition: number;
   } | null>(null);
-  const hasRestoredStateRef = useRef(false);
+  // Track which note we've restored state for (to prevent duplicate restoration)
+  const lastRestoredNoteIdRef = useRef<string | null>(null);
+  // Track when restoration is in progress to prevent saving scroll during restoration
+  const isRestoringRef = useRef(false);
 
   // Report current note to window state manager when note changes
   useEffect(() => {
@@ -67,9 +70,9 @@ export function useEditorStateRestoration(
   useEffect(() => {
     if (!noteId || isLoading) return;
 
-    // Only attempt restoration once per note load
-    if (hasRestoredStateRef.current) return;
-    hasRestoredStateRef.current = true;
+    // Only attempt restoration once per note (prevents duplicate loads for same note)
+    if (lastRestoredNoteIdRef.current === noteId) return;
+    lastRestoredNoteIdRef.current = noteId;
 
     const loadSavedState = async () => {
       // First try window state (for session restoration within same app run)
@@ -102,12 +105,15 @@ export function useEditorStateRestoration(
     const container = editorContainerRef.current;
     if (!container) return;
 
+    // Mark restoration in progress to prevent scroll handler from overwriting
+    isRestoringRef.current = true;
+
     // For long notes, content may not be fully rendered immediately.
     // We retry scroll restoration until it succeeds or we give up.
     const targetScrollTop = savedState.scrollTop;
     const targetCursorPosition = savedState.cursorPosition;
     let attempts = 0;
-    const maxAttempts = 10;
+    const maxAttempts = 15; // Increased from 10 to give more time for content
     const retryDelay = 100; // ms between retries
 
     const attemptRestore = () => {
@@ -151,8 +157,13 @@ export function useEditorStateRestoration(
         }
       }
 
-      // Clear saved state after restoration
+      // Clear saved state and mark restoration complete
       setSavedState(null);
+      // Allow scroll saving again after a small delay to avoid race with the scroll event
+      // triggered by setting container.scrollTop
+      setTimeout(() => {
+        isRestoringRef.current = false;
+      }, 50);
     };
 
     // Start with initial delay to let first render complete
@@ -162,15 +173,20 @@ export function useEditorStateRestoration(
       if (timerId) {
         clearTimeout(timerId);
       }
+      isRestoringRef.current = false;
     };
   }, [editor, isLoading, savedState, editorContainerRef]);
 
   // Track scroll position changes
+  // IMPORTANT: Don't save scroll position while loading or during restoration
   useEffect(() => {
     const container = editorContainerRef.current;
-    if (!container) return;
+    if (!container || isLoading) return;
 
     const handleScroll = () => {
+      // Don't save scroll position during restoration to avoid overwriting
+      if (isRestoringRef.current) return;
+
       const scrollTop = container.scrollTop;
       // Report to window state (for session restoration)
       reportWindowScrollPosition(scrollTop);
@@ -184,13 +200,17 @@ export function useEditorStateRestoration(
     return () => {
       container.removeEventListener('scroll', handleScroll);
     };
-  }, [reportWindowScrollPosition, reportNoteScrollPosition, noteId, editorContainerRef]);
+  }, [reportWindowScrollPosition, reportNoteScrollPosition, noteId, isLoading, editorContainerRef]);
 
   // Track cursor position changes
+  // IMPORTANT: Don't save cursor position while loading or during restoration
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || isLoading) return;
 
     const handleSelectionUpdate = () => {
+      // Don't save cursor position during restoration to avoid overwriting
+      if (isRestoringRef.current) return;
+
       const { from } = editor.state.selection;
       // Report to window state (for session restoration)
       reportCursorPosition(from);
@@ -204,7 +224,7 @@ export function useEditorStateRestoration(
     return () => {
       editor.off('selectionUpdate', handleSelectionUpdate);
     };
-  }, [editor, noteId, reportCursorPosition, reportNoteCursorPosition]);
+  }, [editor, noteId, isLoading, reportCursorPosition, reportNoteCursorPosition]);
 
   // Report final state on unmount
   useEffect(() => {
@@ -218,9 +238,8 @@ export function useEditorStateRestoration(
     };
   }, [editor, reportFinalState, editorContainerRef]);
 
-  // Reset restoration flag when note changes
-  useEffect(() => {
-    hasRestoredStateRef.current = false;
-    setSavedState(null);
-  }, [noteId]);
+  // Note: We don't need to clear savedState when noteId changes because:
+  // 1. The load effect (line 67) will set the correct state for the new note
+  // 2. Clearing it here would race with the async load and potentially clear the loaded state
+  // 3. The lastRestoredNoteIdRef tracks which note we've loaded for, preventing duplicate loads
 }
