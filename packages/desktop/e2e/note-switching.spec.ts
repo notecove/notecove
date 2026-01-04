@@ -71,10 +71,13 @@ test.describe('Note Switching', () => {
     await createButton.click();
     await window1.waitForTimeout(500);
 
-    // Type some content with a title
+    // Type some content with a title - use keyboard.type + Enter for proper paragraphs
     const editor = window1.locator('.ProseMirror');
     await editor.click();
-    await editor.fill('Test Title\nThis is the content');
+    await window1.keyboard.press('Meta+a'); // Select all (clear welcome content if any)
+    await window1.keyboard.type('Test Title');
+    await window1.keyboard.press('Enter');
+    await window1.keyboard.type('This is the content');
     await window1.waitForTimeout(1000);
 
     // Check that the title appears in the notes list
@@ -82,11 +85,12 @@ test.describe('Note Switching', () => {
     const notesList = middlePanel.locator('text=Test Title').first();
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
-    // Edit the title
+    // Edit the title - clear all and retype with new title
     await editor.click();
-    await window1.keyboard.press('Home'); // Go to start of document
-    await window1.keyboard.press('Control+A'); // Select first line
-    await editor.fill('Updated Title\nThis is the content');
+    await window1.keyboard.press('Meta+a'); // Select all
+    await window1.keyboard.type('Updated Title');
+    await window1.keyboard.press('Enter');
+    await window1.keyboard.type('This is the content');
     await window1.waitForTimeout(1000);
 
     // Check that the updated title appears in the notes list
@@ -99,15 +103,17 @@ test.describe('Note Switching', () => {
   test('should preserve note content when switching away and back', async () => {
     console.log('[Test] Starting content persistence test');
 
-    // Create first note with content
+    // Create first note with content - use keyboard.type + Enter for proper paragraphs
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
     await window1.waitForTimeout(500);
 
     const editor = window1.locator('.ProseMirror');
     await editor.click();
-    const firstNoteContent = 'First Note Content\nThis should persist';
-    await editor.fill(firstNoteContent);
+    await window1.keyboard.press('Meta+a'); // Select all
+    await window1.keyboard.type('First Note Content');
+    await window1.keyboard.press('Enter');
+    await window1.keyboard.type('This should persist');
     await window1.waitForTimeout(1000);
 
     // Create second note
@@ -115,7 +121,8 @@ test.describe('Note Switching', () => {
     await window1.waitForTimeout(500);
 
     await editor.click();
-    await editor.fill('Second Note Content');
+    await window1.keyboard.press('Meta+a'); // Select all
+    await window1.keyboard.type('Second Note Content');
     await window1.waitForTimeout(1000);
 
     // Click back to first note
@@ -134,30 +141,37 @@ test.describe('Note Switching', () => {
   test('should not corrupt note content on rapid note switching (unmount race condition)', async () => {
     console.log('[Test] Starting rapid switching/unmount race condition test');
 
-    // Create first note with specific content
+    // Create first note with specific content - use keyboard.type + Enter for proper paragraphs
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
     await window1.waitForTimeout(500);
 
     const editor = window1.locator('.ProseMirror');
     await editor.click();
-    const note1Content = 'Note One Title\nThis is important content that must not be lost';
-    await editor.fill(note1Content);
+    await window1.keyboard.press('Meta+a'); // Select all
+    await window1.keyboard.type('Note One Title');
+    await window1.keyboard.press('Enter');
+    await window1.keyboard.type('This is important content that must not be lost');
     await window1.waitForTimeout(1000);
 
     // Create second note
     await createButton.click();
     await window1.waitForTimeout(500);
     await editor.click();
-    const note2Content = 'Note Two Title\nSecond note content';
-    await editor.fill(note2Content);
+    await window1.keyboard.press('Meta+a'); // Select all
+    await window1.keyboard.type('Note Two Title');
+    await window1.keyboard.press('Enter');
+    await window1.keyboard.type('Second note content');
     await window1.waitForTimeout(1000);
 
     // Create third note
     await createButton.click();
     await window1.waitForTimeout(500);
     await editor.click();
-    await editor.fill('Note Three Title\nThird note');
+    await window1.keyboard.press('Meta+a'); // Select all
+    await window1.keyboard.type('Note Three Title');
+    await window1.keyboard.press('Enter');
+    await window1.keyboard.type('Third note');
     await window1.waitForTimeout(1000);
 
     // Rapidly switch between notes to trigger potential unmount race condition
@@ -260,15 +274,17 @@ test.describe('Note Switching - Multi-Window', () => {
   test('should not clear content in window 2 when switching away in window 1', async () => {
     console.log('[Test] Starting multi-window content persistence test');
 
-    // Create a note in window 1
+    // Create a note in window 1 - use keyboard.type + Enter for proper paragraphs
     const createButton1 = window1.getByTitle('Create note');
     await createButton1.click();
     await window1.waitForTimeout(500);
 
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
-    const noteContent = 'Multi-Window Test Content\nShould persist across windows';
-    await editor1.fill(noteContent);
+    await window1.keyboard.press('Meta+a'); // Select all
+    await window1.keyboard.type('Multi-Window Test Content');
+    await window1.keyboard.press('Enter');
+    await window1.keyboard.type('Should persist across windows');
     await window1.waitForTimeout(1000);
 
     // Open a second window using the test window creation
@@ -304,7 +320,8 @@ test.describe('Note Switching - Multi-Window', () => {
     await createButton1.click();
     await window1.waitForTimeout(500);
     await editor1.click();
-    await editor1.fill('Different Note');
+    await window1.keyboard.press('Meta+a'); // Select all
+    await window1.keyboard.type('Different Note');
     await window1.waitForTimeout(2000);
 
     // Verify content is STILL visible in window 2
