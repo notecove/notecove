@@ -16,7 +16,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 
 test.describe('cross-machine sync - note updates', () => {
   let instance1: ElectronApplication;
@@ -111,7 +111,7 @@ test.describe('cross-machine sync - note updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'livetitle-instance-1',
+        INSTANCE_ID: 'livetitle-instance-001',
       },
       timeout: 60000,
     });
@@ -137,7 +137,7 @@ test.describe('cross-machine sync - note updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'livetitle-instance-2',
+        INSTANCE_ID: 'livetitle-instance-002',
       },
       timeout: 60000,
     });
@@ -186,7 +186,7 @@ test.describe('cross-machine sync - note updates', () => {
     }, newTitle);
 
     // Wait for content to be processed by the CRDT system
-    await window1.waitForTimeout(3000);
+    await window1.waitForTimeout(1000);
     console.log(`[LiveTitleSync] New title: ${newTitle}`);
 
     // Verify title changed in Instance 1's note list using retrying assertion
@@ -195,10 +195,16 @@ test.describe('cross-machine sync - note updates', () => {
     await expect(updatedNote1).toBeVisible({ timeout: 30000 });
     console.log('[LiveTitleSync] Instance 1 note list updated');
 
-    // === Wait for sync to Instance 2 using retrying assertion ===
-    console.log('[LiveTitleSync] Waiting for title sync to Instance 2...');
+    // === Wait for file sync to complete using barrier mechanism ===
+    // This ensures files are synced, then Playwright's retrying assertion handles ActivitySync timing
+    console.log('[LiveTitleSync] Waiting for file sync barrier...');
+    await waitForFileSyncBarrier(simulator);
+    console.log('[LiveTitleSync] File sync barrier complete');
+
+    // === Verify Instance 2 sees the update ===
+    console.log('[LiveTitleSync] Checking Instance 2 for title update...');
     const updatedNote2 = notesList2.locator(`li:has-text("${newTitle}")`);
-    // Use retrying assertion instead of fixed wait + one-shot check
+    // Files are synced, now wait for ActivitySync to process and UI to update
     await expect(updatedNote2).toBeVisible({ timeout: 60000 });
     console.log('[LiveTitleSync] Instance 2 note list updated');
 
@@ -239,7 +245,7 @@ test.describe('cross-machine sync - note updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'livepin-instance-1',
+        INSTANCE_ID: 'livepin-instance-00001',
       },
       timeout: 60000,
     });
@@ -265,7 +271,7 @@ test.describe('cross-machine sync - note updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'livepin-instance-2',
+        INSTANCE_ID: 'livepin-instance-00002',
       },
       timeout: 60000,
     });
@@ -361,7 +367,7 @@ test.describe('cross-machine sync - note updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'titleunopened-instance-1',
+        INSTANCE_ID: 'titleunopen-inst-00001',
       },
       timeout: 60000,
     });
@@ -387,7 +393,7 @@ test.describe('cross-machine sync - note updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'titleunopened-instance-2',
+        INSTANCE_ID: 'titleunopen-inst-00002',
       },
       timeout: 60000,
     });
@@ -494,7 +500,7 @@ test.describe('cross-machine sync - note updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'unpin-instance-1',
+        INSTANCE_ID: 'unpin-instance-0000001',
       },
       timeout: 60000,
     });
@@ -523,8 +529,10 @@ test.describe('cross-machine sync - note updates', () => {
     await expect(pinIcon1).toBeVisible({ timeout: 30000 });
     console.log('[UnpinSync] Instance 1 note pinned');
 
-    // Wait for initial sync
-    await window1.waitForTimeout(5000);
+    // Wait for file sync to complete before launching Instance 2
+    console.log('[UnpinSync] Waiting for file sync barrier before launching Instance 2...');
+    await waitForFileSyncBarrier(simulator);
+    console.log('[UnpinSync] File sync complete');
 
     // Launch Instance 2
     console.log('[UnpinSync] Launching Instance 2...');
@@ -534,7 +542,7 @@ test.describe('cross-machine sync - note updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'unpin-instance-2',
+        INSTANCE_ID: 'unpin-instance-0000002',
       },
       timeout: 60000,
     });
@@ -549,10 +557,11 @@ test.describe('cross-machine sync - note updates', () => {
     console.log('[UnpinSync] Instance 2 ready');
 
     // Verify Instance 2 sees the note as pinned using retrying assertion
+    // Use 60s timeout because Instance 2 needs to process ActivitySync updates after startup
     const notesList2 = window2.locator('[data-testid="notes-list"]');
     const welcomeNote2 = notesList2.locator('li:has-text("Welcome to NoteCove")');
     const pinIcon2Before = welcomeNote2.locator('[data-testid="PushPinIcon"]');
-    await expect(pinIcon2Before).toBeVisible({ timeout: 30000 });
+    await expect(pinIcon2Before).toBeVisible({ timeout: 60000 });
     console.log('[UnpinSync] Instance 2 note pinned before');
 
     // Now UNPIN in Instance 1

@@ -92,9 +92,30 @@ async function getOtherInstanceActivityLogs(sdPath: string, instanceId: string):
   const activityDir = join(sdPath, 'activity');
   try {
     const files = await fs.readdir(activityDir);
-    return files
-      .filter((f) => f.endsWith('.log') && f !== `${instanceId}.log`)
-      .map((f) => f.replace('.log', ''));
+    const otherInstances: string[] = [];
+
+    for (const f of files) {
+      if (!f.endsWith('.log')) continue;
+
+      const baseName = f.replace('.log', '');
+      let fileInstanceId: string | null = null;
+
+      // Try new dot format: {profileId}.{instanceId}.log
+      const dotIndex = baseName.lastIndexOf('.');
+      if (dotIndex !== -1) {
+        fileInstanceId = baseName.slice(dotIndex + 1);
+      } else {
+        // Old format: just {instanceId}.log
+        fileInstanceId = baseName;
+      }
+
+      // Skip our own log
+      if (fileInstanceId && fileInstanceId !== instanceId) {
+        otherInstances.push(fileInstanceId);
+      }
+    }
+
+    return otherInstances;
   } catch {
     // Activity directory might not exist yet
     return [];
@@ -114,13 +135,34 @@ async function getOtherInstanceCRDTLogs(logsPath: string, instanceId: string): P
     const otherInstances = new Set<string>();
     for (const file of files) {
       if (file.endsWith('.crdtlog')) {
-        // File format: {instanceId}_{timestamp}.crdtlog
-        const parts = file.replace('.crdtlog', '').split('_');
-        if (parts.length >= 2) {
-          const fileInstanceId = parts.slice(0, -1).join('_'); // Handle instance IDs with underscores
-          if (fileInstanceId !== instanceId) {
-            otherInstances.add(fileInstanceId);
+        const baseName = file.replace('.crdtlog', '');
+        let fileInstanceId: string | null = null;
+
+        // Try new dot format first: {profileId}.{instanceId}.{timestamp}.crdtlog
+        // The dot format uses the last part before .crdtlog as timestamp,
+        // second-to-last as instanceId, and first part as profileId
+        const dotMatch = /^(.+)\.([^.]+)\.(\d+)$/.exec(baseName);
+        if (dotMatch) {
+          fileInstanceId = dotMatch[2] ?? null; // instanceId is the second captured group
+        } else {
+          // Try old underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
+          // or legacy format: {instanceId}_{timestamp}.crdtlog
+          const parts = baseName.split('_');
+          if (parts.length >= 2) {
+            // The timestamp is always the last part
+            // For legacy format (2 parts): parts[0] is instanceId
+            // For old format (3+ parts): parts[1] is instanceId (or all but last for complex IDs)
+            if (parts.length === 2) {
+              fileInstanceId = parts[0] ?? null;
+            } else {
+              // Assume middle part is instanceId for old format
+              fileInstanceId = parts[parts.length - 2] ?? null;
+            }
           }
+        }
+
+        if (fileInstanceId && fileInstanceId !== instanceId) {
+          otherInstances.add(fileInstanceId);
         }
       }
     }
@@ -376,19 +418,28 @@ export async function ensureDefaultNote(
     }
   }
 
-  // Create note cache entry in SQLite
+  // Read metadata from CRDT (may include synced pinned/folderId/etc from other instance)
+  const noteDoc = crdtMgr.getNoteDoc(DEFAULT_NOTE_ID);
+  const crdtMetadata = noteDoc?.getMetadata();
+
+  // Create note cache entry in SQLite with metadata from CRDT
+  // Title and content preview will be updated by the IPC handler when the note is first opened
   await db.upsertNote({
     id: DEFAULT_NOTE_ID,
     title: 'Welcome to NoteCove',
     sdId: DEFAULT_SD_ID,
-    folderId: null,
-    created: Date.now(),
-    modified: Date.now(),
-    deleted: false,
-    pinned: false,
+    folderId: crdtMetadata?.folderId ?? null,
+    created: crdtMetadata?.created ?? Date.now(),
+    modified: crdtMetadata?.modified ?? Date.now(),
+    deleted: crdtMetadata?.deleted ?? false,
+    pinned: crdtMetadata?.pinned ?? false,
     contentPreview: 'Your notes, beautifully organized and always in sync.',
     contentText: 'Welcome to NoteCove Your notes, beautifully organized and always in sync.',
   });
+
+  console.log(
+    `[ensureDefaultNote] Created SQLite entry with metadata: pinned=${crdtMetadata?.pinned}, folderId=${crdtMetadata?.folderId}`
+  );
 
   // Set as selected note
   await db.setState('selectedNoteId', DEFAULT_NOTE_ID);

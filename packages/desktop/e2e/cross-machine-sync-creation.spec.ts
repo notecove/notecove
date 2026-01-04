@@ -110,7 +110,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'newnote-instance-1',
+        INSTANCE_ID: 'newnote-instance-00001',
       },
       timeout: 60000,
     });
@@ -206,7 +206,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'newnote-instance-2',
+        INSTANCE_ID: 'newnote-instance-00002',
       },
       timeout: 60000,
     });
@@ -270,7 +270,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'livenew-instance-1',
+        INSTANCE_ID: 'livenew-instance-00001',
       },
       timeout: 60000,
     });
@@ -296,7 +296,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'livenew-instance-2',
+        INSTANCE_ID: 'livenew-instance-00002',
       },
       timeout: 60000,
     });
@@ -399,7 +399,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'livemove-instance-1',
+        INSTANCE_ID: 'livemove-instance-0001',
       },
       timeout: 60000,
     });
@@ -425,7 +425,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'livemove-instance-2',
+        INSTANCE_ID: 'livemove-instance-0002',
       },
       timeout: 60000,
     });

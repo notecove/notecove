@@ -113,7 +113,7 @@ test.describe('cross-machine sync - two instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'cross-machine-instance-1',
+        INSTANCE_ID: 'cross-machine-inst-001',
       },
       timeout: 60000,
     });

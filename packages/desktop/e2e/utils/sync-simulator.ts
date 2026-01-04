@@ -636,12 +636,166 @@ export class FileSyncSimulator {
     string,
     { sourceFilePath: string; destFilePath: string; direction: string }
   > = new Map();
+  // Track pending sync operations (source file -> pending promise)
+  private pendingSyncOperations: Map<string, Promise<void>> = new Map();
+  // Debug logging
+  private debugSync = process.env.DEBUG_SYNC === '1';
 
   constructor(
     private sd1Path: string,
     private sd2Path: string,
     private config: FileSyncSimulatorConfig = defaultFileSyncConfig
   ) {}
+
+  /**
+   * Get the number of pending sync operations
+   * Useful for debugging and testing
+   */
+  getPendingSyncCount(): number {
+    return this.pendingSyncs.size + this.pendingPartialCompletions.size;
+  }
+
+  /**
+   * Wait for all pending syncs to complete (barrier mechanism)
+   *
+   * This method:
+   * 1. Flushes all scheduled syncs immediately (executes them now)
+   * 2. Completes any pending partial syncs
+   * 3. Does a final poll cycle to catch any new changes
+   * 4. Waits for the system to be quiescent
+   *
+   * @param timeoutMs Maximum time to wait (default 30000ms)
+   * @throws Error if timeout is exceeded
+   */
+  async barrier(timeoutMs: number = 30000): Promise<void> {
+    const startTime = Date.now();
+
+    if (this.debugSync) {
+      this.config.logger.log(`[barrier] Starting barrier with timeout ${timeoutMs}ms`);
+      this.config.logger.log(`[barrier] Pending syncs: ${this.pendingSyncs.size}`);
+      this.config.logger.log(
+        `[barrier] Pending partial completions: ${this.pendingPartialCompletions.size}`
+      );
+    }
+
+    // Phase 1: Flush all scheduled syncs immediately
+    await this.flushPendingSyncs();
+
+    // Phase 2: Complete all pending partial syncs
+    await this.completePendingPartialSyncs();
+
+    // Phase 3: Poll once more to catch any final changes
+    await this.pollForChanges();
+
+    // Phase 4: Flush any new syncs that were scheduled during polling
+    await this.flushPendingSyncs();
+
+    // Phase 5: Wait for all sync operations to complete
+    let iterations = 0;
+    const maxIterations = 100; // Prevent infinite loops
+
+    while (this.pendingSyncOperations.size > 0 && iterations < maxIterations) {
+      const elapsed = Date.now() - startTime;
+      if (elapsed >= timeoutMs) {
+        throw new Error(
+          `barrier() timed out after ${elapsed}ms. ` +
+            `Pending syncs: ${this.pendingSyncs.size}, ` +
+            `Pending operations: ${this.pendingSyncOperations.size}, ` +
+            `Pending partial completions: ${this.pendingPartialCompletions.size}`
+        );
+      }
+
+      if (this.debugSync) {
+        this.config.logger.log(
+          `[barrier] Waiting for ${this.pendingSyncOperations.size} operations (iteration ${iterations})`
+        );
+      }
+
+      // Wait for current operations
+      await Promise.all(this.pendingSyncOperations.values());
+
+      // Check again after operations complete
+      await this.pollForChanges();
+      await this.flushPendingSyncs();
+      await this.completePendingPartialSyncs();
+
+      iterations++;
+    }
+
+    if (iterations >= maxIterations) {
+      throw new Error(
+        `barrier() reached max iterations (${maxIterations}). System may be in an unstable state.`
+      );
+    }
+
+    const totalTime = Date.now() - startTime;
+    if (this.debugSync) {
+      this.config.logger.log(`[barrier] Complete after ${totalTime}ms (${iterations} iterations)`);
+    }
+  }
+
+  /**
+   * Flush all pending syncs immediately (execute them now instead of waiting for delay)
+   */
+  private async flushPendingSyncs(): Promise<void> {
+    if (this.pendingSyncs.size === 0) {
+      return;
+    }
+
+    if (this.debugSync) {
+      this.config.logger.log(
+        `[flushPendingSyncs] Flushing ${this.pendingSyncs.size} pending syncs`
+      );
+    }
+
+    // Clear all timeouts and execute syncs immediately
+    const syncPromises: Promise<void>[] = [];
+
+    for (const [filePath, timeout] of this.pendingSyncs.entries()) {
+      clearTimeout(timeout);
+
+      // Determine source and dest based on file path
+      let sourceSD: string;
+      let destSD: string;
+      let direction: string;
+
+      if (filePath.startsWith(this.sd1Path)) {
+        sourceSD = this.sd1Path;
+        destSD = this.sd2Path;
+        direction = 'SD1→SD2';
+      } else if (filePath.startsWith(this.sd2Path)) {
+        sourceSD = this.sd2Path;
+        destSD = this.sd1Path;
+        direction = 'SD2→SD1';
+      } else {
+        // Skip completion keys and unknown paths
+        if (!filePath.includes(':completion')) {
+          this.config.logger.error(`[flushPendingSyncs] Unknown file path: ${filePath}`);
+        }
+        continue;
+      }
+
+      // Execute sync immediately and track operation
+      const syncPromise = this.performSync(filePath, sourceSD, destSD, direction)
+        .catch((error) => {
+          const relativePath = filePath.startsWith(sourceSD)
+            ? filePath.substring(sourceSD.length)
+            : filePath;
+          this.config.logger.error(`Sync failed for ${relativePath}`, error);
+        })
+        .finally(() => {
+          this.pendingSyncOperations.delete(filePath);
+        });
+
+      this.pendingSyncOperations.set(filePath, syncPromise);
+      syncPromises.push(syncPromise);
+    }
+
+    this.pendingSyncs.clear();
+
+    // Wait for all syncs to complete
+    await Promise.all(syncPromises);
+  }
 
   /**
    * Start the file sync simulator
@@ -835,9 +989,16 @@ export class FileSyncSimulator {
 
     // Schedule the sync
     const timeout = setTimeout(() => {
-      this.performSync(filePath, sourceSD, destSD, direction).catch((error) => {
-        this.config.logger.error(`Sync failed for ${relativePath}`, error);
-      });
+      // Track the async operation for barrier()
+      const operation = this.performSync(filePath, sourceSD, destSD, direction)
+        .catch((error) => {
+          this.config.logger.error(`Sync failed for ${relativePath}`, error);
+        })
+        .finally(() => {
+          this.pendingSyncOperations.delete(filePath);
+        });
+
+      this.pendingSyncOperations.set(filePath, operation);
       this.pendingSyncs.delete(filePath);
     }, delay);
 

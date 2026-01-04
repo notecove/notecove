@@ -117,7 +117,7 @@ test.describe('cross-machine sync - move conflict', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'conflict-instance-1',
+        INSTANCE_ID: 'conflict-instance-0001',
       },
       timeout: 60000,
     });
