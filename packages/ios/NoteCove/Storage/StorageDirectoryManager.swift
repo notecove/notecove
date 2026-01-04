@@ -67,6 +67,9 @@ final class StorageDirectoryManager: ObservableObject {
         // Configure activity logger with proper profile ID (not SD ID!)
         ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
 
+        // Configure activity monitor to detect changes from other instances
+        configureActivityMonitor(sdURL: url)
+
         // Write profile presence file to SD
         await writeProfilePresence(to: url, sdId: info.id)
     }
@@ -111,6 +114,9 @@ final class StorageDirectoryManager: ObservableObject {
             // Configure activity logger with proper profile ID (not SD ID!)
             ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
 
+            // Configure activity monitor to detect changes from other instances
+            configureActivityMonitor(sdURL: url)
+
             // Write/update profile presence file to SD
             Task {
                 await writeProfilePresence(to: url, sdId: info.id)
@@ -133,6 +139,36 @@ final class StorageDirectoryManager: ObservableObject {
             isAccessingSecurityScopedResource = false
         }
         hasAccess = false
+
+        // Stop activity monitoring when releasing access
+        ActivityMonitor.shared.stopPolling()
+    }
+
+    /// Configure ActivityMonitor to detect changes from other instances
+    /// - Parameter sdURL: The storage directory URL
+    private func configureActivityMonitor(sdURL: URL) {
+        let activityDir = sdURL.appendingPathComponent("activity")
+        let profileId = ProfileID.shared.id
+        let instanceId = InstanceID.shared.id
+
+        // Configure the monitor
+        ActivityMonitor.shared.configure(
+            activityDir: activityDir,
+            ownInstanceId: instanceId,
+            ownProfileId: profileId
+        )
+
+        // Set up callback to sync changed notes
+        ActivityMonitor.shared.onNotesChanged = { noteIds in
+            Task {
+                await BackgroundSyncService.shared.syncChangedNotes(Array(noteIds), fromOtherInstance: true)
+            }
+        }
+
+        // Start polling
+        ActivityMonitor.shared.startPolling()
+
+        print("[StorageDirectoryManager] ActivityMonitor configured for \(activityDir.path)")
     }
 
     /// Resume access after app returns to foreground
@@ -143,6 +179,9 @@ final class StorageDirectoryManager: ObservableObject {
             isAccessingSecurityScopedResource = true
             hasAccess = true
             accessError = nil
+
+            // Resume activity monitoring
+            ActivityMonitor.shared.startPolling()
         } else {
             accessError = .accessDenied
             hasAccess = false

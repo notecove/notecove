@@ -215,5 +215,10 @@ final class SyncMonitor: ObservableObject {
 // MARK: - Notification Names
 
 extension Notification.Name {
+    /// Posted when notes have changed in the database (general notification)
     static let notesDidChange = Notification.Name("NoteCove.notesDidChange")
+
+    /// Posted when a note is synced from another instance
+    /// userInfo contains: ["noteId": String]
+    static let noteDidSyncFromOtherInstance = Notification.Name("NoteCove.noteDidSyncFromOtherInstance")
 }

@@ -166,9 +166,10 @@ final class BackgroundSyncService: ObservableObject {
         return true
     }
 
-    /// Sync notes that changed (detected by SyncMonitor)
+    /// Sync notes that changed (detected by SyncMonitor or ActivityMonitor)
     /// - Parameter noteIds: IDs of notes that changed
-    func syncChangedNotes(_ noteIds: [String]) async {
+    /// - Parameter fromOtherInstance: If true, posts per-note notifications for live updates
+    func syncChangedNotes(_ noteIds: [String], fromOtherInstance: Bool = false) async {
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
             return
@@ -179,6 +180,17 @@ final class BackgroundSyncService: ObservableObject {
         for noteId in noteIds {
             do {
                 _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+
+                // If this change came from another instance, post per-note notification
+                // This is used by the editor to know when to refresh content
+                if fromOtherInstance {
+                    NotificationCenter.default.post(
+                        name: .noteDidSyncFromOtherInstance,
+                        object: nil,
+                        userInfo: ["noteId": noteId]
+                    )
+                    print("[BackgroundSyncService] Posted sync notification for note \(noteId)")
+                }
             } catch {
                 print("[BackgroundSyncService] Error syncing changed note \(noteId): \(error)")
             }

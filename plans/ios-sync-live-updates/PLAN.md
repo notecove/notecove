@@ -1,6 +1,6 @@
 # iOS Live Sync Architecture Fix
 
-**Overall Progress:** `40%`
+**Overall Progress:** `75%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -95,29 +95,34 @@ Create Swift equivalents of desktop's ActivitySync system.
 
 ### Tasks:
 
-- [ ] 🟥 **2.1: Create ActivitySync.swift class**
-  - [ ] 🟥 Port ActivitySync logic from shared/src/storage/activity-sync.ts
-  - [ ] 🟥 Parse activity log filenames (profileId.instanceId.log format)
-  - [ ] 🟥 Track watermarks (line counts) per instance
-  - [ ] 🟥 Filter out own activity log using profileId
-  - [ ] 🟥 Add verbose logging with [ActivitySync] prefix
+- [x] 🟩 **2.1: Create ActivitySync.swift class**
+  - [x] 🟩 Port ActivitySync logic from shared/src/storage/activity-sync.ts
+  - [x] 🟩 Parse activity log filenames (profileId.instanceId.log format)
+  - [x] 🟩 Track watermarks (line counts) per instance
+  - [x] 🟩 Filter out own activity log using profileId
+  - [x] 🟩 Add verbose logging with [ActivitySync] prefix
   - [ ] 🟥 Add unit tests for ActivitySync
-  - [ ] 🟥 Update PLAN.md
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **2.2: Create ActivityMonitor.swift (3-second polling)**
-  - [ ] 🟥 Create ActivityMonitor that polls activity/ directory every 3 seconds
-  - [ ] 🟥 Detect new/modified activity log files
-  - [ ] 🟥 Trigger ActivitySync.syncFromOtherInstances() on change
-  - [ ] 🟥 Handle app foreground/background lifecycle
+- [x] 🟩 **2.2: Create ActivityMonitor.swift (3-second polling)**
+  - [x] 🟩 Create ActivityMonitor that polls activity/ directory every 3 seconds
+  - [x] 🟩 Detect new/modified activity log files
+  - [x] 🟩 Trigger ActivitySync.syncFromOtherInstances() on change
+  - [x] 🟩 Handle app foreground/background lifecycle
   - [ ] 🟥 Add unit tests for ActivityMonitor
-  - [ ] 🟥 Update PLAN.md
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **2.3: Integrate ActivitySync with BackgroundSyncService**
-  - [ ] 🟥 Add callbacks: reloadNote, getLoadedNotes, checkCRDTLogExists
-  - [ ] 🟥 When ActivitySync detects changes, call BackgroundSyncService.syncChangedNotes()
-  - [ ] 🟥 Post notification when note is reloaded for UI updates
+- [x] 🟩 **2.3: Integrate ActivitySync with BackgroundSyncService**
+  - [x] 🟩 Configure ActivityMonitor in StorageDirectoryManager
+  - [x] 🟩 When ActivitySync detects changes, call BackgroundSyncService.syncChangedNotes()
+  - [x] 🟩 Post .noteDidSyncFromOtherInstance notification for UI updates
   - [ ] 🟥 Add integration tests
-  - [ ] 🟥 Update PLAN.md
+  - [x] 🟩 Update PLAN.md
+
+- [x] 🟩 **2.4: Add files to Xcode project (implementation detail)**
+  - [x] 🟩 Added ActivitySync.swift and ActivityMonitor.swift to project.pbxproj
+  - [x] 🟩 Consolidated Notification.Name extensions in SyncMonitor.swift
+  - [x] 🟩 Verified build succeeds
 
 ---
 

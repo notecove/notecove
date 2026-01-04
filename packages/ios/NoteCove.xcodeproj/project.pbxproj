@@ -26,6 +26,8 @@
 		88D906F3ED8A50AAC02561CC /* StorageDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FA2DBD1A6944132D8DB425 /* StorageDirectoryTests.swift */; };
 		8A1A8F759C1EA8C6DE17C3D3 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA3CA629A30408DFA3D3A48B /* ContentView.swift */; };
 		99BD7EACC1F2164596950FFD /* ios-editor.html in Resources */ = {isa = PBXBuildFile; fileRef = 00EF45CFF09D48777C4EEF8E /* ios-editor.html */; };
+		ACTMONBF1234567890ABCD12 /* ActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACTMONE1234567890ABCDEF /* ActivityMonitor.swift */; };
+		ACTSYNCBF1234567890ABC12 /* ActivitySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */; };
 		B7A811B0739354864EB31DCD /* ActivityLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79EFB73F16328FB707275919 /* ActivityLogger.swift */; };
 		BB1C91DE9A5A251A087F15D1 /* ImageSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */; };
 		C3626DDCB1B05E5ACB08210A /* StorageDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26ADFF95122C4217035DF32A /* StorageDirectory.swift */; };
@@ -82,6 +84,8 @@
 		68FE2FB0A9EB4603248BAD46 /* CRDTManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRDTManager.swift; sourceTree = "<group>"; };
 		753B754BA2E1B24FA88ACF63 /* DatabaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseManager.swift; sourceTree = "<group>"; };
 		79EFB73F16328FB707275919 /* ActivityLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLogger.swift; sourceTree = "<group>"; };
+		ACTMONE1234567890ABCDEF /* ActivityMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityMonitor.swift; sourceTree = "<group>"; };
+		ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySync.swift; sourceTree = "<group>"; };
 		7B862C088E86BD2F092B1594 /* NoteCoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveUITests.swift; sourceTree = "<group>"; };
 		8A3CD2E8DAA5A6716F8A9CB9 /* Schema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Schema.swift; sourceTree = "<group>"; };
 		8A5B02D2F68923922EC149E1 /* NoteCoveUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = NoteCoveUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -160,6 +164,8 @@
 			isa = PBXGroup;
 			children = (
 				79EFB73F16328FB707275919 /* ActivityLogger.swift */,
+				ACTMONE1234567890ABCDEF /* ActivityMonitor.swift */,
+				ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */,
 				F90F723AFA3EDB05EB484EE3 /* BackgroundSyncService.swift */,
 				16E583E76BAEF79D5F2FC2C6 /* iCloudFileHelper.swift */,
 				A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */,
@@ -405,6 +411,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				B7A811B0739354864EB31DCD /* ActivityLogger.swift in Sources */,
+				ACTMONBF1234567890ABCD12 /* ActivityMonitor.swift in Sources */,
+				ACTSYNCBF1234567890ABC12 /* ActivitySync.swift in Sources */,
 				7B0FDDFF9B07D51279B09176 /* BackgroundSyncService.swift in Sources */,
 				E51DCD99682A497CA66AC87F /* CRDTManager.swift in Sources */,
 				8A1A8F759C1EA8C6DE17C3D3 /* ContentView.swift in Sources */,
