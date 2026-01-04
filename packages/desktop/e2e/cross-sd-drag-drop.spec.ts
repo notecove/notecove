@@ -166,7 +166,7 @@ test.describe('Cross-SD Drag & Drop - Single Note', () => {
     await expect(confirmDialog).toBeVisible();
 
     // Verify dialog content
-    await expect(confirmDialog).toContainText('Default');
+    await expect(confirmDialog).toContainText('Test Storage');
     await expect(confirmDialog).toContainText('Target SD');
 
     // Cancel the operation

@@ -639,10 +639,14 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
 
     console.log('[SYNC TEST] Both instances loaded. Testing sync...');
 
+    // Get the SD ID from instance 1 (not the global sdId from beforeEach)
+    const instance1SdId = await getFirstSdId(page1);
+    console.log('[SYNC TEST] Instance 1 SD ID:', instance1SdId);
+
     try {
       // TEST 1: Create a folder in instance 1
       console.log('[SYNC TEST] Creating folder in instance 1...');
-      await page1.getByTestId(getAllNotesTestId(sdId)).click();
+      await page1.getByTestId(getAllNotesTestId(instance1SdId)).click();
       await page1.waitForTimeout(500);
 
       const plusButton1 = page1.locator('button[title="Create folder"]');

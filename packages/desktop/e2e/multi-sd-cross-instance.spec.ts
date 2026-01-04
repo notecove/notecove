@@ -599,16 +599,16 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await editor1.type('Note in Switch SD');
     await window1.waitForTimeout(2000);
 
-    // Switch to Default SD
-    console.log('[Test] Switching to Default SD...');
-    const defaultSdButton = window1.getByRole('button', { name: /Default/ });
-    await defaultSdButton.click();
+    // Switch to Test Storage SD (the default SD created by TEST_STORAGE_DIR env var)
+    console.log('[Test] Switching to Test Storage SD...');
+    const testStorageSdButton = window1.getByRole('button', { name: /Test Storage/ });
+    await testStorageSdButton.click();
     await window1.waitForTimeout(1000);
 
     // Check that notes list is not empty
     const notesList1 = window1.locator('[data-testid="notes-list"] li');
     const noteCount1 = await notesList1.count();
-    console.log('[Test] Note count in Default SD:', noteCount1);
+    console.log('[Test] Note count in Test Storage SD:', noteCount1);
     expect(noteCount1).toBeGreaterThan(0);
 
     // Switch back to new SD
@@ -711,10 +711,10 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Initial note count in instance 2:', noteCount1);
     expect(noteCount1).toBeGreaterThan(0);
 
-    // Switch to Default SD and back
-    console.log('[Test] Switching to Default SD in instance 2...');
-    const defaultSdButton2 = window2.getByRole('button', { name: /Default/ });
-    await defaultSdButton2.click();
+    // Switch to Test Storage SD and back
+    console.log('[Test] Switching to Test Storage SD in instance 2...');
+    const testStorageSdButton2 = window2.getByRole('button', { name: /Test Storage/ });
+    await testStorageSdButton2.click();
     await window2.waitForTimeout(1000);
 
     console.log('[Test] Switching back to new SD in instance 2...');

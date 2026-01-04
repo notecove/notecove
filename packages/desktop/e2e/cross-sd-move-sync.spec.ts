@@ -248,7 +248,7 @@ test.describe('cross-SD move with multi-machine sync', () => {
     await windowA.waitForTimeout(1000);
 
     // Get SD1 ID on Machine A
-    const sd1IdOnA = await getSDIdByName(windowA, 'Default');
+    const sd1IdOnA = await getSDIdByName(windowA, 'Test Storage');
     console.log(`${TEST_PREFIX} SD1 ID on Machine A: ${sd1IdOnA}`);
     expect(sd1IdOnA).not.toBeNull();
 
@@ -282,7 +282,7 @@ test.describe('cross-SD move with multi-machine sync', () => {
     await windowB.waitForTimeout(1000);
 
     // Get SD2 ID on Machine B (it's the default SD there)
-    const sd2IdOnB = await getSDIdByName(windowB, 'Default');
+    const sd2IdOnB = await getSDIdByName(windowB, 'Test Storage');
     console.log(`${TEST_PREFIX} SD2 ID on Machine B: ${sd2IdOnB}`);
     expect(sd2IdOnB).not.toBeNull();
 
@@ -385,7 +385,7 @@ test.describe('cross-SD move with multi-machine sync', () => {
     await windowB.waitForTimeout(3000);
 
     // Get SD2 ID on Machine B after restart
-    const sd2IdOnBRestart = await getSDIdByName(windowB, 'Default');
+    const sd2IdOnBRestart = await getSDIdByName(windowB, 'Test Storage');
 
     // Check if Machine B can see the moved note
     const notesInSD2OnB = await listNotesInSD(windowB, sd2IdOnBRestart!);
@@ -426,7 +426,7 @@ test.describe('cross-SD move with multi-machine sync', () => {
 
     // Add SD2 to Machine A
     const sd2IdOnA = await addSecondSD(windowA, 'Target SD', sd2PathA);
-    const sd1IdOnA = await getSDIdByName(windowA, 'Default');
+    const sd1IdOnA = await getSDIdByName(windowA, 'Test Storage');
     await windowA.waitForTimeout(1000);
 
     // Create a note in SD1
