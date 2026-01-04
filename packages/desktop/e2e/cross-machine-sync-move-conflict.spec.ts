@@ -211,7 +211,7 @@ test.describe('cross-machine sync - move conflict', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'conflict-instance-2',
+        INSTANCE_ID: 'conflict-instance-0002',
       },
       timeout: 60000,
     });
@@ -311,7 +311,7 @@ test.describe('cross-machine sync - move conflict', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'conflict-instance-1-verify',
+        INSTANCE_ID: 'conflict-verify-inst-1',
       },
       timeout: 60000,
     });
@@ -335,7 +335,7 @@ test.describe('cross-machine sync - move conflict', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'conflict-instance-2-verify',
+        INSTANCE_ID: 'conflict-verify-inst-2',
       },
       timeout: 60000,
     });

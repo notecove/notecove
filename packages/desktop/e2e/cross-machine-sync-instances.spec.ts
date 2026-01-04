@@ -138,7 +138,7 @@ test.describe('cross-machine sync - two instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'cross-machine-instance-2',
+        INSTANCE_ID: 'cross-mach-instance-02',
       },
       timeout: 60000,
     });
@@ -190,7 +190,7 @@ test.describe('cross-machine sync - two instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'cross-machine-instance-2-reload',
+        INSTANCE_ID: 'cross-mach-reload-0002',
       },
       timeout: 60000,
     });
@@ -278,7 +278,7 @@ test.describe('cross-machine sync - two instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'bidirectional-instance-1',
+        INSTANCE_ID: 'bidirect-instance-0001',
       },
       timeout: 60000,
     });
@@ -308,7 +308,7 @@ test.describe('cross-machine sync - two instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'bidirectional-instance-2',
+        INSTANCE_ID: 'bidirect-instance-0002',
       },
       timeout: 60000,
     });
@@ -360,7 +360,7 @@ test.describe('cross-machine sync - two instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'bidirectional-instance-2-reload1',
+        INSTANCE_ID: 'bidirect-reload-000021',
       },
       timeout: 60000,
     });
@@ -410,7 +410,7 @@ test.describe('cross-machine sync - two instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'bidirectional-instance-1-reload',
+        INSTANCE_ID: 'bidirect-reload-000001',
       },
       timeout: 60000,
     });

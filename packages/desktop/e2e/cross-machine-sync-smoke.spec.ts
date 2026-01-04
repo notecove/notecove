@@ -52,7 +52,7 @@ test.describe('cross-machine sync - smoke test', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'smoke-test-instance-1',
+        INSTANCE_ID: 'smoke-test-instance-01',
       },
       timeout: 60000,
     });
@@ -78,7 +78,7 @@ test.describe('cross-machine sync - smoke test', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'smoke-test-instance-2',
+        INSTANCE_ID: 'smoke-test-instance-02',
       },
       timeout: 60000,
     });
@@ -177,7 +177,7 @@ test.describe('cross-machine sync - smoke test', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'smoke-test-instance-2-relaunch',
+        INSTANCE_ID: 'smoke-test-relaunch-02',
       },
       timeout: 60000,
     });

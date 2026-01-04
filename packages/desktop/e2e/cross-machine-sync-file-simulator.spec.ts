@@ -203,7 +203,7 @@ test.describe('cross-machine sync - file sync simulator', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'partial-sync-test-instance-1',
+        INSTANCE_ID: 'partial-sync-inst-0001',
       },
       timeout: 60000,
     });

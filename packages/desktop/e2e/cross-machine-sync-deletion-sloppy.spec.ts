@@ -116,7 +116,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'deletion-instance-1',
+        INSTANCE_ID: 'deletion-instance-0001',
       },
       timeout: 60000,
     });
@@ -140,7 +140,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'deletion-instance-2',
+        INSTANCE_ID: 'deletion-instance-0002',
       },
       timeout: 60000,
     });
@@ -270,7 +270,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'sloppy-instance-1',
+        INSTANCE_ID: 'sloppy-instance-000001',
       },
       timeout: 60000,
     });
@@ -295,7 +295,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'sloppy-instance-2',
+        INSTANCE_ID: 'sloppy-instance-000002',
       },
       timeout: 60000,
     });
@@ -404,7 +404,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'sloppyfolder-instance-1',
+        INSTANCE_ID: 'sloppyfold-instance-01',
       },
       timeout: 60000,
     });
@@ -429,7 +429,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'sloppyfolder-instance-2',
+        INSTANCE_ID: 'sloppyfold-instance-02',
       },
       timeout: 60000,
     });

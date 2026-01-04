@@ -111,7 +111,7 @@ test.describe('cross-machine sync - comments', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'comments-sync-instance-1',
+        INSTANCE_ID: 'comment-sync-inst-0001',
       },
       timeout: 60000,
     });
@@ -140,7 +140,7 @@ test.describe('cross-machine sync - comments', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'comments-sync-instance-2',
+        INSTANCE_ID: 'comment-sync-inst-0002',
       },
       timeout: 60000,
     });
