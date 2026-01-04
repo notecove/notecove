@@ -286,9 +286,11 @@ test.describe('Cross-Instance Bugs', () => {
       const editor = window1.locator('.ProseMirror');
       await editor.click();
 
-      // Type initial title
+      // Type initial title using keyboard (fill() with \n doesn't work in ProseMirror)
       const initialTitle = `Title Test ${i} - ${Date.now()}`;
-      await editor.fill(`${initialTitle}\nContent ${i}`);
+      await window1.keyboard.type(initialTitle);
+      await window1.keyboard.press('Enter');
+      await window1.keyboard.type(`Content ${i}`);
       await window1.waitForTimeout(600); // Wait for debounced title update
 
       // Verify initial title appears in notes list
@@ -296,12 +298,13 @@ test.describe('Cross-Instance Bugs', () => {
       await expect(noteInList).toBeVisible({ timeout: 5000 });
       console.log(`[Test] ✅ Initial title "${initialTitle}" appears in notes list`);
 
-      // Update the title
+      // Update the title - select all and replace using keyboard
       await editor.click();
-      await window1.keyboard.press('Home');
-      await window1.keyboard.press('Control+A');
+      await window1.keyboard.press('Meta+a'); // Select all on Mac
       const updatedTitle = `Updated Title ${i} - ${Date.now()}`;
-      await editor.fill(`${updatedTitle}\nContent ${i}`);
+      await window1.keyboard.type(updatedTitle);
+      await window1.keyboard.press('Enter');
+      await window1.keyboard.type(`Content ${i}`);
       await window1.waitForTimeout(600); // Wait for debounced title update
 
       // Verify updated title appears in notes list
