@@ -104,7 +104,7 @@ test.describe('Non-Blocking Startup', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: storageDir,
-        INSTANCE_ID: 'non-blocking-test-instance',
+        INSTANCE_ID: 'non-block-test-inst-01',
       },
       timeout: 60000,
     });
@@ -148,7 +148,7 @@ test.describe('Non-Blocking Startup', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: storageDir,
-        INSTANCE_ID: 'sync-status-test-instance',
+        INSTANCE_ID: 'sync-stat-test-inst-01',
       },
       timeout: 60000,
     });

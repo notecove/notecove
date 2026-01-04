@@ -145,7 +145,7 @@ test.describe('Note Multi-Instance Sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'instance-1',
+        INSTANCE_ID: 'notesync-instance-0001',
       },
       timeout: 60000,
     });
@@ -171,7 +171,7 @@ test.describe('Note Multi-Instance Sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'instance-2',
+        INSTANCE_ID: 'notesync-instance-0002',
       },
       timeout: 60000,
     });

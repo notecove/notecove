@@ -64,7 +64,7 @@ test.describe('Simple sync test - fresh note', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'simple-instance-1',
+        INSTANCE_ID: 'simple-instance-000001',
       },
       timeout: 60000,
     });
@@ -110,7 +110,7 @@ test.describe('Simple sync test - fresh note', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'simple-instance-2',
+        INSTANCE_ID: 'simple-instance-000002',
       },
       timeout: 60000,
     });

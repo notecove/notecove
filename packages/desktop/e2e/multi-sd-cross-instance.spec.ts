@@ -49,7 +49,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: testStorageDir1,
-        INSTANCE_ID: 'instance-1',
+        INSTANCE_ID: 'multi-sd-instance-0001',
       },
       timeout: 60000,
     });
@@ -70,7 +70,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: testStorageDir1,
-        INSTANCE_ID: 'instance-2',
+        INSTANCE_ID: 'multi-sd-instance-0002',
       },
       timeout: 60000,
     });
@@ -839,7 +839,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: testStorageDir1,
-        INSTANCE_ID: 'instance-2',
+        INSTANCE_ID: 'multi-sd-instance-0002',
       },
       timeout: 60000,
     });

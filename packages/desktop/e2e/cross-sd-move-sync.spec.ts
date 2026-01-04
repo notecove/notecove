@@ -224,7 +224,7 @@ test.describe('cross-SD move with multi-machine sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1Path,
-        INSTANCE_ID: 'cross-sd-move-machine-A',
+        INSTANCE_ID: 'cross-sd-move-mach-A01',
       },
       timeout: 60000,
     });
@@ -264,7 +264,7 @@ test.describe('cross-SD move with multi-machine sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2PathB,
-        INSTANCE_ID: 'cross-sd-move-machine-B',
+        INSTANCE_ID: 'cross-sd-move-mach-B01',
       },
       timeout: 60000,
     });
@@ -367,7 +367,7 @@ test.describe('cross-SD move with multi-machine sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2PathB,
-        INSTANCE_ID: 'cross-sd-move-machine-B-restart',
+        INSTANCE_ID: 'cross-sd-mach-Brestart',
       },
       timeout: 60000,
     });
@@ -411,7 +411,7 @@ test.describe('cross-SD move with multi-machine sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1Path,
-        INSTANCE_ID: 'cross-sd-move-consistency-A',
+        INSTANCE_ID: 'cross-sd-consistency-A',
       },
       timeout: 60000,
     });

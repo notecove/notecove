@@ -178,7 +178,7 @@ test.describe('Welcome Note Resurrection Bug', () => {
       env: {
         ...process.env,
         NODE_ENV: 'test',
-        INSTANCE_ID: 'welcome-resurrect-relaunch',
+        INSTANCE_ID: 'welcome-res-relaunch01',
       },
       timeout: 90000, // Longer timeout for second launch
     });

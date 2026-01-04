@@ -104,7 +104,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'bug1-instance-1',
+        INSTANCE_ID: 'critical-bug-inst-0001',
       },
       timeout: 60000,
     });
@@ -125,7 +125,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'bug1-instance-2',
+        INSTANCE_ID: 'critical-bug-inst-0002',
       },
       timeout: 60000,
     });
@@ -219,7 +219,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'bug1-instance-2-reload2',
+        INSTANCE_ID: 'critical-bug-reload-02',
       },
       timeout: 60000,
     });

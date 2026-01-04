@@ -294,7 +294,7 @@ test.describe('permanent delete sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'perm-delete-instance-2-final',
+        INSTANCE_ID: 'permdel-inst-2-final01',
       },
       timeout: 60000,
     });
@@ -422,7 +422,7 @@ test.describe('permanent delete sync - truncated line handling', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'truncated-test-instance-2',
+        INSTANCE_ID: 'truncated-test-inst-02',
       },
       timeout: 60000,
     });
@@ -507,7 +507,7 @@ test.describe('permanent delete sync - truncated line handling', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'truncated-only-test-instance',
+        INSTANCE_ID: 'truncat-only-test-0001',
       },
       timeout: 60000,
     });

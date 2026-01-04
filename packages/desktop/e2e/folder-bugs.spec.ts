@@ -592,7 +592,7 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       env: {
         ...process.env,
         NODE_ENV: 'test',
-        INSTANCE_ID: 'test-instance-1',
+        INSTANCE_ID: 'folder-bug-instance-01',
         TEST_STORAGE_DIR: sharedStorageDir, // Point to shared storage
       },
       timeout: 60000,
@@ -618,7 +618,7 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       env: {
         ...process.env,
         NODE_ENV: 'test',
-        INSTANCE_ID: 'test-instance-2',
+        INSTANCE_ID: 'folder-bug-instance-02',
         TEST_STORAGE_DIR: sharedStorageDir, // Same shared storage!
       },
       timeout: 60000,
