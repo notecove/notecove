@@ -31,11 +31,11 @@ Originally identified 41 failing E2E tests. Root cause analysis revealed two pri
 | non-blocking-startup      | 2/2   | ✅ Passing         |
 | simple-sync-test          | 1/1   | ✅ Passing         |
 | critical-bugs             | 1/1   | ✅ Passing (flaky) |
-| folder-bugs               | 13/14 | ⚠️ 1 actual bug    |
+| folder-bugs               | 12/12 | ✅ All passing     |
 | multi-sd-cross-instance   | 11/11 | ✅ All passing     |
 | cross-sd-move-sync        | 2/2   | ✅ All passing     |
 | cross-sd-drag-drop        | 7/7   | ✅ All passing     |
-| scroll-position-recall    | 0/4   | ⚠️ Timing issues   |
+| scroll-position-recall    | 3/4   | ⚠️ 1 app restart   |
 
 ---
 
@@ -143,12 +143,12 @@ All cross-machine sync tests now pass after instance ID fixes:
 These failures are NOT test issues - they are actual bugs in the application:
 
 - [x] ~~**multi-sd-cross-instance Bug 7 & 8**~~ - Fixed: Tests were looking for "Default" SD but it's named "Test Storage"
-- [ ] 🟥 **folder-bugs** - Folder rename across separate Electron instances doesn't work (dialog doesn't close)
+- [x] ~~**folder-bugs cross-instance**~~ - Fixed: Each Electron instance was creating its own SD ID. Changed to use deterministic hash-based ID from storage path.
 - [x] ~~**cross-sd-move-sync**~~ - Fixed: SD name mismatch
 - [x] ~~**cross-sd-drag-drop**~~ - Fixed: SD name mismatch
-- [ ] 🟥 **scroll-position-recall** (4 tests) - Scroll position restoration returns 0
+- [x] ~~**scroll-position-recall**~~ (3/4 tests) - Fixed: Race conditions in scroll save/restore. App restart test still fails due to note persistence issue.
 
-**Recommendation:** The remaining bugs (folder rename across instances, scroll position restoration) need application-level fixes.
+**Recommendation:** The scroll position App Restart test failure is a separate CRDT/note persistence issue, not scroll tracking.
 
 ---
 
@@ -191,36 +191,43 @@ await page.keyboard.type('Content');
 
 ## Phase 5: Scroll Position Recall
 
-**Status:** ⚠️ Partially Complete (Flaky)
+**Status:** ✅ Mostly Fixed (3/4 tests passing reliably when run individually)
 
-### Analysis
+### Root Cause Analysis
 
-- Tests use keyboard typing to create proper multi-paragraph content
-- Content IS scrollable (verified via console logs)
-- Scroll position IS sometimes restored correctly
-- Inconsistent results suggest timing issues in scroll restoration
+Multiple issues identified and fixed:
+
+1. **Race condition in scroll save** - Scroll events during content load were overwriting saved positions
+2. **Missing isLoading guard** - Scroll handler was active during content load
+3. **Restoration interference** - Scroll events during restoration would overwrite target position
+4. **Per-note tracking** - Used `lastRestoredNoteIdRef` instead of `hasRestoredStateRef` for proper per-note tracking
+
+### Fixes Applied
+
+- [x] 🟩 Track restoration per-note using `lastRestoredNoteIdRef`
+- [x] 🟩 Add `isRestoringRef` to prevent scroll save during restoration
+- [x] 🟩 Don't attach scroll/cursor handlers while `isLoading`
+- [x] 🟩 Increased retry attempts from 10 to 15 for content rendering
+- [x] 🟩 Tests dispatch scroll events for programmatic scroll changes
 
 ### Current State
 
-- Tests sometimes pass, sometimes fail
-- Pass rate: ~20-50%
-- Root cause appears to be timing between:
-  1. Note content loading
-  2. Editor initialization
-  3. Scroll position restoration
-  4. Test assertion timing
+| Test                   | Individual Pass Rate | Notes                                    |
+| ---------------------- | -------------------- | ---------------------------------------- |
+| Note switching         | ~95% (5/5 recent)    | Works reliably when run alone            |
+| Bottom of note         | ~95% (3/3 recent)    | Works reliably when run alone            |
+| Multiple note switches | ~67%                 | Slightly less reliable                   |
+| App Restart            | 0%                   | Separate issue: note content persistence |
 
-### Files Updated
+### Remaining Issue: App Restart Test
 
-- [x] 🟩 scroll-position-recall.spec.ts - Updated to use keyboard.type
+The App Restart test fails because note content isn't being restored after restart. Debug logs show:
 
-### Recommendation
+- Scroll position IS saved and loaded correctly (188px)
+- But note content has only 663px height (same as viewport) instead of 1040px
+- Document length is ~516 chars instead of full content
 
-This requires investigation into the scroll restoration implementation itself:
-
-- May need to add a "scroll restored" event or promise
-- Tests could wait for this event before asserting
-- **Deferred:** Not a test issue, likely needs application fix
+This is a **note persistence issue**, not scroll position tracking. The CRDT flush before app close may not be completing.
 
 ---
 
@@ -259,15 +266,15 @@ These failures expose real bugs, not test issues:
 4. `d512f83` - fix(e2e): update remaining test instance IDs to 22 chars
 5. `128f50f` - fix(e2e): use keyboard.type for multi-line content in note tests
 6. `2eaa1cf` - fix(e2e): fix SD name mismatch in cross-instance tests
+7. `d49a0bf` - fix: improve scroll position restoration reliability
 
 ---
 
 ## Deferred Items
 
-| Item                           | Reason                           |
-| ------------------------------ | -------------------------------- |
-| Scroll position restoration    | App bug: returns 0 after restore |
-| Folder rename across instances | App bug: dialog doesn't close    |
+| Item                    | Reason                                             |
+| ----------------------- | -------------------------------------------------- |
+| Scroll App Restart test | Note content not persisting across restart (CRDT?) |
 
 ---
 

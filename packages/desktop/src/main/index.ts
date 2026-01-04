@@ -43,6 +43,7 @@ import { ProfilePresenceManager } from './profile-presence-manager';
 import { ProfilePresenceReader } from './profile-presence-reader';
 import { WindowStateManager } from './window-state-manager';
 import * as os from 'os';
+import * as crypto from 'crypto';
 import { createMenu as createMenuImpl, type MenuDependencies } from './menu';
 import { SDWatcherManager } from './sd-watcher-manager';
 import {
@@ -397,8 +398,11 @@ void app.whenReady().then(async () => {
     if (existingSDs.length === 0) {
       if (process.env['TEST_STORAGE_DIR']) {
         // Unit tests with explicit storage dir
+        // Use deterministic ID based on path hash so multiple instances sharing
+        // the same storage dir will use the same SD ID
         const testStorageDir = process.env['TEST_STORAGE_DIR'];
-        const testSdId = 'test-sd-' + String(Date.now());
+        const pathHash = crypto.createHash('md5').update(testStorageDir).digest('hex').slice(0, 8);
+        const testSdId = 'test-sd-' + pathHash;
         await database.createStorageDir(testSdId, 'Test Storage', testStorageDir);
         console.log(`[Storage] Created test SD: ${testSdId} at ${testStorageDir}`);
       } else if (process.env['NODE_ENV'] === 'test') {
