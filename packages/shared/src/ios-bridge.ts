@@ -460,29 +460,36 @@ const bridge: NoteCoveBridge = {
           break;
 
         case 'taskList':
-          html = '<ul class="task-list">';
+          html = '<div class="task-list">';
           elem.forEach((child) => {
             if (child instanceof Y.XmlElement) {
               html += convertToHTML(child);
             }
           });
-          html += '</ul>';
+          html += '</div>';
           break;
 
         case 'taskItem': {
+          // Support tri-state: 'unchecked', 'checked', 'nope' (or legacy 'true'/'false')
           const checked = attrs.checked as string | boolean | undefined;
-          const isChecked = checked === 'true' || checked === true;
-          const checkboxClass = isChecked ? 'task-checkbox checked' : 'task-checkbox';
-          const contentClass = isChecked ? 'task-content completed' : 'task-content';
-          html = `<li class="task-item" data-checked="${isChecked}">`;
-          html += `<div class="${checkboxClass}"></div>`;
-          html += `<div class="${contentClass}">`;
+          let state: 'unchecked' | 'checked' | 'nope' = 'unchecked';
+          if (checked === 'checked' || checked === 'true' || checked === true) {
+            state = 'checked';
+          } else if (checked === 'nope') {
+            state = 'nope';
+          }
+          const isCompleted = state === 'checked' || state === 'nope';
+          const checkboxClass = `task-checkbox task-checkbox-${state}`;
+          const contentClass = isCompleted ? 'task-content completed' : 'task-content';
+          html = `<div class="task-item" data-checked="${state}">`;
+          html += `<span class="${checkboxClass}"></span>`;
+          html += `<span class="${contentClass}">`;
           elem.forEach((child) => {
             if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
               html += convertToHTML(child);
             }
           });
-          html += '</div></li>';
+          html += '</span></div>';
           break;
         }
 

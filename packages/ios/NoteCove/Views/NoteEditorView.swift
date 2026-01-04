@@ -445,36 +445,52 @@ struct ReadOnlyNoteWebView: UIViewRepresentable {
                     padding-left: 1.5em;
                 }
                 li { margin: 0.25em 0; }
-                ul.task-list {
-                    list-style: none;
-                    padding-left: 0;
+                .task-list {
+                    margin: 1em 0;
                 }
                 .task-item {
-                    display: flex;
-                    align-items: flex-start;
-                    gap: 8px;
                     margin: 0.5em 0;
+                    line-height: 1.6;
                 }
                 .task-checkbox {
+                    display: inline-block;
                     width: 18px;
                     height: 18px;
                     border: 2px solid var(--task-border);
                     border-radius: 4px;
-                    flex-shrink: 0;
-                    margin-top: 2px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                }
-                .task-checkbox.checked {
-                    background-color: var(--link-color);
-                    border-color: var(--link-color);
-                }
-                .task-checkbox.checked::after {
-                    content: '✓';
-                    color: white;
+                    margin-right: 8px;
+                    vertical-align: middle;
+                    text-align: center;
                     font-size: 12px;
                     font-weight: bold;
+                    color: white;
+                    box-sizing: border-box;
+                    line-height: 14px;
+                }
+                .task-content {
+                    display: inline;
+                    vertical-align: middle;
+                }
+                .task-content p {
+                    display: inline;
+                    margin: 0;
+                }
+                .task-checkbox-unchecked {
+                    background-color: transparent;
+                }
+                .task-checkbox-checked {
+                    background-color: #34c759;
+                    border-color: #34c759;
+                }
+                .task-checkbox-checked::after {
+                    content: '✓';
+                }
+                .task-checkbox-nope {
+                    background-color: #ff3b30;
+                    border-color: #ff3b30;
+                }
+                .task-checkbox-nope::after {
+                    content: '✗';
                 }
                 .task-content.completed {
                     text-decoration: line-through;

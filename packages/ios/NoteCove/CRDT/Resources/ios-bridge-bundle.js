@@ -10042,28 +10042,34 @@ ${err.toString()}`);
             html2 += "</li>";
             break;
           case "taskList":
-            html2 = '<ul class="task-list">';
+            html2 = '<div class="task-list">';
             elem.forEach((child) => {
               if (child instanceof YXmlElement) {
                 html2 += convertToHTML(child);
               }
             });
-            html2 += "</ul>";
+            html2 += "</div>";
             break;
           case "taskItem": {
             const checked = attrs.checked;
-            const isChecked = checked === "true" || checked === true;
-            const checkboxClass = isChecked ? "task-checkbox checked" : "task-checkbox";
-            const contentClass = isChecked ? "task-content completed" : "task-content";
-            html2 = `<li class="task-item" data-checked="${isChecked}">`;
-            html2 += `<div class="${checkboxClass}"></div>`;
-            html2 += `<div class="${contentClass}">`;
+            let state = "unchecked";
+            if (checked === "checked" || checked === "true" || checked === true) {
+              state = "checked";
+            } else if (checked === "nope") {
+              state = "nope";
+            }
+            const isCompleted = state === "checked" || state === "nope";
+            const checkboxClass = `task-checkbox task-checkbox-${state}`;
+            const contentClass = isCompleted ? "task-content completed" : "task-content";
+            html2 = `<div class="task-item" data-checked="${state}">`;
+            html2 += `<span class="${checkboxClass}"></span>`;
+            html2 += `<span class="${contentClass}">`;
             elem.forEach((child) => {
               if (child instanceof YXmlText || child instanceof YXmlElement) {
                 html2 += convertToHTML(child);
               }
             });
-            html2 += "</div></li>";
+            html2 += "</span></div>";
             break;
           }
           case "blockquote":
