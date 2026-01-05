@@ -291,6 +291,79 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(results.count, 0)
     }
 
+    func testSearchNotesFullRecordsReturnsSnippet() throws {
+        let note = NoteRecord(
+            id: "note-snippet",
+            title: "Important Meeting Notes",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: true,
+            contentPreview: "Meeting with team",
+            contentText: "We discussed the important project roadmap and decided on key milestones"
+        )
+
+        try DatabaseManager.shared.upsertNote(note)
+
+        let results = try DatabaseManager.shared.searchNotesFullRecords(query: "important")
+
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.id, "note-snippet")
+        XCTAssertEqual(results.first?.title, "Important Meeting Notes")
+        XCTAssertEqual(results.first?.pinned, true)
+        XCTAssertEqual(results.first?.contentPreview, "Meeting with team")
+
+        // Verify snippet contains <mark> tags for highlighting
+        XCTAssertNotNil(results.first?.searchSnippet)
+        XCTAssertTrue(results.first?.searchSnippet.contains("<mark>") ?? false, "Snippet should contain highlight marks")
+        XCTAssertTrue(results.first?.searchSnippet.contains("</mark>") ?? false, "Snippet should contain closing marks")
+
+        // Verify rank is present (BM25 returns negative values, more negative = better)
+        XCTAssertNotNil(results.first?.searchRank)
+    }
+
+    func testSearchNotesFullRecordsWithFolderFilter() throws {
+        let note1 = NoteRecord(
+            id: "note-in-folder",
+            title: "Note in Work Folder",
+            sdId: "sd-1",
+            folderId: "work-folder",
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: false,
+            contentPreview: "",
+            contentText: "Project documentation and specs"
+        )
+
+        let note2 = NoteRecord(
+            id: "note-no-folder",
+            title: "Unfiled Note",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: false,
+            contentPreview: "",
+            contentText: "Project ideas and brainstorming"
+        )
+
+        try DatabaseManager.shared.upsertNote(note1)
+        try DatabaseManager.shared.upsertNote(note2)
+
+        // Search without folder filter - should find both
+        let allResults = try DatabaseManager.shared.searchNotesFullRecords(query: "Project")
+        XCTAssertEqual(allResults.count, 2)
+
+        // Search with folder filter - should find only the one in the folder
+        let folderResults = try DatabaseManager.shared.searchNotesFullRecords(query: "Project", folderId: "work-folder")
+        XCTAssertEqual(folderResults.count, 1)
+        XCTAssertEqual(folderResults.first?.id, "note-in-folder")
+    }
+
     // MARK: - Note Model Conversion Tests (Phase 1)
 
     func testNoteFromNoteRecordConversion() throws {

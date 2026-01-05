@@ -9,14 +9,22 @@ struct NoteListView: View {
     @Binding var newlyCreatedNoteId: String?
     @State private var notes: [Note] = []
     @State private var searchText = ""
+    @State private var searchResults: [Note] = []  // FTS5 search results
+    @State private var isSearching = false  // True while search is in progress
     @State private var isLoading = false
     @State private var isRefreshing = false
     @State private var errorMessage: String?
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var listRefreshTrigger = UUID()  // Forces List re-render when changed
+    @State private var searchTask: Task<Void, Never>?  // For debouncing search
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @ObservedObject private var syncMonitor = SyncMonitor.shared
+
+    /// Whether we're currently in search mode (searchText is not empty)
+    private var isInSearchMode: Bool {
+        !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     init(folder: Folder?, selectedNote: Binding<Note?>, newlyCreatedNoteId: Binding<String?> = .constant(nil)) {
         self.folder = folder
@@ -40,14 +48,42 @@ struct NoteListView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $selectedNote) {
-                    ForEach(filteredNotes) { note in
-                        NoteRowView(note: note)
-                            .tag(note)
+                    if isInSearchMode && isSearching {
+                        // Show loading indicator while searching
+                        HStack {
+                            Spacer()
+                            ProgressView()
+                                .padding()
+                            Spacer()
+                        }
+                    } else if isInSearchMode && displayedNotes.isEmpty {
+                        // Show empty state for no search results
+                        VStack(spacing: 12) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.title)
+                                .foregroundStyle(.tertiary)
+                            Text("No results found")
+                                .foregroundStyle(.secondary)
+                            Text("Try a different search term")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 40)
+                        .listRowBackground(Color.clear)
+                    } else {
+                        ForEach(displayedNotes) { note in
+                            NoteRowView(note: note, isSearchResult: isInSearchMode)
+                                .tag(note)
+                        }
                     }
                 }
                 .id(listRefreshTrigger)  // Force full List re-render when trigger changes
                 .listStyle(.plain)
                 .searchable(text: $searchText, prompt: "Search notes")
+                .onChange(of: searchText) { _, newValue in
+                    performSearch(query: newValue)
+                }
                 .refreshable {
                     await refreshNotes()
                 }
@@ -95,29 +131,83 @@ struct NoteListView: View {
         }
     }
 
-    private var filteredNotes: [Note] {
-        var result = notes
+    /// Notes to display - either search results or filtered notes
+    private var displayedNotes: [Note] {
+        if isInSearchMode {
+            // In search mode, return FTS5 search results (already sorted by relevance)
+            return searchResults
+        } else {
+            // Normal mode: filter by folder and sort by pinned/modified
+            var result = notes
 
-        // Filter by folder if selected
-        if let folder = folder {
-            result = result.filter { $0.folderId == folder.id }
-        }
+            // Filter by folder if selected
+            if let folder = folder {
+                result = result.filter { $0.folderId == folder.id }
+            }
 
-        // Filter by search text
-        if !searchText.isEmpty {
-            let query = searchText.lowercased()
-            result = result.filter {
-                $0.title.lowercased().contains(query) ||
-                $0.preview.lowercased().contains(query)
+            // Sort: pinned first, then by modified date
+            return result.sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned {
+                    return lhs.isPinned
+                }
+                return lhs.modifiedAt > rhs.modifiedAt
             }
         }
+    }
 
-        // Sort: pinned first, then by modified date
-        return result.sorted { lhs, rhs in
-            if lhs.isPinned != rhs.isPinned {
-                return lhs.isPinned
+    /// Perform FTS5 search with debouncing
+    private func performSearch(query: String) {
+        // Cancel any pending search
+        searchTask?.cancel()
+
+        let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
+
+        // If query is empty, clear search results
+        if trimmedQuery.isEmpty {
+            searchResults = []
+            isSearching = false
+            return
+        }
+
+        // Debounce: wait 300ms before searching
+        isSearching = true
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)  // 300ms
+
+            // Check if cancelled
+            guard !Task.isCancelled else { return }
+
+            // Perform FTS5 search
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                await MainActor.run {
+                    isSearching = false
+                }
+                return
             }
-            return lhs.modifiedAt > rhs.modifiedAt
+
+            do {
+                let results = try dbManager.searchNotesFullRecords(
+                    query: trimmedQuery,
+                    folderId: folder?.id
+                )
+
+                // Check if cancelled again after database query
+                guard !Task.isCancelled else { return }
+
+                await MainActor.run {
+                    searchResults = results.map { Note(from: $0) }
+                    isSearching = false
+                    print("[NoteListView] FTS5 search for '\(trimmedQuery)': \(results.count) results")
+                }
+            } catch {
+                await MainActor.run {
+                    print("[NoteListView] FTS5 search error: \(error)")
+                    isSearching = false
+                    // On error, fall back to empty results
+                    searchResults = []
+                }
+            }
         }
     }
 
@@ -295,6 +385,7 @@ struct NoteListView: View {
 /// A single note row in the list
 struct NoteRowView: View {
     let note: Note
+    var isSearchResult: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -310,16 +401,80 @@ struct NoteRowView: View {
                     .lineLimit(1)
             }
 
-            Text(note.preview)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
+            // Show search snippet with highlighting, or regular preview
+            if isSearchResult, let snippet = note.searchSnippet {
+                SearchSnippetView(snippet: snippet)
+            } else {
+                Text(note.preview)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
 
             Text(note.modifiedAt, style: .relative)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// View that renders search snippet with highlighted matches
+/// Parses HTML <mark> tags and renders them as highlighted text
+struct SearchSnippetView: View {
+    let snippet: String
+
+    var body: some View {
+        Text(attributedSnippet)
+            .font(.subheadline)
+            .lineLimit(2)
+    }
+
+    /// Parse the HTML snippet and create an AttributedString with highlights
+    private var attributedSnippet: AttributedString {
+        var result = AttributedString()
+
+        // Parse the snippet - it contains <mark>...</mark> tags for highlights
+        var remaining = snippet
+        while !remaining.isEmpty {
+            if let markStart = remaining.range(of: "<mark>") {
+                // Add text before the mark
+                let prefix = String(remaining[..<markStart.lowerBound])
+                if !prefix.isEmpty {
+                    var prefixAttr = AttributedString(prefix)
+                    prefixAttr.foregroundColor = .secondary
+                    result.append(prefixAttr)
+                }
+
+                remaining = String(remaining[markStart.upperBound...])
+
+                // Find the closing tag
+                if let markEnd = remaining.range(of: "</mark>") {
+                    let highlighted = String(remaining[..<markEnd.lowerBound])
+                    var highlightAttr = AttributedString(highlighted)
+                    highlightAttr.foregroundColor = .primary
+                    highlightAttr.backgroundColor = .yellow.opacity(0.3)
+                    highlightAttr.font = .subheadline.weight(.medium)
+                    result.append(highlightAttr)
+
+                    remaining = String(remaining[markEnd.upperBound...])
+                } else {
+                    // No closing tag found, add rest as normal text
+                    var restAttr = AttributedString(remaining)
+                    restAttr.foregroundColor = .secondary
+                    result.append(restAttr)
+                    break
+                }
+            } else {
+                // No more marks, add remaining text
+                var restAttr = AttributedString(remaining)
+                restAttr.foregroundColor = .secondary
+                result.append(restAttr)
+                break
+            }
+        }
+
+        return result
     }
 }
 

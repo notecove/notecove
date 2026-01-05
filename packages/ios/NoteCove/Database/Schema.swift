@@ -288,3 +288,33 @@ struct SearchResult: Codable, FetchableRecord {
         case noteId = "note_id", title, snippet, rank
     }
 }
+
+// MARK: - Note With Search Info
+
+/// Full note record with search snippet and rank
+/// Used when searching to get both note data and search context
+struct NoteWithSearchInfo: Codable, FetchableRecord {
+    var id: String
+    var title: String
+    var sdId: String
+    var folderId: String?
+    var created: Int64
+    var modified: Int64
+    var deleted: Bool
+    var pinned: Bool
+    var contentPreview: String
+    var contentText: String
+    var searchSnippet: String
+    var searchRank: Double
+
+    enum CodingKeys: String, CodingKey {
+        case id, title
+        case sdId = "sd_id"
+        case folderId = "folder_id"
+        case created, modified, deleted, pinned
+        case contentPreview = "content_preview"
+        case contentText = "content_text"
+        case searchSnippet = "search_snippet"
+        case searchRank = "search_rank"
+    }
+}

@@ -377,6 +377,39 @@ final class DatabaseManager {
         }
     }
 
+    /// Search notes using FTS5 and return full note records with snippets
+    /// Returns notes with searchSnippet and searchRank populated
+    func searchNotesFullRecords(query: String, folderId: String? = nil, limit: Int = 50) throws -> [NoteWithSearchInfo] {
+        try pool.read { db in
+            // Escape FTS5 query for safety - wrap in quotes for phrase search
+            let escapedQuery = query.replacingOccurrences(of: "\"", with: "\"\"")
+
+            var sql = """
+                SELECT
+                    notes.*,
+                    snippet(notes_fts, -1, '<mark>', '</mark>', '...', 32) AS search_snippet,
+                    bm25(notes_fts) AS search_rank
+                FROM notes_fts
+                JOIN notes ON notes.id = notes_fts.note_id
+                WHERE notes_fts MATCH ?
+                  AND notes.deleted = 0
+            """
+
+            var arguments: [any DatabaseValueConvertible] = ["\"\(escapedQuery)\"*"]
+
+            // Optionally filter by folder
+            if let folderId {
+                sql += " AND notes.folder_id = ?"
+                arguments.append(folderId)
+            }
+
+            sql += " ORDER BY search_rank LIMIT ?"
+            arguments.append(limit)
+
+            return try NoteWithSearchInfo.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
+        }
+    }
+
     // MARK: - Bulk Operations
 
     /// Clear all cached data (for re-sync from CRDT)

@@ -1,6 +1,6 @@
 # iOS App Implementation Plan
 
-**Overall Progress:** `60%`
+**Overall Progress:** `65%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -42,9 +42,9 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
 | Phase | Focus               | Status         |
 | ----- | ------------------- | -------------- |
 | 1     | Project Foundation  | 🟩 Complete    |
-| 2     | Read-Only MVP       | 🟨 In Progress |
-| 3     | Editing Support     | 🟨 In Progress |
-| 4     | Search & Navigation | 🟥 To Do       |
+| 2     | Read-Only MVP       | 🟩 Complete    |
+| 3     | Editing Support     | 🟩 Complete    |
+| 4     | Search & Navigation | 🟨 In Progress |
 | 5     | Polish & Advanced   | 🟥 To Do       |
 | 6     | Multi-SD Support    | 🟥 To Do       |
 
@@ -220,13 +220,13 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
   - [x] 🟩 Store images in SD media folder (ImageStorage with content-addressed naming)
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟨 **3.6 Bidirectional Sync Testing**
-  - [ ] 🟨 Test: Edit on iOS, verify syncs to desktop
-  - [ ] 🟨 Test: Concurrent edits on both, verify CRDT merge
-  - [ ] 🟨 Test: Offline edit on iOS, sync when back online
-  - [ ] 🟨 Test: Images added on iOS sync to desktop
-  - [ ] 🟨 Test: Images from desktop display on iOS
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **3.6 Bidirectional Sync Testing** ✅
+  - [x] 🟩 Test: Edit on iOS, verify syncs to desktop
+  - [x] 🟩 Test: Concurrent edits on both, verify CRDT merge
+  - [x] 🟩 Test: Offline edit on iOS, sync when back online
+  - [x] 🟩 Test: Images added on iOS sync to desktop
+  - [x] 🟩 Test: Images from desktop display on iOS
+  - [x] 🟩 Update PLAN.md
 
 ---
 
@@ -238,11 +238,12 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
 
 ### Tasks
 
-- [ ] 🟥 **4.1 Full-Text Search**
-  - [ ] 🟥 Index note content in FTS5 table
-  - [ ] 🟥 Create search UI with results
-  - [ ] 🟥 Highlight matching snippets
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.1 Full-Text Search** ✅
+  - [x] 🟩 Index note content in FTS5 table (already done in Phase 1.2)
+  - [x] 🟩 Integrate FTS5 search into NoteListView (searchNotesFullRecords method)
+  - [x] 🟩 Highlight matching snippets (SearchSnippetView with <mark> tag parsing)
+  - [x] 🟩 Debounced search (300ms) to avoid excessive queries
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **4.2 Inter-Note Links**
   - [ ] 🟥 Parse `[[note-id]]` links in content
@@ -577,3 +578,5 @@ xcodebuild \
 | 2026-01-01 | Completed Phase 3.4: Rich Text Features with EditorFormattingToolbar (bold, italic, lists, headings, blockquotes, tables, undo/redo)                                                                                                                                                                                                                                            |
 | 2026-01-01 | Completed Phase 3.5: Image Support with notecove:// URL scheme, PhotosPicker, clipboard paste, content-addressed storage                                                                                                                                                                                                                                                        |
 | 2026-01-01 | **Database-Backed Architecture**: Implemented 6-phase plan to prevent UI blocking on iCloud downloads. NoteListView now reads from SQLite (via GRDB ValueObservation), BackgroundSyncService syncs CRDT to database, SyncProgressView shows initial sync progress, write-through ensures instant UI updates on edit. See `plans/ios-database-architecture/PLAN.md` for details. |
+| 2026-01-05 | **Phase 3 Complete**: Bidirectional sync testing verified - iOS↔Desktop editing, concurrent CRDT merges, offline edits, image sync all working                                                                                                                                                                                                                                  |
+| 2026-01-05 | Completed Phase 4.1: Full-Text Search with FTS5 integration in NoteListView, searchNotesFullRecords method, SearchSnippetView for highlighted results, 300ms debounced search                                                                                                                                                                                                   |
