@@ -1,6 +1,6 @@
 # iOS App Implementation Plan
 
-**Overall Progress:** `65%`
+**Overall Progress:** `68%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -245,18 +245,22 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
   - [x] 🟩 Debounced search (300ms) to avoid excessive queries
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **4.2 Inter-Note Links**
-  - [ ] 🟥 Parse `[[note-id]]` links in content
-  - [ ] 🟥 Make links tappable in viewer/editor
-  - [ ] 🟥 Navigate to linked note on tap
-  - [ ] 🟥 Handle broken links gracefully
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.2 Inter-Note Links** ✅ _(heading links deferred)_
+  - [x] 🟩 Parse `[[note-id]]` and `[[note-id#heading-id]]` links in content (iOSInterNoteLink TipTap extension)
+  - [x] 🟩 Make links tappable in viewer/editor (ProseMirror decorations with click handler)
+  - [x] 🟩 Navigate to linked note on tap (ContentView.navigateToNote via callback chain)
+  - [x] 🟩 Handle broken links gracefully (brokenLinkCache with strikethrough styling)
+  - [x] 🟩 Display note titles in links (requestNoteTitle message handler for title lookup)
+  - [x] 🟩 Create links via `[[` autocomplete (iOSLinkAutocomplete extension with TipTap Suggestion)
+  - [x] 🟩 Update PLAN.md
+  - ⚠️ _Note: Heading autocomplete and scroll-to-heading deferred to [ios-heading-links](../ios-heading-links/PROMPT.md)_
 
-- [ ] 🟥 **4.3 Tags Display**
-  - [ ] 🟥 Extract #hashtags from note content
-  - [ ] 🟥 Display tags in note list and viewer
-  - [ ] 🟥 (Filtering deferred to later phase)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.3 Tags Display** ✅
+  - [x] 🟩 Extract #hashtags from note content (TagExtractor.swift using regex)
+  - [x] 🟩 Display tags in note list (TagsRowView with tag chips)
+  - [x] 🟩 Display tags in viewer/editor (iOSHashtag extension with ProseMirror decorations)
+  - [x] 🟩 (Filtering deferred to later phase)
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **4.4 Folder Management**
   - [ ] 🟥 Create new folders
@@ -430,6 +434,20 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
 
 ---
 
+## Pending Issues (Discovered During Development)
+
+These issues were identified during Phase 4 development and have `/feature` prompts ready:
+
+| Issue                    | Description                                                                                                                                  | Feature Prompt                                                              |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| **Heading Links**        | Inter-note links with `#heading` don't scroll to heading; autocomplete doesn't offer heading selection after picking a note (unlike desktop) | [ios-heading-links/PROMPT.md](../ios-heading-links/PROMPT.md)               |
+| **Typing Performance**   | Periodic pauses during typing on iPad break Apple Pencil Scribble handwriting recognition; need to profile and fix latency                   | [ios-typing-performance/PROMPT.md](../ios-typing-performance/PROMPT.md)     |
+| **Activity Sync Excess** | Activity sync reports more notes as "changed" than actually changed; detection logic may be too aggressive                                   | [ios-activity-sync-excess/PROMPT.md](../ios-activity-sync-excess/PROMPT.md) |
+
+To work on any of these, use: `/feature` and point to the relevant PROMPT.md
+
+---
+
 ## Future Phases (Post-MVP)
 
 These are explicitly out of scope for initial release:
@@ -580,3 +598,6 @@ xcodebuild \
 | 2026-01-01 | **Database-Backed Architecture**: Implemented 6-phase plan to prevent UI blocking on iCloud downloads. NoteListView now reads from SQLite (via GRDB ValueObservation), BackgroundSyncService syncs CRDT to database, SyncProgressView shows initial sync progress, write-through ensures instant UI updates on edit. See `plans/ios-database-architecture/PLAN.md` for details. |
 | 2026-01-05 | **Phase 3 Complete**: Bidirectional sync testing verified - iOS↔Desktop editing, concurrent CRDT merges, offline edits, image sync all working                                                                                                                                                                                                                                  |
 | 2026-01-05 | Completed Phase 4.1: Full-Text Search with FTS5 integration in NoteListView, searchNotesFullRecords method, SearchSnippetView for highlighted results, 300ms debounced search                                                                                                                                                                                                   |
+| 2026-01-05 | Completed Phase 4.2: Inter-Note Links with iOSInterNoteLink TipTap extension, ProseMirror decorations, note title lookup, broken link styling, and `[[` autocomplete with TipTap Suggestion popup. Heading autocomplete and scroll-to-heading deferred to [ios-heading-links](../ios-heading-links/PROMPT.md)                                                                   |
+| 2026-01-05 | Added Pending Issues section with `/feature` prompts for: heading links, typing performance, activity sync excess                                                                                                                                                                                                                                                               |
+| 2026-01-05 | Completed Phase 4.3: Tags Display with TagExtractor.swift for extraction, TagsRowView for note list display, iOSHashtag extension for editor styling                                                                                                                                                                                                                            |

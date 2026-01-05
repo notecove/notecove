@@ -243,6 +243,55 @@ async function build() {
     .ProseMirror ::selection {
       background: rgba(0, 122, 255, 0.3);
     }
+
+    /* Inter-note links */
+    .ProseMirror .inter-note-link {
+      color: var(--link-color);
+      cursor: pointer;
+      text-decoration: none;
+      border-radius: 3px;
+      padding: 1px 2px;
+      margin: 0 -2px;
+      transition: background-color 0.15s ease;
+    }
+
+    .ProseMirror .inter-note-link:hover {
+      background-color: rgba(0, 122, 255, 0.1);
+    }
+
+    .ProseMirror .inter-note-link:active {
+      background-color: rgba(0, 122, 255, 0.2);
+    }
+
+    .ProseMirror .inter-note-link-broken {
+      color: #ff3b30;
+      text-decoration: line-through;
+      cursor: default;
+      opacity: 0.7;
+    }
+
+    .ProseMirror .inter-note-link-hidden {
+      font-size: 0;
+      opacity: 0;
+      position: absolute;
+      pointer-events: none;
+    }
+
+    /* Hashtags */
+    .ProseMirror .hashtag {
+      color: var(--link-color);
+      background-color: rgba(0, 122, 255, 0.08);
+      border-radius: 3px;
+      padding: 1px 3px;
+      margin: 0 -1px;
+      font-weight: 500;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .ProseMirror .hashtag {
+        background-color: rgba(10, 132, 255, 0.15);
+      }
+    }
   </style>
 </head>
 <body>

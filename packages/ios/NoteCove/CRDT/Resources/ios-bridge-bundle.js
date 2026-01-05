@@ -9580,7 +9580,7 @@ ${err.toString()}`);
           return text2.trim();
         }
       } else if (node instanceof YXmlText) {
-        const text2 = node.toString();
+        const text2 = extractPlainTextFromXmlText(node);
         console.log(`[TitleExtractor] Node ${i} is XmlText: "${text2}"`);
         if (text2.trim().length > 0) {
           console.log(`[TitleExtractor] \u2705 Returning title from XmlText: "${text2.trim()}"`);
@@ -9593,11 +9593,15 @@ ${err.toString()}`);
     console.log('[TitleExtractor] \u274C No title found, returning "Untitled"');
     return "Untitled";
   }
+  function extractPlainTextFromXmlText(xmlText) {
+    const delta = xmlText.toDelta();
+    return delta.map((op) => typeof op.insert === "string" ? op.insert : "").join("");
+  }
   function extractTextFromElement(element2) {
     let text2 = "";
     element2.forEach((child) => {
       if (child instanceof YXmlText) {
-        text2 += child.toString();
+        text2 += extractPlainTextFromXmlText(child);
       } else if (child instanceof YXmlElement) {
         text2 += extractTextFromElement(child);
       }
@@ -10215,6 +10219,14 @@ ${err.toString()}`);
         }
       });
       return images;
+    },
+    extractHeadings(noteId) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        throw new Error(`Note ${noteId} is not open`);
+      }
+      const content = doc2.getXmlFragment("content");
+      return extractHeadingsFromFragment(content);
     },
     closeNote(noteId) {
       const doc2 = openNotes.get(noteId);

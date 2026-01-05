@@ -10,6 +10,9 @@ struct Note: Identifiable, Hashable, Equatable {
     var modifiedAt: Date
     var isPinned: Bool
 
+    /// Tags extracted from note content (#hashtags)
+    var tags: [String]
+
     /// Search snippet with highlighted matches (HTML with <mark> tags)
     /// Only populated when note comes from a search result
     var searchSnippet: String?
@@ -29,6 +32,7 @@ struct Note: Identifiable, Hashable, Equatable {
         createdAt: Date,
         modifiedAt: Date,
         isPinned: Bool,
+        tags: [String] = [],
         searchSnippet: String? = nil,
         searchRank: Double? = nil
     ) {
@@ -39,6 +43,7 @@ struct Note: Identifiable, Hashable, Equatable {
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
         self.isPinned = isPinned
+        self.tags = tags
         self.searchSnippet = searchSnippet
         self.searchRank = searchRank
     }
@@ -66,6 +71,9 @@ extension Note {
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(row["created"] as? Int ?? 0) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(row["modified"] as? Int ?? 0) / 1000)
         self.isPinned = (row["pinned"] as? Int ?? 0) == 1
+        // Extract tags from content_text if available
+        let contentText = row["content_text"] as? String ?? ""
+        self.tags = TagExtractor.extractTags(from: contentText)
         self.searchSnippet = nil
         self.searchRank = nil
     }
@@ -75,6 +83,7 @@ extension Note {
 
 extension Note {
     /// Initialize from CRDT NoteInfo
+    /// Note: NoteInfo is metadata-only, so tags are not available here
     init(from noteInfo: NoteInfo) {
         self.id = noteInfo.id
         self.title = noteInfo.title
@@ -83,6 +92,7 @@ extension Note {
         self.createdAt = noteInfo.createdAt
         self.modifiedAt = noteInfo.modifiedAt
         self.isPinned = noteInfo.pinned
+        self.tags = [] // Tags require full content, not available in NoteInfo
         self.searchSnippet = nil
         self.searchRank = nil
     }
@@ -100,6 +110,7 @@ extension Note {
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)
         self.isPinned = record.pinned
+        self.tags = TagExtractor.extractTags(from: record.contentText)
         self.searchSnippet = nil
         self.searchRank = nil
     }
@@ -117,6 +128,7 @@ extension Note {
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(searchResult.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(searchResult.modified) / 1000)
         self.isPinned = searchResult.pinned
+        self.tags = TagExtractor.extractTags(from: searchResult.contentText)
         self.searchSnippet = searchResult.searchSnippet
         self.searchRank = searchResult.searchRank
     }

@@ -23,6 +23,7 @@ import {
   type SnapshotFileMetadata,
   type PackFileMetadata,
 } from './crdt';
+import { extractHeadingsFromFragment, type HeadingInfo } from './utils/heading-extractor';
 import { parseLogFile, createLogFile } from './storage/binary-format';
 import { generateCompactId } from './utils/uuid-encoding';
 
@@ -67,6 +68,7 @@ interface NoteCoveBridge {
   extractNoteMetadata(noteId: string): NoteInfo; // Extract metadata from loaded note
   extractContentAsHTML(noteId: string): string; // Get note content as HTML for rendering
   extractImageReferences(noteId: string): ImageReference[]; // Get all image references in note
+  extractHeadings(noteId: string): HeadingInfo[]; // Get all headings from note for link autocomplete
   closeNote(noteId: string): void;
 
   // Folder tree operations
@@ -665,6 +667,16 @@ const bridge: NoteCoveBridge = {
     });
 
     return images;
+  },
+
+  extractHeadings(noteId: string): HeadingInfo[] {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    const content = doc.getXmlFragment('content');
+    return extractHeadingsFromFragment(content);
   },
 
   closeNote(noteId: string): void {

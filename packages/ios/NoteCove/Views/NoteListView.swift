@@ -411,11 +411,53 @@ struct NoteRowView: View {
                     .lineLimit(2)
             }
 
+            // Show tags if present
+            if !note.tags.isEmpty {
+                TagsRowView(tags: note.tags)
+            }
+
             Text(note.modifiedAt, style: .relative)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// Displays a horizontal row of tag chips
+struct TagsRowView: View {
+    let tags: [String]
+
+    /// Maximum number of tags to display before showing "+N more"
+    private let maxDisplayTags = 3
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(tags.prefix(maxDisplayTags)), id: \.self) { tag in
+                TagChipView(tag: tag)
+            }
+
+            if tags.count > maxDisplayTags {
+                Text("+\(tags.count - maxDisplayTags)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// A single tag chip
+struct TagChipView: View {
+    let tag: String
+
+    var body: some View {
+        Text("#\(tag)")
+            .font(.caption2)
+            .foregroundStyle(.blue)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Color.blue.opacity(0.1))
+            .clipShape(Capsule())
     }
 }
 

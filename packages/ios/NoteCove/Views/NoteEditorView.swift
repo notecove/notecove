@@ -6,6 +6,7 @@ import PhotosUI
 struct NoteEditorView: View {
     let note: Note
     let startInEditMode: Bool
+    let onNoteLinkClicked: ((String) -> Void)?  // Called when an inter-note link is clicked
     @State private var yjsStateBase64: String?
     @State private var isLoading = true
     @State private var isEditing = false
@@ -20,9 +21,10 @@ struct NoteEditorView: View {
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
-    init(note: Note, startInEditMode: Bool = false) {
+    init(note: Note, startInEditMode: Bool = false, onNoteLinkClicked: ((String) -> Void)? = nil) {
         self.note = note
         self.startInEditMode = startInEditMode
+        self.onNoteLinkClicked = onNoteLinkClicked
         self._displayTitle = State(initialValue: note.title)
     }
 
@@ -74,6 +76,10 @@ struct NoteEditorView: View {
                             onError: { error in
                                 print("[NoteEditorView] Editor error: \(error)")
                                 errorMessage = error
+                            },
+                            onNoteLinkClicked: { linkedNoteId in
+                                print("[NoteEditorView] Inter-note link clicked: \(linkedNoteId)")
+                                onNoteLinkClicked?(linkedNoteId)
                             }
                         )
                     }
@@ -604,6 +610,7 @@ struct TipTapWebView: UIViewRepresentable {
     let onContentChanged: ((String, Any) -> Void)?
     let onReady: (() -> Void)?
     let onError: ((String) -> Void)?
+    let onNoteLinkClicked: ((String) -> Void)?  // Called when an inter-note link is clicked
 
     init(
         noteId: String,
@@ -612,7 +619,8 @@ struct TipTapWebView: UIViewRepresentable {
         webViewBinding: Binding<WKWebView?> = .constant(nil),
         onContentChanged: ((String, Any) -> Void)? = nil,
         onReady: (() -> Void)? = nil,
-        onError: ((String) -> Void)? = nil
+        onError: ((String) -> Void)? = nil,
+        onNoteLinkClicked: ((String) -> Void)? = nil
     ) {
         self.noteId = noteId
         self.yjsStateBase64 = yjsStateBase64
@@ -621,6 +629,7 @@ struct TipTapWebView: UIViewRepresentable {
         self.onContentChanged = onContentChanged
         self.onReady = onReady
         self.onError = onError
+        self.onNoteLinkClicked = onNoteLinkClicked
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -780,6 +789,53 @@ struct TipTapWebView: UIViewRepresentable {
                 }
                 handleAutoSave(noteId: noteId, updateBase64: updateBase64)
 
+            case "noteLink":
+                // Handle inter-note link click
+                // noteId may be nil for same-note heading links
+                let noteId = body["noteId"] as? String
+                let headingId = body["headingId"] as? String
+
+                // Must have at least noteId or headingId
+                guard noteId != nil || headingId != nil else {
+                    print("[TipTapWebView] noteLink: missing both noteId and headingId")
+                    return
+                }
+
+                print("[TipTapWebView] Inter-note link clicked: noteId=\(noteId ?? "nil"), headingId=\(headingId ?? "nil")")
+
+                // For same-note heading links (only headingId), we would scroll to the heading
+                // For now, we only handle cross-note navigation
+                if let noteId = noteId {
+                    parent.onNoteLinkClicked?(noteId)
+                } else {
+                    // Same-note heading link - future: scroll to heading
+                    print("[TipTapWebView] Same-note heading link not yet implemented: \(headingId ?? "")")
+                }
+
+            case "requestNoteTitle":
+                // Look up note title and send back to JS
+                guard let noteId = body["noteId"] as? String else {
+                    print("[TipTapWebView] requestNoteTitle: missing noteId")
+                    return
+                }
+                handleNoteTitleRequest(noteId: noteId)
+
+            case "searchNotesForLink":
+                // JS wants to search notes for autocomplete
+                let query = body["query"] as? String ?? ""
+                print("[TipTapWebView] Searching notes for link: '\(query)'")
+                handleSearchNotesForLink(query: query)
+
+            case "searchHeadingsForLink":
+                // JS wants to get headings from a specific note
+                guard let noteId = body["noteId"] as? String else {
+                    print("[TipTapWebView] searchHeadingsForLink: missing noteId")
+                    return
+                }
+                let sameNote = body["sameNote"] as? Bool ?? false
+                print("[TipTapWebView] Searching headings for note: '\(noteId)', sameNote: \(sameNote)")
+                handleSearchHeadingsForLink(noteId: noteId, sameNote: sameNote)
+
             default:
                 print("[TipTapWebView] Unknown action: \(action)")
             }
@@ -836,6 +892,32 @@ struct TipTapWebView: UIViewRepresentable {
             }
         }
 
+        private func handleNoteTitleRequest(noteId: String) {
+            // Look up note title from database
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                // Database not ready, send placeholder
+                callJS("NoteCoveEditor.setNoteTitle('\(noteId)', 'Loading...', false)")
+                return
+            }
+
+            do {
+                if let noteRecord = try dbManager.fetchNote(id: noteId) {
+                    // Note found - send title
+                    let escapedTitle = noteRecord.title
+                        .replacingOccurrences(of: "\\", with: "\\\\")
+                        .replacingOccurrences(of: "'", with: "\\'")
+                    callJS("NoteCoveEditor.setNoteTitle('\(noteId)', '\(escapedTitle)', false)")
+                } else {
+                    // Note not found - mark as broken
+                    callJS("NoteCoveEditor.setNoteTitle('\(noteId)', '[Note not found]', true)")
+                }
+            } catch {
+                print("[TipTapWebView] Error looking up note title: \(error)")
+                callJS("NoteCoveEditor.setNoteTitle('\(noteId)', '[Error]', true)")
+            }
+        }
+
         private func handleAutoSave(noteId: String, updateBase64: String) {
             // Save CRDT to disk SYNCHRONOUSLY to ensure it completes before we return
             // This is important because WKWebView message delivery is async - we need
@@ -853,6 +935,131 @@ struct TipTapWebView: UIViewRepresentable {
             Task {
                 await BackgroundSyncService.shared.syncChangedNotes([noteId], fromLocalAutoSave: true)
                 print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
+            }
+        }
+
+        private func handleSearchNotesForLink(query: String) {
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                // Database not ready, send empty results
+                callJS("NoteCoveEditor.setLinkSuggestions([])")
+                return
+            }
+
+            do {
+                // Fetch notes, excluding current note
+                let allNotes = try dbManager.fetchNotes()
+                let currentNoteId = parent.noteId
+
+                // Filter by query (case insensitive)
+                let filtered: [NoteRecord]
+                if query.isEmpty {
+                    // Show recent notes, excluding current note
+                    filtered = allNotes.filter { $0.id != currentNoteId }
+                } else {
+                    let lowerQuery = query.lowercased()
+                    filtered = allNotes.filter { note in
+                        note.id != currentNoteId && (
+                            note.title.lowercased().contains(lowerQuery) ||
+                            note.contentPreview.lowercased().contains(lowerQuery)
+                        )
+                    }
+                }
+
+                // Take top 10 results and convert to JSON
+                let results = filtered.prefix(10).map { note -> [String: Any] in
+                    [
+                        "type": "note",
+                        "id": note.id,
+                        "title": note.title,
+                        "preview": note.contentPreview
+                    ]
+                }
+
+                // Send results to JS
+                if let jsonData = try? JSONSerialization.data(withJSONObject: results),
+                   let jsonString = String(data: jsonData, encoding: .utf8) {
+                    callJS("NoteCoveEditor.setLinkSuggestions(\(jsonString))")
+                } else {
+                    callJS("NoteCoveEditor.setLinkSuggestions([])")
+                }
+            } catch {
+                print("[TipTapWebView] Error searching notes for link: \(error)")
+                callJS("NoteCoveEditor.setLinkSuggestions([])")
+            }
+        }
+
+        private func handleSearchHeadingsForLink(noteId: String, sameNote: Bool) {
+            // Extract headings from the note's Yjs document
+            // For now, we'll use a simple approach: parse the note's content for headings
+
+            do {
+                // Get headings from CRDT document
+                let headings = try CRDTManager.shared.extractHeadings(noteId: noteId)
+
+                // Get note title if needed
+                var noteTitle = ""
+                if !sameNote {
+                    let dbManager = DatabaseManager.shared
+                    if dbManager.isInitialized,
+                       let noteRecord = try dbManager.fetchNote(id: noteId) {
+                        noteTitle = noteRecord.title
+                    }
+                }
+
+                // Convert to JS format
+                var results: [[String: Any]] = []
+
+                // If not same note, add "Entire Note" option first
+                if !sameNote {
+                    results.append([
+                        "type": "entireNote",
+                        "id": noteId,
+                        "noteTitle": noteTitle
+                    ])
+                }
+
+                // Add headings
+                for heading in headings {
+                    results.append([
+                        "type": "heading",
+                        "id": heading.id,
+                        "text": heading.text,
+                        "level": heading.level,
+                        "noteId": noteId,
+                        "noteTitle": noteTitle
+                    ])
+                }
+
+                // Send results to JS
+                if let jsonData = try? JSONSerialization.data(withJSONObject: results),
+                   let jsonString = String(data: jsonData, encoding: .utf8) {
+                    callJS("NoteCoveEditor.setHeadingSuggestions(\(jsonString))")
+                } else {
+                    callJS("NoteCoveEditor.setHeadingSuggestions([])")
+                }
+            } catch {
+                print("[TipTapWebView] Error extracting headings: \(error)")
+                // If we can't get headings, at least return the entire note option
+                if !sameNote {
+                    let dbManager = DatabaseManager.shared
+                    var noteTitle = ""
+                    if dbManager.isInitialized,
+                       let noteRecord = try? dbManager.fetchNote(id: noteId) {
+                        noteTitle = noteRecord.title
+                    }
+                    let result = [[
+                        "type": "entireNote",
+                        "id": noteId,
+                        "noteTitle": noteTitle
+                    ]]
+                    if let jsonData = try? JSONSerialization.data(withJSONObject: result),
+                       let jsonString = String(data: jsonData, encoding: .utf8) {
+                        callJS("NoteCoveEditor.setHeadingSuggestions(\(jsonString))")
+                    }
+                } else {
+                    callJS("NoteCoveEditor.setHeadingSuggestions([])")
+                }
             }
         }
 
