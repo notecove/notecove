@@ -22,6 +22,7 @@ export default {
     '!src/**/__tests__/**',
     '!src/**/index.ts',
     '!src/__manual__/**',
+    '!src/ios-editor.ts', // Runs in WKWebView, not testable in Node.js
   ],
   coverageThreshold: {
     global: {
