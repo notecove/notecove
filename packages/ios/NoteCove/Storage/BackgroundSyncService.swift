@@ -44,6 +44,13 @@ final class BackgroundSyncService: ObservableObject {
     /// Notes that failed to sync (will retry on next poll)
     private var failedNotes: Set<String> = []
 
+    /// Notes recently synced from other instances (to prevent overwriting with stale data)
+    /// Maps noteId -> timestamp of last sync from other instance
+    private var recentlySyncedFromOther: [String: Date] = [:]
+
+    /// How long to protect notes from being overwritten after sync from other instance
+    private let recentSyncProtectionSeconds: TimeInterval = 10.0
+
     private init() {}
 
     // MARK: - Full Sync
@@ -140,6 +147,7 @@ final class BackgroundSyncService: ObservableObject {
 
         // Load note info via CRDT manager
         let noteInfo = try crdtManager.loadNoteInfo(noteId: noteId)
+        print("[BackgroundSyncService] syncNote \(noteId): extracted title='\(noteInfo.title)', preview='\(noteInfo.preview.prefix(50))'")
 
         // Convert to database record
         let record = NoteRecord(
@@ -157,6 +165,7 @@ final class BackgroundSyncService: ObservableObject {
 
         // Upsert to database
         try dbManager.upsertNote(record)
+        print("[BackgroundSyncService] syncNote \(noteId): upserted to database")
 
         // Remove from pending/failed sets
         pendingNotes.remove(noteId)
@@ -166,10 +175,14 @@ final class BackgroundSyncService: ObservableObject {
         return true
     }
 
-    /// Sync notes that changed (detected by SyncMonitor or ActivityMonitor)
+    /// Sync notes that changed (detected by SyncMonitor, ActivityMonitor, or local auto-save)
     /// - Parameter noteIds: IDs of notes that changed
     /// - Parameter fromOtherInstance: If true, posts per-note notifications and pushes live updates to open editor
-    func syncChangedNotes(_ noteIds: [String], fromOtherInstance: Bool = false) async {
+    /// - Parameter fromLocalAutoSave: If true, this is from local editing (always sync, don't skip)
+    func syncChangedNotes(_ noteIds: [String], fromOtherInstance: Bool = false, fromLocalAutoSave: Bool = false) async {
+        // Log the caller for debugging
+        let caller = fromOtherInstance ? "ActivityMonitor" : (fromLocalAutoSave ? "LocalAutoSave" : "SyncMonitor")
+        print("[BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
             return
@@ -177,12 +190,37 @@ final class BackgroundSyncService: ObservableObject {
 
         let sdId = activeDir.id
 
+        // Clean up old entries from recentlySyncedFromOther
+        let now = Date()
+        recentlySyncedFromOther = recentlySyncedFromOther.filter { _, timestamp in
+            now.timeIntervalSince(timestamp) < recentSyncProtectionSeconds
+        }
+
+        var syncedAny = false
+
         for noteId in noteIds {
+            // If this is from SyncMonitor (not from other instance, not from local auto-save),
+            // check if we should skip to avoid overwriting fresh remote data
+            if !fromOtherInstance && !fromLocalAutoSave {
+                if let lastSyncFromOther = recentlySyncedFromOther[noteId] {
+                    let elapsed = now.timeIntervalSince(lastSyncFromOther)
+                    if elapsed < recentSyncProtectionSeconds {
+                        print("[BackgroundSyncService] Skipping note \(noteId) - recently synced from other instance \(String(format: "%.1f", elapsed))s ago")
+                        continue
+                    }
+                }
+            }
+
             do {
                 _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                syncedAny = true
 
-                // If this change came from another instance, push update to open editor
+                // If this change came from another instance, record the timestamp and push updates
                 if fromOtherInstance {
+                    // Record that we synced this note from another instance
+                    recentlySyncedFromOther[noteId] = now
+                    print("[BackgroundSyncService] Marked note \(noteId) as recently synced from other instance")
+
                     // Check if this note is open in the editor
                     if NoteEditorBridge.shared.currentNoteId == noteId {
                         // Load the note state to push to editor
@@ -207,8 +245,10 @@ final class BackgroundSyncService: ObservableObject {
             }
         }
 
-        // Notify that notes have changed in database
-        NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        // Only notify if we actually synced something
+        if syncedAny {
+            NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        }
     }
 
     /// Retry syncing notes that are pending download
@@ -270,6 +310,7 @@ final class BackgroundSyncService: ObservableObject {
         syncState = .notStarted
         pendingNotes.removeAll()
         failedNotes.removeAll()
+        recentlySyncedFromOther.removeAll()
         lastError = nil
     }
 }

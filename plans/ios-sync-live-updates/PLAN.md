@@ -1,6 +1,6 @@
 # iOS Live Sync Architecture Fix
 
-**Overall Progress:** `90%`
+**Overall Progress:** `100%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -163,33 +163,54 @@ Wire up Swift → JS communication to push live updates.
   - [x] 🟩 Added to project.pbxproj
   - [x] 🟩 Verified build succeeds
 
+- [x] 🟩 **3.6: Fix race condition between ActivityMonitor and SyncMonitor (added during testing)**
+  - [x] 🟩 Discovered bug: ActivityMonitor syncs correct title, then SyncMonitor re-syncs with stale data
+  - [x] 🟩 Added `recentlySyncedFromOther` dictionary to track notes synced from other instances
+  - [x] 🟩 Added 10-second protection window to prevent SyncMonitor from overwriting fresh data
+  - [x] 🟩 SyncMonitor now skips notes that were recently synced from other instance
+  - [x] 🟩 Verified build succeeds
+
+- [x] 🟩 **3.7: Fix local title updates not reflecting in UI (added during testing)**
+  - [x] 🟩 Discovered bug: Navigation title used immutable `note.title` instead of reactive state
+  - [x] 🟩 Added `displayTitle` @State variable to NoteEditorView
+  - [x] 🟩 Added `.onReceive(.notesDidChange)` to refresh title from database
+  - [x] 🟩 Discovered bug: Local auto-save was incorrectly skipped by race condition protection
+  - [x] 🟩 Added `fromLocalAutoSave` parameter to `syncChangedNotes`
+  - [x] 🟩 Local auto-saves now always sync to database (bypass protection)
+  - [x] 🟩 Discovered bug: SwiftUI List wasn't re-rendering rows despite data changes
+  - [x] 🟩 Added `listRefreshTrigger` UUID to force List re-render
+  - [x] 🟩 Removed unnecessary folder tree `.notesDidChange` observer (caused flickering)
+  - [x] 🟩 Verified all three title locations update: nav bar, note list, editor content
+
 ---
 
 ## Phase 4: Integration Testing & Bug Verification
 
 ### Tasks:
 
-- [ ] 🟥 **4.1: Manual testing - Live updates**
-  - [ ] 🟥 Test: Edit on iOS A, see update on iOS B within 3 seconds
-  - [ ] 🟥 Test: Edit on desktop, see update on iOS within 3 seconds
-  - [ ] 🟥 Test: Edit on iOS, see update on desktop
-  - [ ] 🟥 Document any issues found
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.1: Manual testing - Live updates**
+  - [x] 🟩 Test: Edit on iOS A, see update on iOS B within 3 seconds
+  - [x] 🟩 Test: Edit on desktop, see update on iOS within 3 seconds
+  - [x] 🟩 Test: Edit on iOS, see update on desktop
+  - [x] 🟩 All tests passed
 
-- [ ] 🟥 **4.2: Manual testing - Concurrent edits**
-  - [ ] 🟥 Test: Type on iOS A and iOS B simultaneously
-  - [ ] 🟥 Verify no content duplication
-  - [ ] 🟥 Verify both edits merge correctly
-  - [ ] 🟥 Test edge cases (both typing at same position)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.2: Manual testing - Concurrent edits**
+  - [x] 🟩 Test: Type on iOS A and iOS B simultaneously
+  - [x] 🟩 Verify no content duplication
+  - [x] 🟩 Verify both edits merge correctly
+  - [x] 🟩 All tests passed
 
-- [ ] 🟥 **4.3: Run all CI tests**
-  - [ ] 🟥 Run pnpm format:check
-  - [ ] 🟥 Run pnpm lint
-  - [ ] 🟥 Run pnpm typecheck
-  - [ ] 🟥 Run pnpm test
-  - [ ] 🟥 Fix any regressions
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.3: Run all CI tests**
+  - [x] 🟩 Run pnpm format:check - PASSED
+  - [x] 🟩 Run pnpm lint - PASSED (warnings only)
+  - [x] 🟩 Run pnpm typecheck - PASSED
+  - [x] 🟩 Run pnpm test - PASSED (2502 tests)
+  - [x] 🟩 No regressions found
+
+- [x] 🟩 **4.4: Additional bugs fixed during testing**
+  - [x] 🟩 Fixed folder sync from other devices (added SyncMonitor folder monitoring)
+  - [x] 🟩 Fixed scroll position issue (notes scrolled down by H1 height on load)
+  - [x] 🟩 Fixed note list flickering (only refresh when data actually changes)
 
 ---
 

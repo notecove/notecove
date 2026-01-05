@@ -13,6 +13,7 @@ struct NoteListView: View {
     @State private var isRefreshing = false
     @State private var errorMessage: String?
     @State private var observationCancellable: AnyDatabaseCancellable?
+    @State private var listRefreshTrigger = UUID()  // Forces List re-render when changed
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @ObservedObject private var syncMonitor = SyncMonitor.shared
@@ -44,6 +45,7 @@ struct NoteListView: View {
                             .tag(note)
                     }
                 }
+                .id(listRefreshTrigger)  // Force full List re-render when trigger changes
                 .listStyle(.plain)
                 .searchable(text: $searchText, prompt: "Search notes")
                 .refreshable {
@@ -63,6 +65,12 @@ struct NoteListView: View {
         }
         .onChange(of: storageManager.activeDirectory?.id) { _, _ in
             startObservingNotes()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
+            // Force refresh when notes change notification is received
+            // This ensures we catch changes even if GRDB observation misses them
+            refreshNotesFromDatabase()
+            refreshSelectedNote()
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -149,7 +157,24 @@ struct NoteListView: View {
             },
             onChange: { noteRecords in
                 Task { @MainActor in
-                    notes = noteRecords.map { Note(from: $0) }
+                    let newNotes = noteRecords.map { Note(from: $0) }
+                    print("[NoteListView] GRDB observation fired with \(newNotes.count) notes")
+                    if let first = newNotes.first {
+                        print("[NoteListView] GRDB first note title: '\(first.title)'")
+                    }
+                    notes = newNotes
+
+                    // Update selectedNote if it exists in the new data
+                    // This ensures title/preview updates propagate to the editor
+                    if let currentSelected = selectedNote,
+                       let updatedNote = newNotes.first(where: { $0.id == currentSelected.id }) {
+                        if updatedNote.title != currentSelected.title ||
+                           updatedNote.preview != currentSelected.preview ||
+                           updatedNote.modifiedAt != currentSelected.modifiedAt {
+                            selectedNote = updatedNote
+                        }
+                    }
+
                     isLoading = false
                 }
             }
@@ -210,6 +235,60 @@ struct NoteListView: View {
         // Trigger sync monitor to check for changes
         // Database observation will automatically update UI when changes are detected
         await syncMonitor.triggerSync()
+    }
+
+    /// Refresh the selected note from the database
+    /// Called when we receive a notesDidChange notification
+    private func refreshSelectedNote() {
+        guard let currentSelected = selectedNote else { return }
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        do {
+            if let updatedRecord = try dbManager.fetchNote(id: currentSelected.id) {
+                let updatedNote = Note(from: updatedRecord)
+                if updatedNote.title != currentSelected.title ||
+                   updatedNote.preview != currentSelected.preview ||
+                   updatedNote.modifiedAt != currentSelected.modifiedAt {
+                    print("[NoteListView] Refreshing selectedNote: title changed from '\(currentSelected.title)' to '\(updatedNote.title)'")
+                    selectedNote = updatedNote
+                }
+            }
+        } catch {
+            print("[NoteListView] Error refreshing selected note: \(error)")
+        }
+    }
+
+    /// Refresh all notes from the database
+    /// Called as a backup when GRDB observation might miss changes
+    private func refreshNotesFromDatabase() {
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        do {
+            let noteRecords = try dbManager.fetchNotes(folderId: folder?.id)
+            let newNotes = noteRecords.map { Note(from: $0) }
+
+            // Check if anything actually changed
+            let hasChanges = notes.count != newNotes.count || zip(notes, newNotes).contains { old, new in
+                old.id != new.id ||
+                old.title != new.title ||
+                old.preview != new.preview ||
+                old.modifiedAt != new.modifiedAt ||
+                old.isPinned != new.isPinned
+            }
+
+            guard hasChanges else { return }
+
+            print("[NoteListView] Manual refresh: \(newNotes.count) notes, changes detected")
+
+            // Replace the array and force List to re-render
+            notes = newNotes
+            listRefreshTrigger = UUID()
+        } catch {
+            print("[NoteListView] Error refreshing notes from database: \(error)")
+        }
     }
 }
 

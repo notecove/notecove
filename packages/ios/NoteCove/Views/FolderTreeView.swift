@@ -95,7 +95,8 @@ struct FolderTreeView: View {
         .onChange(of: storageManager.activeDirectory?.id) { _, _ in
             loadFolders()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .foldersDidChange)) { _ in
+            print("[FolderTreeView] Received foldersDidChange notification, reloading")
             loadFolders()
         }
     }

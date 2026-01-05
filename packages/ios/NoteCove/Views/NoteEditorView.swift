@@ -16,12 +16,14 @@ struct NoteEditorView: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var showSyncIndicator = false
     @State private var isEditorReady = false
+    @State private var displayTitle: String  // Reactive title that updates from database
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
     init(note: Note, startInEditMode: Bool = false) {
         self.note = note
         self.startInEditMode = startInEditMode
+        self._displayTitle = State(initialValue: note.title)
     }
 
     var body: some View {
@@ -97,7 +99,7 @@ struct NoteEditorView: View {
                 PlaceholderEditorView(note: note)
             }
         }
-        .navigationTitle(note.title)
+        .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -144,6 +146,7 @@ struct NoteEditorView: View {
             NoteEditorBridge.shared.unregisterEditor()
             isEditorReady = false
             isEditing = false
+            displayTitle = note.title  // Update display title for new note
             loadNote()
         }
         .onDisappear {
@@ -156,6 +159,9 @@ struct NoteEditorView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .noteDidSyncFromOtherInstance)) { notification in
             handleSyncNotification(notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
+            refreshDisplayTitle()
         }
         .photosPicker(isPresented: $showingImagePicker, selection: $selectedPhoto, matching: .images)
         .onChange(of: selectedPhoto) { _, newValue in
@@ -287,6 +293,24 @@ struct NoteEditorView: View {
             withAnimation {
                 showSyncIndicator = false
             }
+        }
+    }
+
+    /// Refresh the display title from the database
+    /// Called when .notesDidChange notification is received
+    private func refreshDisplayTitle() {
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        do {
+            if let updatedRecord = try dbManager.fetchNote(id: note.id) {
+                if updatedRecord.title != displayTitle {
+                    print("[NoteEditorView] Updating displayTitle: '\(displayTitle)' -> '\(updatedRecord.title)'")
+                    displayTitle = updatedRecord.title
+                }
+            }
+        } catch {
+            print("[NoteEditorView] Error refreshing display title: \(error)")
         }
     }
 }
@@ -708,6 +732,11 @@ struct TipTapWebView: UIViewRepresentable {
             case "loaded":
                 print("[TipTapWebView] Note loaded: \(body["noteId"] ?? "unknown")")
                 hasLoadedContent = true
+                // Scroll to top after content loads to prevent partial scroll
+                // Use a small delay to ensure any async rendering/scrolling has completed
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.webView?.scrollView.setContentOffset(.zero, animated: false)
+                }
 
             case "contentChanged":
                 guard let noteId = body["noteId"] as? String,
@@ -820,8 +849,9 @@ struct TipTapWebView: UIViewRepresentable {
             }
 
             // Sync to database ASYNC - this is just for UI list update, doesn't need to block
+            // Use fromLocalAutoSave: true so we don't skip due to race condition protection
             Task {
-                await BackgroundSyncService.shared.syncChangedNotes([noteId])
+                await BackgroundSyncService.shared.syncChangedNotes([noteId], fromLocalAutoSave: true)
                 print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
             }
         }

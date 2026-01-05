@@ -18,6 +18,7 @@ final class SyncMonitor: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
     private var lastKnownNoteModTimes: [String: Date] = [:]
+    private var lastKnownFolderModTime: Date = .distantPast
     private var pollingTimer: Timer?
     private var isInForeground = true
 
@@ -115,6 +116,12 @@ final class SyncMonitor: ObservableObject {
                 print("[SyncMonitor] Synced changes to database - new: \(changes.newNotes.count), modified: \(changes.modifiedNotes.count), deleted: \(changes.deletedNotes.count)")
             }
 
+            // Check for folder changes
+            if checkForFolderChanges(in: url) {
+                print("[SyncMonitor] Detected folder changes, posting notification")
+                NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+            }
+
             lastSyncTime = Date()
         } catch {
             print("[SyncMonitor] Sync error: \(error)")
@@ -209,6 +216,43 @@ final class SyncMonitor: ObservableObject {
     /// Clear the change tracking cache
     func clearCache() {
         lastKnownNoteModTimes.removeAll()
+        lastKnownFolderModTime = .distantPast
+    }
+
+    /// Check if folder CRDT files have changed
+    private func checkForFolderChanges(in sdURL: URL) -> Bool {
+        let fm = FileManager.default
+        let foldersLogsDir = sdURL.appendingPathComponent("folders").appendingPathComponent("logs")
+
+        guard fm.fileExists(atPath: foldersLogsDir.path) else {
+            return false
+        }
+
+        var latestModTime: Date = .distantPast
+
+        // Find the latest modification time among folder log files
+        if let logFiles = try? fm.contentsOfDirectory(
+            at: foldersLogsDir,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) {
+            for logFile in logFiles {
+                if let values = try? logFile.resourceValues(forKeys: [.contentModificationDateKey]),
+                   let modDate = values.contentModificationDate,
+                   modDate > latestModTime {
+                    latestModTime = modDate
+                }
+            }
+        }
+
+        // Check if folders have been modified since last check
+        let wasDistantPast = lastKnownFolderModTime == .distantPast
+        if latestModTime > lastKnownFolderModTime {
+            lastKnownFolderModTime = latestModTime
+            // Don't trigger on first check (when lastKnownFolderModTime was .distantPast)
+            return !wasDistantPast
+        }
+
+        return false
     }
 }
 
@@ -221,4 +265,7 @@ extension Notification.Name {
     /// Posted when a note is synced from another instance
     /// userInfo contains: ["noteId": String]
     static let noteDidSyncFromOtherInstance = Notification.Name("NoteCove.noteDidSyncFromOtherInstance")
+
+    /// Posted when folders have changed (from another instance)
+    static let foldersDidChange = Notification.Name("NoteCove.foldersDidChange")
 }
