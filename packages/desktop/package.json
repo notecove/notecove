@@ -1,6 +1,6 @@
 {
   "name": "@notecove/desktop",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "NoteCove Desktop App (Electron)",
   "main": "dist-electron/main/index.js",
   "author": "NoteCove Contributors",
@@ -55,7 +55,6 @@
     "@tiptap/extension-heading": "3.14.0",
     "@tiptap/extension-code-block-lowlight": "3.14.0",
     "@tiptap/extension-collaboration": "3.14.0",
-    "@tiptap/extension-heading": "3.14.0",
     "@tiptap/extension-link": "3.14.0",
     "@tiptap/extension-list": "3.14.0",
     "@tiptap/extension-table": "3.14.0",
