@@ -683,29 +683,30 @@ export class SDWatcherManager {
       }
 
       // Reload folder tree from disk using storage manager
-      const folderTree = crdtManager.getFolderTree(sdId);
-      if (folderTree) {
-        storageManager
-          .loadFolderTree(sdId)
-          .then((result) => {
-            // Apply loaded state to folder tree
-            Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(result.doc), 'external-sync');
-            result.doc.destroy();
+      void (async () => {
+        try {
+          const result = await storageManager.loadFolderTree(sdId);
 
-            // Broadcast update to all windows
-            const windows = BrowserWindow.getAllWindows();
-            for (const window of windows) {
-              window.webContents.send('folder:updated', {
-                sdId,
-                operation: 'external-sync',
-                folderId: 'unknown',
-              });
-            }
-          })
-          .catch((err) => {
-            console.error(`[FileWatcher ${sdId}] Failed to reload folder tree:`, err);
-          });
-      }
+          // If there's an in-memory folder tree, apply the update to it
+          const folderTree = crdtManager.getFolderTree(sdId);
+          if (folderTree) {
+            Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(result.doc), 'external-sync');
+          }
+          result.doc.destroy();
+
+          // Always broadcast update to all windows so they refresh their folder list
+          const windows = BrowserWindow.getAllWindows();
+          for (const window of windows) {
+            window.webContents.send('folder:updated', {
+              sdId,
+              operation: 'external-sync',
+              folderId: 'unknown',
+            });
+          }
+        } catch (err) {
+          console.error(`[FileWatcher ${sdId}] Failed to reload folder tree:`, err);
+        }
+      })();
     });
 
     this.sdFileWatchers.set(sdId, folderWatcher);
