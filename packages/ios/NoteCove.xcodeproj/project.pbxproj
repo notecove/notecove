@@ -10,6 +10,7 @@
 		06B6D406DBDE4BB2D73E9D2F /* ProfileID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A75355B0A2AC1D54908F339 /* ProfileID.swift */; };
 		0960094113448A9952005D0B /* ios-bridge-bundle.js in Resources */ = {isa = PBXBuildFile; fileRef = 40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */; };
 		09B63004246FAF52F47FAAFB /* CRDTManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3226CF2D6FA123164C6422D /* CRDTManagerTests.swift */; };
+		FOLDROP1234567890ABCDEF1 /* FolderOperationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FOLDROP1234567890ABCDEF2 /* FolderOperationsTests.swift */; };
 		1EA12ABE431E3E753446796B /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEDF59B5876B5F580178B168 /* OnboardingView.swift */; };
 		235F4B3EE752E68D43DC0316 /* ImageStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA73C9DA73F84661CDE4BC09 /* ImageStorage.swift */; };
 		3151CEFB67EE6299D9CB351C /* Note.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66FA11B67F6593B58F1D1544 /* Note.swift */; };
@@ -98,6 +99,7 @@
 		ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySync.swift; sourceTree = "<group>"; };
 		AEB5841B19AF45DCB5986817 /* NoteCoveTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = NoteCoveTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B3226CF2D6FA123164C6422D /* CRDTManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRDTManagerTests.swift; sourceTree = "<group>"; };
+		FOLDROP1234567890ABCDEF2 /* FolderOperationsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderOperationsTests.swift; sourceTree = "<group>"; };
 		C45AF0F1375E05AF1DC6C463 /* NoteListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteListView.swift; sourceTree = "<group>"; };
 		CA73C9DA73F84661CDE4BC09 /* ImageStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageStorage.swift; sourceTree = "<group>"; };
 		CB0D032179A2E5AB04CDAE8A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -156,6 +158,7 @@
 			children = (
 				B3226CF2D6FA123164C6422D /* CRDTManagerTests.swift */,
 				E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */,
+				FOLDROP1234567890ABCDEF2 /* FolderOperationsTests.swift */,
 				D88F88E1A204C449552FD9D2 /* ImageSchemeHandlerTests.swift */,
 				1BEE95A0E4DE0FB2F08A2543 /* Info.plist */,
 				565C5B989A781C0043491970 /* NoteCoveTests.swift */,
@@ -451,6 +454,7 @@
 			files = (
 				09B63004246FAF52F47FAAFB /* CRDTManagerTests.swift in Sources */,
 				FC6670171C030B0457B51B40 /* DatabaseTests.swift in Sources */,
+				FOLDROP1234567890ABCDEF1 /* FolderOperationsTests.swift in Sources */,
 				F8CEB84C82016AE94E2A852A /* ImageSchemeHandlerTests.swift in Sources */,
 				3FEE1BF66093E75748FFF30B /* NoteCoveTests.swift in Sources */,
 				88D906F3ED8A50AAC02561CC /* StorageDirectoryTests.swift in Sources */,

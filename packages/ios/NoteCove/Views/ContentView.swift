@@ -116,7 +116,10 @@ struct ContentView: View {
             if let note = selectedNote {
                 NoteEditorView(
                     note: note,
-                    startInEditMode: note.id == newlyCreatedNoteId
+                    startInEditMode: note.id == newlyCreatedNoteId,
+                    onNoteLinkClicked: { linkedNoteId in
+                        navigateToNote(id: linkedNoteId)
+                    }
                 )
                 .onChange(of: note.id) { _, _ in
                     // Clear newlyCreatedNoteId when note changes
@@ -154,6 +157,40 @@ struct ContentView: View {
             if debugTapCount > 0 && debugTapCount < 5 {
                 debugTapCount = 0
             }
+        }
+    }
+
+    /// Navigate to a note by ID (for inter-note links)
+    private func navigateToNote(id: String) {
+        print("[ContentView] Navigating to note: \(id)")
+
+        // Look up the note from the database
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else {
+            print("[ContentView] Database not initialized, cannot navigate")
+            return
+        }
+
+        do {
+            if let noteRecord = try dbManager.fetchNote(id: id) {
+                // Convert to Note and select it
+                let note = Note(from: noteRecord)
+                selectedNote = note
+
+                // Update selected folder if note is in a different folder
+                if let folderId = note.folderId {
+                    if selectedFolder?.id != folderId {
+                        // Could optionally update selectedFolder here
+                        // For now, just navigate to the note
+                    }
+                }
+
+                print("[ContentView] Successfully navigated to note: \(note.title)")
+            } else {
+                print("[ContentView] Note not found: \(id)")
+            }
+        } catch {
+            print("[ContentView] Error navigating to note: \(error)")
         }
     }
 

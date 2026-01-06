@@ -1,6 +1,6 @@
 # iOS App Implementation Plan
 
-**Overall Progress:** `68%`
+**Overall Progress:** `72%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -262,12 +262,14 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
   - [x] 🟩 (Filtering deferred to later phase)
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **4.4 Folder Management**
-  - [ ] 🟥 Create new folders
-  - [ ] 🟥 Rename folders
-  - [ ] 🟥 Move notes between folders
-  - [ ] 🟥 Delete folders (move notes to parent)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.4 Folder Management** ✅
+  - [x] 🟩 Create new folders (FolderTreeView toolbar + context menu "New Subfolder")
+  - [x] 🟩 Rename folders (context menu "Rename" with alert dialog)
+  - [x] 🟩 Move notes between folders (context menu "Move to Folder" with FolderPickerView sheet)
+  - [x] 🟩 Delete folders (context menu "Delete" with confirmation dialog)
+  - [x] 🟩 ios-bridge.ts: createFolder, renameFolder, deleteFolder, moveFolder, reorderFolder
+  - [x] 🟩 CRDTManager.swift: folder manipulation methods with log file persistence
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **4.5 Keyboard Shortcuts**
   - [ ] 🟥 Implement Mac-style shortcuts for external keyboard
@@ -601,3 +603,4 @@ xcodebuild \
 | 2026-01-05 | Completed Phase 4.2: Inter-Note Links with iOSInterNoteLink TipTap extension, ProseMirror decorations, note title lookup, broken link styling, and `[[` autocomplete with TipTap Suggestion popup. Heading autocomplete and scroll-to-heading deferred to [ios-heading-links](../ios-heading-links/PROMPT.md)                                                                   |
 | 2026-01-05 | Added Pending Issues section with `/feature` prompts for: heading links, typing performance, activity sync excess                                                                                                                                                                                                                                                               |
 | 2026-01-05 | Completed Phase 4.3: Tags Display with TagExtractor.swift for extraction, TagsRowView for note list display, iOSHashtag extension for editor styling                                                                                                                                                                                                                            |
+| 2026-01-05 | Completed Phase 4.4: Folder Management with folder create/rename/delete in FolderTreeView, move notes between folders in NoteListView with FolderPickerView, ios-bridge.ts folder operations, CRDTManager folder methods                                                                                                                                                        |

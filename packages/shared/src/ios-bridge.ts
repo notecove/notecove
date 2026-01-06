@@ -24,7 +24,12 @@ import {
   type PackFileMetadata,
 } from './crdt';
 import { extractHeadingsFromFragment, type HeadingInfo } from './utils/heading-extractor';
-import { parseLogFile, createLogFile } from './storage/binary-format';
+import {
+  parseLogFile,
+  createLogFile,
+  writeLogRecord,
+  LOG_HEADER_SIZE,
+} from './storage/binary-format';
 import { generateCompactId } from './utils/uuid-encoding';
 
 // Types for folder data exposed to Swift
@@ -70,6 +75,7 @@ interface NoteCoveBridge {
   extractImageReferences(noteId: string): ImageReference[]; // Get all image references in note
   extractHeadings(noteId: string): HeadingInfo[]; // Get all headings from note for link autocomplete
   closeNote(noteId: string): void;
+  moveNoteToFolder(noteId: string, folderId: string | null): string; // Move note to folder, returns update base64
 
   // Folder tree operations
   createFolderTree(sdId: string): void;
@@ -79,6 +85,18 @@ interface NoteCoveBridge {
   getFolderTreeState(sdId: string): string;
   extractFolders(sdId: string): FolderInfo[];
   closeFolderTree(sdId: string): void;
+
+  // Folder manipulation operations - all return incremental updates
+  createFolder(
+    sdId: string,
+    parentId: string | null,
+    name: string
+  ): { folderId: string; updateBase64: string };
+  renameFolder(sdId: string, folderId: string, newName: string): string; // Returns updateBase64
+  deleteFolder(sdId: string, folderId: string): { updateBase64: string; parentId: string | null };
+  moveFolder(sdId: string, folderId: string, newParentId: string | null): string; // Returns updateBase64
+  reorderFolder(sdId: string, folderId: string, newIndex: number): string; // Returns updateBase64
+  generateFolderId(): string;
 
   // File name parsing utilities
   parseUpdateFilename(filename: string): UpdateFileMetadata | null;
@@ -94,7 +112,9 @@ interface NoteCoveBridge {
 
   // Log file creation utilities
   createLogFileFromUpdate(updateBase64: string, timestamp: number, sequence?: number): string;
+  createLogRecordFromUpdate(updateBase64: string, timestamp: number, sequence?: number): string;
   generateLogFilename(profileId: string, instanceId: string, timestamp: number): string;
+  getLogHeaderSize(): number;
 
   // ID generation
   generateNoteId(): string;
@@ -105,7 +125,7 @@ interface NoteCoveBridge {
 
   // Internal state
   _openNotes: Map<string, Y.Doc>;
-  _openFolderTrees: Map<string, Y.Doc>;
+  _openFolderTrees: Map<string, FolderTreeDoc>;
 }
 
 // Initialize the global bridge object
@@ -126,7 +146,7 @@ declare global {
 
 // Storage for open documents
 const openNotes = new Map<string, Y.Doc>();
-const openFolderTrees = new Map<string, Y.Doc>();
+const openFolderTrees = new Map<string, FolderTreeDoc>();
 
 // Utility: Base64 encoding/decoding
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -264,29 +284,17 @@ const bridge: NoteCoveBridge = {
   },
 
   extractTitle(stateBase64: string): string {
-    console.log('[Bridge] ========== extractTitle called ==========');
-    console.log('[Bridge] State base64 length:', stateBase64.length);
-
     const stateBytes = base64ToUint8Array(stateBase64);
-    console.log('[Bridge] State bytes length:', stateBytes.length);
 
     // Create a temporary doc to decode the state
     const tempDoc = new Y.Doc();
-    console.log('[Bridge] Created temporary Y.Doc');
-
     Y.applyUpdate(tempDoc, stateBytes);
-    console.log('[Bridge] Applied update to temporary doc');
 
     // Extract the fragment and get the title
     const fragment = tempDoc.getXmlFragment('content');
-    console.log('[Bridge] Got fragment "content", length:', fragment.length);
-
     const title = extractTitleFromFragment(fragment);
-    console.log('[Bridge] extractTitleFromFragment returned:', title);
 
     tempDoc.destroy();
-    console.log('[Bridge] Destroyed temporary doc');
-    console.log('[Bridge] ========== extractTitle complete ==========');
     return title;
   },
 
@@ -689,15 +697,34 @@ const bridge: NoteCoveBridge = {
     openNotes.delete(noteId);
   },
 
+  moveNoteToFolder(noteId: string, folderId: string | null): string {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    // Update the note's folderId metadata
+    const metadata = doc.getMap('metadata');
+    doc.transact(() => {
+      metadata.set('folderId', folderId);
+      metadata.set('modified', Date.now());
+    });
+
+    // Return the update as base64 so Swift can save it
+    const stateBytes = Y.encodeStateAsUpdate(doc);
+    return uint8ArrayToBase64(stateBytes);
+  },
+
   // ==================== Folder Tree Operations ====================
 
   createFolderTree(sdId: string): void {
+    // If already open, just return (idempotent)
     if (openFolderTrees.has(sdId)) {
-      throw new Error(`Folder tree for SD ${sdId} is already open`);
+      return;
     }
 
     const folderTree = new FolderTreeDoc(sdId);
-    openFolderTrees.set(sdId, folderTree.doc);
+    openFolderTrees.set(sdId, folderTree);
   },
 
   loadFolderTree(sdId: string, stateBase64: string): void {
@@ -707,24 +734,24 @@ const bridge: NoteCoveBridge = {
 
     const folderTree = new FolderTreeDoc(sdId);
     const stateBytes = base64ToUint8Array(stateBase64);
-    Y.applyUpdate(folderTree.doc, stateBytes);
+    folderTree.applyUpdate(stateBytes);
 
-    openFolderTrees.set(sdId, folderTree.doc);
+    openFolderTrees.set(sdId, folderTree);
   },
 
   applyFolderTreeUpdate(sdId: string, updateBase64: string): void {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
 
     const updateBytes = base64ToUint8Array(updateBase64);
-    Y.applyUpdate(doc, updateBytes);
+    folderTree.applyUpdate(updateBytes);
   },
 
   applyFolderTreeLogFile(sdId: string, logFileBase64: string): number {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
 
@@ -733,7 +760,7 @@ const bridge: NoteCoveBridge = {
 
     let applied = 0;
     for (const record of parsed.records) {
-      Y.applyUpdate(doc, record.data);
+      folderTree.applyUpdate(record.data);
       applied++;
     }
 
@@ -741,54 +768,217 @@ const bridge: NoteCoveBridge = {
   },
 
   getFolderTreeState(sdId: string): string {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
 
-    const stateBytes = Y.encodeStateAsUpdate(doc);
+    const stateBytes = folderTree.encodeStateAsUpdate();
     return uint8ArrayToBase64(stateBytes);
   },
 
   closeFolderTree(sdId: string): void {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       return; // Already closed
     }
 
-    doc.destroy();
+    folderTree.destroy();
     openFolderTrees.delete(sdId);
   },
 
   extractFolders(sdId: string): FolderInfo[] {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
 
-    const foldersMap = doc.getMap<Y.Map<unknown>>('folders');
-    const result: FolderInfo[] = [];
+    // Use getVisibleFolders to filter out deleted folders and orphans
+    const folders = folderTree.getVisibleFolders();
+    return folders.map((f) => ({
+      id: f.id,
+      name: f.name,
+      parentId: f.parentId,
+      sdId: f.sdId,
+      order: f.order,
+      deleted: f.deleted,
+    }));
+  },
 
-    foldersMap.forEach((folderMap) => {
-      result.push({
-        id: folderMap.get('id') as string,
-        name: folderMap.get('name') as string,
-        parentId: (folderMap.get('parentId') as string | null) ?? null,
-        sdId: folderMap.get('sdId') as string,
-        order: folderMap.get('order') as number,
-        deleted: folderMap.get('deleted') as boolean,
+  // ==================== Folder Manipulation Operations ====================
+
+  // Returns { folderId: string, updateBase64: string } - the new folder ID and the incremental update
+  createFolder(
+    sdId: string,
+    parentId: string | null,
+    name: string
+  ): { folderId: string; updateBase64: string } {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    // Generate new folder ID
+    const folderId = generateCompactId();
+
+    // Determine order: place at end of siblings
+    const siblings = parentId ? folderTree.getChildFolders(parentId) : folderTree.getRootFolders();
+    const maxOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) : -1;
+    const order = maxOrder + 1;
+
+    // Capture the update from the operation
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      // Create the folder
+      folderTree.createFolder({
+        id: folderId,
+        name,
+        parentId,
+        sdId,
+        order,
+        deleted: false,
       });
-    });
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
 
-    // Sort by order, then by name for stability
-    result.sort((a, b) => {
-      if (a.order !== b.order) {
-        return a.order - b.order;
-      }
-      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-    });
+    if (!updateBytes) {
+      throw new Error('No update generated from createFolder');
+    }
 
-    return result;
+    return {
+      folderId,
+      updateBase64: uint8ArrayToBase64(updateBytes),
+    };
+  },
+
+  // Returns the incremental update as base64
+  renameFolder(sdId: string, folderId: string, newName: string): string {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      folderTree.updateFolder(folderId, { name: newName });
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
+
+    if (!updateBytes) {
+      throw new Error('No update generated from renameFolder');
+    }
+
+    return uint8ArrayToBase64(updateBytes);
+  },
+
+  // Returns { updateBase64: string, parentId: string | null } - the incremental update and the deleted folder's parent
+  deleteFolder(sdId: string, folderId: string): { updateBase64: string; parentId: string | null } {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    // Get the folder's parent before deleting (for note migration)
+    const folder = folderTree.getFolder(folderId);
+    const parentId = folder?.parentId ?? null;
+
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      folderTree.deleteFolder(folderId);
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
+
+    if (!updateBytes) {
+      throw new Error('No update generated from deleteFolder');
+    }
+
+    return {
+      updateBase64: uint8ArrayToBase64(updateBytes),
+      parentId,
+    };
+  },
+
+  // Returns the incremental update as base64
+  moveFolder(sdId: string, folderId: string, newParentId: string | null): string {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    // Get order for new location (place at end of new siblings)
+    const newSiblings = newParentId
+      ? folderTree.getChildFolders(newParentId)
+      : folderTree.getRootFolders();
+    const maxOrder = newSiblings.length > 0 ? Math.max(...newSiblings.map((f) => f.order)) : -1;
+
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      folderTree.updateFolder(folderId, {
+        parentId: newParentId,
+        order: maxOrder + 1,
+      });
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
+
+    if (!updateBytes) {
+      throw new Error('No update generated from moveFolder');
+    }
+
+    return uint8ArrayToBase64(updateBytes);
+  },
+
+  // Returns the incremental update as base64
+  reorderFolder(sdId: string, folderId: string, newIndex: number): string {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      folderTree.reorderFolder(folderId, newIndex);
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
+
+    if (!updateBytes) {
+      throw new Error('No update generated from reorderFolder');
+    }
+
+    return uint8ArrayToBase64(updateBytes);
+  },
+
+  generateFolderId(): string {
+    return generateCompactId();
   },
 
   // ==================== File Name Utilities ====================
@@ -831,6 +1021,31 @@ const bridge: NoteCoveBridge = {
   },
 
   /**
+   * Create just a log record (without header) from an update.
+   * Used to append to an existing log file.
+   *
+   * @param updateBase64 - The Yjs update as base64 string
+   * @param timestamp - Timestamp for the record
+   * @param sequence - Sequence number for the record (default 1)
+   * @returns Base64-encoded log record (no header) ready to append
+   */
+  createLogRecordFromUpdate(updateBase64: string, timestamp: number, sequence: number = 1): string {
+    const updateBytes = base64ToUint8Array(updateBase64);
+    const recordData = writeLogRecord(timestamp, sequence, updateBytes);
+    return uint8ArrayToBase64(recordData);
+  },
+
+  /**
+   * Get the size of the log file header in bytes.
+   * Used to determine append offset in existing files.
+   *
+   * @returns Header size (5 bytes)
+   */
+  getLogHeaderSize(): number {
+    return LOG_HEADER_SIZE;
+  },
+
+  /**
    * Generate a log filename for a note update.
    *
    * Format: {profileId}_{instanceId}_{timestamp}.crdtlog
@@ -861,8 +1076,8 @@ const bridge: NoteCoveBridge = {
     openNotes.clear();
 
     // Close all open folder trees
-    for (const doc of openFolderTrees.values()) {
-      doc.destroy();
+    for (const folderTree of openFolderTrees.values()) {
+      folderTree.destroy();
     }
     openFolderTrees.clear();
   },

@@ -100,6 +100,15 @@ final class CRDTManager: ObservableObject {
     private var jsContext: JSContext?
     private var bridge: JSValue?
 
+    /// Counter for ensuring unique log filenames within the same millisecond
+    private var logFileCounter: UInt32 = 0
+
+    /// Default rotation size for log files (10MB)
+    private let defaultRotationSize = 10 * 1024 * 1024
+
+    /// Log file header size (magic + version = 5 bytes)
+    private let logHeaderSize = 5
+
     /// Whether the bridge has been successfully initialized
     @Published private(set) var isInitialized = false
 
@@ -126,6 +135,13 @@ final class CRDTManager: ObservableObject {
                 print("[CRDTManager] JS Exception: \(exc)")
             }
         }
+
+        // Set up console.log handler so we can see JS debug output
+        let consoleLog: @convention(block) (String) -> Void = { message in
+            print("[JS] \(message)")
+        }
+        context.setObject(consoleLog, forKeyedSubscript: "_swiftConsoleLog" as NSString)
+        context.evaluateScript("console = { log: function(...args) { _swiftConsoleLog(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')); } };")
 
         // Register Swift callbacks for file I/O
         registerFileIOCallbacks(in: context)
@@ -822,6 +838,105 @@ final class CRDTManager: ObservableObject {
         return notes.sorted { $0.modifiedAt > $1.modifiedAt }
     }
 
+    /// Move a note to a different folder
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - folderId: The target folder ID (nil for "All Notes")
+    func moveNoteToFolder(noteId: String, folderId: String?) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load the note
+        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        guard FileManager.default.fileExists(atPath: notesDir.path) else {
+            throw CRDTError.fileNotFound(notesDir.path)
+        }
+
+        // Create the note in JS and load its state
+        bridge.invokeMethod("createNote", withArguments: [noteId])
+
+        let logsDir = notesDir.appendingPathComponent("logs")
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            let files = try FileManager.default.contentsOfDirectory(
+                at: logsDir,
+                includingPropertiesForKeys: nil
+            )
+
+            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+            for file in sortedFiles {
+                let filename = file.lastPathComponent
+                guard filename.hasSuffix(".crdtlog") else { continue }
+
+                let data = try Data(contentsOf: file)
+                let base64 = data.base64EncodedString()
+                bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
+
+                if let exception = jsContext?.exception {
+                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
+                    jsContext?.exception = nil
+                }
+            }
+        }
+
+        // Move the note to the folder (use NSNull for nil to convert to JS null)
+        let folderIdArg: Any = folderId ?? NSNull()
+        let args: [Any] = [noteId, folderIdArg]
+        guard let result = bridge.invokeMethod("moveNoteToFolder", withArguments: args),
+              let stateBase64 = result.toString(), !stateBase64.isEmpty else {
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.javaScriptError("Failed to move note to folder")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        let profileId = ProfileID.shared.id
+        let instanceId = InstanceID.shared.id
+        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+
+        guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
+              let filename = filenameResult.toString() else {
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.javaScriptError("Failed to generate log filename")
+        }
+
+        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, 1]),
+              let logDataBase64 = logDataResult.toString() else {
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.javaScriptError("Failed to create log file")
+        }
+
+        guard let logData = Data(base64Encoded: logDataBase64) else {
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.invalidBase64
+        }
+
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let fileURL = logsDir.appendingPathComponent(filename)
+        try logData.write(to: fileURL)
+
+        // Record activity for sync
+        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
+        ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
+
+        // Close the note
+        bridge.invokeMethod("closeNote", withArguments: [noteId])
+
+        print("[CRDTManager] Moved note \(noteId) to folder: \(folderId ?? "All Notes")")
+    }
+
     /// Extract headings from a note for link autocomplete
     /// Note: Loads and closes the note if not already open
     /// - Parameter noteId: The note ID
@@ -1040,6 +1155,365 @@ final class CRDTManager: ObservableObject {
     /// - Returns: Array of child FolderInfo objects
     func getChildFolders(sdId: String, parentId: String) throws -> [FolderInfo] {
         return try getVisibleFolders(sdId: sdId).filter { $0.parentId == parentId }
+    }
+
+    // MARK: - Folder Manipulation
+
+    /// Create a new folder
+    /// - Parameters:
+    ///   - sdId: The storage directory ID
+    ///   - parentId: Optional parent folder ID (nil for root folder)
+    ///   - name: The folder name
+    /// - Returns: The new folder ID
+    func createFolder(sdId: String, parentId: String?, name: String) throws -> String {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Call the bridge method (use NSNull for nil to convert to JS null)
+        let parentIdArg: Any = parentId ?? NSNull()
+        let args: [Any] = [sdId, parentIdArg, name]
+
+        guard let result = bridge.invokeMethod("createFolder", withArguments: args),
+              let dict = result.toDictionary() as? [String: Any],
+              let folderId = dict["folderId"] as? String,
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to create folder")
+        }
+
+        // Write the incremental update to a log file
+        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+
+        return folderId
+    }
+
+    /// Rename a folder
+    /// - Parameters:
+    ///   - sdId: The storage directory ID
+    ///   - folderId: The folder ID
+    ///   - newName: The new name
+    func renameFolder(sdId: String, folderId: String, newName: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        guard let result = bridge.invokeMethod("renameFolder", withArguments: [sdId, folderId, newName]),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to rename folder")
+        }
+
+        // Write the incremental update to a log file
+        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+    }
+
+    /// Delete a folder (soft delete) and migrate its notes to parent
+    /// - Parameters:
+    ///   - sdId: The storage directory ID
+    ///   - folderId: The folder ID
+    /// - Returns: The parent folder ID (nil if root) for note migration
+    func deleteFolder(sdId: String, folderId: String) throws -> String? {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        guard let result = bridge.invokeMethod("deleteFolder", withArguments: [sdId, folderId]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to delete folder")
+        }
+
+        let parentId = dict["parentId"] as? String
+
+        // Write the incremental update to a log file
+        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+
+        return parentId
+    }
+
+    /// Move a folder to a new parent
+    /// - Parameters:
+    ///   - sdId: The storage directory ID
+    ///   - folderId: The folder ID
+    ///   - newParentId: The new parent folder ID (nil for root)
+    func moveFolder(sdId: String, folderId: String, newParentId: String?) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Use NSNull for nil to convert to JS null
+        let newParentIdArg: Any = newParentId ?? NSNull()
+        let args: [Any] = [sdId, folderId, newParentIdArg]
+
+        guard let result = bridge.invokeMethod("moveFolder", withArguments: args),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to move folder")
+        }
+
+        // Write the incremental update to a log file
+        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+    }
+
+    /// Reorder a folder among its siblings
+    /// - Parameters:
+    ///   - sdId: The storage directory ID
+    ///   - folderId: The folder ID
+    ///   - newIndex: The new position (0-based) among siblings
+    func reorderFolder(sdId: String, folderId: String, newIndex: Int) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        guard let result = bridge.invokeMethod("reorderFolder", withArguments: [sdId, folderId, newIndex]),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to reorder folder")
+        }
+
+        // Write the incremental update to a log file
+        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+    }
+
+    /// Write an incremental folder update to a log file
+    /// If an appendable log file exists for this profile+instance, appends to it.
+    /// Otherwise creates a new log file.
+    private func writeFolderLogFile(sdURL: URL, updateBase64: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        let profileId = ProfileID.shared.id
+        let instanceId = InstanceID.shared.id
+        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+
+        let logsDir = sdURL.appendingPathComponent("folders").appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+
+        // Try to find an existing appendable log file for this profile+instance
+        if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
+            // Append to the existing file
+            try appendToLogFile(
+                at: appendableFile,
+                updateBase64: updateBase64,
+                timestamp: timestamp
+            )
+        } else {
+            // Create a new log file
+            try createNewLogFile(
+                in: logsDir,
+                profileId: profileId,
+                instanceId: instanceId,
+                timestamp: timestamp,
+                updateBase64: updateBase64
+            )
+        }
+    }
+
+    /// Find the most recent appendable log file for the given profile and instance
+    /// Returns nil if no appendable file exists
+    private func findAppendableLogFile(in logsDir: URL, profileId: String, instanceId: String) throws -> URL? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: logsDir.path) else { return nil }
+
+        let files = try fm.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.fileSizeKey])
+
+        // Filter to files matching our profile+instance prefix
+        let prefix = "\(profileId)_\(instanceId)_"
+        let matchingFiles = files.filter { url in
+            let filename = url.lastPathComponent
+            return filename.hasPrefix(prefix) && filename.hasSuffix(".crdtlog")
+        }
+
+        guard !matchingFiles.isEmpty else { return nil }
+
+        // Sort by filename descending (timestamp is in filename) to get most recent first
+        let sortedFiles = matchingFiles.sorted { $0.lastPathComponent > $1.lastPathComponent }
+
+        // Check the most recent file
+        guard let mostRecent = sortedFiles.first else { return nil }
+
+        // Validate the file is appendable
+        if try isLogFileAppendable(mostRecent) {
+            return mostRecent
+        }
+
+        return nil
+    }
+
+    /// Check if a log file is appendable:
+    /// - Has valid header
+    /// - Is not terminated (no 0x00 sentinel at end)
+    /// - Is under the rotation size limit
+    private func isLogFileAppendable(_ fileURL: URL) throws -> Bool {
+        let fm = FileManager.default
+
+        // Check file size
+        let attributes = try fm.attributesOfItem(atPath: fileURL.path)
+        guard let fileSize = attributes[.size] as? Int else { return false }
+
+        // File must be larger than header (5 bytes) to have any content
+        guard fileSize > logHeaderSize else { return false }
+
+        // Check if file is under rotation limit
+        guard fileSize < defaultRotationSize else { return false }
+
+        // Read the file to check header and termination
+        let data = try Data(contentsOf: fileURL)
+        let bytes = [UInt8](data)
+
+        // Check header (first 5 bytes)
+        guard bytes.count >= logHeaderSize else { return false }
+
+        // Check magic "NCLG"
+        guard bytes[0] == 0x4E && bytes[1] == 0x43 && bytes[2] == 0x4C && bytes[3] == 0x47 else { return false }
+
+        // Check version (must be 1)
+        guard bytes[4] == 0x01 else { return false }
+
+        // Parse through records to check for termination sentinel
+        // Termination sentinel is a length=0 varint (single 0x00 byte) at the start of a record
+        var offset = logHeaderSize
+        while offset < bytes.count {
+            // Check if this is a termination sentinel (length=0)
+            if bytes[offset] == 0x00 {
+                // Found termination sentinel - file is not appendable
+                return false
+            }
+
+            // Decode varint length to skip this record
+            let (length, bytesRead) = decodeVarint(bytes, offset: offset)
+            if length == 0 {
+                // Termination sentinel
+                return false
+            }
+
+            // Skip over the record (varint bytes + payload)
+            offset += bytesRead + length
+        }
+
+        // File is valid and not terminated
+        return true
+    }
+
+    /// Decode a LEB128 varint from bytes
+    /// Returns (value, bytesRead)
+    private func decodeVarint(_ bytes: [UInt8], offset: Int) -> (Int, Int) {
+        var value = 0
+        var shift = 0
+        var bytesRead = 0
+
+        while offset + bytesRead < bytes.count {
+            let byte = bytes[offset + bytesRead]
+            bytesRead += 1
+
+            // Add low 7 bits to value
+            value += Int(byte & 0x7F) << shift
+            shift += 7
+
+            // If high bit not set, this is the last byte
+            if (byte & 0x80) == 0 {
+                break
+            }
+        }
+
+        return (value, bytesRead)
+    }
+
+    /// Append an update record to an existing log file
+    private func appendToLogFile(at fileURL: URL, updateBase64: String, timestamp: Int) throws {
+        guard let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Create just the record (no header)
+        guard let recordResult = bridge.invokeMethod("createLogRecordFromUpdate", withArguments: [updateBase64, timestamp, 1]),
+              let recordBase64 = recordResult.toString() else {
+            throw CRDTError.javaScriptError("Failed to create log record")
+        }
+
+        guard let recordData = Data(base64Encoded: recordBase64) else {
+            throw CRDTError.invalidBase64
+        }
+
+        // Open file for appending
+        let fileHandle = try FileHandle(forWritingTo: fileURL)
+        defer { try? fileHandle.close() }
+
+        // Seek to end and append
+        try fileHandle.seekToEnd()
+        try fileHandle.write(contentsOf: recordData)
+    }
+
+    /// Create a new log file with header and initial record
+    private func createNewLogFile(in logsDir: URL, profileId: String, instanceId: String, timestamp: Int, updateBase64: String) throws {
+        guard let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
+              let filename = filenameResult.toString() else {
+            throw CRDTError.javaScriptError("Failed to generate folder log filename")
+        }
+
+        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [updateBase64, timestamp, 1]),
+              let logDataBase64 = logDataResult.toString() else {
+            throw CRDTError.javaScriptError("Failed to create folder log file")
+        }
+
+        guard let logData = Data(base64Encoded: logDataBase64) else {
+            throw CRDTError.invalidBase64
+        }
+
+        let fileURL = logsDir.appendingPathComponent(filename)
+        try logData.write(to: fileURL)
     }
 
     // MARK: - State Export

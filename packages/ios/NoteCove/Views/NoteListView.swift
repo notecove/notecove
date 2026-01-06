@@ -18,6 +18,11 @@ struct NoteListView: View {
     @State private var listRefreshTrigger = UUID()  // Forces List re-render when changed
     @State private var searchTask: Task<Void, Never>?  // For debouncing search
 
+    // Move to folder state
+    @State private var noteToMove: Note?
+    @State private var showingMoveSheet = false
+    @State private var availableFolders: [Folder] = []
+
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @ObservedObject private var syncMonitor = SyncMonitor.shared
 
@@ -75,11 +80,44 @@ struct NoteListView: View {
                         ForEach(displayedNotes) { note in
                             NoteRowView(note: note, isSearchResult: isInSearchMode)
                                 .tag(note)
+                                .contextMenu {
+                                    Button {
+                                        noteToMove = note
+                                        loadAvailableFolders()
+                                        showingMoveSheet = true
+                                    } label: {
+                                        Label("Move to Folder", systemImage: "folder")
+                                    }
+                                }
                         }
                     }
                 }
                 .id(listRefreshTrigger)  // Force full List re-render when trigger changes
                 .listStyle(.plain)
+                .sheet(isPresented: $showingMoveSheet) {
+                    NavigationStack {
+                        FolderPickerView(
+                            folders: availableFolders,
+                            currentFolderId: noteToMove?.folderId,
+                            onSelect: { targetFolderId in
+                                if let note = noteToMove {
+                                    moveNote(note, toFolder: targetFolderId)
+                                }
+                                showingMoveSheet = false
+                            }
+                        )
+                        .navigationTitle("Move to Folder")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Cancel") {
+                                    showingMoveSheet = false
+                                }
+                            }
+                        }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
                 .searchable(text: $searchText, prompt: "Search notes")
                 .onChange(of: searchText) { _, newValue in
                     performSearch(query: newValue)
@@ -379,6 +417,145 @@ struct NoteListView: View {
         } catch {
             print("[NoteListView] Error refreshing notes from database: \(error)")
         }
+    }
+
+    // MARK: - Move to Folder
+
+    private func loadAvailableFolders() {
+        guard let activeDir = storageManager.activeDirectory else {
+            availableFolders = []
+            return
+        }
+
+        let sdId = activeDir.id
+
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Load folder tree
+                _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+
+                // Get visible folders
+                let folderInfos = try crdtManager.getVisibleFolders(sdId: sdId)
+                availableFolders = folderInfos.map { Folder(from: $0) }
+
+                // Close the folder tree
+                crdtManager.closeFolderTree(sdId: sdId)
+
+                print("[NoteListView] Loaded \(availableFolders.count) folders for move picker")
+            } catch {
+                print("[NoteListView] Error loading folders: \(error)")
+                availableFolders = []
+            }
+        }
+    }
+
+    private func moveNote(_ note: Note, toFolder targetFolderId: String?) {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Move the note
+                try crdtManager.moveNoteToFolder(noteId: note.id, folderId: targetFolderId)
+
+                print("[NoteListView] Moved note \(note.id) to folder: \(targetFolderId ?? "All Notes")")
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error moving note: \(error)")
+                errorMessage = "Could not move note"
+            }
+        }
+    }
+}
+
+/// Folder picker for move-to-folder feature
+struct FolderPickerView: View {
+    let folders: [Folder]
+    let currentFolderId: String?
+    let onSelect: (String?) -> Void
+
+    var body: some View {
+        List {
+            // "All Notes" option (root level)
+            Button {
+                onSelect(nil)
+            } label: {
+                HStack {
+                    Label("All Notes", systemImage: "tray.full")
+                        .foregroundStyle(currentFolderId == nil ? .secondary : .primary)
+                    Spacer()
+                    if currentFolderId == nil {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(.blue)
+                    }
+                }
+            }
+
+            // Folder hierarchy
+            ForEach(sortedFolders) { folder in
+                Button {
+                    onSelect(folder.id)
+                } label: {
+                    HStack {
+                        // Indent based on depth
+                        let depth = folderDepth(folder)
+                        if depth > 0 {
+                            Spacer()
+                                .frame(width: CGFloat(depth) * 20)
+                        }
+
+                        Label(folder.name, systemImage: "folder")
+                            .foregroundStyle(currentFolderId == folder.id ? .secondary : .primary)
+
+                        Spacer()
+
+                        if currentFolderId == folder.id {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.blue)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Folders sorted in tree order
+    private var sortedFolders: [Folder] {
+        var result: [Folder] = []
+        let roots = folders.filter { $0.parentId == nil }.sorted { $0.order < $1.order }
+        for folder in roots {
+            appendFolder(folder, to: &result)
+        }
+        return result
+    }
+
+    private func appendFolder(_ folder: Folder, to result: inout [Folder]) {
+        result.append(folder)
+        let children = folders.filter { $0.parentId == folder.id }.sorted { $0.order < $1.order }
+        for child in children {
+            appendFolder(child, to: &result)
+        }
+    }
+
+    private func folderDepth(_ folder: Folder) -> Int {
+        var depth = 0
+        var currentId = folder.parentId
+        while let parentId = currentId {
+            depth += 1
+            currentId = folders.first { $0.id == parentId }?.parentId
+        }
+        return depth
     }
 }
 
