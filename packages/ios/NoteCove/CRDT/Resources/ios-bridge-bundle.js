@@ -9788,9 +9788,46 @@ ${err.toString()}`);
     };
   }
 
+  // src/storage/activity-sync.ts
+  function parseActivityFilename(filename) {
+    if (!filename.endsWith(".log")) return null;
+    const baseName = filename.slice(0, -4);
+    const isValidIdLength = (s) => s.length === 22 || s.length === 36 || s.startsWith("ios-");
+    const dotIndex = baseName.lastIndexOf(".");
+    if (dotIndex !== -1) {
+      const firstPart = baseName.slice(0, dotIndex);
+      const secondPart = baseName.slice(dotIndex + 1);
+      if (isValidIdLength(firstPart) && isValidIdLength(secondPart)) {
+        return {
+          filename,
+          profileId: firstPart,
+          instanceId: secondPart
+        };
+      }
+    }
+    const underscoreIndex = baseName.lastIndexOf("_");
+    if (underscoreIndex !== -1) {
+      const firstPart = baseName.slice(0, underscoreIndex);
+      const secondPart = baseName.slice(underscoreIndex + 1);
+      if (isValidIdLength(firstPart) && isValidIdLength(secondPart)) {
+        return {
+          filename,
+          profileId: firstPart,
+          instanceId: secondPart
+        };
+      }
+    }
+    return {
+      filename,
+      profileId: null,
+      instanceId: baseName
+    };
+  }
+
   // src/ios-bridge.ts
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
+  var activityWatermarks = /* @__PURE__ */ new Map();
   function base64ToUint8Array(base64) {
     const binaryString = atob(base64);
     const bytes = new Uint8Array(binaryString.length);
@@ -10506,9 +10543,78 @@ ${err.toString()}`);
     getOpenDocumentCount() {
       return openNotes.size + openFolderTrees.size;
     },
+    // ==================== Activity Sync Helpers ====================
+    processActivityFile(filename, content, ownProfileId, ownInstanceId) {
+      const parsed = parseActivityFilename(filename);
+      if (!parsed) {
+        return [];
+      }
+      if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) {
+        return [];
+      }
+      const otherInstanceId = parsed.instanceId;
+      const allLines = content.split("\n");
+      const hasTrailingNewline = content.endsWith("\n");
+      const lines = hasTrailingNewline ? allLines.filter((l) => l.length > 0) : allLines.slice(0, -1).filter((l) => l.length > 0);
+      if (lines.length === 0) {
+        return [];
+      }
+      const lastSeenCount = activityWatermarks.get(otherInstanceId) ?? 0;
+      if (lines.length < lastSeenCount && lastSeenCount > 0) {
+        console.log(
+          `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
+        );
+        activityWatermarks.set(otherInstanceId, lines.length);
+        return [];
+      }
+      const newLines = lines.slice(lastSeenCount);
+      const results = [];
+      for (const line of newLines) {
+        const parts = line.split("|");
+        if (parts.length < 2) continue;
+        const noteId = parts[0];
+        if (!noteId) continue;
+        let sequence;
+        let profileId;
+        if (parts.length >= 3) {
+          profileId = parts[1] ?? "";
+          sequence = parseInt(parts[2] ?? "0");
+        } else {
+          const profileSeq = parts[1] ?? "";
+          const seqParts = profileSeq.split("_");
+          sequence = parseInt(seqParts[seqParts.length - 1] ?? "0");
+          profileId = seqParts.slice(0, -1).join("_");
+        }
+        results.push({
+          noteId,
+          profileId,
+          sequence,
+          instanceId: otherInstanceId
+        });
+      }
+      if (lines.length > lastSeenCount) {
+        activityWatermarks.set(otherInstanceId, lines.length);
+      }
+      return results;
+    },
+    resetActivityWatermarks() {
+      activityWatermarks.clear();
+    },
+    getActivityWatermark(instanceId) {
+      return activityWatermarks.get(instanceId) ?? 0;
+    },
+    parseActivityFilename(filename) {
+      const parsed = parseActivityFilename(filename);
+      if (!parsed) return null;
+      return {
+        profileId: parsed.profileId,
+        instanceId: parsed.instanceId
+      };
+    },
     // Internal state (exposed for debugging)
     _openNotes: openNotes,
-    _openFolderTrees: openFolderTrees
+    _openFolderTrees: openFolderTrees,
+    _activityWatermarks: activityWatermarks
   };
   globalThis.NoteCoveBridge = bridge;
   var ios_bridge_default = bridge;

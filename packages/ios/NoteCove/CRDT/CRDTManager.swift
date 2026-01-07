@@ -117,6 +117,11 @@ final class CRDTManager: ObservableObject {
 
     private init() {}
 
+    /// Get the bridge JSValue (for ActivitySync and other components that need direct bridge access)
+    func getBridge() -> JSValue? {
+        return bridge
+    }
+
     // MARK: - Initialization
 
     /// Initialize the JavaScriptCore environment and load the bridge
@@ -602,37 +607,34 @@ final class CRDTManager: ObservableObject {
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
-        // Generate log filename: {profileId}_{instanceId}_{timestamp}.crdtlog
-        guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
-              let filename = filenameResult.toString() else {
-            throw CRDTError.javaScriptError("Failed to generate log filename")
-        }
-
-        // Create log file from update
-        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [updateBase64, timestamp, 1]),
-              let logDataBase64 = logDataResult.toString() else {
-            throw CRDTError.javaScriptError("Failed to create log file")
-        }
-
-        if let exception = jsContext?.exception {
-            let message = exception.toString() ?? "Unknown error"
-            jsContext?.exception = nil
-            throw CRDTError.javaScriptError(message)
-        }
-
-        // Decode and write the log file
-        guard let logData = Data(base64Encoded: logDataBase64) else {
-            throw CRDTError.invalidBase64
-        }
-
-        let fileURL = logsDir.appendingPathComponent(filename)
-        try logData.write(to: fileURL)
-
-        // Record activity for sync
+        // Get sequence number FIRST - this must match what we write to activity log
         let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
-        ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
 
-        print("[CRDTManager] Saved note update to \(filename)")
+        // Try to find an existing appendable log file for this profile+instance
+        if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
+            // Append to the existing file
+            try appendToLogFile(
+                at: appendableFile,
+                updateBase64: updateBase64,
+                timestamp: timestamp,
+                sequence: sequenceNumber
+            )
+            print("[CRDTManager] Appended note update to \(appendableFile.lastPathComponent), seq=\(sequenceNumber)")
+        } else {
+            // Create a new log file
+            try createNewLogFile(
+                in: logsDir,
+                profileId: profileId,
+                instanceId: instanceId,
+                timestamp: timestamp,
+                updateBase64: updateBase64,
+                sequence: sequenceNumber
+            )
+            print("[CRDTManager] Created new note log file, seq=\(sequenceNumber)")
+        }
+
+        // Record activity for sync - sequence MUST match what we wrote to CRDT log
+        ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
     }
 
     /// Create a new empty note
@@ -906,13 +908,16 @@ final class CRDTManager: ObservableObject {
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
+        // Get sequence number FIRST - must match activity log sequence
+        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
+
         guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
               let filename = filenameResult.toString() else {
             bridge.invokeMethod("closeNote", withArguments: [noteId])
             throw CRDTError.javaScriptError("Failed to generate log filename")
         }
 
-        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, 1]),
+        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, sequenceNumber]),
               let logDataBase64 = logDataResult.toString() else {
             bridge.invokeMethod("closeNote", withArguments: [noteId])
             throw CRDTError.javaScriptError("Failed to create log file")
@@ -927,8 +932,7 @@ final class CRDTManager: ObservableObject {
         let fileURL = logsDir.appendingPathComponent(filename)
         try logData.write(to: fileURL)
 
-        // Record activity for sync
-        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
+        // Record activity with the same sequence
         ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
 
         // Close the note
@@ -1338,12 +1342,14 @@ final class CRDTManager: ObservableObject {
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
         // Try to find an existing appendable log file for this profile+instance
+        // Folders use sequence=1 since they don't participate in activity sync
         if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
             // Append to the existing file
             try appendToLogFile(
                 at: appendableFile,
                 updateBase64: updateBase64,
-                timestamp: timestamp
+                timestamp: timestamp,
+                sequence: 1
             )
         } else {
             // Create a new log file
@@ -1352,7 +1358,8 @@ final class CRDTManager: ObservableObject {
                 profileId: profileId,
                 instanceId: instanceId,
                 timestamp: timestamp,
-                updateBase64: updateBase64
+                updateBase64: updateBase64,
+                sequence: 1
             )
         }
     }
@@ -1468,13 +1475,13 @@ final class CRDTManager: ObservableObject {
     }
 
     /// Append an update record to an existing log file
-    private func appendToLogFile(at fileURL: URL, updateBase64: String, timestamp: Int) throws {
+    private func appendToLogFile(at fileURL: URL, updateBase64: String, timestamp: Int, sequence: Int) throws {
         guard let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
         // Create just the record (no header)
-        guard let recordResult = bridge.invokeMethod("createLogRecordFromUpdate", withArguments: [updateBase64, timestamp, 1]),
+        guard let recordResult = bridge.invokeMethod("createLogRecordFromUpdate", withArguments: [updateBase64, timestamp, sequence]),
               let recordBase64 = recordResult.toString() else {
             throw CRDTError.javaScriptError("Failed to create log record")
         }
@@ -1493,7 +1500,7 @@ final class CRDTManager: ObservableObject {
     }
 
     /// Create a new log file with header and initial record
-    private func createNewLogFile(in logsDir: URL, profileId: String, instanceId: String, timestamp: Int, updateBase64: String) throws {
+    private func createNewLogFile(in logsDir: URL, profileId: String, instanceId: String, timestamp: Int, updateBase64: String, sequence: Int) throws {
         guard let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -1503,7 +1510,7 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.javaScriptError("Failed to generate folder log filename")
         }
 
-        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [updateBase64, timestamp, 1]),
+        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [updateBase64, timestamp, sequence]),
               let logDataBase64 = logDataResult.toString() else {
             throw CRDTError.javaScriptError("Failed to create folder log file")
         }

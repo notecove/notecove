@@ -159,9 +159,9 @@ final class StorageDirectoryManager: ObservableObject {
         )
 
         // Set up callback to sync changed notes
-        ActivityMonitor.shared.onNotesChanged = { noteIds in
+        ActivityMonitor.shared.onActivityDetected = { entries in
             Task {
-                await BackgroundSyncService.shared.syncChangedNotes(Array(noteIds), fromOtherInstance: true)
+                await BackgroundSyncService.shared.syncFromActivity(entries)
             }
         }
 

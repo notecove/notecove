@@ -31,6 +31,7 @@ import {
   LOG_HEADER_SIZE,
 } from './storage/binary-format';
 import { generateCompactId } from './utils/uuid-encoding';
+import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {
@@ -123,9 +124,34 @@ interface NoteCoveBridge {
   clearDocumentCache(): void;
   getOpenDocumentCount(): number;
 
+  // Activity sync helpers
+  // Process an activity file and return notes that need syncing
+  // Returns: Array of {noteId, profileId, sequence, instanceId}
+  processActivityFile(
+    filename: string,
+    content: string,
+    ownProfileId: string,
+    ownInstanceId: string
+  ): Array<{
+    noteId: string;
+    profileId: string;
+    sequence: number;
+    instanceId: string; // From filename, for CRDT file matching
+  }>;
+
+  // Reset activity sync watermarks (e.g., when switching SDs)
+  resetActivityWatermarks(): void;
+
+  // Get current watermark for an instance (for debugging)
+  getActivityWatermark(instanceId: string): number;
+
+  // Parse activity filename to extract profileId and instanceId
+  parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null;
+
   // Internal state
   _openNotes: Map<string, Y.Doc>;
   _openFolderTrees: Map<string, FolderTreeDoc>;
+  _activityWatermarks: Map<string, number>; // instanceId -> line count
 }
 
 // Initialize the global bridge object
@@ -147,6 +173,7 @@ declare global {
 // Storage for open documents
 const openNotes = new Map<string, Y.Doc>();
 const openFolderTrees = new Map<string, FolderTreeDoc>();
+const activityWatermarks = new Map<string, number>(); // instanceId -> line count processed
 
 // Utility: Base64 encoding/decoding
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -1086,9 +1113,124 @@ const bridge: NoteCoveBridge = {
     return openNotes.size + openFolderTrees.size;
   },
 
+  // ==================== Activity Sync Helpers ====================
+
+  processActivityFile(
+    filename: string,
+    content: string,
+    ownProfileId: string,
+    ownInstanceId: string
+  ): Array<{
+    noteId: string;
+    profileId: string;
+    sequence: number;
+    instanceId: string;
+  }> {
+    // Parse filename to get instanceId
+    const parsed = sharedParseActivityFilename(filename);
+    if (!parsed) {
+      return [];
+    }
+
+    // Skip our own files
+    if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) {
+      return [];
+    }
+
+    const otherInstanceId = parsed.instanceId;
+
+    // Split content into lines, handling incomplete last line
+    const allLines = content.split('\n');
+    const hasTrailingNewline = content.endsWith('\n');
+    const lines = hasTrailingNewline
+      ? allLines.filter((l) => l.length > 0)
+      : allLines.slice(0, -1).filter((l) => l.length > 0);
+
+    if (lines.length === 0) {
+      return [];
+    }
+
+    const lastSeenCount = activityWatermarks.get(otherInstanceId) ?? 0;
+
+    // Gap detection: file was compacted/truncated - reset watermark
+    if (lines.length < lastSeenCount && lastSeenCount > 0) {
+      console.log(
+        `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
+      );
+      activityWatermarks.set(otherInstanceId, lines.length);
+      return [];
+    }
+
+    // Process only new lines
+    const newLines = lines.slice(lastSeenCount);
+    const results: Array<{
+      noteId: string;
+      profileId: string;
+      sequence: number;
+      instanceId: string;
+    }> = [];
+
+    for (const line of newLines) {
+      const parts = line.split('|');
+      if (parts.length < 2) continue;
+
+      const noteId = parts[0];
+      if (!noteId) continue;
+
+      // Parse sequence from line
+      // New format: noteId|profileId|sequence (3 parts)
+      // Old format: noteId|profileId_sequence (2 parts)
+      let sequence: number;
+      let profileId: string;
+      if (parts.length >= 3) {
+        profileId = parts[1] ?? '';
+        sequence = parseInt(parts[2] ?? '0');
+      } else {
+        const profileSeq = parts[1] ?? '';
+        const seqParts = profileSeq.split('_');
+        sequence = parseInt(seqParts[seqParts.length - 1] ?? '0');
+        profileId = seqParts.slice(0, -1).join('_');
+      }
+
+      results.push({
+        noteId,
+        profileId,
+        sequence,
+        instanceId: otherInstanceId,
+      });
+    }
+
+    // Update watermark
+    if (lines.length > lastSeenCount) {
+      activityWatermarks.set(otherInstanceId, lines.length);
+    }
+
+    return results;
+  },
+
+  resetActivityWatermarks(): void {
+    activityWatermarks.clear();
+  },
+
+  getActivityWatermark(instanceId: string): number {
+    return activityWatermarks.get(instanceId) ?? 0;
+  },
+
+  parseActivityFilename(
+    filename: string
+  ): { profileId: string | null; instanceId: string } | null {
+    const parsed = sharedParseActivityFilename(filename);
+    if (!parsed) return null;
+    return {
+      profileId: parsed.profileId,
+      instanceId: parsed.instanceId,
+    };
+  },
+
   // Internal state (exposed for debugging)
   _openNotes: openNotes,
   _openFolderTrees: openFolderTrees,
+  _activityWatermarks: activityWatermarks,
 };
 
 // Expose to global scope
