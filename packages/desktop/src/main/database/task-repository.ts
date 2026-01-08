@@ -1,0 +1,1092 @@
+/**
+ * Task Repository
+ * Handles all task cache operations
+ *
+ * Tasks are notes with additional project management metadata.
+ * The task content (description) is stored in the notes table,
+ * while task-specific metadata (state, priority, etc.) is in the tasks table.
+ */
+
+import type {
+  DatabaseAdapter,
+  UUID,
+  Task,
+  CreateTaskInput,
+  UpdateTaskInput,
+  TaskPriority,
+  TaskColor,
+  FormattedSlug,
+  SlugResolutionResult,
+} from '@notecove/shared';
+import {
+  DEFAULT_PRIORITY,
+  uuidToCompact,
+  formatTaskSlug,
+  calculateUniquePrefixLength,
+} from '@notecove/shared';
+import { v4 as uuidv4 } from 'uuid';
+
+/**
+ * Task cache entry (denormalized for efficient display)
+ */
+export interface TaskCache extends Task {
+  /** State display name */
+  stateName: string;
+  /** State display color */
+  stateColor: string;
+  /** Whether state is terminal */
+  isTerminal: boolean;
+  /** Type display name (if set) */
+  typeName: string | null;
+  /** Number of child tasks */
+  childCount: number;
+  /** Whether task has uncompleted blockers */
+  hasUncompletedBlockers: boolean;
+  /** Project slug prefix for slug generation */
+  projectSlugPrefix: string;
+}
+
+/**
+ * Filter options for listing tasks
+ */
+export interface TaskFilter {
+  /** Filter by project */
+  projectId?: UUID;
+  /** Filter by state */
+  stateId?: string;
+  /** Filter by multiple states */
+  stateIds?: string[];
+  /** Filter by folder (null = no folder) */
+  folderId?: UUID | null;
+  /** Include tasks in subfolders */
+  includeFolderDescendants?: boolean;
+  /** Filter by parent task (null = root tasks only) */
+  parentTaskId?: UUID | null;
+  /** Filter by exact priority */
+  priority?: TaskPriority;
+  /** Filter by minimum priority */
+  minPriority?: TaskPriority;
+  /** Filter by type (null = no type) */
+  typeId?: string | null;
+  /** Filter by terminal state */
+  isTerminal?: boolean;
+  /** Filter by has blockers */
+  hasBlockers?: boolean;
+  /** Filter by created after timestamp */
+  createdAfter?: number;
+  /** Filter by created before timestamp */
+  createdBefore?: number;
+  /** Filter by modified after timestamp */
+  modifiedAfter?: number;
+  /** Filter by modified before timestamp */
+  modifiedBefore?: number;
+  /** Include deleted tasks (default: false) */
+  deleted?: boolean;
+  /** Storage directory ID */
+  sdId?: UUID;
+  /** Limit results */
+  limit?: number;
+}
+
+/**
+ * Database row type for task queries
+ */
+interface TaskRow {
+  note_id: string;
+  title: string;
+  sd_id: string;
+  folder_id: string | null;
+  created: number;
+  modified: number;
+  deleted: number;
+  pinned: number;
+  content_preview: string;
+  project_id: string;
+  state_id: string;
+  priority: number;
+  type_id: string | null;
+  color: string | null;
+  parent_task_id: string | null;
+  task_created: number;
+  task_modified: number;
+  state_name: string;
+  state_color: string;
+  is_terminal: number;
+  type_name: string | null;
+  child_count: number;
+  uncompleted_blocker_count: number;
+  project_slug_prefix: string;
+}
+
+export class TaskRepository {
+  constructor(private readonly adapter: DatabaseAdapter) {}
+
+  /**
+   * Create a new task
+   */
+  async createTask(input: CreateTaskInput): Promise<TaskCache> {
+    const noteId = uuidv4();
+    const now = Date.now();
+
+    // Get project to validate and get defaults
+    const project = await this.adapter.get<{
+      id: string;
+      default_folder_id: string | null;
+      deleted: number;
+    }>('SELECT id, default_folder_id, deleted FROM projects WHERE id = ?', [input.projectId]);
+
+    if (!project) {
+      throw new Error(`Project not found: ${input.projectId}`);
+    }
+    if (project.deleted) {
+      throw new Error(`Cannot create task in deleted project: ${input.projectId}`);
+    }
+
+    // Get initial state (first non-terminal state by order)
+    const initialState =
+      input.stateId ??
+      (
+        await this.adapter.get<{ id: string }>(
+          'SELECT id FROM project_states WHERE project_id = ? AND is_terminal = 0 ORDER BY sort_order ASC LIMIT 1',
+          [input.projectId]
+        )
+      )?.id;
+
+    if (!initialState) {
+      throw new Error(`No initial state found for project: ${input.projectId}`);
+    }
+
+    // Validate state exists if provided
+    if (input.stateId) {
+      const state = await this.adapter.get<{ id: string }>(
+        'SELECT id FROM project_states WHERE project_id = ? AND id = ?',
+        [input.projectId, input.stateId]
+      );
+      if (!state) {
+        throw new Error(`State not found: ${input.stateId}`);
+      }
+    }
+
+    // Validate type exists if provided
+    if (input.typeId) {
+      const type = await this.adapter.get<{ id: string }>(
+        'SELECT id FROM project_types WHERE project_id = ? AND id = ?',
+        [input.projectId, input.typeId]
+      );
+      if (!type) {
+        throw new Error(`Type not found: ${input.typeId}`);
+      }
+    }
+
+    // Validate parent task exists and is in same project
+    if (input.parentTaskId) {
+      const parentTask = await this.adapter.get<{ project_id: string }>(
+        'SELECT project_id FROM tasks WHERE note_id = ?',
+        [input.parentTaskId]
+      );
+      if (!parentTask) {
+        throw new Error(`Parent task not found: ${input.parentTaskId}`);
+      }
+      if (parentTask.project_id !== input.projectId) {
+        throw new Error('Parent task must be in the same project');
+      }
+    }
+
+    const folderId = input.folderId ?? project.default_folder_id;
+    const priority = input.priority ?? DEFAULT_PRIORITY;
+
+    // Insert note record
+    await this.adapter.exec(
+      `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, '', ?)`,
+      [noteId, input.title, input.sdId, folderId, now, now, input.content ?? '']
+    );
+
+    // Insert task record
+    await this.adapter.exec(
+      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, created, modified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        noteId,
+        input.projectId,
+        initialState,
+        priority,
+        input.typeId ?? null,
+        input.color ?? null,
+        input.parentTaskId ?? null,
+        now,
+        now,
+      ]
+    );
+
+    // Update FTS
+    await this.adapter.exec('INSERT INTO tasks_fts(note_id, title, content) VALUES (?, ?, ?)', [
+      noteId,
+      input.title,
+      input.content ?? '',
+    ]);
+
+    const task = await this.getTask(noteId);
+    if (!task) {
+      throw new Error('Failed to create task');
+    }
+    return task;
+  }
+
+  /**
+   * Get a task by ID
+   */
+  async getTask(taskId: UUID): Promise<TaskCache | null> {
+    const row = await this.adapter.get<TaskRow>(this.buildTaskQuery('WHERE t.note_id = ?'), [
+      taskId,
+    ]);
+    return row ? this.mapTaskRow(row) : null;
+  }
+
+  /**
+   * Update a task
+   */
+  async updateTask(taskId: UUID, input: UpdateTaskInput): Promise<TaskCache> {
+    const task = await this.getTask(taskId);
+    if (!task) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    const now = Date.now();
+    const updates: string[] = [];
+    const params: unknown[] = [];
+
+    // Note updates
+    if (input.title !== undefined) {
+      await this.adapter.exec('UPDATE notes SET title = ?, modified = ? WHERE id = ?', [
+        input.title,
+        now,
+        taskId,
+      ]);
+      await this.adapter.exec('UPDATE tasks_fts SET title = ? WHERE note_id = ?', [
+        input.title,
+        taskId,
+      ]);
+    }
+
+    if (input.folderId !== undefined) {
+      await this.adapter.exec('UPDATE notes SET folder_id = ?, modified = ? WHERE id = ?', [
+        input.folderId,
+        now,
+        taskId,
+      ]);
+    }
+
+    // Task updates
+    if (input.stateId !== undefined) {
+      // Validate state exists
+      const state = await this.adapter.get<{ id: string }>(
+        'SELECT id FROM project_states WHERE project_id = ? AND id = ?',
+        [task.projectId, input.stateId]
+      );
+      if (!state) {
+        throw new Error(`State not found: ${input.stateId}`);
+      }
+      updates.push('state_id = ?');
+      params.push(input.stateId);
+    }
+
+    if (input.priority !== undefined) {
+      updates.push('priority = ?');
+      params.push(input.priority);
+    }
+
+    if (input.typeId !== undefined) {
+      if (input.typeId !== null) {
+        // Validate type exists
+        const type = await this.adapter.get<{ id: string }>(
+          'SELECT id FROM project_types WHERE project_id = ? AND id = ?',
+          [task.projectId, input.typeId]
+        );
+        if (!type) {
+          throw new Error(`Type not found: ${input.typeId}`);
+        }
+      }
+      updates.push('type_id = ?');
+      params.push(input.typeId);
+    }
+
+    if (input.color !== undefined) {
+      updates.push('color = ?');
+      params.push(input.color);
+    }
+
+    if (input.parentTaskId !== undefined) {
+      if (input.parentTaskId !== null) {
+        // Validate parent task exists and is in same project
+        const parentTask = await this.adapter.get<{ project_id: string }>(
+          'SELECT project_id FROM tasks WHERE note_id = ?',
+          [input.parentTaskId]
+        );
+        if (!parentTask) {
+          throw new Error(`Parent task not found: ${input.parentTaskId}`);
+        }
+        if (parentTask.project_id !== task.projectId) {
+          throw new Error('Parent task must be in the same project');
+        }
+        // Check for circular parent reference
+        if (await this.wouldCreateParentCycle(taskId, input.parentTaskId)) {
+          throw new Error('Cannot set parent: would create circular reference');
+        }
+      }
+      updates.push('parent_task_id = ?');
+      params.push(input.parentTaskId);
+    }
+
+    if (updates.length > 0) {
+      updates.push('modified = ?');
+      params.push(now);
+      params.push(taskId);
+
+      await this.adapter.exec(`UPDATE tasks SET ${updates.join(', ')} WHERE note_id = ?`, params);
+    }
+
+    const updatedTask = await this.getTask(taskId);
+    if (!updatedTask) {
+      throw new Error('Failed to update task');
+    }
+    return updatedTask;
+  }
+
+  /**
+   * Soft delete a task
+   */
+  async deleteTask(taskId: UUID): Promise<void> {
+    const now = Date.now();
+    await this.adapter.exec('UPDATE notes SET deleted = 1, modified = ? WHERE id = ?', [
+      now,
+      taskId,
+    ]);
+  }
+
+  /**
+   * List tasks with filters
+   */
+  async listTasks(filter: TaskFilter = {}): Promise<TaskCache[]> {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+
+    if (filter.projectId) {
+      conditions.push('t.project_id = ?');
+      params.push(filter.projectId);
+    }
+
+    if (filter.stateId) {
+      conditions.push('t.state_id = ?');
+      params.push(filter.stateId);
+    }
+
+    if (filter.stateIds && filter.stateIds.length > 0) {
+      conditions.push(`t.state_id IN (${filter.stateIds.map(() => '?').join(', ')})`);
+      params.push(...filter.stateIds);
+    }
+
+    if (filter.folderId !== undefined) {
+      if (filter.folderId === null) {
+        conditions.push('n.folder_id IS NULL');
+      } else {
+        conditions.push('n.folder_id = ?');
+        params.push(filter.folderId);
+      }
+    }
+
+    if (filter.parentTaskId !== undefined) {
+      if (filter.parentTaskId === null) {
+        conditions.push('t.parent_task_id IS NULL');
+      } else {
+        conditions.push('t.parent_task_id = ?');
+        params.push(filter.parentTaskId);
+      }
+    }
+
+    if (filter.priority !== undefined) {
+      conditions.push('t.priority = ?');
+      params.push(filter.priority);
+    }
+
+    if (filter.minPriority !== undefined) {
+      conditions.push('t.priority >= ?');
+      params.push(filter.minPriority);
+    }
+
+    if (filter.typeId !== undefined) {
+      if (filter.typeId === null) {
+        conditions.push('t.type_id IS NULL');
+      } else {
+        conditions.push('t.type_id = ?');
+        params.push(filter.typeId);
+      }
+    }
+
+    if (filter.isTerminal !== undefined) {
+      conditions.push('ps.is_terminal = ?');
+      params.push(filter.isTerminal ? 1 : 0);
+    }
+
+    if (filter.createdAfter !== undefined) {
+      conditions.push('t.created >= ?');
+      params.push(filter.createdAfter);
+    }
+
+    if (filter.createdBefore !== undefined) {
+      conditions.push('t.created <= ?');
+      params.push(filter.createdBefore);
+    }
+
+    if (filter.modifiedAfter !== undefined) {
+      conditions.push('t.modified >= ?');
+      params.push(filter.modifiedAfter);
+    }
+
+    if (filter.modifiedBefore !== undefined) {
+      conditions.push('t.modified <= ?');
+      params.push(filter.modifiedBefore);
+    }
+
+    if (filter.sdId) {
+      conditions.push('n.sd_id = ?');
+      params.push(filter.sdId);
+    }
+
+    // Default to non-deleted
+    if (filter.deleted === undefined) {
+      conditions.push('n.deleted = 0');
+    } else {
+      conditions.push('n.deleted = ?');
+      params.push(filter.deleted ? 1 : 0);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    let sql = this.buildTaskQuery(whereClause);
+    sql += ' ORDER BY t.modified DESC';
+
+    if (filter.limit) {
+      sql += ' LIMIT ?';
+      params.push(filter.limit);
+    }
+
+    const rows = await this.adapter.all<TaskRow>(sql, params);
+    return rows.map((row) => this.mapTaskRow(row));
+  }
+
+  /**
+   * Search tasks using full-text search
+   */
+  async searchTasks(query: string, filter: TaskFilter = {}): Promise<TaskCache[]> {
+    // Build FTS query with prefix matching for words >= 3 chars
+    const fts5Query = query
+      .trim()
+      .split(/\s+/)
+      .filter((word) => word.length > 0)
+      .map((word) => (word.length >= 3 ? `${word}*` : word))
+      .join(' ');
+
+    const conditions: string[] = ['tasks_fts MATCH ?'];
+    const params: unknown[] = [fts5Query];
+
+    if (filter.projectId) {
+      conditions.push('t.project_id = ?');
+      params.push(filter.projectId);
+    }
+
+    if (filter.sdId) {
+      conditions.push('n.sd_id = ?');
+      params.push(filter.sdId);
+    }
+
+    // Default to non-deleted
+    if (filter.deleted === undefined) {
+      conditions.push('n.deleted = 0');
+    } else {
+      conditions.push('n.deleted = ?');
+      params.push(filter.deleted ? 1 : 0);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const sql = `
+      SELECT
+        t.note_id,
+        n.title,
+        n.sd_id,
+        n.folder_id,
+        n.created,
+        n.modified,
+        n.deleted,
+        n.pinned,
+        n.content_preview,
+        t.project_id,
+        t.state_id,
+        t.priority,
+        t.type_id,
+        t.color,
+        t.parent_task_id,
+        t.created as task_created,
+        t.modified as task_modified,
+        ps.name as state_name,
+        ps.color as state_color,
+        ps.is_terminal,
+        pt.name as type_name,
+        (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
+        (SELECT COUNT(*) FROM task_relationships tr
+         JOIN tasks bt ON tr.related_task_id = bt.note_id
+         JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id
+         WHERE tr.task_id = t.note_id
+         AND tr.relationship_type = 'blocks'
+         AND bps.is_terminal = 0) as uncompleted_blocker_count,
+        p.slug_prefix as project_slug_prefix
+      FROM tasks_fts
+      INNER JOIN tasks t ON tasks_fts.note_id = t.note_id
+      INNER JOIN notes n ON t.note_id = n.id
+      INNER JOIN projects p ON t.project_id = p.id
+      INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
+      LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id
+      ${whereClause}
+      ORDER BY tasks_fts.rank
+      LIMIT ?
+    `;
+
+    params.push(filter.limit ?? 50);
+
+    const rows = await this.adapter.all<TaskRow>(sql, params);
+    return rows.map((row) => this.mapTaskRow(row));
+  }
+
+  /**
+   * Get task by slug (partial or full)
+   */
+  async getTaskBySlug(projectSlugPrefix: string, partialId: string): Promise<SlugResolutionResult> {
+    // Find project by slug prefix
+    const project = await this.adapter.get<{ id: string }>(
+      'SELECT id FROM projects WHERE slug_prefix = ? AND deleted = 0',
+      [projectSlugPrefix.toLowerCase()]
+    );
+
+    if (!project) {
+      return { type: 'not_found', matches: [] };
+    }
+
+    // Get all tasks in project
+    const tasks = await this.listTasks({ projectId: project.id });
+
+    // Find matches
+    const matches: { taskId: UUID; title: string; slug: FormattedSlug }[] = [];
+    const encodedIds = tasks.map((t) => uuidToCompact(t.id));
+    const uniquePrefixLength = calculateUniquePrefixLength(encodedIds);
+
+    for (const task of tasks) {
+      const encoded = uuidToCompact(task.id);
+      if (encoded.startsWith(partialId)) {
+        matches.push({
+          taskId: task.id,
+          title: task.title,
+          slug: formatTaskSlug(projectSlugPrefix, task.id, uniquePrefixLength),
+        });
+      }
+    }
+
+    if (matches.length === 0) {
+      return { type: 'not_found', matches: [] };
+    }
+
+    if (matches.length === 1) {
+      return { type: 'exact', matches };
+    }
+
+    return { type: 'ambiguous', matches };
+  }
+
+  /**
+   * Calculate unique prefix length for a task
+   */
+  async calculateUniquePrefix(projectId: UUID, _taskId: UUID): Promise<number> {
+    const tasks = await this.listTasks({ projectId });
+    const encodedIds = tasks.map((t) => uuidToCompact(t.id));
+    return calculateUniquePrefixLength(encodedIds);
+  }
+
+  /**
+   * Format task slug
+   */
+  async formatSlug(task: TaskCache): Promise<FormattedSlug> {
+    const uniquePrefixLength = await this.calculateUniquePrefix(task.projectId, task.id);
+    return formatTaskSlug(task.projectSlugPrefix, task.id, uniquePrefixLength);
+  }
+
+  /**
+   * Get child tasks
+   */
+  async getChildTasks(taskId: UUID): Promise<TaskCache[]> {
+    return this.listTasks({ parentTaskId: taskId });
+  }
+
+  /**
+   * Get parent task
+   */
+  async getParentTask(taskId: UUID): Promise<TaskCache | null> {
+    const task = await this.getTask(taskId);
+    if (!task?.parentTaskId) {
+      return null;
+    }
+    return this.getTask(task.parentTaskId);
+  }
+
+  // ============================================================================
+  // State Management
+  // ============================================================================
+
+  /**
+   * Update task state with auto-completion check
+   * This is the preferred method for state changes as it triggers auto-completion
+   */
+  async updateTaskState(taskId: UUID, stateId: string): Promise<TaskCache> {
+    const task = await this.getTask(taskId);
+    if (!task) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    // Validate state exists in project
+    const state = await this.adapter.get<{ id: string; is_terminal: number }>(
+      'SELECT id, is_terminal FROM project_states WHERE project_id = ? AND id = ?',
+      [task.projectId, stateId]
+    );
+    if (!state) {
+      throw new Error(`State not found: ${stateId}`);
+    }
+
+    // Update state
+    const result = await this.updateTask(taskId, { stateId });
+
+    // Check if this triggers auto-completion of parent
+    if (task.parentTaskId && state.is_terminal === 1) {
+      await this.checkAutoCompletion(task.parentTaskId);
+    }
+
+    return result;
+  }
+
+  /**
+   * Check if all children of a task are in terminal state
+   * If so, auto-complete the parent (and cascade to grandparents)
+   */
+  private async checkAutoCompletion(taskId: UUID): Promise<void> {
+    const task = await this.getTask(taskId);
+    if (!task) return;
+
+    // Don't auto-complete if task is already terminal
+    if (task.isTerminal) return;
+
+    // Get all child tasks
+    const children = await this.getChildTasks(taskId);
+    if (children.length === 0) return;
+
+    // Check if all children are in terminal state
+    const allTerminal = children.every((child) => child.isTerminal);
+
+    if (allTerminal) {
+      // Find the first terminal state (the "done" state)
+      const doneState = await this.getFirstTerminalState(task.projectId);
+      if (doneState && task.stateId !== doneState.id) {
+        // Auto-complete parent
+        await this.updateTask(taskId, { stateId: doneState.id });
+
+        // Cascade to grandparent
+        if (task.parentTaskId) {
+          await this.checkAutoCompletion(task.parentTaskId);
+        }
+      }
+    }
+  }
+
+  /**
+   * Get the first terminal state for a project (used for auto-completion)
+   */
+  private async getFirstTerminalState(
+    projectId: UUID
+  ): Promise<{ id: string; name: string } | null> {
+    return this.adapter.get<{ id: string; name: string }>(
+      `SELECT id, name FROM project_states
+       WHERE project_id = ? AND is_terminal = 1
+       ORDER BY sort_order ASC
+       LIMIT 1`,
+      [projectId]
+    );
+  }
+
+  // ============================================================================
+  // Task Relationships
+  // ============================================================================
+
+  /**
+   * Add a blocking relationship (blocker blocks task)
+   * @param taskId The task that is blocked
+   * @param blockingTaskId The task that blocks it
+   * @returns Warning message if circular blocking detected, null otherwise
+   */
+  async addBlockingTask(taskId: UUID, blockingTaskId: UUID): Promise<string | null> {
+    const task = await this.getTask(taskId);
+    const blocker = await this.getTask(blockingTaskId);
+
+    if (!task) throw new Error(`Task not found: ${taskId}`);
+    if (!blocker) throw new Error(`Blocking task not found: ${blockingTaskId}`);
+    if (taskId === blockingTaskId) throw new Error('Task cannot block itself');
+
+    // Check for circular blocking
+    const circularWarning = await this.detectCircularBlocking(taskId, blockingTaskId);
+
+    // Insert relationship
+    await this.adapter.exec(
+      `INSERT OR IGNORE INTO task_relationships (task_id, related_task_id, relationship_type, created)
+       VALUES (?, ?, 'blocks', ?)`,
+      [taskId, blockingTaskId, Date.now()]
+    );
+
+    // Return warning if circular detected
+    if (circularWarning) {
+      console.warn(`Circular blocking detected: ${circularWarning}`);
+    }
+
+    return circularWarning;
+  }
+
+  /**
+   * Remove a blocking relationship
+   */
+  async removeBlockingTask(taskId: UUID, blockingTaskId: UUID): Promise<void> {
+    await this.adapter.exec(
+      `DELETE FROM task_relationships
+       WHERE task_id = ? AND related_task_id = ? AND relationship_type = 'blocks'`,
+      [taskId, blockingTaskId]
+    );
+  }
+
+  /**
+   * Get tasks that block the given task
+   */
+  async getBlockingTasks(taskId: UUID): Promise<TaskCache[]> {
+    const rows = await this.adapter.all<{ related_task_id: string }>(
+      `SELECT related_task_id FROM task_relationships
+       WHERE task_id = ? AND relationship_type = 'blocks'`,
+      [taskId]
+    );
+
+    const tasks: TaskCache[] = [];
+    for (const row of rows) {
+      const task = await this.getTask(row.related_task_id);
+      if (task) tasks.push(task);
+    }
+    return tasks;
+  }
+
+  /**
+   * Get tasks that this task blocks (reverse lookup)
+   */
+  async getBlockedByTasks(taskId: UUID): Promise<TaskCache[]> {
+    const rows = await this.adapter.all<{ task_id: string }>(
+      `SELECT task_id FROM task_relationships
+       WHERE related_task_id = ? AND relationship_type = 'blocks'`,
+      [taskId]
+    );
+
+    const tasks: TaskCache[] = [];
+    for (const row of rows) {
+      const task = await this.getTask(row.task_id);
+      if (task) tasks.push(task);
+    }
+    return tasks;
+  }
+
+  /**
+   * Detect circular blocking when adding a new blocker
+   * @returns Warning message if circular, null otherwise
+   *
+   * If we're adding "taskId is blocked by newBlockerId":
+   * - This means "to do taskId, you must first complete newBlockerId"
+   * - A cycle exists if newBlockerId is already blocked by taskId (directly or indirectly)
+   * - i.e., starting from newBlockerId, following the "is blocked by" chain, can we reach taskId?
+   */
+  private async detectCircularBlocking(taskId: UUID, newBlockerId: UUID): Promise<string | null> {
+    // BFS to find if taskId is in the blocker chain of newBlockerId
+    const queue: UUID[] = [newBlockerId];
+    const visited = new Set<UUID>();
+
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (!current || visited.has(current)) continue;
+      visited.add(current);
+
+      // Get tasks that block current (the blockers of current)
+      const blockers = await this.getBlockingTasks(current);
+      for (const blocker of blockers) {
+        if (blocker.id === taskId) {
+          // Found a cycle! taskId blocks something in newBlockerId's blocker chain
+          return `Adding this blocker creates a cycle`;
+        }
+        queue.push(blocker.id);
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Check if task has any circular blocking (for display)
+   */
+  async hasCircularBlocking(taskId: UUID): Promise<boolean> {
+    const visited = new Set<UUID>();
+    const stack = new Set<UUID>();
+
+    const hasCycle = async (id: UUID): Promise<boolean> => {
+      if (stack.has(id)) return true;
+      if (visited.has(id)) return false;
+
+      visited.add(id);
+      stack.add(id);
+
+      const blockers = await this.getBlockingTasks(id);
+      for (const blocker of blockers) {
+        if (await hasCycle(blocker.id)) return true;
+      }
+
+      stack.delete(id);
+      return false;
+    };
+
+    return hasCycle(taskId);
+  }
+
+  /**
+   * Add a discovered-from relationship
+   */
+  async addDiscoveredFrom(taskId: UUID, sourceTaskId: UUID): Promise<void> {
+    const task = await this.getTask(taskId);
+    const source = await this.getTask(sourceTaskId);
+
+    if (!task) throw new Error(`Task not found: ${taskId}`);
+    if (!source) throw new Error(`Source task not found: ${sourceTaskId}`);
+    if (taskId === sourceTaskId) throw new Error('Task cannot be discovered from itself');
+
+    await this.adapter.exec(
+      `INSERT OR IGNORE INTO task_relationships (task_id, related_task_id, relationship_type, created)
+       VALUES (?, ?, 'discovered_from', ?)`,
+      [taskId, sourceTaskId, Date.now()]
+    );
+  }
+
+  /**
+   * Remove a discovered-from relationship
+   */
+  async removeDiscoveredFrom(taskId: UUID, sourceTaskId: UUID): Promise<void> {
+    await this.adapter.exec(
+      `DELETE FROM task_relationships
+       WHERE task_id = ? AND related_task_id = ? AND relationship_type = 'discovered_from'`,
+      [taskId, sourceTaskId]
+    );
+  }
+
+  /**
+   * Get tasks that this task was discovered from
+   */
+  async getDiscoveredFromTasks(taskId: UUID): Promise<TaskCache[]> {
+    const rows = await this.adapter.all<{ related_task_id: string }>(
+      `SELECT related_task_id FROM task_relationships
+       WHERE task_id = ? AND relationship_type = 'discovered_from'`,
+      [taskId]
+    );
+
+    const tasks: TaskCache[] = [];
+    for (const row of rows) {
+      const task = await this.getTask(row.related_task_id);
+      if (task) tasks.push(task);
+    }
+    return tasks;
+  }
+
+  /**
+   * Get tasks that are ready to work on (not terminal, no uncompleted blockers)
+   */
+  async getReadyTasks(filter: TaskFilter = {}): Promise<TaskCache[]> {
+    const conditions: string[] = [
+      'n.deleted = 0',
+      'ps.is_terminal = 0',
+      // No uncompleted blockers
+      `NOT EXISTS (
+        SELECT 1 FROM task_relationships tr
+        JOIN tasks bt ON tr.related_task_id = bt.note_id
+        JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id
+        WHERE tr.task_id = t.note_id
+        AND tr.relationship_type = 'blocks'
+        AND bps.is_terminal = 0
+      )`,
+    ];
+    const params: unknown[] = [];
+
+    if (filter.projectId) {
+      conditions.push('t.project_id = ?');
+      params.push(filter.projectId);
+    }
+
+    if (filter.priority !== undefined) {
+      conditions.push('t.priority = ?');
+      params.push(filter.priority);
+    }
+
+    if (filter.minPriority !== undefined) {
+      conditions.push('t.priority >= ?');
+      params.push(filter.minPriority);
+    }
+
+    if (filter.typeId !== undefined) {
+      if (filter.typeId === null) {
+        conditions.push('t.type_id IS NULL');
+      } else {
+        conditions.push('t.type_id = ?');
+        params.push(filter.typeId);
+      }
+    }
+
+    if (filter.folderId !== undefined) {
+      if (filter.folderId === null) {
+        conditions.push('n.folder_id IS NULL');
+      } else {
+        conditions.push('n.folder_id = ?');
+        params.push(filter.folderId);
+      }
+    }
+
+    if (filter.sdId) {
+      conditions.push('n.sd_id = ?');
+      params.push(filter.sdId);
+    }
+
+    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+    let sql = this.buildTaskQuery(whereClause);
+    sql += ' ORDER BY t.priority DESC, t.modified DESC';
+
+    if (filter.limit) {
+      sql += ' LIMIT ?';
+      params.push(filter.limit);
+    }
+
+    const rows = await this.adapter.all<TaskRow>(sql, params);
+    return rows.map((row) => this.mapTaskRow(row));
+  }
+
+  /**
+   * Get ready tasks with circular blocking warnings
+   */
+  async getReadyTasksWithWarnings(filter: TaskFilter = {}): Promise<{
+    tasks: TaskCache[];
+    circularWarnings: { taskId: UUID; title: string }[];
+  }> {
+    const tasks = await this.getReadyTasks(filter);
+
+    // Check each task for circular blocking
+    const circularWarnings: { taskId: UUID; title: string }[] = [];
+    for (const task of tasks) {
+      if (await this.hasCircularBlocking(task.id)) {
+        circularWarnings.push({ taskId: task.id, title: task.title });
+      }
+    }
+
+    return { tasks, circularWarnings };
+  }
+
+  /**
+   * Check if setting a parent would create a cycle
+   */
+  private async wouldCreateParentCycle(taskId: UUID, parentTaskId: UUID): Promise<boolean> {
+    let current: UUID | null = parentTaskId;
+    const visited = new Set<UUID>();
+
+    while (current) {
+      if (current === taskId) return true;
+      if (visited.has(current)) return true;
+      visited.add(current);
+
+      const task = await this.getTask(current);
+      current = task?.parentTaskId ?? null;
+    }
+
+    return false;
+  }
+
+  /**
+   * Build the base task query with JOINs
+   */
+  private buildTaskQuery(whereClause: string): string {
+    return `
+      SELECT
+        t.note_id,
+        n.title,
+        n.sd_id,
+        n.folder_id,
+        n.created,
+        n.modified,
+        n.deleted,
+        n.pinned,
+        n.content_preview,
+        t.project_id,
+        t.state_id,
+        t.priority,
+        t.type_id,
+        t.color,
+        t.parent_task_id,
+        t.created as task_created,
+        t.modified as task_modified,
+        ps.name as state_name,
+        ps.color as state_color,
+        ps.is_terminal,
+        pt.name as type_name,
+        (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
+        (SELECT COUNT(*) FROM task_relationships tr
+         JOIN tasks bt ON tr.related_task_id = bt.note_id
+         JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id
+         WHERE tr.task_id = t.note_id
+         AND tr.relationship_type = 'blocks'
+         AND bps.is_terminal = 0) as uncompleted_blocker_count,
+        p.slug_prefix as project_slug_prefix
+      FROM tasks t
+      INNER JOIN notes n ON t.note_id = n.id
+      INNER JOIN projects p ON t.project_id = p.id
+      INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
+      LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id
+      ${whereClause}
+    `;
+  }
+
+  /**
+   * Map database row to TaskCache
+   */
+  private mapTaskRow(row: TaskRow): TaskCache {
+    return {
+      id: row.note_id,
+      title: row.title,
+      sdId: row.sd_id,
+      folderId: row.folder_id,
+      created: row.created,
+      modified: row.modified,
+      deleted: row.deleted === 1,
+      pinned: row.pinned === 1,
+      contentPreview: row.content_preview,
+      projectId: row.project_id,
+      stateId: row.state_id,
+      priority: row.priority as TaskPriority,
+      typeId: row.type_id,
+      color: row.color as TaskColor | null,
+      parentTaskId: row.parent_task_id,
+      stateName: row.state_name,
+      stateColor: row.state_color,
+      isTerminal: row.is_terminal === 1,
+      typeName: row.type_name,
+      childCount: row.child_count,
+      hasUncompletedBlockers: row.uncompleted_blocker_count > 0,
+      projectSlugPrefix: row.project_slug_prefix,
+    };
+  }
+}

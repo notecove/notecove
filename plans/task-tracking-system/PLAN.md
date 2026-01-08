@@ -1,6 +1,6 @@
 # Task Tracking System - Implementation Plan
 
-**Overall Progress:** `9%` (Phase 1 complete)
+**Overall Progress:** `18%` (Phases 1-2 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -19,7 +19,7 @@
 | Phase | Name                 | Status   | Description                                  |
 | ----- | -------------------- | -------- | -------------------------------------------- |
 | 1     | Foundation           | 🟩 Done  | Data models, schema, slug system             |
-| 2     | Core Task System     | 🟥 To Do | Task CRUD, states, relationships, debug CLI  |
+| 2     | Core Task System     | 🟩 Done  | Task CRUD, states, relationships, debug CLI  |
 | 3     | Task Views (Desktop) | 🟥 To Do | Task cards, detail view, comments, E2E tests |
 | 4     | Kanban (Desktop)     | 🟥 To Do | Kanban boards, columns, drag-drop, E2E tests |
 | 5     | CLI Infrastructure   | 🟥 To Do | Instance registry, auth, IPC                 |
@@ -98,7 +98,7 @@
 
 ## Phase 2: Core Task System
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 **Detailed Plan:** [PLAN-PHASE-2.md](./PLAN-PHASE-2.md)
 
 ### Goals
@@ -111,54 +111,56 @@
 
 ### Tasks
 
-- [ ] 🟥 **2.1: Task Repository**
-  - [ ] 🟥 Create TaskRepository class (extends/wraps NoteRepository)
-  - [ ] 🟥 Implement createTask with project validation
-  - [ ] 🟥 Implement updateTask (state, priority, type, color, etc.)
-  - [ ] 🟥 Implement deleteTask (soft delete)
-  - [ ] 🟥 Implement getTask, getTaskBySlug
-  - [ ] 🟥 Implement unique prefix calculation (min 3 chars, scoped to project, on-demand)
-  - [ ] 🟥 Implement listTasks with filters (project, state, folder, created, modified, etc.)
-  - [ ] 🟥 Write tests for all repository methods
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **2.1: Task Repository**
+  - [x] 🟩 Create TaskRepository class (uses DatabaseAdapter)
+  - [x] 🟩 Implement createTask with project validation
+  - [x] 🟩 Implement updateTask (state, priority, type, color, etc.)
+  - [x] 🟩 Implement deleteTask (soft delete)
+  - [x] 🟩 Implement getTask, getTaskBySlug
+  - [x] 🟩 Implement unique prefix calculation (min 3 chars, scoped to project, on-demand)
+  - [x] 🟩 Implement listTasks with filters (project, state, folder, created, modified, etc.)
+  - [x] 🟩 Write tests for all repository methods (51 tests)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **2.2: Task State Management**
-  - [ ] 🟥 Implement state transition (no rules for now, any state to any state)
-  - [ ] 🟥 Implement auto-completion: parent completes when all children reach terminal state
-  - [ ] 🟥 Implement cascading auto-completion (grandparents)
-  - [ ] 🟥 Write tests for auto-completion scenarios
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **2.2: Task State Management**
+  - [x] 🟩 Implement state transition (no rules for now, any state to any state)
+  - [x] 🟩 Implement auto-completion: parent completes when all children reach terminal state
+  - [x] 🟩 Implement cascading auto-completion (grandparents)
+  - [x] 🟩 Write tests for auto-completion scenarios (12 tests)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **2.3: Task Relationships**
-  - [ ] 🟥 Implement setParentTask (single parent enforcement)
-  - [ ] 🟥 Implement addBlockingTask / removeBlockingTask
-  - [ ] 🟥 Implement addDiscoveredFrom / removeDiscoveredFrom
-  - [ ] 🟥 Implement getChildTasks, getBlockingTasks, getBlockedByTasks
-  - [ ] 🟥 Detect circular blocking on add (surface warning, prevent when possible)
-  - [ ] 🟥 Implement "ready" query (not terminal, no uncompleted blockers, scoped to project)
-  - [ ] 🟥 Add additional filter options to ready query
-  - [ ] 🟥 Write relationship tests including circular detection
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **2.3: Task Relationships**
+  - [x] 🟩 Implement setParentTask (single parent enforcement)
+  - [x] 🟩 Implement addBlockingTask / removeBlockingTask
+  - [x] 🟩 Implement addDiscoveredFrom / removeDiscoveredFrom
+  - [x] 🟩 Implement getChildTasks, getBlockingTasks, getBlockedByTasks
+  - [x] 🟩 Detect circular blocking on add (surface warning, allow it per CRDT requirements)
+  - [x] 🟩 Implement "ready" query (not terminal, no uncompleted blockers, scoped to project)
+  - [x] 🟩 Add additional filter options to ready query
+  - [x] 🟩 Write relationship tests including circular detection (25 tests)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **2.4: Project Repository**
-  - [ ] 🟥 Create ProjectRepository class
-  - [ ] 🟥 Implement createProject with slug prefix validation (lowercase, max 10 chars, no hyphens)
-  - [ ] 🟥 Implement updateProject (name change, default folder change)
-  - [ ] 🟥 Implement deleteProject (soft delete/archive)
-  - [ ] 🟥 Implement restoreProject
-  - [ ] 🟥 Implement getProject, listProjects
-  - [ ] 🟥 Implement state/type configuration CRUD
-  - [ ] 🟥 Prevent default folder deletion while project references it
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **2.4: Project Repository**
+  - [x] 🟩 Create ProjectRepository class
+  - [x] 🟩 Implement createProject with slug prefix validation (lowercase, max 10 chars, no hyphens)
+  - [x] 🟩 Implement updateProject (name change, default folder change)
+  - [x] 🟩 Implement deleteProject (soft delete/archive)
+  - [x] 🟩 Implement restoreProject
+  - [x] 🟩 Implement getProject, listProjects
+  - [x] 🟩 Implement state/type configuration CRUD
+  - [ ] 🔲 Prevent default folder deletion while project references it (deferred to Phase 3)
+  - [x] 🟩 Write tests (36 tests)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **2.5: Debug CLI Tool**
-  - [ ] 🟥 Create `tools/task-debug.js` script
-  - [ ] 🟥 Implement: create task, list tasks, show task, update task state
-  - [ ] 🟥 Implement: create project, list projects
-  - [ ] 🟥 Useful for manual testing before Phase 5-6
-  - [ ] 🟥 Write basic tests
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **2.5: Debug CLI Tool**
+  - [x] 🟩 Create `tools/task-debug.cjs` script
+  - [x] 🟩 Implement: create task, list tasks, show task, update task state
+  - [x] 🟩 Implement: create project, list projects
+  - [x] 🟩 Useful for manual testing before Phase 5-6
+  - [x] 🟩 Write basic tests (36 tests)
+  - [x] 🟩 Update PLAN.md
+
+**Implementation Notes:** See [PLAN-PHASE-2.md](./PLAN-PHASE-2.md) for details on differences from original plan (DatabaseAdapter pattern, TaskCache interface naming, slug format details).
 
 ---
 

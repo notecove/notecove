@@ -18,6 +18,27 @@ This phase builds the desktop UI for tasks:
 - Task search integration
 - Full E2E test coverage
 
+## Deferred from Phase 2
+
+The following items were deferred from Phase 2 and need to be completed at the start of this phase:
+
+- [ ] 🟥 **3.0.1: Export Repositories from index.ts**
+  - [ ] 🟥 Export TaskRepository from `packages/desktop/src/main/database/index.ts`
+  - [ ] 🟥 Export ProjectRepository from `packages/desktop/src/main/database/index.ts`
+  - [ ] 🟥 Update plan docs
+
+- [ ] 🟥 **3.0.2: Prevent Default Folder Deletion**
+  - [ ] 🟥 Add check in FolderRepository to prevent deleting folders used as project defaults
+  - [ ] 🟥 Return helpful error message with project names
+  - [ ] 🟥 Write test for folder deletion blocked by project default folder
+  - [ ] 🟥 Update plan docs
+
+- [ ] 🟥 **3.0.3: Create IPC Handlers for Tasks**
+  - [ ] 🟥 Create task IPC handlers (CRUD, state changes, relationships)
+  - [ ] 🟥 Create project IPC handlers (CRUD, state/type config)
+  - [ ] 🟥 Integrate with existing database initialization
+  - [ ] 🟥 Update plan docs
+
 ---
 
 ## 3.1: Task Card Component

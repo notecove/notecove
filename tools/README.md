@@ -67,3 +67,35 @@ Sets the specified SD as active. Only one SD can be active at a time.
 - **Path validation**: The app doesn't validate paths yet - ensure directories exist
 - **Unique constraints**: SD names and paths must be unique
 - **Active SD**: Only one SD can be active; the UI will use this SD for operations
+
+## Task System Debugging
+
+After the task tracking system is integrated, use the debug CLI for manual testing.
+
+### Task Debug CLI
+
+```bash
+# List all projects
+node tools/task-debug.cjs project list
+
+# Create a project
+node tools/task-debug.cjs project create "My Project" myproj
+
+# Show project details
+node tools/task-debug.cjs project show myproj
+
+# List tasks (optionally filtered by project)
+node tools/task-debug.cjs task list --project myproj
+
+# Create a task
+node tools/task-debug.cjs task create "Implement feature" --project myproj --priority 5
+
+# Show task details
+node tools/task-debug.cjs task show myproj-abc
+
+# List ready tasks (no uncompleted blockers)
+node tools/task-debug.cjs task ready --project myproj
+```
+
+**Note**: This tool requires the task system schema to be applied. It will show an error
+message until Phase 3 (IPC Handlers) is completed
