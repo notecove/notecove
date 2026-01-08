@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { UUID, NoteMetadata } from '../types';
+import type { UUID, NoteMetadata, TaskPriority, TaskColor } from '../types';
 import {
   type CommentThread,
   type CommentReply,
@@ -61,6 +61,15 @@ export class NoteDoc {
       this.metadata.set('deleted', meta.deleted);
       this.metadata.set('pinned', meta.pinned);
 
+      // Task-specific fields
+      this.metadata.set('isTask', meta.isTask);
+      this.metadata.set('projectId', meta.projectId);
+      this.metadata.set('stateId', meta.stateId);
+      this.metadata.set('priority', meta.priority);
+      this.metadata.set('typeId', meta.typeId);
+      this.metadata.set('color', meta.color);
+      this.metadata.set('parentTaskId', meta.parentTaskId);
+
       // Initialize empty ProseMirror structure
       // This ensures iOS can extract a title (even if empty) instead of "Untitled"
       if (this.content.length === 0) {
@@ -93,6 +102,15 @@ export class NoteDoc {
       deleted: (this.metadata.get('deleted') as boolean | undefined) ?? false,
       // Fallback to false if pinned is undefined (common during cross-instance sync)
       pinned: (this.metadata.get('pinned') as boolean | undefined) ?? false,
+
+      // Task-specific fields with defaults for backward compatibility
+      isTask: (this.metadata.get('isTask') as boolean | undefined) ?? false,
+      projectId: (this.metadata.get('projectId') as UUID | null | undefined) ?? null,
+      stateId: (this.metadata.get('stateId') as string | null | undefined) ?? null,
+      priority: (this.metadata.get('priority') as TaskPriority | null | undefined) ?? null,
+      typeId: (this.metadata.get('typeId') as string | null | undefined) ?? null,
+      color: (this.metadata.get('color') as TaskColor | null | undefined) ?? null,
+      parentTaskId: (this.metadata.get('parentTaskId') as UUID | null | undefined) ?? null,
     };
   }
 
@@ -130,6 +148,29 @@ export class NoteDoc {
       }
       if (updates.pinned !== undefined) {
         this.metadata.set('pinned', updates.pinned);
+      }
+
+      // Task-specific fields
+      if (updates.isTask !== undefined) {
+        this.metadata.set('isTask', updates.isTask);
+      }
+      if (updates.projectId !== undefined) {
+        this.metadata.set('projectId', updates.projectId);
+      }
+      if (updates.stateId !== undefined) {
+        this.metadata.set('stateId', updates.stateId);
+      }
+      if (updates.priority !== undefined) {
+        this.metadata.set('priority', updates.priority);
+      }
+      if (updates.typeId !== undefined) {
+        this.metadata.set('typeId', updates.typeId);
+      }
+      if (updates.color !== undefined) {
+        this.metadata.set('color', updates.color);
+      }
+      if (updates.parentTaskId !== undefined) {
+        this.metadata.set('parentTaskId', updates.parentTaskId);
       }
     }, origin);
   }

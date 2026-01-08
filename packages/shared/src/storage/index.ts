@@ -51,6 +51,12 @@ export {
   type FolderSyncStateDb,
 } from './folder-storage-manager';
 export {
+  ProjectStorage,
+  type ProjectLogPaths,
+  type LoadProjectResult,
+  type ProjectSyncStateDb,
+} from './project-storage';
+export {
   CrashRecovery,
   type RecoverDocumentResult,
   type LogValidationResult,

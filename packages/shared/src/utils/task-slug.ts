@@ -1,0 +1,269 @@
+/**
+ * Task Slug System
+ *
+ * Implements JIRA-style slugs for human-readable task identification.
+ * Slugs are formatted as: {projectSlugPrefix}-{uniquePrefix}:{rest}
+ *
+ * Example: "myproj-abc:defghijklmnopqrs"
+ * - projectSlugPrefix: "myproj" (project's slug prefix)
+ * - uniquePrefix: "abc" (minimum 3 chars, unique within project)
+ * - rest: "defghijklmnopqrs" (remaining chars of base64url UUID)
+ *
+ * The unique prefix length is calculated based on the number of tasks
+ * in the project to ensure uniqueness while keeping slugs short.
+ */
+
+import type { UUID } from '../types';
+import { uuidToCompact, compactToUuid, isCompactUuid } from './uuid-encoding';
+
+/**
+ * Parsed task slug components
+ */
+export interface TaskSlug {
+  /** Project slug prefix (e.g., "myproj") */
+  projectSlugPrefix: string;
+  /** Full 22-char base64url UUID */
+  encodedId: string;
+}
+
+/**
+ * Formatted slug with display options
+ */
+export interface FormattedSlug {
+  /** Full slug with colon separator (e.g., "myproj-abc:defghijklmnopqrs") */
+  full: string;
+  /** Short slug (e.g., "myproj-abc") */
+  short: string;
+  /** Unique prefix portion (e.g., "abc") */
+  uniquePrefix: string;
+  /** Remaining portion after unique prefix (e.g., "defghijklmnopqrs") */
+  rest: string;
+}
+
+/**
+ * Result of parsing a slug string
+ */
+export interface ParsedSlug {
+  /** Project slug prefix */
+  projectSlugPrefix: string;
+  /** The portion of the encoded ID that was provided */
+  partialId: string;
+  /** True if the full 22-char ID was provided */
+  isComplete: boolean;
+}
+
+/**
+ * Minimum unique prefix length
+ */
+export const MIN_UNIQUE_PREFIX_LENGTH = 3;
+
+/**
+ * Full base64url UUID length (without dashes)
+ */
+export const FULL_ENCODED_LENGTH = 22;
+
+/**
+ * Format a task slug for display
+ *
+ * @param projectSlugPrefix - The project's slug prefix (e.g., "myproj")
+ * @param taskId - The task's UUID
+ * @param uniquePrefixLength - Length of the unique prefix (minimum 3)
+ * @returns Formatted slug with full, short, and component parts
+ */
+export function formatTaskSlug(
+  projectSlugPrefix: string,
+  taskId: UUID,
+  uniquePrefixLength: number
+): FormattedSlug {
+  const encoded = uuidToCompact(taskId);
+  const prefixLen = Math.max(MIN_UNIQUE_PREFIX_LENGTH, uniquePrefixLength);
+  const uniquePrefix = encoded.substring(0, prefixLen);
+  const rest = encoded.substring(prefixLen);
+
+  return {
+    full: `${projectSlugPrefix}-${uniquePrefix}:${rest}`,
+    short: `${projectSlugPrefix}-${uniquePrefix}`,
+    uniquePrefix,
+    rest,
+  };
+}
+
+/**
+ * Parse a slug string into its components
+ *
+ * Accepts multiple formats:
+ * - "myproj-abc" (short)
+ * - "myproj-abc:defghijk..." (with colon)
+ * - "myproj-abcdefghijk..." (without colon, if full length)
+ *
+ * @param slug - The slug string to parse
+ * @returns Parsed components, or null if invalid format
+ */
+export function parseTaskSlug(slug: string): ParsedSlug | null {
+  // Match: prefix-id or prefix-id:rest
+  // prefix: 1-10 chars of lowercase letters, numbers, underscores
+  // id: base64url characters (A-Za-z0-9_-)
+  const match = slug.match(/^([a-z0-9_]{1,10})-([A-Za-z0-9_-]+)(?::([A-Za-z0-9_-]*))?$/);
+  if (!match) {
+    return null;
+  }
+
+  const [, projectSlugPrefix, firstPart, secondPart] = match;
+  const partialId = secondPart !== undefined ? firstPart + secondPart : firstPart;
+
+  // Validate that the partial ID only contains valid base64url characters
+  if (!/^[A-Za-z0-9_-]+$/.test(partialId)) {
+    return null;
+  }
+
+  // Check if it's the full 22-char ID
+  const isComplete = partialId.length === FULL_ENCODED_LENGTH;
+
+  // If it's supposedly complete, validate it can be decoded
+  if (isComplete && !isCompactUuid(partialId)) {
+    return null;
+  }
+
+  return {
+    projectSlugPrefix,
+    partialId,
+    isComplete,
+  };
+}
+
+/**
+ * Convert a parsed slug to a full UUID (if complete)
+ *
+ * @param parsed - The parsed slug
+ * @returns The full UUID, or null if the slug is incomplete
+ */
+export function parsedSlugToUuid(parsed: ParsedSlug): UUID | null {
+  if (!parsed.isComplete) {
+    return null;
+  }
+  try {
+    return compactToUuid(parsed.partialId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Calculate the minimum unique prefix length needed for a set of encoded IDs
+ *
+ * This ensures that the prefix is unique for each task in the project.
+ * The algorithm finds the shortest prefix that makes all IDs distinguishable.
+ *
+ * @param encodedIds - Array of 22-char base64url encoded UUIDs
+ * @returns Minimum prefix length needed (at least MIN_UNIQUE_PREFIX_LENGTH)
+ */
+export function calculateUniquePrefixLength(encodedIds: string[]): number {
+  if (encodedIds.length <= 1) {
+    return MIN_UNIQUE_PREFIX_LENGTH;
+  }
+
+  // Sort IDs to make comparison easier (similar prefixes will be adjacent)
+  const sorted = [...encodedIds].sort();
+
+  let maxNeeded = MIN_UNIQUE_PREFIX_LENGTH;
+
+  // Compare adjacent pairs to find longest common prefix
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const a = sorted[i];
+    const b = sorted[i + 1];
+
+    // Find length of common prefix
+    let commonLen = 0;
+    const minLen = Math.min(a.length, b.length);
+    while (commonLen < minLen && a[commonLen] === b[commonLen]) {
+      commonLen++;
+    }
+
+    // We need at least commonLen + 1 to distinguish these two
+    const needed = commonLen + 1;
+    if (needed > maxNeeded) {
+      maxNeeded = needed;
+    }
+  }
+
+  // Cap at FULL_ENCODED_LENGTH (shouldn't happen in practice)
+  return Math.min(maxNeeded, FULL_ENCODED_LENGTH);
+}
+
+/**
+ * Interface for slug resolution result
+ */
+export interface SlugMatch {
+  taskId: UUID;
+  title: string;
+  slug: FormattedSlug;
+}
+
+/**
+ * Result of resolving a partial slug
+ */
+export interface SlugResolutionResult {
+  /** Resolution type */
+  type: 'exact' | 'ambiguous' | 'not_found';
+  /** Matching tasks (1 for exact, multiple for ambiguous, 0 for not_found) */
+  matches: SlugMatch[];
+}
+
+/**
+ * Create a slug matcher function for a project's tasks
+ *
+ * This is a factory function that creates a matcher for resolving
+ * partial slugs to tasks within a project.
+ *
+ * @param projectSlugPrefix - The project's slug prefix
+ * @param tasks - Array of tasks with id and title
+ * @returns A function that resolves partial slugs
+ */
+export function createSlugMatcher(
+  projectSlugPrefix: string,
+  tasks: Array<{ id: UUID; title: string }>
+): (partialSlug: string) => SlugResolutionResult {
+  // Pre-compute encoded IDs and unique prefix length
+  const encodedTasks = tasks.map((task) => ({
+    ...task,
+    encodedId: uuidToCompact(task.id),
+  }));
+
+  const encodedIds = encodedTasks.map((t) => t.encodedId);
+  const uniquePrefixLength = calculateUniquePrefixLength(encodedIds);
+
+  return (partialSlug: string): SlugResolutionResult => {
+    const parsed = parseTaskSlug(partialSlug);
+
+    if (!parsed) {
+      return { type: 'not_found', matches: [] };
+    }
+
+    // Check if project prefix matches
+    if (parsed.projectSlugPrefix !== projectSlugPrefix) {
+      return { type: 'not_found', matches: [] };
+    }
+
+    // Find all tasks whose encoded ID starts with the partial ID
+    const matches: SlugMatch[] = [];
+    for (const task of encodedTasks) {
+      if (task.encodedId.startsWith(parsed.partialId)) {
+        matches.push({
+          taskId: task.id,
+          title: task.title,
+          slug: formatTaskSlug(projectSlugPrefix, task.id, uniquePrefixLength),
+        });
+      }
+    }
+
+    if (matches.length === 0) {
+      return { type: 'not_found', matches: [] };
+    }
+
+    if (matches.length === 1) {
+      return { type: 'exact', matches };
+    }
+
+    return { type: 'ambiguous', matches };
+  };
+}

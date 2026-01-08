@@ -419,6 +419,14 @@ export class ImportService {
       folderId,
       deleted: false,
       pinned: false,
+      // Task fields (not a task by default)
+      isTask: false,
+      projectId: null,
+      stateId: null,
+      priority: null,
+      typeId: null,
+      color: null,
+      parentTaskId: null,
     });
 
     // Populate content from markdown

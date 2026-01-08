@@ -104,6 +104,20 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.commentThreads);
     await this.adapter.exec(SCHEMA_SQL.commentReplies);
     await this.adapter.exec(SCHEMA_SQL.commentReactions);
+
+    // oEmbed tables (v11)
+    await this.adapter.exec(SCHEMA_SQL.faviconCache);
+    await this.adapter.exec(SCHEMA_SQL.thumbnailCache);
+    await this.adapter.exec(SCHEMA_SQL.oembedFetchCache);
+
+    // Task tracking tables (v12)
+    await this.adapter.exec(SCHEMA_SQL.projects);
+    await this.adapter.exec(SCHEMA_SQL.projectStates);
+    await this.adapter.exec(SCHEMA_SQL.projectTypes);
+    await this.adapter.exec(SCHEMA_SQL.tasks);
+    await this.adapter.exec(SCHEMA_SQL.taskRelationships);
+    await this.adapter.exec(SCHEMA_SQL.tasksFts);
+    await this.adapter.exec(SCHEMA_SQL.projectSyncState);
   }
 
   /**
@@ -152,6 +166,11 @@ export class SchemaRepository {
     // Migration v10 -> v11: Add oEmbed tables (favicon_cache, thumbnail_cache, oembed_fetch_cache)
     if (fromVersion < 11) {
       await this.migrateToVersion11();
+    }
+
+    // Migration v11 -> v12: Add task tracking tables (projects, tasks, etc.)
+    if (fromVersion < 12) {
+      await this.migrateToVersion12();
     }
 
     // Add future migrations here following the pattern:
@@ -265,5 +284,44 @@ export class SchemaRepository {
       'Added oEmbed tables (favicon_cache, thumbnail_cache, oembed_fetch_cache)'
     );
     console.log('[Database] Migration to v11 complete');
+  }
+
+  /**
+   * Migration to version 12:
+   * - Add projects, project_states, project_types, tasks, task_relationships tables
+   * - Add tasks_fts virtual table for full-text search
+   * - Add project_sync_state table for CRDT sync
+   */
+  private async migrateToVersion12(): Promise<void> {
+    console.log('[Database] Migrating to v12: Adding task tracking tables');
+
+    // Create the task tracking tables (CREATE TABLE IF NOT EXISTS is safe)
+    await this.adapter.exec(SCHEMA_SQL.projects);
+    console.log('[Database] Created/verified projects table');
+
+    await this.adapter.exec(SCHEMA_SQL.projectStates);
+    console.log('[Database] Created/verified project_states table');
+
+    await this.adapter.exec(SCHEMA_SQL.projectTypes);
+    console.log('[Database] Created/verified project_types table');
+
+    await this.adapter.exec(SCHEMA_SQL.tasks);
+    console.log('[Database] Created/verified tasks table');
+
+    await this.adapter.exec(SCHEMA_SQL.taskRelationships);
+    console.log('[Database] Created/verified task_relationships table');
+
+    await this.adapter.exec(SCHEMA_SQL.tasksFts);
+    console.log('[Database] Created/verified tasks_fts table');
+
+    await this.adapter.exec(SCHEMA_SQL.projectSyncState);
+    console.log('[Database] Created/verified project_sync_state table');
+
+    // Record the migration
+    await this.recordVersion(
+      12,
+      'Added task tracking tables (projects, tasks, project_states, project_types, task_relationships, tasks_fts, project_sync_state)'
+    );
+    console.log('[Database] Migration to v12 complete');
   }
 }

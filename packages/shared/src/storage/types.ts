@@ -16,6 +16,8 @@ export interface SyncDirectoryPaths {
   profiles: string;
   /** Media files (images, future: videos, audio) */
   media: string;
+  /** Project CRDT storage */
+  projects: string;
 }
 
 /**
@@ -29,6 +31,16 @@ export interface NotePaths {
   meta: string;
   /** New append-only log format */
   logs: string;
+}
+
+/**
+ * Paths for a specific project
+ */
+export interface ProjectPaths {
+  root: string;
+  updates: string;
+  snapshots: string;
+  meta: string;
 }
 
 /**

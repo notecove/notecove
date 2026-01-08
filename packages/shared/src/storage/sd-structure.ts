@@ -7,6 +7,7 @@ import type {
   FileSystemAdapter,
   SyncDirectoryPaths,
   NotePaths,
+  ProjectPaths,
   SyncDirectoryConfig,
 } from './types';
 import type { UUID } from '../types';
@@ -31,6 +32,7 @@ export class SyncDirectoryStructure {
       activity: this.fs.joinPath(this.config.path, 'activity'),
       profiles: this.fs.joinPath(this.config.path, 'profiles'),
       media: this.fs.joinPath(this.config.path, 'media'),
+      projects: this.fs.joinPath(this.config.path, 'projects'),
     };
   }
 
@@ -63,6 +65,20 @@ export class SyncDirectoryStructure {
   }
 
   /**
+   * Get paths for a specific project
+   */
+  getProjectPaths(projectId: UUID): ProjectPaths {
+    const paths = this.getPaths();
+    const projectRoot = this.fs.joinPath(paths.projects, projectId);
+    return {
+      root: projectRoot,
+      updates: this.fs.joinPath(projectRoot, 'updates'),
+      snapshots: this.fs.joinPath(projectRoot, 'snapshots'),
+      meta: this.fs.joinPath(projectRoot, 'meta'),
+    };
+  }
+
+  /**
    * Initialize SD structure (create directories if needed)
    */
   async initialize(): Promise<void> {
@@ -75,6 +91,7 @@ export class SyncDirectoryStructure {
     await this.fs.mkdir(paths.activity);
     await this.fs.mkdir(paths.profiles);
     await this.fs.mkdir(paths.media);
+    await this.fs.mkdir(paths.projects);
 
     // Create folder structure
     const folderPaths = this.getFolderPaths();
@@ -92,6 +109,17 @@ export class SyncDirectoryStructure {
     await this.fs.mkdir(notePaths.snapshots);
     await this.fs.mkdir(notePaths.packs);
     await this.fs.mkdir(notePaths.meta);
+  }
+
+  /**
+   * Initialize structure for a specific project
+   */
+  async initializeProject(projectId: UUID): Promise<void> {
+    const projectPaths = this.getProjectPaths(projectId);
+    await this.fs.mkdir(projectPaths.root);
+    await this.fs.mkdir(projectPaths.updates);
+    await this.fs.mkdir(projectPaths.snapshots);
+    await this.fs.mkdir(projectPaths.meta);
   }
 
   /**
@@ -143,6 +171,27 @@ export class SyncDirectoryStructure {
   }
 
   /**
+   * Check if project structure exists
+   */
+  async projectExists(projectId: UUID): Promise<boolean> {
+    const projectPaths = this.getProjectPaths(projectId);
+    return await this.fs.exists(projectPaths.root);
+  }
+
+  /**
+   * List all project IDs in the SD
+   */
+  async listProjects(): Promise<UUID[]> {
+    const paths = this.getPaths();
+    const projectsExist = await this.fs.exists(paths.projects);
+    if (!projectsExist) {
+      return [];
+    }
+    const files = await this.fs.listFiles(paths.projects);
+    return files;
+  }
+
+  /**
    * Get update file path for a note
    */
   getNoteUpdateFilePath(noteId: UUID, filename: string): string {
@@ -188,6 +237,37 @@ export class SyncDirectoryStructure {
   getPackFilePath(noteId: UUID, filename: string): string {
     const packsPath = this.getPacksPath(noteId);
     return this.fs.joinPath(packsPath, filename);
+  }
+
+  /**
+   * Get update file path for a project
+   */
+  getProjectUpdateFilePath(projectId: UUID, filename: string): string {
+    const projectPaths = this.getProjectPaths(projectId);
+    return this.fs.joinPath(projectPaths.updates, filename);
+  }
+
+  /**
+   * Get snapshots directory path for a project
+   */
+  getProjectSnapshotsPath(projectId: UUID): string {
+    const projectPaths = this.getProjectPaths(projectId);
+    return projectPaths.snapshots;
+  }
+
+  /**
+   * Get snapshot file path for a project
+   */
+  getProjectSnapshotFilePath(projectId: UUID, filename: string): string {
+    const snapshotsPath = this.getProjectSnapshotsPath(projectId);
+    return this.fs.joinPath(snapshotsPath, filename);
+  }
+
+  /**
+   * Get projects directory path
+   */
+  getProjectsPath(): string {
+    return this.getPaths().projects;
   }
 
   /**
