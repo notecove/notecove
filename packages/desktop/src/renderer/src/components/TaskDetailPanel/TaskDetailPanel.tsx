@@ -5,12 +5,13 @@
  * Displays task metadata, editor, relationships, and comments.
  */
 
-import { Box, CircularProgress, Typography, Alert } from '@mui/material';
+import { Box, CircularProgress, Alert } from '@mui/material';
 import { useTask, useProject, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
 import { TaskDetailHeader } from './TaskDetailHeader';
 import { TaskDetailMetadata } from './TaskDetailMetadata';
 import { TaskCommentsSection } from '../TaskCommentsSection';
 import { TaskRelationshipsSection } from '../TaskRelationshipsSection';
+import { TipTapEditor } from '../EditorPanel/TipTapEditor';
 
 interface TaskDetailPanelProps {
   /** ID of the task to display */
@@ -98,20 +99,18 @@ export function TaskDetailPanel({ taskId, onClose, onTaskClick }: TaskDetailPane
       >
         <TaskDetailMetadata task={task} states={states} types={types} onUpdate={handleUpdate} />
 
-        {/* Task description placeholder - will integrate TipTap editor later */}
+        {/* Task description editor - uses the same TipTap editor as notes */}
         <Box
           sx={{
             mt: 3,
-            p: 2,
             border: 1,
             borderColor: 'divider',
             borderRadius: 1,
             minHeight: 200,
+            overflow: 'hidden',
           }}
         >
-          <Typography variant="body2" color="text.secondary">
-            {task.contentPreview || 'No description yet. Click to add one...'}
-          </Typography>
+          <TipTapEditor noteId={task.id} />
         </Box>
 
         {/* Relationships section */}

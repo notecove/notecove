@@ -14,6 +14,7 @@ import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
 import { NotesListPanel } from './components/NotesListPanel/NotesListPanel';
 import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
 import { EditorPanel } from './components/EditorPanel/EditorPanel';
+import { TaskDetailPanel } from './components/TaskDetailPanel';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
 import { FeatureFlagsDialog } from './components/FeatureFlagsDialog';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
@@ -49,6 +50,7 @@ function App(): React.ReactElement {
   const [leftSidebarSizes, setLeftSidebarSizes] = useState<number[] | undefined>(undefined);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   // Heading ID to scroll to after navigating to a note (cleared after use)
   const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -150,7 +152,24 @@ function App(): React.ReactElement {
   // Navigate to a note, optionally scrolling to a specific heading
   const handleNavigateToNote = useCallback((noteId: string, headingId?: string) => {
     setSelectedNoteId(noteId);
+    setSelectedTaskId(null); // Clear task selection when navigating to a note
     setPendingHeadingId(headingId);
+  }, []);
+
+  // Handle note selection - clears task selection for mutual exclusivity
+  const handleNoteSelect = useCallback((noteId: string | null) => {
+    setSelectedNoteId(noteId);
+    if (noteId) {
+      setSelectedTaskId(null);
+    }
+  }, []);
+
+  // Handle task selection - clears note selection for mutual exclusivity
+  const handleTaskSelect = useCallback((taskId: string | null) => {
+    setSelectedTaskId(taskId);
+    if (taskId) {
+      setSelectedNoteId(null);
+    }
   }, []);
 
   // Parse URL parameters on mount (for minimal window mode with specific noteId)
@@ -1423,7 +1442,7 @@ function App(): React.ReactElement {
                       middlePanel={
                         <NotesListPanel
                           selectedNoteId={selectedNoteId}
-                          onNoteSelect={setSelectedNoteId}
+                          onNoteSelect={handleNoteSelect}
                           onNoteCreated={setNewlyCreatedNoteId}
                           activeSdId={activeSdId}
                           selectedFolderId={selectedFolderId}
@@ -1432,31 +1451,40 @@ function App(): React.ReactElement {
                           onExportComplete={() => {
                             setExportTrigger(null);
                           }}
+                          selectedTaskId={selectedTaskId}
+                          onTaskSelect={handleTaskSelect}
                         />
                       }
                       rightPanel={
-                        <EditorPanel
-                          selectedNoteId={selectedNoteId}
-                          isNewlyCreated={selectedNoteId === newlyCreatedNoteId}
-                          onNoteLoaded={handleNoteLoaded}
-                          showHistoryPanel={historyPanelOpen}
-                          onHistoryPanelClose={() => {
-                            setHistoryPanelOpen(false);
-                          }}
-                          showSearchPanel={searchPanelOpen}
-                          onSearchPanelClose={() => {
-                            setSearchPanelOpen(false);
-                          }}
-                          showCommentPanel={commentPanelOpen}
-                          onCommentPanelClose={() => {
-                            setCommentPanelOpen(false);
-                          }}
-                          onCommentAdded={() => {
-                            setCommentPanelOpen(true);
-                          }}
-                          onNavigateToNote={handleNavigateToNote}
-                          {...(pendingHeadingId && { pendingHeadingId })}
-                        />
+                        selectedTaskId ? (
+                          <TaskDetailPanel
+                            taskId={selectedTaskId}
+                            onClose={() => setSelectedTaskId(null)}
+                          />
+                        ) : (
+                          <EditorPanel
+                            selectedNoteId={selectedNoteId}
+                            isNewlyCreated={selectedNoteId === newlyCreatedNoteId}
+                            onNoteLoaded={handleNoteLoaded}
+                            showHistoryPanel={historyPanelOpen}
+                            onHistoryPanelClose={() => {
+                              setHistoryPanelOpen(false);
+                            }}
+                            showSearchPanel={searchPanelOpen}
+                            onSearchPanelClose={() => {
+                              setSearchPanelOpen(false);
+                            }}
+                            showCommentPanel={commentPanelOpen}
+                            onCommentPanelClose={() => {
+                              setCommentPanelOpen(false);
+                            }}
+                            onCommentAdded={() => {
+                              setCommentPanelOpen(true);
+                            }}
+                            onNavigateToNote={handleNavigateToNote}
+                            {...(pendingHeadingId && { pendingHeadingId })}
+                          />
+                        )
                       }
                       onLayoutChange={handleLayoutChange}
                       initialSizes={initialPanelSizes}

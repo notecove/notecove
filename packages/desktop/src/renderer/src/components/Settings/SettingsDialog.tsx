@@ -30,6 +30,7 @@ import { RecoverySettings } from './RecoverySettings';
 import { WebServerSettings } from './WebServerSettings';
 import { OEmbedSettings } from './OEmbedSettings';
 import { AdvancedSettings } from './AdvancedSettings';
+import { ProjectsSettings } from './ProjectsSettings';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
@@ -102,6 +103,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         label: 'Storage Directories',
         electronOnly: true,
         component: <StorageDirectorySettings />,
+      },
+      {
+        label: 'Projects',
+        electronOnly: true,
+        component: <ProjectsSettings />,
       },
       {
         label: 'User',

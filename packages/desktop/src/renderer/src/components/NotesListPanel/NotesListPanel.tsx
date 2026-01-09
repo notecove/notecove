@@ -146,7 +146,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     selectedFolderId.startsWith('all-notes:') ||
     selectedFolderId === 'recently-deleted' ||
     selectedFolderId.startsWith('recently-deleted:');
-  const { tasks, loading: tasksLoading } = useFolderTasks(isSpecialFolder ? null : selectedFolderId);
+  const { tasks, loading: tasksLoading } = useFolderTasks(
+    isSpecialFolder ? null : selectedFolderId
+  );
   const [error, setError] = useState<string | null>(null);
   // Folders for building folder paths in notes list
   const [folders, setFolders] = useState<{ id: string; name: string; parentId: string | null }[]>(
@@ -1534,7 +1536,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           {!isSpecialFolder && (
             <IconButton
               size="small"
-              onClick={() => { setShowCreateTaskDialog(true); }}
+              onClick={() => {
+                setShowCreateTaskDialog(true);
+              }}
               title="Create task"
               aria-label="create task"
               sx={{ marginLeft: 0.5 }}
@@ -1580,7 +1584,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             id="date-filter"
             value={dateFilter}
             label="Modified"
-            onChange={(e: SelectChangeEvent) => { setDateFilter(e.target.value as DateFilter); }}
+            onChange={(e: SelectChangeEvent) => {
+              setDateFilter(e.target.value as DateFilter);
+            }}
             aria-label="filter by date"
           >
             <MenuItem value="any">Any time</MenuItem>
@@ -1739,7 +1745,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                         <TaskCard
                           task={task}
                           selected={selectedTaskId === task.id}
-                          onClick={() => { handleTaskClick(task); }}
+                          onClick={() => {
+                            handleTaskClick(task);
+                          }}
                         />
                       </Box>
                     ))}
@@ -2011,7 +2019,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       {/* Create Task Dialog */}
       <CreateTaskDialog
         open={showCreateTaskDialog}
-        onClose={() => { setShowCreateTaskDialog(false); }}
+        onClose={() => {
+          setShowCreateTaskDialog(false);
+        }}
         onCreated={handleTaskCreated}
         defaultFolderId={isSpecialFolder ? null : selectedFolderId}
         activeSdId={activeSdId}

@@ -58,9 +58,7 @@ export function CreateTaskDialog({
   const { states } = useProjectStates(projectId || null);
 
   // Filter projects by active SD if provided
-  const availableProjects = activeSdId
-    ? projects.filter((p) => p.sdId === activeSdId)
-    : projects;
+  const availableProjects = activeSdId ? projects.filter((p) => p.sdId === activeSdId) : projects;
 
   // Auto-select first project if only one is available
   useEffect(() => {
@@ -141,7 +139,9 @@ export function CreateTaskDialog({
           <TextField
             label="Title"
             value={title}
-            onChange={(e) => { setTitle(e.target.value); }}
+            onChange={(e) => {
+              setTitle(e.target.value);
+            }}
             onKeyDown={handleKeyDown}
             autoFocus
             fullWidth
@@ -158,7 +158,9 @@ export function CreateTaskDialog({
               labelId="project-select-label"
               value={projectId}
               label="Project"
-              onChange={(e: SelectChangeEvent) => { setProjectId(e.target.value); }}
+              onChange={(e: SelectChangeEvent) => {
+                setProjectId(e.target.value);
+              }}
             >
               {projectsLoading ? (
                 <MenuItem value="" disabled>

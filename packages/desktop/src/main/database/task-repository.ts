@@ -131,9 +131,10 @@ export class TaskRepository {
     // Get project to validate and get defaults
     const project = await this.adapter.get<{
       id: string;
+      sd_id: string;
       default_folder_id: string | null;
       deleted: number;
-    }>('SELECT id, default_folder_id, deleted FROM projects WHERE id = ?', [input.projectId]);
+    }>('SELECT id, sd_id, default_folder_id, deleted FROM projects WHERE id = ?', [input.projectId]);
 
     if (!project) {
       throw new Error(`Project not found: ${input.projectId}`);
@@ -195,11 +196,11 @@ export class TaskRepository {
     const folderId = input.folderId ?? project.default_folder_id;
     const priority = input.priority ?? DEFAULT_PRIORITY;
 
-    // Insert note record
+    // Insert note record (sdId comes from the project)
     await this.adapter.exec(
       `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
        VALUES (?, ?, ?, ?, ?, ?, 0, 0, '', ?)`,
-      [noteId, input.title, input.sdId, folderId, now, now, input.content ?? '']
+      [noteId, input.title, project.sd_id, folderId, now, now, input.content ?? '']
     );
 
     // Insert task record

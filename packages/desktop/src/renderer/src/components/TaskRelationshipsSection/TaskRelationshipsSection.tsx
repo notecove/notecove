@@ -130,7 +130,14 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
       {/* Parent Task */}
       {parent && (
         <RelationshipGroup label="Parent Task" count={1} emptyMessage="No parent task">
-          <TaskLink task={parent} {...(onTaskClick && { onClick: () => { onTaskClick(parent.id); } })} />
+          <TaskLink
+            task={parent}
+            {...(onTaskClick && {
+              onClick: () => {
+                onTaskClick(parent.id);
+              },
+            })}
+          />
         </RelationshipGroup>
       )}
 
@@ -146,7 +153,11 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
           <TaskLink
             key={child.id}
             task={child}
-            {...(onTaskClick && { onClick: () => { onTaskClick(child.id); } })}
+            {...(onTaskClick && {
+              onClick: () => {
+                onTaskClick(child.id);
+              },
+            })}
           />
         ))}
       </RelationshipGroup>
@@ -165,7 +176,11 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
           <TaskLink
             key={blocker.id}
             task={blocker}
-            {...(onTaskClick && { onClick: () => { onTaskClick(blocker.id); } })}
+            {...(onTaskClick && {
+              onClick: () => {
+                onTaskClick(blocker.id);
+              },
+            })}
             onRemove={() => void handleRemoveBlocker(blocker.id)}
           />
         ))}
@@ -185,7 +200,11 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
           <TaskLink
             key={source.id}
             task={source}
-            {...(onTaskClick && { onClick: () => { onTaskClick(source.id); } })}
+            {...(onTaskClick && {
+              onClick: () => {
+                onTaskClick(source.id);
+              },
+            })}
             onRemove={() => void handleRemoveDiscoveredFrom(source.id)}
           />
         ))}

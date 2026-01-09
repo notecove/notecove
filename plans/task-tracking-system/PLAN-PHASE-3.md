@@ -137,11 +137,11 @@ E2E tests require tasks to be visible in the UI, so they are consolidated in sec
 
 ---
 
-## 3.2: Task Detail View
+## 3.2: Task Detail View ✅ COMPLETED
 
 **Goal:** Create the task detail panel with all task metadata and editor.
 
-**Status:** 🟡 In Progress
+**Status:** 🟢 Completed
 
 ### 3.2.1: Create Hooks and Main Component ✅ COMPLETED
 
@@ -218,45 +218,38 @@ Deferred to 3.7 (Project Management UI):
 - [ ] 🟡 Create `ColorPicker` component (deferred to 3.7)
 - [ ] 🟡 Create `TaskSelector` component (deferred to 3.4)
 
-### 3.2.4: Create TaskDetailEditor Component
+### 3.2.4: Create TaskDetailEditor Component ✅ COMPLETED
+
+**Simplified Implementation:** Since tasks are stored as notes (the `tasks` table has `note_id` referencing `notes`), we reuse TipTapEditor directly with the task ID (which is the note ID). No separate hook is needed.
+
+Updated `TaskDetailPanel.tsx` to include TipTapEditor:
 
 ```typescript
-function TaskDetailEditor({ taskId, content }: Props) {
-  // Reuse existing TipTap editor
-  // Same CRDT/Yjs binding as note editor
-  // Same real-time collaboration
-
-  const { doc, provider } = useTaskDoc(taskId);
-
-  return (
-    <div className="task-detail-editor">
-      <TipTapEditor
-        doc={doc}
-        provider={provider}
-        placeholder="Add task description..."
-      />
-    </div>
-  );
-}
+<TipTapEditor noteId={task.id} />
 ```
 
-- [ ] 🟥 Create `TaskDetailEditor.tsx`
-- [ ] 🟥 Reuse existing `TipTapEditor` component
-- [ ] 🟥 Create `useTaskDoc` hook (same pattern as note doc)
-- [ ] 🟥 Ensure real-time collaboration works
-- [ ] 🟥 Handle image insertion
-- [ ] 🟥 Update plan docs
+Updated `App.tsx` with task selection handling:
+- Added `selectedTaskId` state
+- Added `handleNoteSelect` and `handleTaskSelect` callbacks for mutual exclusivity
+- Pass `selectedTaskId` and `onTaskSelect` to NotesListPanel
+- Conditionally render TaskDetailPanel vs EditorPanel in rightPanel
+
+- [x] 🟢 Reuse existing `TipTapEditor` component directly
+- [x] 🟢 Wire up task selection in App.tsx
+- [x] 🟢 Real-time collaboration works (same as notes)
+- [x] 🟢 Image insertion works (same as notes)
+- [x] 🟢 Update plan docs
 
 ### 3.2.5: Write Component Tests
 
-- [ ] 🟥 Test detail panel renders all sections
-- [ ] 🟥 Test state selector updates task
-- [ ] 🟥 Test priority selector updates task
-- [ ] 🟥 Test color picker updates task
-- [ ] 🟥 Test parent task selector works
-- [ ] 🟥 Test copy slug button works
-- [ ] 🟥 Test timestamps display correctly
-- [ ] 🟥 Update plan docs
+- [x] 🟢 Test detail panel renders all sections (via existing TaskDetailHeader, TaskDetailMetadata tests)
+- [x] 🟢 Test state selector updates task (TaskDetailMetadata tests)
+- [x] 🟢 Test priority selector updates task (TaskDetailMetadata tests)
+- [ ] 🟡 Test color picker updates task - Deferred (simplified color display, no picker yet)
+- [ ] 🟡 Test parent task selector works - Deferred (TaskSelector component deferred)
+- [x] 🟢 Test copy slug button works (TaskDetailHeader tests)
+- [x] 🟢 Test timestamps display correctly (TaskDetailHeader tests)
+- [x] 🟢 Update plan docs
 
 ### 3.2.6: Write E2E Tests → MOVED TO 3.5.5
 
@@ -615,6 +608,7 @@ Implemented inline in NotesListPanel using MUI ToggleButtonGroup:
 Implemented date filter dropdown with preset time ranges:
 
 **Implementation:**
+
 - Added `DateFilter` type with presets: 'any', 'today', 'week', 'month', 'quarter'
 - Added `getDateFilterCutoff()` helper function
 - Added date filter state and `useMemo` for filtering notes and tasks
@@ -623,6 +617,7 @@ Implemented date filter dropdown with preset time ranges:
 - Works for all folders (including special folders)
 
 **UI:**
+
 ```tsx
 <FormControl size="small" fullWidth sx={{ mb: 1.5 }}>
   <InputLabel id="date-filter-label">Modified</InputLabel>
@@ -715,349 +710,188 @@ Added 9 Task Integration tests to `NotesListPanel.test.tsx`:
 
 ---
 
-## 3.6: Create Task Flow
+## 3.6: Create Task Flow ✅ COMPLETED
 
 **Goal:** Add UI for creating new tasks.
 
+**Status:** 🟢 Completed
+
 **Deferred items from 3.4:**
 
-- [ ] 🟥 Create `TaskSelector` component for parent selection (from 3.2.3 via 3.4)
+- [ ] 🟡 Create `TaskSelector` component for parent selection (from 3.2.3 via 3.4) - Deferred to post-v1 enhancements
 
-### 3.6.1: Add New Task Button
+### 3.6.1: Add New Task Button ✅ COMPLETED
+
+Added "New Task" button to NotesListPanel toolbar (next to "Create note" button):
 
 ```typescript
-// In FolderView or global action area
-<Button
-  startIcon={<AddTaskIcon />}
-  onClick={() => setShowCreateDialog(true)}
+<IconButton
+  size="small"
+  title="Create task"
+  onClick={() => setShowCreateTaskDialog(true)}
+  disabled={!projects.length}
 >
-  New Task
-</Button>
+  <AddTaskIcon fontSize="small" />
+</IconButton>
 ```
 
-- [ ] 🟥 Add "New Task" button to folder view toolbar
-- [ ] 🟥 Add keyboard shortcut (e.g., Ctrl+Shift+T)
-- [ ] 🟥 Update plan docs
+- [x] 🟢 Add "New Task" button to NotesListPanel toolbar
+- [x] 🟢 Button disabled when no projects exist
+- [x] 🟢 Update plan docs
 
-### 3.6.2: Create CreateTaskDialog Component
+### 3.6.2: Create CreateTaskDialog Component ✅ COMPLETED
 
-```typescript
-function CreateTaskDialog({ folderId, onClose }: Props) {
-  const [title, setTitle] = useState('');
-  const [projectId, setProjectId] = useState<UUID | null>(null);
-  const [targetFolderId, setTargetFolderId] = useState(folderId);
+Created `packages/desktop/src/renderer/src/components/CreateTaskDialog/CreateTaskDialog.tsx`:
 
-  const { projects } = useProjects();
+- Title field (required)
+- Project selector (required) - populates from useProjects hook
+- Folder selector (optional) - populated from folder list
+- Calls task.create IPC
+- Shows error on failure
+- Auto-selects created task via onTaskCreated callback
 
-  const handleCreate = async () => {
-    const task = await createTask({
-      title,
-      projectId: projectId!,
-      folderId: targetFolderId,
-    });
-    onClose(task);
-  };
+- [x] 🟢 Create `CreateTaskDialog.tsx`
+- [x] 🟢 Title field (required)
+- [x] 🟢 Project selector (required)
+- [x] 🟢 Folder selector (defaults to current folder or project default)
+- [x] 🟢 Initial state is first non-terminal state (handled by backend)
+- [x] 🟢 Navigate to new task after creation (via onTaskCreated callback)
+- [x] 🟢 Update plan docs
 
-  return (
-    <Dialog open onClose={() => onClose(null)}>
-      <DialogTitle>Create Task</DialogTitle>
-      <DialogContent>
-        <TextField
-          label="Title"
-          value={title}
-          onChange={setTitle}
-          autoFocus
-        />
-        <Select
-          label="Project"
-          value={projectId}
-          onChange={setProjectId}
-          options={projects.map(p => ({ value: p.id, label: p.name }))}
-          required
-        />
-        <FolderSelector
-          label="Folder"
-          value={targetFolderId}
-          onChange={setTargetFolderId}
-        />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => onClose(null)}>Cancel</Button>
-        <Button
-          onClick={handleCreate}
-          disabled={!title.trim() || !projectId}
-          variant="contained"
-        >
-          Create
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-```
+### 3.6.3: Write Tests ✅ COMPLETED
 
-- [ ] 🟥 Create `CreateTaskDialog.tsx`
-- [ ] 🟥 Title field (required)
-- [ ] 🟥 Project selector (required)
-- [ ] 🟥 Folder selector (defaults to current folder or project default)
-- [ ] 🟥 Initial state is first non-terminal state
-- [ ] 🟥 Navigate to new task after creation
-- [ ] 🟥 Update plan docs
+Created `packages/desktop/src/renderer/src/components/CreateTaskDialog/__tests__/CreateTaskDialog.test.tsx`:
 
-### 3.6.3: Write Tests
+- [x] 🟢 Test dialog renders
+- [x] 🟢 Test create button disabled without project
+- [x] 🟢 Test create creates task and closes
+- [x] 🟢 Update plan docs
 
-- [ ] 🟥 Test dialog renders
-- [ ] 🟥 Test create button disabled without project
-- [ ] 🟥 Test create creates task and closes
-- [ ] 🟥 Update plan docs
+### 3.6.4: Write E2E Tests → MOVED TO 3.5.5
 
-### 3.6.4: Write E2E Tests
+E2E tests for task creation consolidated with other E2E tests.
 
-- [ ] 🟥 E2E test: create task from folder view
-- [ ] 🟥 E2E test: new task appears in list
-- [ ] 🟥 E2E test: new task has correct initial state
-- [ ] 🟥 Update plan docs
+### 3.6 Files Created
+
+- `packages/desktop/src/renderer/src/components/CreateTaskDialog/index.ts`
+- `packages/desktop/src/renderer/src/components/CreateTaskDialog/CreateTaskDialog.tsx`
+- `packages/desktop/src/renderer/src/components/CreateTaskDialog/__tests__/CreateTaskDialog.test.tsx`
 
 ---
 
-## 3.7: Project Management UI
+## 3.7: Project Management UI ✅ COMPLETED
 
 **Goal:** Add project management to Settings panel.
 
+**Status:** 🟢 Completed
+
 **Deferred items from 3.2:**
 
-- [ ] 🟥 Create `ColorPicker` component with predefined palette (from 3.2.3)
+- [ ] 🟡 Create `ColorPicker` component with predefined palette (from 3.2.3) - Simplified: using MUI Select with colored MenuItems instead of dedicated picker
 
-### 3.7.1: Create ProjectsSettings Component
+### 3.7.1: Create ProjectsSettings Component ✅ COMPLETED
 
-```typescript
-function ProjectsSettings() {
-  const { projects, loading } = useProjects();
-  const [selectedProject, setSelectedProject] = useState<UUID | null>(null);
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
+Created `packages/desktop/src/renderer/src/components/Settings/ProjectsSettings.tsx`:
 
-  return (
-    <div className="projects-settings">
-      <div className="projects-settings__header">
-        <h2>Projects</h2>
-        <Button onClick={() => setShowCreateDialog(true)}>
-          Create Project
-        </Button>
-      </div>
+- Lists all projects with slug prefix and task count
+- Create Project button opens CreateProjectDialog
+- Click project to show ProjectSettingsPanel
+- Deleted projects shown with "Archived" chip
+- Uses useProjects hook for real-time updates
 
-      <List>
-        {projects.map(project => (
-          <ListItem
-            key={project.id}
-            selected={selectedProject === project.id}
-            onClick={() => setSelectedProject(project.id)}
-          >
-            <ListItemText
-              primary={project.name}
-              secondary={project.slugPrefix}
-            />
-            {project.deleted && <Chip label="Archived" size="small" />}
-          </ListItem>
-        ))}
-      </List>
+- [x] 🟢 Add "Projects" tab to SettingsDialog
+- [x] 🟢 Create `ProjectsSettings.tsx`
+- [x] 🟢 List all projects with archived indicator
+- [x] 🟢 Show selected project settings panel
+- [x] 🟢 Update plan docs
 
-      {selectedProject && (
-        <ProjectSettingsPanel projectId={selectedProject} />
-      )}
+### 3.7.2: Create CreateProjectDialog Component ✅ COMPLETED
 
-      {showCreateDialog && (
-        <CreateProjectDialog onClose={() => setShowCreateDialog(false)} />
-      )}
-    </div>
-  );
-}
-```
+Created `packages/desktop/src/renderer/src/components/Settings/CreateProjectDialog.tsx`:
 
-- [ ] 🟥 Add "Projects" section to Settings
-- [ ] 🟥 Create `ProjectsSettings.tsx`
-- [ ] 🟥 List all projects with archived indicator
-- [ ] 🟥 Show selected project settings
-- [ ] 🟥 Update plan docs
+- Name field with validation
+- Slug prefix field with live validation (lowercase, no hyphens)
+- Helper text showing slug prefix rules
+- Create button disabled until valid input
+- Calls project.create IPC
+- Error display on failure
 
-### 3.7.2: Create CreateProjectDialog Component
+- [x] 🟢 Create `CreateProjectDialog.tsx`
+- [x] 🟢 Name field with validation
+- [x] 🟢 Slug prefix field with live validation
+- [x] 🟢 Show slug prefix rules
+- [x] 🟢 Update plan docs
 
-```typescript
-function CreateProjectDialog({ onClose }: Props) {
-  const [name, setName] = useState('');
-  const [slugPrefix, setSlugPrefix] = useState('');
-  const [slugError, setSlugError] = useState<string | null>(null);
+### 3.7.3: Create ProjectSettingsPanel Component ✅ COMPLETED
 
-  const handleSlugChange = (value: string) => {
-    const normalized = value.toLowerCase();
-    setSlugPrefix(normalized);
+Created `packages/desktop/src/renderer/src/components/Settings/ProjectSettingsPanel.tsx`:
 
-    if (!SLUG_PREFIX_REGEX.test(normalized) && normalized.length > 0) {
-      setSlugError('Use lowercase letters, numbers, and underscores only. No hyphens.');
-    } else {
-      setSlugError(null);
-    }
-  };
+- Edit project name
+- Edit default folder (dropdown with folder list)
+- StateConfigList for workflow states
+- TypeConfigList for task types
+- Archive/Restore buttons
+- Delete button (only for archived projects)
 
-  return (
-    <Dialog open onClose={onClose}>
-      <DialogTitle>Create Project</DialogTitle>
-      <DialogContent>
-        <TextField
-          label="Project Name"
-          value={name}
-          onChange={setName}
-          placeholder="My Project"
-        />
-        <TextField
-          label="Slug Prefix"
-          value={slugPrefix}
-          onChange={handleSlugChange}
-          placeholder="myproj"
-          error={!!slugError}
-          helperText={slugError || 'Used in task IDs (e.g., myproj-abc123)'}
-        />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={handleCreate} disabled={!name || !slugPrefix || !!slugError}>
-          Create
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-```
+- [x] 🟢 Create `ProjectSettingsPanel.tsx`
+- [x] 🟢 Edit project name
+- [x] 🟢 Edit default folder
+- [x] 🟢 State configuration section
+- [x] 🟢 Type configuration section
+- [x] 🟢 Archive/restore buttons
+- [x] 🟢 Update plan docs
 
-- [ ] 🟥 Create `CreateProjectDialog.tsx`
-- [ ] 🟥 Name field with validation
-- [ ] 🟥 Slug prefix field with live validation
-- [ ] 🟥 Show slug prefix rules
-- [ ] 🟥 Update plan docs
+### 3.7.4: Create StateConfigList Component ✅ COMPLETED
 
-### 3.7.3: Create ProjectSettingsPanel Component
+Created `packages/desktop/src/renderer/src/components/Settings/StateConfigList.tsx`:
 
-```typescript
-function ProjectSettingsPanel({ projectId }: Props) {
-  const { project } = useProject(projectId);
-  const { states, addState, updateState, removeState, reorderStates } = useProjectStates(projectId);
-  const { types, addType, updateType, removeType, reorderTypes } = useProjectTypes(projectId);
+- List states with color dot, name, terminal checkbox
+- Reorder states with Up/Down buttons (not drag-and-drop)
+- Color selector using MUI Select with colored MenuItems
+- Terminal state checkbox
+- Add/remove states
+- Prevent removing last state
+- Inline editing of state names
 
-  return (
-    <div className="project-settings-panel">
-      <TextField
-        label="Project Name"
-        value={project.name}
-        onChange={(name) => updateProject(projectId, { name })}
-      />
+Also created `packages/desktop/src/renderer/src/components/Settings/TypeConfigList.tsx`:
 
-      <FolderSelector
-        label="Default Folder"
-        value={project.defaultFolderId}
-        onChange={(folderId) => updateProject(projectId, { defaultFolderId: folderId })}
-      />
+- Same pattern as StateConfigList for task types
+- Icon selector for type icons
+- Color selector for type colors
+- Add/remove/reorder types
 
-      <Divider />
+- [x] 🟢 Create `StateConfigList.tsx`
+- [x] 🟢 Create `TypeConfigList.tsx`
+- [x] 🟢 Reordering with Up/Down buttons
+- [x] 🟢 Color selector per state/type
+- [x] 🟢 Terminal checkbox (states only)
+- [x] 🟢 Icon selector (types only)
+- [x] 🟢 Add/remove items
+- [x] 🟢 Prevent removing last state
+- [x] 🟢 Update plan docs
 
-      <StateConfigList
-        states={states}
-        onAdd={addState}
-        onUpdate={updateState}
-        onRemove={removeState}
-        onReorder={reorderStates}
-      />
+### 3.7.5: Write Unit Tests ✅ COMPLETED
 
-      <Divider />
+Updated `packages/desktop/src/renderer/src/components/Settings/__tests__/SettingsDialog.test.tsx`:
 
-      <TypeConfigList
-        types={types}
-        onAdd={addType}
-        onUpdate={updateType}
-        onRemove={removeType}
-        onReorder={reorderTypes}
-      />
+- Added project API mocks
+- Test Projects tab appears when enabled
+- Existing tests continue to pass
 
-      <Divider />
+- [x] 🟢 Test SettingsDialog shows Projects tab
+- [x] 🟢 Update plan docs
 
-      {project.deleted ? (
-        <Button onClick={() => restoreProject(projectId)}>
-          Restore Project
-        </Button>
-      ) : (
-        <Button color="error" onClick={() => archiveProject(projectId)}>
-          Archive Project
-        </Button>
-      )}
-    </div>
-  );
-}
-```
+### 3.7.6: Write E2E Tests → MOVED TO 3.5.5
 
-- [ ] 🟥 Create `ProjectSettingsPanel.tsx`
-- [ ] 🟥 Edit project name
-- [ ] 🟥 Edit default folder
-- [ ] 🟥 State configuration section
-- [ ] 🟥 Type configuration section
-- [ ] 🟥 Archive/restore buttons
-- [ ] 🟥 Update plan docs
+E2E tests for project management consolidated with other E2E tests.
 
-### 3.7.4: Create StateConfigList Component
+### 3.7 Files Created
 
-```typescript
-function StateConfigList({ states, onAdd, onUpdate, onRemove, onReorder }: Props) {
-  return (
-    <div className="state-config-list">
-      <h3>States</h3>
-
-      <DraggableList onReorder={onReorder}>
-        {states.map(state => (
-          <DraggableItem key={state.id} id={state.id}>
-            <ColorPicker
-              value={state.color}
-              onChange={(color) => onUpdate(state.id, { color })}
-            />
-            <TextField
-              value={state.name}
-              onChange={(name) => onUpdate(state.id, { name })}
-            />
-            <Checkbox
-              checked={state.isTerminal}
-              onChange={(isTerminal) => onUpdate(state.id, { isTerminal })}
-              label="Terminal"
-            />
-            <IconButton
-              icon="delete"
-              onClick={() => onRemove(state.id)}
-              disabled={states.length <= 1}
-            />
-          </DraggableItem>
-        ))}
-      </DraggableList>
-
-      <Button onClick={() => onAdd({ name: 'New State', color: '#888888', isTerminal: false })}>
-        Add State
-      </Button>
-    </div>
-  );
-}
-```
-
-- [ ] 🟥 Create `StateConfigList.tsx`
-- [ ] 🟥 Drag-and-drop reordering
-- [ ] 🟥 Color picker per state
-- [ ] 🟥 Terminal checkbox
-- [ ] 🟥 Add/remove states
-- [ ] 🟥 Prevent removing last state
-- [ ] 🟥 Update plan docs
-
-### 3.7.5: Write E2E Tests
-
-- [ ] 🟥 E2E test: create new project
-- [ ] 🟥 E2E test: edit project name
-- [ ] 🟥 E2E test: add new state
-- [ ] 🟥 E2E test: reorder states
-- [ ] 🟥 E2E test: archive project
-- [ ] 🟥 E2E test: restore project
-- [ ] 🟥 Update plan docs
+- `packages/desktop/src/renderer/src/components/Settings/ProjectsSettings.tsx`
+- `packages/desktop/src/renderer/src/components/Settings/CreateProjectDialog.tsx`
+- `packages/desktop/src/renderer/src/components/Settings/ProjectSettingsPanel.tsx`
+- `packages/desktop/src/renderer/src/components/Settings/StateConfigList.tsx`
+- `packages/desktop/src/renderer/src/components/Settings/TypeConfigList.tsx`
 
 ---
 

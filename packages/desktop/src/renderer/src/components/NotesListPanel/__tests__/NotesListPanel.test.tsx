@@ -167,14 +167,12 @@ describe('NotesListPanel', () => {
     });
 
     // Set up folder.onSelected to capture callbacks
-    mockElectronAPI.folder.onSelected.mockImplementation(
-      (callback: (folderId: string) => void) => {
-        folderSelectedCallbacks.push(callback);
-        return () => {
-          folderSelectedCallbacks = folderSelectedCallbacks.filter((cb) => cb !== callback);
-        };
-      }
-    );
+    mockElectronAPI.folder.onSelected.mockImplementation((callback: (folderId: string) => void) => {
+      folderSelectedCallbacks.push(callback);
+      return () => {
+        folderSelectedCallbacks = folderSelectedCallbacks.filter((cb) => cb !== callback);
+      };
+    });
 
     // Set up sd.onUpdated to capture callbacks
     mockElectronAPI.sd.onUpdated.mockImplementation(
@@ -213,36 +211,30 @@ describe('NotesListPanel', () => {
     unmount();
   });
 
-  it(
-    'should show "No notes" when folder is empty',
-    async () => {
-      // Use real timers for this test (same pattern as other async tests in this file)
-      jest.useRealTimers();
+  it('should show "No notes" when folder is empty', async () => {
+    // Use real timers for this test (same pattern as other async tests in this file)
+    jest.useRealTimers();
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />
-      );
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
 
-      // Wait for the loading state to clear and empty message to appear
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
-        },
-        { timeout: 5000 }
-      );
+    // Wait for the loading state to clear and empty message to appear
+    await waitFor(
+      () => {
+        expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
-      // Now the empty state should be visible
-      await waitFor(
-        () => {
-          expect(screen.getByText('No notes in this folder')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
+    // Now the empty state should be visible
+    await waitFor(
+      () => {
+        expect(screen.getByText('No notes in this folder')).toBeInTheDocument();
+      },
+      { timeout: 2000 }
+    );
 
-      unmount();
-    },
-    10000
-  );
+    unmount();
+  }, 10000);
 
   it('should display notes list when notes are available', async () => {
     // Use real timers for this test
@@ -1203,9 +1195,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.task.list.mockResolvedValue([mockTask]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
 
       // Wait for notes and tasks to load
       await waitFor(() => {
@@ -1226,9 +1216,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
 
       // Wait for component to load
       await waitFor(() => {
@@ -1246,9 +1234,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
 
       // Wait for component to load
       await waitFor(() => {
@@ -1282,9 +1268,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockClear();
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
 
       // Wait for component to load
       await waitFor(() => {
@@ -1305,11 +1289,7 @@ describe('NotesListPanel', () => {
 
       const onTaskSelect = jest.fn();
       const { unmount } = render(
-        <NotesListPanel
-          {...defaultProps}
-          selectedFolderId="folder-1"
-          onTaskSelect={onTaskSelect}
-        />
+        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" onTaskSelect={onTaskSelect} />
       );
 
       // Wait for task to load
@@ -1385,9 +1365,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.task.list.mockResolvedValue([mockTask]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
 
       // Wait for content to load - should show total count
       await waitFor(() => {
@@ -1422,9 +1400,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.task.list.mockResolvedValue([mockTask]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
 
       // Wait for content to load
       await waitFor(() => {
@@ -1474,9 +1450,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
 
       // Wait for render - find by the select element's id
       await waitFor(() => {
@@ -1521,9 +1495,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([recentNote, oldNote]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
 
       // Wait for both notes to appear
       await waitFor(() => {
@@ -1570,9 +1542,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([recentTask, oldTask]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
 
       // Wait for both tasks to appear
       await waitFor(() => {
@@ -1615,9 +1585,7 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([oldNote]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
 
       // Wait for both note and date filter dropdown to appear (indicates loading complete)
       await waitFor(() => {
@@ -1650,9 +1618,7 @@ describe('NotesListPanel', () => {
       jest.useRealTimers();
       mockElectronAPI.note.list.mockResolvedValue([]);
 
-      const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />
-      );
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
 
       // Date filter should still be visible for special folders
       await waitFor(() => {

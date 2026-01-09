@@ -166,8 +166,8 @@ export interface CreateTaskInput {
   /** Project ID */
   projectId: UUID;
 
-  /** Storage directory ID */
-  sdId: UUID;
+  /** Storage directory ID (optional - derived from project if not provided) */
+  sdId?: UUID;
 
   /** Initial state ID (defaults to first non-terminal state) */
   stateId?: string;
