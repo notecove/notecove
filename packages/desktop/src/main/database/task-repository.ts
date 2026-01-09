@@ -17,6 +17,7 @@ import type {
   TaskColor,
   FormattedSlug,
   SlugResolutionResult,
+  UnifiedSearchResult,
 } from '@notecove/shared';
 import {
   DEFAULT_PRIORITY,
@@ -556,6 +557,72 @@ export class TaskRepository {
 
     const rows = await this.adapter.all<TaskRow>(sql, params);
     return rows.map((row) => this.mapTaskRow(row));
+  }
+
+  /**
+   * Search tasks with snippet for unified search results.
+   * Returns UnifiedSearchResult with type='task'.
+   */
+  async searchTasksWithSnippet(query: string, limit = 50): Promise<UnifiedSearchResult[]> {
+    // Build FTS query with prefix matching for words >= 3 chars
+    const fts5Query = query
+      .trim()
+      .split(/\s+/)
+      .filter((word) => word.length > 0)
+      .map((word) => (word.length >= 3 ? `${word}*` : word))
+      .join(' ');
+
+    const sql = `
+      SELECT
+        t.note_id,
+        n.title,
+        snippet(tasks_fts, 1, '', '', '...', 32) as snippet,
+        tasks_fts.rank,
+        t.project_id,
+        t.state_id,
+        t.priority,
+        ps.name as state_name,
+        ps.color as state_color,
+        p.slug_prefix as project_slug_prefix
+      FROM tasks_fts
+      INNER JOIN tasks t ON tasks_fts.note_id = t.note_id
+      INNER JOIN notes n ON t.note_id = n.id
+      INNER JOIN projects p ON t.project_id = p.id
+      INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
+      WHERE tasks_fts MATCH ? AND n.deleted = 0
+      ORDER BY tasks_fts.rank
+      LIMIT ?
+    `;
+
+    const rows = await this.adapter.all<{
+      note_id: string;
+      title: string;
+      snippet: string;
+      rank: number;
+      project_id: string;
+      state_id: string;
+      priority: number;
+      state_name: string;
+      state_color: string;
+      project_slug_prefix: string;
+    }>(sql, [fts5Query, limit]);
+
+    return rows.map(
+      (row): UnifiedSearchResult => ({
+        type: 'task',
+        taskId: row.note_id,
+        noteId: row.note_id,
+        title: row.title,
+        snippet: row.snippet,
+        rank: row.rank,
+        projectId: row.project_id,
+        projectSlugPrefix: row.project_slug_prefix,
+        stateId: row.state_id,
+        stateName: row.state_name,
+        stateColor: row.state_color,
+        priority: row.priority as 1 | 2 | 3 | 4 | 5,
+      })
+    );
   }
 
   /**

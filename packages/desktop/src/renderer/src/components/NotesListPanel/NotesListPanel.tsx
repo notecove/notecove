@@ -131,6 +131,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const { reportVisibleNotes } = useWindowState();
 
   const [notes, setNotes] = useState<Note[]>([]);
+  // Search result tasks (separate from folder tasks)
+  const [searchTasks, setSearchTasks] = useState<TaskCache[]>([]);
   // Note: selectedFolderId is now passed as prop for window isolation
   const [loading, setLoading] = useState(true);
   // View filter for showing notes, tasks, or both
@@ -255,7 +257,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
   }, []);
 
-  // Perform search
+  // Perform unified search (notes and tasks)
   const performSearch = useCallback(
     async (query: string) => {
       setLoading(true);
@@ -263,27 +265,62 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       setIsSearching(true);
 
       try {
-        const searchResults = await window.electronAPI.note.search(query, 50);
+        const searchResults = await window.electronAPI.note.searchUnified(query, 50);
 
-        // Convert search results to Note format
-        const notesList: Note[] = searchResults.map((result) => ({
-          id: result.noteId,
-          title: result.title,
-          sdId: activeSdId ?? '', // Search results are display-only; actual sdId from note metadata
-          folderId: null, // Search results don't have folder info
-          created: 0,
-          modified: 0,
-          deleted: false,
-          pinned: false, // Search results don't include pin status
-          contentPreview: result.snippet,
-          contentText: result.snippet,
-        }));
+        // Separate note and task results
+        const noteResults: Note[] = [];
+        const taskResults: TaskCache[] = [];
 
-        setNotes(notesList);
+        for (const result of searchResults) {
+          if (result.type === 'note') {
+            noteResults.push({
+              id: result.noteId,
+              title: result.title,
+              sdId: activeSdId ?? '', // Search results are display-only
+              folderId: null, // Search results don't have folder info
+              created: 0,
+              modified: 0,
+              deleted: false,
+              pinned: false,
+              contentPreview: result.snippet,
+              contentText: result.snippet,
+            });
+          } else {
+            // Task result - convert to TaskCache format
+            taskResults.push({
+              id: result.taskId,
+              title: result.title,
+              sdId: activeSdId ?? '',
+              folderId: null,
+              created: 0,
+              modified: 0,
+              deleted: false,
+              pinned: false,
+              projectId: result.projectId,
+              stateId: result.stateId,
+              priority: result.priority,
+              typeId: null,
+              color: null,
+              parentTaskId: null,
+              contentPreview: result.snippet,
+              stateName: result.stateName,
+              stateColor: result.stateColor,
+              isTerminal: false,
+              typeName: null,
+              childCount: 0,
+              hasUncompletedBlockers: false,
+              projectSlugPrefix: result.projectSlugPrefix,
+            });
+          }
+        }
+
+        setNotes(noteResults);
+        setSearchTasks(taskResults);
       } catch (err) {
-        console.error('Failed to search notes:', err);
-        setError(err instanceof Error ? err.message : 'Failed to search notes');
+        console.error('Failed to search:', err);
+        setError(err instanceof Error ? err.message : 'Failed to search');
         setNotes([]);
+        setSearchTasks([]);
       } finally {
         setLoading(false);
       }
@@ -303,6 +340,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       setLoading(true);
       setError(null);
       setIsSearching(false);
+      setSearchTasks([]); // Clear search result tasks
 
       try {
         let notesList: Note[];
@@ -453,10 +491,12 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
   // Filter tasks by date
   const filteredTasks = useMemo(() => {
+    // When searching, use search result tasks instead of folder tasks
+    const sourceTasks = isSearching ? searchTasks : tasks;
     const cutoff = getDateFilterCutoff(dateFilter);
-    if (!cutoff) return tasks;
-    return tasks.filter((task) => task.modified >= cutoff);
-  }, [tasks, dateFilter]);
+    if (!cutoff) return sourceTasks;
+    return sourceTasks.filter((task) => task.modified >= cutoff);
+  }, [tasks, searchTasks, dateFilter, isSearching]);
 
   // Clear multi-select when folder changes
   useEffect(() => {

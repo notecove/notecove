@@ -96,6 +96,61 @@ export const noteApi = {
         rank: number;
       }[]
     >,
+
+  searchUnified: (
+    query: string,
+    limit?: number
+  ): Promise<
+    (
+      | {
+          type: 'note';
+          noteId: string;
+          title: string;
+          snippet: string;
+          rank: number;
+        }
+      | {
+          type: 'task';
+          taskId: string;
+          noteId: string;
+          title: string;
+          snippet: string;
+          rank: number;
+          projectId: string;
+          projectSlugPrefix: string;
+          stateId: string;
+          stateName: string;
+          stateColor: string;
+          priority: 1 | 2 | 3 | 4 | 5;
+        }
+    )[]
+  > =>
+    ipcRenderer.invoke('note:searchUnified', query, limit) as Promise<
+      (
+        | {
+            type: 'note';
+            noteId: string;
+            title: string;
+            snippet: string;
+            rank: number;
+          }
+        | {
+            type: 'task';
+            taskId: string;
+            noteId: string;
+            title: string;
+            snippet: string;
+            rank: number;
+            projectId: string;
+            projectSlugPrefix: string;
+            stateId: string;
+            stateName: string;
+            stateColor: string;
+            priority: 1 | 2 | 3 | 4 | 5;
+          }
+      )[]
+    >,
+
   getCountForFolder: (sdId: string, folderId: string | null): Promise<number> =>
     ipcRenderer.invoke('note:getCountForFolder', sdId, folderId) as Promise<number>,
   getAllNotesCount: (sdId: string): Promise<number> =>

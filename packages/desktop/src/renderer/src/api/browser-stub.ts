@@ -47,6 +47,7 @@ export const browserApiStub: typeof window.electronAPI = {
     updateTitle: notImplemented('note.updateTitle'),
     list: notImplemented('note.list'),
     search: notImplemented('note.search'),
+    searchUnified: notImplemented('note.searchUnified'),
     getCountForFolder: notImplemented('note.getCountForFolder'),
     getAllNotesCount: notImplemented('note.getAllNotesCount'),
     getDeletedNoteCount: notImplemented('note.getDeletedNoteCount'),

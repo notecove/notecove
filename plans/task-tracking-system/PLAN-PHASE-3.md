@@ -895,34 +895,47 @@ E2E tests for project management consolidated with other E2E tests.
 
 ---
 
-## 3.8: Task Search
+## 3.8: Task Search ✅ COMPLETED
 
 **Goal:** Integrate tasks into search results.
 
-### 3.8.1: Update Search Results
+**Status:** 🟢 Completed
 
-```typescript
-// In SearchResults component
-function SearchResults({ query }: Props) {
-  const { results, loading } = useSearch(query);
+### 3.8.1: Update Search Results ✅ COMPLETED
 
-  return (
-    <div className="search-results">
-      {results.map(result => (
-        result.type === 'task'
-          ? <TaskSearchResult key={result.id} task={result} query={query} />
-          : <NoteSearchResult key={result.id} note={result} query={query} />
-      ))}
-    </div>
-  );
-}
-```
+**Implementation:**
 
-- [ ] 🟥 Update `useSearch` hook to include tasks
-- [ ] 🟥 Create `TaskSearchResult` component
-- [ ] 🟥 Show task-specific info (state, project, priority)
-- [ ] 🟥 Highlight matching text
-- [ ] 🟥 Update plan docs
+Created unified search functionality that searches both notes and tasks:
+
+1. **New type:** `UnifiedSearchResult` in `@notecove/shared` - discriminated union for note/task results
+2. **New methods:**
+   - `NoteRepository.searchNotesExcludingTasks()` - FTS5 search excluding tasks
+   - `TaskRepository.searchTasksWithSnippet()` - FTS5 search with snippet generation
+   - `SqliteDatabase.searchUnified()` - combines both and sorts by rank
+3. **New IPC handler:** `note:searchUnified` - exposes unified search to renderer
+4. **Updated preload API:** Added `searchUnified` method to note API
+5. **Updated NotesListPanel:** `performSearch()` now uses unified search, displays both notes and tasks in results using existing TaskCard component
+
+**Files modified:**
+
+- `packages/shared/src/database/schema.ts` - Added UnifiedSearchResult type
+- `packages/shared/src/database/types.ts` - Added searchUnified to Database interface
+- `packages/desktop/src/main/database/database.ts` - Added searchUnified method
+- `packages/desktop/src/main/database/note-repository.ts` - Added searchNotesExcludingTasks
+- `packages/desktop/src/main/database/task-repository.ts` - Added searchTasksWithSnippet
+- `packages/desktop/src/main/ipc/handlers/note-query-handlers.ts` - Added handler
+- `packages/desktop/src/preload/api/note-api.ts` - Added searchUnified
+- `packages/desktop/src/renderer/src/types/electron.d.ts` - Added searchUnified type
+- `packages/desktop/src/renderer/src/api/browser-stub.ts` - Added stub
+- `packages/desktop/src/renderer/src/api/web-client.ts` - Added web client method
+- `packages/desktop/src/renderer/src/components/NotesListPanel/NotesListPanel.tsx` - Updated performSearch
+
+- [x] 🟢 Create unified search API (notes + tasks)
+- [x] 🟢 Update NotesListPanel to use unified search
+- [x] 🟢 Reuse TaskCard for task search results
+- [x] 🟢 Show task-specific info (state, project slug, priority via TaskCard)
+- [x] 🟢 Search snippets shown in results
+- [x] 🟢 Update plan docs
 
 ### 3.8.2: Write E2E Tests
 

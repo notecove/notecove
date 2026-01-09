@@ -282,6 +282,32 @@ export interface SearchResult {
 }
 
 /**
+ * Unified search result that can represent either a note or task
+ */
+export type UnifiedSearchResult =
+  | {
+      type: 'note';
+      noteId: UUID;
+      title: string;
+      snippet: string;
+      rank: number;
+    }
+  | {
+      type: 'task';
+      taskId: UUID;
+      noteId: UUID; // Tasks are stored as notes
+      title: string;
+      snippet: string;
+      rank: number;
+      projectId: UUID;
+      projectSlugPrefix: string;
+      stateId: string;
+      stateName: string;
+      stateColor: string;
+      priority: 1 | 2 | 3 | 4 | 5;
+    };
+
+/**
  * Note sync state for new append-only log format
  */
 export interface NoteSyncState {

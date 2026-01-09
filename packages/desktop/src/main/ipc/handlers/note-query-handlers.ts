@@ -22,6 +22,7 @@ export function registerNoteQueryHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:checkExistsInSD', handleCheckNoteExistsInSD(ctx));
   ipcMain.handle('note:list', handleListNotes(ctx));
   ipcMain.handle('note:search', handleSearchNotes(ctx));
+  ipcMain.handle('note:searchUnified', handleSearchUnified(ctx));
   ipcMain.handle('note:getCountForFolder', handleGetNoteCountForFolder(ctx));
   ipcMain.handle('note:getAllNotesCount', handleGetAllNotesCount(ctx));
   ipcMain.handle('note:getDeletedNoteCount', handleGetDeletedNoteCount(ctx));
@@ -39,6 +40,7 @@ export function unregisterNoteQueryHandlers(): void {
   ipcMain.removeHandler('note:checkExistsInSD');
   ipcMain.removeHandler('note:list');
   ipcMain.removeHandler('note:search');
+  ipcMain.removeHandler('note:searchUnified');
   ipcMain.removeHandler('note:getCountForFolder');
   ipcMain.removeHandler('note:getAllNotesCount');
   ipcMain.removeHandler('note:getDeletedNoteCount');
@@ -139,6 +141,16 @@ function handleSearchNotes(ctx: HandlerContext) {
     limit?: number
   ): Promise<import('@notecove/shared').SearchResult[]> => {
     return await ctx.database.searchNotes(query, limit);
+  };
+}
+
+function handleSearchUnified(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    query: string,
+    limit?: number
+  ): Promise<import('@notecove/shared').UnifiedSearchResult[]> => {
+    return await ctx.database.searchUnified(query, limit);
   };
 }
 

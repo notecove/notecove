@@ -337,6 +337,33 @@ export const webClient: typeof window.electronAPI = {
         return [];
       }
     },
+    searchUnified: async (query: string, limit?: number) => {
+      // Web client doesn't support unified search yet - return notes only
+      try {
+        const params = new URLSearchParams({ q: query });
+        if (limit !== undefined) {
+          params.append('limit', limit.toString());
+        }
+        const noteResults = await apiRequest<
+          {
+            noteId: string;
+            title: string;
+            snippet: string;
+            rank: number;
+          }[]
+        >('GET', `/api/search?${params.toString()}`);
+        // Convert to unified format (notes only)
+        return noteResults.map((r) => ({
+          type: 'note' as const,
+          noteId: r.noteId,
+          title: r.title,
+          snippet: r.snippet,
+          rank: r.rank,
+        }));
+      } catch {
+        return [];
+      }
+    },
     getCountForFolder: async (sdId: string, folderId: string | null) => {
       // Note counts not exposed via API - calculate from list
       try {

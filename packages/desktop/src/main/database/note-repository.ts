@@ -275,6 +275,70 @@ export class NoteRepository {
   }
 
   /**
+   * Search notes, excluding notes that are tasks (to avoid duplicates in unified search).
+   */
+  async searchNotesExcludingTasks(query: string, limit = 50): Promise<SearchResult[]> {
+    // Transform special patterns in the query to match the indexed format
+    let transformedQuery = query;
+    transformedQuery = transformedQuery.replace(/#(\w+)/g, '__hashtag__$1');
+    transformedQuery = transformedQuery.replace(/(?:^|(?<=\s))\/(\w+)/g, '__slash__$1');
+
+    const fts5SpecialChars = /[/@:.^$(){}[\]\\|!&~<>'\-,;%?=`+]/;
+
+    const fts5Query = transformedQuery
+      .trim()
+      .split(/\s+/)
+      .filter((word) => word.length > 0)
+      .map((word) => {
+        if (word.startsWith('"') && word.endsWith('"')) {
+          return word;
+        }
+        if (word.includes('*')) {
+          return word;
+        }
+        if (fts5SpecialChars.test(word)) {
+          const escaped = word.replace(/"/g, '""');
+          if (word.length >= 3) {
+            return `"${escaped}"*`;
+          }
+          return `"${escaped}"`;
+        }
+        if (word.length >= 3) {
+          return `${word}*`;
+        }
+        return word;
+      })
+      .join(' ');
+
+    const rows = await this.adapter.all<{
+      note_id: string;
+      title: string;
+      content: string;
+      rank: number;
+    }>(
+      `SELECT
+        notes_fts.note_id,
+        notes_fts.title,
+        snippet(notes_fts, 2, '', '', '...', 32) as content,
+        notes_fts.rank
+      FROM notes_fts
+      INNER JOIN notes ON notes_fts.note_id = notes.id
+      LEFT JOIN tasks ON notes.id = tasks.note_id
+      WHERE notes_fts MATCH ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+      ORDER BY notes_fts.rank
+      LIMIT ?`,
+      [fts5Query, limit]
+    );
+
+    return rows.map((row) => ({
+      noteId: row.note_id,
+      title: row.title,
+      snippet: row.content,
+      rank: row.rank,
+    }));
+  }
+
+  /**
    * Reindex all notes in the FTS5 full-text search index.
    * This is useful after changes to the indexing logic (e.g., hashtag transformation).
    * @param onProgress Optional callback for progress updates (current, total)

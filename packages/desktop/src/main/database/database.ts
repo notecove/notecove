@@ -16,6 +16,7 @@ import type {
   User,
   AppState,
   SearchResult,
+  UnifiedSearchResult,
   SchemaVersionRecord,
   StorageDirCache,
   NoteSyncState,
@@ -152,6 +153,36 @@ export class SqliteDatabase implements Database {
 
   async searchNotes(query: string, limit = 50): Promise<SearchResult[]> {
     return this.noteRepo.searchNotes(query, limit);
+  }
+
+  /**
+   * Search both notes and tasks, returning unified results sorted by rank.
+   * Notes that are tasks are excluded from note results to avoid duplicates.
+   */
+  async searchUnified(query: string, limit = 50): Promise<UnifiedSearchResult[]> {
+    // Search notes (excluding tasks)
+    const noteResults = await this.noteRepo.searchNotesExcludingTasks(query, limit);
+
+    // Search tasks with snippet info
+    const taskResults = await this.taskRepo.searchTasksWithSnippet(query, limit);
+
+    // Combine and sort by rank (lower is better in FTS5)
+    const combined: UnifiedSearchResult[] = [
+      ...noteResults.map(
+        (r): UnifiedSearchResult => ({
+          type: 'note',
+          noteId: r.noteId,
+          title: r.title,
+          snippet: r.snippet,
+          rank: r.rank,
+        })
+      ),
+      ...taskResults,
+    ];
+
+    // Sort by rank (lower is better) and take top results
+    combined.sort((a, b) => a.rank - b.rank);
+    return combined.slice(0, limit);
   }
 
   async reindexNotes(onProgress?: (current: number, total: number) => void): Promise<void> {
