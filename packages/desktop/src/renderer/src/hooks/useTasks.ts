@@ -1,0 +1,851 @@
+/**
+ * Task Hooks
+ *
+ * React hooks for fetching and managing task data.
+ */
+
+import { useState, useEffect, useCallback } from 'react';
+import type {
+  TaskCache,
+  TaskFilter,
+  StateConfig,
+  TypeConfig,
+  ProjectCache,
+} from '../types/electron';
+
+/**
+ * Hook to fetch a single task by ID
+ */
+export function useTask(taskId: string | null) {
+  const [task, setTask] = useState<TaskCache | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!taskId) {
+      setTask(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const loadTask = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.task.get(taskId);
+        if (isActive) {
+          setTask(data);
+        }
+      } catch (err) {
+        console.error(`[useTask] Failed to load task ${taskId}:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to load task'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadTask();
+
+    // Subscribe to task updates
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (data.task.id === taskId && isActive) {
+        setTask(data.task);
+      }
+    });
+
+    // Subscribe to task deletions
+    const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
+      if (data.taskId === taskId && isActive) {
+        setTask(null);
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupUpdated();
+      cleanupDeleted();
+    };
+  }, [taskId]);
+
+  const refresh = useCallback(async () => {
+    if (!taskId) return;
+    try {
+      const data = await window.electronAPI.task.get(taskId);
+      setTask(data);
+    } catch (err) {
+      console.error(`[useTask] Failed to refresh task ${taskId}:`, err);
+    }
+  }, [taskId]);
+
+  return { task, loading, error, refresh };
+}
+
+/**
+ * Hook to fetch tasks in a folder
+ */
+export function useFolderTasks(folderId: string | null) {
+  const [tasks, setTasks] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!folderId) {
+      setTasks([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const loadTasks = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.task.list({ folderId });
+        if (isActive) {
+          setTasks(data);
+        }
+      } catch (err) {
+        console.error(`[useFolderTasks] Failed to load tasks for folder ${folderId}:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to load tasks'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadTasks();
+
+    // Subscribe to task events to keep list updated
+    const cleanupCreated = window.electronAPI.task.onCreated((data) => {
+      if (data.folderId === folderId && isActive) {
+        setTasks((prev) => [...prev, data.task]);
+      }
+    });
+
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (!isActive) return;
+      setTasks((prev) => {
+        const index = prev.findIndex((t) => t.id === data.task.id);
+        if (index >= 0) {
+          // Task was in this folder
+          if (data.task.folderId === folderId) {
+            // Still in this folder - update it
+            const newTasks = [...prev];
+            newTasks[index] = data.task;
+            return newTasks;
+          } else {
+            // Moved to different folder - remove it
+            return prev.filter((t) => t.id !== data.task.id);
+          }
+        } else if (data.task.folderId === folderId) {
+          // Task moved to this folder - add it
+          return [...prev, data.task];
+        }
+        return prev;
+      });
+    });
+
+    const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
+      if (isActive) {
+        setTasks((prev) => prev.filter((t) => t.id !== data.taskId));
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupCreated();
+      cleanupUpdated();
+      cleanupDeleted();
+    };
+  }, [folderId]);
+
+  return { tasks, loading, error };
+}
+
+/**
+ * Hook to fetch tasks in a project
+ */
+export function useProjectTasks(projectId: string | null, filter?: Partial<TaskFilter>) {
+  const [tasks, setTasks] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!projectId) {
+      setTasks([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const loadTasks = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.task.listByProject(projectId, filter);
+        if (isActive) {
+          setTasks(data);
+        }
+      } catch (err) {
+        console.error(`[useProjectTasks] Failed to load tasks for project ${projectId}:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to load tasks'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadTasks();
+
+    // Subscribe to task events
+    const cleanupCreated = window.electronAPI.task.onCreated((data) => {
+      if (data.projectId === projectId && isActive) {
+        setTasks((prev) => [...prev, data.task]);
+      }
+    });
+
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (!isActive) return;
+      setTasks((prev) => {
+        const index = prev.findIndex((t) => t.id === data.task.id);
+        if (index >= 0) {
+          if (data.task.projectId === projectId) {
+            const newTasks = [...prev];
+            newTasks[index] = data.task;
+            return newTasks;
+          } else {
+            return prev.filter((t) => t.id !== data.task.id);
+          }
+        } else if (data.task.projectId === projectId) {
+          return [...prev, data.task];
+        }
+        return prev;
+      });
+    });
+
+    const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
+      if (isActive) {
+        setTasks((prev) => prev.filter((t) => t.id !== data.taskId));
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupCreated();
+      cleanupUpdated();
+      cleanupDeleted();
+    };
+    // Intentionally listing specific filter properties to avoid unnecessary re-fetches
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, filter?.stateId, filter?.typeId, filter?.priority, filter?.deleted]);
+
+  return { tasks, loading, error };
+}
+
+/**
+ * Hook to search tasks
+ */
+export function useSearchTasks(query: string, filter?: Partial<TaskFilter>) {
+  const [tasks, setTasks] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!query || query.trim().length < 2) {
+      setTasks([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const searchTasks = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.task.search(query, filter);
+        if (isActive) {
+          setTasks(data);
+        }
+      } catch (err) {
+        console.error(`[useSearchTasks] Failed to search tasks:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to search tasks'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    // Debounce search
+    const timeoutId = setTimeout(() => {
+      void searchTasks();
+    }, 300);
+
+    return () => {
+      isActive = false;
+      clearTimeout(timeoutId);
+    };
+    // Intentionally listing specific filter properties to avoid unnecessary re-fetches
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, filter?.projectId, filter?.stateId, filter?.typeId, filter?.priority]);
+
+  return { tasks, loading, error };
+}
+
+/**
+ * Hook to get child tasks of a parent task
+ */
+export function useChildTasks(parentTaskId: string | null) {
+  const [children, setChildren] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!parentTaskId) {
+      setChildren([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const loadChildren = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.task.getChildren(parentTaskId);
+        if (isActive) {
+          setChildren(data);
+        }
+      } catch (err) {
+        console.error(`[useChildTasks] Failed to load children for ${parentTaskId}:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to load children'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadChildren();
+
+    // Subscribe to updates
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (!isActive) return;
+      setChildren((prev) => {
+        const index = prev.findIndex((t) => t.id === data.task.id);
+        if (index >= 0) {
+          if (data.task.parentTaskId === parentTaskId) {
+            const newChildren = [...prev];
+            newChildren[index] = data.task;
+            return newChildren;
+          } else {
+            return prev.filter((t) => t.id !== data.task.id);
+          }
+        } else if (data.task.parentTaskId === parentTaskId) {
+          return [...prev, data.task];
+        }
+        return prev;
+      });
+    });
+
+    const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
+      if (isActive) {
+        setChildren((prev) => prev.filter((t) => t.id !== data.taskId));
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupUpdated();
+      cleanupDeleted();
+    };
+  }, [parentTaskId]);
+
+  return { children, loading, error };
+}
+
+/**
+ * Hook to get blocking tasks (tasks that block this one)
+ */
+export function useBlockingTasks(taskId: string | null) {
+  const [blockers, setBlockers] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const loadBlockers = useCallback(async () => {
+    if (!taskId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await window.electronAPI.task.getBlockers(taskId);
+      setBlockers(data);
+    } catch (err) {
+      console.error(`[useBlockingTasks] Failed to load blockers for ${taskId}:`, err);
+      setError(err instanceof Error ? err : new Error('Failed to load blockers'));
+    } finally {
+      setLoading(false);
+    }
+  }, [taskId]);
+
+  useEffect(() => {
+    if (!taskId) {
+      setBlockers([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    void loadBlockers();
+
+    // Refresh on blocker added/removed
+    const cleanupBlockerAdded = window.electronAPI.task.onBlockerAdded((data) => {
+      if (data.taskId === taskId && isActive) {
+        void loadBlockers();
+      }
+    });
+
+    const cleanupBlockerRemoved = window.electronAPI.task.onBlockerRemoved((data) => {
+      if (data.taskId === taskId && isActive) {
+        void loadBlockers();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupBlockerAdded();
+      cleanupBlockerRemoved();
+    };
+  }, [taskId, loadBlockers]);
+
+  return { blockers, loading, error };
+}
+
+/**
+ * Hook to get tasks blocked by this task
+ */
+export function useBlockedByTasks(taskId: string | null) {
+  const [blockedTasks, setBlockedTasks] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const loadBlockedTasks = useCallback(async () => {
+    if (!taskId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await window.electronAPI.task.getBlockedBy(taskId);
+      setBlockedTasks(data);
+    } catch (err) {
+      console.error(`[useBlockedByTasks] Failed to load blocked tasks for ${taskId}:`, err);
+      setError(err instanceof Error ? err : new Error('Failed to load blocked tasks'));
+    } finally {
+      setLoading(false);
+    }
+  }, [taskId]);
+
+  useEffect(() => {
+    if (!taskId) {
+      setBlockedTasks([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    void loadBlockedTasks();
+
+    // Refresh on blocker added/removed (could affect this task's blocked-by list)
+    const cleanupBlockerAdded = window.electronAPI.task.onBlockerAdded((data) => {
+      if (data.blockerTaskId === taskId && isActive) {
+        void loadBlockedTasks();
+      }
+    });
+
+    const cleanupBlockerRemoved = window.electronAPI.task.onBlockerRemoved((data) => {
+      if (data.blockerTaskId === taskId && isActive) {
+        void loadBlockedTasks();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupBlockerAdded();
+      cleanupBlockerRemoved();
+    };
+  }, [taskId, loadBlockedTasks]);
+
+  return { blockedTasks, loading, error };
+}
+
+/**
+ * Hook to fetch a single project by ID
+ */
+export function useProject(projectId: string | null) {
+  const [project, setProject] = useState<ProjectCache | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!projectId) {
+      setProject(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const loadProject = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.project.get(projectId);
+        if (isActive) {
+          setProject(data);
+        }
+      } catch (err) {
+        console.error(`[useProject] Failed to load project ${projectId}:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to load project'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadProject();
+
+    // Subscribe to project updates
+    const cleanupUpdated = window.electronAPI.project.onUpdated((data) => {
+      if (data.project.id === projectId && isActive) {
+        setProject(data.project);
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupUpdated();
+    };
+  }, [projectId]);
+
+  return { project, loading, error };
+}
+
+/**
+ * Hook to fetch all projects
+ */
+export function useProjects(includeDeleted = false) {
+  const [projects, setProjects] = useState<ProjectCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    const loadProjects = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.project.list(includeDeleted);
+        if (isActive) {
+          setProjects(data);
+        }
+      } catch (err) {
+        console.error(`[useProjects] Failed to load projects:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to load projects'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadProjects();
+
+    // Subscribe to project events
+    const cleanupCreated = window.electronAPI.project.onCreated((data) => {
+      if (isActive) {
+        setProjects((prev) => [...prev, data.project]);
+      }
+    });
+
+    const cleanupUpdated = window.electronAPI.project.onUpdated((data) => {
+      if (!isActive) return;
+      setProjects((prev) => {
+        const index = prev.findIndex((p) => p.id === data.project.id);
+        if (index >= 0) {
+          if (!data.project.deleted || includeDeleted) {
+            const newProjects = [...prev];
+            newProjects[index] = data.project;
+            return newProjects;
+          } else {
+            return prev.filter((p) => p.id !== data.project.id);
+          }
+        } else if (!data.project.deleted || includeDeleted) {
+          return [...prev, data.project];
+        }
+        return prev;
+      });
+    });
+
+    const cleanupDeleted = window.electronAPI.project.onDeleted((data) => {
+      if (isActive && !includeDeleted) {
+        setProjects((prev) => prev.filter((p) => p.id !== data.projectId));
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupCreated();
+      cleanupUpdated();
+      cleanupDeleted();
+    };
+  }, [includeDeleted]);
+
+  return { projects, loading, error };
+}
+
+/**
+ * Hook to fetch states for a project
+ */
+export function useProjectStates(projectId: string | null) {
+  const [states, setStates] = useState<StateConfig[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const loadStates = useCallback(async () => {
+    if (!projectId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await window.electronAPI.project.getStates(projectId);
+      setStates(data);
+    } catch (err) {
+      console.error(`[useProjectStates] Failed to load states for ${projectId}:`, err);
+      setError(err instanceof Error ? err : new Error('Failed to load states'));
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!projectId) {
+      setStates([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    void loadStates();
+
+    // Refresh when states change
+    const cleanupStateAdded = window.electronAPI.project.onStateAdded((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadStates();
+      }
+    });
+
+    const cleanupStateUpdated = window.electronAPI.project.onStateUpdated((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadStates();
+      }
+    });
+
+    const cleanupStateRemoved = window.electronAPI.project.onStateRemoved((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadStates();
+      }
+    });
+
+    const cleanupStatesReordered = window.electronAPI.project.onStatesReordered((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadStates();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupStateAdded();
+      cleanupStateUpdated();
+      cleanupStateRemoved();
+      cleanupStatesReordered();
+    };
+  }, [projectId, loadStates]);
+
+  const addState = useCallback(
+    async (config: { name: string; color: string; isTerminal: boolean }) => {
+      if (!projectId) return;
+      const id = crypto.randomUUID();
+      await window.electronAPI.project.addState(projectId, { id, ...config });
+    },
+    [projectId]
+  );
+
+  const updateState = useCallback(
+    async (
+      stateId: string,
+      updates: Partial<Pick<StateConfig, 'name' | 'color' | 'isTerminal'>>
+    ) => {
+      if (!projectId) return;
+      await window.electronAPI.project.updateState(projectId, stateId, updates);
+    },
+    [projectId]
+  );
+
+  const removeState = useCallback(
+    async (stateId: string) => {
+      if (!projectId) return;
+      await window.electronAPI.project.removeState(projectId, stateId);
+    },
+    [projectId]
+  );
+
+  const reorderStates = useCallback(
+    async (stateIds: string[]) => {
+      if (!projectId) return;
+      await window.electronAPI.project.reorderStates(projectId, stateIds);
+    },
+    [projectId]
+  );
+
+  return { states, loading, error, addState, updateState, removeState, reorderStates };
+}
+
+/**
+ * Hook to fetch types for a project
+ */
+export function useProjectTypes(projectId: string | null) {
+  const [types, setTypes] = useState<TypeConfig[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const loadTypes = useCallback(async () => {
+    if (!projectId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await window.electronAPI.project.getTypes(projectId);
+      setTypes(data);
+    } catch (err) {
+      console.error(`[useProjectTypes] Failed to load types for ${projectId}:`, err);
+      setError(err instanceof Error ? err : new Error('Failed to load types'));
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!projectId) {
+      setTypes([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    void loadTypes();
+
+    // Refresh when types change
+    const cleanupTypeAdded = window.electronAPI.project.onTypeAdded((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadTypes();
+      }
+    });
+
+    const cleanupTypeUpdated = window.electronAPI.project.onTypeUpdated((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadTypes();
+      }
+    });
+
+    const cleanupTypeRemoved = window.electronAPI.project.onTypeRemoved((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadTypes();
+      }
+    });
+
+    const cleanupTypesReordered = window.electronAPI.project.onTypesReordered((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadTypes();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupTypeAdded();
+      cleanupTypeUpdated();
+      cleanupTypeRemoved();
+      cleanupTypesReordered();
+    };
+  }, [projectId, loadTypes]);
+
+  const addType = useCallback(
+    async (config: { name: string; icon?: string }) => {
+      if (!projectId) return;
+      const id = crypto.randomUUID();
+      await window.electronAPI.project.addType(projectId, { id, ...config });
+    },
+    [projectId]
+  );
+
+  const updateType = useCallback(
+    async (typeId: string, updates: Partial<Pick<TypeConfig, 'name' | 'icon'>>) => {
+      if (!projectId) return;
+      await window.electronAPI.project.updateType(projectId, typeId, updates);
+    },
+    [projectId]
+  );
+
+  const removeType = useCallback(
+    async (typeId: string) => {
+      if (!projectId) return;
+      await window.electronAPI.project.removeType(projectId, typeId);
+    },
+    [projectId]
+  );
+
+  const reorderTypes = useCallback(
+    async (typeIds: string[]) => {
+      if (!projectId) return;
+      await window.electronAPI.project.reorderTypes(projectId, typeIds);
+    },
+    [projectId]
+  );
+
+  return { types, loading, error, addType, updateType, removeType, reorderTypes };
+}

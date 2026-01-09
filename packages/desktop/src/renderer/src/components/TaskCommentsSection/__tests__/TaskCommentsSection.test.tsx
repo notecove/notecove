@@ -1,0 +1,361 @@
+/**
+ * TaskCommentsSection Tests
+ */
+
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { TaskCommentsSection } from '../TaskCommentsSection';
+
+// Mock the comment-related components
+jest.mock('../../CommentPanel/CommentContent', () => ({
+  CommentContent: ({ content }: { content: string }) => (
+    <span data-testid="comment-content">{content}</span>
+  ),
+}));
+
+jest.mock('../../CommentPanel/ReactionPicker', () => ({
+  ReactionPicker: () => <div data-testid="reaction-picker">ReactionPicker</div>,
+}));
+
+jest.mock('../../CommentPanel/ReactionDisplay', () => ({
+  ReactionDisplay: () => <div data-testid="reaction-display">ReactionDisplay</div>,
+}));
+
+jest.mock('../../CommentPanel/MentionAutocomplete', () => ({
+  MentionAutocomplete: () => <div data-testid="mention-autocomplete">MentionAutocomplete</div>,
+}));
+
+// Mock electronAPI
+const mockGetThreads = jest.fn();
+const mockGetReplies = jest.fn();
+const mockGetReactions = jest.fn();
+const mockAddThread = jest.fn();
+const mockUpdateThread = jest.fn();
+const mockDeleteThread = jest.fn();
+const mockAddReply = jest.fn();
+const mockGetCurrentProfile = jest.fn();
+const mockOnProfileChanged = jest.fn(() => jest.fn());
+const mockOnThreadAdded = jest.fn(() => jest.fn());
+const mockOnThreadUpdated = jest.fn(() => jest.fn());
+const mockOnThreadDeleted = jest.fn(() => jest.fn());
+const mockOnReplyAdded = jest.fn(() => jest.fn());
+const mockOnReplyUpdated = jest.fn(() => jest.fn());
+const mockOnReplyDeleted = jest.fn(() => jest.fn());
+const mockOnReactionAdded = jest.fn(() => jest.fn());
+const mockOnReactionRemoved = jest.fn(() => jest.fn());
+
+beforeEach(() => {
+  jest.clearAllMocks();
+
+  // Default mock implementations
+  mockGetCurrentProfile.mockResolvedValue({
+    profileId: 'user-1',
+    username: 'Test User',
+    handle: '@testuser',
+  });
+
+  mockGetThreads.mockResolvedValue([]);
+  mockGetReplies.mockResolvedValue([]);
+  mockGetReactions.mockResolvedValue([]);
+  mockAddThread.mockResolvedValue({ success: true, threadId: 'thread-1' });
+  mockAddReply.mockResolvedValue({ success: true, replyId: 'reply-1' });
+
+  (window as unknown as { electronAPI: unknown }).electronAPI = {
+    comment: {
+      getThreads: mockGetThreads,
+      getReplies: mockGetReplies,
+      getReactions: mockGetReactions,
+      addThread: mockAddThread,
+      updateThread: mockUpdateThread,
+      deleteThread: mockDeleteThread,
+      addReply: mockAddReply,
+      onThreadAdded: mockOnThreadAdded,
+      onThreadUpdated: mockOnThreadUpdated,
+      onThreadDeleted: mockOnThreadDeleted,
+      onReplyAdded: mockOnReplyAdded,
+      onReplyUpdated: mockOnReplyUpdated,
+      onReplyDeleted: mockOnReplyDeleted,
+      onReactionAdded: mockOnReactionAdded,
+      onReactionRemoved: mockOnReactionRemoved,
+    },
+    user: {
+      getCurrentProfile: mockGetCurrentProfile,
+      onProfileChanged: mockOnProfileChanged,
+    },
+  };
+});
+
+describe('TaskCommentsSection', () => {
+  it('renders with empty comments', async () => {
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Discussion/)).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/No comments yet/)).toBeInTheDocument();
+  });
+
+  it('shows loading state initially', () => {
+    // Make getThreads never resolve to keep loading
+    mockGetThreads.mockImplementation(
+      () => new Promise((_resolve) => {}) // eslint-disable-line @typescript-eslint/no-empty-function
+    );
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    // Should show loading indicator (CircularProgress)
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
+  it('renders comment threads', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-1',
+        authorName: 'Test User',
+        authorHandle: '@testuser',
+        content: 'This is a comment',
+        created: Date.now() - 3600000, // 1 hour ago
+        modified: Date.now() - 3600000,
+        resolved: false,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Test User')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('comment-content')).toHaveTextContent('This is a comment');
+  });
+
+  it('renders comment input', async () => {
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Add a comment/)).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('button', { name: /Comment/i })).toBeInTheDocument();
+  });
+
+  it('disables submit button when comment is empty', async () => {
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Comment/i })).toBeDisabled();
+    });
+  });
+
+  it('enables submit button when comment has text', async () => {
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Add a comment/)).toBeInTheDocument();
+    });
+
+    const input = screen.getByPlaceholderText(/Add a comment/);
+    fireEvent.change(input, { target: { value: 'New comment' } });
+
+    expect(screen.getByRole('button', { name: /Comment/i })).not.toBeDisabled();
+  });
+
+  it('submits new comment', async () => {
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Add a comment/)).toBeInTheDocument();
+    });
+
+    const input = screen.getByPlaceholderText(/Add a comment/);
+    fireEvent.change(input, { target: { value: 'New comment text' } });
+
+    const submitButton = screen.getByRole('button', { name: /Comment/i });
+    fireEvent.click(submitButton);
+
+    await waitFor(() => {
+      expect(mockAddThread).toHaveBeenCalledWith(
+        'task-1',
+        expect.objectContaining({
+          content: 'New comment text',
+          authorId: 'user-1',
+          authorName: 'Test User',
+        })
+      );
+    });
+  });
+
+  it('shows reply button on comment', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-2',
+        authorName: 'Other User',
+        authorHandle: '@otheruser',
+        content: 'A comment',
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Reply/i })).toBeInTheDocument();
+    });
+  });
+
+  it('shows edit button for own comments', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-1', // Same as current user
+        authorName: 'Test User',
+        authorHandle: '@testuser',
+        content: 'My comment',
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByTitle('Edit')).toBeInTheDocument();
+    });
+  });
+
+  it('does not show edit button for others comments', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-2', // Different user
+        authorName: 'Other User',
+        authorHandle: '@otheruser',
+        content: 'Their comment',
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Other User')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByTitle('Edit')).not.toBeInTheDocument();
+  });
+
+  it('shows resolved comments toggle when there are resolved comments', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-1',
+        authorName: 'Test User',
+        authorHandle: '@testuser',
+        content: 'Resolved comment',
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: true,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Show 1 resolved/i })).toBeInTheDocument();
+    });
+  });
+
+  it('hides resolved comments by default', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-1',
+        authorName: 'Test User',
+        authorHandle: '@testuser',
+        content: 'Resolved comment',
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: true,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Show 1 resolved/i })).toBeInTheDocument();
+    });
+
+    // The comment content should not be visible
+    expect(screen.queryByTestId('comment-content')).not.toBeInTheDocument();
+  });
+
+  it('shows replies count when thread has replies', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-1',
+        authorName: 'Test User',
+        authorHandle: '@testuser',
+        content: 'Comment with replies',
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      },
+    ]);
+
+    mockGetReplies.mockResolvedValue([
+      {
+        id: 'reply-1',
+        threadId: 'thread-1',
+        authorId: 'user-2',
+        authorName: 'Replier',
+        authorHandle: '@replier',
+        content: 'A reply',
+        created: Date.now(),
+        modified: Date.now(),
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/1 reply/)).toBeInTheDocument();
+    });
+  });
+});

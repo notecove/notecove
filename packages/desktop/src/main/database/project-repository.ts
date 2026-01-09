@@ -494,6 +494,32 @@ export class ProjectRepository {
   }
 
   // ============================================================================
+  // Folder Integration
+  // ============================================================================
+
+  /**
+   * Get projects that use a folder as their default folder
+   * Used to prevent deleting folders that are project defaults
+   */
+  async getProjectsUsingFolderAsDefault(
+    folderId: UUID
+  ): Promise<{ id: UUID; name: string; slugPrefix: string }[]> {
+    const rows = await this.adapter.all<{
+      id: string;
+      name: string;
+      slug_prefix: string;
+    }>('SELECT id, name, slug_prefix FROM projects WHERE default_folder_id = ? AND deleted = 0', [
+      folderId,
+    ]);
+
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      slugPrefix: row.slug_prefix,
+    }));
+  }
+
+  // ============================================================================
   // Private Helpers
   // ============================================================================
 

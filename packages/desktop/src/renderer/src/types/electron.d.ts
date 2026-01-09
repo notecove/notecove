@@ -1468,8 +1468,275 @@ declare global {
           clearAllThumbnails: () => Promise<void>;
         };
       };
+
+      /** Task operations */
+      task: {
+        create: (input: {
+          title: string;
+          projectId: string;
+          folderId?: string | null;
+          priority?: 1 | 2 | 3 | 4 | 5;
+          typeId?: string | null;
+          color?: string | null;
+          parentTaskId?: string | null;
+        }) => Promise<TaskCache>;
+        get: (taskId: string) => Promise<TaskCache | null>;
+        getBySlug: (
+          projectSlugPrefix: string,
+          partialId: string
+        ) => Promise<{ task: TaskCache; exactMatch: boolean } | null>;
+        update: (
+          taskId: string,
+          updates: {
+            title?: string;
+            folderId?: string | null;
+            stateId?: string;
+            priority?: 1 | 2 | 3 | 4 | 5;
+            typeId?: string | null;
+            color?: string | null;
+            projectId?: string;
+            parentTaskId?: string | null;
+          }
+        ) => Promise<TaskCache>;
+        delete: (taskId: string) => Promise<void>;
+        list: (filter?: TaskFilter) => Promise<TaskCache[]>;
+        listByProject: (
+          projectId: string,
+          filter?: Omit<TaskFilter, 'projectId'>
+        ) => Promise<TaskCache[]>;
+        search: (query: string, filter?: TaskFilter) => Promise<TaskCache[]>;
+        getReadyTasks: (filter?: TaskFilter) => Promise<TaskCache[]>;
+        getChildren: (parentTaskId: string) => Promise<TaskCache[]>;
+        getParent: (taskId: string) => Promise<TaskCache | null>;
+        updateState: (taskId: string, stateId: string) => Promise<TaskCache>;
+        updatePriority: (taskId: string, priority: 1 | 2 | 3 | 4 | 5) => Promise<TaskCache>;
+        addBlocker: (taskId: string, blockerTaskId: string) => Promise<void>;
+        removeBlocker: (taskId: string, blockerTaskId: string) => Promise<void>;
+        getBlockers: (taskId: string) => Promise<TaskCache[]>;
+        getBlockedBy: (taskId: string) => Promise<TaskCache[]>;
+        addDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
+        removeDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
+        getDiscoveredFrom: (taskId: string) => Promise<TaskCache[]>;
+        onCreated: (
+          callback: (data: { task: TaskCache; projectId: string; folderId: string | null }) => void
+        ) => () => void;
+        onUpdated: (
+          callback: (data: {
+            task: TaskCache;
+            projectId: string;
+            updates: {
+              title?: string;
+              folderId?: string | null;
+              stateId?: string;
+              priority?: 1 | 2 | 3 | 4 | 5;
+              typeId?: string | null;
+              color?: string | null;
+              projectId?: string;
+              parentTaskId?: string | null;
+            };
+          }) => void
+        ) => () => void;
+        onDeleted: (
+          callback: (data: { taskId: string; projectId: string; folderId: string | null }) => void
+        ) => () => void;
+        onStateChanged: (
+          callback: (data: { task: TaskCache; projectId: string; newStateId: string }) => void
+        ) => () => void;
+        onPriorityChanged: (
+          callback: (data: {
+            task: TaskCache;
+            projectId: string;
+            newPriority: 1 | 2 | 3 | 4 | 5;
+          }) => void
+        ) => () => void;
+        onBlockerAdded: (
+          callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
+        ) => () => void;
+        onBlockerRemoved: (
+          callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
+        ) => () => void;
+      };
+
+      /** Project operations */
+      project: {
+        create: (input: {
+          name: string;
+          slugPrefix: string;
+          sdId: string;
+          description?: string | null;
+          defaultFolderId?: string | null;
+        }) => Promise<ProjectCache>;
+        get: (projectId: string) => Promise<ProjectCache | null>;
+        getBySlug: (sdId: string, slugPrefix: string) => Promise<ProjectCache | null>;
+        update: (
+          projectId: string,
+          updates: {
+            name?: string;
+            description?: string | null;
+            defaultFolderId?: string | null;
+          }
+        ) => Promise<ProjectCache>;
+        delete: (projectId: string) => Promise<void>;
+        restore: (projectId: string) => Promise<ProjectCache>;
+        list: (includeDeleted?: boolean) => Promise<ProjectCache[]>;
+        listBySd: (sdId: string, includeDeleted?: boolean) => Promise<ProjectCache[]>;
+        getStates: (projectId: string) => Promise<StateConfig[]>;
+        addState: (
+          projectId: string,
+          state: { id: string; name: string; color: string; isTerminal: boolean }
+        ) => Promise<StateConfig>;
+        updateState: (
+          projectId: string,
+          stateId: string,
+          updates: { name?: string; color?: string; isTerminal?: boolean }
+        ) => Promise<StateConfig>;
+        removeState: (projectId: string, stateId: string) => Promise<void>;
+        reorderStates: (projectId: string, stateIds: string[]) => Promise<void>;
+        getTypes: (projectId: string) => Promise<TypeConfig[]>;
+        addType: (
+          projectId: string,
+          type: { id: string; name: string; icon?: string }
+        ) => Promise<TypeConfig>;
+        updateType: (
+          projectId: string,
+          typeId: string,
+          updates: { name?: string; icon?: string }
+        ) => Promise<TypeConfig>;
+        removeType: (projectId: string, typeId: string) => Promise<void>;
+        reorderTypes: (projectId: string, typeIds: string[]) => Promise<void>;
+        onCreated: (
+          callback: (data: { project: ProjectCache; sdId: string }) => void
+        ) => () => void;
+        onUpdated: (
+          callback: (data: {
+            project: ProjectCache;
+            sdId: string;
+            updates: {
+              name?: string;
+              description?: string | null;
+              defaultFolderId?: string | null;
+            };
+          }) => void
+        ) => () => void;
+        onDeleted: (callback: (data: { projectId: string; sdId: string }) => void) => () => void;
+        onRestored: (
+          callback: (data: { project: ProjectCache; sdId: string }) => void
+        ) => () => void;
+        onStateAdded: (
+          callback: (data: { projectId: string; state: StateConfig }) => void
+        ) => () => void;
+        onStateUpdated: (
+          callback: (data: {
+            projectId: string;
+            state: StateConfig;
+            updates: { name?: string; color?: string; isTerminal?: boolean };
+          }) => void
+        ) => () => void;
+        onStateRemoved: (
+          callback: (data: { projectId: string; stateId: string }) => void
+        ) => () => void;
+        onStatesReordered: (
+          callback: (data: { projectId: string; stateIds: string[] }) => void
+        ) => () => void;
+        onTypeAdded: (
+          callback: (data: { projectId: string; type: TypeConfig }) => void
+        ) => () => void;
+        onTypeUpdated: (
+          callback: (data: {
+            projectId: string;
+            type: TypeConfig;
+            updates: { name?: string; icon?: string };
+          }) => void
+        ) => () => void;
+        onTypeRemoved: (
+          callback: (data: { projectId: string; typeId: string }) => void
+        ) => () => void;
+        onTypesReordered: (
+          callback: (data: { projectId: string; typeIds: string[] }) => void
+        ) => () => void;
+      };
     };
   }
+}
+
+/** Task cache data from repository */
+export interface TaskCache {
+  id: string;
+  title: string;
+  sdId: string;
+  folderId: string | null;
+  created: number;
+  modified: number;
+  deleted: boolean;
+  pinned: boolean;
+  projectId: string;
+  stateId: string;
+  priority: 1 | 2 | 3 | 4 | 5;
+  typeId: string | null;
+  color: string | null;
+  parentTaskId: string | null;
+  contentPreview: string;
+  stateName: string;
+  stateColor: string;
+  isTerminal: boolean;
+  typeName: string | null;
+  childCount: number;
+  hasUncompletedBlockers: boolean;
+  projectSlugPrefix: string;
+}
+
+/** Task filter options */
+export interface TaskFilter {
+  projectId?: string;
+  stateId?: string;
+  stateIds?: string[];
+  folderId?: string | null;
+  includeFolderDescendants?: boolean;
+  parentTaskId?: string | null;
+  priority?: 1 | 2 | 3 | 4 | 5;
+  minPriority?: 1 | 2 | 3 | 4 | 5;
+  typeId?: string | null;
+  isTerminal?: boolean;
+  hasBlockers?: boolean;
+  createdAfter?: number;
+  createdBefore?: number;
+  modifiedAfter?: number;
+  modifiedBefore?: number;
+  deleted?: boolean;
+  sdId?: string;
+  limit?: number;
+}
+
+/** Project cache data from repository */
+export interface ProjectCache {
+  id: string;
+  name: string;
+  description: string | null;
+  slugPrefix: string;
+  sdId: string;
+  defaultFolderId: string | null;
+  created: number;
+  modified: number;
+  deleted: boolean;
+  taskCount: number;
+  openTaskCount: number;
+}
+
+/** Project state configuration */
+export interface StateConfig {
+  id: string;
+  name: string;
+  color: string;
+  order: number;
+  isTerminal: boolean;
+}
+
+/** Project type configuration */
+export interface TypeConfig {
+  id: string;
+  name: string;
+  icon?: string;
+  order: number;
 }
 
 export {};

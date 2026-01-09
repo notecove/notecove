@@ -457,6 +457,57 @@ describe('Folder Handlers', () => {
       );
     });
 
+    it('should reject if folder is a project default folder', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const folderId = 'folder-id';
+      const folder: FolderData = {
+        id: folderId,
+        name: 'Project Default Folder',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      mocks.folderTree.getFolder.mockReturnValue(folder);
+      mocks.database.getProjectsUsingFolderAsDefault.mockResolvedValue([
+        { id: 'proj-1', name: 'My Project', slugPrefix: 'myproj' },
+      ]);
+
+      await expect(invokeHandler('folder:delete', mockEvent, sdId, folderId)).rejects.toThrow(
+        'Cannot delete folder: it is the default folder for project(s): My Project'
+      );
+
+      // Should not have attempted to delete the folder
+      expect(mocks.folderTree.deleteFolder).not.toHaveBeenCalled();
+      expect(mocks.database.upsertFolder).not.toHaveBeenCalled();
+    });
+
+    it('should reject with multiple project names if folder is default for multiple projects', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const folderId = 'folder-id';
+      const folder: FolderData = {
+        id: folderId,
+        name: 'Shared Default Folder',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      mocks.folderTree.getFolder.mockReturnValue(folder);
+      mocks.database.getProjectsUsingFolderAsDefault.mockResolvedValue([
+        { id: 'proj-1', name: 'Project A', slugPrefix: 'proja' },
+        { id: 'proj-2', name: 'Project B', slugPrefix: 'projb' },
+      ]);
+
+      await expect(invokeHandler('folder:delete', mockEvent, sdId, folderId)).rejects.toThrow(
+        'Cannot delete folder: it is the default folder for project(s): Project A, Project B'
+      );
+    });
+
     describe('reparent mode', () => {
       it('should update note CRDT metadata when moving notes to parent folder', async () => {
         const mockEvent = {} as any;

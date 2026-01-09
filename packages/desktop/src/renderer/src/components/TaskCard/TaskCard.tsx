@@ -1,0 +1,224 @@
+/**
+ * Task Card Component
+ *
+ * Displays a task in a card format with state, priority, type, and other metadata.
+ * Visually distinct from note cards with task-specific indicators.
+ */
+
+import React from 'react';
+import { Box, Typography, Chip, Tooltip } from '@mui/material';
+import { Warning as BlockedIcon, SubdirectoryArrowRight as ChildIcon } from '@mui/icons-material';
+import { PriorityIndicator } from './PriorityIndicator';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, TASK_COLORS } from '@notecove/shared';
+import type { TaskPriority, TaskColor } from '@notecove/shared';
+
+/**
+ * Task data for display (subset of TaskCache)
+ */
+export interface TaskCardData {
+  id: string;
+  title: string;
+  projectSlugPrefix: string;
+  stateName: string;
+  stateColor: string;
+  priority: TaskPriority;
+  typeName: string | null;
+  color: TaskColor | null;
+  hasUncompletedBlockers: boolean;
+  childCount: number;
+  modified: number;
+}
+
+interface TaskCardProps {
+  task: TaskCardData;
+  selected?: boolean;
+  onClick?: (event: React.MouseEvent) => void;
+  onDoubleClick?: () => void;
+  onContextMenu?: (event: React.MouseEvent) => void;
+}
+
+/**
+ * Format a relative time string
+ */
+function formatRelativeTime(timestamp: number): string {
+  const now = Date.now();
+  const diff = now - timestamp;
+
+  const minutes = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days = Math.floor(diff / 86400000);
+
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  if (hours < 24) return `${hours}h ago`;
+  if (days < 7) return `${days}d ago`;
+
+  const date = new Date(timestamp);
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+export const TaskCard: React.FC<TaskCardProps> = ({
+  task,
+  selected,
+  onClick,
+  onDoubleClick,
+  onContextMenu,
+}) => {
+  // Format slug using minimum prefix length (actual unique prefix calculated server-side if needed)
+  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
+
+  // Get background color tint from task color
+  const bgTint = task.color ? `${TASK_COLORS[task.color]}10` : undefined;
+
+  return (
+    <Box
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
+      data-testid={`task-card-${task.id}`}
+      sx={{
+        position: 'relative',
+        padding: 1.5,
+        borderRadius: 1,
+        border: '1px solid',
+        borderColor: selected ? 'primary.main' : 'divider',
+        backgroundColor: selected ? 'action.selected' : (bgTint ?? 'background.paper'),
+        cursor: 'pointer',
+        transition: 'all 0.2s ease',
+        '&:hover': {
+          borderColor: selected ? 'primary.main' : 'action.hover',
+          backgroundColor: selected
+            ? 'action.selected'
+            : bgTint && task.color
+              ? `${TASK_COLORS[task.color]}20`
+              : 'action.hover',
+        },
+        // Visual distinction from notes: left border accent
+        borderLeft: '3px solid',
+        borderLeftColor: task.stateColor,
+      }}
+    >
+      {/* Header row: State dot, slug, type, blockers, children */}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.75,
+          mb: 0.5,
+          flexWrap: 'wrap',
+        }}
+      >
+        {/* State indicator dot */}
+        <Tooltip title={task.stateName}>
+          <Box
+            sx={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              backgroundColor: task.stateColor,
+              flexShrink: 0,
+            }}
+          />
+        </Tooltip>
+
+        {/* Slug badge */}
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            fontFamily: 'monospace',
+            fontSize: '0.7rem',
+            letterSpacing: '0.02em',
+          }}
+        >
+          {slug.short}
+        </Typography>
+
+        {/* Type badge */}
+        {task.typeName && (
+          <Chip
+            label={task.typeName}
+            size="small"
+            sx={{
+              height: 18,
+              fontSize: '0.65rem',
+              backgroundColor: 'action.disabledBackground',
+            }}
+          />
+        )}
+
+        {/* Spacer */}
+        <Box sx={{ flex: 1 }} />
+
+        {/* Blocked indicator */}
+        {task.hasUncompletedBlockers && (
+          <Tooltip title="Has uncompleted blockers">
+            <BlockedIcon
+              sx={{
+                fontSize: '1rem',
+                color: 'warning.main',
+              }}
+            />
+          </Tooltip>
+        )}
+
+        {/* Child count badge */}
+        {task.childCount > 0 && (
+          <Tooltip title={`${task.childCount} subtask${task.childCount !== 1 ? 's' : ''}`}>
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.25,
+                color: 'text.secondary',
+              }}
+            >
+              <ChildIcon sx={{ fontSize: '0.875rem' }} />
+              <Typography variant="caption" sx={{ fontSize: '0.7rem' }}>
+                {task.childCount}
+              </Typography>
+            </Box>
+          </Tooltip>
+        )}
+      </Box>
+
+      {/* Title */}
+      <Typography
+        variant="body2"
+        sx={{
+          fontWeight: 500,
+          mb: 0.75,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          display: '-webkit-box',
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: 'vertical',
+          lineHeight: 1.4,
+        }}
+      >
+        {task.title || 'Untitled Task'}
+      </Typography>
+
+      {/* Footer: Priority and modified time */}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <PriorityIndicator priority={task.priority} />
+
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            fontSize: '0.7rem',
+          }}
+        >
+          {formatRelativeTime(task.modified)}
+        </Typography>
+      </Box>
+    </Box>
+  );
+};

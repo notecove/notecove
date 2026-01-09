@@ -40,6 +40,8 @@ import { SyncStateRepository } from './sync-state-repository';
 import { ProfilePresenceRepository } from './profile-presence-repository';
 import { ImageRepository } from './image-repository';
 import { CommentRepository } from './comment-repository';
+import { ProjectRepository } from './project-repository';
+import { TaskRepository } from './task-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -54,6 +56,8 @@ export class SqliteDatabase implements Database {
   private readonly profilePresenceRepo: ProfilePresenceRepository;
   private readonly imageRepo: ImageRepository;
   private readonly commentRepo: CommentRepository;
+  private readonly projectRepo: ProjectRepository;
+  private readonly taskRepo: TaskRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -68,6 +72,8 @@ export class SqliteDatabase implements Database {
     this.profilePresenceRepo = new ProfilePresenceRepository(adapter);
     this.imageRepo = new ImageRepository(adapter);
     this.commentRepo = new CommentRepository(adapter);
+    this.projectRepo = new ProjectRepository(adapter);
+    this.taskRepo = new TaskRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -532,5 +538,35 @@ export class SqliteDatabase implements Database {
 
   async deleteReactionsForTarget(targetType: 'thread' | 'reply', targetId: UUID): Promise<void> {
     return this.commentRepo.deleteReactionsForTarget(targetType, targetId);
+  }
+
+  // ============================================================================
+  // Project Operations - Delegated to ProjectRepository
+  // ============================================================================
+
+  /**
+   * Get projects that use a folder as their default folder
+   * Used to prevent deleting folders that are project defaults
+   */
+  async getProjectsUsingFolderAsDefault(
+    folderId: UUID
+  ): Promise<{ id: UUID; name: string; slugPrefix: string }[]> {
+    return this.projectRepo.getProjectsUsingFolderAsDefault(folderId);
+  }
+
+  /**
+   * Get the project repository for direct access
+   * Useful for IPC handlers that need full repository access
+   */
+  getProjectRepository(): ProjectRepository {
+    return this.projectRepo;
+  }
+
+  /**
+   * Get the task repository for direct access
+   * Useful for IPC handlers that need full repository access
+   */
+  getTaskRepository(): TaskRepository {
+    return this.taskRepo;
   }
 }
