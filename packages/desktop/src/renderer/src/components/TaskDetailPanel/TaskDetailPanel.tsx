@@ -10,15 +10,18 @@ import { useTask, useProject, useProjectStates, useProjectTypes } from '../../ho
 import { TaskDetailHeader } from './TaskDetailHeader';
 import { TaskDetailMetadata } from './TaskDetailMetadata';
 import { TaskCommentsSection } from '../TaskCommentsSection';
+import { TaskRelationshipsSection } from '../TaskRelationshipsSection';
 
 interface TaskDetailPanelProps {
   /** ID of the task to display */
   taskId: string;
   /** Callback when the panel is closed */
   onClose?: () => void;
+  /** Callback when a related task is clicked */
+  onTaskClick?: (taskId: string) => void;
 }
 
-export function TaskDetailPanel({ taskId, onClose }: TaskDetailPanelProps) {
+export function TaskDetailPanel({ taskId, onClose, onTaskClick }: TaskDetailPanelProps) {
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -111,15 +114,8 @@ export function TaskDetailPanel({ taskId, onClose }: TaskDetailPanelProps) {
           </Typography>
         </Box>
 
-        {/* Relationships section placeholder */}
-        <Box sx={{ mt: 3 }}>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-            Relationships
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Relationships section coming soon...
-          </Typography>
-        </Box>
+        {/* Relationships section */}
+        <TaskRelationshipsSection taskId={taskId} {...(onTaskClick && { onTaskClick })} />
 
         {/* Comments section */}
         <TaskCommentsSection taskId={taskId} />

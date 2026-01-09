@@ -444,7 +444,25 @@ export function useBlockingTasks(taskId: string | null) {
     };
   }, [taskId, loadBlockers]);
 
-  return { blockers, loading, error };
+  const addBlocker = useCallback(
+    async (blockerTaskId: string) => {
+      if (!taskId) return;
+      await window.electronAPI.task.addBlocker(taskId, blockerTaskId);
+      // Event listener will trigger refresh
+    },
+    [taskId]
+  );
+
+  const removeBlocker = useCallback(
+    async (blockerTaskId: string) => {
+      if (!taskId) return;
+      await window.electronAPI.task.removeBlocker(taskId, blockerTaskId);
+      // Event listener will trigger refresh
+    },
+    [taskId]
+  );
+
+  return { blockers, loading, error, addBlocker, removeBlocker };
 }
 
 /**
@@ -503,6 +521,120 @@ export function useBlockedByTasks(taskId: string | null) {
   }, [taskId, loadBlockedTasks]);
 
   return { blockedTasks, loading, error };
+}
+
+/**
+ * Hook to get the parent task of a task
+ */
+export function useParentTask(taskId: string | null) {
+  const [parent, setParent] = useState<TaskCache | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const loadParent = useCallback(async () => {
+    if (!taskId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await window.electronAPI.task.getParent(taskId);
+      setParent(data);
+    } catch (err) {
+      console.error(`[useParentTask] Failed to load parent for ${taskId}:`, err);
+      setError(err instanceof Error ? err : new Error('Failed to load parent task'));
+    } finally {
+      setLoading(false);
+    }
+  }, [taskId]);
+
+  useEffect(() => {
+    if (!taskId) {
+      setParent(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const load = async () => {
+      await loadParent();
+      if (!isActive) return;
+    };
+
+    void load();
+
+    // Refresh on task updated (parent might change)
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (data.task.id === taskId && isActive) {
+        void loadParent();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupUpdated();
+    };
+  }, [taskId, loadParent]);
+
+  return { parent, loading, error };
+}
+
+/**
+ * Hook to get discovered-from tasks
+ */
+export function useDiscoveredFromTasks(taskId: string | null) {
+  const [discoveredFrom, setDiscoveredFrom] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const loadDiscoveredFrom = useCallback(async () => {
+    if (!taskId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await window.electronAPI.task.getDiscoveredFrom(taskId);
+      setDiscoveredFrom(data);
+    } catch (err) {
+      console.error(`[useDiscoveredFromTasks] Failed to load discovered-from for ${taskId}:`, err);
+      setError(err instanceof Error ? err : new Error('Failed to load discovered-from tasks'));
+    } finally {
+      setLoading(false);
+    }
+  }, [taskId]);
+
+  useEffect(() => {
+    if (!taskId) {
+      setDiscoveredFrom([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    void loadDiscoveredFrom();
+
+    // Note: No real-time events for discovered-from changes yet
+    // Would need to add onDiscoveredFromAdded/Removed events
+  }, [taskId, loadDiscoveredFrom]);
+
+  const addDiscoveredFrom = useCallback(
+    async (sourceTaskId: string) => {
+      if (!taskId) return;
+      await window.electronAPI.task.addDiscoveredFrom(taskId, sourceTaskId);
+      await loadDiscoveredFrom();
+    },
+    [taskId, loadDiscoveredFrom]
+  );
+
+  const removeDiscoveredFrom = useCallback(
+    async (sourceTaskId: string) => {
+      if (!taskId) return;
+      await window.electronAPI.task.removeDiscoveredFrom(taskId, sourceTaskId);
+      await loadDiscoveredFrom();
+    },
+    [taskId, loadDiscoveredFrom]
+  );
+
+  return { discoveredFrom, loading, error, addDiscoveredFrom, removeDiscoveredFrom };
 }
 
 /**
