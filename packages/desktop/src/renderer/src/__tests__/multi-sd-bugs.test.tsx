@@ -190,6 +190,24 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
   },
+  task: {
+    list: jest.fn().mockResolvedValue([]),
+    create: jest.fn(),
+    onCreated: jest.fn(() => () => {}),
+    onUpdated: jest.fn(() => () => {}),
+    onDeleted: jest.fn(() => () => {}),
+  },
+  project: {
+    list: jest.fn().mockResolvedValue([]),
+    getStates: jest.fn().mockResolvedValue([]),
+    onCreated: jest.fn(() => () => {}),
+    onUpdated: jest.fn(() => () => {}),
+    onDeleted: jest.fn(() => () => {}),
+    onStateAdded: jest.fn(() => () => {}),
+    onStateUpdated: jest.fn(() => () => {}),
+    onStateRemoved: jest.fn(() => () => {}),
+    onStatesReordered: jest.fn(() => () => {}),
+  },
 };
 /* eslint-enable @typescript-eslint/no-empty-function */
 

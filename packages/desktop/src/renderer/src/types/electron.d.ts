@@ -3,7 +3,7 @@
  */
 
 import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/types';
-import type { PollingGroupStoredSettings, PollingGroupStatus } from '@notecove/shared';
+import type { PollingGroupStoredSettings, PollingGroupStatus, TaskColor } from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 
 declare global {
@@ -1673,7 +1673,7 @@ export interface TaskCache {
   stateId: string;
   priority: 1 | 2 | 3 | 4 | 5;
   typeId: string | null;
-  color: string | null;
+  color: TaskColor | null;
   parentTaskId: string | null;
   contentPreview: string;
   stateName: string;

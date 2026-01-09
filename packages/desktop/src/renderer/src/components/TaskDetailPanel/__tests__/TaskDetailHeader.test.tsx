@@ -32,7 +32,7 @@ const mockTask: TaskCache = {
   stateId: 'state-1',
   priority: 3,
   typeId: 'type-1',
-  color: '#ff0000',
+  color: 'red',
   parentTaskId: null,
   contentPreview: 'Test content preview',
   stateName: 'In Progress',

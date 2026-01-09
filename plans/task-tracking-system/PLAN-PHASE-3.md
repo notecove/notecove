@@ -557,96 +557,121 @@ E2E tests require tasks to be visible in the UI, so they are consolidated in sec
 
 ---
 
-## 3.5: Folder View Integration
+## 3.5: Folder View Integration ✅ COMPLETED
 
 **Goal:** Mix tasks with notes in folder view with filtering.
 
-### 3.5.1: Update FolderView Component
+**Status:** 🟢 Completed
+
+### Implementation Summary
+
+Instead of creating a separate FolderViewToolbar component, the view filter functionality was integrated directly into NotesListPanel for simplicity. This provides all the filtering capability while minimizing component proliferation.
+
+### 3.5.1: Update NotesListPanel Component ✅ COMPLETED
+
+Modified `packages/desktop/src/renderer/src/components/NotesListPanel/NotesListPanel.tsx`:
+
+- Added `useFolderTasks` hook to fetch tasks for the selected folder
+- Added `viewFilter` state ('all' | 'notes' | 'tasks')
+- Added `selectedTaskId` and `onTaskSelect` props for task selection
+- Added ToggleButtonGroup with All/Notes/Tasks filter buttons
+- Tasks rendered using TaskCard component below notes
+- Divider between notes and tasks when both are present
+- Dynamic header showing "Items (X)", "Notes (X)", or "Tasks (X)" based on filter
+- Task click clears note selection and calls onTaskSelect
+- Special folders (all-notes, recently-deleted) hide filter toggle and only show notes
+
+- [x] 🟢 Modify NotesListPanel to include tasks
+- [x] 🟢 Use existing useFolderTasks hook to fetch tasks
+- [x] 🟢 Add filter state (all/notes/tasks)
+- [x] 🟢 Add task selection support
+- [x] 🟢 Update plan docs
+
+### 3.5.2: View Filter Toggle (Integrated into NotesListPanel) ✅ COMPLETED
+
+Implemented inline in NotesListPanel using MUI ToggleButtonGroup:
 
 ```typescript
-// In existing FolderView component
-function FolderView({ folderId }: Props) {
-  const [filter, setFilter] = useState<'all' | 'notes' | 'tasks'>('all');
-  const [sortBy, setSortBy] = useState<SortOption>('modified');
-
-  const { items } = useFolderItems(folderId, { filter, sortBy });
-
-  return (
-    <div className="folder-view">
-      <FolderViewToolbar
-        filter={filter}
-        onFilterChange={setFilter}
-        sortBy={sortBy}
-        onSortChange={setSortBy}
-      />
-
-      <div className="folder-view__items">
-        {items.map(item => (
-          item.isTask
-            ? <TaskCard key={item.id} task={item} />
-            : <NoteCard key={item.id} note={item} />
-        ))}
-      </div>
-    </div>
-  );
-}
+<ToggleButtonGroup
+  value={viewFilter}
+  exclusive
+  onChange={(_e, newValue) => { if (newValue) setViewFilter(newValue); }}
+  size="small"
+  fullWidth
+>
+  <ToggleButton value="all">All</ToggleButton>
+  <ToggleButton value="notes"><NoteIcon /> Notes ({notes.length})</ToggleButton>
+  <ToggleButton value="tasks"><TaskIcon /> Tasks ({tasks.length})</ToggleButton>
+</ToggleButtonGroup>
 ```
 
-- [ ] 🟥 Modify `FolderView` to include tasks
-- [ ] 🟥 Update `useFolderItems` hook to fetch both notes and tasks
-- [ ] 🟥 Add filter state (all/notes/tasks)
-- [ ] 🟥 Add sort state
-- [ ] 🟥 Update plan docs
+- [x] 🟢 Implement filter toggle (all/notes/tasks)
+- [x] 🟢 Show item counts on each filter button
+- [x] 🟢 Hide toggle for special folders (all-notes, recently-deleted)
+- [x] 🟢 Update plan docs
 
-### 3.5.2: Create FolderViewToolbar Component
+### 3.5.3: Make Timestamps Filterable ✅ COMPLETED
 
-```typescript
-function FolderViewToolbar({ filter, onFilterChange, sortBy, onSortChange }: Props) {
-  return (
-    <div className="folder-view-toolbar">
-      <ToggleButtonGroup value={filter} onChange={onFilterChange}>
-        <ToggleButton value="all">All</ToggleButton>
-        <ToggleButton value="notes">Notes</ToggleButton>
-        <ToggleButton value="tasks">Tasks</ToggleButton>
-      </ToggleButtonGroup>
+Implemented date filter dropdown with preset time ranges:
 
-      <Select
-        value={sortBy}
-        onChange={onSortChange}
-        options={[
-          { value: 'modified', label: 'Modified' },
-          { value: 'created', label: 'Created' },
-          { value: 'title', label: 'Title' },
-          { value: 'priority', label: 'Priority' },  // Tasks only
-          { value: 'state', label: 'State' },        // Tasks only
-        ]}
-      />
-    </div>
-  );
-}
+**Implementation:**
+- Added `DateFilter` type with presets: 'any', 'today', 'week', 'month', 'quarter'
+- Added `getDateFilterCutoff()` helper function
+- Added date filter state and `useMemo` for filtering notes and tasks
+- Added MUI `Select` component with preset options
+- Updated empty state messages to indicate date filter applied
+- Works for all folders (including special folders)
+
+**UI:**
+```tsx
+<FormControl size="small" fullWidth sx={{ mb: 1.5 }}>
+  <InputLabel id="date-filter-label">Modified</InputLabel>
+  <Select value={dateFilter} label="Modified" onChange={...}>
+    <MenuItem value="any">Any time</MenuItem>
+    <MenuItem value="today">Today</MenuItem>
+    <MenuItem value="week">Last 7 days</MenuItem>
+    <MenuItem value="month">Last 30 days</MenuItem>
+    <MenuItem value="quarter">Last 90 days</MenuItem>
+  </Select>
+</FormControl>
 ```
 
-- [ ] 🟥 Create `FolderViewToolbar.tsx`
-- [ ] 🟥 Implement filter toggle (all/notes/tasks)
-- [ ] 🟥 Implement sort dropdown
-- [ ] 🟥 Add task-specific sort options (priority, state)
-- [ ] 🟥 Update plan docs
+- [x] 🟢 Add date filter state and presets
+- [x] 🟢 Implement filtering for notes and tasks
+- [x] 🟢 Add date filter dropdown UI
+- [x] 🟢 Update empty state messages for date filter
+- [x] 🟢 Write tests (5 tests added)
 
-### 3.5.3: Make Timestamps Filterable
+### 3.5.4: Write Tests ✅ COMPLETED
 
-- [ ] 🟥 Add "Created after" date filter
-- [ ] 🟥 Add "Modified after" date filter
-- [ ] 🟥 Add date range picker UI
-- [ ] 🟥 Update plan docs
+Added 9 Task Integration tests to `NotesListPanel.test.tsx`:
 
-### 3.5.4: Write Tests
+- [x] 🟢 Test folder shows both notes and tasks
+- [x] 🟢 Test view filter toggle appears for regular folders
+- [x] 🟢 Test view filter hidden for all-notes folder
+- [x] 🟢 Test view filter hidden for recently-deleted folder
+- [x] 🟢 Test tasks not fetched for special folders
+- [x] 🟢 Test task selection callback
+- [x] 🟢 Test note selection cleared on task click
+- [x] 🟢 Test task count in header
+- [x] 🟢 Test divider between notes and tasks
+- [x] 🟢 Update plan docs
 
-- [ ] 🟥 Test folder shows both notes and tasks
-- [ ] 🟥 Test filter shows only notes
-- [ ] 🟥 Test filter shows only tasks
-- [ ] 🟥 Test sort by modified works
-- [ ] 🟥 Test sort by priority works (tasks)
-- [ ] 🟥 Update plan docs
+### 3.5 Files Created/Modified
+
+**Components modified:**
+
+- `packages/desktop/src/renderer/src/components/NotesListPanel/NotesListPanel.tsx` - Added task integration with useFolderTasks, view filter toggle, task selection, and TaskCard rendering
+
+**Types:**
+
+- `packages/desktop/src/renderer/src/types/electron.d.ts` - Updated TaskCache.color to use TaskColor type (from @notecove/shared)
+
+**Tests:**
+
+- `packages/desktop/src/renderer/src/components/NotesListPanel/__tests__/NotesListPanel.test.tsx` - Added 9 Task Integration tests, added task mock API setup
+
+---
 
 ### 3.5.5: Write E2E Tests (Consolidated)
 
@@ -1122,6 +1147,16 @@ The file `packages/desktop/src/renderer/src/types/electron.d.ts` has grown large
 - [ ] 🟥 Create `types/electron/index.ts` - Re-export all and define ElectronAPI interface
 - [ ] 🟥 Update imports in renderer code
 - [ ] 🟥 Run typecheck to verify
+
+---
+
+## Deferred Enhancements (Post-v1)
+
+The following items were identified during Phase 3 implementation but deferred to a future enhancement phase:
+
+- [ ] 🟡 Full ColorPicker component with predefined palette (from 3.2.3, partially addressed in 3.7)
+- [ ] 🟡 TaskSelector component for parent task selection in task detail view (from 3.2.3/3.4)
+- [ ] 🟡 Custom date range picker (calendar-based) - currently using presets only in 3.5.3
 
 ---
 

@@ -14,6 +14,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from '../App';
 
+// No-op function for mock return values
+// eslint-disable-next-line @typescript-eslint/no-empty-function
+const noop = () => {};
+
 // Mock window.electronAPI
 const mockElectronAPI = {
   platform: 'darwin',
@@ -277,6 +281,24 @@ const mockElectronAPI = {
     reportPanelLayout: jest.fn().mockResolvedValue(undefined),
     getSavedState: jest.fn().mockResolvedValue(null),
     reportVisibleNotes: jest.fn().mockResolvedValue(undefined),
+  },
+  task: {
+    list: jest.fn().mockResolvedValue([]),
+    create: jest.fn(),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
+  },
+  project: {
+    list: jest.fn().mockResolvedValue([]),
+    getStates: jest.fn().mockResolvedValue([]),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
+    onStateAdded: jest.fn().mockReturnValue(noop),
+    onStateUpdated: jest.fn().mockReturnValue(noop),
+    onStateRemoved: jest.fn().mockReturnValue(noop),
+    onStatesReordered: jest.fn().mockReturnValue(noop),
   },
 };
 

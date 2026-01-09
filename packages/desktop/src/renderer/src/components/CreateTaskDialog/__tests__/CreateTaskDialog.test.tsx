@@ -1,0 +1,222 @@
+/**
+ * CreateTaskDialog Tests
+ */
+
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { CreateTaskDialog } from '../CreateTaskDialog';
+
+// eslint-disable-next-line @typescript-eslint/no-empty-function
+const noop = () => {};
+
+// Mock electronAPI
+const mockElectronAPI = {
+  task: {
+    create: jest.fn(),
+    updateState: jest.fn(),
+  },
+  project: {
+    list: jest.fn().mockResolvedValue([]),
+    getStates: jest.fn().mockResolvedValue([]),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
+    onStateAdded: jest.fn().mockReturnValue(noop),
+    onStateUpdated: jest.fn().mockReturnValue(noop),
+    onStateRemoved: jest.fn().mockReturnValue(noop),
+    onStatesReordered: jest.fn().mockReturnValue(noop),
+  },
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (window as unknown as { electronAPI: unknown }).electronAPI = mockElectronAPI;
+});
+
+afterEach(() => {
+  // Clean up any pending timers/promises to prevent test pollution
+  jest.useRealTimers();
+});
+
+const mockProject = {
+  id: 'project-1',
+  name: 'Test Project',
+  description: 'Test description',
+  slugPrefix: 'TEST',
+  sdId: 'sd-1',
+  defaultFolderId: 'folder-1',
+  created: Date.now(),
+  modified: Date.now(),
+  deleted: false,
+  taskCount: 0,
+  openTaskCount: 0,
+};
+
+const mockState = {
+  id: 'state-1',
+  name: 'Open',
+  color: '#0000ff',
+  order: 0,
+  isTerminal: false,
+};
+
+const mockCreatedTask = {
+  id: '12345678-1234-1234-1234-123456789abc',
+  title: 'Test Task',
+  sdId: 'sd-1',
+  folderId: 'folder-1',
+  created: Date.now(),
+  modified: Date.now(),
+  deleted: false,
+  pinned: false,
+  projectId: 'project-1',
+  stateId: 'state-1',
+  priority: 3 as const,
+  typeId: null,
+  color: null,
+  parentTaskId: null,
+  contentPreview: '',
+  stateName: 'Open',
+  stateColor: '#0000ff',
+  isTerminal: false,
+  typeName: null,
+  childCount: 0,
+  hasUncompletedBlockers: false,
+  projectSlugPrefix: 'TEST',
+};
+
+describe('CreateTaskDialog', () => {
+  it('renders dialog when open', () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([mockState]);
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} />);
+
+    expect(screen.getByText('Create Task')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('What needs to be done?')).toBeInTheDocument();
+    expect(screen.getByText('Project')).toBeInTheDocument(); // Label text
+  });
+
+  it('does not render dialog when closed', () => {
+    render(<CreateTaskDialog open={false} onClose={jest.fn()} />);
+
+    expect(screen.queryByText('Create Task')).not.toBeInTheDocument();
+  });
+
+  it('disables Create button when title is empty', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([mockState]);
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+    });
+  });
+
+  it('creates task and calls onCreated', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([mockState]);
+    mockElectronAPI.task.create.mockResolvedValue(mockCreatedTask);
+
+    const onClose = jest.fn();
+    const onCreated = jest.fn();
+
+    render(<CreateTaskDialog open={true} onClose={onClose} onCreated={onCreated} />);
+
+    // Wait for projects to load - verify by checking loading is complete
+    // (MenuItem with project name should appear when not loading)
+    await waitFor(() => {
+      expect(mockElectronAPI.project.list).toHaveBeenCalled();
+    });
+
+    // Wait for project to be loaded and auto-selected
+    // The create button should initially be disabled until title is entered
+    await waitFor(() => {
+      // Project should be loaded (no "Loading" text)
+      expect(screen.queryByText('Loading projects...')).not.toBeInTheDocument();
+    });
+
+    // Type a title
+    const titleInput = screen.getByPlaceholderText('What needs to be done?');
+    fireEvent.change(titleInput, { target: { value: 'My New Task' } });
+
+    // Wait for Create button to be enabled (project auto-selected + title filled)
+    await waitFor(
+      () => {
+        const createButton = screen.getByRole('button', { name: 'Create' });
+        expect(createButton).not.toBeDisabled();
+      },
+      { timeout: 3000 }
+    );
+
+    // Click Create and wait for async operation
+    const createButton = screen.getByRole('button', { name: 'Create' });
+    fireEvent.click(createButton);
+
+    // Wait for task creation
+    await waitFor(
+      () => {
+        expect(mockElectronAPI.task.create).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+
+    // folderId is set from the project's defaultFolderId
+    expect(mockElectronAPI.task.create).toHaveBeenCalledWith({
+      title: 'My New Task',
+      projectId: 'project-1',
+      folderId: 'folder-1',
+    });
+
+    // Callbacks should be called
+    await waitFor(() => {
+      expect(onCreated).toHaveBeenCalledWith(mockCreatedTask);
+      expect(onClose).toHaveBeenCalled();
+    });
+  });
+
+  it('calls onClose when Cancel is clicked', () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+
+    const onClose = jest.fn();
+
+    render(<CreateTaskDialog open={true} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('auto-selects project when only one is available', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([mockState]);
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} />);
+
+    // Wait for projects to load
+    await waitFor(() => {
+      expect(mockElectronAPI.project.list).toHaveBeenCalled();
+    });
+
+    // Type a title - button should be enabled since project is auto-selected
+    const titleInput = screen.getByPlaceholderText('What needs to be done?');
+    fireEvent.change(titleInput, { target: { value: 'Test Task' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled();
+    });
+  });
+
+  it('shows message when no projects available', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([]);
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/You need to create a project before creating tasks/i)
+      ).toBeInTheDocument();
+    });
+  });
+});
