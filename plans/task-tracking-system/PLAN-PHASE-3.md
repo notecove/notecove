@@ -123,12 +123,9 @@ Tests cover:
 - [x] 🟢 Slug displayed in monospace
 - [x] 🟢 Relative time formatting
 
-### 3.1.6: Write E2E Tests
+### 3.1.6: Write E2E Tests → MOVED TO 3.5.5
 
-- [ ] 🟥 E2E test: task card displays correctly (deferred until folder integration)
-- [ ] 🟥 E2E test: blocking indicator shows
-- [ ] 🟥 E2E test: click selection works
-- [ ] 🟥 E2E test: double-click opens detail
+E2E tests require tasks to be visible in the UI, so they are consolidated in section 3.5.5 after folder view integration.
 
 **Files created:**
 
@@ -261,43 +258,9 @@ function TaskDetailEditor({ taskId, content }: Props) {
 - [ ] 🟥 Test timestamps display correctly
 - [ ] 🟥 Update plan docs
 
-### 3.2.6: Write E2E Tests
+### 3.2.6: Write E2E Tests → MOVED TO 3.5.5
 
-```typescript
-test.describe('Task Detail Panel', () => {
-  test('displays task metadata correctly', async ({ page }) => {
-    // Create task
-    // Open detail panel
-    // Assert all metadata fields visible
-  });
-
-  test('changing state updates task', async ({ page }) => {
-    // Open task
-    // Change state via dropdown
-    // Assert task updated
-  });
-
-  test('editing description syncs', async ({ page }) => {
-    // Open task
-    // Type in editor
-    // Reload and verify content saved
-  });
-
-  test('shows created and modified timestamps', async ({ page }) => {
-    // Open task
-    // Assert timestamps visible
-    // Modify task
-    // Assert modified timestamp updated
-  });
-});
-```
-
-- [ ] 🟥 E2E test: metadata display
-- [ ] 🟥 E2E test: state change
-- [ ] 🟥 E2E test: priority change
-- [ ] 🟥 E2E test: description editing
-- [ ] 🟥 E2E test: timestamps update
-- [ ] 🟥 Update plan docs
+E2E tests require tasks to be visible in the UI, so they are consolidated in section 3.5.5 after folder view integration.
 
 ### 3.2 Files Created/Modified
 
@@ -372,13 +335,9 @@ Created a simplified comment system for tasks:
 - [x] 🟢 Write unit tests (13 tests)
 - [x] 🟢 Update plan docs
 
-### 3.3.4: Write E2E Tests (Deferred)
+### 3.3.4: Write E2E Tests → MOVED TO 3.5.5
 
-E2E tests deferred to after folder view integration when tasks are visible in UI.
-
-- [ ] 🟡 E2E test: add comment to task
-- [ ] 🟡 E2E test: reply to comment
-- [ ] 🟡 E2E test: add reaction
+E2E tests require tasks to be visible in the UI, so they are consolidated in section 3.5.5 after folder view integration.
 
 ---
 
@@ -570,14 +529,9 @@ Tests for TaskRelationshipsSection:
 - [x] 🟢 Test circular warning displays (placeholder, as circular detection needs backend)
 - [x] 🟢 Update plan docs
 
-### 3.4.4: Write E2E Tests (Deferred)
+### 3.4.4: Write E2E Tests → MOVED TO 3.5.5
 
-E2E tests deferred to after folder view integration when tasks are visible in UI.
-
-- [ ] 🟡 E2E test: navigate to parent task
-- [ ] 🟡 E2E test: add blocking task
-- [ ] 🟡 E2E test: remove blocking task
-- [ ] 🟡 E2E test: circular warning shows
+E2E tests require tasks to be visible in the UI, so they are consolidated in section 3.5.5 after folder view integration.
 
 ### 3.4 Files Created/Modified
 
@@ -694,11 +648,44 @@ function FolderViewToolbar({ filter, onFilterChange, sortBy, onSortChange }: Pro
 - [ ] 🟥 Test sort by priority works (tasks)
 - [ ] 🟥 Update plan docs
 
-### 3.5.5: Write E2E Tests
+### 3.5.5: Write E2E Tests (Consolidated)
 
-- [ ] 🟥 E2E test: folder view shows tasks
+**Note:** This section consolidates all E2E tests deferred from earlier sections (3.1, 3.2, 3.3, 3.4) since E2E tests require tasks to be visible in the UI.
+
+**Folder View E2E Tests:**
+
+- [ ] 🟥 E2E test: folder view shows tasks alongside notes
 - [ ] 🟥 E2E test: filter to tasks only
+- [ ] 🟥 E2E test: filter to notes only
 - [ ] 🟥 E2E test: sort by priority
+
+**Task Card E2E Tests (from 3.1.6):**
+
+- [ ] 🟥 E2E test: task card displays correctly (state dot, slug, title, priority)
+- [ ] 🟥 E2E test: blocking indicator shows when task has blockers
+- [ ] 🟥 E2E test: child count badge shows for parent tasks
+
+**Task Detail E2E Tests (from 3.2.6):**
+
+- [ ] 🟥 E2E test: task detail panel shows all metadata
+- [ ] 🟥 E2E test: changing state updates task
+- [ ] 🟥 E2E test: changing priority updates task
+- [ ] 🟥 E2E test: description editing syncs
+- [ ] 🟥 E2E test: timestamps display correctly
+
+**Task Comments E2E Tests (from 3.3.4):**
+
+- [ ] 🟥 E2E test: add comment to task
+- [ ] 🟥 E2E test: reply to comment
+- [ ] 🟥 E2E test: add reaction to comment
+
+**Task Relationships E2E Tests (from 3.4.4):**
+
+- [ ] 🟥 E2E test: navigate to parent task
+- [ ] 🟥 E2E test: add blocking task via picker
+- [ ] 🟥 E2E test: remove blocking task
+- [ ] 🟥 E2E test: circular blocking warning shows
+
 - [ ] 🟥 Update plan docs
 
 ---
