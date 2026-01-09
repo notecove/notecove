@@ -229,6 +229,7 @@ Updated `TaskDetailPanel.tsx` to include TipTapEditor:
 ```
 
 Updated `App.tsx` with task selection handling:
+
 - Added `selectedTaskId` state
 - Added `handleNoteSelect` and `handleTaskSelect` callbacks for mutual exclusivity
 - Pass `selectedTaskId` and `onTaskSelect` to NotesListPanel

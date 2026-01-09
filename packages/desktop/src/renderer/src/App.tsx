@@ -1459,7 +1459,9 @@ function App(): React.ReactElement {
                         selectedTaskId ? (
                           <TaskDetailPanel
                             taskId={selectedTaskId}
-                            onClose={() => setSelectedTaskId(null)}
+                            onClose={() => {
+                              setSelectedTaskId(null);
+                            }}
                           />
                         ) : (
                           <EditorPanel

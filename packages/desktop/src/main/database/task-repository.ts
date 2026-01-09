@@ -135,7 +135,9 @@ export class TaskRepository {
       sd_id: string;
       default_folder_id: string | null;
       deleted: number;
-    }>('SELECT id, sd_id, default_folder_id, deleted FROM projects WHERE id = ?', [input.projectId]);
+    }>('SELECT id, sd_id, default_folder_id, deleted FROM projects WHERE id = ?', [
+      input.projectId,
+    ]);
 
     if (!project) {
       throw new Error(`Project not found: ${input.projectId}`);
