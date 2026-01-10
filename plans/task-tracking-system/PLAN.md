@@ -1,6 +1,6 @@
 # Task Tracking System - Implementation Plan
 
-**Overall Progress:** `18%` (Phases 1-2 complete)
+**Overall Progress:** `27%` (Phases 1-3 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -20,7 +20,7 @@
 | ----- | -------------------- | -------- | -------------------------------------------- |
 | 1     | Foundation           | 🟩 Done  | Data models, schema, slug system             |
 | 2     | Core Task System     | 🟩 Done  | Task CRUD, states, relationships, debug CLI  |
-| 3     | Task Views (Desktop) | 🟥 To Do | Task cards, detail view, comments, E2E tests |
+| 3     | Task Views (Desktop) | 🟩 Done  | Task cards, detail view, comments, E2E tests |
 | 4     | Kanban (Desktop)     | 🟥 To Do | Kanban boards, columns, drag-drop, E2E tests |
 | 5     | CLI Infrastructure   | 🟥 To Do | Instance registry, auth, IPC                 |
 | 6     | CLI Task Commands    | 🟥 To Do | Full task CLI operations                     |
@@ -166,7 +166,7 @@
 
 ## Phase 3: Task Views (Desktop)
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 **Detailed Plan:** [PLAN-PHASE-3.md](./PLAN-PHASE-3.md)
 
 ### Goals
@@ -178,84 +178,19 @@
 
 ### Tasks
 
-- [ ] 🟥 **3.1: Task Card Component**
-  - [ ] 🟥 Design task card (show: title, project slug, state, priority, type, color)
-  - [ ] 🟥 Differentiate from note cards in folder list
-  - [ ] 🟥 Show blocking indicator if task has uncompleted blockers
-  - [ ] 🟥 Show child count if task has children
-  - [ ] 🟥 Write component tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **3.1: Task Card Component** - TaskCard with state, priority, type, slug, blocking indicators
+- [x] 🟩 **3.2: Task Detail View** - TaskDetailPanel with metadata, TipTap editor reuse
+- [x] 🟩 **3.3: Task Comments Section** - Reused comment system with document-level anchors
+- [x] 🟩 **3.4: Task Relationships UI** - Parent/children/blockers/discovered-from with TaskPickerDialog
+- [x] 🟩 **3.5: Folder View Integration** - Tasks in NotesListPanel with All/Notes/Tasks toggle
+- [x] 🟩 **3.6: Create Task Flow** - CreateTaskDialog with project/folder selection
+- [x] 🟩 **3.7: Project Management UI** - ProjectsSettings with state/type configuration
+- [x] 🟩 **3.8: Task Search** - Unified search (notes + tasks) with searchUnified API
 
-- [ ] 🟥 **3.2: Task Detail View**
-  - [ ] 🟥 Create TaskDetailPanel component
-  - [ ] 🟥 Include slug display with copy button
-  - [ ] 🟥 Include created and modified timestamps
-  - [ ] 🟥 Include state selector dropdown (uses project's configured states)
-  - [ ] 🟥 Include priority selector (1-5)
-  - [ ] 🟥 Include type selector (uses project's configured types)
-  - [ ] 🟥 Include color picker (predefined palette)
-  - [ ] 🟥 Include project selector
-  - [ ] 🟥 Include parent task selector
-  - [ ] 🟥 Reuse TipTap editor for description (same CRDT, same real-time collab as notes)
-  - [ ] 🟥 Write component tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
-
-- [ ] 🟥 **3.3: Task Comments Section**
-  - [ ] 🟥 Create dedicated comments section below description
-  - [ ] 🟥 Default new comments to document-level anchor
-  - [ ] 🟥 Reuse existing comment components (threads, replies, reactions)
-  - [ ] 🟥 Style appropriately for task context
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
-
-- [ ] 🟥 **3.4: Task Relationships UI**
-  - [ ] 🟥 Show parent task link (clickable)
-  - [ ] 🟥 Show child tasks list
-  - [ ] 🟥 Show "blocks" list with add/remove
-  - [ ] 🟥 Show "discovered from" list with add/remove
-  - [ ] 🟥 Display circular blocking warning if detected
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
-
-- [ ] 🟥 **3.5: Folder View Integration**
-  - [ ] 🟥 Mix tasks with notes in folder view
-  - [ ] 🟥 Add filter: show all / notes only / tasks only
-  - [ ] 🟥 Add sort options relevant to tasks (state, priority, created, modified)
-  - [ ] 🟥 Make created/modified filterable
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
-
-- [ ] 🟥 **3.6: Create Task Flow**
-  - [ ] 🟥 Add "New Task" button to UI
-  - [ ] 🟥 Project selection (required)
-  - [ ] 🟥 Initial state: first non-terminal state (e.g., TODO)
-  - [ ] 🟥 Folder selection (defaults to project's default folder)
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
-
-- [ ] 🟥 **3.7: Project Management UI**
-  - [ ] 🟥 Add Projects section in Settings panel
-  - [ ] 🟥 Create project dialog (name, slug prefix)
-  - [ ] 🟥 Edit project dialog (name, default folder)
-  - [ ] 🟥 Delete/archive project
-  - [ ] 🟥 State configuration UI (add/remove/reorder states, set colors)
-  - [ ] 🟥 Type configuration UI (add/remove/reorder types)
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
-
-- [ ] 🟥 **3.8: Task Search**
-  - [ ] 🟥 Integrate task FTS into search results
-  - [ ] 🟥 Show task-specific info in search results
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
+**Additional Enhancements:**
+- [x] 🟩 "All Notes" renamed to "All Notes/Tasks" with tasks visible
+- [x] 🟩 useAllTasks hook for fetching all tasks by SD
+- [x] 🟩 Test infrastructure fixes (infinite re-render bug, E2E test fixes)
 
 ---
 
