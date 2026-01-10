@@ -9,6 +9,7 @@
 ## Summary
 
 Create a shell script at `scripts/cleanup-branches.sh` that:
+
 - Deletes local branches already merged into `main`
 - Protects: `main`, current branch, worktree branches, worktree directory names (safe branches)
 - Defaults to delete mode (with `--dry-run` flag available)
