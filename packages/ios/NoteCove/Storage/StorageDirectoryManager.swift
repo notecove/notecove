@@ -159,9 +159,9 @@ final class StorageDirectoryManager: ObservableObject {
         )
 
         // Set up callback to sync changed notes
-        ActivityMonitor.shared.onNotesChanged = { noteIds in
+        ActivityMonitor.shared.onActivityDetected = { entries in
             Task {
-                await BackgroundSyncService.shared.syncChangedNotes(Array(noteIds), fromOtherInstance: true)
+                await BackgroundSyncService.shared.syncFromActivity(entries)
             }
         }
 
@@ -505,6 +505,23 @@ final class StorageDirectoryManager: ObservableObject {
     private func removeBookmark(for sdId: String) {
         UserDefaults.standard.removeObject(forKey: "sd_bookmark_\(sdId)")
     }
+
+    // MARK: - Testing Helpers
+
+    #if DEBUG
+    /// Set a test directory for unit testing purposes
+    func setTestDirectory(url: URL, id: String) {
+        let info = StorageDirectoryInfo(id: id, type: "local", url: url, name: "Test SD")
+        activeDirectory = info
+        hasAccess = true
+    }
+
+    /// Clear the test directory
+    func clearTestDirectory() {
+        activeDirectory = nil
+        hasAccess = false
+    }
+    #endif
 }
 
 // MARK: - Supporting Types

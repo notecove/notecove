@@ -39,9 +39,50 @@ class ActivityLogger {
 
             // Ensure directory exists
             try? FileManager.default.createDirectory(at: activityDir!, withIntermediateDirectories: true)
+
+            // Load existing sequence numbers from our activity log
+            loadSequenceNumbers()
         }
 
-        print("[ActivityLogger] Configured with profileId=\(profileId), instanceId=\(instanceId)")
+        print("[ActivityLogger] Configured with profileId=\(profileId), instanceId=\(instanceId), loaded \(sequenceNumbers.count) sequence numbers")
+    }
+
+    /// Load sequence numbers from the existing activity log file
+    /// This ensures sequences continue from where they left off after app restart
+    private func loadSequenceNumbers() {
+        guard let activityDir = activityDir else { return }
+
+        let filename = "\(profileId).\(instanceId).log"
+        let fileURL = activityDir.appendingPathComponent(filename)
+
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            print("[ActivityLogger] No existing activity log to load")
+            return
+        }
+
+        do {
+            let content = try String(contentsOf: fileURL, encoding: .utf8)
+            let lines = content.split(separator: "\n")
+
+            for line in lines {
+                // Format: noteId|profileId|sequenceNumber
+                let parts = line.split(separator: "|")
+                guard parts.count >= 3,
+                      let seq = Int(parts[2]) else { continue }
+
+                let noteId = String(parts[0])
+
+                // Track the highest sequence for each note
+                let current = sequenceNumbers[noteId] ?? 0
+                if seq > current {
+                    sequenceNumbers[noteId] = seq
+                }
+            }
+
+            print("[ActivityLogger] Loaded sequence numbers: \(sequenceNumbers)")
+        } catch {
+            print("[ActivityLogger] Failed to load activity log: \(error)")
+        }
     }
 
     /// Get the next sequence number for a note

@@ -1,6 +1,6 @@
 # iOS App Implementation Plan
 
-**Overall Progress:** `60%`
+**Overall Progress:** `72%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -42,9 +42,9 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
 | Phase | Focus               | Status         |
 | ----- | ------------------- | -------------- |
 | 1     | Project Foundation  | 🟩 Complete    |
-| 2     | Read-Only MVP       | 🟨 In Progress |
-| 3     | Editing Support     | 🟨 In Progress |
-| 4     | Search & Navigation | 🟥 To Do       |
+| 2     | Read-Only MVP       | 🟩 Complete    |
+| 3     | Editing Support     | 🟩 Complete    |
+| 4     | Search & Navigation | 🟨 In Progress |
 | 5     | Polish & Advanced   | 🟥 To Do       |
 | 6     | Multi-SD Support    | 🟥 To Do       |
 
@@ -220,13 +220,13 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
   - [x] 🟩 Store images in SD media folder (ImageStorage with content-addressed naming)
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟨 **3.6 Bidirectional Sync Testing**
-  - [ ] 🟨 Test: Edit on iOS, verify syncs to desktop
-  - [ ] 🟨 Test: Concurrent edits on both, verify CRDT merge
-  - [ ] 🟨 Test: Offline edit on iOS, sync when back online
-  - [ ] 🟨 Test: Images added on iOS sync to desktop
-  - [ ] 🟨 Test: Images from desktop display on iOS
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **3.6 Bidirectional Sync Testing** ✅
+  - [x] 🟩 Test: Edit on iOS, verify syncs to desktop
+  - [x] 🟩 Test: Concurrent edits on both, verify CRDT merge
+  - [x] 🟩 Test: Offline edit on iOS, sync when back online
+  - [x] 🟩 Test: Images added on iOS sync to desktop
+  - [x] 🟩 Test: Images from desktop display on iOS
+  - [x] 🟩 Update PLAN.md
 
 ---
 
@@ -238,31 +238,38 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
 
 ### Tasks
 
-- [ ] 🟥 **4.1 Full-Text Search**
-  - [ ] 🟥 Index note content in FTS5 table
-  - [ ] 🟥 Create search UI with results
-  - [ ] 🟥 Highlight matching snippets
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.1 Full-Text Search** ✅
+  - [x] 🟩 Index note content in FTS5 table (already done in Phase 1.2)
+  - [x] 🟩 Integrate FTS5 search into NoteListView (searchNotesFullRecords method)
+  - [x] 🟩 Highlight matching snippets (SearchSnippetView with <mark> tag parsing)
+  - [x] 🟩 Debounced search (300ms) to avoid excessive queries
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **4.2 Inter-Note Links**
-  - [ ] 🟥 Parse `[[note-id]]` links in content
-  - [ ] 🟥 Make links tappable in viewer/editor
-  - [ ] 🟥 Navigate to linked note on tap
-  - [ ] 🟥 Handle broken links gracefully
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.2 Inter-Note Links** ✅ _(heading links deferred)_
+  - [x] 🟩 Parse `[[note-id]]` and `[[note-id#heading-id]]` links in content (iOSInterNoteLink TipTap extension)
+  - [x] 🟩 Make links tappable in viewer/editor (ProseMirror decorations with click handler)
+  - [x] 🟩 Navigate to linked note on tap (ContentView.navigateToNote via callback chain)
+  - [x] 🟩 Handle broken links gracefully (brokenLinkCache with strikethrough styling)
+  - [x] 🟩 Display note titles in links (requestNoteTitle message handler for title lookup)
+  - [x] 🟩 Create links via `[[` autocomplete (iOSLinkAutocomplete extension with TipTap Suggestion)
+  - [x] 🟩 Update PLAN.md
+  - ⚠️ _Note: Heading autocomplete and scroll-to-heading deferred to [ios-heading-links](../ios-heading-links/PROMPT.md)_
 
-- [ ] 🟥 **4.3 Tags Display**
-  - [ ] 🟥 Extract #hashtags from note content
-  - [ ] 🟥 Display tags in note list and viewer
-  - [ ] 🟥 (Filtering deferred to later phase)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.3 Tags Display** ✅
+  - [x] 🟩 Extract #hashtags from note content (TagExtractor.swift using regex)
+  - [x] 🟩 Display tags in note list (TagsRowView with tag chips)
+  - [x] 🟩 Display tags in viewer/editor (iOSHashtag extension with ProseMirror decorations)
+  - [x] 🟩 (Filtering deferred to later phase)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **4.4 Folder Management**
-  - [ ] 🟥 Create new folders
-  - [ ] 🟥 Rename folders
-  - [ ] 🟥 Move notes between folders
-  - [ ] 🟥 Delete folders (move notes to parent)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.4 Folder Management** ✅
+  - [x] 🟩 Create new folders (FolderTreeView toolbar + context menu "New Subfolder")
+  - [x] 🟩 Rename folders (context menu "Rename" with alert dialog)
+  - [x] 🟩 Move notes between folders (context menu "Move to Folder" with FolderPickerView sheet)
+  - [x] 🟩 Delete folders (context menu "Delete" with confirmation dialog)
+  - [x] 🟩 ios-bridge.ts: createFolder, renameFolder, deleteFolder, moveFolder, reorderFolder
+  - [x] 🟩 CRDTManager.swift: folder manipulation methods with log file persistence
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **4.5 Keyboard Shortcuts**
   - [ ] 🟥 Implement Mac-style shortcuts for external keyboard
@@ -429,6 +436,20 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
 
 ---
 
+## Pending Issues (Discovered During Development)
+
+These issues were identified during Phase 4 development and have `/feature` prompts ready:
+
+| Issue                    | Description                                                                                                                                  | Feature Prompt                                                              |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| **Heading Links**        | Inter-note links with `#heading` don't scroll to heading; autocomplete doesn't offer heading selection after picking a note (unlike desktop) | [ios-heading-links/PROMPT.md](../ios-heading-links/PROMPT.md)               |
+| **Typing Performance**   | Periodic pauses during typing on iPad break Apple Pencil Scribble handwriting recognition; need to profile and fix latency                   | [ios-typing-performance/PROMPT.md](../ios-typing-performance/PROMPT.md)     |
+| **Activity Sync Excess** | Activity sync reports more notes as "changed" than actually changed; detection logic may be too aggressive                                   | [ios-activity-sync-excess/PROMPT.md](../ios-activity-sync-excess/PROMPT.md) |
+
+To work on any of these, use: `/feature` and point to the relevant PROMPT.md
+
+---
+
 ## Future Phases (Post-MVP)
 
 These are explicitly out of scope for initial release:
@@ -577,3 +598,9 @@ xcodebuild \
 | 2026-01-01 | Completed Phase 3.4: Rich Text Features with EditorFormattingToolbar (bold, italic, lists, headings, blockquotes, tables, undo/redo)                                                                                                                                                                                                                                            |
 | 2026-01-01 | Completed Phase 3.5: Image Support with notecove:// URL scheme, PhotosPicker, clipboard paste, content-addressed storage                                                                                                                                                                                                                                                        |
 | 2026-01-01 | **Database-Backed Architecture**: Implemented 6-phase plan to prevent UI blocking on iCloud downloads. NoteListView now reads from SQLite (via GRDB ValueObservation), BackgroundSyncService syncs CRDT to database, SyncProgressView shows initial sync progress, write-through ensures instant UI updates on edit. See `plans/ios-database-architecture/PLAN.md` for details. |
+| 2026-01-05 | **Phase 3 Complete**: Bidirectional sync testing verified - iOS↔Desktop editing, concurrent CRDT merges, offline edits, image sync all working                                                                                                                                                                                                                                  |
+| 2026-01-05 | Completed Phase 4.1: Full-Text Search with FTS5 integration in NoteListView, searchNotesFullRecords method, SearchSnippetView for highlighted results, 300ms debounced search                                                                                                                                                                                                   |
+| 2026-01-05 | Completed Phase 4.2: Inter-Note Links with iOSInterNoteLink TipTap extension, ProseMirror decorations, note title lookup, broken link styling, and `[[` autocomplete with TipTap Suggestion popup. Heading autocomplete and scroll-to-heading deferred to [ios-heading-links](../ios-heading-links/PROMPT.md)                                                                   |
+| 2026-01-05 | Added Pending Issues section with `/feature` prompts for: heading links, typing performance, activity sync excess                                                                                                                                                                                                                                                               |
+| 2026-01-05 | Completed Phase 4.3: Tags Display with TagExtractor.swift for extraction, TagsRowView for note list display, iOSHashtag extension for editor styling                                                                                                                                                                                                                            |
+| 2026-01-05 | Completed Phase 4.4: Folder Management with folder create/rename/delete in FolderTreeView, move notes between folders in NoteListView with FolderPickerView, ios-bridge.ts folder operations, CRDTManager folder methods                                                                                                                                                        |

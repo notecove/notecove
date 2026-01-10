@@ -264,6 +264,19 @@ final class DatabaseManager {
         }
     }
 
+    /// Update only the modified timestamp for a note
+    /// This is a lightweight operation for local auto-saves that doesn't require
+    /// loading the full CRDT state just to extract title
+    func updateNoteModifiedTimestamp(id: String) throws {
+        try pool.write { db in
+            let modified = Int64(Date().timeIntervalSince1970 * 1000)
+            try db.execute(
+                sql: "UPDATE notes SET modified = ? WHERE id = ?",
+                arguments: [modified, id]
+            )
+        }
+    }
+
     // MARK: - Folder Operations
 
     /// Fetch all folders
@@ -374,6 +387,102 @@ final class DatabaseManager {
             """
 
             return try SearchResult.fetchAll(db, sql: sql, arguments: ["\"\(escapedQuery)\"*", limit])
+        }
+    }
+
+    /// Search notes using FTS5 and return full note records with snippets
+    /// Returns notes with searchSnippet and searchRank populated
+    func searchNotesFullRecords(query: String, folderId: String? = nil, limit: Int = 50) throws -> [NoteWithSearchInfo] {
+        try pool.read { db in
+            // Escape FTS5 query for safety - wrap in quotes for phrase search
+            let escapedQuery = query.replacingOccurrences(of: "\"", with: "\"\"")
+
+            var sql = """
+                SELECT
+                    notes.*,
+                    snippet(notes_fts, -1, '<mark>', '</mark>', '...', 32) AS search_snippet,
+                    bm25(notes_fts) AS search_rank
+                FROM notes_fts
+                JOIN notes ON notes.id = notes_fts.note_id
+                WHERE notes_fts MATCH ?
+                  AND notes.deleted = 0
+            """
+
+            var arguments: [any DatabaseValueConvertible] = ["\"\(escapedQuery)\"*"]
+
+            // Optionally filter by folder
+            if let folderId {
+                sql += " AND notes.folder_id = ?"
+                arguments.append(folderId)
+            }
+
+            sql += " ORDER BY search_rank LIMIT ?"
+            arguments.append(limit)
+
+            return try NoteWithSearchInfo.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
+        }
+    }
+
+    // MARK: - Note Sync State Operations
+
+    /// Fetch the cached sync state for a note
+    func fetchNoteSyncState(noteId: String, sdId: String) throws -> NoteSyncStateRecord? {
+        try pool.read { db in
+            try NoteSyncStateRecord
+                .filter(NoteSyncStateRecord.Columns.noteId == noteId)
+                .filter(NoteSyncStateRecord.Columns.sdId == sdId)
+                .fetchOne(db)
+        }
+    }
+
+    /// Save or update the sync state for a note
+    func saveNoteSyncState(_ record: NoteSyncStateRecord) throws {
+        try pool.write { db in
+            try record.save(db)
+        }
+    }
+
+    /// Delete the sync state for a note (e.g., when note is deleted or cache is invalidated)
+    func deleteNoteSyncState(noteId: String, sdId: String) throws {
+        try pool.write { db in
+            try db.execute(
+                sql: "DELETE FROM note_sync_state WHERE note_id = ? AND sd_id = ?",
+                arguments: [noteId, sdId]
+            )
+        }
+    }
+
+    // MARK: - Activity Log State
+
+    /// Fetch all activity log watermarks for a storage directory
+    func fetchActivityWatermarks(sdId: String) throws -> [ActivityLogStateRecord] {
+        try pool.read { db in
+            try ActivityLogStateRecord
+                .filter(ActivityLogStateRecord.Columns.sdId == sdId)
+                .fetchAll(db)
+        }
+    }
+
+    /// Save or update an activity log watermark
+    func saveActivityWatermark(sdId: String, instanceId: String, lineCount: Int64) throws {
+        try pool.write { db in
+            let record = ActivityLogStateRecord(
+                sdId: sdId,
+                instanceId: instanceId,
+                lastOffset: lineCount,
+                logFile: "" // We track by line count, not file offset
+            )
+            try record.save(db)
+        }
+    }
+
+    /// Delete all activity watermarks for a storage directory (e.g., when SD is removed)
+    func deleteActivityWatermarks(sdId: String) throws {
+        try pool.write { db in
+            try db.execute(
+                sql: "DELETE FROM activity_log_state WHERE sd_id = ?",
+                arguments: [sdId]
+            )
         }
     }
 

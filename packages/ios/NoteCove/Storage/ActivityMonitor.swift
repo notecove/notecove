@@ -26,7 +26,8 @@ class ActivityMonitor: ObservableObject {
     let pollingInterval: TimeInterval = 3.0
 
     /// Callback when notes are detected as changed from other instances
-    var onNotesChanged: ((Set<String>) -> Void)?
+    /// Receives activity entries with noteId, instanceId, and sequence for retry logic
+    var onActivityDetected: (([ActivityEntry]) -> Void)?
 
     /// Whether the monitor is currently polling
     @Published private(set) var isPolling = false
@@ -110,11 +111,12 @@ class ActivityMonitor: ObservableObject {
     private func checkForChanges() {
         guard let activitySync = activitySync else { return }
 
-        let affectedNotes = activitySync.syncFromOtherInstances()
+        let entries = activitySync.syncFromOtherInstances()
 
-        if !affectedNotes.isEmpty {
-            print("[ActivityMonitor] Detected changes in \(affectedNotes.count) notes: \(affectedNotes)")
-            onNotesChanged?(affectedNotes)
+        if !entries.isEmpty {
+            let noteIds = Set(entries.map { $0.noteId })
+            print("[ActivityMonitor] Detected changes in \(noteIds.count) notes from \(entries.count) entries")
+            onActivityDetected?(entries)
         }
     }
 

@@ -5,8 +5,10 @@
  * Communicates with Swift via webkit.messageHandlers.
  */
 
-import { Editor, Node, mergeAttributes } from '@tiptap/core';
-import { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Editor, Node, mergeAttributes, Extension } from '@tiptap/core';
+import { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { StarterKit } from '@tiptap/starter-kit';
 import { Underline } from '@tiptap/extension-underline';
 import { Table } from '@tiptap/extension-table';
@@ -16,7 +18,796 @@ import { TableHeader } from '@tiptap/extension-table-header';
 import { Link } from '@tiptap/extension-link';
 import { Placeholder } from '@tiptap/extension-placeholder';
 import { Collaboration } from '@tiptap/extension-collaboration';
+import Suggestion from '@tiptap/suggestion';
+import type { SuggestionOptions, SuggestionProps } from '@tiptap/suggestion';
 import * as Y from 'yjs';
+
+/**
+ * Inter-Note Link Extension for iOS
+ *
+ * A simplified version of the desktop InterNoteLink extension.
+ * Parses [[note-id]] patterns and makes them clickable.
+ * On click, sends a message to Swift for navigation.
+ */
+
+// Regex pattern for inter-note links with optional heading support
+// Supports: [[note-id]], [[note-id#heading-id]], [[#heading-id]]
+// Heading IDs: h_XXXXXXXX format (8 base64url chars after prefix)
+const INTER_NOTE_LINK_PATTERN =
+  /\[\[(?:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{22}))?(?:#(h_[A-Za-z0-9_-]{8}))?\]\]/gi;
+
+// Cache for note titles (populated by Swift)
+const noteTitleCache = new Map<string, string>();
+const brokenLinkCache = new Set<string>();
+
+/**
+ * Update the title cache for a note (called from Swift)
+ */
+function setNoteTitle(noteId: string, title: string, isBroken: boolean = false): void {
+  noteTitleCache.set(noteId, title);
+  if (isBroken) {
+    brokenLinkCache.add(noteId);
+  } else {
+    brokenLinkCache.delete(noteId);
+  }
+}
+
+/**
+ * Clear title caches (called when switching notes or on demand)
+ */
+function clearNoteTitleCache(): void {
+  noteTitleCache.clear();
+  brokenLinkCache.clear();
+}
+
+/**
+ * iOS Inter-Note Link Extension
+ */
+const iOSInterNoteLink = Extension.create({
+  name: 'iOSInterNoteLink',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('iOSInterNoteLink'),
+        state: {
+          init(_, { doc }) {
+            return findAndDecorateLinks(doc);
+          },
+          apply(transaction, oldState) {
+            if (transaction.docChanged || transaction.getMeta('forceDecoration')) {
+              return findAndDecorateLinks(transaction.doc);
+            }
+            return oldState;
+          },
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state);
+          },
+          handleClick(_view, _pos, event) {
+            const target = event.target as HTMLElement;
+            if (!target.classList.contains('inter-note-link')) {
+              return false;
+            }
+
+            const noteId = target.getAttribute('data-note-id');
+            const headingId = target.getAttribute('data-heading-id');
+
+            // Must have at least noteId or headingId
+            if (!noteId && !headingId) {
+              return false;
+            }
+
+            // Check if broken (only applies to note links)
+            if (noteId && brokenLinkCache.has(noteId)) {
+              // Don't navigate to broken links
+              return true;
+            }
+
+            // Send message to Swift for navigation
+            // headingId-only links mean same-note heading navigation
+            postToSwift('noteLink', { noteId, headingId });
+            return true;
+          },
+        },
+      }),
+    ];
+  },
+});
+
+/**
+ * Hashtag Extension for iOS
+ *
+ * Styles #hashtag patterns in the editor with a distinctive appearance.
+ * Uses ProseMirror decorations to style without modifying document structure.
+ */
+
+// Hashtag pattern: # followed by a letter, then letters/numbers/underscores
+const HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_]*/g;
+const MAX_TAG_LENGTH = 50;
+
+// Heading ID pattern (h_XXXXXXXX format) to exclude from hashtags
+const HEADING_ID_PATTERN = /^h_[A-Za-z0-9_-]{8}$/;
+
+/**
+ * Check if a tag looks like a heading ID
+ */
+function isValidHeadingId(tag: string): boolean {
+  return HEADING_ID_PATTERN.test(tag);
+}
+
+/**
+ * Find all hashtags in the document and create decorations
+ */
+function findHashtags(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  const regex = new RegExp(HASHTAG_PATTERN.source, HASHTAG_PATTERN.flags);
+
+  doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) {
+      return;
+    }
+
+    // Skip text nodes inside links (URL fragments should not be hashtags)
+    const hasLinkMark = node.marks.some((mark) => mark.type.name === 'link');
+    if (hasLinkMark) {
+      return;
+    }
+
+    const text = node.text;
+    let match;
+
+    while ((match = regex.exec(text)) !== null) {
+      const from = pos + match.index;
+      const to = from + match[0].length;
+
+      // Get the tag without the # prefix
+      const tagWithoutHash = match[0].slice(1);
+
+      // Skip if this looks like a heading ID
+      if (isValidHeadingId(tagWithoutHash)) {
+        continue;
+      }
+
+      let tag = tagWithoutHash.toLowerCase();
+      if (tag.length > MAX_TAG_LENGTH) {
+        tag = tag.slice(0, MAX_TAG_LENGTH);
+      }
+
+      decorations.push(
+        Decoration.inline(from, to, {
+          class: 'hashtag',
+          'data-tag': tag,
+        })
+      );
+    }
+  });
+
+  return DecorationSet.create(doc, decorations);
+}
+
+const iOSHashtag = Extension.create({
+  name: 'iOSHashtag',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('iOSHashtag'),
+        state: {
+          init(_, { doc }) {
+            return findHashtags(doc);
+          },
+          apply(transaction, oldState) {
+            if (transaction.docChanged) {
+              return findHashtags(transaction.doc);
+            }
+            return oldState.map(transaction.mapping, transaction.doc);
+          },
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state);
+          },
+        },
+      }),
+    ];
+  },
+});
+
+/**
+ * Link Autocomplete Extension for iOS
+ *
+ * Desktop-style autocomplete using TipTap Suggestion with an in-editor popup.
+ * Features:
+ * - Triggers on [[ pattern
+ * - Shows notes/headings in a dropdown
+ * - Two-step flow: note selection → heading selection (if note has headings)
+ * - Keyboard navigation (arrow keys, enter, escape)
+ */
+
+// Types for suggestion items
+interface NoteSuggestionItem {
+  type: 'note';
+  id: string;
+  title: string;
+  preview?: string;
+}
+
+interface HeadingSuggestionItem {
+  type: 'heading';
+  id: string; // heading ID (h_XXXXXXXX)
+  text: string;
+  level: number;
+  noteId: string;
+  noteTitle: string;
+}
+
+interface EntireNoteSuggestionItem {
+  type: 'entireNote';
+  id: string;
+  noteTitle: string;
+}
+
+type SuggestionItem = NoteSuggestionItem | HeadingSuggestionItem | EntireNoteSuggestionItem;
+
+// State for autocomplete
+let suggestionPopup: HTMLElement | null = null;
+let suggestionItems: SuggestionItem[] = [];
+let selectedIndex = 0;
+let currentQuery = '';
+let pendingNoteSelection: { noteId: string; noteTitle: string } | null = null;
+let suggestionProps: SuggestionProps<SuggestionItem> | null = null;
+let itemsCallback: ((items: SuggestionItem[]) => void) | null = null;
+
+// Marker for heading mode (shows note title instead of ID)
+const HEADING_MODE_MARKER = '→';
+
+/**
+ * Find [[ pattern for suggestion trigger
+ * Note: TipTap Suggestion passes an object with $position, not $position directly
+ */
+function findDoubleBracketMatch(config: { $position: ResolvedPos }): {
+  range: { from: number; to: number };
+  query: string;
+  text: string;
+} | null {
+  try {
+    const { $position } = config;
+
+    // Safety check for empty or invalid positions
+    if (!$position || !$position.doc) {
+      return null;
+    }
+
+    const textFrom = $position.start();
+    const textTo = $position.pos;
+
+    // Safety check for valid range
+    if (textFrom < 0 || textTo < textFrom || textTo > $position.doc.content.size) {
+      return null;
+    }
+
+    const text = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
+
+    // Look for [[ followed by any characters that aren't ]
+    const regex = /\[\[([^\]]*?)$/;
+    const match = regex.exec(text);
+
+    if (!match) {
+      return null;
+    }
+
+    const matchStart = textFrom + match.index;
+    const matchEnd = $position.pos;
+
+    return {
+      range: { from: matchStart, to: matchEnd },
+      query: match[1] ?? '',
+      text: match[0],
+    };
+  } catch (error) {
+    // If anything goes wrong, just return null to prevent breaking the editor
+    console.error('[iOSLinkAutocomplete] Error in findDoubleBracketMatch:', error);
+    return null;
+  }
+}
+
+/**
+ * Parse query to determine mode (note search vs heading search)
+ */
+function parseAutocompleteQuery(query: string): {
+  mode: 'note' | 'heading' | 'sameNoteHeading' | 'pendingHeading';
+  noteId?: string;
+  noteTitle?: string;
+  headingQuery: string;
+} {
+  // Check for pending heading mode (user selected note, now picking heading)
+  const markerIndex = query.indexOf(HEADING_MODE_MARKER);
+  if (markerIndex !== -1 && pendingNoteSelection) {
+    return {
+      mode: 'pendingHeading',
+      noteId: pendingNoteSelection.noteId,
+      noteTitle: pendingNoteSelection.noteTitle,
+      headingQuery: query.substring(markerIndex + 1),
+    };
+  }
+
+  // Check for # to indicate heading mode
+  const hashIndex = query.indexOf('#');
+  if (hashIndex === -1) {
+    return { mode: 'note', headingQuery: query };
+  }
+
+  const beforeHash = query.substring(0, hashIndex);
+  const afterHash = query.substring(hashIndex + 1);
+
+  // [[#heading - same note heading
+  if (!beforeHash) {
+    return { mode: 'sameNoteHeading', headingQuery: afterHash };
+  }
+
+  // [[noteId#heading - cross-note heading
+  const uuidPattern =
+    /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{22})$/i;
+  if (uuidPattern.test(beforeHash)) {
+    return { mode: 'heading', noteId: beforeHash, headingQuery: afterHash };
+  }
+
+  return { mode: 'note', headingQuery: query };
+}
+
+/**
+ * Create and show the suggestion popup
+ */
+function createPopup(): HTMLElement {
+  if (suggestionPopup) {
+    return suggestionPopup;
+  }
+
+  const popup = document.createElement('div');
+  popup.className = 'link-suggestion-popup';
+  popup.style.cssText = `
+    position: absolute;
+    z-index: 1000;
+    background: var(--bg-color, #fff);
+    border: 1px solid var(--border-color, #e0e0e0);
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    max-height: 300px;
+    overflow-y: auto;
+    min-width: 250px;
+    max-width: 350px;
+  `;
+  document.body.appendChild(popup);
+  suggestionPopup = popup;
+  return popup;
+}
+
+/**
+ * Position popup near the cursor
+ */
+function positionPopup(clientRect: (() => DOMRect | null) | null) {
+  if (!suggestionPopup || !clientRect) return;
+
+  const rect = clientRect();
+  if (!rect) return;
+
+  // Position below the cursor
+  suggestionPopup.style.left = `${rect.left}px`;
+  suggestionPopup.style.top = `${rect.bottom + 4}px`;
+
+  // Adjust if off-screen
+  const popupRect = suggestionPopup.getBoundingClientRect();
+  if (popupRect.right > window.innerWidth) {
+    suggestionPopup.style.left = `${window.innerWidth - popupRect.width - 8}px`;
+  }
+  if (popupRect.bottom > window.innerHeight) {
+    suggestionPopup.style.top = `${rect.top - popupRect.height - 4}px`;
+  }
+}
+
+/**
+ * Render items in the popup
+ */
+function renderItems() {
+  if (!suggestionPopup) return;
+
+  if (suggestionItems.length === 0) {
+    suggestionPopup.innerHTML = `
+      <div style="padding: 12px 16px; color: var(--placeholder-color, #999); font-size: 14px;">
+        ${currentQuery ? 'No matching notes' : 'Type to search notes...'}
+      </div>
+    `;
+    return;
+  }
+
+  suggestionPopup.innerHTML = suggestionItems
+    .map((item, index) => {
+      const isSelected = index === selectedIndex;
+      const bgColor = isSelected ? 'rgba(0, 122, 255, 0.1)' : 'transparent';
+
+      if (item.type === 'note') {
+        return `
+          <div class="suggestion-item" data-index="${index}" style="
+            padding: 10px 16px;
+            cursor: pointer;
+            background: ${bgColor};
+            border-bottom: 1px solid var(--border-color, #e0e0e0);
+          ">
+            <div style="font-weight: 500; font-size: 15px; color: var(--text-color);">${escapeHtml(item.title)}</div>
+            ${item.preview ? `<div style="font-size: 12px; color: var(--placeholder-color, #999); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.preview)}</div>` : ''}
+          </div>
+        `;
+      } else if (item.type === 'heading') {
+        const indent = (item.level - 1) * 12;
+        return `
+          <div class="suggestion-item" data-index="${index}" style="
+            padding: 8px 16px 8px ${16 + indent}px;
+            cursor: pointer;
+            background: ${bgColor};
+            border-bottom: 1px solid var(--border-color, #e0e0e0);
+          ">
+            <div style="font-size: 14px; color: var(--text-color);">
+              <span style="color: var(--placeholder-color, #999);">H${item.level}</span>
+              ${escapeHtml(item.text)}
+            </div>
+          </div>
+        `;
+      } else if (item.type === 'entireNote') {
+        return `
+          <div class="suggestion-item" data-index="${index}" style="
+            padding: 10px 16px;
+            cursor: pointer;
+            background: ${bgColor};
+            border-bottom: 1px solid var(--border-color, #e0e0e0);
+          ">
+            <div style="font-size: 14px; color: var(--link-color, #007aff);">
+              Link to entire note: ${escapeHtml(item.noteTitle)}
+            </div>
+          </div>
+        `;
+      }
+      return '';
+    })
+    .join('');
+
+  // Add click handlers
+  suggestionPopup.querySelectorAll('.suggestion-item').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      const index = parseInt((e.currentTarget as HTMLElement).dataset.index || '0', 10);
+      selectItem(index);
+    });
+  });
+}
+
+function escapeHtml(text: string): string {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+/**
+ * Select an item from the suggestion list
+ */
+function selectItem(index: number) {
+  const item = suggestionItems[index];
+  if (!item || !suggestionProps) return;
+
+  const { editor, range } = suggestionProps;
+
+  if (item.type === 'note') {
+    // For now, just insert a link to the note (simplified - no heading picker)
+    // Heading links can be added later with [[noteId#headingId]] syntax
+    const linkText = `[[${item.id}]]`;
+    editor.chain().focus().deleteRange(range).insertContent(linkText).run();
+    hidePopup();
+  } else if (item.type === 'heading') {
+    // Insert link with heading
+    const linkText = `[[${item.noteId}#${item.id}]]`;
+    editor.chain().focus().deleteRange(range).insertContent(linkText).run();
+    pendingNoteSelection = null;
+    hidePopup();
+  } else if (item.type === 'entireNote') {
+    // Insert link to just the note
+    const linkText = `[[${item.id}]]`;
+    editor.chain().focus().deleteRange(range).insertContent(linkText).run();
+    pendingNoteSelection = null;
+    hidePopup();
+  }
+}
+
+/**
+ * Hide and cleanup the popup
+ */
+function hidePopup() {
+  if (suggestionPopup) {
+    suggestionPopup.remove();
+    suggestionPopup = null;
+  }
+  suggestionItems = [];
+  selectedIndex = 0;
+  currentQuery = '';
+  pendingNoteSelection = null;
+  suggestionProps = null;
+  itemsCallback = null;
+}
+
+/**
+ * Set suggestions from Swift callback
+ */
+function setLinkSuggestions(items: SuggestionItem[]) {
+  suggestionItems = items;
+  selectedIndex = 0;
+  renderItems();
+
+  if (itemsCallback) {
+    itemsCallback(items);
+  }
+}
+
+/**
+ * Set headings from Swift callback (for heading mode)
+ */
+function setHeadingSuggestions(headings: Array<{ id: string; text: string; level: number }>) {
+  if (!pendingNoteSelection) return;
+
+  const items: SuggestionItem[] = [
+    // Add "entire note" option first
+    {
+      type: 'entireNote',
+      id: pendingNoteSelection.noteId,
+      noteTitle: pendingNoteSelection.noteTitle,
+    },
+    // Then headings
+    ...headings.map((h) => ({
+      type: 'heading' as const,
+      id: h.id,
+      text: h.text,
+      level: h.level,
+      noteId: pendingNoteSelection!.noteId,
+      noteTitle: pendingNoteSelection!.noteTitle,
+    })),
+  ];
+
+  suggestionItems = items;
+  selectedIndex = 0;
+  renderItems();
+}
+
+/**
+ * Create the suggestion configuration for TipTap
+ */
+function createLinkSuggestion(): Partial<SuggestionOptions<SuggestionItem>> {
+  return {
+    // char is required even with custom findSuggestionMatch
+    char: '[',
+    allowSpaces: true,
+    pluginKey: new PluginKey('linkSuggestion'),
+
+    // Use custom match function for [[ trigger
+    findSuggestionMatch: findDoubleBracketMatch,
+
+    items: async ({ query }) => {
+      try {
+        currentQuery = query;
+        const parsed = parseAutocompleteQuery(query);
+
+        if (parsed.mode === 'pendingHeading') {
+          // Already showing headings, filter by query
+          return suggestionItems.filter((item) => {
+            if (item.type === 'entireNote') return true;
+            if (item.type === 'heading') {
+              return item.text.toLowerCase().includes(parsed.headingQuery.toLowerCase());
+            }
+            return false;
+          });
+        }
+
+        if (parsed.mode === 'sameNoteHeading') {
+          // Request headings for current note
+          if (!currentNoteId) {
+            return [];
+          }
+          postToSwift('searchHeadingsForLink', { noteId: currentNoteId, sameNote: true });
+          // Wait for Swift response with timeout
+          return new Promise((resolve) => {
+            itemsCallback = resolve;
+            // Timeout after 3 seconds to prevent hanging
+            setTimeout(() => {
+              if (itemsCallback === resolve) {
+                itemsCallback = null;
+                resolve([]);
+              }
+            }, 3000);
+          });
+        }
+
+        // Note search mode - request from Swift
+        postToSwift('searchNotesForLink', { query: parsed.headingQuery });
+
+        // Return a promise that will be resolved when Swift responds
+        return new Promise((resolve) => {
+          itemsCallback = resolve;
+          // Timeout after 3 seconds to prevent hanging
+          setTimeout(() => {
+            if (itemsCallback === resolve) {
+              itemsCallback = null;
+              resolve([]);
+            }
+          }, 3000);
+        });
+      } catch (error) {
+        console.error('[iOSLinkAutocomplete] Error in items:', error);
+        return [];
+      }
+    },
+
+    command: ({ editor, range, props: item }) => {
+      selectItem(suggestionItems.indexOf(item));
+    },
+
+    render: () => {
+      return {
+        onStart: (props) => {
+          suggestionProps = props;
+          createPopup();
+          positionPopup(props.clientRect);
+          renderItems();
+        },
+
+        onUpdate: (props) => {
+          suggestionProps = props;
+          suggestionItems = props.items;
+          selectedIndex = 0;
+          positionPopup(props.clientRect);
+          renderItems();
+        },
+
+        onKeyDown: (props) => {
+          if (props.event.key === 'Escape') {
+            hidePopup();
+            pendingNoteSelection = null;
+            return true;
+          }
+
+          if (props.event.key === 'ArrowDown') {
+            selectedIndex = (selectedIndex + 1) % Math.max(1, suggestionItems.length);
+            renderItems();
+            return true;
+          }
+
+          if (props.event.key === 'ArrowUp') {
+            selectedIndex =
+              (selectedIndex - 1 + suggestionItems.length) % Math.max(1, suggestionItems.length);
+            renderItems();
+            return true;
+          }
+
+          if (props.event.key === 'Enter') {
+            selectItem(selectedIndex);
+            return true;
+          }
+
+          return false;
+        },
+
+        onExit: () => {
+          hidePopup();
+        },
+      };
+    },
+  };
+}
+
+/**
+ * iOS Link Autocomplete Extension using TipTap Suggestion
+ */
+const iOSLinkAutocomplete = Extension.create({
+  name: 'iOSLinkAutocomplete',
+
+  addProseMirrorPlugins() {
+    try {
+      return [
+        Suggestion({
+          editor: this.editor,
+          ...createLinkSuggestion(),
+        }),
+      ];
+    } catch (error) {
+      console.error('[iOSLinkAutocomplete] Failed to create suggestion plugin:', error);
+      return [];
+    }
+  },
+});
+
+/**
+ * Find all [[uuid]] and [[uuid#heading]] patterns and create decorations
+ */
+function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  const regex = new RegExp(INTER_NOTE_LINK_PATTERN.source, INTER_NOTE_LINK_PATTERN.flags);
+
+  doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) {
+      return;
+    }
+
+    const text = node.text;
+    let match;
+
+    while ((match = regex.exec(text)) !== null) {
+      const from = pos + match.index;
+      const to = from + match[0].length;
+      const noteId = match[1] || null; // May be undefined for same-note heading links
+      const headingId = match[2] || null; // May be undefined for note-only links
+
+      // Skip invalid matches (must have at least noteId or headingId)
+      if (!noteId && !headingId) {
+        continue;
+      }
+
+      // Normalize: lowercase full UUIDs
+      const normalizedNoteId = noteId
+        ? noteId.includes('-')
+          ? noteId.toLowerCase()
+          : noteId
+        : null;
+
+      // For same-note heading links, we don't need to fetch a title
+      // For note links (with or without heading), we need the note title
+      let title: string;
+      let isBroken = false;
+
+      if (normalizedNoteId) {
+        title = noteTitleCache.get(normalizedNoteId) ?? 'Loading...';
+        isBroken = brokenLinkCache.has(normalizedNoteId);
+        if (headingId) {
+          // Show "Note Title > Heading" format
+          title = `${title} ›`;
+        }
+      } else {
+        // Same-note heading link: just show the heading ID for now
+        // In a full implementation, we'd resolve the heading text
+        title = '↓';
+      }
+
+      // Create a widget decoration that replaces the [[uuid]] text
+      const widget = Decoration.widget(
+        to,
+        () => {
+          const span = document.createElement('span');
+          span.className = isBroken ? 'inter-note-link-broken' : 'inter-note-link';
+          if (normalizedNoteId) {
+            span.setAttribute('data-note-id', normalizedNoteId);
+          }
+          if (headingId) {
+            span.setAttribute('data-heading-id', headingId);
+          }
+          span.setAttribute('role', isBroken ? 'text' : 'link');
+          span.textContent = `[[${title}]]`;
+          return span;
+        },
+        { side: -1 }
+      );
+
+      // Hide the original [[uuid]] text
+      const hideDecoration = Decoration.inline(from, to, {
+        class: 'inter-note-link-hidden',
+      });
+
+      decorations.push(hideDecoration, widget);
+
+      // Request title from Swift if not cached (only for note links)
+      if (normalizedNoteId && !noteTitleCache.has(normalizedNoteId)) {
+        noteTitleCache.set(normalizedNoteId, 'Loading...');
+        postToSwift('requestNoteTitle', { noteId: normalizedNoteId });
+      }
+    }
+  });
+
+  return DecorationSet.create(doc, decorations);
+}
 
 /**
  * NotecoveImage - iOS TipTap Image Extension
@@ -449,6 +1240,42 @@ function postToSwift(action: string, data: unknown = {}) {
   window.webkit?.messageHandlers?.noteCove?.postMessage({ action, ...data });
 }
 
+// Override console to forward logs to Swift (lazy - only when message handler available)
+const originalConsole = {
+  log: console.log.bind(console),
+  error: console.error.bind(console),
+  warn: console.warn.bind(console),
+};
+
+function safePostConsole(level: string, args: unknown[]) {
+  try {
+    if (window.webkit?.messageHandlers?.noteCove) {
+      window.webkit.messageHandlers.noteCove.postMessage({
+        action: 'console',
+        level,
+        message: args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' '),
+      });
+    }
+  } catch {
+    // Ignore errors in console forwarding
+  }
+}
+
+console.log = (...args: unknown[]) => {
+  originalConsole.log(...args);
+  safePostConsole('log', args);
+};
+
+console.error = (...args: unknown[]) => {
+  originalConsole.error(...args);
+  safePostConsole('error', args);
+};
+
+console.warn = (...args: unknown[]) => {
+  originalConsole.warn(...args);
+  safePostConsole('warn', args);
+};
+
 // The editor instance
 let editor: Editor | null = null;
 let ydoc: Y.Doc | null = null;
@@ -602,6 +1429,12 @@ const NoteCoveEditor = {
           document: ydoc,
           field: 'content', // Use 'content' fragment for ProseMirror content
         }),
+        // Inter-note link extension for [[note-id]] support
+        iOSInterNoteLink,
+        // Hashtag styling extension for #hashtag support
+        iOSHashtag,
+        // Link autocomplete extension for [[ trigger
+        iOSLinkAutocomplete,
       ],
       editorProps: {
         attributes: {
@@ -1030,6 +1863,69 @@ const NoteCoveEditor = {
    */
   isEditable(): boolean {
     return editor?.isEditable ?? false;
+  },
+
+  // MARK: - Inter-Note Links
+
+  /**
+   * Set the title for a note ID (called by Swift after title lookup)
+   * This updates the display of [[note-id]] links to show the note title
+   *
+   * @param noteId - The note ID
+   * @param title - The note title to display
+   * @param isBroken - Whether the note doesn't exist (deleted or not found)
+   */
+  setNoteTitle(noteId: string, title: string, isBroken: boolean = false) {
+    setNoteTitle(noteId, title, isBroken);
+    // Trigger decoration refresh to show the new title
+    this.refreshLinkDecorations();
+  },
+
+  /**
+   * Clear the note title cache (call when loading a new note)
+   */
+  clearNoteTitleCache() {
+    clearNoteTitleCache();
+  },
+
+  /**
+   * Force refresh of inter-note link decorations
+   * Call this after updating note titles in the cache
+   */
+  refreshLinkDecorations() {
+    if (!editor) return;
+    // Dispatch a transaction with forceDecoration meta to trigger re-decoration
+    const tr = editor.state.tr.setMeta('forceDecoration', true);
+    editor.view.dispatch(tr);
+  },
+
+  // MARK: - Link Autocomplete
+
+  /**
+   * Set note suggestions for link autocomplete
+   * Called by Swift in response to searchNotesForLink message
+   *
+   * @param items - Array of note items {type:'note', id, title, preview?}
+   */
+  setLinkSuggestions(items: Array<{ type: 'note'; id: string; title: string; preview?: string }>) {
+    setLinkSuggestions(items);
+  },
+
+  /**
+   * Set heading suggestions for link autocomplete
+   * Called by Swift in response to searchHeadingsForLink message
+   *
+   * @param headings - Array of heading items {id, text, level}
+   */
+  setHeadingSuggestions(headings: Array<{ id: string; text: string; level: number }>) {
+    setHeadingSuggestions(headings);
+  },
+
+  /**
+   * Check if link autocomplete popup is currently visible
+   */
+  isLinkAutocompleteActive(): boolean {
+    return suggestionPopup !== null;
   },
 
   // MARK: - Cleanup

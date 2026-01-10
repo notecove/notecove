@@ -23,8 +23,15 @@ import {
   type SnapshotFileMetadata,
   type PackFileMetadata,
 } from './crdt';
-import { parseLogFile, createLogFile } from './storage/binary-format';
+import { extractHeadingsFromFragment, type HeadingInfo } from './utils/heading-extractor';
+import {
+  parseLogFile,
+  createLogFile,
+  writeLogRecord,
+  LOG_HEADER_SIZE,
+} from './storage/binary-format';
 import { generateCompactId } from './utils/uuid-encoding';
+import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {
@@ -67,7 +74,10 @@ interface NoteCoveBridge {
   extractNoteMetadata(noteId: string): NoteInfo; // Extract metadata from loaded note
   extractContentAsHTML(noteId: string): string; // Get note content as HTML for rendering
   extractImageReferences(noteId: string): ImageReference[]; // Get all image references in note
+  extractHeadings(noteId: string): HeadingInfo[]; // Get all headings from note for link autocomplete
   closeNote(noteId: string): void;
+  isNoteOpen(noteId: string): boolean; // Check if a note is currently open
+  moveNoteToFolder(noteId: string, folderId: string | null): string; // Move note to folder, returns update base64
 
   // Folder tree operations
   createFolderTree(sdId: string): void;
@@ -77,6 +87,18 @@ interface NoteCoveBridge {
   getFolderTreeState(sdId: string): string;
   extractFolders(sdId: string): FolderInfo[];
   closeFolderTree(sdId: string): void;
+
+  // Folder manipulation operations - all return incremental updates
+  createFolder(
+    sdId: string,
+    parentId: string | null,
+    name: string
+  ): { folderId: string; updateBase64: string };
+  renameFolder(sdId: string, folderId: string, newName: string): string; // Returns updateBase64
+  deleteFolder(sdId: string, folderId: string): { updateBase64: string; parentId: string | null };
+  moveFolder(sdId: string, folderId: string, newParentId: string | null): string; // Returns updateBase64
+  reorderFolder(sdId: string, folderId: string, newIndex: number): string; // Returns updateBase64
+  generateFolderId(): string;
 
   // File name parsing utilities
   parseUpdateFilename(filename: string): UpdateFileMetadata | null;
@@ -92,7 +114,9 @@ interface NoteCoveBridge {
 
   // Log file creation utilities
   createLogFileFromUpdate(updateBase64: string, timestamp: number, sequence?: number): string;
+  createLogRecordFromUpdate(updateBase64: string, timestamp: number, sequence?: number): string;
   generateLogFilename(profileId: string, instanceId: string, timestamp: number): string;
+  getLogHeaderSize(): number;
 
   // ID generation
   generateNoteId(): string;
@@ -101,9 +125,59 @@ interface NoteCoveBridge {
   clearDocumentCache(): void;
   getOpenDocumentCount(): number;
 
+  // Activity sync helpers
+  // Process an activity file and return notes that need syncing
+  // Returns: Array of {noteId, profileId, sequence, instanceId}
+  processActivityFile(
+    filename: string,
+    content: string,
+    ownProfileId: string,
+    ownInstanceId: string
+  ): Array<{
+    noteId: string;
+    profileId: string;
+    sequence: number;
+    instanceId: string; // From filename, for CRDT file matching
+  }>;
+
+  // Reset activity sync watermarks (e.g., when switching SDs)
+  resetActivityWatermarks(): void;
+
+  // Initialize activity watermarks from persisted DB data
+  // Called on bridge init to restore watermarks from previous session
+  initActivityWatermarks(): void;
+
+  // Get current watermark for an instance (for debugging)
+  getActivityWatermark(instanceId: string): number;
+
+  // Parse activity filename to extract profileId and instanceId
+  parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null;
+
+  // Snapshot caching operations (matches desktop format)
+  // Load note from cached state, returns true if cache was used
+  loadNoteFromCache(noteId: string, cachedStateBase64: string, vectorClockJson: string): boolean;
+  // Apply a log file and update vector clock, returns number of updates applied
+  // filename format: {profileId}_{instanceId}_{timestamp}.crdtlog
+  applyLogFileWithTracking(noteId: string, logFileBase64: string, filename: string): number;
+  // Get the current vector clock for a note as JSON (matches desktop VectorClock format)
+  getVectorClock(noteId: string): string;
+  // Check if log file has new records based on vector clock
+  // Returns: { shouldApply: boolean, startSequence: number } - startSequence is 0 to apply all records
+  shouldApplyLogFile(
+    vectorClockJson: string,
+    filename: string,
+    instanceId: string
+  ): { shouldApply: boolean; startSequence: number };
+  // Parse a log filename to extract instanceId (for vector clock lookup)
+  parseLogFilename(
+    filename: string
+  ): { profileId: string | null; instanceId: string; timestamp: number } | null;
+
   // Internal state
   _openNotes: Map<string, Y.Doc>;
-  _openFolderTrees: Map<string, Y.Doc>;
+  _openFolderTrees: Map<string, FolderTreeDoc>;
+  _activityWatermarks: Map<string, number>; // instanceId -> line count
+  _noteVectorClocks: Map<string, VectorClock>; // noteId -> VectorClock
 }
 
 // Initialize the global bridge object
@@ -120,11 +194,77 @@ declare global {
   function _swiftListFiles(directory: string, pattern: string | null): string[];
   function _swiftFileExists(path: string): boolean;
   function _swiftCreateDirectory(path: string): boolean;
+
+  // Activity watermark persistence functions exposed from Swift
+  function _swiftSaveActivityWatermark(instanceId: string, lineCount: number): boolean;
+  function _swiftLoadActivityWatermarks(): string; // JSON array of {instanceId, lineCount}
 }
 
 // Storage for open documents
 const openNotes = new Map<string, Y.Doc>();
-const openFolderTrees = new Map<string, Y.Doc>();
+const openFolderTrees = new Map<string, FolderTreeDoc>();
+const activityWatermarks = new Map<string, number>(); // instanceId -> line count processed
+
+// Reference counting for open notes (prevents "already open" errors)
+const noteRefCounts = new Map<string, number>();
+
+// Vector clock tracking for incremental note loading
+// Same format as desktop: {instanceId: {sequence, offset, file}}
+// Maps noteId -> VectorClock
+interface VectorClockEntry {
+  sequence: number;
+  offset: number;
+  file: string;
+}
+type VectorClock = Record<string, VectorClockEntry>;
+const noteVectorClocks = new Map<string, VectorClock>();
+
+/**
+ * Parse a log filename to extract components.
+ * Supports both formats:
+ * - New dot format: {profileId}.{instanceId}.{timestamp}.crdtlog
+ * - Old underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
+ */
+function parseLogFilenameHelper(
+  filename: string
+): { profileId: string | null; instanceId: string; timestamp: number } | null {
+  // Try new dot format first: {profileId}.{instanceId}.{timestamp}.crdtlog
+  const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+  if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
+    return {
+      profileId: dotMatch[1],
+      instanceId: dotMatch[2],
+      timestamp: parseInt(dotMatch[3], 10),
+    };
+  }
+
+  // Try old underscore format: {instanceId}_{timestamp}.crdtlog (no profileId)
+  // or {profileId}_{instanceId}_{timestamp}.crdtlog
+  const underscoreMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
+  if (underscoreMatch && underscoreMatch[1] && underscoreMatch[2]) {
+    const prefix = underscoreMatch[1];
+    const timestamp = parseInt(underscoreMatch[2], 10);
+
+    // Check if prefix contains underscore (has profileId)
+    const lastUnderscore = prefix.lastIndexOf('_');
+    if (lastUnderscore > 0) {
+      return {
+        profileId: prefix.substring(0, lastUnderscore),
+        instanceId: prefix.substring(lastUnderscore + 1),
+        timestamp,
+      };
+    }
+
+    // No underscore in prefix, entire prefix is instanceId
+    return {
+      profileId: null,
+      instanceId: prefix,
+      timestamp,
+    };
+  }
+
+  return null;
+}
 
 // Utility: Base64 encoding/decoding
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -212,8 +352,11 @@ const bridge: NoteCoveBridge = {
   // ==================== Note Operations ====================
 
   createNote(noteId: string): void {
+    // Reference counting: if already open, just increment ref count
     if (openNotes.has(noteId)) {
-      throw new Error(`Note ${noteId} is already open`);
+      const count = noteRefCounts.get(noteId) ?? 1;
+      noteRefCounts.set(noteId, count + 1);
+      return; // Already open, no need to create again
     }
 
     const noteDoc = new NoteDoc(noteId);
@@ -221,6 +364,7 @@ const bridge: NoteCoveBridge = {
     // The note structure will be initialized when first edited
 
     openNotes.set(noteId, noteDoc.doc);
+    noteRefCounts.set(noteId, 1);
   },
 
   applyUpdate(noteId: string, updateBase64: string): void {
@@ -262,29 +406,17 @@ const bridge: NoteCoveBridge = {
   },
 
   extractTitle(stateBase64: string): string {
-    console.log('[Bridge] ========== extractTitle called ==========');
-    console.log('[Bridge] State base64 length:', stateBase64.length);
-
     const stateBytes = base64ToUint8Array(stateBase64);
-    console.log('[Bridge] State bytes length:', stateBytes.length);
 
     // Create a temporary doc to decode the state
     const tempDoc = new Y.Doc();
-    console.log('[Bridge] Created temporary Y.Doc');
-
     Y.applyUpdate(tempDoc, stateBytes);
-    console.log('[Bridge] Applied update to temporary doc');
 
     // Extract the fragment and get the title
     const fragment = tempDoc.getXmlFragment('content');
-    console.log('[Bridge] Got fragment "content", length:', fragment.length);
-
     const title = extractTitleFromFragment(fragment);
-    console.log('[Bridge] extractTitleFromFragment returned:', title);
 
     tempDoc.destroy();
-    console.log('[Bridge] Destroyed temporary doc');
-    console.log('[Bridge] ========== extractTitle complete ==========');
     return title;
   },
 
@@ -667,25 +799,67 @@ const bridge: NoteCoveBridge = {
     return images;
   },
 
+  extractHeadings(noteId: string): HeadingInfo[] {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    const content = doc.getXmlFragment('content');
+    return extractHeadingsFromFragment(content);
+  },
+
   closeNote(noteId: string): void {
     const doc = openNotes.get(noteId);
     if (!doc) {
       return; // Already closed
     }
 
+    // Reference counting: only actually close when ref count reaches 0
+    const count = noteRefCounts.get(noteId) ?? 1;
+    if (count > 1) {
+      noteRefCounts.set(noteId, count - 1);
+      return; // Still has references, don't actually close
+    }
+
     doc.destroy();
     openNotes.delete(noteId);
+    noteRefCounts.delete(noteId);
+    noteVectorClocks.delete(noteId); // Clean up vector clock tracking
+  },
+
+  isNoteOpen(noteId: string): boolean {
+    return openNotes.has(noteId);
+  },
+
+  moveNoteToFolder(noteId: string, folderId: string | null): string {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    // Update the note's folderId metadata
+    const metadata = doc.getMap('metadata');
+    doc.transact(() => {
+      metadata.set('folderId', folderId);
+      metadata.set('modified', Date.now());
+    });
+
+    // Return the update as base64 so Swift can save it
+    const stateBytes = Y.encodeStateAsUpdate(doc);
+    return uint8ArrayToBase64(stateBytes);
   },
 
   // ==================== Folder Tree Operations ====================
 
   createFolderTree(sdId: string): void {
+    // If already open, just return (idempotent)
     if (openFolderTrees.has(sdId)) {
-      throw new Error(`Folder tree for SD ${sdId} is already open`);
+      return;
     }
 
     const folderTree = new FolderTreeDoc(sdId);
-    openFolderTrees.set(sdId, folderTree.doc);
+    openFolderTrees.set(sdId, folderTree);
   },
 
   loadFolderTree(sdId: string, stateBase64: string): void {
@@ -695,24 +869,24 @@ const bridge: NoteCoveBridge = {
 
     const folderTree = new FolderTreeDoc(sdId);
     const stateBytes = base64ToUint8Array(stateBase64);
-    Y.applyUpdate(folderTree.doc, stateBytes);
+    folderTree.applyUpdate(stateBytes);
 
-    openFolderTrees.set(sdId, folderTree.doc);
+    openFolderTrees.set(sdId, folderTree);
   },
 
   applyFolderTreeUpdate(sdId: string, updateBase64: string): void {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
 
     const updateBytes = base64ToUint8Array(updateBase64);
-    Y.applyUpdate(doc, updateBytes);
+    folderTree.applyUpdate(updateBytes);
   },
 
   applyFolderTreeLogFile(sdId: string, logFileBase64: string): number {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
 
@@ -721,7 +895,7 @@ const bridge: NoteCoveBridge = {
 
     let applied = 0;
     for (const record of parsed.records) {
-      Y.applyUpdate(doc, record.data);
+      folderTree.applyUpdate(record.data);
       applied++;
     }
 
@@ -729,54 +903,217 @@ const bridge: NoteCoveBridge = {
   },
 
   getFolderTreeState(sdId: string): string {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
 
-    const stateBytes = Y.encodeStateAsUpdate(doc);
+    const stateBytes = folderTree.encodeStateAsUpdate();
     return uint8ArrayToBase64(stateBytes);
   },
 
   closeFolderTree(sdId: string): void {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       return; // Already closed
     }
 
-    doc.destroy();
+    folderTree.destroy();
     openFolderTrees.delete(sdId);
   },
 
   extractFolders(sdId: string): FolderInfo[] {
-    const doc = openFolderTrees.get(sdId);
-    if (!doc) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
 
-    const foldersMap = doc.getMap<Y.Map<unknown>>('folders');
-    const result: FolderInfo[] = [];
+    // Use getVisibleFolders to filter out deleted folders and orphans
+    const folders = folderTree.getVisibleFolders();
+    return folders.map((f) => ({
+      id: f.id,
+      name: f.name,
+      parentId: f.parentId,
+      sdId: f.sdId,
+      order: f.order,
+      deleted: f.deleted,
+    }));
+  },
 
-    foldersMap.forEach((folderMap) => {
-      result.push({
-        id: folderMap.get('id') as string,
-        name: folderMap.get('name') as string,
-        parentId: (folderMap.get('parentId') as string | null) ?? null,
-        sdId: folderMap.get('sdId') as string,
-        order: folderMap.get('order') as number,
-        deleted: folderMap.get('deleted') as boolean,
+  // ==================== Folder Manipulation Operations ====================
+
+  // Returns { folderId: string, updateBase64: string } - the new folder ID and the incremental update
+  createFolder(
+    sdId: string,
+    parentId: string | null,
+    name: string
+  ): { folderId: string; updateBase64: string } {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    // Generate new folder ID
+    const folderId = generateCompactId();
+
+    // Determine order: place at end of siblings
+    const siblings = parentId ? folderTree.getChildFolders(parentId) : folderTree.getRootFolders();
+    const maxOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) : -1;
+    const order = maxOrder + 1;
+
+    // Capture the update from the operation
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      // Create the folder
+      folderTree.createFolder({
+        id: folderId,
+        name,
+        parentId,
+        sdId,
+        order,
+        deleted: false,
       });
-    });
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
 
-    // Sort by order, then by name for stability
-    result.sort((a, b) => {
-      if (a.order !== b.order) {
-        return a.order - b.order;
-      }
-      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-    });
+    if (!updateBytes) {
+      throw new Error('No update generated from createFolder');
+    }
 
-    return result;
+    return {
+      folderId,
+      updateBase64: uint8ArrayToBase64(updateBytes),
+    };
+  },
+
+  // Returns the incremental update as base64
+  renameFolder(sdId: string, folderId: string, newName: string): string {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      folderTree.updateFolder(folderId, { name: newName });
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
+
+    if (!updateBytes) {
+      throw new Error('No update generated from renameFolder');
+    }
+
+    return uint8ArrayToBase64(updateBytes);
+  },
+
+  // Returns { updateBase64: string, parentId: string | null } - the incremental update and the deleted folder's parent
+  deleteFolder(sdId: string, folderId: string): { updateBase64: string; parentId: string | null } {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    // Get the folder's parent before deleting (for note migration)
+    const folder = folderTree.getFolder(folderId);
+    const parentId = folder?.parentId ?? null;
+
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      folderTree.deleteFolder(folderId);
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
+
+    if (!updateBytes) {
+      throw new Error('No update generated from deleteFolder');
+    }
+
+    return {
+      updateBase64: uint8ArrayToBase64(updateBytes),
+      parentId,
+    };
+  },
+
+  // Returns the incremental update as base64
+  moveFolder(sdId: string, folderId: string, newParentId: string | null): string {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    // Get order for new location (place at end of new siblings)
+    const newSiblings = newParentId
+      ? folderTree.getChildFolders(newParentId)
+      : folderTree.getRootFolders();
+    const maxOrder = newSiblings.length > 0 ? Math.max(...newSiblings.map((f) => f.order)) : -1;
+
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      folderTree.updateFolder(folderId, {
+        parentId: newParentId,
+        order: maxOrder + 1,
+      });
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
+
+    if (!updateBytes) {
+      throw new Error('No update generated from moveFolder');
+    }
+
+    return uint8ArrayToBase64(updateBytes);
+  },
+
+  // Returns the incremental update as base64
+  reorderFolder(sdId: string, folderId: string, newIndex: number): string {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+
+    let updateBytes: Uint8Array | null = null;
+    const updateHandler = (update: Uint8Array) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on('update', updateHandler);
+
+    try {
+      folderTree.reorderFolder(folderId, newIndex);
+    } finally {
+      folderTree.doc.off('update', updateHandler);
+    }
+
+    if (!updateBytes) {
+      throw new Error('No update generated from reorderFolder');
+    }
+
+    return uint8ArrayToBase64(updateBytes);
+  },
+
+  generateFolderId(): string {
+    return generateCompactId();
   },
 
   // ==================== File Name Utilities ====================
@@ -819,6 +1156,31 @@ const bridge: NoteCoveBridge = {
   },
 
   /**
+   * Create just a log record (without header) from an update.
+   * Used to append to an existing log file.
+   *
+   * @param updateBase64 - The Yjs update as base64 string
+   * @param timestamp - Timestamp for the record
+   * @param sequence - Sequence number for the record (default 1)
+   * @returns Base64-encoded log record (no header) ready to append
+   */
+  createLogRecordFromUpdate(updateBase64: string, timestamp: number, sequence: number = 1): string {
+    const updateBytes = base64ToUint8Array(updateBase64);
+    const recordData = writeLogRecord(timestamp, sequence, updateBytes);
+    return uint8ArrayToBase64(recordData);
+  },
+
+  /**
+   * Get the size of the log file header in bytes.
+   * Used to determine append offset in existing files.
+   *
+   * @returns Header size (5 bytes)
+   */
+  getLogHeaderSize(): number {
+    return LOG_HEADER_SIZE;
+  },
+
+  /**
    * Generate a log filename for a note update.
    *
    * Format: {profileId}_{instanceId}_{timestamp}.crdtlog
@@ -849,8 +1211,8 @@ const bridge: NoteCoveBridge = {
     openNotes.clear();
 
     // Close all open folder trees
-    for (const doc of openFolderTrees.values()) {
-      doc.destroy();
+    for (const folderTree of openFolderTrees.values()) {
+      folderTree.destroy();
     }
     openFolderTrees.clear();
   },
@@ -859,9 +1221,348 @@ const bridge: NoteCoveBridge = {
     return openNotes.size + openFolderTrees.size;
   },
 
+  // ==================== Activity Sync Helpers ====================
+
+  processActivityFile(
+    filename: string,
+    content: string,
+    ownProfileId: string,
+    ownInstanceId: string
+  ): Array<{
+    noteId: string;
+    profileId: string;
+    sequence: number;
+    instanceId: string;
+  }> {
+    // Parse filename to get instanceId
+    const parsed = sharedParseActivityFilename(filename);
+    if (!parsed) {
+      return [];
+    }
+
+    // Skip our own files
+    if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) {
+      return [];
+    }
+
+    const otherInstanceId = parsed.instanceId;
+
+    // Split content into lines, handling incomplete last line
+    const allLines = content.split('\n');
+    const hasTrailingNewline = content.endsWith('\n');
+    const lines = hasTrailingNewline
+      ? allLines.filter((l) => l.length > 0)
+      : allLines.slice(0, -1).filter((l) => l.length > 0);
+
+    if (lines.length === 0) {
+      return [];
+    }
+
+    const lastSeenCount = activityWatermarks.get(otherInstanceId) ?? 0;
+
+    // Gap detection: file was compacted/truncated - reset watermark
+    if (lines.length < lastSeenCount && lastSeenCount > 0) {
+      console.log(
+        `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
+      );
+      activityWatermarks.set(otherInstanceId, lines.length);
+      // Persist to DB
+      _swiftSaveActivityWatermark(otherInstanceId, lines.length);
+      return [];
+    }
+
+    // Process only new lines
+    const newLines = lines.slice(lastSeenCount);
+    const results: Array<{
+      noteId: string;
+      profileId: string;
+      sequence: number;
+      instanceId: string;
+    }> = [];
+
+    for (const line of newLines) {
+      const parts = line.split('|');
+      if (parts.length < 2) continue;
+
+      const noteId = parts[0];
+      if (!noteId) continue;
+
+      // Parse sequence from line
+      // New format: noteId|profileId|sequence (3 parts)
+      // Old format: noteId|profileId_sequence (2 parts)
+      let sequence: number;
+      let profileId: string;
+      if (parts.length >= 3) {
+        profileId = parts[1] ?? '';
+        sequence = parseInt(parts[2] ?? '0');
+      } else {
+        const profileSeq = parts[1] ?? '';
+        const seqParts = profileSeq.split('_');
+        sequence = parseInt(seqParts[seqParts.length - 1] ?? '0');
+        profileId = seqParts.slice(0, -1).join('_');
+      }
+
+      results.push({
+        noteId,
+        profileId,
+        sequence,
+        instanceId: otherInstanceId,
+      });
+    }
+
+    // Update watermark and persist to DB
+    if (lines.length > lastSeenCount) {
+      activityWatermarks.set(otherInstanceId, lines.length);
+      _swiftSaveActivityWatermark(otherInstanceId, lines.length);
+    }
+
+    return results;
+  },
+
+  resetActivityWatermarks(): void {
+    activityWatermarks.clear();
+    // Note: DB clearing is handled by Swift when switching SDs
+    // via DatabaseManager.deleteActivityWatermarks()
+  },
+
+  initActivityWatermarks(): void {
+    // Load watermarks from DB via Swift callback
+    try {
+      const json = _swiftLoadActivityWatermarks();
+      const data = JSON.parse(json) as Array<{ instanceId: string; lineCount: number }>;
+      activityWatermarks.clear();
+      for (const entry of data) {
+        activityWatermarks.set(entry.instanceId, entry.lineCount);
+      }
+      if (data.length > 0) {
+        console.log(`[ios-bridge] Loaded ${data.length} activity watermarks from DB`);
+      }
+    } catch (error) {
+      console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
+    }
+  },
+
+  getActivityWatermark(instanceId: string): number {
+    return activityWatermarks.get(instanceId) ?? 0;
+  },
+
+  parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null {
+    const parsed = sharedParseActivityFilename(filename);
+    if (!parsed) return null;
+    return {
+      profileId: parsed.profileId,
+      instanceId: parsed.instanceId,
+    };
+  },
+
+  // ==================== Snapshot Caching Operations ====================
+  // These match desktop's implementation in note-storage-manager.ts
+
+  /**
+   * Load a note from cached state and initialize vector clock.
+   * Call this before applying incremental log files.
+   *
+   * @param noteId - The note ID
+   * @param cachedStateBase64 - Base64-encoded Y.Doc state from DB cache
+   * @param vectorClockJson - JSON string of vector clock from DB cache
+   * @returns true if cache was successfully applied
+   */
+  loadNoteFromCache(noteId: string, cachedStateBase64: string, vectorClockJson: string): boolean {
+    try {
+      // Create the note if not already open
+      if (!openNotes.has(noteId)) {
+        const noteDoc = new NoteDoc(noteId);
+        openNotes.set(noteId, noteDoc.doc);
+      }
+
+      const doc = openNotes.get(noteId)!;
+
+      // Apply cached state
+      const stateBytes = base64ToUint8Array(cachedStateBase64);
+      Y.applyUpdate(doc, stateBytes);
+
+      // Initialize vector clock from JSON (desktop format: {instanceId: {sequence, offset, file}})
+      const vectorClock = JSON.parse(vectorClockJson) as VectorClock;
+      noteVectorClocks.set(noteId, vectorClock);
+
+      return true;
+    } catch (error) {
+      console.log(`[ios-bridge] Failed to load note from cache: ${String(error)}`);
+      return false;
+    }
+  },
+
+  /**
+   * Apply a log file and track it in the vector clock.
+   * Matches desktop's applyLogRecords behavior in note-storage-manager.ts
+   *
+   * @param noteId - The note ID
+   * @param logFileBase64 - Base64-encoded log file data
+   * @param filename - The log filename (used for vector clock tracking)
+   * @returns Number of updates applied (0 if skipped as already applied)
+   */
+  applyLogFileWithTracking(noteId: string, logFileBase64: string, filename: string): number {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    // Parse filename to get instanceId
+    const parsedFilename = parseLogFilenameHelper(filename);
+    if (!parsedFilename) {
+      // Invalid filename format, apply anyway but don't track
+      const fileBytes = base64ToUint8Array(logFileBase64);
+      const parsed = parseLogFile(fileBytes);
+      for (const record of parsed.records) {
+        Y.applyUpdate(doc, record.data);
+      }
+      return parsed.records.length;
+    }
+
+    const { instanceId } = parsedFilename;
+
+    // Get or create vector clock for this note
+    let clock = noteVectorClocks.get(noteId);
+    if (!clock) {
+      clock = {};
+      noteVectorClocks.set(noteId, clock);
+    }
+
+    const existingEntry = clock[instanceId];
+
+    // Determine what to skip based on vector clock (matches desktop logic)
+    let startSequence = 0;
+
+    if (existingEntry && existingEntry.file === filename) {
+      // Same file - start after last read sequence
+      startSequence = existingEntry.sequence;
+    } else if (existingEntry) {
+      // Different file - check if this file is newer
+      if (filename <= existingEntry.file) {
+        // This file is older or same, skip entirely
+        return 0;
+      }
+      // Newer file, read from beginning
+      startSequence = 0;
+    }
+
+    // Parse and apply the log file
+    const fileBytes = base64ToUint8Array(logFileBase64);
+    const parsed = parseLogFile(fileBytes);
+
+    let applied = 0;
+    let maxSequence = startSequence;
+    let lastOffset = LOG_HEADER_SIZE; // Start after header
+
+    for (const record of parsed.records) {
+      // Skip records we've already seen (by sequence)
+      if (record.sequence <= startSequence) {
+        continue;
+      }
+
+      // Apply update to doc
+      Y.applyUpdate(doc, record.data);
+      applied++;
+
+      // Track the highest sequence seen
+      if (record.sequence > maxSequence) {
+        maxSequence = record.sequence;
+      }
+      // Note: We don't have exact byte offset from parseLogFile, estimate it
+      // This is fine since iOS always reads the whole file, offset is mainly for desktop's streaming
+      lastOffset = fileBytes.length;
+    }
+
+    // Update vector clock if we read any new records (matches desktop)
+    if (maxSequence > startSequence) {
+      clock[instanceId] = {
+        sequence: maxSequence,
+        offset: lastOffset,
+        file: filename,
+      };
+    }
+
+    return applied;
+  },
+
+  /**
+   * Get the current vector clock for a note as JSON.
+   * Format matches desktop: {instanceId: {sequence, offset, file}}
+   *
+   * @param noteId - The note ID
+   * @returns JSON string of vector clock, or "{}" if not tracking
+   */
+  getVectorClock(noteId: string): string {
+    const clock = noteVectorClocks.get(noteId);
+    if (!clock) {
+      return '{}';
+    }
+    return JSON.stringify(clock);
+  },
+
+  /**
+   * Check if a log file should be applied based on vector clock.
+   * Returns whether to apply and what sequence to start from.
+   * Matches desktop's logic in note-storage-manager.ts applyLogRecords()
+   *
+   * @param vectorClockJson - JSON string of vector clock
+   * @param filename - The log filename to check
+   * @param instanceId - The instance ID from the filename
+   * @returns { shouldApply: boolean, startSequence: number }
+   */
+  shouldApplyLogFile(
+    vectorClockJson: string,
+    filename: string,
+    instanceId: string
+  ): { shouldApply: boolean; startSequence: number } {
+    try {
+      const vectorClock = JSON.parse(vectorClockJson) as VectorClock;
+      const existingEntry = vectorClock[instanceId];
+
+      if (!existingEntry) {
+        // No record from this instance, apply all
+        return { shouldApply: true, startSequence: 0 };
+      }
+
+      if (existingEntry.file === filename) {
+        // Same file - might have new records after our sequence
+        return { shouldApply: true, startSequence: existingEntry.sequence };
+      }
+
+      // Different file - compare filenames (contain timestamps)
+      if (filename <= existingEntry.file) {
+        // This file is older or same as one we've processed, skip entirely
+        return { shouldApply: false, startSequence: 0 };
+      }
+
+      // Newer file, apply from beginning
+      return { shouldApply: true, startSequence: 0 };
+    } catch {
+      // Invalid JSON, consider file new
+      return { shouldApply: true, startSequence: 0 };
+    }
+  },
+
+  /**
+   * Parse a log filename to extract components.
+   * Supports both formats:
+   * - New dot format: {profileId}.{instanceId}.{timestamp}.crdtlog
+   * - Old underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
+   *
+   * @param filename - The log filename
+   * @returns Parsed components or null if invalid
+   */
+  parseLogFilename(
+    filename: string
+  ): { profileId: string | null; instanceId: string; timestamp: number } | null {
+    return parseLogFilenameHelper(filename);
+  },
+
   // Internal state (exposed for debugging)
   _openNotes: openNotes,
   _openFolderTrees: openFolderTrees,
+  _activityWatermarks: activityWatermarks,
+  _noteVectorClocks: noteVectorClocks,
 };
 
 // Expose to global scope

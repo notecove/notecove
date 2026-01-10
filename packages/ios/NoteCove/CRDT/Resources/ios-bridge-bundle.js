@@ -9172,15 +9172,6 @@ ${err.toString()}`);
       if (!folder) {
         throw new Error(`Folder ${folderId} not found`);
       }
-      console.log(`[FolderTreeDoc] updateFolder ${folderId}:`, {
-        before: {
-          name: folder.get("name"),
-          parentId: folder.get("parentId"),
-          order: folder.get("order"),
-          deleted: folder.get("deleted")
-        },
-        updates
-      });
       this.doc.transact(() => {
         if (updates.name !== void 0) {
           folder.set("name", updates.name);
@@ -9194,12 +9185,6 @@ ${err.toString()}`);
         if (updates.deleted !== void 0) {
           folder.set("deleted", updates.deleted);
         }
-      });
-      console.log(`[FolderTreeDoc] updateFolder ${folderId} after:`, {
-        name: folder.get("name"),
-        parentId: folder.get("parentId"),
-        order: folder.get("order"),
-        deleted: folder.get("deleted")
       });
     }
     /**
@@ -9224,20 +9209,16 @@ ${err.toString()}`);
      */
     getAllFolders() {
       const result = [];
-      console.log(`[FolderTreeDoc] getAllFolders: folders.size = ${this.folders.size}`);
-      this.folders.forEach((folderMap, key) => {
-        const folderData = {
+      this.folders.forEach((folderMap) => {
+        result.push({
           id: folderMap.get("id"),
           name: folderMap.get("name"),
           parentId: folderMap.get("parentId") ?? null,
           sdId: folderMap.get("sdId"),
           order: folderMap.get("order"),
           deleted: folderMap.get("deleted")
-        };
-        console.log(`[FolderTreeDoc]   folder ${key}:`, folderData);
-        result.push(folderData);
+        });
       });
-      console.log(`[FolderTreeDoc] getAllFolders returning ${result.length} folders`);
       return result;
     }
     /**
@@ -9580,7 +9561,7 @@ ${err.toString()}`);
           return text2.trim();
         }
       } else if (node instanceof YXmlText) {
-        const text2 = node.toString();
+        const text2 = extractPlainTextFromXmlText(node);
         console.log(`[TitleExtractor] Node ${i} is XmlText: "${text2}"`);
         if (text2.trim().length > 0) {
           console.log(`[TitleExtractor] \u2705 Returning title from XmlText: "${text2.trim()}"`);
@@ -9593,11 +9574,15 @@ ${err.toString()}`);
     console.log('[TitleExtractor] \u274C No title found, returning "Untitled"');
     return "Untitled";
   }
+  function extractPlainTextFromXmlText(xmlText) {
+    const delta = xmlText.toDelta();
+    return delta.map((op) => typeof op.insert === "string" ? op.insert : "").join("");
+  }
   function extractTextFromElement(element2) {
     let text2 = "";
     element2.forEach((child) => {
       if (child instanceof YXmlText) {
-        text2 += child.toString();
+        text2 += extractPlainTextFromXmlText(child);
       } else if (child instanceof YXmlElement) {
         text2 += extractTextFromElement(child);
       }
@@ -9803,9 +9788,77 @@ ${err.toString()}`);
     };
   }
 
+  // src/storage/activity-sync.ts
+  function parseActivityFilename(filename) {
+    if (!filename.endsWith(".log")) return null;
+    const baseName = filename.slice(0, -4);
+    const isValidIdLength = (s) => s.length === 22 || s.length === 36 || s.startsWith("ios-");
+    const dotIndex = baseName.lastIndexOf(".");
+    if (dotIndex !== -1) {
+      const firstPart = baseName.slice(0, dotIndex);
+      const secondPart = baseName.slice(dotIndex + 1);
+      if (isValidIdLength(firstPart) && isValidIdLength(secondPart)) {
+        return {
+          filename,
+          profileId: firstPart,
+          instanceId: secondPart
+        };
+      }
+    }
+    const underscoreIndex = baseName.lastIndexOf("_");
+    if (underscoreIndex !== -1) {
+      const firstPart = baseName.slice(0, underscoreIndex);
+      const secondPart = baseName.slice(underscoreIndex + 1);
+      if (isValidIdLength(firstPart) && isValidIdLength(secondPart)) {
+        return {
+          filename,
+          profileId: firstPart,
+          instanceId: secondPart
+        };
+      }
+    }
+    return {
+      filename,
+      profileId: null,
+      instanceId: baseName
+    };
+  }
+
   // src/ios-bridge.ts
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
+  var activityWatermarks = /* @__PURE__ */ new Map();
+  var noteRefCounts = /* @__PURE__ */ new Map();
+  var noteVectorClocks = /* @__PURE__ */ new Map();
+  function parseLogFilenameHelper(filename) {
+    const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+    if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
+      return {
+        profileId: dotMatch[1],
+        instanceId: dotMatch[2],
+        timestamp: parseInt(dotMatch[3], 10)
+      };
+    }
+    const underscoreMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
+    if (underscoreMatch && underscoreMatch[1] && underscoreMatch[2]) {
+      const prefix = underscoreMatch[1];
+      const timestamp = parseInt(underscoreMatch[2], 10);
+      const lastUnderscore = prefix.lastIndexOf("_");
+      if (lastUnderscore > 0) {
+        return {
+          profileId: prefix.substring(0, lastUnderscore),
+          instanceId: prefix.substring(lastUnderscore + 1),
+          timestamp
+        };
+      }
+      return {
+        profileId: null,
+        instanceId: prefix,
+        timestamp
+      };
+    }
+    return null;
+  }
   function base64ToUint8Array(base64) {
     const binaryString = atob(base64);
     const bytes = new Uint8Array(binaryString.length);
@@ -9848,10 +9901,13 @@ ${err.toString()}`);
     // ==================== Note Operations ====================
     createNote(noteId) {
       if (openNotes.has(noteId)) {
-        throw new Error(`Note ${noteId} is already open`);
+        const count = noteRefCounts.get(noteId) ?? 1;
+        noteRefCounts.set(noteId, count + 1);
+        return;
       }
       const noteDoc = new NoteDoc(noteId);
       openNotes.set(noteId, noteDoc.doc);
+      noteRefCounts.set(noteId, 1);
     },
     applyUpdate(noteId, updateBase64) {
       const doc2 = openNotes.get(noteId);
@@ -9884,21 +9940,12 @@ ${err.toString()}`);
       return uint8ArrayToBase64(stateBytes);
     },
     extractTitle(stateBase64) {
-      console.log("[Bridge] ========== extractTitle called ==========");
-      console.log("[Bridge] State base64 length:", stateBase64.length);
       const stateBytes = base64ToUint8Array(stateBase64);
-      console.log("[Bridge] State bytes length:", stateBytes.length);
       const tempDoc = new Doc();
-      console.log("[Bridge] Created temporary Y.Doc");
       applyUpdate(tempDoc, stateBytes);
-      console.log("[Bridge] Applied update to temporary doc");
       const fragment = tempDoc.getXmlFragment("content");
-      console.log('[Bridge] Got fragment "content", length:', fragment.length);
       const title = extractTitleFromFragment(fragment);
-      console.log("[Bridge] extractTitleFromFragment returned:", title);
       tempDoc.destroy();
-      console.log("[Bridge] Destroyed temporary doc");
-      console.log("[Bridge] ========== extractTitle complete ==========");
       return title;
     },
     extractContent(stateBase64) {
@@ -10216,21 +10263,52 @@ ${err.toString()}`);
       });
       return images;
     },
+    extractHeadings(noteId) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        throw new Error(`Note ${noteId} is not open`);
+      }
+      const content = doc2.getXmlFragment("content");
+      return extractHeadingsFromFragment(content);
+    },
     closeNote(noteId) {
       const doc2 = openNotes.get(noteId);
       if (!doc2) {
         return;
       }
+      const count = noteRefCounts.get(noteId) ?? 1;
+      if (count > 1) {
+        noteRefCounts.set(noteId, count - 1);
+        return;
+      }
       doc2.destroy();
       openNotes.delete(noteId);
+      noteRefCounts.delete(noteId);
+      noteVectorClocks.delete(noteId);
+    },
+    isNoteOpen(noteId) {
+      return openNotes.has(noteId);
+    },
+    moveNoteToFolder(noteId, folderId) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        throw new Error(`Note ${noteId} is not open`);
+      }
+      const metadata = doc2.getMap("metadata");
+      doc2.transact(() => {
+        metadata.set("folderId", folderId);
+        metadata.set("modified", Date.now());
+      });
+      const stateBytes = encodeStateAsUpdate(doc2);
+      return uint8ArrayToBase64(stateBytes);
     },
     // ==================== Folder Tree Operations ====================
     createFolderTree(sdId) {
       if (openFolderTrees.has(sdId)) {
-        throw new Error(`Folder tree for SD ${sdId} is already open`);
+        return;
       }
       const folderTree = new FolderTreeDoc(sdId);
-      openFolderTrees.set(sdId, folderTree.doc);
+      openFolderTrees.set(sdId, folderTree);
     },
     loadFolderTree(sdId, stateBase64) {
       if (openFolderTrees.has(sdId)) {
@@ -10238,71 +10316,194 @@ ${err.toString()}`);
       }
       const folderTree = new FolderTreeDoc(sdId);
       const stateBytes = base64ToUint8Array(stateBase64);
-      applyUpdate(folderTree.doc, stateBytes);
-      openFolderTrees.set(sdId, folderTree.doc);
+      folderTree.applyUpdate(stateBytes);
+      openFolderTrees.set(sdId, folderTree);
     },
     applyFolderTreeUpdate(sdId, updateBase64) {
-      const doc2 = openFolderTrees.get(sdId);
-      if (!doc2) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
         throw new Error(`Folder tree for SD ${sdId} is not open`);
       }
       const updateBytes = base64ToUint8Array(updateBase64);
-      applyUpdate(doc2, updateBytes);
+      folderTree.applyUpdate(updateBytes);
     },
     applyFolderTreeLogFile(sdId, logFileBase64) {
-      const doc2 = openFolderTrees.get(sdId);
-      if (!doc2) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
         throw new Error(`Folder tree for SD ${sdId} is not open`);
       }
       const fileBytes = base64ToUint8Array(logFileBase64);
       const parsed = parseLogFile(fileBytes);
       let applied = 0;
       for (const record of parsed.records) {
-        applyUpdate(doc2, record.data);
+        folderTree.applyUpdate(record.data);
         applied++;
       }
       return applied;
     },
     getFolderTreeState(sdId) {
-      const doc2 = openFolderTrees.get(sdId);
-      if (!doc2) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
         throw new Error(`Folder tree for SD ${sdId} is not open`);
       }
-      const stateBytes = encodeStateAsUpdate(doc2);
+      const stateBytes = folderTree.encodeStateAsUpdate();
       return uint8ArrayToBase64(stateBytes);
     },
     closeFolderTree(sdId) {
-      const doc2 = openFolderTrees.get(sdId);
-      if (!doc2) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
         return;
       }
-      doc2.destroy();
+      folderTree.destroy();
       openFolderTrees.delete(sdId);
     },
     extractFolders(sdId) {
-      const doc2 = openFolderTrees.get(sdId);
-      if (!doc2) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
         throw new Error(`Folder tree for SD ${sdId} is not open`);
       }
-      const foldersMap = doc2.getMap("folders");
-      const result = [];
-      foldersMap.forEach((folderMap) => {
-        result.push({
-          id: folderMap.get("id"),
-          name: folderMap.get("name"),
-          parentId: folderMap.get("parentId") ?? null,
-          sdId: folderMap.get("sdId"),
-          order: folderMap.get("order"),
-          deleted: folderMap.get("deleted")
+      const folders = folderTree.getVisibleFolders();
+      return folders.map((f) => ({
+        id: f.id,
+        name: f.name,
+        parentId: f.parentId,
+        sdId: f.sdId,
+        order: f.order,
+        deleted: f.deleted
+      }));
+    },
+    // ==================== Folder Manipulation Operations ====================
+    // Returns { folderId: string, updateBase64: string } - the new folder ID and the incremental update
+    createFolder(sdId, parentId, name) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
+        throw new Error(`Folder tree for SD ${sdId} is not open`);
+      }
+      const folderId = generateCompactId();
+      const siblings = parentId ? folderTree.getChildFolders(parentId) : folderTree.getRootFolders();
+      const maxOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) : -1;
+      const order = maxOrder + 1;
+      let updateBytes = null;
+      const updateHandler = (update) => {
+        updateBytes = update;
+      };
+      folderTree.doc.on("update", updateHandler);
+      try {
+        folderTree.createFolder({
+          id: folderId,
+          name,
+          parentId,
+          sdId,
+          order,
+          deleted: false
         });
-      });
-      result.sort((a, b) => {
-        if (a.order !== b.order) {
-          return a.order - b.order;
-        }
-        return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-      });
-      return result;
+      } finally {
+        folderTree.doc.off("update", updateHandler);
+      }
+      if (!updateBytes) {
+        throw new Error("No update generated from createFolder");
+      }
+      return {
+        folderId,
+        updateBase64: uint8ArrayToBase64(updateBytes)
+      };
+    },
+    // Returns the incremental update as base64
+    renameFolder(sdId, folderId, newName) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
+        throw new Error(`Folder tree for SD ${sdId} is not open`);
+      }
+      let updateBytes = null;
+      const updateHandler = (update) => {
+        updateBytes = update;
+      };
+      folderTree.doc.on("update", updateHandler);
+      try {
+        folderTree.updateFolder(folderId, { name: newName });
+      } finally {
+        folderTree.doc.off("update", updateHandler);
+      }
+      if (!updateBytes) {
+        throw new Error("No update generated from renameFolder");
+      }
+      return uint8ArrayToBase64(updateBytes);
+    },
+    // Returns { updateBase64: string, parentId: string | null } - the incremental update and the deleted folder's parent
+    deleteFolder(sdId, folderId) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
+        throw new Error(`Folder tree for SD ${sdId} is not open`);
+      }
+      const folder = folderTree.getFolder(folderId);
+      const parentId = folder?.parentId ?? null;
+      let updateBytes = null;
+      const updateHandler = (update) => {
+        updateBytes = update;
+      };
+      folderTree.doc.on("update", updateHandler);
+      try {
+        folderTree.deleteFolder(folderId);
+      } finally {
+        folderTree.doc.off("update", updateHandler);
+      }
+      if (!updateBytes) {
+        throw new Error("No update generated from deleteFolder");
+      }
+      return {
+        updateBase64: uint8ArrayToBase64(updateBytes),
+        parentId
+      };
+    },
+    // Returns the incremental update as base64
+    moveFolder(sdId, folderId, newParentId) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
+        throw new Error(`Folder tree for SD ${sdId} is not open`);
+      }
+      const newSiblings = newParentId ? folderTree.getChildFolders(newParentId) : folderTree.getRootFolders();
+      const maxOrder = newSiblings.length > 0 ? Math.max(...newSiblings.map((f) => f.order)) : -1;
+      let updateBytes = null;
+      const updateHandler = (update) => {
+        updateBytes = update;
+      };
+      folderTree.doc.on("update", updateHandler);
+      try {
+        folderTree.updateFolder(folderId, {
+          parentId: newParentId,
+          order: maxOrder + 1
+        });
+      } finally {
+        folderTree.doc.off("update", updateHandler);
+      }
+      if (!updateBytes) {
+        throw new Error("No update generated from moveFolder");
+      }
+      return uint8ArrayToBase64(updateBytes);
+    },
+    // Returns the incremental update as base64
+    reorderFolder(sdId, folderId, newIndex) {
+      const folderTree = openFolderTrees.get(sdId);
+      if (!folderTree) {
+        throw new Error(`Folder tree for SD ${sdId} is not open`);
+      }
+      let updateBytes = null;
+      const updateHandler = (update) => {
+        updateBytes = update;
+      };
+      folderTree.doc.on("update", updateHandler);
+      try {
+        folderTree.reorderFolder(folderId, newIndex);
+      } finally {
+        folderTree.doc.off("update", updateHandler);
+      }
+      if (!updateBytes) {
+        throw new Error("No update generated from reorderFolder");
+      }
+      return uint8ArrayToBase64(updateBytes);
+    },
+    generateFolderId() {
+      return generateCompactId();
     },
     // ==================== File Name Utilities ====================
     parseUpdateFilename(filename) {
@@ -10332,6 +10533,29 @@ ${err.toString()}`);
       return uint8ArrayToBase64(logData);
     },
     /**
+     * Create just a log record (without header) from an update.
+     * Used to append to an existing log file.
+     *
+     * @param updateBase64 - The Yjs update as base64 string
+     * @param timestamp - Timestamp for the record
+     * @param sequence - Sequence number for the record (default 1)
+     * @returns Base64-encoded log record (no header) ready to append
+     */
+    createLogRecordFromUpdate(updateBase64, timestamp, sequence = 1) {
+      const updateBytes = base64ToUint8Array(updateBase64);
+      const recordData = writeLogRecord(timestamp, sequence, updateBytes);
+      return uint8ArrayToBase64(recordData);
+    },
+    /**
+     * Get the size of the log file header in bytes.
+     * Used to determine append offset in existing files.
+     *
+     * @returns Header size (5 bytes)
+     */
+    getLogHeaderSize() {
+      return LOG_HEADER_SIZE;
+    },
+    /**
      * Generate a log filename for a note update.
      *
      * Format: {profileId}_{instanceId}_{timestamp}.crdtlog
@@ -10355,17 +10579,250 @@ ${err.toString()}`);
         doc2.destroy();
       }
       openNotes.clear();
-      for (const doc2 of openFolderTrees.values()) {
-        doc2.destroy();
+      for (const folderTree of openFolderTrees.values()) {
+        folderTree.destroy();
       }
       openFolderTrees.clear();
     },
     getOpenDocumentCount() {
       return openNotes.size + openFolderTrees.size;
     },
+    // ==================== Activity Sync Helpers ====================
+    processActivityFile(filename, content, ownProfileId, ownInstanceId) {
+      const parsed = parseActivityFilename(filename);
+      if (!parsed) {
+        return [];
+      }
+      if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) {
+        return [];
+      }
+      const otherInstanceId = parsed.instanceId;
+      const allLines = content.split("\n");
+      const hasTrailingNewline = content.endsWith("\n");
+      const lines = hasTrailingNewline ? allLines.filter((l) => l.length > 0) : allLines.slice(0, -1).filter((l) => l.length > 0);
+      if (lines.length === 0) {
+        return [];
+      }
+      const lastSeenCount = activityWatermarks.get(otherInstanceId) ?? 0;
+      if (lines.length < lastSeenCount && lastSeenCount > 0) {
+        console.log(
+          `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
+        );
+        activityWatermarks.set(otherInstanceId, lines.length);
+        _swiftSaveActivityWatermark(otherInstanceId, lines.length);
+        return [];
+      }
+      const newLines = lines.slice(lastSeenCount);
+      const results = [];
+      for (const line of newLines) {
+        const parts = line.split("|");
+        if (parts.length < 2) continue;
+        const noteId = parts[0];
+        if (!noteId) continue;
+        let sequence;
+        let profileId;
+        if (parts.length >= 3) {
+          profileId = parts[1] ?? "";
+          sequence = parseInt(parts[2] ?? "0");
+        } else {
+          const profileSeq = parts[1] ?? "";
+          const seqParts = profileSeq.split("_");
+          sequence = parseInt(seqParts[seqParts.length - 1] ?? "0");
+          profileId = seqParts.slice(0, -1).join("_");
+        }
+        results.push({
+          noteId,
+          profileId,
+          sequence,
+          instanceId: otherInstanceId
+        });
+      }
+      if (lines.length > lastSeenCount) {
+        activityWatermarks.set(otherInstanceId, lines.length);
+        _swiftSaveActivityWatermark(otherInstanceId, lines.length);
+      }
+      return results;
+    },
+    resetActivityWatermarks() {
+      activityWatermarks.clear();
+    },
+    initActivityWatermarks() {
+      try {
+        const json = _swiftLoadActivityWatermarks();
+        const data = JSON.parse(json);
+        activityWatermarks.clear();
+        for (const entry of data) {
+          activityWatermarks.set(entry.instanceId, entry.lineCount);
+        }
+        if (data.length > 0) {
+          console.log(`[ios-bridge] Loaded ${data.length} activity watermarks from DB`);
+        }
+      } catch (error) {
+        console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
+      }
+    },
+    getActivityWatermark(instanceId) {
+      return activityWatermarks.get(instanceId) ?? 0;
+    },
+    parseActivityFilename(filename) {
+      const parsed = parseActivityFilename(filename);
+      if (!parsed) return null;
+      return {
+        profileId: parsed.profileId,
+        instanceId: parsed.instanceId
+      };
+    },
+    // ==================== Snapshot Caching Operations ====================
+    // These match desktop's implementation in note-storage-manager.ts
+    /**
+     * Load a note from cached state and initialize vector clock.
+     * Call this before applying incremental log files.
+     *
+     * @param noteId - The note ID
+     * @param cachedStateBase64 - Base64-encoded Y.Doc state from DB cache
+     * @param vectorClockJson - JSON string of vector clock from DB cache
+     * @returns true if cache was successfully applied
+     */
+    loadNoteFromCache(noteId, cachedStateBase64, vectorClockJson) {
+      try {
+        if (!openNotes.has(noteId)) {
+          const noteDoc = new NoteDoc(noteId);
+          openNotes.set(noteId, noteDoc.doc);
+        }
+        const doc2 = openNotes.get(noteId);
+        const stateBytes = base64ToUint8Array(cachedStateBase64);
+        applyUpdate(doc2, stateBytes);
+        const vectorClock = JSON.parse(vectorClockJson);
+        noteVectorClocks.set(noteId, vectorClock);
+        return true;
+      } catch (error) {
+        console.log(`[ios-bridge] Failed to load note from cache: ${String(error)}`);
+        return false;
+      }
+    },
+    /**
+     * Apply a log file and track it in the vector clock.
+     * Matches desktop's applyLogRecords behavior in note-storage-manager.ts
+     *
+     * @param noteId - The note ID
+     * @param logFileBase64 - Base64-encoded log file data
+     * @param filename - The log filename (used for vector clock tracking)
+     * @returns Number of updates applied (0 if skipped as already applied)
+     */
+    applyLogFileWithTracking(noteId, logFileBase64, filename) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        throw new Error(`Note ${noteId} is not open`);
+      }
+      const parsedFilename = parseLogFilenameHelper(filename);
+      if (!parsedFilename) {
+        const fileBytes2 = base64ToUint8Array(logFileBase64);
+        const parsed2 = parseLogFile(fileBytes2);
+        for (const record of parsed2.records) {
+          applyUpdate(doc2, record.data);
+        }
+        return parsed2.records.length;
+      }
+      const { instanceId } = parsedFilename;
+      let clock = noteVectorClocks.get(noteId);
+      if (!clock) {
+        clock = {};
+        noteVectorClocks.set(noteId, clock);
+      }
+      const existingEntry = clock[instanceId];
+      let startSequence = 0;
+      if (existingEntry && existingEntry.file === filename) {
+        startSequence = existingEntry.sequence;
+      } else if (existingEntry) {
+        if (filename <= existingEntry.file) {
+          return 0;
+        }
+        startSequence = 0;
+      }
+      const fileBytes = base64ToUint8Array(logFileBase64);
+      const parsed = parseLogFile(fileBytes);
+      let applied = 0;
+      let maxSequence = startSequence;
+      let lastOffset = LOG_HEADER_SIZE;
+      for (const record of parsed.records) {
+        if (record.sequence <= startSequence) {
+          continue;
+        }
+        applyUpdate(doc2, record.data);
+        applied++;
+        if (record.sequence > maxSequence) {
+          maxSequence = record.sequence;
+        }
+        lastOffset = fileBytes.length;
+      }
+      if (maxSequence > startSequence) {
+        clock[instanceId] = {
+          sequence: maxSequence,
+          offset: lastOffset,
+          file: filename
+        };
+      }
+      return applied;
+    },
+    /**
+     * Get the current vector clock for a note as JSON.
+     * Format matches desktop: {instanceId: {sequence, offset, file}}
+     *
+     * @param noteId - The note ID
+     * @returns JSON string of vector clock, or "{}" if not tracking
+     */
+    getVectorClock(noteId) {
+      const clock = noteVectorClocks.get(noteId);
+      if (!clock) {
+        return "{}";
+      }
+      return JSON.stringify(clock);
+    },
+    /**
+     * Check if a log file should be applied based on vector clock.
+     * Returns whether to apply and what sequence to start from.
+     * Matches desktop's logic in note-storage-manager.ts applyLogRecords()
+     *
+     * @param vectorClockJson - JSON string of vector clock
+     * @param filename - The log filename to check
+     * @param instanceId - The instance ID from the filename
+     * @returns { shouldApply: boolean, startSequence: number }
+     */
+    shouldApplyLogFile(vectorClockJson, filename, instanceId) {
+      try {
+        const vectorClock = JSON.parse(vectorClockJson);
+        const existingEntry = vectorClock[instanceId];
+        if (!existingEntry) {
+          return { shouldApply: true, startSequence: 0 };
+        }
+        if (existingEntry.file === filename) {
+          return { shouldApply: true, startSequence: existingEntry.sequence };
+        }
+        if (filename <= existingEntry.file) {
+          return { shouldApply: false, startSequence: 0 };
+        }
+        return { shouldApply: true, startSequence: 0 };
+      } catch {
+        return { shouldApply: true, startSequence: 0 };
+      }
+    },
+    /**
+     * Parse a log filename to extract components.
+     * Supports both formats:
+     * - New dot format: {profileId}.{instanceId}.{timestamp}.crdtlog
+     * - Old underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
+     *
+     * @param filename - The log filename
+     * @returns Parsed components or null if invalid
+     */
+    parseLogFilename(filename) {
+      return parseLogFilenameHelper(filename);
+    },
     // Internal state (exposed for debugging)
     _openNotes: openNotes,
-    _openFolderTrees: openFolderTrees
+    _openFolderTrees: openFolderTrees,
+    _activityWatermarks: activityWatermarks,
+    _noteVectorClocks: noteVectorClocks
   };
   globalThis.NoteCoveBridge = bridge;
   var ios_bridge_default = bridge;

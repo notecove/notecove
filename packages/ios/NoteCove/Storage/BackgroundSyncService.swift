@@ -51,6 +51,28 @@ final class BackgroundSyncService: ObservableObject {
     /// How long to protect notes from being overwritten after sync from other instance
     private let recentSyncProtectionSeconds: TimeInterval = 10.0
 
+    /// Polling group: notes waiting for CRDT files to sync from other instances
+    /// Maps noteId -> (sdId, sdURL, instanceId, expectedSequence, addedTime)
+    private var pollingGroup: [String: PollingGroupEntry] = [:]
+
+    /// Polling group entry
+    private struct PollingGroupEntry {
+        let sdId: String
+        let sdURL: URL
+        let instanceId: String
+        let expectedSequence: Int
+        let addedTime: Date
+    }
+
+    /// Polling group timer
+    private var pollingGroupTimer: Timer?
+
+    /// How often to check the polling group (seconds)
+    private let pollingGroupInterval: TimeInterval = 10.0
+
+    /// Maximum time to keep a note in the polling group before giving up (seconds)
+    private let pollingGroupMaxAge: TimeInterval = 120.0
+
     private init() {}
 
     // MARK: - Full Sync
@@ -175,6 +197,225 @@ final class BackgroundSyncService: ObservableObject {
         return true
     }
 
+    /// Check if a note has CRDT files from a specific instance
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdURL: The storage directory URL
+    ///   - instanceId: The instance ID to look for
+    /// - Returns: True if files from the specified instance exist
+    private func hasFilesFromInstance(noteId: String, sdURL: URL, instanceId: String) -> Bool {
+        let logsDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId).appendingPathComponent("logs")
+
+        guard FileManager.default.fileExists(atPath: logsDir.path) else {
+            return false
+        }
+
+        do {
+            let files = try FileManager.default.contentsOfDirectory(atPath: logsDir.path)
+            for file in files {
+                guard file.hasSuffix(".crdtlog") else { continue }
+                // Filename formats:
+                // - iOS: {profileId}_{instanceId}_{timestamp}.crdtlog (uses _ separator)
+                // - Desktop: {profileId}.{instanceId}.{timestamp}.crdtlog (uses . separator)
+                // Check for both formats
+                if file.contains("_\(instanceId)_") || file.contains(".\(instanceId).") {
+                    return true
+                }
+            }
+        } catch {
+            print("[BackgroundSyncService] Error listing log files: \(error)")
+        }
+
+        return false
+    }
+
+    // MARK: - Activity-Based Sync
+
+    /// Sync notes based on activity entries from other instances
+    /// This is the main entry point when ActivityMonitor detects changes
+    func syncFromActivity(_ entries: [ActivityEntry]) async {
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            return
+        }
+
+        let sdId = activeDir.id
+
+        // Group entries by noteId, keeping highest sequence per instance
+        var noteEntries: [String: ActivityEntry] = [:]
+        for entry in entries {
+            let existing = noteEntries[entry.noteId]
+            if existing == nil || entry.sequence > existing!.sequence {
+                noteEntries[entry.noteId] = entry
+            }
+        }
+
+        print("[BackgroundSyncService] syncFromActivity: \(noteEntries.count) notes to sync")
+
+        var syncedAny = false
+        let now = Date()
+
+        for (noteId, entry) in noteEntries {
+            // Sync immediately with whatever CRDT files are available
+            do {
+                _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                syncedAny = true
+
+                // Track sync from other instance
+                recentlySyncedFromOther[noteId] = now
+
+                // Check if we have files from the source instance
+                let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
+
+                // Push to editor if note is open
+                if NoteEditorBridge.shared.currentNoteId == noteId {
+                    // Close the note first - it may be open from editor's initial load
+                    // This allows loadNoteState to create a fresh ydoc with all updates
+                    crdtManager.closeNote(noteId: noteId)
+
+                    if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId) {
+                        print("[BackgroundSyncService] Pushing update to editor for note \(noteId)")
+                        NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
+                        crdtManager.closeNote(noteId: noteId)
+                    } else {
+                        print("[BackgroundSyncService] Failed to load state for editor push of note \(noteId)")
+                    }
+                }
+
+                // If we didn't find files from the source instance, add to polling group
+                // for another sync once the CRDT files arrive via iCloud
+                if !hasFiles {
+                    print("[BackgroundSyncService] No files from \(entry.instanceId) for \(noteId) yet, adding to polling group")
+                    addToPollingGroup(
+                        noteId: noteId,
+                        sdId: sdId,
+                        sdURL: sdURL,
+                        instanceId: entry.instanceId,
+                        expectedSequence: entry.sequence
+                    )
+                }
+
+                // Post notification
+                NotificationCenter.default.post(
+                    name: .noteDidSyncFromOtherInstance,
+                    object: nil,
+                    userInfo: ["noteId": noteId]
+                )
+            } catch {
+                print("[BackgroundSyncService] Error syncing \(noteId): \(error)")
+            }
+        }
+
+        if syncedAny {
+            NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        }
+    }
+
+    // MARK: - Polling Group
+
+    /// Add a note to the polling group for persistent polling
+    private func addToPollingGroup(noteId: String, sdId: String, sdURL: URL, instanceId: String, expectedSequence: Int) {
+        pollingGroup[noteId] = PollingGroupEntry(
+            sdId: sdId,
+            sdURL: sdURL,
+            instanceId: instanceId,
+            expectedSequence: expectedSequence,
+            addedTime: Date()
+        )
+        startPollingGroupTimer()
+        print("[BackgroundSyncService] Added \(noteId) to polling group (waiting for \(instanceId)), now tracking \(pollingGroup.count) notes")
+    }
+
+    /// Remove a note from the polling group
+    private func removeFromPollingGroup(noteId: String) {
+        pollingGroup.removeValue(forKey: noteId)
+        if pollingGroup.isEmpty {
+            stopPollingGroupTimer()
+        }
+    }
+
+    /// Start the polling group timer if not already running
+    private func startPollingGroupTimer() {
+        guard pollingGroupTimer == nil else { return }
+        pollingGroupTimer = Timer.scheduledTimer(withTimeInterval: pollingGroupInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                await self?.checkPollingGroup()
+            }
+        }
+        print("[BackgroundSyncService] Started polling group timer (interval: \(pollingGroupInterval)s)")
+    }
+
+    /// Stop the polling group timer
+    private func stopPollingGroupTimer() {
+        pollingGroupTimer?.invalidate()
+        pollingGroupTimer = nil
+        print("[BackgroundSyncService] Stopped polling group timer")
+    }
+
+    /// Check notes in the polling group
+    private func checkPollingGroup() async {
+        guard !pollingGroup.isEmpty else { return }
+
+        let now = Date()
+        var syncedNotes: [String] = []
+        var expiredNotes: [String] = []
+
+        print("[BackgroundSyncService] Checking polling group with \(pollingGroup.count) notes")
+
+        for (noteId, entry) in pollingGroup {
+            // Check if note has expired
+            let age = now.timeIntervalSince(entry.addedTime)
+            if age > pollingGroupMaxAge {
+                print("[BackgroundSyncService] Note \(noteId) expired in polling group after \(Int(age))s")
+                expiredNotes.append(noteId)
+                continue
+            }
+
+            // Check if files from the expected instance have arrived
+            if hasFilesFromInstance(noteId: noteId, sdURL: entry.sdURL, instanceId: entry.instanceId) {
+                print("[BackgroundSyncService] Found files from \(entry.instanceId) for \(noteId) in polling group, syncing")
+                do {
+                    _ = try await syncNote(noteId: noteId, sdId: entry.sdId, sdURL: entry.sdURL)
+                    syncedNotes.append(noteId)
+
+                    // Track sync and push to editor
+                    recentlySyncedFromOther[noteId] = now
+                    if NoteEditorBridge.shared.currentNoteId == noteId {
+                        // Close the note first - it may be open from editor's initial load
+                        crdtManager.closeNote(noteId: noteId)
+
+                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId) {
+                            print("[BackgroundSyncService] Pushing update to editor for note \(noteId) from polling group")
+                            NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
+                            crdtManager.closeNote(noteId: noteId)
+                        } else {
+                            print("[BackgroundSyncService] Failed to load state for editor push of note \(noteId) from polling group")
+                        }
+                    }
+
+                    NotificationCenter.default.post(
+                        name: .noteDidSyncFromOtherInstance,
+                        object: nil,
+                        userInfo: ["noteId": noteId]
+                    )
+                } catch {
+                    print("[BackgroundSyncService] Error syncing note \(noteId) from polling group: \(error)")
+                }
+            }
+        }
+
+        // Remove synced and expired notes from polling group
+        for noteId in syncedNotes + expiredNotes {
+            removeFromPollingGroup(noteId: noteId)
+        }
+
+        // Notify UI if we synced anything
+        if !syncedNotes.isEmpty {
+            NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            print("[BackgroundSyncService] Polling group synced \(syncedNotes.count) notes: \(syncedNotes)")
+        }
+    }
+
     /// Sync notes that changed (detected by SyncMonitor, ActivityMonitor, or local auto-save)
     /// - Parameter noteIds: IDs of notes that changed
     /// - Parameter fromOtherInstance: If true, posts per-note notifications and pushes live updates to open editor
@@ -212,6 +453,8 @@ final class BackgroundSyncService: ObservableObject {
             }
 
             do {
+                // Note: For activity-based syncing from other instances, use syncFromActivity() instead
+                // This path is for SyncMonitor file-change detection and local auto-save
                 _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
                 syncedAny = true
 
@@ -223,12 +466,18 @@ final class BackgroundSyncService: ObservableObject {
 
                     // Check if this note is open in the editor
                     if NoteEditorBridge.shared.currentNoteId == noteId {
+                        // Close the note first - it may be open from editor's initial load
+                        crdtManager.closeNote(noteId: noteId)
+
                         // Load the note state to push to editor
                         // This reloads from disk to get the merged state
                         if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId) {
+                            print("[BackgroundSyncService] Pushing update to editor for note \(noteId) from syncChangedNotes")
                             NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
                             // Close the note we just loaded (editor has its own copy)
                             crdtManager.closeNote(noteId: noteId)
+                        } else {
+                            print("[BackgroundSyncService] Failed to load state for editor push of note \(noteId) from syncChangedNotes")
                         }
                     }
 

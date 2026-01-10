@@ -2,27 +2,35 @@
  * Activity Sync
  *
  * Reads other instances' activity logs to detect which notes have changed.
- * This is the iOS equivalent of the desktop's activity-sync.ts.
+ * Uses the shared ios-bridge for watermark tracking and parsing.
  *
  * Log format: noteId|profileId|sequenceNumber
  * Filename format: {profileId}.{instanceId}.log
  */
 
 import Foundation
+import JavaScriptCore
 
-/// Parsed activity filename components
-struct ParsedActivityFilename {
-    let filename: String
-    let profileId: String?
-    let instanceId: String
+/// Activity entry with sync information
+struct ActivityEntry {
+    let noteId: String
+    let profileId: String
+    let sequence: Int
+    let instanceId: String // Source instance from filename - for CRDT file matching
 }
 
 /// Reads activity logs from other instances to detect changed notes
+/// Uses the shared JS bridge for watermark tracking
+@MainActor
 class ActivitySync {
-    private var lastSeenLineCount: [String: Int] = [:] // instanceId -> line count
     private let ownInstanceId: String
     private let ownProfileId: String
     private let activityDir: URL
+
+    /// Get bridge dynamically - CRDTManager may not be initialized when ActivitySync is created
+    private var bridge: JSValue? {
+        return CRDTManager.shared.getBridge()
+    }
 
     init(activityDir: URL, ownInstanceId: String, ownProfileId: String) {
         self.activityDir = activityDir
@@ -31,147 +39,79 @@ class ActivitySync {
         print("[ActivitySync] Initialized with activityDir=\(activityDir.path), ownInstanceId=\(ownInstanceId), ownProfileId=\(ownProfileId)")
     }
 
-    /// Parse activity log filename to extract profile and instance IDs.
-    /// Supports three formats:
-    /// - New: {profileId}.{instanceId}.log
-    /// - Old: {profileId}_{instanceId}.log
-    /// - Oldest: {instanceId}.log
-    func parseActivityFilename(_ filename: String) -> ParsedActivityFilename? {
-        guard filename.hasSuffix(".log") else { return nil }
-        let baseName = String(filename.dropLast(4))
-
-        // Helper to check valid ID length
-        // Valid IDs are:
-        // - 22 chars (compact UUID)
-        // - 36 chars (full UUID)
-        // - starts with "ios-" (iOS instance ID format)
-        func isValidIdLength(_ s: String) -> Bool {
-            return s.count == 22 || s.count == 36 || s.hasPrefix("ios-")
-        }
-
-        // Try new format: {profileId}.{instanceId}.log
-        if let dotIndex = baseName.lastIndex(of: ".") {
-            let firstPart = String(baseName[..<dotIndex])
-            let secondPart = String(baseName[baseName.index(after: dotIndex)...])
-            if isValidIdLength(firstPart) && isValidIdLength(secondPart) {
-                return ParsedActivityFilename(
-                    filename: filename,
-                    profileId: firstPart,
-                    instanceId: secondPart
-                )
-            }
-        }
-
-        // Try old format: {profileId}_{instanceId}.log
-        if let underscoreIndex = baseName.lastIndex(of: "_") {
-            let firstPart = String(baseName[..<underscoreIndex])
-            let secondPart = String(baseName[baseName.index(after: underscoreIndex)...])
-            if isValidIdLength(firstPart) && isValidIdLength(secondPart) {
-                return ParsedActivityFilename(
-                    filename: filename,
-                    profileId: firstPart,
-                    instanceId: secondPart
-                )
-            }
-        }
-
-        // Oldest format: {instanceId}.log
-        return ParsedActivityFilename(
-            filename: filename,
-            profileId: nil,
-            instanceId: baseName
-        )
-    }
-
     /// Sync from other instances' activity logs.
-    /// Returns set of affected note IDs.
-    func syncFromOtherInstances() -> Set<String> {
-        var affectedNotes = Set<String>()
+    /// Returns array of activity entries for notes that need syncing.
+    func syncFromOtherInstances() -> [ActivityEntry] {
+        var entries: [ActivityEntry] = []
 
         let fileManager = FileManager.default
         guard let files = try? fileManager.contentsOfDirectory(atPath: activityDir.path) else {
-            // Directory might not exist yet - that's okay
-            return affectedNotes
+            return entries
         }
 
         for file in files {
-            guard let parsed = parseActivityFilename(file) else { continue }
+            guard file.hasSuffix(".log") else { continue }
 
-            // Skip our own log file - match by profileId (different instances of same user)
-            // The profileId identifies the user, instanceId identifies the device
-            if parsed.profileId == ownProfileId {
-                continue
-            }
-
-            // Also skip if instanceId matches (shouldn't happen but be safe)
-            if parsed.instanceId == ownInstanceId {
-                continue
-            }
-
-            let otherInstanceId = parsed.instanceId
             let filePath = activityDir.appendingPathComponent(file)
-
             guard let content = try? String(contentsOf: filePath, encoding: .utf8) else {
                 print("[ActivitySync] Failed to read \(file)")
                 continue
             }
 
-            // Split by newlines, handle incomplete last line
-            var allLines = content.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            let hasTrailingNewline = content.hasSuffix("\n")
-
-            // If no trailing newline, the last line is incomplete (still being written)
-            if !hasTrailingNewline && !allLines.isEmpty {
-                allLines.removeLast()
-            }
-            let lines = allLines.filter { !$0.isEmpty }
-
-            guard !lines.isEmpty else { continue }
-
-            let lastSeenCount = lastSeenLineCount[otherInstanceId] ?? 0
-
-            // Gap detection: file was compacted/truncated
-            if lines.count < lastSeenCount && lastSeenCount > 0 {
-                print("[ActivitySync] File compaction detected for \(otherInstanceId), resetting watermark")
-                lastSeenLineCount[otherInstanceId] = lines.count
+            // Use bridge to process the file (handles watermarks and parsing)
+            guard let bridge = bridge else {
+                print("[ActivitySync] Bridge not available - CRDTManager.isInitialized=\(CRDTManager.shared.isInitialized)")
                 continue
             }
 
-            // Only log if there are new lines
-            if lines.count > lastSeenCount {
-                print("[ActivitySync] Reading \(file): \(lines.count) lines, lastSeenCount=\(lastSeenCount), newLines=\(lines.count - lastSeenCount)")
+            guard let result = bridge.invokeMethod(
+                "processActivityFile",
+                withArguments: [file, content, ownProfileId, ownInstanceId]
+            ) else {
+                continue
             }
 
-            // Process only new lines
-            let startIndex = min(lastSeenCount, lines.count)
-            let newLines = Array(lines.suffix(from: startIndex))
+            // Convert JS array to Swift
+            guard let jsArray = result.toArray() as? [[String: Any]] else {
+                continue
+            }
 
-            for line in newLines {
-                let parts = line.split(separator: "|").map(String.init)
-                // Line format: noteId|profileId|sequenceNumber
-                guard parts.count >= 1, let noteId = parts.first, !noteId.isEmpty else {
+            for item in jsArray {
+                guard let noteId = item["noteId"] as? String,
+                      let profileId = item["profileId"] as? String,
+                      let instanceId = item["instanceId"] as? String else {
                     continue
                 }
-                affectedNotes.insert(noteId)
+                let sequence = (item["sequence"] as? Int) ?? 0
+
+                entries.append(ActivityEntry(
+                    noteId: noteId,
+                    profileId: profileId,
+                    sequence: sequence,
+                    instanceId: instanceId
+                ))
             }
 
-            // Update watermark
-            if lines.count > lastSeenCount {
-                lastSeenLineCount[otherInstanceId] = lines.count
+            if !jsArray.isEmpty {
+                print("[ActivitySync] Processed \(file): \(jsArray.count) new entries")
             }
         }
 
-        return affectedNotes
+        return entries
     }
 
     /// Reset watermark tracking (for testing or when switching SDs)
     func resetWatermarks() {
-        lastSeenLineCount.removeAll()
+        bridge?.invokeMethod("resetActivityWatermarks", withArguments: [])
         print("[ActivitySync] Watermarks reset")
     }
 
     /// Get the current watermark for a specific instance (for debugging)
     func getWatermark(for instanceId: String) -> Int {
-        return lastSeenLineCount[instanceId] ?? 0
+        guard let result = bridge?.invokeMethod("getActivityWatermark", withArguments: [instanceId]),
+              let watermark = result.toNumber()?.intValue else {
+            return 0
+        }
+        return watermark
     }
 }
