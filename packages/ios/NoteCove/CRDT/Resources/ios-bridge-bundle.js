@@ -10596,6 +10596,7 @@ ${err.toString()}`);
           `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
         );
         activityWatermarks.set(otherInstanceId, lines.length);
+        _swiftSaveActivityWatermark(otherInstanceId, lines.length);
         return [];
       }
       const newLines = lines.slice(lastSeenCount);
@@ -10625,11 +10626,27 @@ ${err.toString()}`);
       }
       if (lines.length > lastSeenCount) {
         activityWatermarks.set(otherInstanceId, lines.length);
+        _swiftSaveActivityWatermark(otherInstanceId, lines.length);
       }
       return results;
     },
     resetActivityWatermarks() {
       activityWatermarks.clear();
+    },
+    initActivityWatermarks() {
+      try {
+        const json = _swiftLoadActivityWatermarks();
+        const data = JSON.parse(json);
+        activityWatermarks.clear();
+        for (const entry of data) {
+          activityWatermarks.set(entry.instanceId, entry.lineCount);
+        }
+        if (data.length > 0) {
+          console.log(`[ios-bridge] Loaded ${data.length} activity watermarks from DB`);
+        }
+      } catch (error) {
+        console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
+      }
     },
     getActivityWatermark(instanceId) {
       return activityWatermarks.get(instanceId) ?? 0;

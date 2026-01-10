@@ -142,6 +142,10 @@ interface NoteCoveBridge {
   // Reset activity sync watermarks (e.g., when switching SDs)
   resetActivityWatermarks(): void;
 
+  // Initialize activity watermarks from persisted DB data
+  // Called on bridge init to restore watermarks from previous session
+  initActivityWatermarks(): void;
+
   // Get current watermark for an instance (for debugging)
   getActivityWatermark(instanceId: string): number;
 
@@ -189,6 +193,10 @@ declare global {
   function _swiftListFiles(directory: string, pattern: string | null): string[];
   function _swiftFileExists(path: string): boolean;
   function _swiftCreateDirectory(path: string): boolean;
+
+  // Activity watermark persistence functions exposed from Swift
+  function _swiftSaveActivityWatermark(instanceId: string, lineCount: number): boolean;
+  function _swiftLoadActivityWatermarks(): string; // JSON array of {instanceId, lineCount}
 }
 
 // Storage for open documents
@@ -1238,6 +1246,8 @@ const bridge: NoteCoveBridge = {
         `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
       );
       activityWatermarks.set(otherInstanceId, lines.length);
+      // Persist to DB
+      _swiftSaveActivityWatermark(otherInstanceId, lines.length);
       return [];
     }
 
@@ -1280,9 +1290,10 @@ const bridge: NoteCoveBridge = {
       });
     }
 
-    // Update watermark
+    // Update watermark and persist to DB
     if (lines.length > lastSeenCount) {
       activityWatermarks.set(otherInstanceId, lines.length);
+      _swiftSaveActivityWatermark(otherInstanceId, lines.length);
     }
 
     return results;
@@ -1290,6 +1301,25 @@ const bridge: NoteCoveBridge = {
 
   resetActivityWatermarks(): void {
     activityWatermarks.clear();
+    // Note: DB clearing is handled by Swift when switching SDs
+    // via DatabaseManager.deleteActivityWatermarks()
+  },
+
+  initActivityWatermarks(): void {
+    // Load watermarks from DB via Swift callback
+    try {
+      const json = _swiftLoadActivityWatermarks();
+      const data = JSON.parse(json) as Array<{ instanceId: string; lineCount: number }>;
+      activityWatermarks.clear();
+      for (const entry of data) {
+        activityWatermarks.set(entry.instanceId, entry.lineCount);
+      }
+      if (data.length > 0) {
+        console.log(`[ios-bridge] Loaded ${data.length} activity watermarks from DB`);
+      }
+    } catch (error) {
+      console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
+    }
   },
 
   getActivityWatermark(instanceId: string): number {

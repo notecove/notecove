@@ -161,6 +161,10 @@ final class CRDTManager: ObservableObject {
         }
 
         isInitialized = true
+
+        // Initialize activity watermarks from DB
+        bridge?.invokeMethod("initActivityWatermarks", withArguments: [])
+
         print("[CRDTManager] Initialized successfully")
     }
 
@@ -289,6 +293,42 @@ final class CRDTManager: ObservableObject {
             }
         }
         context.setObject(createDirectory, forKeyedSubscript: "_swiftCreateDirectory" as NSString)
+
+        // _swiftSaveActivityWatermark: Save activity log watermark to DB
+        let saveActivityWatermark: @convention(block) (String, Int) -> Bool = { [weak self] instanceId, lineCount in
+            guard self != nil else { return false }
+            guard let activeDir = StorageDirectoryManager.shared.activeDirectory else { return false }
+
+            do {
+                try DatabaseManager.shared.saveActivityWatermark(
+                    sdId: activeDir.id,
+                    instanceId: instanceId,
+                    lineCount: Int64(lineCount)
+                )
+                return true
+            } catch {
+                print("[CRDTManager] Failed to save activity watermark: \(error)")
+                return false
+            }
+        }
+        context.setObject(saveActivityWatermark, forKeyedSubscript: "_swiftSaveActivityWatermark" as NSString)
+
+        // _swiftLoadActivityWatermarks: Load all activity watermarks from DB as JSON
+        let loadActivityWatermarks: @convention(block) () -> String = { [weak self] in
+            guard self != nil else { return "[]" }
+            guard let activeDir = StorageDirectoryManager.shared.activeDirectory else { return "[]" }
+
+            do {
+                let records = try DatabaseManager.shared.fetchActivityWatermarks(sdId: activeDir.id)
+                let data = records.map { ["instanceId": $0.instanceId, "lineCount": $0.lastOffset] }
+                let jsonData = try JSONSerialization.data(withJSONObject: data)
+                return String(data: jsonData, encoding: .utf8) ?? "[]"
+            } catch {
+                print("[CRDTManager] Failed to load activity watermarks: \(error)")
+                return "[]"
+            }
+        }
+        context.setObject(loadActivityWatermarks, forKeyedSubscript: "_swiftLoadActivityWatermarks" as NSString)
     }
 
     /// Convert a simple glob pattern to regex

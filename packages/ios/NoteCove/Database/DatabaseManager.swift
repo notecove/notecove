@@ -452,6 +452,40 @@ final class DatabaseManager {
         }
     }
 
+    // MARK: - Activity Log State
+
+    /// Fetch all activity log watermarks for a storage directory
+    func fetchActivityWatermarks(sdId: String) throws -> [ActivityLogStateRecord] {
+        try pool.read { db in
+            try ActivityLogStateRecord
+                .filter(ActivityLogStateRecord.Columns.sdId == sdId)
+                .fetchAll(db)
+        }
+    }
+
+    /// Save or update an activity log watermark
+    func saveActivityWatermark(sdId: String, instanceId: String, lineCount: Int64) throws {
+        try pool.write { db in
+            let record = ActivityLogStateRecord(
+                sdId: sdId,
+                instanceId: instanceId,
+                lastOffset: lineCount,
+                logFile: "" // We track by line count, not file offset
+            )
+            try record.save(db)
+        }
+    }
+
+    /// Delete all activity watermarks for a storage directory (e.g., when SD is removed)
+    func deleteActivityWatermarks(sdId: String) throws {
+        try pool.write { db in
+            try db.execute(
+                sql: "DELETE FROM activity_log_state WHERE sd_id = ?",
+                arguments: [sdId]
+            )
+        }
+    }
+
     // MARK: - Bulk Operations
 
     /// Clear all cached data (for re-sync from CRDT)
