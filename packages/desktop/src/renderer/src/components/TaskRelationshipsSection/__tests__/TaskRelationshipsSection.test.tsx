@@ -28,9 +28,17 @@ jest.mock('../../../hooks/useTasks', () => ({
   useProjectTasks: () => mockUseProjectTasks(),
 }));
 
+// Use valid compact UUIDs (22 chars, base64url encoded)
+// These are proper compact UUIDs that formatTaskSlug/normalizeUuid can handle
+const VALID_TASK_ID = 'aDjw5qmHQxaPJwGqLJsqMw'; // 22 char compact UUID
+const VALID_PARENT_ID = 'bEkx6rnIRyaPKxHrMKtrNx'; // 22 char compact UUID
+const VALID_CHILD_1_ID = 'cFlz7soJSzaQLyIsMltuOy'; // 22 char compact UUID
+const VALID_CHILD_2_ID = 'dGm08tpKT0bRMzJtNmuuPz'; // 22 char compact UUID
+const VALID_BLOCKER_ID = 'eHn19uqLU1cSN0KuOnvvQ0'; // 22 char compact UUID
+
 // Sample task data
 const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
-  id: 'task-123',
+  id: VALID_TASK_ID,
   title: 'Test Task',
   sdId: 'sd-1',
   folderId: 'folder-1',
@@ -61,7 +69,8 @@ describe('TaskLink', () => {
   it('renders task slug and title', () => {
     render(<TaskLink task={task} />);
 
-    expect(screen.getByText(/PROJ-task-12/)).toBeInTheDocument();
+    // Slug format is PROJ-xxx where xxx is the first few chars of the compact ID
+    expect(screen.getByText(/PROJ-aDj/)).toBeInTheDocument();
     expect(screen.getByText('Test Task')).toBeInTheDocument();
   });
 
@@ -70,7 +79,7 @@ describe('TaskLink', () => {
 
     // State dot should be present (it's a Box - MUI renders with class, not inline style)
     // Just verify the component renders without error - the dot is present as a Box
-    expect(screen.getByText(/PROJ-task-12/)).toBeInTheDocument();
+    expect(screen.getByText(/PROJ-aDj/)).toBeInTheDocument();
   });
 
   it('shows completed chip for terminal tasks', () => {
@@ -229,16 +238,16 @@ describe('TaskRelationshipsSection', () => {
   });
 
   it('renders relationships section title', () => {
-    render(<TaskRelationshipsSection taskId="task-123" />);
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     expect(screen.getByText('Relationships')).toBeInTheDocument();
   });
 
   it('shows parent task when present', () => {
-    const parent = createMockTask({ id: 'parent-1', title: 'The Parent Task Title' });
+    const parent = createMockTask({ id: VALID_PARENT_ID, title: 'The Parent Task Title' });
     mockUseParentTask.mockReturnValue({ parent, loading: false, error: null });
 
-    render(<TaskRelationshipsSection taskId="task-123" />);
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     // The section label is "Parent Task", the task title is unique
     expect(screen.getByText('Parent Task')).toBeInTheDocument();
@@ -247,12 +256,12 @@ describe('TaskRelationshipsSection', () => {
 
   it('shows subtasks when present', () => {
     const children = [
-      createMockTask({ id: 'child-1', title: 'Child Task 1' }),
-      createMockTask({ id: 'child-2', title: 'Child Task 2' }),
+      createMockTask({ id: VALID_CHILD_1_ID, title: 'Child Task 1' }),
+      createMockTask({ id: VALID_CHILD_2_ID, title: 'Child Task 2' }),
     ];
     mockUseChildTasks.mockReturnValue({ children, loading: false, error: null });
 
-    render(<TaskRelationshipsSection taskId="task-123" />);
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     expect(screen.getByText('Subtasks')).toBeInTheDocument();
     expect(screen.getByText('Child Task 1')).toBeInTheDocument();
@@ -260,7 +269,7 @@ describe('TaskRelationshipsSection', () => {
   });
 
   it('shows blockers when present', () => {
-    const blockers = [createMockTask({ id: 'blocker-1', title: 'Blocking Task' })];
+    const blockers = [createMockTask({ id: VALID_BLOCKER_ID, title: 'Blocking Task' })];
     mockUseBlockingTasks.mockReturnValue({
       blockers,
       loading: false,
@@ -269,32 +278,32 @@ describe('TaskRelationshipsSection', () => {
       removeBlocker: jest.fn(),
     });
 
-    render(<TaskRelationshipsSection taskId="task-123" />);
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     expect(screen.getByText('Blocked By')).toBeInTheDocument();
     expect(screen.getByText('Blocking Task')).toBeInTheDocument();
   });
 
   it('shows empty message for no blockers', () => {
-    render(<TaskRelationshipsSection taskId="task-123" />);
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     expect(screen.getByText('Not blocked by any tasks')).toBeInTheDocument();
   });
 
   it('calls onTaskClick when related task clicked', () => {
-    const parent = createMockTask({ id: 'parent-1', title: 'My Parent Task Title' });
+    const parent = createMockTask({ id: VALID_PARENT_ID, title: 'My Parent Task Title' });
     mockUseParentTask.mockReturnValue({ parent, loading: false, error: null });
 
     const onTaskClick = jest.fn();
-    render(<TaskRelationshipsSection taskId="task-123" onTaskClick={onTaskClick} />);
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} onTaskClick={onTaskClick} />);
 
     // Click the task title (unique text)
     fireEvent.click(screen.getByText('My Parent Task Title'));
-    expect(onTaskClick).toHaveBeenCalledWith('parent-1');
+    expect(onTaskClick).toHaveBeenCalledWith(VALID_PARENT_ID);
   });
 
   it('opens picker when add blocker clicked', () => {
-    render(<TaskRelationshipsSection taskId="task-123" />);
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     fireEvent.click(screen.getByLabelText('Add blocker'));
 
@@ -303,7 +312,7 @@ describe('TaskRelationshipsSection', () => {
 
   it('removes blocker when remove clicked', async () => {
     const removeBlocker = jest.fn();
-    const blockers = [createMockTask({ id: 'blocker-1', title: 'Blocking Task' })];
+    const blockers = [createMockTask({ id: VALID_BLOCKER_ID, title: 'Blocking Task' })];
     mockUseBlockingTasks.mockReturnValue({
       blockers,
       loading: false,
@@ -312,21 +321,21 @@ describe('TaskRelationshipsSection', () => {
       removeBlocker,
     });
 
-    render(<TaskRelationshipsSection taskId="task-123" />);
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     // Find and click remove button (the one in the blocker row)
     const removeButton = screen.getByLabelText('Remove task link');
     fireEvent.click(removeButton);
 
     await waitFor(() => {
-      expect(removeBlocker).toHaveBeenCalledWith('blocker-1');
+      expect(removeBlocker).toHaveBeenCalledWith(VALID_BLOCKER_ID);
     });
   });
 
   it('returns null when task is not found', () => {
     mockUseTask.mockReturnValue({ task: null, loading: false, error: null });
 
-    const { container } = render(<TaskRelationshipsSection taskId="task-123" />);
+    const { container } = render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     expect(container).toBeEmptyDOMElement();
   });

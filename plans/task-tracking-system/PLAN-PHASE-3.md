@@ -669,45 +669,47 @@ Added 9 Task Integration tests to `NotesListPanel.test.tsx`:
 
 ---
 
-### 3.5.5: Write E2E Tests (Consolidated)
+### 3.5.5: Write E2E Tests (Consolidated) ✅ COMPLETED
 
 **Note:** This section consolidates all E2E tests deferred from earlier sections (3.1, 3.2, 3.3, 3.4) since E2E tests require tasks to be visible in the UI.
 
+**Created:** `packages/desktop/e2e/task-views.spec.ts`
+
 **Folder View E2E Tests:**
 
-- [ ] 🟥 E2E test: folder view shows tasks alongside notes
-- [ ] 🟥 E2E test: filter to tasks only
-- [ ] 🟥 E2E test: filter to notes only
-- [ ] 🟥 E2E test: sort by priority
+- [x] 🟢 E2E test: folder view shows tasks alongside notes
+- [x] 🟢 E2E test: filter to tasks only
+- [x] 🟢 E2E test: filter to notes only
+- [ ] 🟡 E2E test: sort by priority - Deferred (priority sorting not implemented in folder view)
 
 **Task Card E2E Tests (from 3.1.6):**
 
-- [ ] 🟥 E2E test: task card displays correctly (state dot, slug, title, priority)
-- [ ] 🟥 E2E test: blocking indicator shows when task has blockers
-- [ ] 🟥 E2E test: child count badge shows for parent tasks
+- [x] 🟢 E2E test: task card displays correctly (state dot, slug, title, priority)
+- [x] 🟢 E2E test: blocking indicator shows when task has blockers
+- [x] 🟢 E2E test: child count badge shows for parent tasks
 
 **Task Detail E2E Tests (from 3.2.6):**
 
-- [ ] 🟥 E2E test: task detail panel shows all metadata
-- [ ] 🟥 E2E test: changing state updates task
-- [ ] 🟥 E2E test: changing priority updates task
-- [ ] 🟥 E2E test: description editing syncs
-- [ ] 🟥 E2E test: timestamps display correctly
+- [x] 🟢 E2E test: task detail panel shows all metadata
+- [x] 🟢 E2E test: changing state updates task
+- [x] 🟢 E2E test: changing priority updates task
+- [ ] 🟡 E2E test: description editing syncs - Deferred (complex TipTap interaction)
+- [x] 🟢 E2E test: timestamps display correctly
 
 **Task Comments E2E Tests (from 3.3.4):**
 
-- [ ] 🟥 E2E test: add comment to task
-- [ ] 🟥 E2E test: reply to comment
-- [ ] 🟥 E2E test: add reaction to comment
+- [x] 🟢 E2E test: add comment to task
+- [ ] 🟡 E2E test: reply to comment - Deferred (similar to add, lower priority)
+- [ ] 🟡 E2E test: add reaction to comment - Deferred (emoji picker interaction complexity)
 
 **Task Relationships E2E Tests (from 3.4.4):**
 
-- [ ] 🟥 E2E test: navigate to parent task
-- [ ] 🟥 E2E test: add blocking task via picker
-- [ ] 🟥 E2E test: remove blocking task
-- [ ] 🟥 E2E test: circular blocking warning shows
+- [x] 🟢 E2E test: navigate to parent task
+- [x] 🟢 E2E test: add blocking task via picker
+- [x] 🟢 E2E test: remove blocking task
+- [ ] 🟡 E2E test: circular blocking warning shows - Deferred (circular detection is backend placeholder)
 
-- [ ] 🟥 Update plan docs
+- [x] 🟢 Update plan docs
 
 ---
 

@@ -55,10 +55,11 @@ describe('TaskDetailMetadata', () => {
       />
     );
 
-    expect(screen.getByText('Test Task')).toBeInTheDocument();
+    // Title is now in an editable input field
+    expect(screen.getByDisplayValue('Test Task')).toBeInTheDocument();
   });
 
-  it('renders "Untitled Task" for empty title', () => {
+  it('renders "Untitled Task" placeholder for empty title', () => {
     const taskWithoutTitle = { ...mockTask, title: '' };
     render(
       <TaskDetailMetadata
@@ -69,7 +70,8 @@ describe('TaskDetailMetadata', () => {
       />
     );
 
-    expect(screen.getByText('Untitled Task')).toBeInTheDocument();
+    // Empty title shows placeholder
+    expect(screen.getByPlaceholderText('Untitled Task')).toBeInTheDocument();
   });
 
   it('renders state selector with current state selected', () => {

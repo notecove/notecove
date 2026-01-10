@@ -18,6 +18,7 @@ const mockElectronAPI = {
   project: {
     list: jest.fn().mockResolvedValue([]),
     getStates: jest.fn().mockResolvedValue([]),
+    getTypes: jest.fn().mockResolvedValue([]),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
@@ -25,6 +26,10 @@ const mockElectronAPI = {
     onStateUpdated: jest.fn().mockReturnValue(noop),
     onStateRemoved: jest.fn().mockReturnValue(noop),
     onStatesReordered: jest.fn().mockReturnValue(noop),
+    onTypeAdded: jest.fn().mockReturnValue(noop),
+    onTypeUpdated: jest.fn().mockReturnValue(noop),
+    onTypeRemoved: jest.fn().mockReturnValue(noop),
+    onTypesReordered: jest.fn().mockReturnValue(noop),
   },
 };
 
@@ -162,11 +167,12 @@ describe('CreateTaskDialog', () => {
       { timeout: 3000 }
     );
 
-    // folderId is set from the project's defaultFolderId
+    // folderId is set from the project's defaultFolderId, priority defaults to 3 (Medium)
     expect(mockElectronAPI.task.create).toHaveBeenCalledWith({
       title: 'My New Task',
       projectId: 'project-1',
       folderId: 'folder-1',
+      priority: 3,
     });
 
     // Callbacks should be called
