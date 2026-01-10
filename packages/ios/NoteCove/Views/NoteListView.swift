@@ -23,6 +23,10 @@ struct NoteListView: View {
     @State private var showingMoveSheet = false
     @State private var availableFolders: [Folder] = []
 
+    // Note info state
+    @State private var noteForInfo: Note?
+    @State private var showingNoteInfo = false
+
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @ObservedObject private var syncMonitor = SyncMonitor.shared
 
@@ -88,6 +92,15 @@ struct NoteListView: View {
                                     } label: {
                                         Label("Move to Folder", systemImage: "folder")
                                     }
+
+                                    Divider()
+
+                                    Button {
+                                        noteForInfo = note
+                                        showingNoteInfo = true
+                                    } label: {
+                                        Label("Note Info", systemImage: "info.circle")
+                                    }
                                 }
                         }
                     }
@@ -117,6 +130,12 @@ struct NoteListView: View {
                         }
                     }
                     .presentationDetents([.medium, .large])
+                }
+                .sheet(isPresented: $showingNoteInfo) {
+                    if let note = noteForInfo {
+                        NoteInfoView(noteId: note.id)
+                            .presentationDetents([.large])
+                    }
                 }
                 .searchable(text: $searchText, prompt: "Search notes")
                 .onChange(of: searchText) { _, newValue in

@@ -441,6 +441,33 @@ final class CRDTManager: ObservableObject {
         bridge.invokeMethod("closeNote", withArguments: [noteId])
     }
 
+    /// Get the vector clock for an open note
+    /// - Parameter noteId: The note ID
+    /// - Returns: Vector clock JSON string, or nil if note is not open
+    func getVectorClock(noteId: String) -> String? {
+        guard isInitialized, let bridge = bridge else { return nil }
+        guard let result = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+              let clockJson = result.toString(),
+              clockJson != "{}" else {
+            return nil
+        }
+        return clockJson
+    }
+
+    /// Get the document state for an open note
+    /// - Parameter noteId: The note ID
+    /// - Returns: Base64-encoded document state, or nil if note is not open
+    func getDocumentState(noteId: String) -> String? {
+        guard isInitialized, let bridge = bridge else { return nil }
+        guard let result = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
+              let stateBase64 = result.toString(),
+              !stateBase64.isEmpty,
+              stateBase64 != "undefined" else {
+            return nil
+        }
+        return stateBase64
+    }
+
     /// Load a note and get its content as HTML for rendering
     /// - Parameter noteId: The note ID
     /// - Returns: HTML string of the note content
@@ -513,6 +540,7 @@ final class CRDTManager: ObservableObject {
 
     /// Load a note and get its Yjs state as base64 for the TipTap editor
     /// Note: This keeps the note open for editing. Call closeNote() when done.
+    /// Uses DB snapshot caching for faster loading - only applies new log files.
     /// - Parameter noteId: The note ID
     /// - Returns: Base64-encoded Yjs state
     func loadNoteStateForEditor(noteId: String) throws -> String {
@@ -525,23 +553,49 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
+        let sdId = activeDir.id
         let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
 
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             throw CRDTError.fileNotFound(notesDir.path)
         }
 
-        // Create the note in JS
-        bridge.invokeMethod("createNote", withArguments: [noteId])
+        // Try to load from DB cache first
+        var cachedVectorClock: String? = nil
+        let dbManager = DatabaseManager.shared
+        if dbManager.isInitialized,
+           let cachedState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: sdId) {
+            // Try to load from cache
+            let success = bridge.invokeMethod(
+                "loadNoteFromCache",
+                withArguments: [noteId, cachedState.documentState.base64EncodedString(), cachedState.vectorClock]
+            )
 
-        // Look for log files in the logs subdirectory
+            if let successValue = success?.toBool(), successValue {
+                cachedVectorClock = cachedState.vectorClock
+                print("[CRDTManager] Loaded note \(noteId) from DB cache")
+            }
+        }
+
+        // If no cache, create a fresh note
+        if cachedVectorClock == nil {
+            bridge.invokeMethod("createNote", withArguments: [noteId])
+            print("[CRDTManager] No cache for note \(noteId), loading from scratch")
+        }
+
+        // Look for log files and apply only new ones (matches desktop's applyLogRecords logic)
         let logsDir = notesDir.appendingPathComponent("logs")
+        var newRecordsApplied = 0
+        var filesProcessed = 0
+        var filesSkipped = 0
+
         if FileManager.default.fileExists(atPath: logsDir.path) {
             let files = try FileManager.default.contentsOfDirectory(
                 at: logsDir,
                 includingPropertiesForKeys: nil
             )
 
+            // Sort by filename (contains timestamp, so lexicographic sort gives chronological order)
             let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
 
             for file in sortedFiles {
@@ -553,13 +607,30 @@ final class CRDTManager: ObservableObject {
                 let data = try Data(contentsOf: file)
                 let base64 = data.base64EncodedString()
 
-                bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
+                // Apply with tracking - the JS side handles the vector clock logic
+                // It uses sequence numbers to skip already-applied records (matches desktop)
+                let result = bridge.invokeMethod("applyLogFileWithTracking", withArguments: [noteId, base64, filename])
+                let appliedCount = result?.toInt32() ?? 0
+
+                if appliedCount > 0 {
+                    newRecordsApplied += Int(appliedCount)
+                    filesProcessed += 1
+                } else {
+                    filesSkipped += 1
+                }
 
                 if let exception = jsContext?.exception {
                     print("[CRDTManager] Error applying log file \(filename): \(exception)")
                     jsContext?.exception = nil
                 }
             }
+        }
+
+        let totalFiles = filesProcessed + filesSkipped
+        if cachedVectorClock != nil {
+            print("[CRDTManager] Note \(noteId): \(newRecordsApplied) new records from \(filesProcessed) files, skipped \(filesSkipped) already-processed files (\(totalFiles) total)")
+        } else {
+            print("[CRDTManager] Note \(noteId): loaded \(newRecordsApplied) records from \(totalFiles) files (no cache)")
         }
 
         // Get the document state as base64
@@ -578,6 +649,56 @@ final class CRDTManager: ObservableObject {
 
         // Note: We don't close the note here - it stays open for editing
         return stateBase64
+    }
+
+    /// Save a snapshot of the note's current state to the database
+    /// This enables fast loading next time via loadNoteStateForEditor
+    /// - Parameter noteId: The note ID
+    func saveNoteSnapshot(noteId: String) {
+        guard isInitialized, let bridge = bridge else { return }
+        guard let activeDir = storageManager.activeDirectory else { return }
+
+        let sdId = activeDir.id
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        // Get current document state
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
+              let stateBase64 = stateResult.toString(),
+              !stateBase64.isEmpty,
+              stateBase64 != "undefined" else {
+            print("[CRDTManager] saveNoteSnapshot: note \(noteId) not open or no state")
+            return
+        }
+
+        // Get current vector clock
+        guard let clockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+              let vectorClock = clockResult.toString() else {
+            print("[CRDTManager] saveNoteSnapshot: failed to get vector clock for \(noteId)")
+            return
+        }
+
+        // Decode state to Data
+        guard let stateData = Data(base64Encoded: stateBase64) else {
+            print("[CRDTManager] saveNoteSnapshot: failed to decode state for \(noteId)")
+            return
+        }
+
+        // Save to database
+        let record = NoteSyncStateRecord(
+            noteId: noteId,
+            sdId: sdId,
+            vectorClock: vectorClock,
+            documentState: stateData,
+            updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+
+        do {
+            try dbManager.saveNoteSyncState(record)
+            print("[CRDTManager] Saved snapshot for note \(noteId), state size: \(stateData.count) bytes")
+        } catch {
+            print("[CRDTManager] Failed to save snapshot for \(noteId): \(error)")
+        }
     }
 
     /// Save a CRDT update to disk as a new log file

@@ -264,6 +264,19 @@ final class DatabaseManager {
         }
     }
 
+    /// Update only the modified timestamp for a note
+    /// This is a lightweight operation for local auto-saves that doesn't require
+    /// loading the full CRDT state just to extract title
+    func updateNoteModifiedTimestamp(id: String) throws {
+        try pool.write { db in
+            let modified = Int64(Date().timeIntervalSince1970 * 1000)
+            try db.execute(
+                sql: "UPDATE notes SET modified = ? WHERE id = ?",
+                arguments: [modified, id]
+            )
+        }
+    }
+
     // MARK: - Folder Operations
 
     /// Fetch all folders
@@ -407,6 +420,35 @@ final class DatabaseManager {
             arguments.append(limit)
 
             return try NoteWithSearchInfo.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
+        }
+    }
+
+    // MARK: - Note Sync State Operations
+
+    /// Fetch the cached sync state for a note
+    func fetchNoteSyncState(noteId: String, sdId: String) throws -> NoteSyncStateRecord? {
+        try pool.read { db in
+            try NoteSyncStateRecord
+                .filter(NoteSyncStateRecord.Columns.noteId == noteId)
+                .filter(NoteSyncStateRecord.Columns.sdId == sdId)
+                .fetchOne(db)
+        }
+    }
+
+    /// Save or update the sync state for a note
+    func saveNoteSyncState(_ record: NoteSyncStateRecord) throws {
+        try pool.write { db in
+            try record.save(db)
+        }
+    }
+
+    /// Delete the sync state for a note (e.g., when note is deleted or cache is invalidated)
+    func deleteNoteSyncState(noteId: String, sdId: String) throws {
+        try pool.write { db in
+            try db.execute(
+                sql: "DELETE FROM note_sync_state WHERE note_id = ? AND sd_id = ?",
+                arguments: [noteId, sdId]
+            )
         }
     }
 

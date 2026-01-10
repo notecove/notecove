@@ -148,10 +148,31 @@ interface NoteCoveBridge {
   // Parse activity filename to extract profileId and instanceId
   parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null;
 
+  // Snapshot caching operations (matches desktop format)
+  // Load note from cached state, returns true if cache was used
+  loadNoteFromCache(noteId: string, cachedStateBase64: string, vectorClockJson: string): boolean;
+  // Apply a log file and update vector clock, returns number of updates applied
+  // filename format: {profileId}_{instanceId}_{timestamp}.crdtlog
+  applyLogFileWithTracking(noteId: string, logFileBase64: string, filename: string): number;
+  // Get the current vector clock for a note as JSON (matches desktop VectorClock format)
+  getVectorClock(noteId: string): string;
+  // Check if log file has new records based on vector clock
+  // Returns: { shouldApply: boolean, startSequence: number } - startSequence is 0 to apply all records
+  shouldApplyLogFile(
+    vectorClockJson: string,
+    filename: string,
+    instanceId: string
+  ): { shouldApply: boolean; startSequence: number };
+  // Parse a log filename to extract instanceId (for vector clock lookup)
+  parseLogFilename(
+    filename: string
+  ): { profileId: string | null; instanceId: string; timestamp: number } | null;
+
   // Internal state
   _openNotes: Map<string, Y.Doc>;
   _openFolderTrees: Map<string, FolderTreeDoc>;
   _activityWatermarks: Map<string, number>; // instanceId -> line count
+  _noteVectorClocks: Map<string, VectorClock>; // noteId -> VectorClock
 }
 
 // Initialize the global bridge object
@@ -174,6 +195,64 @@ declare global {
 const openNotes = new Map<string, Y.Doc>();
 const openFolderTrees = new Map<string, FolderTreeDoc>();
 const activityWatermarks = new Map<string, number>(); // instanceId -> line count processed
+
+// Vector clock tracking for incremental note loading
+// Same format as desktop: {instanceId: {sequence, offset, file}}
+// Maps noteId -> VectorClock
+interface VectorClockEntry {
+  sequence: number;
+  offset: number;
+  file: string;
+}
+type VectorClock = Record<string, VectorClockEntry>;
+const noteVectorClocks = new Map<string, VectorClock>();
+
+/**
+ * Parse a log filename to extract components.
+ * Supports both formats:
+ * - New dot format: {profileId}.{instanceId}.{timestamp}.crdtlog
+ * - Old underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
+ */
+function parseLogFilenameHelper(
+  filename: string
+): { profileId: string | null; instanceId: string; timestamp: number } | null {
+  // Try new dot format first: {profileId}.{instanceId}.{timestamp}.crdtlog
+  const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+  if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
+    return {
+      profileId: dotMatch[1],
+      instanceId: dotMatch[2],
+      timestamp: parseInt(dotMatch[3], 10),
+    };
+  }
+
+  // Try old underscore format: {instanceId}_{timestamp}.crdtlog (no profileId)
+  // or {profileId}_{instanceId}_{timestamp}.crdtlog
+  const underscoreMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
+  if (underscoreMatch && underscoreMatch[1] && underscoreMatch[2]) {
+    const prefix = underscoreMatch[1];
+    const timestamp = parseInt(underscoreMatch[2], 10);
+
+    // Check if prefix contains underscore (has profileId)
+    const lastUnderscore = prefix.lastIndexOf('_');
+    if (lastUnderscore > 0) {
+      return {
+        profileId: prefix.substring(0, lastUnderscore),
+        instanceId: prefix.substring(lastUnderscore + 1),
+        timestamp,
+      };
+    }
+
+    // No underscore in prefix, entire prefix is instanceId
+    return {
+      profileId: null,
+      instanceId: prefix,
+      timestamp,
+    };
+  }
+
+  return null;
+}
 
 // Utility: Base64 encoding/decoding
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -722,6 +801,7 @@ const bridge: NoteCoveBridge = {
 
     doc.destroy();
     openNotes.delete(noteId);
+    noteVectorClocks.delete(noteId); // Clean up vector clock tracking
   },
 
   moveNoteToFolder(noteId: string, folderId: string | null): string {
@@ -1216,9 +1296,7 @@ const bridge: NoteCoveBridge = {
     return activityWatermarks.get(instanceId) ?? 0;
   },
 
-  parseActivityFilename(
-    filename: string
-  ): { profileId: string | null; instanceId: string } | null {
+  parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null {
     const parsed = sharedParseActivityFilename(filename);
     if (!parsed) return null;
     return {
@@ -1227,10 +1305,214 @@ const bridge: NoteCoveBridge = {
     };
   },
 
+  // ==================== Snapshot Caching Operations ====================
+  // These match desktop's implementation in note-storage-manager.ts
+
+  /**
+   * Load a note from cached state and initialize vector clock.
+   * Call this before applying incremental log files.
+   *
+   * @param noteId - The note ID
+   * @param cachedStateBase64 - Base64-encoded Y.Doc state from DB cache
+   * @param vectorClockJson - JSON string of vector clock from DB cache
+   * @returns true if cache was successfully applied
+   */
+  loadNoteFromCache(noteId: string, cachedStateBase64: string, vectorClockJson: string): boolean {
+    try {
+      // Create the note if not already open
+      if (!openNotes.has(noteId)) {
+        const noteDoc = new NoteDoc(noteId);
+        openNotes.set(noteId, noteDoc.doc);
+      }
+
+      const doc = openNotes.get(noteId)!;
+
+      // Apply cached state
+      const stateBytes = base64ToUint8Array(cachedStateBase64);
+      Y.applyUpdate(doc, stateBytes);
+
+      // Initialize vector clock from JSON (desktop format: {instanceId: {sequence, offset, file}})
+      const vectorClock = JSON.parse(vectorClockJson) as VectorClock;
+      noteVectorClocks.set(noteId, vectorClock);
+
+      return true;
+    } catch (error) {
+      console.log(`[ios-bridge] Failed to load note from cache: ${String(error)}`);
+      return false;
+    }
+  },
+
+  /**
+   * Apply a log file and track it in the vector clock.
+   * Matches desktop's applyLogRecords behavior in note-storage-manager.ts
+   *
+   * @param noteId - The note ID
+   * @param logFileBase64 - Base64-encoded log file data
+   * @param filename - The log filename (used for vector clock tracking)
+   * @returns Number of updates applied (0 if skipped as already applied)
+   */
+  applyLogFileWithTracking(noteId: string, logFileBase64: string, filename: string): number {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    // Parse filename to get instanceId
+    const parsedFilename = parseLogFilenameHelper(filename);
+    if (!parsedFilename) {
+      // Invalid filename format, apply anyway but don't track
+      const fileBytes = base64ToUint8Array(logFileBase64);
+      const parsed = parseLogFile(fileBytes);
+      for (const record of parsed.records) {
+        Y.applyUpdate(doc, record.data);
+      }
+      return parsed.records.length;
+    }
+
+    const { instanceId } = parsedFilename;
+
+    // Get or create vector clock for this note
+    let clock = noteVectorClocks.get(noteId);
+    if (!clock) {
+      clock = {};
+      noteVectorClocks.set(noteId, clock);
+    }
+
+    const existingEntry = clock[instanceId];
+
+    // Determine what to skip based on vector clock (matches desktop logic)
+    let startSequence = 0;
+
+    if (existingEntry && existingEntry.file === filename) {
+      // Same file - start after last read sequence
+      startSequence = existingEntry.sequence;
+    } else if (existingEntry) {
+      // Different file - check if this file is newer
+      if (filename <= existingEntry.file) {
+        // This file is older or same, skip entirely
+        return 0;
+      }
+      // Newer file, read from beginning
+      startSequence = 0;
+    }
+
+    // Parse and apply the log file
+    const fileBytes = base64ToUint8Array(logFileBase64);
+    const parsed = parseLogFile(fileBytes);
+
+    let applied = 0;
+    let maxSequence = startSequence;
+    let lastOffset = LOG_HEADER_SIZE; // Start after header
+
+    for (const record of parsed.records) {
+      // Skip records we've already seen (by sequence)
+      if (record.sequence <= startSequence) {
+        continue;
+      }
+
+      // Apply update to doc
+      Y.applyUpdate(doc, record.data);
+      applied++;
+
+      // Track the highest sequence seen
+      if (record.sequence > maxSequence) {
+        maxSequence = record.sequence;
+      }
+      // Note: We don't have exact byte offset from parseLogFile, estimate it
+      // This is fine since iOS always reads the whole file, offset is mainly for desktop's streaming
+      lastOffset = fileBytes.length;
+    }
+
+    // Update vector clock if we read any new records (matches desktop)
+    if (maxSequence > startSequence) {
+      clock[instanceId] = {
+        sequence: maxSequence,
+        offset: lastOffset,
+        file: filename,
+      };
+    }
+
+    return applied;
+  },
+
+  /**
+   * Get the current vector clock for a note as JSON.
+   * Format matches desktop: {instanceId: {sequence, offset, file}}
+   *
+   * @param noteId - The note ID
+   * @returns JSON string of vector clock, or "{}" if not tracking
+   */
+  getVectorClock(noteId: string): string {
+    const clock = noteVectorClocks.get(noteId);
+    if (!clock) {
+      return '{}';
+    }
+    return JSON.stringify(clock);
+  },
+
+  /**
+   * Check if a log file should be applied based on vector clock.
+   * Returns whether to apply and what sequence to start from.
+   * Matches desktop's logic in note-storage-manager.ts applyLogRecords()
+   *
+   * @param vectorClockJson - JSON string of vector clock
+   * @param filename - The log filename to check
+   * @param instanceId - The instance ID from the filename
+   * @returns { shouldApply: boolean, startSequence: number }
+   */
+  shouldApplyLogFile(
+    vectorClockJson: string,
+    filename: string,
+    instanceId: string
+  ): { shouldApply: boolean; startSequence: number } {
+    try {
+      const vectorClock = JSON.parse(vectorClockJson) as VectorClock;
+      const existingEntry = vectorClock[instanceId];
+
+      if (!existingEntry) {
+        // No record from this instance, apply all
+        return { shouldApply: true, startSequence: 0 };
+      }
+
+      if (existingEntry.file === filename) {
+        // Same file - might have new records after our sequence
+        return { shouldApply: true, startSequence: existingEntry.sequence };
+      }
+
+      // Different file - compare filenames (contain timestamps)
+      if (filename <= existingEntry.file) {
+        // This file is older or same as one we've processed, skip entirely
+        return { shouldApply: false, startSequence: 0 };
+      }
+
+      // Newer file, apply from beginning
+      return { shouldApply: true, startSequence: 0 };
+    } catch {
+      // Invalid JSON, consider file new
+      return { shouldApply: true, startSequence: 0 };
+    }
+  },
+
+  /**
+   * Parse a log filename to extract components.
+   * Supports both formats:
+   * - New dot format: {profileId}.{instanceId}.{timestamp}.crdtlog
+   * - Old underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
+   *
+   * @param filename - The log filename
+   * @returns Parsed components or null if invalid
+   */
+  parseLogFilename(
+    filename: string
+  ): { profileId: string | null; instanceId: string; timestamp: number } | null {
+    return parseLogFilenameHelper(filename);
+  },
+
   // Internal state (exposed for debugging)
   _openNotes: openNotes,
   _openFolderTrees: openFolderTrees,
   _activityWatermarks: activityWatermarks,
+  _noteVectorClocks: noteVectorClocks,
 };
 
 // Expose to global scope
