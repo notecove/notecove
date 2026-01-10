@@ -5,6 +5,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskDetailHeader } from '../TaskDetailHeader';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import type { TaskCache, ProjectCache } from '../../../types/electron';
 
 // Mock window.electronAPI
@@ -58,12 +59,20 @@ const mockProject: ProjectCache = {
   openTaskCount: 5,
 };
 
+// Expected slug using the shared formatTaskSlug function
+const expectedSlugObj = formatTaskSlug(
+  mockTask.projectSlugPrefix,
+  mockTask.id,
+  MIN_UNIQUE_PREFIX_LENGTH
+);
+const expectedSlug = expectedSlugObj.short;
+
 describe('TaskDetailHeader', () => {
-  it('renders task slug', () => {
+  it('renders task slug in compressed format', () => {
     render(<TaskDetailHeader task={mockTask} project={mockProject} />);
 
-    // Slug should be projectSlugPrefix + short ID
-    expect(screen.getByText(/TEST-1234567/)).toBeInTheDocument();
+    // Slug should use compressed base64url format from @notecove/shared
+    expect(screen.getByText(expectedSlug)).toBeInTheDocument();
   });
 
   it('renders project name', () => {
@@ -79,26 +88,11 @@ describe('TaskDetailHeader', () => {
     expect(screen.getByText(/Modified:/)).toBeInTheDocument();
   });
 
-  it('renders close button when onClose provided', () => {
-    const onClose = jest.fn();
-    render(<TaskDetailHeader task={mockTask} project={mockProject} onClose={onClose} />);
-
-    const closeButton = screen.getByLabelText('Close');
-    expect(closeButton).toBeInTheDocument();
-  });
-
-  it('does not render close button when onClose not provided', () => {
+  it('does not render close button', () => {
     render(<TaskDetailHeader task={mockTask} project={mockProject} />);
 
+    // Close button was removed - no longer part of the component
     expect(screen.queryByLabelText('Close')).not.toBeInTheDocument();
-  });
-
-  it('calls onClose when close button clicked', () => {
-    const onClose = jest.fn();
-    render(<TaskDetailHeader task={mockTask} project={mockProject} onClose={onClose} />);
-
-    fireEvent.click(screen.getByLabelText('Close'));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('copies slug to clipboard when copy button clicked', async () => {
@@ -108,7 +102,7 @@ describe('TaskDetailHeader', () => {
     fireEvent.click(copyButton);
 
     await waitFor(() => {
-      expect(mockWriteText).toHaveBeenCalledWith('TEST-1234567');
+      expect(mockWriteText).toHaveBeenCalledWith(expectedSlug);
     });
   });
 
@@ -126,7 +120,7 @@ describe('TaskDetailHeader', () => {
   it('renders without project', () => {
     render(<TaskDetailHeader task={mockTask} project={null} />);
 
-    expect(screen.getByText(/TEST-1234567/)).toBeInTheDocument();
+    expect(screen.getByText(expectedSlug)).toBeInTheDocument();
     expect(screen.queryByText('Test Project')).not.toBeInTheDocument();
   });
 });

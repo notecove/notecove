@@ -19,6 +19,7 @@ const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => 
   hasUncompletedBlockers: false,
   childCount: 0,
   modified: Date.now() - 3600000, // 1 hour ago
+  isTerminal: false,
   ...overrides,
 });
 
@@ -175,5 +176,33 @@ describe('TaskCard', () => {
     // Should show a date format like "Jan 1"
     const dateElement = screen.getByText(/[A-Z][a-z]{2} \d{1,2}/);
     expect(dateElement).toBeInTheDocument();
+  });
+
+  it('applies completed styling for terminal tasks', () => {
+    const task = createMockTask({ isTerminal: true, stateName: 'Done' });
+    render(<TaskCard task={task} />);
+
+    const container = screen.getByTestId(`task-card-${task.id}`);
+    // Should have reduced opacity for completed tasks
+    expect(container).toHaveStyle('opacity: 0.6');
+  });
+
+  it('applies strikethrough to title for terminal tasks', () => {
+    const task = createMockTask({ isTerminal: true, stateName: 'Done' });
+    render(<TaskCard task={task} />);
+
+    const title = screen.getByText('Fix the login flow bug');
+    expect(title).toHaveStyle('text-decoration: line-through');
+  });
+
+  it('does not apply completed styling for non-terminal tasks', () => {
+    const task = createMockTask({ isTerminal: false });
+    render(<TaskCard task={task} />);
+
+    const container = screen.getByTestId(`task-card-${task.id}`);
+    expect(container).toHaveStyle('opacity: 1');
+
+    const title = screen.getByText('Fix the login flow bug');
+    expect(title).toHaveStyle('text-decoration: none');
   });
 });

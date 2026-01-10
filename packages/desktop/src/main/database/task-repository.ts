@@ -21,11 +21,11 @@ import type {
 } from '@notecove/shared';
 import {
   DEFAULT_PRIORITY,
-  uuidToCompact,
+  normalizeUuid,
   formatTaskSlug,
   calculateUniquePrefixLength,
+  generateCompactId,
 } from '@notecove/shared';
-import { v4 as uuidv4 } from 'uuid';
 
 /**
  * Task cache entry (denormalized for efficient display)
@@ -126,7 +126,7 @@ export class TaskRepository {
    * Create a new task
    */
   async createTask(input: CreateTaskInput): Promise<TaskCache> {
-    const noteId = uuidv4();
+    const noteId = generateCompactId();
     const now = Date.now();
 
     // Get project to validate and get defaults
@@ -646,11 +646,11 @@ export class TaskRepository {
 
     // Find matches
     const matches: { taskId: UUID; title: string; slug: FormattedSlug }[] = [];
-    const encodedIds = tasks.map((t) => uuidToCompact(t.id));
+    const encodedIds = tasks.map((t) => normalizeUuid(t.id));
     const uniquePrefixLength = calculateUniquePrefixLength(encodedIds);
 
     for (const task of tasks) {
-      const encoded = uuidToCompact(task.id);
+      const encoded = normalizeUuid(task.id);
       if (encoded.startsWith(partialId)) {
         matches.push({
           taskId: task.id,
@@ -676,7 +676,7 @@ export class TaskRepository {
    */
   async calculateUniquePrefix(projectId: UUID, _taskId: UUID): Promise<number> {
     const tasks = await this.listTasks({ projectId });
-    const encodedIds = tasks.map((t) => uuidToCompact(t.id));
+    const encodedIds = tasks.map((t) => normalizeUuid(t.id));
     return calculateUniquePrefixLength(encodedIds);
   }
 

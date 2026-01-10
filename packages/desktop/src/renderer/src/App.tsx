@@ -1025,15 +1025,17 @@ function App(): React.ReactElement {
     });
 
     // Note Info - opens a new window instead of a dialog
+    // Works for both notes and tasks (tasks share the same ID as their underlying note)
     const cleanupNoteInfo = window.electronAPI.menu.onNoteInfo(() => {
-      if (selectedNoteId) {
-        void window.electronAPI.window.openNoteInfo(selectedNoteId).then((result) => {
+      const targetId = selectedNoteId ?? selectedTaskId;
+      if (targetId) {
+        void window.electronAPI.window.openNoteInfo(targetId).then((result) => {
           if (!result.success) {
             console.error('[Menu] Failed to open Note Info window:', result.error);
           }
         });
       } else {
-        console.log('[Menu] No note selected for Note Info');
+        console.log('[Menu] No note or task selected for Note Info');
       }
     });
 
@@ -1153,7 +1155,7 @@ function App(): React.ReactElement {
       cleanupPrint();
       cleanupFlagChanges();
     };
-  }, [selectedNoteId]);
+  }, [selectedNoteId, selectedTaskId]);
 
   const handleLayoutChange = (sizes: number[]): void => {
     // Save panel sizes - per-window if windowId available, otherwise global appState
@@ -1457,12 +1459,7 @@ function App(): React.ReactElement {
                       }
                       rightPanel={
                         selectedTaskId ? (
-                          <TaskDetailPanel
-                            taskId={selectedTaskId}
-                            onClose={() => {
-                              setSelectedTaskId(null);
-                            }}
-                          />
+                          <TaskDetailPanel taskId={selectedTaskId} />
                         ) : (
                           <EditorPanel
                             selectedNoteId={selectedNoteId}

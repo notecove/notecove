@@ -81,10 +81,41 @@ export function unregisterTaskHandlers(): void {
 
 function handleCreateTask(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, input: CreateTaskInput): Promise<TaskCache> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
+    // Create task records in database
     const task = await taskRepo.createTask(input);
+
+    // Load the note through CRDT manager to create the directory and initialize CRDT
+    // Tasks share the same note ID for their content storage
+    await crdtManager.loadNote(task.id, task.sdId);
+
+    const noteDoc = crdtManager.getNoteDoc(task.id);
+    if (noteDoc) {
+      noteDoc.initializeNote({
+        id: task.id,
+        created: task.created,
+        modified: task.modified,
+        sdId: task.sdId,
+        folderId: task.folderId,
+        deleted: false,
+        pinned: false,
+        // Task fields
+        isTask: true,
+        projectId: task.projectId,
+        stateId: task.stateId,
+        priority: task.priority,
+        typeId: task.typeId,
+        color: task.color,
+        parentTaskId: task.parentTaskId,
+      });
+    } else {
+      console.error(`[Task] Failed to get NoteDoc for ${task.id} after loading`);
+    }
+
+    // Unload the note since we're done initializing
+    await crdtManager.unloadNote(task.id);
 
     broadcastToAll('task:created', {
       task,

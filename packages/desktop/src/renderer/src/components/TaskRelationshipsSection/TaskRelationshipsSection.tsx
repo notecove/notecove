@@ -28,7 +28,7 @@ interface TaskRelationshipsSectionProps {
   onTaskClick?: (taskId: string) => void;
 }
 
-type PickerMode = 'blocker' | 'discovered' | null;
+type PickerMode = 'blocker' | 'discovered' | 'parent' | null;
 
 export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationshipsSectionProps) {
   const { task } = useTask(taskId);
@@ -108,6 +108,34 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
     [removeDiscoveredFrom]
   );
 
+  const handleSetParent = useCallback(
+    async (parentTaskId: string) => {
+      try {
+        await window.electronAPI.task.update(taskId, { parentTaskId });
+      } catch (err) {
+        console.error('[TaskRelationshipsSection] Failed to set parent:', err);
+      }
+    },
+    [taskId]
+  );
+
+  const handleRemoveParent = useCallback(async () => {
+    try {
+      await window.electronAPI.task.update(taskId, { parentTaskId: null });
+    } catch (err) {
+      console.error('[TaskRelationshipsSection] Failed to remove parent:', err);
+    }
+  }, [taskId]);
+
+  // Exclude self and current parent from parent picker
+  const excludeFromParentPicker = useMemo(() => {
+    const excluded = new Set<string>([taskId]);
+    if (parent) excluded.add(parent.id);
+    // Also exclude children to prevent circular parent-child relationships
+    children.forEach((c) => excluded.add(c.id));
+    return Array.from(excluded);
+  }, [taskId, parent, children]);
+
   if (!task) {
     return null;
   }
@@ -128,8 +156,18 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
       )}
 
       {/* Parent Task */}
-      {parent && (
-        <RelationshipGroup label="Parent Task" count={1} emptyMessage="No parent task">
+      <RelationshipGroup
+        label="Parent Task"
+        count={parent ? 1 : 0}
+        {...(!parent && {
+          onAdd: () => {
+            setPickerMode('parent');
+          },
+        })}
+        addTooltip="Set parent task"
+        emptyMessage="No parent task"
+      >
+        {parent && (
           <TaskLink
             task={parent}
             {...(onTaskClick && {
@@ -137,9 +175,10 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
                 onTaskClick(parent.id);
               },
             })}
+            onRemove={() => void handleRemoveParent()}
           />
-        </RelationshipGroup>
-      )}
+        )}
+      </RelationshipGroup>
 
       {/* Subtasks */}
       <RelationshipGroup
@@ -194,7 +233,7 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
           setPickerMode('discovered');
         }}
         addTooltip="Add source task"
-        showEmpty={false}
+        emptyMessage="Not discovered from any tasks"
       >
         {discoveredFrom.map((source) => (
           <TaskLink
@@ -215,12 +254,24 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
         open={pickerMode !== null}
         projectId={task.projectId}
         excludeTaskIds={
-          pickerMode === 'blocker' ? excludeFromBlockerPicker : excludeFromDiscoveredPicker
+          pickerMode === 'blocker'
+            ? excludeFromBlockerPicker
+            : pickerMode === 'parent'
+              ? excludeFromParentPicker
+              : excludeFromDiscoveredPicker
         }
-        title={pickerMode === 'blocker' ? 'Add Blocking Task' : 'Add Discovered From'}
+        title={
+          pickerMode === 'blocker'
+            ? 'Add Blocking Task'
+            : pickerMode === 'parent'
+              ? 'Set Parent Task'
+              : 'Add Discovered From'
+        }
         onSelect={(selectedTaskId) => {
           if (pickerMode === 'blocker') {
             void handleAddBlocker(selectedTaskId);
+          } else if (pickerMode === 'parent') {
+            void handleSetParent(selectedTaskId);
           } else {
             void handleAddDiscoveredFrom(selectedTaskId);
           }

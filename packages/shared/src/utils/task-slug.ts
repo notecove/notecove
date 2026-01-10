@@ -14,7 +14,7 @@
  */
 
 import type { UUID } from '../types';
-import { uuidToCompact, compactToUuid, isCompactUuid } from './uuid-encoding';
+import { uuidToCompact, compactToUuid, isCompactUuid, normalizeUuid } from './uuid-encoding';
 
 /**
  * Parsed task slug components
@@ -75,7 +75,8 @@ export function formatTaskSlug(
   taskId: UUID,
   uniquePrefixLength: number
 ): FormattedSlug {
-  const encoded = uuidToCompact(taskId);
+  // normalizeUuid handles both full UUIDs (36 chars) and compact IDs (22 chars)
+  const encoded = normalizeUuid(taskId);
   const prefixLen = Math.max(MIN_UNIQUE_PREFIX_LENGTH, uniquePrefixLength);
   const uniquePrefix = encoded.substring(0, prefixLen);
   const rest = encoded.substring(prefixLen);

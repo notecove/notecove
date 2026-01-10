@@ -136,9 +136,9 @@ export const DEFAULT_STATES: StateConfig[] = [
  * Default types for new projects
  */
 export const DEFAULT_TYPES: TypeConfig[] = [
-  { id: 'feature', name: 'Feature', order: 0 },
-  { id: 'bug', name: 'Bug', order: 1 },
-  { id: 'chore', name: 'Chore', order: 2 },
+  { id: 'feature', name: 'Feature', icon: '✨', order: 0 },
+  { id: 'bug', name: 'Bug', icon: '🐛', order: 1 },
+  { id: 'chore', name: 'Chore', icon: '🔧', order: 2 },
 ];
 
 /**

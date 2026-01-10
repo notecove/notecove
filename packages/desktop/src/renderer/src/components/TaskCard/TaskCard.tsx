@@ -27,6 +27,8 @@ export interface TaskCardData {
   hasUncompletedBlockers: boolean;
   childCount: number;
   modified: number;
+  /** Whether the task is in a terminal/completed state */
+  isTerminal: boolean;
 }
 
 interface TaskCardProps {
@@ -85,6 +87,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         backgroundColor: selected ? 'action.selected' : (bgTint ?? 'background.paper'),
         cursor: 'pointer',
         transition: 'all 0.2s ease',
+        // Reduce opacity for completed tasks
+        opacity: task.isTerminal ? 0.6 : 1,
         '&:hover': {
           borderColor: selected ? 'primary.main' : 'action.hover',
           backgroundColor: selected
@@ -92,6 +96,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             : bgTint && task.color
               ? `${TASK_COLORS[task.color]}20`
               : 'action.hover',
+          // Restore opacity on hover for completed tasks
+          opacity: 1,
         },
         // Visual distinction from notes: left border accent
         borderLeft: '3px solid',
@@ -194,6 +200,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           WebkitLineClamp: 2,
           WebkitBoxOrient: 'vertical',
           lineHeight: 1.4,
+          // Strikethrough for completed tasks
+          textDecoration: task.isTerminal ? 'line-through' : 'none',
+          color: task.isTerminal ? 'text.secondary' : 'inherit',
         }}
       >
         {task.title || 'Untitled Task'}

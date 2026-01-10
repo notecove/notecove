@@ -68,8 +68,14 @@ export class NoteRepository {
       content_text: string;
     }>(
       folderId === null
-        ? 'SELECT * FROM notes WHERE folder_id IS NULL AND deleted = 0 ORDER BY modified DESC'
-        : 'SELECT * FROM notes WHERE folder_id = ? AND deleted = 0 ORDER BY modified DESC',
+        ? `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL
+           ORDER BY notes.modified DESC`
+        : `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+           ORDER BY notes.modified DESC`,
       folderId === null ? [] : [folderId]
     );
 
@@ -88,7 +94,13 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
-    }>('SELECT * FROM notes WHERE sd_id = ? AND deleted = 0 ORDER BY modified DESC', [sdId]);
+    }>(
+      `SELECT notes.* FROM notes
+       LEFT JOIN tasks ON notes.id = tasks.note_id
+       WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+       ORDER BY notes.modified DESC`,
+      [sdId]
+    );
 
     return rows.map((row) => this.mapNoteRow(row));
   }
@@ -105,7 +117,12 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
-    }>('SELECT * FROM notes WHERE deleted = 0 ORDER BY modified DESC');
+    }>(
+      `SELECT notes.* FROM notes
+       LEFT JOIN tasks ON notes.id = tasks.note_id
+       WHERE notes.deleted = 0 AND tasks.note_id IS NULL
+       ORDER BY notes.modified DESC`
+    );
 
     return rows.map((row) => this.mapNoteRow(row));
   }
@@ -124,8 +141,14 @@ export class NoteRepository {
       content_text: string;
     }>(
       sdId
-        ? 'SELECT * FROM notes WHERE deleted = 1 AND sd_id = ? ORDER BY modified DESC'
-        : 'SELECT * FROM notes WHERE deleted = 1 ORDER BY modified DESC',
+        ? `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.deleted = 1 AND notes.sd_id = ? AND tasks.note_id IS NULL
+           ORDER BY notes.modified DESC`
+        : `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.deleted = 1 AND tasks.note_id IS NULL
+           ORDER BY notes.modified DESC`,
       sdId ? [sdId] : []
     );
 
@@ -163,8 +186,12 @@ export class NoteRepository {
   async getNoteCountForFolder(sdId: string, folderId: string | null): Promise<number> {
     const row = await this.adapter.get<{ count: number }>(
       folderId === null
-        ? 'SELECT COUNT(*) as count FROM notes WHERE sd_id = ? AND folder_id IS NULL AND deleted = 0'
-        : 'SELECT COUNT(*) as count FROM notes WHERE sd_id = ? AND folder_id = ? AND deleted = 0',
+        ? `SELECT COUNT(*) as count FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.sd_id = ? AND notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL`
+        : `SELECT COUNT(*) as count FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.sd_id = ? AND notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL`,
       folderId === null ? [sdId] : [sdId, folderId]
     );
 
@@ -178,7 +205,9 @@ export class NoteRepository {
    */
   async getAllNotesCount(sdId: string): Promise<number> {
     const row = await this.adapter.get<{ count: number }>(
-      'SELECT COUNT(*) as count FROM notes WHERE sd_id = ? AND deleted = 0',
+      `SELECT COUNT(*) as count FROM notes
+       LEFT JOIN tasks ON notes.id = tasks.note_id
+       WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL`,
       [sdId]
     );
 
@@ -192,7 +221,9 @@ export class NoteRepository {
    */
   async getDeletedNoteCount(sdId: string): Promise<number> {
     const row = await this.adapter.get<{ count: number }>(
-      'SELECT COUNT(*) as count FROM notes WHERE sd_id = ? AND deleted = 1',
+      `SELECT COUNT(*) as count FROM notes
+       LEFT JOIN tasks ON notes.id = tasks.note_id
+       WHERE notes.sd_id = ? AND notes.deleted = 1 AND tasks.note_id IS NULL`,
       [sdId]
     );
 

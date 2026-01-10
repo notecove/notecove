@@ -16,13 +16,11 @@ import { TipTapEditor } from '../EditorPanel/TipTapEditor';
 interface TaskDetailPanelProps {
   /** ID of the task to display */
   taskId: string;
-  /** Callback when the panel is closed */
-  onClose?: () => void;
   /** Callback when a related task is clicked */
   onTaskClick?: (taskId: string) => void;
 }
 
-export function TaskDetailPanel({ taskId, onClose, onTaskClick }: TaskDetailPanelProps) {
+export function TaskDetailPanel({ taskId, onTaskClick }: TaskDetailPanelProps) {
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -88,7 +86,7 @@ export function TaskDetailPanel({ taskId, onClose, onTaskClick }: TaskDetailPane
         bgcolor: 'background.paper',
       }}
     >
-      <TaskDetailHeader task={task} project={project} onClose={onClose} />
+      <TaskDetailHeader task={task} project={project} />
 
       <Box
         sx={{

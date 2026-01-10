@@ -1,29 +1,18 @@
 /**
  * Task Detail Header
  *
- * Displays task slug, timestamps, and close button.
+ * Displays task slug, timestamps, and project info.
  */
 
 import { useState } from 'react';
 import { Box, Typography, IconButton, Tooltip, Snackbar } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import type { TaskCache, ProjectCache } from '../../types/electron';
 
 interface TaskDetailHeaderProps {
   task: TaskCache;
   project: ProjectCache | null;
-  onClose?: (() => void) | undefined;
-}
-
-/**
- * Format task slug for display
- */
-function formatTaskSlug(task: TaskCache): { full: string; short: string } {
-  const shortId = task.id.substring(0, 7);
-  const full = `${task.projectSlugPrefix}-${shortId}`;
-  const short = full;
-  return { full, short };
 }
 
 /**
@@ -40,9 +29,9 @@ function formatTimestamp(timestamp: number): string {
   });
 }
 
-export function TaskDetailHeader({ task, project, onClose }: TaskDetailHeaderProps) {
+export function TaskDetailHeader({ task, project }: TaskDetailHeaderProps) {
   const [showCopied, setShowCopied] = useState(false);
-  const slug = formatTaskSlug(task);
+  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
 
   const handleCopySlug = () => {
     void (async () => {
@@ -81,7 +70,7 @@ export function TaskDetailHeader({ task, project, onClose }: TaskDetailHeaderPro
               fontWeight: 500,
             }}
           >
-            {slug.full}
+            {slug.short}
           </Typography>
           <Tooltip title="Copy slug">
             <IconButton size="small" onClick={handleCopySlug} aria-label="Copy slug">
@@ -89,11 +78,6 @@ export function TaskDetailHeader({ task, project, onClose }: TaskDetailHeaderPro
             </IconButton>
           </Tooltip>
         </Box>
-        {onClose && (
-          <IconButton size="small" onClick={onClose} aria-label="Close">
-            <CloseIcon />
-          </IconButton>
-        )}
       </Box>
 
       {/* Project name */}

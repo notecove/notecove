@@ -22,8 +22,18 @@ import {
   CircularProgress,
   type SelectChangeEvent,
 } from '@mui/material';
-import { useProjects, useProjectStates } from '../../hooks/useTasks';
-import type { TaskCache, ProjectCache } from '../../types/electron';
+import { useProjects, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
+import type { TaskCache, ProjectCache, TypeConfig } from '../../types/electron';
+import type { TaskPriority } from '@notecove/shared';
+
+// Priority labels for display
+const PRIORITY_LABELS: Record<TaskPriority, string> = {
+  1: 'Lowest',
+  2: 'Low',
+  3: 'Medium',
+  4: 'High',
+  5: 'Highest',
+};
 
 interface CreateTaskDialogProps {
   /** Whether the dialog is open */
@@ -48,6 +58,8 @@ export function CreateTaskDialog({
   const [title, setTitle] = useState('');
   const [projectId, setProjectId] = useState<string>('');
   const [folderId, setFolderId] = useState<string | null>(defaultFolderId ?? null);
+  const [typeId, setTypeId] = useState<string | null>(null);
+  const [priority, setPriority] = useState<TaskPriority>(3); // Default to Medium
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +68,9 @@ export function CreateTaskDialog({
 
   // Fetch states for selected project to get the initial state
   const { states } = useProjectStates(projectId || null);
+
+  // Fetch types for selected project
+  const { types } = useProjectTypes(projectId || null);
 
   // Filter projects by active SD if provided
   const availableProjects = activeSdId ? projects.filter((p) => p.sdId === activeSdId) : projects;
@@ -83,6 +98,8 @@ export function CreateTaskDialog({
       setTitle('');
       setProjectId('');
       setFolderId(defaultFolderId ?? null);
+      setTypeId(null);
+      setPriority(3);
       setError(null);
     }
   }, [open, defaultFolderId]);
@@ -101,6 +118,8 @@ export function CreateTaskDialog({
         title: title.trim(),
         projectId,
         folderId: folderId ?? null,
+        ...(typeId && { typeId }),
+        priority,
       });
 
       // If we have an initial state and it's different from the task's state, update it
@@ -116,7 +135,7 @@ export function CreateTaskDialog({
     } finally {
       setCreating(false);
     }
-  }, [title, projectId, folderId, states, onCreated, onClose]);
+  }, [title, projectId, folderId, typeId, priority, states, onCreated, onClose]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -160,6 +179,8 @@ export function CreateTaskDialog({
               label="Project"
               onChange={(e: SelectChangeEvent) => {
                 setProjectId(e.target.value);
+                // Reset type when project changes
+                setTypeId(null);
               }}
             >
               {projectsLoading ? (
@@ -193,6 +214,59 @@ export function CreateTaskDialog({
               )}
             </Select>
           </FormControl>
+
+          {/* Type and Priority Row */}
+          {projectId && (
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              {/* Type Selector */}
+              <FormControl size="small" sx={{ flex: 1 }} disabled={creating}>
+                <InputLabel id="type-select-label">Type</InputLabel>
+                <Select
+                  labelId="type-select-label"
+                  value={typeId ?? ''}
+                  label="Type"
+                  onChange={(e: SelectChangeEvent) => {
+                    setTypeId(e.target.value || null);
+                  }}
+                >
+                  <MenuItem value="">
+                    <em>None</em>
+                  </MenuItem>
+                  {types.map((type: TypeConfig) => (
+                    <MenuItem key={type.id} value={type.id}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        {type.icon && (
+                          <Typography component="span" sx={{ fontSize: '1rem' }}>
+                            {type.icon}
+                          </Typography>
+                        )}
+                        <Typography>{type.name}</Typography>
+                      </Box>
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              {/* Priority Selector */}
+              <FormControl size="small" sx={{ flex: 1 }} disabled={creating}>
+                <InputLabel id="priority-select-label">Priority</InputLabel>
+                <Select
+                  labelId="priority-select-label"
+                  value={priority.toString()}
+                  label="Priority"
+                  onChange={(e: SelectChangeEvent) => {
+                    setPriority(Number(e.target.value) as TaskPriority);
+                  }}
+                >
+                  {([1, 2, 3, 4, 5] as TaskPriority[]).map((p) => (
+                    <MenuItem key={p} value={p.toString()}>
+                      {PRIORITY_LABELS[p]}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Box>
+          )}
 
           {/* Error Message */}
           {error && (

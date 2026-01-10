@@ -7,6 +7,7 @@
 
 import { Box, Typography, Chip, IconButton, Tooltip } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import type { TaskCache } from '../../types/electron';
 
 interface TaskLinkProps {
@@ -20,15 +21,9 @@ interface TaskLinkProps {
   showCompletionStatus?: boolean;
 }
 
-/**
- * Format task slug for display
- */
-function formatSlug(task: TaskCache): string {
-  const shortId = task.id.substring(0, 7);
-  return `${task.projectSlugPrefix}-${shortId}`;
-}
-
 export function TaskLink({ task, onClick, onRemove, showCompletionStatus = true }: TaskLinkProps) {
+  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
+
   return (
     <Box
       sx={{
@@ -76,7 +71,7 @@ export function TaskLink({ task, onClick, onRemove, showCompletionStatus = true 
           flexShrink: 0,
         }}
       >
-        {formatSlug(task)}
+        {slug.short}
       </Typography>
 
       {/* Title */}
