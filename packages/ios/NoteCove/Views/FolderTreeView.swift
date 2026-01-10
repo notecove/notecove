@@ -1,26 +1,45 @@
 import SwiftUI
 
-/// Wrapper to make Folder? work with List selection
-/// We use the folder ID string, with empty string for "All Notes" (nil folder)
+/// Selection type for folder tree
+/// Tracks both SD and folder selection
 struct FolderSelection: Hashable {
-    let id: String  // Empty string = All Notes, otherwise folder ID
+    let sdId: String?  // nil = All Notes
+    let folderId: String?  // nil = SD root or All Notes
 
-    static let allNotes = FolderSelection(id: "")
+    static let allNotes = FolderSelection(sdId: nil, folderId: nil)
 
+    /// Create selection from folder (legacy compatibility)
     init(from folder: Folder?) {
-        self.id = folder?.id ?? ""
+        if let folder = folder {
+            self.sdId = folder.sdId
+            self.folderId = folder.id
+        } else {
+            self.sdId = nil
+            self.folderId = nil
+        }
     }
 
-    init(id: String) {
-        self.id = id
+    /// Create selection for an SD (no folder selected)
+    init(sdId: String) {
+        self.sdId = sdId
+        self.folderId = nil
+    }
+
+    /// Create selection for a specific folder in an SD
+    init(sdId: String?, folderId: String?) {
+        self.sdId = sdId
+        self.folderId = folderId
     }
 }
 
-/// Sidebar view showing folder hierarchy
+/// Sidebar view showing folder hierarchy across multiple SDs
 struct FolderTreeView: View {
     @Binding var selectedFolder: Folder?
+    @Binding var selectedSdId: String?
     var onSelect: (() -> Void)?  // Called when user selects any item (for navigation)
+
     @State private var folders: [Folder] = []
+    @State private var expandedSDs: Set<String> = []  // Which SDs are expanded
     @State private var expandedFolders: Set<String> = []
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -37,6 +56,12 @@ struct FolderTreeView: View {
     @State private var folderToDelete: Folder?
     @State private var folderToMove: Folder?
     @State private var parentForNewFolder: Folder?
+    @State private var sdForNewFolder: String?
+
+    // SD management state
+    @State private var showingRemoveSDConfirmation = false
+    @State private var sdToRemove: StorageDirectoryInfo?
+    @State private var showingAddStorage = false
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
@@ -47,108 +72,49 @@ struct FolderTreeView: View {
                 .tag(FolderSelection.allNotes)
 
             if isLoading {
-                ProgressView("Loading folders...")
+                ProgressView("Loading...")
             } else if let error = errorMessage {
                 Text(error)
                     .foregroundColor(.secondary)
                     .font(.caption)
             } else {
-                // Flatten the folder tree for display
-                ForEach(visibleFolders, id: \.folder.id) { item in
-                    HStack(spacing: 4) {
-                        // Indent
-                        if item.depth > 0 {
-                            Spacer()
-                                .frame(width: CGFloat(item.depth) * 20)
-                        }
-
-                        // Expand/collapse for folders with children
-                        if item.hasChildren {
-                            Button {
-                                toggleExpand(item.folder.id)
-                            } label: {
-                                Image(systemName: expandedFolders.contains(item.folder.id) ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 20, height: 20)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Spacer().frame(width: 20)
-                        }
-
-                        Label(item.folder.name, systemImage: "folder")
-                    }
-                    .tag(FolderSelection(id: item.folder.id))
-                    .contextMenu {
-                        Button {
-                            parentForNewFolder = item.folder
-                            newFolderName = ""
-                            showingNewFolderAlert = true
-                        } label: {
-                            Label("New Subfolder", systemImage: "folder.badge.plus")
-                        }
-
-                        Divider()
-
-                        Button {
-                            folderToRename = item.folder
-                            renameFolderName = item.folder.name
-                            showingRenameAlert = true
-                        } label: {
-                            Label("Rename", systemImage: "pencil")
-                        }
-
-                        Button {
-                            folderToMove = item.folder
-                            showingMovePicker = true
-                        } label: {
-                            Label("Move to Folder", systemImage: "folder.badge.gear")
-                        }
-
-                        Divider()
-
-                        // Reorder options
-                        let siblings = getSiblings(of: item.folder)
-                        let currentIndex = siblings.firstIndex { $0.id == item.folder.id } ?? 0
-
-                        Button {
-                            reorderFolder(item.folder, toIndex: currentIndex - 1)
-                        } label: {
-                            Label("Move Up", systemImage: "arrow.up")
-                        }
-                        .disabled(currentIndex == 0)
-
-                        Button {
-                            reorderFolder(item.folder, toIndex: currentIndex + 1)
-                        } label: {
-                            Label("Move Down", systemImage: "arrow.down")
-                        }
-                        .disabled(currentIndex >= siblings.count - 1)
-
-                        Divider()
-
-                        Button(role: .destructive) {
-                            folderToDelete = item.folder
-                            showingDeleteConfirmation = true
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
+                // Show each registered SD
+                ForEach(storageManager.registeredDirectories) { sd in
+                    sdSection(sd)
                 }
             }
         }
         .listStyle(.sidebar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    parentForNewFolder = nil
-                    newFolderName = ""
-                    showingNewFolderAlert = true
+                Menu {
+                    Button {
+                        // Create folder in active SD
+                        if let activeSD = storageManager.activeDirectory {
+                            sdForNewFolder = activeSD.id
+                            parentForNewFolder = nil
+                            newFolderName = ""
+                            showingNewFolderAlert = true
+                        }
+                    } label: {
+                        Label("New Folder", systemImage: "folder.badge.plus")
+                    }
+                    .disabled(storageManager.activeDirectory == nil)
+
+                    Divider()
+
+                    Button {
+                        showingAddStorage = true
+                    } label: {
+                        Label("Add Storage", systemImage: "externaldrive.badge.plus")
+                    }
                 } label: {
-                    Label("New Folder", systemImage: "folder.badge.plus")
+                    Label("Add", systemImage: "plus")
                 }
             }
+        }
+        .sheet(isPresented: $showingAddStorage) {
+            AddStorageView()
         }
         .alert("New Folder", isPresented: $showingNewFolderAlert) {
             TextField("Folder name", text: $newFolderName)
@@ -190,11 +156,25 @@ struct FolderTreeView: View {
                 Text("Are you sure you want to delete \"\(folder.name)\"? Notes in this folder will be moved to All Notes.")
             }
         }
+        .confirmationDialog(
+            "Remove Storage",
+            isPresented: $showingRemoveSDConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive) {
+                removeSD()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let sd = sdToRemove {
+                Text("Remove \"\(sd.name)\" from NoteCove? Your notes will remain on disk.")
+            }
+        }
         .sheet(isPresented: $showingMovePicker) {
             if let folder = folderToMove {
                 MoveFolderPickerView(
                     folderToMove: folder,
-                    allFolders: folders,
+                    allFolders: folders.filter { $0.sdId == folder.sdId },
                     onMove: { newParentId in
                         moveFolder(folder, to: newParentId)
                     }
@@ -202,12 +182,13 @@ struct FolderTreeView: View {
             }
         }
         .onChange(of: selection) { _, newValue in
-            // Sync selection back to selectedFolder binding
+            // Sync selection back to selectedFolder and selectedSdId bindings
             if let sel = newValue {
-                if sel.id.isEmpty {
-                    selectedFolder = nil
+                selectedSdId = sel.sdId
+                if let folderId = sel.folderId {
+                    selectedFolder = folders.first { $0.id == folderId }
                 } else {
-                    selectedFolder = folders.first { $0.id == sel.id }
+                    selectedFolder = nil
                 }
                 // Notify parent that selection was made (for iPhone navigation)
                 onSelect?()
@@ -215,17 +196,183 @@ struct FolderTreeView: View {
         }
         .onChange(of: selectedFolder) { _, newFolder in
             // Sync selectedFolder to selection
-            selection = FolderSelection(from: newFolder)
+            if let folder = newFolder {
+                selection = FolderSelection(sdId: folder.sdId, folderId: folder.id)
+            }
         }
         .onAppear {
-            loadFolders()
-            selection = FolderSelection(from: selectedFolder)
+            loadAllFolders()
+            // Expand all SDs by default
+            for sd in storageManager.registeredDirectories {
+                expandedSDs.insert(sd.id)
+            }
+            if let folder = selectedFolder {
+                selection = FolderSelection(sdId: folder.sdId, folderId: folder.id)
+            }
         }
-        .onChange(of: storageManager.activeDirectory?.id) { _, _ in
-            loadFolders()
+        .onChange(of: storageManager.registeredDirectories.count) { _, _ in
+            loadAllFolders()
+            // Expand any new SDs
+            for sd in storageManager.registeredDirectories {
+                expandedSDs.insert(sd.id)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .foldersDidChange)) { _ in
-            loadFolders()
+            loadAllFolders()
+        }
+    }
+
+    // MARK: - SD Section
+
+    @ViewBuilder
+    private func sdSection(_ sd: StorageDirectoryInfo) -> some View {
+        let isExpanded = expandedSDs.contains(sd.id)
+
+        // SD header row
+        HStack(spacing: 4) {
+            Button {
+                toggleExpandSD(sd.id)
+            } label: {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+            }
+            .buttonStyle(.plain)
+
+            Label(sd.name, systemImage: sd.type == "icloud" ? "icloud" : "externaldrive")
+                .fontWeight(.medium)
+        }
+        .tag(FolderSelection(sdId: sd.id))
+        .contextMenu {
+            Button {
+                storageManager.setFocusedDirectory(id: sd.id)
+            } label: {
+                Label("Set as Active", systemImage: "checkmark.circle")
+            }
+            .disabled(storageManager.activeDirectory?.id == sd.id)
+
+            Divider()
+
+            Button {
+                sdForNewFolder = sd.id
+                parentForNewFolder = nil
+                newFolderName = ""
+                showingNewFolderAlert = true
+            } label: {
+                Label("New Folder", systemImage: "folder.badge.plus")
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                sdToRemove = sd
+                showingRemoveSDConfirmation = true
+            } label: {
+                Label("Remove Storage", systemImage: "xmark.circle")
+            }
+            .disabled(storageManager.registeredDirectories.count <= 1)
+        }
+
+        // Folders in this SD (when expanded)
+        if isExpanded {
+            let sdFolders = folders.filter { $0.sdId == sd.id }
+            ForEach(visibleFolders(for: sdFolders), id: \.folder.id) { item in
+                folderRow(item, in: sd)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func folderRow(_ item: FolderListItem, in sd: StorageDirectoryInfo) -> some View {
+        HStack(spacing: 4) {
+            // Indent (extra 20 for being inside SD)
+            Spacer()
+                .frame(width: CGFloat(item.depth + 1) * 20)
+
+            // Expand/collapse for folders with children
+            if item.hasChildren {
+                Button {
+                    toggleExpand(item.folder.id)
+                } label: {
+                    Image(systemName: expandedFolders.contains(item.folder.id) ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Spacer().frame(width: 20)
+            }
+
+            Label(item.folder.name, systemImage: "folder")
+        }
+        .tag(FolderSelection(sdId: sd.id, folderId: item.folder.id))
+        .contextMenu {
+            Button {
+                sdForNewFolder = sd.id
+                parentForNewFolder = item.folder
+                newFolderName = ""
+                showingNewFolderAlert = true
+            } label: {
+                Label("New Subfolder", systemImage: "folder.badge.plus")
+            }
+
+            Divider()
+
+            Button {
+                folderToRename = item.folder
+                renameFolderName = item.folder.name
+                showingRenameAlert = true
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
+
+            Button {
+                folderToMove = item.folder
+                showingMovePicker = true
+            } label: {
+                Label("Move to Folder", systemImage: "folder.badge.gear")
+            }
+
+            Divider()
+
+            // Reorder options
+            let siblings = getSiblings(of: item.folder)
+            let currentIndex = siblings.firstIndex { $0.id == item.folder.id } ?? 0
+
+            Button {
+                reorderFolder(item.folder, toIndex: currentIndex - 1)
+            } label: {
+                Label("Move Up", systemImage: "arrow.up")
+            }
+            .disabled(currentIndex == 0)
+
+            Button {
+                reorderFolder(item.folder, toIndex: currentIndex + 1)
+            } label: {
+                Label("Move Down", systemImage: "arrow.down")
+            }
+            .disabled(currentIndex >= siblings.count - 1)
+
+            Divider()
+
+            Button(role: .destructive) {
+                folderToDelete = item.folder
+                showingDeleteConfirmation = true
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    // MARK: - Expand/Collapse
+
+    private func toggleExpandSD(_ sdId: String) {
+        if expandedSDs.contains(sdId) {
+            expandedSDs.remove(sdId)
+        } else {
+            expandedSDs.insert(sdId)
         }
     }
 
@@ -240,8 +387,7 @@ struct FolderTreeView: View {
     // MARK: - Folder Actions
 
     private func createFolder() {
-        guard let activeDir = storageManager.activeDirectory else { return }
-        let sdId = activeDir.id
+        guard let sdId = sdForNewFolder else { return }
         let name = newFolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
 
@@ -268,7 +414,7 @@ struct FolderTreeView: View {
                 }
 
                 // Reload folders
-                loadFolders()
+                loadAllFolders()
 
                 // Post notification for other views
                 NotificationCenter.default.post(name: .foldersDidChange, object: nil)
@@ -280,9 +426,8 @@ struct FolderTreeView: View {
     }
 
     private func renameFolder() {
-        guard let folder = folderToRename,
-              let activeDir = storageManager.activeDirectory else { return }
-        let sdId = activeDir.id
+        guard let folder = folderToRename else { return }
+        let sdId = folder.sdId
         let name = renameFolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
 
@@ -300,7 +445,7 @@ struct FolderTreeView: View {
                 crdtManager.closeFolderTree(sdId: sdId)
 
                 // Reload folders
-                loadFolders()
+                loadAllFolders()
 
                 // Post notification for other views
                 NotificationCenter.default.post(name: .foldersDidChange, object: nil)
@@ -312,9 +457,8 @@ struct FolderTreeView: View {
     }
 
     private func deleteFolder() {
-        guard let folder = folderToDelete,
-              let activeDir = storageManager.activeDirectory else { return }
-        let sdId = activeDir.id
+        guard let folder = folderToDelete else { return }
+        let sdId = folder.sdId
 
         Task { @MainActor in
             do {
@@ -345,7 +489,7 @@ struct FolderTreeView: View {
                 }
 
                 // Reload folders
-                loadFolders()
+                loadAllFolders()
 
                 // Post notification for other views
                 NotificationCenter.default.post(name: .foldersDidChange, object: nil)
@@ -358,8 +502,7 @@ struct FolderTreeView: View {
     }
 
     private func moveFolder(_ folder: Folder, to newParentId: String?) {
-        guard let activeDir = storageManager.activeDirectory else { return }
-        let sdId = activeDir.id
+        let sdId = folder.sdId
 
         Task { @MainActor in
             do {
@@ -380,7 +523,7 @@ struct FolderTreeView: View {
                 }
 
                 // Reload folders
-                loadFolders()
+                loadAllFolders()
 
                 // Post notification for other views
                 NotificationCenter.default.post(name: .foldersDidChange, object: nil)
@@ -394,13 +537,12 @@ struct FolderTreeView: View {
     /// Get sibling folders (folders with the same parent)
     private func getSiblings(of folder: Folder) -> [Folder] {
         return folders
-            .filter { $0.parentId == folder.parentId }
+            .filter { $0.parentId == folder.parentId && $0.sdId == folder.sdId }
             .sorted { $0.order < $1.order }
     }
 
     private func reorderFolder(_ folder: Folder, toIndex newIndex: Int) {
-        guard let activeDir = storageManager.activeDirectory else { return }
-        let sdId = activeDir.id
+        let sdId = folder.sdId
 
         Task { @MainActor in
             do {
@@ -416,7 +558,7 @@ struct FolderTreeView: View {
                 crdtManager.closeFolderTree(sdId: sdId)
 
                 // Reload folders
-                loadFolders()
+                loadAllFolders()
 
                 // Post notification for other views
                 NotificationCenter.default.post(name: .foldersDidChange, object: nil)
@@ -427,40 +569,52 @@ struct FolderTreeView: View {
         }
     }
 
-    /// Flattened list of visible folders with depth info
-    private var visibleFolders: [FolderListItem] {
+    private func removeSD() {
+        guard let sd = sdToRemove else { return }
+        storageManager.unregisterDirectory(id: sd.id)
+
+        // If the removed SD was selected, go back to All Notes
+        if selectedSdId == sd.id {
+            selectedSdId = nil
+            selectedFolder = nil
+            selection = .allNotes
+        }
+
+        // Reload folders (will exclude the removed SD)
+        loadAllFolders()
+    }
+
+    // MARK: - Folder Loading
+
+    /// Flattened list of visible folders with depth info for a given SD's folders
+    private func visibleFolders(for sdFolders: [Folder]) -> [FolderListItem] {
         var result: [FolderListItem] = []
-        let roots = folders.filter { $0.parentId == nil }.sorted { $0.order < $1.order }
+        let roots = sdFolders.filter { $0.parentId == nil }.sorted { $0.order < $1.order }
         for folder in roots {
-            appendFolder(folder, depth: 0, to: &result)
+            appendFolder(folder, depth: 0, allFolders: sdFolders, to: &result)
         }
         return result
     }
 
-    private func appendFolder(_ folder: Folder, depth: Int, to result: inout [FolderListItem]) {
-        let children = folders.filter { $0.parentId == folder.id }.sorted { $0.order < $1.order }
+    private func appendFolder(_ folder: Folder, depth: Int, allFolders: [Folder], to result: inout [FolderListItem]) {
+        let children = allFolders.filter { $0.parentId == folder.id }.sorted { $0.order < $1.order }
         result.append(FolderListItem(folder: folder, depth: depth, hasChildren: !children.isEmpty))
 
         if expandedFolders.contains(folder.id) {
             for child in children {
-                appendFolder(child, depth: depth + 1, to: &result)
+                appendFolder(child, depth: depth + 1, allFolders: allFolders, to: &result)
             }
         }
     }
 
-    private func loadFolders() {
-        // Check if we have an active storage directory
-        guard let activeDir = storageManager.activeDirectory else {
-            // Fall back to sample data when no storage directory
-            folders = SampleData.folders
-            return
-        }
-
-        let sdId = activeDir.id
+    private func loadAllFolders() {
+        // Load folders from all registered SDs
         isLoading = true
         errorMessage = nil
 
         Task { @MainActor in
+            var allFolders: [Folder] = []
+
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -469,22 +623,30 @@ struct FolderTreeView: View {
                     try crdtManager.initialize()
                 }
 
-                // Load folder tree from CRDT
-                _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+                // Load folders from each SD
+                for sd in storageManager.registeredDirectories {
+                    do {
+                        // Load folder tree from CRDT
+                        _ = try crdtManager.loadFolderTreeState(sdId: sd.id)
 
-                // Get visible folders and convert to Folder model
-                let folderInfos = try crdtManager.getVisibleFolders(sdId: sdId)
-                folders = folderInfos.map { Folder(from: $0) }
+                        // Get visible folders and convert to Folder model
+                        let folderInfos = try crdtManager.getVisibleFolders(sdId: sd.id)
+                        allFolders.append(contentsOf: folderInfos.map { Folder(from: $0) })
 
-                // Close the folder tree to free memory (we have the data now)
-                crdtManager.closeFolderTree(sdId: sdId)
+                        // Close the folder tree to free memory
+                        crdtManager.closeFolderTree(sdId: sd.id)
+                    } catch {
+                        print("[FolderTreeView] Error loading folders for SD \(sd.id): \(error)")
+                        // Continue with other SDs
+                    }
+                }
 
+                folders = allFolders
                 isLoading = false
             } catch {
-                print("[FolderTreeView] Error loading folders: \(error)")
+                print("[FolderTreeView] Error initializing CRDT: \(error)")
                 errorMessage = "Could not load folders"
-                // Fall back to sample data
-                folders = SampleData.folders
+                folders = []
                 isLoading = false
             }
         }
@@ -593,7 +755,7 @@ struct MoveFolderPickerView: View {
 
 #Preview {
     NavigationSplitView {
-        FolderTreeView(selectedFolder: .constant(nil))
+        FolderTreeView(selectedFolder: .constant(nil), selectedSdId: .constant(nil))
     } detail: {
         Text("Detail")
     }

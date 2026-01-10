@@ -313,14 +313,20 @@ final class DatabaseManager {
 
     /// Fetch all storage directories
     func fetchStorageDirs() throws -> [StorageDirRecord] {
-        try pool.read { db in
+        guard isInitialized else {
+            return []
+        }
+        return try pool.read { db in
             try StorageDirRecord.fetchAll(db)
         }
     }
 
     /// Fetch the active storage directory
     func fetchActiveStorageDir() throws -> StorageDirRecord? {
-        try pool.read { db in
+        guard isInitialized else {
+            return nil
+        }
+        return try pool.read { db in
             try StorageDirRecord
                 .filter(StorageDirRecord.Columns.isActive == true)
                 .fetchOne(db)
@@ -341,6 +347,21 @@ final class DatabaseManager {
     func upsertStorageDir(_ sd: StorageDirRecord) throws {
         try pool.write { db in
             try sd.save(db)
+        }
+    }
+
+    /// Fetch a single storage directory by ID
+    func fetchStorageDir(id: String) throws -> StorageDirRecord? {
+        try pool.read { db in
+            try StorageDirRecord.fetchOne(db, key: id)
+        }
+    }
+
+    /// Delete a storage directory record
+    /// Note: This only removes the database record, not the actual files
+    func deleteStorageDir(id: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM storage_dirs WHERE id = ?", arguments: [id])
         }
     }
 

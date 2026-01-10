@@ -8,8 +8,27 @@ struct NoteCoveApp: App {
     @AppStorage("appTheme") private var appTheme: AppTheme = .system
 
     init() {
+        // Initialize database early (before onboarding can use it)
+        Self.initializeDatabase()
+
         // Initialize sync monitor to set up lifecycle observers
         _ = SyncMonitor.shared
+    }
+
+    /// Initialize the database if not already done
+    private static func initializeDatabase() {
+        let dbManager = DatabaseManager.shared
+        if !dbManager.isInitialized {
+            if let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                let dbURL = documentsURL.appendingPathComponent("notecove.db")
+                do {
+                    try dbManager.setupDatabase(at: dbURL)
+                    NSLog("[NoteCoveApp] Database initialized at %@", dbURL.path)
+                } catch {
+                    NSLog("[NoteCoveApp] Failed to initialize database: %@", error.localizedDescription)
+                }
+            }
+        }
     }
 
     var body: some Scene {

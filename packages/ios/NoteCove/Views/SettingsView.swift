@@ -72,6 +72,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
+    @State private var showingAddStorage = false
 
     var body: some View {
         NavigationStack {
@@ -101,26 +102,57 @@ struct SettingsView: View {
                     Text("When enabled, disables all network features including link previews and external content loading. Your notes stay completely offline.")
                 }
 
-                // Storage section
+                // Storage section - show all registered SDs
                 Section {
-                    if let activeDir = storageManager.activeDirectory {
-                        LabeledContent("Storage Location") {
-                            Text(activeDir.name)
-                                .foregroundStyle(.secondary)
-                        }
+                    ForEach(storageManager.registeredDirectories) { dir in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(dir.name)
+                                        .fontWeight(dir.id == storageManager.activeDirectory?.id ? .semibold : .regular)
+                                    if dir.id == storageManager.activeDirectory?.id {
+                                        Text("Active")
+                                            .font(.caption)
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.accentColor)
+                                            .clipShape(Capsule())
+                                    }
+                                }
+                                Text(dir.type.capitalized)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
 
-                        LabeledContent("Storage Type") {
-                            Text(activeDir.type.capitalized)
-                                .foregroundStyle(.secondary)
+                            Spacer()
+
+                            if dir.id != storageManager.activeDirectory?.id {
+                                Button("Set Active") {
+                                    storageManager.setFocusedDirectory(id: dir.id)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
                         }
                     }
 
-                    Button("Change Storage Location") {
+                    Button {
+                        showingAddStorage = true
+                    } label: {
+                        Label("Add Storage Location", systemImage: "plus.circle")
+                    }
+
+                    Button(role: .destructive) {
                         appState.resetOnboarding()
                         dismiss()
+                    } label: {
+                        Label("Reset All Storage", systemImage: "trash")
                     }
                 } header: {
-                    Text("Storage")
+                    Text("Storage Locations")
+                } footer: {
+                    Text("You can sync notes across multiple storage locations. The active location is used for new notes.")
                 }
 
                 // About section
@@ -135,13 +167,23 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    LabeledContent("Instance ID") {
-                        Text(appState.instanceId.prefix(8) + "...")
+                    LabeledContent("Profile ID") {
+                        Text(ProfileID.shared.id)
                             .foregroundStyle(.secondary)
-                            .font(.system(.body, design: .monospaced))
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+
+                    LabeledContent("Instance ID") {
+                        Text(appState.instanceId)
+                            .foregroundStyle(.secondary)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
                     }
                 } header: {
                     Text("About")
+                } footer: {
+                    Text("Profile ID identifies your user account. Instance ID identifies this device installation.")
                 }
             }
             .navigationTitle("Settings")
@@ -152,6 +194,9 @@ struct SettingsView: View {
                         dismiss()
                     }
                 }
+            }
+            .sheet(isPresented: $showingAddStorage) {
+                AddStorageView()
             }
         }
     }

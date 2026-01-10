@@ -5,17 +5,18 @@ import Foundation
 enum SampleData {
     /// Sample folders for UI testing
     static let folders: [Folder] = [
-        Folder(id: "folder-work", name: "Work", parentId: nil, order: 0),
-        Folder(id: "folder-personal", name: "Personal", parentId: nil, order: 1),
-        Folder(id: "folder-projects", name: "Projects", parentId: "folder-work", order: 0),
-        Folder(id: "folder-meetings", name: "Meetings", parentId: "folder-work", order: 1),
-        Folder(id: "folder-travel", name: "Travel", parentId: "folder-personal", order: 0),
+        Folder(id: "folder-work", sdId: "sample-sd", name: "Work", parentId: nil, order: 0),
+        Folder(id: "folder-personal", sdId: "sample-sd", name: "Personal", parentId: nil, order: 1),
+        Folder(id: "folder-projects", sdId: "sample-sd", name: "Projects", parentId: "folder-work", order: 0),
+        Folder(id: "folder-meetings", sdId: "sample-sd", name: "Meetings", parentId: "folder-work", order: 1),
+        Folder(id: "folder-travel", sdId: "sample-sd", name: "Travel", parentId: "folder-personal", order: 0),
     ]
 
     /// Sample notes for UI testing
     static let notes: [Note] = [
         Note(
             id: "note-1",
+            sdId: "sample-sd",
             title: "Project Planning",
             preview: "Key milestones for Q1 2025:\n- Complete iOS app MVP\n- Launch beta testing...",
             folderId: "folder-projects",
@@ -25,6 +26,7 @@ enum SampleData {
         ),
         Note(
             id: "note-2",
+            sdId: "sample-sd",
             title: "Team Meeting Notes",
             preview: "Attendees: Alice, Bob, Charlie\n\nDiscussion points:\n1. Feature priorities...",
             folderId: "folder-meetings",
@@ -34,6 +36,7 @@ enum SampleData {
         ),
         Note(
             id: "note-3",
+            sdId: "sample-sd",
             title: "Trip to Japan",
             preview: "Itinerary:\n- Day 1: Arrive in Tokyo\n- Day 2: Senso-ji Temple, Akihabara...",
             folderId: "folder-travel",
@@ -43,6 +46,7 @@ enum SampleData {
         ),
         Note(
             id: "note-4",
+            sdId: "sample-sd",
             title: "Quick Notes",
             preview: "Random thoughts and ideas to explore later...",
             folderId: nil,
@@ -52,6 +56,7 @@ enum SampleData {
         ),
         Note(
             id: "note-5",
+            sdId: "sample-sd",
             title: "Code Snippets",
             preview: "```swift\nfunc greet(name: String) -> String {\n    return \"Hello, \\(name)!\"...",
             folderId: "folder-projects",

@@ -809,6 +809,22 @@ final class CRDTManager: ObservableObject {
         ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
     }
 
+    /// Generate a unique compact ID (used for SDs, notes, folders, etc.)
+    /// Uses the same format as desktop's generateCompactId()
+    /// - Returns: A unique ID string
+    func generateId() throws -> String {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let idResult = bridge.invokeMethod("generateNoteId", withArguments: []),
+              let newId = idResult.toString(), !newId.isEmpty else {
+            throw CRDTError.javaScriptError("Failed to generate ID")
+        }
+
+        return newId
+    }
+
     /// Create a new empty note
     /// - Parameter folderId: Optional folder ID to place the note in
     /// - Returns: The new note ID

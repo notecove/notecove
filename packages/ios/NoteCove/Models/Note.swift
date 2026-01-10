@@ -3,6 +3,7 @@ import Foundation
 /// Represents a note in the database cache
 struct Note: Identifiable, Hashable, Equatable {
     let id: String
+    var sdId: String  // Storage Directory ID
     var title: String
     var preview: String
     var folderId: String?
@@ -26,6 +27,7 @@ struct Note: Identifiable, Hashable, Equatable {
     /// Standard initializer with optional search fields defaulting to nil
     init(
         id: String,
+        sdId: String,
         title: String,
         preview: String,
         folderId: String? = nil,
@@ -37,6 +39,7 @@ struct Note: Identifiable, Hashable, Equatable {
         searchRank: Double? = nil
     ) {
         self.id = id
+        self.sdId = sdId
         self.title = title
         self.preview = preview
         self.folderId = folderId
@@ -65,6 +68,7 @@ extension Note {
     /// Initialize from database row (GRDB)
     init(row: [String: Any]) {
         self.id = row["id"] as? String ?? ""
+        self.sdId = row["sd_id"] as? String ?? ""
         self.title = row["title"] as? String ?? ""
         self.preview = row["content_preview"] as? String ?? ""
         self.folderId = row["folder_id"] as? String
@@ -84,8 +88,9 @@ extension Note {
 extension Note {
     /// Initialize from CRDT NoteInfo
     /// Note: NoteInfo is metadata-only, so tags are not available here
-    init(from noteInfo: NoteInfo) {
+    init(from noteInfo: NoteInfo, sdId: String) {
         self.id = noteInfo.id
+        self.sdId = sdId
         self.title = noteInfo.title
         self.preview = noteInfo.preview
         self.folderId = noteInfo.folderId
@@ -104,6 +109,7 @@ extension Note {
     /// Initialize from database NoteRecord
     init(from record: NoteRecord) {
         self.id = record.id
+        self.sdId = record.sdId
         self.title = record.title
         self.preview = record.contentPreview
         self.folderId = record.folderId
@@ -122,6 +128,7 @@ extension Note {
     /// Initialize from search result with snippet and rank
     init(from searchResult: NoteWithSearchInfo) {
         self.id = searchResult.id
+        self.sdId = searchResult.sdId
         self.title = searchResult.title
         self.preview = searchResult.contentPreview
         self.folderId = searchResult.folderId

@@ -21,8 +21,8 @@ final class NoteCoveUITests: XCTestCase {
         app.launch()
 
         // Verify onboarding screen appears
-        XCTAssertTrue(app.staticTexts["Welcome to NoteCove"].exists)
-        XCTAssertTrue(app.buttons["Select Folder"].exists)
+        XCTAssertTrue(app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Get Started"].exists)
     }
 
     // MARK: - Editor Persistence Tests

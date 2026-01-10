@@ -6,6 +6,7 @@ struct ContentView: View {
     @EnvironmentObject var storageManager: StorageDirectoryManager
     @StateObject private var syncService = BackgroundSyncService.shared
     @State private var selectedFolder: Folder?
+    @State private var selectedSdId: String?  // nil = All Notes (all SDs)
     @State private var selectedNote: Note?
     @State private var newlyCreatedNoteId: String?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -49,16 +50,8 @@ struct ContentView: View {
         needsInitialSync = false
 
         // Check if database has notes already (from previous session)
+        // Note: Database is initialized early in NoteCoveApp.init()
         let dbManager = DatabaseManager.shared
-        if !dbManager.isInitialized {
-            // Initialize database if needed
-            if let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                let dbURL = documentsURL.appendingPathComponent("notecove.db")
-                try? dbManager.setupDatabase(at: dbURL)
-            }
-        }
-
-        // Check if we need to sync
         let existingNotes = (try? dbManager.fetchNotes()) ?? []
         if existingNotes.isEmpty {
             // Database is empty - show sync progress
@@ -91,7 +84,7 @@ struct ContentView: View {
     private var mainNavigationView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             // Sidebar: Folder tree
-            FolderTreeView(selectedFolder: $selectedFolder) {
+            FolderTreeView(selectedFolder: $selectedFolder, selectedSdId: $selectedSdId) {
                 // On iPhone, programmatically navigate to content column when folder selected
                 columnVisibility = .doubleColumn
             }
@@ -118,10 +111,11 @@ struct ContentView: View {
             // Middle column: Note list
             NoteListView(
                 folder: selectedFolder,
+                sdId: selectedSdId,
                 selectedNote: $selectedNote,
                 newlyCreatedNoteId: $newlyCreatedNoteId
             )
-            .navigationTitle(selectedFolder?.name ?? "All Notes")
+            .navigationTitle(navigationTitle)
         } detail: {
             // Detail: Note editor
             if let note = selectedNote {
@@ -156,6 +150,18 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingDebug) {
             DebugView()
+        }
+    }
+
+    /// Navigation title based on current selection
+    private var navigationTitle: String {
+        if let folder = selectedFolder {
+            return folder.name
+        } else if let sdId = selectedSdId,
+                  let sd = storageManager.getDirectory(id: sdId) {
+            return sd.name
+        } else {
+            return "All Notes"
         }
     }
 

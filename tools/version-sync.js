@@ -28,6 +28,9 @@ const packageJsonPaths = [
   'tools/package.json',
 ];
 
+// iOS Info.plist path
+const iosInfoPlistPath = 'packages/ios/NoteCove/Info.plist';
+
 // Files with hardcoded version strings that need updating
 // Format: { path, patterns: [{ search: RegExp, replace: (version) => string }] }
 const hardcodedVersionFiles = [
@@ -159,6 +162,39 @@ function main() {
       if (!checkOnly) {
         writeFile(fileConfig.path, newContent);
         updates.push(fileConfig.path);
+      }
+    }
+  }
+
+  // Check/update iOS Info.plist
+  console.log('\n📋 Checking iOS Info.plist...');
+  const plistContent = readFile(iosInfoPlistPath);
+  if (!plistContent) {
+    console.log(`   ⚠️  ${iosInfoPlistPath} not found, skipping`);
+  } else {
+    // Parse the version from Info.plist
+    const versionMatch = plistContent.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/);
+    const currentPlistVersion = versionMatch ? versionMatch[1] : null;
+
+    if (currentPlistVersion === version) {
+      console.log(`   ✅ ${iosInfoPlistPath} (${currentPlistVersion})`);
+    } else {
+      console.log(`   ❌ ${iosInfoPlistPath} (${currentPlistVersion} → ${version})`);
+      allInSync = false;
+      if (!checkOnly) {
+        // Update CFBundleShortVersionString
+        let newPlistContent = plistContent.replace(
+          /(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]+(<\/string>)/,
+          `$1${version}$2`
+        );
+        // Also update CFBundleVersion (build number) - use version without dots as build number
+        const buildNumber = version.replace(/\./g, '');
+        newPlistContent = newPlistContent.replace(
+          /(<key>CFBundleVersion<\/key>\s*<string>)[^<]+(<\/string>)/,
+          `$1${buildNumber}$2`
+        );
+        writeFile(iosInfoPlistPath, newPlistContent);
+        updates.push(iosInfoPlistPath);
       }
     }
   }

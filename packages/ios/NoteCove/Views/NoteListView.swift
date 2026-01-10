@@ -2,9 +2,10 @@ import SwiftUI
 import Combine
 import GRDB
 
-/// List of notes, optionally filtered by folder
+/// List of notes, optionally filtered by folder and/or SD
 struct NoteListView: View {
     let folder: Folder?
+    let sdId: String?  // nil = All SDs
     @Binding var selectedNote: Note?
     @Binding var newlyCreatedNoteId: String?
     @State private var notes: [Note] = []
@@ -36,8 +37,9 @@ struct NoteListView: View {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    init(folder: Folder?, selectedNote: Binding<Note?>, newlyCreatedNoteId: Binding<String?> = .constant(nil)) {
+    init(folder: Folder?, sdId: String? = nil, selectedNote: Binding<Note?>, newlyCreatedNoteId: Binding<String?> = .constant(nil)) {
         self.folder = folder
+        self.sdId = sdId
         self._selectedNote = selectedNote
         self._newlyCreatedNoteId = newlyCreatedNoteId
     }
@@ -157,6 +159,11 @@ struct NoteListView: View {
             // Restart observation with new folder filter
             startObservingNotes()
         }
+        .onChange(of: sdId) { _, _ in
+            // Re-filter when SD selection changes
+            // No need to restart observation, just re-render with new filter
+            listRefreshTrigger = UUID()
+        }
         .onChange(of: storageManager.activeDirectory?.id) { _, _ in
             startObservingNotes()
         }
@@ -202,10 +209,20 @@ struct NoteListView: View {
     private var displayedNotes: [Note] {
         if isInSearchMode {
             // In search mode, return FTS5 search results (already sorted by relevance)
-            return searchResults
+            // Filter by SD if specified
+            var results = searchResults
+            if let sdId = sdId {
+                results = results.filter { $0.sdId == sdId }
+            }
+            return results
         } else {
-            // Normal mode: filter by folder and sort by pinned/modified
+            // Normal mode: filter by folder and/or SD, then sort by pinned/modified
             var result = notes
+
+            // Filter by SD if selected (nil = All Notes from all SDs)
+            if let sdId = sdId {
+                result = result.filter { $0.sdId == sdId }
+            }
 
             // Filter by folder if selected
             if let folder = folder {
@@ -358,8 +375,11 @@ struct NoteListView: View {
                 let noteId = try crdtManager.createNewNote(folderId: folder?.id)
 
                 // Create a Note object for the new note
+                // Use the specified sdId, or fall back to active directory
+                let noteSDId = sdId ?? storageManager.activeDirectory?.id ?? "unknown"
                 let newNote = Note(
                     id: noteId,
+                    sdId: noteSDId,
                     title: "Untitled",
                     preview: "",
                     folderId: folder?.id,

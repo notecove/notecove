@@ -1332,6 +1332,7 @@ struct EditorFormattingToolbar: View {
     NavigationStack {
         NoteEditorView(note: Note(
             id: "preview",
+            sdId: "preview-sd",
             title: "Sample Note",
             preview: "This is a sample note for preview purposes.",
             folderId: nil,

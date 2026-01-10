@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 
 /// Data model for note information (matches desktop's NoteInfo interface)
 struct NoteInfoData: Identifiable {
@@ -39,6 +40,7 @@ struct NoteInfoView: View {
     let noteId: String
     @State private var noteInfo: NoteInfoData?
     @State private var loading = true
+    @State private var loadingFileStats = true
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
 
@@ -85,7 +87,10 @@ struct NoteInfoView: View {
             }
         }
         .task {
-            await loadNoteInfo()
+            // Load basic info immediately from DB (fast)
+            await loadBasicInfo()
+            // Then load file stats in background (slow)
+            await loadFileStats()
         }
     }
 
@@ -179,12 +184,26 @@ struct NoteInfoView: View {
                 }
             }
 
-            InfoRow(label: "Document Hash", value: info.documentHash, monospace: true, copyable: true)
+            InfoRow(label: "Document Hash", value: info.documentHash.isEmpty ? "—" : info.documentHash, monospace: true, copyable: !info.documentHash.isEmpty)
             InfoRow(label: "CRDT Update Count", value: formatNumber(info.crdtUpdateCount))
-            InfoRow(label: "Log Files", value: formatNumber(info.logFileCount))
-            InfoRow(label: "Snapshots", value: formatNumber(info.snapshotCount))
+
+            // File stats - show loading or values
+            if loadingFileStats {
+                HStack {
+                    Text("Log Files")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    ProgressView()
+                        .scaleEffect(0.7)
+                }
+            } else {
+                InfoRow(label: "Log Files", value: formatNumber(info.logFileCount))
+                InfoRow(label: "Snapshots", value: formatNumber(info.snapshotCount))
+                InfoRow(label: "Total File Size", value: formatFileSize(info.totalFileSize))
+            }
+
             InfoRow(label: "Note Directory", value: info.noteDirPath, monospace: true, copyable: true)
-            InfoRow(label: "Total File Size", value: formatFileSize(info.totalFileSize))
 
             // Status chips
             VStack(alignment: .leading, spacing: 4) {
@@ -208,12 +227,14 @@ struct NoteInfoView: View {
 
     // MARK: - Data Loading
 
-    private func loadNoteInfo() async {
+    /// Load basic info from DB - this is fast and shows UI immediately
+    private func loadBasicInfo() async {
         loading = true
+        loadingFileStats = true
         error = nil
 
         do {
-            let info = try await fetchNoteInfo(noteId: noteId)
+            let info = try await fetchBasicNoteInfo(noteId: noteId)
             await MainActor.run {
                 noteInfo = info
                 loading = false
@@ -222,12 +243,49 @@ struct NoteInfoView: View {
             await MainActor.run {
                 self.error = error.localizedDescription
                 loading = false
+                loadingFileStats = false
             }
         }
     }
 
-    /// Fetch comprehensive note info (matches desktop's note:getInfo handler)
-    private func fetchNoteInfo(noteId: String) async throws -> NoteInfoData {
+    /// Load file statistics in background - this is slow (file system ops)
+    private func loadFileStats() async {
+        guard let currentInfo = noteInfo else { return }
+
+        let stats = await fetchFileStats(noteDirPath: currentInfo.noteDirPath)
+
+        await MainActor.run {
+            // Update noteInfo with file stats
+            noteInfo = NoteInfoData(
+                id: currentInfo.id,
+                title: currentInfo.title,
+                sdId: currentInfo.sdId,
+                sdName: currentInfo.sdName,
+                sdPath: currentInfo.sdPath,
+                folderId: currentInfo.folderId,
+                folderName: currentInfo.folderName,
+                fullFolderPath: currentInfo.fullFolderPath,
+                created: currentInfo.created,
+                modified: currentInfo.modified,
+                characterCount: currentInfo.characterCount,
+                wordCount: currentInfo.wordCount,
+                paragraphCount: currentInfo.paragraphCount,
+                vectorClock: currentInfo.vectorClock,
+                documentHash: currentInfo.documentHash,
+                crdtUpdateCount: currentInfo.crdtUpdateCount,
+                noteDirPath: currentInfo.noteDirPath,
+                totalFileSize: stats.totalFileSize,
+                logFileCount: stats.logFileCount,
+                snapshotCount: stats.snapshotCount,
+                deleted: currentInfo.deleted,
+                pinned: currentInfo.pinned
+            )
+            loadingFileStats = false
+        }
+    }
+
+    /// Fetch basic note info from DB (fast)
+    private func fetchBasicNoteInfo(noteId: String) async throws -> NoteInfoData {
         let dbManager = DatabaseManager.shared
         let storageManager = StorageDirectoryManager.shared
 
@@ -236,10 +294,13 @@ struct NoteInfoView: View {
             throw NSError(domain: "NoteInfo", code: 404, userInfo: [NSLocalizedDescriptionKey: "Note not found"])
         }
 
-        // Get storage directory info from active directory
+        // Get storage directory info
         let sdName: String
         let sdPath: String
-        if let activeDir = storageManager.activeDirectory {
+        if let sd = storageManager.getDirectory(id: note.sdId) {
+            sdName = sd.name
+            sdPath = sd.url?.path ?? ""
+        } else if let activeDir = storageManager.activeDirectory {
             sdName = activeDir.name
             sdPath = activeDir.url?.path ?? ""
         } else {
@@ -247,97 +308,47 @@ struct NoteInfoView: View {
             sdPath = ""
         }
 
-        // Get folder path
-        let folders = try dbManager.fetchFolders()
-        let fullFolderPath = buildFolderPath(folderId: note.folderId, folders: folders)
+        // Get folder path - only fetch the specific folder chain, not all folders
+        let fullFolderPath = buildFolderPathEfficient(folderId: note.folderId)
 
         // Get note directory path
         let noteDirPath: String
-        if let activeDir = storageManager.activeDirectory, let url = activeDir.url {
-            noteDirPath = url.appendingPathComponent("notes/\(noteId)").path
+        if !sdPath.isEmpty {
+            noteDirPath = URL(fileURLWithPath: sdPath).appendingPathComponent("notes/\(noteId)").path
         } else {
             noteDirPath = ""
-        }
-
-        // Calculate file statistics
-        var totalFileSize: Int64 = 0
-        var logFileCount = 0
-        var snapshotCount = 0
-
-        if !noteDirPath.isEmpty {
-            let logsDir = URL(fileURLWithPath: noteDirPath).appendingPathComponent("logs")
-            let snapshotsDir = URL(fileURLWithPath: noteDirPath).appendingPathComponent("snapshots")
-
-            if let logFiles = try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.fileSizeKey]) {
-                logFileCount = logFiles.filter { $0.pathExtension == "crdtlog" }.count
-                for file in logFiles {
-                    if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                        totalFileSize += Int64(size)
-                    }
-                }
-            }
-
-            if let snapshots = try? FileManager.default.contentsOfDirectory(at: snapshotsDir, includingPropertiesForKeys: [.fileSizeKey]) {
-                snapshotCount = snapshots.filter { $0.pathExtension == "snapshot" }.count
-                for file in snapshots {
-                    if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                        totalFileSize += Int64(size)
-                    }
-                }
-            }
         }
 
         // Get vector clock and stats from live note or DB cache
         var vectorClock: [String: VectorClockEntry] = [:]
         var documentHash = ""
         var crdtUpdateCount = 0
-        var characterCount = 0
-        var wordCount = 0
-        var paragraphCount = 0
 
         let crdtManager = CRDTManager.shared
 
-        // Helper to parse vector clock JSON
-        func parseVectorClock(_ json: String) {
-            if let clockData = json.data(using: .utf8),
-               let clockDict = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
-                for (instanceId, entry) in clockDict {
-                    if let seq = entry["sequence"] as? Int,
-                       let offset = entry["offset"] as? Int,
-                       let file = entry["file"] as? String {
-                        vectorClock[instanceId] = VectorClockEntry(sequence: seq, offset: offset, file: file)
-                        crdtUpdateCount += seq
-                    }
-                }
-            }
-        }
-
         // Try to get live vector clock from open note first
         if let liveClockJson = crdtManager.getVectorClock(noteId: noteId) {
-            parseVectorClock(liveClockJson)
+            parseVectorClock(liveClockJson, into: &vectorClock, updateCount: &crdtUpdateCount)
 
-            // Get document hash from live state
+            // Get document hash from live state (SHA256, first 16 hex chars - matches desktop)
             if let stateBase64 = crdtManager.getDocumentState(noteId: noteId),
                let stateData = Data(base64Encoded: stateBase64) {
-                documentHash = stateData.prefix(16).map { String(format: "%02x", $0) }.joined()
+                documentHash = sha256Hash(stateData)
             }
         }
 
         // Fall back to DB cache if no live data
         if vectorClock.isEmpty,
            let syncState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: note.sdId) {
-            parseVectorClock(syncState.vectorClock)
-
-            // Compute document hash from cached state
-            let hashData = syncState.documentState
-            documentHash = hashData.prefix(16).map { String(format: "%02x", $0) }.joined()
+            parseVectorClock(syncState.vectorClock, into: &vectorClock, updateCount: &crdtUpdateCount)
+            documentHash = sha256Hash(syncState.documentState)
         }
 
-        // Get content statistics from note content
+        // Get content statistics from note content (already in DB)
         let contentText = note.contentText
-        characterCount = contentText.count
-        wordCount = contentText.split { $0.isWhitespace || $0.isNewline }.count
-        paragraphCount = contentText.components(separatedBy: "\n\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+        let characterCount = contentText.count
+        let wordCount = contentText.split { $0.isWhitespace || $0.isNewline }.count
+        let paragraphCount = max(1, contentText.components(separatedBy: "\n\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count)
 
         return NoteInfoData(
             id: note.id,
@@ -357,26 +368,94 @@ struct NoteInfoView: View {
             documentHash: documentHash,
             crdtUpdateCount: crdtUpdateCount,
             noteDirPath: noteDirPath,
-            totalFileSize: totalFileSize,
-            logFileCount: logFileCount,
-            snapshotCount: snapshotCount,
+            totalFileSize: 0,  // Will be loaded async
+            logFileCount: 0,   // Will be loaded async
+            snapshotCount: 0,  // Will be loaded async
             deleted: note.deleted,
             pinned: note.pinned
         )
     }
 
-    private func buildFolderPath(folderId: String?, folders: [FolderRecord]) -> String {
+    /// File stats result
+    private struct FileStats {
+        var totalFileSize: Int64 = 0
+        var logFileCount: Int = 0
+        var snapshotCount: Int = 0
+    }
+
+    /// Fetch file statistics from disk (slow - runs in background)
+    private func fetchFileStats(noteDirPath: String) async -> FileStats {
+        guard !noteDirPath.isEmpty else { return FileStats() }
+
+        return await Task.detached(priority: .utility) {
+            var stats = FileStats()
+
+            let logsDir = URL(fileURLWithPath: noteDirPath).appendingPathComponent("logs")
+            let snapshotsDir = URL(fileURLWithPath: noteDirPath).appendingPathComponent("snapshots")
+
+            if let logFiles = try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.fileSizeKey]) {
+                stats.logFileCount = logFiles.filter { $0.pathExtension == "crdtlog" }.count
+                for file in logFiles {
+                    if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                        stats.totalFileSize += Int64(size)
+                    }
+                }
+            }
+
+            if let snapshots = try? FileManager.default.contentsOfDirectory(at: snapshotsDir, includingPropertiesForKeys: [.fileSizeKey]) {
+                stats.snapshotCount = snapshots.filter { $0.pathExtension == "snapshot" }.count
+                for file in snapshots {
+                    if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                        stats.totalFileSize += Int64(size)
+                    }
+                }
+            }
+
+            return stats
+        }.value
+    }
+
+    /// Parse vector clock JSON into dictionary
+    private func parseVectorClock(_ json: String, into vectorClock: inout [String: VectorClockEntry], updateCount: inout Int) {
+        guard let clockData = json.data(using: .utf8),
+              let clockDict = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] else {
+            return
+        }
+
+        for (instanceId, entry) in clockDict {
+            if let seq = entry["sequence"] as? Int,
+               let offset = entry["offset"] as? Int,
+               let file = entry["file"] as? String {
+                vectorClock[instanceId] = VectorClockEntry(sequence: seq, offset: offset, file: file)
+                updateCount += seq
+            }
+        }
+    }
+
+    /// Build folder path efficiently by walking up the tree
+    private func buildFolderPathEfficient(folderId: String?) -> String {
         guard let folderId = folderId else { return "" }
 
+        let dbManager = DatabaseManager.shared
         var path: [String] = []
         var currentId: String? = folderId
 
-        while let id = currentId, let folder = folders.first(where: { $0.id == id }) {
+        // Walk up the folder tree
+        while let id = currentId {
+            guard let folder = try? dbManager.fetchFolder(id: id) else { break }
             path.insert(folder.name, at: 0)
             currentId = folder.parentId
         }
 
         return path.joined(separator: " / ")
+    }
+
+    // MARK: - Hashing
+
+    /// Compute SHA256 hash and return first 16 hex characters (matches desktop format)
+    private func sha256Hash(_ data: Data) -> String {
+        let hash = SHA256.hash(data: data)
+        return hash.prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: - Formatting Helpers

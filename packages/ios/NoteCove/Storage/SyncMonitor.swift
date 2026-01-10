@@ -2,7 +2,7 @@ import Foundation
 import Combine
 import UIKit
 
-/// Monitors storage directory for changes and triggers reloads
+/// Monitors all registered storage directories for changes and triggers reloads
 /// Polls while app is in foreground, pauses in background
 @MainActor
 final class SyncMonitor: ObservableObject {
@@ -17,8 +17,10 @@ final class SyncMonitor: ObservableObject {
     var pollingInterval: TimeInterval = 30
 
     private var cancellables = Set<AnyCancellable>()
-    private var lastKnownNoteModTimes: [String: Date] = [:]
-    private var lastKnownFolderModTime: Date = .distantPast
+    /// Track mod times per SD: [sdId: [noteId: Date]]
+    private var lastKnownNoteModTimes: [String: [String: Date]] = [:]
+    /// Track folder mod time per SD: [sdId: Date]
+    private var lastKnownFolderModTime: [String: Date] = [:]
     private var pollingTimer: Timer?
     private var isInForeground = true
 
@@ -90,44 +92,62 @@ final class SyncMonitor: ObservableObject {
     private func performSync() async {
         guard !isSyncing else { return }
 
-        guard let activeDir = storageManager.activeDirectory,
-              let url = activeDir.url else {
-            return
-        }
+        let registeredSDs = storageManager.registeredDirectories
+        guard !registeredSDs.isEmpty else { return }
 
         isSyncing = true
         syncError = nil
 
-        do {
-            // Scan for new/modified notes
-            let changes = try scanForChanges(in: url)
+        var totalNewNotes = 0
+        var totalModifiedNotes = 0
+        var totalDeletedNotes = 0
+        var hadFolderChanges = false
 
-            if changes.hasChanges {
-                // Get all changed note IDs
-                let changedNoteIds = changes.newNotes + changes.modifiedNotes
-
-                // Update database via BackgroundSyncService
-                // This replaces the old approach of clearing CRDT cache and posting notification
-                await BackgroundSyncService.shared.syncChangedNotes(changedNoteIds)
-
-                // Also retry any pending downloads
-                await BackgroundSyncService.shared.retryPendingNotes()
-
-                print("[SyncMonitor] Synced changes to database - new: \(changes.newNotes.count), modified: \(changes.modifiedNotes.count), deleted: \(changes.deletedNotes.count)")
+        for sd in registeredSDs {
+            guard let url = sd.url else {
+                print("[SyncMonitor] SD \(sd.id) has no URL, skipping")
+                continue
             }
 
-            // Check for folder changes
-            if checkForFolderChanges(in: url) {
-                print("[SyncMonitor] Detected folder changes, posting notification")
-                NotificationCenter.default.post(name: .foldersDidChange, object: nil)
-            }
+            do {
+                // Scan for new/modified notes in this SD
+                let changes = try scanForChanges(in: url, sdId: sd.id)
 
-            lastSyncTime = Date()
-        } catch {
-            print("[SyncMonitor] Sync error: \(error)")
-            syncError = error
+                if changes.hasChanges {
+                    // Get all changed note IDs
+                    let changedNoteIds = changes.newNotes + changes.modifiedNotes
+
+                    // Update database via BackgroundSyncService
+                    await BackgroundSyncService.shared.syncChangedNotes(changedNoteIds)
+
+                    totalNewNotes += changes.newNotes.count
+                    totalModifiedNotes += changes.modifiedNotes.count
+                    totalDeletedNotes += changes.deletedNotes.count
+                }
+
+                // Check for folder changes
+                if checkForFolderChanges(in: url, sdId: sd.id) {
+                    hadFolderChanges = true
+                }
+            } catch {
+                print("[SyncMonitor] Sync error for SD \(sd.id): \(error)")
+                // Continue with other SDs even if one fails
+            }
         }
 
+        // Post folder changes notification if any SD had folder changes
+        if hadFolderChanges {
+            print("[SyncMonitor] Detected folder changes, posting notification")
+            NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+        }
+
+        // Retry any pending downloads
+        if totalNewNotes > 0 || totalModifiedNotes > 0 {
+            await BackgroundSyncService.shared.retryPendingNotes()
+            print("[SyncMonitor] Synced changes across all SDs - new: \(totalNewNotes), modified: \(totalModifiedNotes), deleted: \(totalDeletedNotes)")
+        }
+
+        lastSyncTime = Date()
         isSyncing = false
     }
 
@@ -143,12 +163,17 @@ final class SyncMonitor: ObservableObject {
         }
     }
 
-    private func scanForChanges(in sdURL: URL) throws -> SyncChanges {
+    private func scanForChanges(in sdURL: URL, sdId: String) throws -> SyncChanges {
         let fm = FileManager.default
         let notesDir = sdURL.appendingPathComponent("notes")
 
         guard fm.fileExists(atPath: notesDir.path) else {
             return SyncChanges()
+        }
+
+        // Initialize per-SD tracking if needed
+        if lastKnownNoteModTimes[sdId] == nil {
+            lastKnownNoteModTimes[sdId] = [:]
         }
 
         var changes = SyncChanges()
@@ -186,8 +211,8 @@ final class SyncMonitor: ObservableObject {
                 }
             }
 
-            // Check against last known state
-            if let lastKnown = lastKnownNoteModTimes[noteId] {
+            // Check against last known state for this SD
+            if let lastKnown = lastKnownNoteModTimes[sdId]?[noteId] {
                 if latestModTime > lastKnown {
                     changes.modifiedNotes.append(noteId)
                 }
@@ -195,19 +220,21 @@ final class SyncMonitor: ObservableObject {
                 changes.newNotes.append(noteId)
             }
 
-            lastKnownNoteModTimes[noteId] = latestModTime
+            lastKnownNoteModTimes[sdId]?[noteId] = latestModTime
         }
 
-        // Check for deleted notes
-        for (noteId, _) in lastKnownNoteModTimes {
-            if !currentNoteIds.contains(noteId) {
-                changes.deletedNotes.append(noteId)
+        // Check for deleted notes in this SD
+        if let sdNoteModTimes = lastKnownNoteModTimes[sdId] {
+            for (noteId, _) in sdNoteModTimes {
+                if !currentNoteIds.contains(noteId) {
+                    changes.deletedNotes.append(noteId)
+                }
             }
         }
 
         // Remove deleted notes from tracking
         for noteId in changes.deletedNotes {
-            lastKnownNoteModTimes.removeValue(forKey: noteId)
+            lastKnownNoteModTimes[sdId]?.removeValue(forKey: noteId)
         }
 
         return changes
@@ -216,11 +243,17 @@ final class SyncMonitor: ObservableObject {
     /// Clear the change tracking cache
     func clearCache() {
         lastKnownNoteModTimes.removeAll()
-        lastKnownFolderModTime = .distantPast
+        lastKnownFolderModTime.removeAll()
     }
 
-    /// Check if folder CRDT files have changed
-    private func checkForFolderChanges(in sdURL: URL) -> Bool {
+    /// Clear cache for a specific SD (e.g., when SD is removed)
+    func clearCache(forSD sdId: String) {
+        lastKnownNoteModTimes.removeValue(forKey: sdId)
+        lastKnownFolderModTime.removeValue(forKey: sdId)
+    }
+
+    /// Check if folder CRDT files have changed in a specific SD
+    private func checkForFolderChanges(in sdURL: URL, sdId: String) -> Bool {
         let fm = FileManager.default
         let foldersLogsDir = sdURL.appendingPathComponent("folders").appendingPathComponent("logs")
 
@@ -244,10 +277,11 @@ final class SyncMonitor: ObservableObject {
             }
         }
 
-        // Check if folders have been modified since last check
-        let wasDistantPast = lastKnownFolderModTime == .distantPast
-        if latestModTime > lastKnownFolderModTime {
-            lastKnownFolderModTime = latestModTime
+        // Check if folders have been modified since last check for this SD
+        let lastKnown = lastKnownFolderModTime[sdId] ?? .distantPast
+        let wasDistantPast = lastKnown == .distantPast
+        if latestModTime > lastKnown {
+            lastKnownFolderModTime[sdId] = latestModTime
             // Don't trigger on first check (when lastKnownFolderModTime was .distantPast)
             return !wasDistantPast
         }

@@ -4,32 +4,40 @@ import UIKit
 
 /// Manages access to storage directories (SDs) for NoteCove
 /// Handles security-scoped bookmarks, file access, and SD validation
+/// Supports multiple registered SDs with one "active" (focused) SD
 @MainActor
 final class StorageDirectoryManager: ObservableObject {
     /// Shared instance
     static let shared = StorageDirectoryManager()
 
-    /// The currently active storage directory
+    /// All registered storage directories
+    @Published private(set) var registeredDirectories: [StorageDirectoryInfo] = []
+
+    /// The currently active (focused) storage directory
+    /// This is used for note creation context and legacy compatibility
     @Published private(set) var activeDirectory: StorageDirectoryInfo?
 
-    /// Whether we currently have access to the storage directory
+    /// Whether we currently have access to at least one storage directory
     @Published private(set) var hasAccess: Bool = false
 
     /// Error state if access failed
     @Published private(set) var accessError: StorageDirectoryError?
 
-    /// Currently accessing security-scoped resource
-    private var isAccessingSecurityScopedResource = false
+    /// Tracks which SDs are currently accessing security-scoped resources
+    private var accessingSDs: Set<String> = []
 
     private init() {}
 
     // MARK: - Public API
 
-    /// Set the active storage directory from a URL (e.g., from folder picker)
+    /// Register a storage directory from a URL (e.g., from folder picker)
+    /// Also sets it as the active (focused) directory
     /// - Parameter url: The URL from the document picker
+    /// - Returns: The registered StorageDirectoryInfo
     /// - Throws: StorageDirectoryError if validation fails
-    func setActiveDirectory(from url: URL) async throws {
-        NSLog("[StorageDirectoryManager] setActiveDirectory called with URL: %@", url.path)
+    @discardableResult
+    func registerDirectory(from url: URL) async throws -> StorageDirectoryInfo {
+        NSLog("[StorageDirectoryManager] registerDirectory called with URL: %@", url.path)
 
         // Start accessing security-scoped resource
         guard url.startAccessingSecurityScopedResource() else {
@@ -38,25 +46,107 @@ final class StorageDirectoryManager: ObservableObject {
         }
         NSLog("[StorageDirectoryManager] startAccessingSecurityScopedResource succeeded")
 
-        try await setActiveDirectoryAfterAccess(from: url)
+        return try await registerDirectoryAfterAccess(from: url)
     }
 
-    /// Set the active storage directory after security access has already been granted
+    /// Register a storage directory after security access has already been granted
     /// - Parameter url: The URL from the document picker (must already have security access)
+    /// - Returns: The registered StorageDirectoryInfo
     /// - Throws: StorageDirectoryError if validation fails
-    func setActiveDirectoryAfterAccess(from url: URL) async throws {
-
-        // Keep access open - we'll maintain it for the duration of the session
-        isAccessingSecurityScopedResource = true
-
+    @discardableResult
+    func registerDirectoryAfterAccess(from url: URL) async throws -> StorageDirectoryInfo {
         // Validate the directory (async to avoid blocking main thread)
         let info = try await validateStorageDirectoryAsync(at: url)
+
+        // Check if already registered
+        if registeredDirectories.contains(where: { $0.id == info.id }) {
+            NSLog("[StorageDirectoryManager] SD already registered: %@", info.id)
+            // Just set as active and return
+            setFocusedDirectory(id: info.id)
+            return info
+        }
+
+        // Track that we're accessing this SD
+        accessingSDs.insert(info.id)
 
         // Create and save bookmark
         let bookmarkData = try createBookmark(for: url)
         saveBookmark(bookmarkData, for: info.id)
 
+        // Add to registered list
+        registeredDirectories.append(info)
+
+        // Save to database
+        let sdRecord = StorageDirRecord(
+            id: info.id,
+            name: info.name,
+            path: url.path,
+            uuid: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            isActive: true
+        )
+        try? DatabaseManager.shared.upsertStorageDir(sdRecord)
+
         // Set as active
+        setFocusedDirectory(id: info.id)
+
+        // Configure activity logger with proper profile ID (not SD ID!)
+        ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
+
+        // Configure activity monitor to detect changes from other instances
+        configureActivityMonitor(sdURL: url, sdId: info.id)
+
+        // Write profile presence file to SD
+        await writeProfilePresence(to: url, sdId: info.id)
+
+        NSLog("[StorageDirectoryManager] Registered new SD: %@ (%@)", info.id, info.name)
+        return info
+    }
+
+    /// Unregister a storage directory (removes bookmark and database record, keeps files)
+    /// - Parameter id: The SD ID to unregister
+    func unregisterDirectory(id: String) {
+        NSLog("[StorageDirectoryManager] Unregistering SD: %@", id)
+
+        // Stop accessing security-scoped resource
+        if let info = registeredDirectories.first(where: { $0.id == id }),
+           let url = info.url,
+           accessingSDs.contains(id) {
+            url.stopAccessingSecurityScopedResource()
+            accessingSDs.remove(id)
+        }
+
+        // Remove from registered list
+        registeredDirectories.removeAll { $0.id == id }
+
+        // Remove bookmark
+        removeBookmark(for: id)
+
+        // Remove from database
+        try? DatabaseManager.shared.deleteStorageDir(id: id)
+
+        // If this was the active SD, pick a new one
+        if activeDirectory?.id == id {
+            activeDirectory = registeredDirectories.first
+            if let newActive = activeDirectory {
+                UserDefaults.standard.set(newActive.id, forKey: "activeStorageDirectoryId")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "activeStorageDirectoryId")
+            }
+        }
+
+        // Update hasAccess
+        hasAccess = !registeredDirectories.isEmpty
+    }
+
+    /// Set the focused (active) storage directory
+    /// - Parameter id: The SD ID to focus on
+    func setFocusedDirectory(id: String) {
+        guard let info = registeredDirectories.first(where: { $0.id == id }) else {
+            NSLog("[StorageDirectoryManager] Cannot focus on unregistered SD: %@", id)
+            return
+        }
+
         activeDirectory = info
         hasAccess = true
         accessError = nil
@@ -64,80 +154,212 @@ final class StorageDirectoryManager: ObservableObject {
         // Save as active SD
         UserDefaults.standard.set(info.id, forKey: "activeStorageDirectoryId")
 
-        // Configure activity logger with proper profile ID (not SD ID!)
-        ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
+        // Update database
+        try? DatabaseManager.shared.setActiveStorageDir(id: id)
 
-        // Configure activity monitor to detect changes from other instances
-        configureActivityMonitor(sdURL: url)
-
-        // Write profile presence file to SD
-        await writeProfilePresence(to: url, sdId: info.id)
+        NSLog("[StorageDirectoryManager] Focused on SD: %@ (%@)", info.id, info.name)
     }
 
-    /// Restore access to the previously active storage directory
+    /// Get a storage directory by ID
+    func getDirectory(id: String) -> StorageDirectoryInfo? {
+        registeredDirectories.first { $0.id == id }
+    }
+
+    /// Create a new storage directory at the specified parent location
+    /// - Parameters:
+    ///   - parentURL: The parent directory URL (e.g., iCloud container or local Documents)
+    ///   - name: The name for the new SD folder (default: "NoteCove")
+    ///   - type: The storage type ("icloud" or "local")
+    /// - Returns: The created and registered StorageDirectoryInfo
+    @discardableResult
+    func createStorageDirectory(at parentURL: URL, name: String = "NoteCove", type: String = "local") async throws -> StorageDirectoryInfo {
+        NSLog("[StorageDirectoryManager] Creating new SD at: %@/%@", parentURL.path, name)
+
+        // Start accessing security-scoped resource
+        guard parentURL.startAccessingSecurityScopedResource() else {
+            NSLog("[StorageDirectoryManager] startAccessingSecurityScopedResource FAILED for parent")
+            throw StorageDirectoryError.accessDenied
+        }
+        defer {
+            // Don't stop access - we'll continue using this for the new SD
+        }
+
+        // Create the SD folder
+        let sdURL = parentURL.appendingPathComponent(name)
+
+        // Check if it already exists
+        if FileManager.default.fileExists(atPath: sdURL.path) {
+            // Check if it's already a valid SD
+            let sdIdURL = sdURL.appendingPathComponent("SD_ID")
+            if FileManager.default.fileExists(atPath: sdIdURL.path) {
+                NSLog("[StorageDirectoryManager] SD already exists at path, registering it")
+                return try await registerDirectoryAfterAccess(from: sdURL)
+            }
+            // Directory exists but not an SD - we'll initialize it
+        } else {
+            try FileManager.default.createDirectory(at: sdURL, withIntermediateDirectories: true)
+        }
+
+        // Create required subdirectories
+        let subdirs = ["notes", "folders", "activity", "media", "profiles"]
+        for subdir in subdirs {
+            let subdirURL = sdURL.appendingPathComponent(subdir)
+            if !FileManager.default.fileExists(atPath: subdirURL.path) {
+                try FileManager.default.createDirectory(at: subdirURL, withIntermediateDirectories: true)
+            }
+        }
+
+        // Generate SD_ID
+        let sdId: String
+        do {
+            sdId = try CRDTManager.shared.generateId()
+        } catch {
+            // Fallback to UUID if CRDT not initialized
+            sdId = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(22).lowercased()
+            NSLog("[StorageDirectoryManager] CRDT not ready, using fallback ID: %@", sdId)
+        }
+
+        // Write SD_ID file
+        let sdIdURL = sdURL.appendingPathComponent("SD_ID")
+        try sdId.write(to: sdIdURL, atomically: true, encoding: .utf8)
+
+        // Write SD-TYPE file
+        let sdTypeURL = sdURL.appendingPathComponent("SD-TYPE")
+        try type.write(to: sdTypeURL, atomically: true, encoding: .utf8)
+
+        NSLog("[StorageDirectoryManager] Created SD with ID: %@", sdId)
+
+        // Register the new SD
+        return try await registerDirectoryAfterAccess(from: sdURL)
+    }
+
+    /// Set the active storage directory from a URL (legacy method, calls registerDirectory)
+    /// - Parameter url: The URL from the document picker
+    /// - Throws: StorageDirectoryError if validation fails
+    func setActiveDirectory(from url: URL) async throws {
+        try await registerDirectory(from: url)
+    }
+
+    /// Set the active storage directory after security access has already been granted (legacy)
+    /// - Parameter url: The URL from the document picker (must already have security access)
+    /// - Throws: StorageDirectoryError if validation fails
+    func setActiveDirectoryAfterAccess(from url: URL) async throws {
+        try await registerDirectoryAfterAccess(from: url)
+    }
+
+    /// Restore access to all registered storage directories
     /// Call this on app launch
     func restoreAccess() {
-        guard let activeId = UserDefaults.standard.string(forKey: "activeStorageDirectoryId"),
-              let bookmarkData = loadBookmark(for: activeId) else {
+        // Load all registered SDs from database
+        guard let sdRecords = try? DatabaseManager.shared.fetchStorageDirs() else {
+            NSLog("[StorageDirectoryManager] No storage directories in database")
             hasAccess = false
             return
         }
 
-        do {
-            var isStale = false
-            let url = try URL(resolvingBookmarkData: bookmarkData,
-                              options: [],
-                              relativeTo: nil,
-                              bookmarkDataIsStale: &isStale)
-
-            if isStale {
-                // Bookmark is stale - need user to re-select
-                accessError = .bookmarkStale
-                hasAccess = false
-                return
-            }
-
-            // Start accessing the security-scoped resource
-            guard url.startAccessingSecurityScopedResource() else {
-                accessError = .accessDenied
-                hasAccess = false
-                return
-            }
-            isAccessingSecurityScopedResource = true
-
-            // Validate and restore
-            let info = try validateStorageDirectory(at: url)
-            activeDirectory = info
-            hasAccess = true
-            accessError = nil
-
-            // Configure activity logger with proper profile ID (not SD ID!)
-            ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
-
-            // Configure activity monitor to detect changes from other instances
-            configureActivityMonitor(sdURL: url)
-
-            // Write/update profile presence file to SD
-            Task {
-                await writeProfilePresence(to: url, sdId: info.id)
-            }
-
-        } catch let error as StorageDirectoryError {
-            accessError = error
+        if sdRecords.isEmpty {
+            NSLog("[StorageDirectoryManager] No storage directories registered")
             hasAccess = false
-        } catch {
-            accessError = .unknown(error)
-            hasAccess = false
+            return
         }
+
+        let activeId = UserDefaults.standard.string(forKey: "activeStorageDirectoryId")
+        var restoredActive = false
+        var restoredAny = false
+
+        // Restore each SD
+        for sdRecord in sdRecords {
+            guard let bookmarkData = loadBookmark(for: sdRecord.id) else {
+                NSLog("[StorageDirectoryManager] No bookmark for SD: %@", sdRecord.id)
+                continue
+            }
+
+            do {
+                var isStale = false
+                let url = try URL(resolvingBookmarkData: bookmarkData,
+                                  options: [],
+                                  relativeTo: nil,
+                                  bookmarkDataIsStale: &isStale)
+
+                if isStale {
+                    NSLog("[StorageDirectoryManager] Bookmark stale for SD: %@", sdRecord.id)
+                    // Don't fail entirely, just skip this SD
+                    continue
+                }
+
+                // Start accessing the security-scoped resource
+                guard url.startAccessingSecurityScopedResource() else {
+                    NSLog("[StorageDirectoryManager] Access denied for SD: %@", sdRecord.id)
+                    continue
+                }
+
+                // Validate and restore
+                let info = try validateStorageDirectory(at: url)
+                accessingSDs.insert(info.id)
+                registeredDirectories.append(info)
+                restoredAny = true
+
+                NSLog("[StorageDirectoryManager] Restored SD: %@ (%@)", info.id, info.name)
+
+                // If this is the active SD, set it
+                if info.id == activeId {
+                    activeDirectory = info
+                    restoredActive = true
+
+                    // Configure activity monitor for active SD
+                    configureActivityMonitor(sdURL: url, sdId: info.id)
+
+                    // Write/update profile presence file
+                    Task {
+                        await writeProfilePresence(to: url, sdId: info.id)
+                    }
+                }
+
+            } catch {
+                NSLog("[StorageDirectoryManager] Failed to restore SD %@: %@", sdRecord.id, error.localizedDescription)
+                continue
+            }
+        }
+
+        // If we restored some SDs but not the active one, pick the first
+        if restoredAny && !restoredActive {
+            if let firstSD = registeredDirectories.first {
+                activeDirectory = firstSD
+                UserDefaults.standard.set(firstSD.id, forKey: "activeStorageDirectoryId")
+
+                // Configure activity monitor for the new active SD
+                if let url = firstSD.url {
+                    configureActivityMonitor(sdURL: url, sdId: firstSD.id)
+                    Task {
+                        await writeProfilePresence(to: url, sdId: firstSD.id)
+                    }
+                }
+            }
+        }
+
+        hasAccess = restoredAny
+        accessError = restoredAny ? nil : .bookmarkStale
+
+        // Configure activity logger if we have access
+        if restoredAny {
+            ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
+        }
+
+        NSLog("[StorageDirectoryManager] Restored %d SDs, active: %@",
+              registeredDirectories.count,
+              activeDirectory?.id ?? "none")
     }
 
-    /// Stop accessing the security-scoped resource
+    /// Stop accessing security-scoped resources for all SDs
     /// Call this when the app goes to background
     func releaseAccess() {
-        if isAccessingSecurityScopedResource, let url = activeDirectory?.url {
-            url.stopAccessingSecurityScopedResource()
-            isAccessingSecurityScopedResource = false
+        // Release access to all registered SDs
+        for info in registeredDirectories {
+            if let url = info.url, accessingSDs.contains(info.id) {
+                url.stopAccessingSecurityScopedResource()
+            }
         }
+        accessingSDs.removeAll()
         hasAccess = false
 
         // Stop activity monitoring when releasing access
@@ -145,8 +367,10 @@ final class StorageDirectoryManager: ObservableObject {
     }
 
     /// Configure ActivityMonitor to detect changes from other instances
-    /// - Parameter sdURL: The storage directory URL
-    private func configureActivityMonitor(sdURL: URL) {
+    /// - Parameters:
+    ///   - sdURL: The storage directory URL
+    ///   - sdId: The storage directory ID
+    private func configureActivityMonitor(sdURL: URL, sdId: String) {
         let activityDir = sdURL.appendingPathComponent("activity")
         let profileId = ProfileID.shared.id
         let instanceId = InstanceID.shared.id
@@ -168,41 +392,65 @@ final class StorageDirectoryManager: ObservableObject {
         // Start polling
         ActivityMonitor.shared.startPolling()
 
-        print("[StorageDirectoryManager] ActivityMonitor configured for \(activityDir.path)")
+        print("[StorageDirectoryManager] ActivityMonitor configured for SD \(sdId) at \(activityDir.path)")
     }
 
     /// Resume access after app returns to foreground
     func resumeAccess() {
-        guard let info = activeDirectory else { return }
+        var resumedAny = false
 
-        if let url = info.url, url.startAccessingSecurityScopedResource() {
-            isAccessingSecurityScopedResource = true
-            hasAccess = true
-            accessError = nil
+        // Resume access to all registered SDs
+        for info in registeredDirectories {
+            if let url = info.url, url.startAccessingSecurityScopedResource() {
+                accessingSDs.insert(info.id)
+                resumedAny = true
+            }
+        }
 
-            // Resume activity monitoring
-            ActivityMonitor.shared.startPolling()
-        } else {
-            accessError = .accessDenied
-            hasAccess = false
+        hasAccess = resumedAny
+        accessError = resumedAny ? nil : .accessDenied
+
+        // Resume activity monitoring for active SD
+        if let activeSD = activeDirectory, let url = activeSD.url {
+            configureActivityMonitor(sdURL: url, sdId: activeSD.id)
         }
     }
 
-    /// Clear the active directory (for resetting/re-onboarding)
-    func clearActiveDirectory() {
+    /// Clear all registered directories (for resetting/re-onboarding)
+    func clearAllDirectories() {
         releaseAccess()
-        if let id = activeDirectory?.id {
-            removeBookmark(for: id)
+
+        // Remove all bookmarks
+        for info in registeredDirectories {
+            removeBookmark(for: info.id)
+            try? DatabaseManager.shared.deleteStorageDir(id: info.id)
         }
+
+        registeredDirectories.removeAll()
         activeDirectory = nil
         UserDefaults.standard.removeObject(forKey: "activeStorageDirectoryId")
     }
 
+    /// Clear the active directory (legacy method, clears all for backward compatibility)
+    func clearActiveDirectory() {
+        clearAllDirectories()
+    }
+
     // MARK: - File Operations
 
-    /// List all note IDs in the storage directory
+    /// List all note IDs in the active storage directory
     func listNoteIds() throws -> [String] {
-        guard let url = activeDirectory?.url, hasAccess else {
+        guard let sdId = activeDirectory?.id else {
+            throw StorageDirectoryError.notAccessible
+        }
+        return try listNoteIds(forSD: sdId)
+    }
+
+    /// List all note IDs in a specific storage directory
+    func listNoteIds(forSD sdId: String) throws -> [String] {
+        guard let info = getDirectory(id: sdId),
+              let url = info.url,
+              accessingSDs.contains(sdId) else {
             throw StorageDirectoryError.notAccessible
         }
 
@@ -218,37 +466,89 @@ final class StorageDirectoryManager: ObservableObject {
         )
 
         // Each note is a directory named with its ID
-        return contents.compactMap { url in
+        return contents.compactMap { fileUrl in
             var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+            if FileManager.default.fileExists(atPath: fileUrl.path, isDirectory: &isDirectory),
                isDirectory.boolValue {
-                return url.lastPathComponent
+                return fileUrl.lastPathComponent
             }
             return nil
         }
     }
 
-    /// Get the path to a note's directory
+    /// List all note IDs across all registered storage directories
+    func listAllNoteIds() throws -> [(sdId: String, noteId: String)] {
+        var result: [(sdId: String, noteId: String)] = []
+
+        for info in registeredDirectories {
+            guard let url = info.url, accessingSDs.contains(info.id) else { continue }
+
+            let notesDir = url.appendingPathComponent("notes")
+            guard FileManager.default.fileExists(atPath: notesDir.path) else { continue }
+
+            guard let contents = try? FileManager.default.contentsOfDirectory(
+                at: notesDir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+
+            for fileUrl in contents {
+                var isDirectory: ObjCBool = false
+                if FileManager.default.fileExists(atPath: fileUrl.path, isDirectory: &isDirectory),
+                   isDirectory.boolValue {
+                    result.append((sdId: info.id, noteId: fileUrl.lastPathComponent))
+                }
+            }
+        }
+
+        return result
+    }
+
+    /// Get the path to a note's directory in the active SD
     func noteDirectory(for noteId: String) -> URL? {
         guard let url = activeDirectory?.url else { return nil }
         return url.appendingPathComponent("notes").appendingPathComponent(noteId)
     }
 
-    /// Get the path to the folders CRDT directory
+    /// Get the path to a note's directory in a specific SD
+    func noteDirectory(for noteId: String, inSD sdId: String) -> URL? {
+        guard let info = getDirectory(id: sdId), let url = info.url else { return nil }
+        return url.appendingPathComponent("notes").appendingPathComponent(noteId)
+    }
+
+    /// Get the path to the folders CRDT directory for the active SD
     func foldersDirectory() -> URL? {
         guard let url = activeDirectory?.url else { return nil }
         return url.appendingPathComponent("folders")
     }
 
-    /// Get the path to the media directory
+    /// Get the path to the folders CRDT directory for a specific SD
+    func foldersDirectory(forSD sdId: String) -> URL? {
+        guard let info = getDirectory(id: sdId), let url = info.url else { return nil }
+        return url.appendingPathComponent("folders")
+    }
+
+    /// Get the path to the media directory for the active SD
     func mediaDirectory() -> URL? {
         guard let url = activeDirectory?.url else { return nil }
         return url.appendingPathComponent("media")
     }
 
-    /// Get the path to the activity directory
+    /// Get the path to the media directory for a specific SD
+    func mediaDirectory(forSD sdId: String) -> URL? {
+        guard let info = getDirectory(id: sdId), let url = info.url else { return nil }
+        return url.appendingPathComponent("media")
+    }
+
+    /// Get the path to the activity directory for the active SD
     func activityDirectory() -> URL? {
         guard let url = activeDirectory?.url else { return nil }
+        return url.appendingPathComponent("activity")
+    }
+
+    /// Get the path to the activity directory for a specific SD
+    func activityDirectory(forSD sdId: String) -> URL? {
+        guard let info = getDirectory(id: sdId), let url = info.url else { return nil }
         return url.appendingPathComponent("activity")
     }
 

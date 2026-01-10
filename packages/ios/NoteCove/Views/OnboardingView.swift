@@ -1,6 +1,76 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Storage location type for onboarding
+enum StorageLocation: String, CaseIterable {
+    case cloud = "cloud"
+    case local = "local"
+
+    var title: String {
+        switch self {
+        case .cloud: return "In the cloud"
+        case .local: return "On this device only"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .cloud: return "Syncs across all your devices"
+        case .local: return "Private to this iPad"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .cloud: return "icloud"
+        case .local: return "ipad"
+        }
+    }
+
+    var sdType: String {
+        switch self {
+        case .cloud: return "icloud"
+        case .local: return "local"
+        }
+    }
+}
+
+/// Action type for onboarding
+enum OnboardingAction: String, CaseIterable {
+    case createNew = "create"
+    case selectExisting = "select"
+
+    var title: String {
+        switch self {
+        case .createNew: return "Create new storage"
+        case .selectExisting: return "Use existing storage"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .createNew: return "Start fresh with a new NoteCove folder"
+        case .selectExisting: return "Connect to your desktop NoteCove folder"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .createNew: return "plus.circle"
+        case .selectExisting: return "folder"
+        }
+    }
+}
+
+/// Onboarding step
+enum OnboardingStep {
+    case welcome
+    case locationChoice
+    case actionChoice
+    case processing
+    case complete
+}
+
 // Singleton to handle folder picker and processing (survives view recreation)
 @MainActor
 class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject {
@@ -9,6 +79,8 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
     @Published var isProcessing: Bool = false
     @Published var errorMessage: String?
     @Published var isComplete: Bool = false
+    @Published var selectedLocation: StorageLocation = .cloud
+    @Published var selectedAction: OnboardingAction = .createNew
 
     // Keep strong reference to picker so it doesn't get deallocated
     private var currentPicker: UIDocumentPickerViewController?
@@ -21,10 +93,14 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
         isProcessing = false
         errorMessage = nil
         isComplete = false
+        selectedLocation = .cloud
+        selectedAction = .createNew
     }
 
-    func presentPicker() {
-        reset()
+    func presentPicker(forAction action: OnboardingAction, location: StorageLocation) {
+        selectedAction = action
+        selectedLocation = location
+        errorMessage = nil
 
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let rootVC = windowScene.windows.first?.rootViewController else {
@@ -42,6 +118,14 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
         picker.delegate = self
         picker.allowsMultipleSelection = false
+
+        // Set initial directory based on location
+        if location == .cloud {
+            // Try to start in iCloud Drive
+            if let iCloudURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
+                picker.directoryURL = iCloudURL.appendingPathComponent("Documents")
+            }
+        }
 
         // Keep strong reference
         currentPicker = picker
@@ -79,7 +163,18 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
             }
 
             let storageManager = StorageDirectoryManager.shared
-            try await storageManager.setActiveDirectoryAfterAccess(from: url)
+
+            if selectedAction == .createNew {
+                // Create a new SD in the selected folder
+                try await storageManager.createStorageDirectory(
+                    at: url,
+                    name: "NoteCove",
+                    type: selectedLocation.sdType
+                )
+            } else {
+                // Register existing SD
+                try await storageManager.registerDirectoryAfterAccess(from: url)
+            }
 
             isComplete = true
             isProcessing = false
@@ -99,12 +194,47 @@ struct OnboardingView: View {
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var storageManager: StorageDirectoryManager
     @StateObject private var pickerHandler = FolderPickerHandler.shared
+    @State private var currentStep: OnboardingStep = .welcome
+    @State private var selectedLocation: StorageLocation = .cloud
+    @State private var selectedAction: OnboardingAction = .createNew
 
     var body: some View {
+        VStack(spacing: 0) {
+            switch currentStep {
+            case .welcome:
+                welcomeView
+            case .locationChoice:
+                locationChoiceView
+            case .actionChoice:
+                actionChoiceView
+            case .processing:
+                processingView
+            case .complete:
+                completeView
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: currentStep)
+        .onChange(of: pickerHandler.isComplete) { _, isComplete in
+            if isComplete {
+                currentStep = .complete
+            }
+        }
+        .onChange(of: pickerHandler.isProcessing) { _, isProcessing in
+            if isProcessing {
+                currentStep = .processing
+            } else if !pickerHandler.isComplete && currentStep == .processing {
+                // Went back from processing (error case)
+                currentStep = .actionChoice
+            }
+        }
+    }
+
+    // MARK: - Welcome View
+
+    private var welcomeView: some View {
         VStack(spacing: 32) {
             Spacer()
 
-            // App icon and title
             VStack(spacing: 16) {
                 Image(systemName: "note.text")
                     .font(.system(size: 80))
@@ -121,24 +251,42 @@ struct OnboardingView: View {
 
             Spacer()
 
-            // Setup instructions
-            VStack(alignment: .leading, spacing: 16) {
-                instructionRow(number: 1, text: "Choose a folder in iCloud Drive")
-                instructionRow(number: 2, text: "Use the same folder as your desktop app")
-                instructionRow(number: 3, text: "Your notes will sync automatically")
+            Button(action: {
+                currentStep = .locationChoice
+            }) {
+                Text("Get Started")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            }
+            .glassButton(prominent: true)
+            .padding(.horizontal, 40)
+
+            Spacer()
+        }
+    }
+
+    // MARK: - Location Choice View
+
+    private var locationChoiceView: some View {
+        VStack(spacing: 32) {
+            Spacer()
+
+            VStack(spacing: 16) {
+                Text("Where should we store your notes?")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(spacing: 16) {
+                ForEach(StorageLocation.allCases, id: \.rawValue) { location in
+                    locationButton(location)
+                }
             }
             .padding(.horizontal, 40)
 
             Spacer()
-
-            // Error message
-            if let error = pickerHandler.errorMessage {
-                Text(error)
-                    .foregroundStyle(.red)
-                    .font(.callout)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-            }
 
             // Stale bookmark message
             if case .bookmarkStale = storageManager.accessError {
@@ -153,45 +301,178 @@ struct OnboardingView: View {
                 .padding(.horizontal)
             }
 
-            // Select folder button
-            Button(action: {
-                pickerHandler.presentPicker()
-            }) {
-                if pickerHandler.isProcessing {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                } else {
-                    Label("Select Folder", systemImage: "folder.badge.plus")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                }
+            Button("Back") {
+                currentStep = .welcome
             }
-            .glassButton(prominent: true)
-            .disabled(pickerHandler.isProcessing)
-            .padding(.horizontal, 40)
-
-            Spacer()
-        }
-        .onChange(of: pickerHandler.isComplete) { _, isComplete in
-            if isComplete {
-                appState.completeOnboarding()
-            }
+            .foregroundStyle(.secondary)
+            .padding(.bottom, 32)
         }
     }
 
-    private func instructionRow(number: Int, text: String) -> some View {
-        HStack(spacing: 16) {
-            Text("\(number)")
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(.blue))
+    private func locationButton(_ location: StorageLocation) -> some View {
+        Button(action: {
+            selectedLocation = location
+            currentStep = .actionChoice
+        }) {
+            HStack(spacing: 16) {
+                Image(systemName: location.icon)
+                    .font(.title)
+                    .foregroundStyle(.blue)
+                    .frame(width: 44)
 
-            Text(text)
-                .font(.body)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(location.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+
+                    Text(location.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(.secondarySystemBackground))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Action Choice View
+
+    private var actionChoiceView: some View {
+        VStack(spacing: 32) {
+            Spacer()
+
+            VStack(spacing: 16) {
+                Image(systemName: selectedLocation.icon)
+                    .font(.system(size: 40))
+                    .foregroundStyle(.blue)
+
+                Text(selectedLocation == .cloud ? "Cloud Storage" : "Local Storage")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+
+                Text("How would you like to set up?")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 16) {
+                ForEach(OnboardingAction.allCases, id: \.rawValue) { action in
+                    actionButton(action)
+                }
+            }
+            .padding(.horizontal, 40)
+
+            // Error message
+            if let error = pickerHandler.errorMessage {
+                Text(error)
+                    .foregroundStyle(.red)
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+            }
+
+            Spacer()
+
+            Button("Back") {
+                currentStep = .locationChoice
+            }
+            .foregroundStyle(.secondary)
+            .padding(.bottom, 32)
+        }
+    }
+
+    private func actionButton(_ action: OnboardingAction) -> some View {
+        Button(action: {
+            selectedAction = action
+            pickerHandler.presentPicker(forAction: action, location: selectedLocation)
+        }) {
+            HStack(spacing: 16) {
+                Image(systemName: action.icon)
+                    .font(.title2)
+                    .foregroundStyle(.blue)
+                    .frame(width: 44)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(action.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+
+                    Text(action.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(.secondarySystemBackground))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Processing View
+
+    private var processingView: some View {
+        VStack(spacing: 32) {
+            Spacer()
+
+            ProgressView()
+                .scaleEffect(1.5)
+
+            Text(selectedAction == .createNew ? "Creating your storage..." : "Connecting to storage...")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+
+            Spacer()
+        }
+    }
+
+    // MARK: - Complete View
+
+    private var completeView: some View {
+        VStack(spacing: 32) {
+            Spacer()
+
+            VStack(spacing: 16) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(.green)
+
+                Text("You're all set!")
+                    .font(.largeTitle)
+                    .fontWeight(.bold)
+
+                if let activeSD = storageManager.activeDirectory {
+                    Text("Connected to \(activeSD.name)")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            Button(action: {
+                appState.completeOnboarding()
+            }) {
+                Text("Start Taking Notes")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            }
+            .glassButton(prominent: true)
+            .padding(.horizontal, 40)
 
             Spacer()
         }

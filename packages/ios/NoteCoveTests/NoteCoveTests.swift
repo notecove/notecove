@@ -15,6 +15,7 @@ final class NoteCoveTests: XCTestCase {
     func testNoteModel() throws {
         let note = Note(
             id: "test-123",
+            sdId: "test-sd",
             title: "Test Note",
             preview: "This is a test",
             folderId: nil,
@@ -24,6 +25,7 @@ final class NoteCoveTests: XCTestCase {
         )
 
         XCTAssertEqual(note.id, "test-123")
+        XCTAssertEqual(note.sdId, "test-sd")
         XCTAssertEqual(note.title, "Test Note")
         XCTAssertFalse(note.isPinned)
     }
@@ -31,12 +33,14 @@ final class NoteCoveTests: XCTestCase {
     func testFolderModel() throws {
         let folder = Folder(
             id: "folder-1",
+            sdId: "test-sd",
             name: "Work",
             parentId: nil,
             order: 0
         )
 
         XCTAssertEqual(folder.id, "folder-1")
+        XCTAssertEqual(folder.sdId, "test-sd")
         XCTAssertEqual(folder.name, "Work")
         XCTAssertNil(folder.parentId)
     }
