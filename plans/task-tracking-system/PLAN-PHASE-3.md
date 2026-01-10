@@ -900,7 +900,7 @@ E2E tests for project management consolidated with other E2E tests.
 
 **Goal:** Integrate tasks into search results.
 
-**Status:** 🟢 Completed
+**Status:** 🟢 Completed (including E2E tests)
 
 ### 3.8.1: Update Search Results ✅ COMPLETED
 
@@ -938,12 +938,14 @@ Created unified search functionality that searches both notes and tasks:
 - [x] 🟢 Search snippets shown in results
 - [x] 🟢 Update plan docs
 
-### 3.8.2: Write E2E Tests
+### 3.8.2: Write E2E Tests ✅ COMPLETED
 
-- [ ] 🟥 E2E test: search finds tasks
-- [ ] 🟥 E2E test: search result shows task info
-- [ ] 🟥 E2E test: clicking result opens task
-- [ ] 🟥 Update plan docs
+Created `packages/desktop/e2e/task-search.spec.ts` with 3 tests:
+
+- [x] 🟢 E2E test: search finds tasks - verifies tasks appear in unified search results
+- [x] 🟢 E2E test: search result shows task info - verifies TaskCard displays slug, state indicator
+- [x] 🟢 E2E test: clicking result opens task - verifies clicking task opens TaskDetailPanel
+- [x] 🟢 Update plan docs
 
 ---
 
