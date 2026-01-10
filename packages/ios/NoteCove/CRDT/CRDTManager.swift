@@ -481,6 +481,17 @@ final class CRDTManager: ObservableObject {
         bridge.invokeMethod("closeNote", withArguments: [noteId])
     }
 
+    /// Check if a note is currently open
+    /// - Parameter noteId: The note ID
+    /// - Returns: true if the note is open, false otherwise
+    func isNoteOpen(noteId: String) -> Bool {
+        guard isInitialized, let bridge = bridge else { return false }
+        guard let result = bridge.invokeMethod("isNoteOpen", withArguments: [noteId]) else {
+            return false
+        }
+        return result.toBool()
+    }
+
     /// Get the vector clock for an open note
     /// - Parameter noteId: The note ID
     /// - Returns: Vector clock JSON string, or nil if note is not open

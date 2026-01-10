@@ -9828,6 +9828,7 @@ ${err.toString()}`);
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
   var activityWatermarks = /* @__PURE__ */ new Map();
+  var noteRefCounts = /* @__PURE__ */ new Map();
   var noteVectorClocks = /* @__PURE__ */ new Map();
   function parseLogFilenameHelper(filename) {
     const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
@@ -9900,10 +9901,13 @@ ${err.toString()}`);
     // ==================== Note Operations ====================
     createNote(noteId) {
       if (openNotes.has(noteId)) {
-        throw new Error(`Note ${noteId} is already open`);
+        const count = noteRefCounts.get(noteId) ?? 1;
+        noteRefCounts.set(noteId, count + 1);
+        return;
       }
       const noteDoc = new NoteDoc(noteId);
       openNotes.set(noteId, noteDoc.doc);
+      noteRefCounts.set(noteId, 1);
     },
     applyUpdate(noteId, updateBase64) {
       const doc2 = openNotes.get(noteId);
@@ -10272,9 +10276,18 @@ ${err.toString()}`);
       if (!doc2) {
         return;
       }
+      const count = noteRefCounts.get(noteId) ?? 1;
+      if (count > 1) {
+        noteRefCounts.set(noteId, count - 1);
+        return;
+      }
       doc2.destroy();
       openNotes.delete(noteId);
+      noteRefCounts.delete(noteId);
       noteVectorClocks.delete(noteId);
+    },
+    isNoteOpen(noteId) {
+      return openNotes.has(noteId);
     },
     moveNoteToFolder(noteId, folderId) {
       const doc2 = openNotes.get(noteId);

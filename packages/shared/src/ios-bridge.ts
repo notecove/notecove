@@ -76,6 +76,7 @@ interface NoteCoveBridge {
   extractImageReferences(noteId: string): ImageReference[]; // Get all image references in note
   extractHeadings(noteId: string): HeadingInfo[]; // Get all headings from note for link autocomplete
   closeNote(noteId: string): void;
+  isNoteOpen(noteId: string): boolean; // Check if a note is currently open
   moveNoteToFolder(noteId: string, folderId: string | null): string; // Move note to folder, returns update base64
 
   // Folder tree operations
@@ -203,6 +204,9 @@ declare global {
 const openNotes = new Map<string, Y.Doc>();
 const openFolderTrees = new Map<string, FolderTreeDoc>();
 const activityWatermarks = new Map<string, number>(); // instanceId -> line count processed
+
+// Reference counting for open notes (prevents "already open" errors)
+const noteRefCounts = new Map<string, number>();
 
 // Vector clock tracking for incremental note loading
 // Same format as desktop: {instanceId: {sequence, offset, file}}
@@ -348,8 +352,11 @@ const bridge: NoteCoveBridge = {
   // ==================== Note Operations ====================
 
   createNote(noteId: string): void {
+    // Reference counting: if already open, just increment ref count
     if (openNotes.has(noteId)) {
-      throw new Error(`Note ${noteId} is already open`);
+      const count = noteRefCounts.get(noteId) ?? 1;
+      noteRefCounts.set(noteId, count + 1);
+      return; // Already open, no need to create again
     }
 
     const noteDoc = new NoteDoc(noteId);
@@ -357,6 +364,7 @@ const bridge: NoteCoveBridge = {
     // The note structure will be initialized when first edited
 
     openNotes.set(noteId, noteDoc.doc);
+    noteRefCounts.set(noteId, 1);
   },
 
   applyUpdate(noteId: string, updateBase64: string): void {
@@ -807,9 +815,21 @@ const bridge: NoteCoveBridge = {
       return; // Already closed
     }
 
+    // Reference counting: only actually close when ref count reaches 0
+    const count = noteRefCounts.get(noteId) ?? 1;
+    if (count > 1) {
+      noteRefCounts.set(noteId, count - 1);
+      return; // Still has references, don't actually close
+    }
+
     doc.destroy();
     openNotes.delete(noteId);
+    noteRefCounts.delete(noteId);
     noteVectorClocks.delete(noteId); // Clean up vector clock tracking
+  },
+
+  isNoteOpen(noteId: string): boolean {
+    return openNotes.has(noteId);
   },
 
   moveNoteToFolder(noteId: string, folderId: string | null): string {
