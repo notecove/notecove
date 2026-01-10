@@ -98,6 +98,46 @@
       font-size: 0.85em;
     }
 
+    /* Syntax highlighting (One Light theme) */
+    .hljs { color: #383a42; }
+    .hljs-comment, .hljs-quote { color: #a0a1a7; font-style: italic; }
+    .hljs-keyword, .hljs-selector-tag { color: #a626a4; }
+    .hljs-string, .hljs-doctag, .hljs-regexp { color: #50a14f; }
+    .hljs-number, .hljs-literal, .hljs-bullet, .hljs-link { color: #986801; }
+    .hljs-title, .hljs-title.function_, .hljs-section { color: #4078f2; }
+    .hljs-variable, .hljs-template-variable, .hljs-name, .hljs-deletion { color: #e45649; }
+    .hljs-type, .hljs-title.class_, .hljs-class .hljs-title { color: #c18401; }
+    .hljs-operator, .hljs-meta { color: #0184bc; }
+    .hljs-built_in, .hljs-symbol { color: #4078f2; }
+    .hljs-attr, .hljs-attribute { color: #986801; }
+    .hljs-property { color: #e45649; }
+    .hljs-tag { color: #e45649; }
+    .hljs-punctuation { color: #383a42; }
+    .hljs-emphasis { font-style: italic; }
+    .hljs-strong { font-weight: 700; }
+    .hljs-addition { color: #50a14f; background-color: rgba(80, 161, 79, 0.1); }
+    .hljs-deletion { color: #e45649; background-color: rgba(228, 86, 73, 0.1); }
+
+    /* Syntax highlighting (One Dark theme for dark mode) */
+    @media (prefers-color-scheme: dark) {
+      .hljs { color: #abb2bf; }
+      .hljs-comment, .hljs-quote { color: #5c6370; }
+      .hljs-keyword, .hljs-selector-tag { color: #c678dd; }
+      .hljs-string, .hljs-doctag, .hljs-regexp { color: #98c379; }
+      .hljs-number, .hljs-literal, .hljs-bullet, .hljs-link { color: #d19a66; }
+      .hljs-title, .hljs-title.function_, .hljs-section { color: #61afef; }
+      .hljs-variable, .hljs-template-variable, .hljs-name, .hljs-deletion { color: #e06c75; }
+      .hljs-type, .hljs-title.class_, .hljs-class .hljs-title { color: #e5c07b; }
+      .hljs-operator, .hljs-meta { color: #56b6c2; }
+      .hljs-built_in, .hljs-symbol { color: #61afef; }
+      .hljs-attr, .hljs-attribute { color: #d19a66; }
+      .hljs-property { color: #e06c75; }
+      .hljs-tag { color: #e06c75; }
+      .hljs-punctuation { color: #abb2bf; }
+      .hljs-addition { color: #98c379; background-color: rgba(152, 195, 121, 0.1); }
+      .hljs-deletion { color: #e06c75; background-color: rgba(224, 108, 117, 0.1); }
+    }
+
     .ProseMirror blockquote {
       margin: 1em 0;
       padding: 0.5em 0 0.5em 1em;

@@ -169,7 +169,7 @@ struct OnboardingView: View {
                         .padding()
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .glassButton(prominent: true)
             .disabled(pickerHandler.isProcessing)
             .padding(.horizontal, 40)
 

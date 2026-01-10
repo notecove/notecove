@@ -42,6 +42,7 @@
 		EA0887F1517CA465A941728C /* InstanceID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16F5C35C1FB68795A41FFB1F /* InstanceID.swift */; };
 		ECB9748285EA4B412A61ABE2 /* NoteEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */; };
 		NOTEINFOBF1234567890ABCD /* NoteInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = NOTEINFOE1234567890ABCDEF /* NoteInfoView.swift */; };
+		SETTNGSBF1234567890ABCD /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = SETTNGSFE1234567890ABCDEF /* SettingsView.swift */; };
 		F17EA9CEAA94A01A8668C786 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CB0D032179A2E5AB04CDAE8A /* Assets.xcassets */; };
 		F8CEB84C82016AE94E2A852A /* ImageSchemeHandlerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88F88E1A204C449552FD9D2 /* ImageSchemeHandlerTests.swift */; };
 		F8F97509EBE4F8CB80BF0D90 /* Folder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9764E24E7D5F2C7D7F556884 /* Folder.swift */; };
@@ -96,6 +97,7 @@
 		9764E24E7D5F2C7D7F556884 /* Folder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Folder.swift; sourceTree = "<group>"; };
 		A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditorView.swift; sourceTree = "<group>"; };
 		NOTEINFOE1234567890ABCDEF /* NoteInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteInfoView.swift; sourceTree = "<group>"; };
+		SETTNGSFE1234567890ABCDEF /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSchemeHandler.swift; sourceTree = "<group>"; };
 		ACTMONE1234567890ABCDEF /* ActivityMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityMonitor.swift; sourceTree = "<group>"; };
 		ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySync.swift; sourceTree = "<group>"; };
@@ -268,6 +270,7 @@
 				NOTEINFOE1234567890ABCDEF /* NoteInfoView.swift */,
 				C45AF0F1375E05AF1DC6C463 /* NoteListView.swift */,
 				FEDF59B5876B5F580178B168 /* OnboardingView.swift */,
+				SETTNGSFE1234567890ABCDEF /* SettingsView.swift */,
 				321AA24974669AF395C5B86A /* SyncProgressView.swift */,
 			);
 			path = Views;
@@ -443,6 +446,7 @@
 				06B6D406DBDE4BB2D73E9D2F /* ProfileID.swift in Sources */,
 				D4F2B7EE9857F6A489F8E6CA /* SampleData.swift in Sources */,
 				DA9BFBF400ECEDECEAA10D84 /* Schema.swift in Sources */,
+				SETTNGSBF1234567890ABCD /* SettingsView.swift in Sources */,
 				C3626DDCB1B05E5ACB08210A /* StorageDirectory.swift in Sources */,
 				E876014E0A8B668DCE00DCB2 /* StorageDirectoryManager.swift in Sources */,
 				FD00FAC3A917F6B91B40B6E0 /* SyncMonitor.swift in Sources */,

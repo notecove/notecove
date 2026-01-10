@@ -22,7 +22,7 @@ struct SyncProgressView: View {
                 Button("Continue in background") {
                     onContinue?()
                 }
-                .buttonStyle(.bordered)
+                .glassButton()
             }
         }
         .padding(32)

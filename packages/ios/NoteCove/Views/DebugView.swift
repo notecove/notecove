@@ -75,7 +75,7 @@ struct DebugView: View {
 
                     Section("Contents (\(files.count) items)") {
                         ForEach(files) { file in
-                            FileRowView(file: file)
+                            FileRowView(file: file, baseURL: url)
                         }
                     }
                 }
@@ -313,8 +313,21 @@ struct ActivityLogEntry: Identifiable {
 
 struct FileRowView: View {
     let file: FileInfo
+    let baseURL: URL?
 
     var body: some View {
+        if file.isDirectory {
+            fileContent
+        } else if let baseURL = baseURL {
+            NavigationLink(destination: FileDetailView(file: file, baseURL: baseURL)) {
+                fileContent
+            }
+        } else {
+            fileContent
+        }
+    }
+
+    private var fileContent: some View {
         HStack {
             Image(systemName: file.isDirectory ? "folder.fill" : "doc.fill")
                 .foregroundStyle(file.isDirectory ? .blue : .secondary)
@@ -344,6 +357,99 @@ struct FileRowView: View {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
         return formatter.string(fromByteCount: bytes)
+    }
+}
+
+// MARK: - File Detail View
+
+struct FileDetailView: View {
+    let file: FileInfo
+    let baseURL: URL
+    @State private var displayMode: DisplayMode = .hex
+    @State private var fileData: Data?
+    @State private var isLoading = true
+
+    enum DisplayMode: String, CaseIterable {
+        case hex = "Hex"
+        case base64 = "Base64"
+        case text = "Text"
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Display Mode", selection: $displayMode) {
+                ForEach(DisplayMode.allCases, id: \.self) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding()
+
+            if isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let data = fileData {
+                ScrollView {
+                    Text(formatData(data))
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                ContentUnavailableView(
+                    "Cannot Read File",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text("Failed to load file contents")
+                )
+            }
+        }
+        .navigationTitle(file.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            loadFile()
+        }
+    }
+
+    private func loadFile() {
+        let fileURL = baseURL.appendingPathComponent(file.path)
+        isLoading = true
+
+        DispatchQueue.global().async {
+            let data = try? Data(contentsOf: fileURL)
+            DispatchQueue.main.async {
+                self.fileData = data
+                self.isLoading = false
+            }
+        }
+    }
+
+    private func formatData(_ data: Data) -> String {
+        switch displayMode {
+        case .hex:
+            return formatAsHex(data)
+        case .base64:
+            return data.base64EncodedString()
+        case .text:
+            return String(data: data, encoding: .utf8) ?? formatAsHex(data)
+        }
+    }
+
+    private func formatAsHex(_ data: Data) -> String {
+        var result = ""
+        let bytesPerLine = 16
+
+        for (index, byte) in data.enumerated() {
+            if index % bytesPerLine == 0 {
+                if index > 0 {
+                    result += "\n"
+                }
+                result += String(format: "%08X  ", index)
+            }
+            result += String(format: "%02X ", byte)
+        }
+
+        return result
     }
 }
 

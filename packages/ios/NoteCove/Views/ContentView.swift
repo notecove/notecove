@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var newlyCreatedNoteId: String?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var showingDebug = false
+    @State private var showingSettings = false
     @State private var debugTapCount = 0
     @State private var needsInitialSync = true
     @State private var showingSyncProgress = false
@@ -97,9 +98,19 @@ struct ContentView: View {
             .navigationTitle("Folders")
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
-                    // Hidden debug access: tap 5 times to reveal
-                    Button(action: handleDebugTap) {
-                        Image(systemName: "gearshape")
+                    HStack {
+                        // Settings button
+                        Button(action: { showingSettings = true }) {
+                            Image(systemName: "gearshape")
+                        }
+
+                        Spacer()
+
+                        // Hidden debug access: tap 5 times to reveal
+                        Button(action: handleDebugTap) {
+                            Image(systemName: "ant")
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                 }
             }
@@ -140,6 +151,9 @@ struct ContentView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .sheet(isPresented: $showingSettings) {
+            SettingsView()
+        }
         .sheet(isPresented: $showingDebug) {
             DebugView()
         }
@@ -225,7 +239,7 @@ struct ContentView: View {
             Button("Select Folder Again") {
                 appState.resetOnboarding()
             }
-            .buttonStyle(.borderedProminent)
+            .glassButton(prominent: true)
         }
         .padding()
     }

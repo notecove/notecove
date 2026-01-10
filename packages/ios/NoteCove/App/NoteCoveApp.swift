@@ -5,6 +5,7 @@ struct NoteCoveApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var storageManager = StorageDirectoryManager.shared
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("appTheme") private var appTheme: AppTheme = .system
 
     init() {
         // Initialize sync monitor to set up lifecycle observers
@@ -16,6 +17,7 @@ struct NoteCoveApp: App {
             ContentView()
                 .environmentObject(appState)
                 .environmentObject(storageManager)
+                .preferredColorScheme(appTheme.colorScheme)
                 .onChange(of: scenePhase) { _, newPhase in
                     handleScenePhaseChange(newPhase)
                 }

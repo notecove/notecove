@@ -130,6 +130,9 @@ struct NoteEditorView: View {
                     Button(action: {}) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
+                    Button(action: printNote) {
+                        Label("Print", systemImage: "printer")
+                    }
                     Divider()
                     Button(role: .destructive, action: {}) {
                         Label("Delete", systemImage: "trash")
@@ -260,6 +263,30 @@ struct NoteEditorView: View {
             isEditing = true
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.setEditable(true)") { _, _ in }
+            }
+        }
+    }
+
+    /// Print the current note
+    private func printNote() {
+        guard let webView = editorWebView else {
+            print("[NoteEditorView] No webview to print")
+            return
+        }
+
+        let printInfo = UIPrintInfo.printInfo()
+        printInfo.jobName = displayTitle
+        printInfo.outputType = .general
+
+        let printController = UIPrintInteractionController.shared
+        printController.printInfo = printInfo
+        printController.printFormatter = webView.viewPrintFormatter()
+
+        printController.present(animated: true) { _, completed, error in
+            if let error = error {
+                print("[NoteEditorView] Print error: \(error)")
+            } else if completed {
+                print("[NoteEditorView] Print completed")
             }
         }
     }
