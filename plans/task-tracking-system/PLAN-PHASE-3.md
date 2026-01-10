@@ -990,6 +990,7 @@ Files to modify:
 The file `packages/desktop/src/renderer/src/types/electron.d.ts` has grown large with the addition of task and project types. Refactor into smaller, domain-specific type files:
 
 **Completed:**
+
 - [x] 🟢 Create `types/electron/task-types.ts` - TaskCache, TaskFilter, TaskAPI interfaces
 - [x] 🟢 Create `types/electron/project-types.ts` - ProjectCache, StateConfig, TypeConfig, ProjectAPI interfaces
 - [x] 🟢 Create `types/electron/index.ts` - Re-exports task and project types
@@ -997,6 +998,7 @@ The file `packages/desktop/src/renderer/src/types/electron.d.ts` has grown large
 - [x] 🟢 Run typecheck to verify
 
 **Remaining (deferred to future session):**
+
 - [ ] 🟥 Create `types/electron/note-types.ts` - Note, History, Tag, Link types
 - [ ] 🟥 Create `types/electron/folder-types.ts` - Folder types
 - [ ] 🟥 Create `types/electron/sync-types.ts` - Sync, Polling, Recovery types

@@ -8,13 +8,15 @@
  * - task-types.ts: TaskCache, TaskFilter, TaskAPI
  * - project-types.ts: ProjectCache, StateConfig, TypeConfig, ProjectAPI
  *
- * Remaining types are still in the parent electron.d.ts file.
- * Future work should continue extracting into:
- * - note-types.ts: Note, History, Tag, Link APIs
- * - folder-types.ts: Folder API
- * - sync-types.ts: Sync, Polling, Recovery APIs
- * - comment-types.ts: Comment, Mention, User APIs
- * - app-types.ts: App, Config, Telemetry, Shell, Menu, etc.
+ * Note: Remaining types are intentionally kept inline in electron.d.ts.
+ * TypeScript has a limitation where callback parameter types are not properly
+ * inferred when API interfaces (like NoteAPI, FolderAPI) are imported and used
+ * in `declare global { interface Window { ... } }`. The inline types work
+ * because TypeScript can directly analyze the callback signatures in context.
+ *
+ * The task and project types work because they're primarily used as return
+ * types and parameter types (TaskCache, ProjectCache, etc.), not as complete
+ * API interface replacements in the Window interface.
  */
 
 // Task types
