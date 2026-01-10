@@ -307,12 +307,16 @@ final class StorageDirectoryManager: ObservableObject {
     /// Restore access to all registered storage directories
     /// Call this on app launch
     func restoreAccess() {
+        NSLog("[StorageDirectoryManager] restoreAccess called, DB initialized: %@", DatabaseManager.shared.isInitialized ? "YES" : "NO")
+
         // Load all registered SDs from database
         guard let sdRecords = try? DatabaseManager.shared.fetchStorageDirs() else {
-            NSLog("[StorageDirectoryManager] No storage directories in database")
+            NSLog("[StorageDirectoryManager] Failed to fetch storage directories from database")
             hasAccess = false
             return
         }
+
+        NSLog("[StorageDirectoryManager] Found %d SD records in database", sdRecords.count)
 
         if sdRecords.isEmpty {
             NSLog("[StorageDirectoryManager] No storage directories registered")

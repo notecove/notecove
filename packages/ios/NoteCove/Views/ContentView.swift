@@ -85,8 +85,10 @@ struct ContentView: View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             // Sidebar: Folder tree
             FolderTreeView(selectedFolder: $selectedFolder, selectedSdId: $selectedSdId) {
-                // On iPhone, programmatically navigate to content column when folder selected
-                columnVisibility = .doubleColumn
+                // On iPhone only, programmatically navigate to content column when folder selected
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    columnVisibility = .doubleColumn
+                }
             }
             .navigationTitle("Folders")
             .toolbar {

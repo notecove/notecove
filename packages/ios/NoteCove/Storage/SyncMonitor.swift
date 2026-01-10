@@ -93,7 +93,11 @@ final class SyncMonitor: ObservableObject {
         guard !isSyncing else { return }
 
         let registeredSDs = storageManager.registeredDirectories
-        guard !registeredSDs.isEmpty else { return }
+        guard !registeredSDs.isEmpty else {
+            NSLog("[SyncMonitor] No registered SDs, skipping sync")
+            return
+        }
+        NSLog("[SyncMonitor] Starting sync for %d SDs", registeredSDs.count)
 
         isSyncing = true
         syncError = nil

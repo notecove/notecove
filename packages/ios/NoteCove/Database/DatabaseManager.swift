@@ -345,14 +345,22 @@ final class DatabaseManager {
 
     /// Insert or update a storage directory
     func upsertStorageDir(_ sd: StorageDirRecord) throws {
+        guard isInitialized else {
+            NSLog("[DatabaseManager] Cannot upsert storage dir - database not initialized")
+            return
+        }
         try pool.write { db in
             try sd.save(db)
         }
+        NSLog("[DatabaseManager] Upserted storage dir: %@ (%@)", sd.id, sd.name)
     }
 
     /// Fetch a single storage directory by ID
     func fetchStorageDir(id: String) throws -> StorageDirRecord? {
-        try pool.read { db in
+        guard isInitialized else {
+            return nil
+        }
+        return try pool.read { db in
             try StorageDirRecord.fetchOne(db, key: id)
         }
     }
@@ -360,6 +368,9 @@ final class DatabaseManager {
     /// Delete a storage directory record
     /// Note: This only removes the database record, not the actual files
     func deleteStorageDir(id: String) throws {
+        guard isInitialized else {
+            return
+        }
         try pool.write { db in
             try db.execute(sql: "DELETE FROM storage_dirs WHERE id = ?", arguments: [id])
         }
