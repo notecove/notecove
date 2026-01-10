@@ -1,0 +1,137 @@
+/**
+ * Task-related Electron API Types
+ */
+
+import type { TaskColor } from '@notecove/shared';
+
+/** Task cache data from repository */
+export interface TaskCache {
+  id: string;
+  title: string;
+  sdId: string;
+  folderId: string | null;
+  created: number;
+  modified: number;
+  deleted: boolean;
+  pinned: boolean;
+  projectId: string;
+  stateId: string;
+  priority: 1 | 2 | 3 | 4 | 5;
+  typeId: string | null;
+  color: TaskColor | null;
+  parentTaskId: string | null;
+  contentPreview: string;
+  stateName: string;
+  stateColor: string;
+  isTerminal: boolean;
+  typeName: string | null;
+  childCount: number;
+  hasUncompletedBlockers: boolean;
+  projectSlugPrefix: string;
+}
+
+/** Task filter options */
+export interface TaskFilter {
+  projectId?: string;
+  stateId?: string;
+  stateIds?: string[];
+  folderId?: string | null;
+  includeFolderDescendants?: boolean;
+  parentTaskId?: string | null;
+  priority?: 1 | 2 | 3 | 4 | 5;
+  minPriority?: 1 | 2 | 3 | 4 | 5;
+  typeId?: string | null;
+  isTerminal?: boolean;
+  hasBlockers?: boolean;
+  createdAfter?: number;
+  createdBefore?: number;
+  modifiedAfter?: number;
+  modifiedBefore?: number;
+  deleted?: boolean;
+  sdId?: string;
+  limit?: number;
+}
+
+/** Task API operations */
+export interface TaskAPI {
+  create: (input: {
+    title: string;
+    projectId: string;
+    folderId?: string | null;
+    priority?: 1 | 2 | 3 | 4 | 5;
+    typeId?: string | null;
+    color?: string | null;
+    parentTaskId?: string | null;
+  }) => Promise<TaskCache>;
+  get: (taskId: string) => Promise<TaskCache | null>;
+  getBySlug: (
+    projectSlugPrefix: string,
+    partialId: string
+  ) => Promise<{ task: TaskCache; exactMatch: boolean } | null>;
+  update: (
+    taskId: string,
+    updates: {
+      title?: string;
+      folderId?: string | null;
+      stateId?: string;
+      priority?: 1 | 2 | 3 | 4 | 5;
+      typeId?: string | null;
+      color?: string | null;
+      projectId?: string;
+      parentTaskId?: string | null;
+    }
+  ) => Promise<TaskCache>;
+  delete: (taskId: string) => Promise<void>;
+  list: (filter?: TaskFilter) => Promise<TaskCache[]>;
+  listByProject: (
+    projectId: string,
+    filter?: Omit<TaskFilter, 'projectId'>
+  ) => Promise<TaskCache[]>;
+  search: (query: string, filter?: TaskFilter) => Promise<TaskCache[]>;
+  getReadyTasks: (filter?: TaskFilter) => Promise<TaskCache[]>;
+  getChildren: (parentTaskId: string) => Promise<TaskCache[]>;
+  getParent: (taskId: string) => Promise<TaskCache | null>;
+  updateState: (taskId: string, stateId: string) => Promise<TaskCache>;
+  updatePriority: (taskId: string, priority: 1 | 2 | 3 | 4 | 5) => Promise<TaskCache>;
+  addBlocker: (taskId: string, blockerTaskId: string) => Promise<void>;
+  removeBlocker: (taskId: string, blockerTaskId: string) => Promise<void>;
+  getBlockers: (taskId: string) => Promise<TaskCache[]>;
+  getBlockedBy: (taskId: string) => Promise<TaskCache[]>;
+  addDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
+  removeDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
+  getDiscoveredFrom: (taskId: string) => Promise<TaskCache[]>;
+  onCreated: (
+    callback: (data: { task: TaskCache; projectId: string; folderId: string | null }) => void
+  ) => () => void;
+  onUpdated: (
+    callback: (data: {
+      task: TaskCache;
+      projectId: string;
+      updates: {
+        title?: string;
+        folderId?: string | null;
+        stateId?: string;
+        priority?: 1 | 2 | 3 | 4 | 5;
+        typeId?: string | null;
+        color?: string | null;
+        projectId?: string;
+        parentTaskId?: string | null;
+      };
+    }) => void
+  ) => () => void;
+  onDeleted: (
+    callback: (data: { taskId: string; projectId: string; folderId: string | null }) => void
+  ) => () => void;
+  onStateChanged: (
+    callback: (data: { task: TaskCache; projectId: string; newStateId: string }) => void
+  ) => () => void;
+  onPriorityChanged: (
+    callback: (data: { task: TaskCache; projectId: string; newPriority: 1 | 2 | 3 | 4 | 5 }) => void
+  ) => () => void;
+  onBlockerAdded: (
+    callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
+  ) => () => void;
+  onBlockerRemoved: (
+    callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
+  ) => () => void;
+}

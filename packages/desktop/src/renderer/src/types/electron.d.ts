@@ -1,10 +1,24 @@
 /**
  * Electron API Type Definitions for Renderer
+ *
+ * Note: Some types have been extracted into electron/ subdirectory for better organization.
+ * See electron/index.ts for the list of extracted types.
  */
 
 import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/types';
 import type { PollingGroupStoredSettings, PollingGroupStatus, TaskColor } from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
+
+// Re-export from refactored type files
+export type {
+  TaskCache,
+  TaskFilter,
+  TaskAPI,
+  ProjectCache,
+  StateConfig,
+  TypeConfig,
+  ProjectAPI,
+} from './electron';
 
 declare global {
   interface Window {
@@ -1687,84 +1701,8 @@ declare global {
   }
 }
 
-/** Task cache data from repository */
-export interface TaskCache {
-  id: string;
-  title: string;
-  sdId: string;
-  folderId: string | null;
-  created: number;
-  modified: number;
-  deleted: boolean;
-  pinned: boolean;
-  projectId: string;
-  stateId: string;
-  priority: 1 | 2 | 3 | 4 | 5;
-  typeId: string | null;
-  color: TaskColor | null;
-  parentTaskId: string | null;
-  contentPreview: string;
-  stateName: string;
-  stateColor: string;
-  isTerminal: boolean;
-  typeName: string | null;
-  childCount: number;
-  hasUncompletedBlockers: boolean;
-  projectSlugPrefix: string;
-}
-
-/** Task filter options */
-export interface TaskFilter {
-  projectId?: string;
-  stateId?: string;
-  stateIds?: string[];
-  folderId?: string | null;
-  includeFolderDescendants?: boolean;
-  parentTaskId?: string | null;
-  priority?: 1 | 2 | 3 | 4 | 5;
-  minPriority?: 1 | 2 | 3 | 4 | 5;
-  typeId?: string | null;
-  isTerminal?: boolean;
-  hasBlockers?: boolean;
-  createdAfter?: number;
-  createdBefore?: number;
-  modifiedAfter?: number;
-  modifiedBefore?: number;
-  deleted?: boolean;
-  sdId?: string;
-  limit?: number;
-}
-
-/** Project cache data from repository */
-export interface ProjectCache {
-  id: string;
-  name: string;
-  description: string | null;
-  slugPrefix: string;
-  sdId: string;
-  defaultFolderId: string | null;
-  created: number;
-  modified: number;
-  deleted: boolean;
-  taskCount: number;
-  openTaskCount: number;
-}
-
-/** Project state configuration */
-export interface StateConfig {
-  id: string;
-  name: string;
-  color: string;
-  order: number;
-  isTerminal: boolean;
-}
-
-/** Project type configuration */
-export interface TypeConfig {
-  id: string;
-  name: string;
-  icon?: string;
-  order: number;
-}
+// Note: TaskCache, TaskFilter, ProjectCache, StateConfig, TypeConfig interfaces
+// are now defined in ./electron/task-types.ts and ./electron/project-types.ts
+// and re-exported from ./electron/index.ts above.
 
 export {};

@@ -985,20 +985,24 @@ Files to modify:
 
 ### Refactor electron.d.ts into smaller parts
 
-**Status:** 🟥 Pending
+**Status:** 🟡 Partially Complete
 
 The file `packages/desktop/src/renderer/src/types/electron.d.ts` has grown large with the addition of task and project types. Refactor into smaller, domain-specific type files:
 
+**Completed:**
+- [x] 🟢 Create `types/electron/task-types.ts` - TaskCache, TaskFilter, TaskAPI interfaces
+- [x] 🟢 Create `types/electron/project-types.ts` - ProjectCache, StateConfig, TypeConfig, ProjectAPI interfaces
+- [x] 🟢 Create `types/electron/index.ts` - Re-exports task and project types
+- [x] 🟢 Update electron.d.ts to import/re-export from new files
+- [x] 🟢 Run typecheck to verify
+
+**Remaining (deferred to future session):**
 - [ ] 🟥 Create `types/electron/note-types.ts` - Note, History, Tag, Link types
 - [ ] 🟥 Create `types/electron/folder-types.ts` - Folder types
 - [ ] 🟥 Create `types/electron/sync-types.ts` - Sync, Polling, Recovery types
-- [ ] 🟥 Create `types/electron/task-types.ts` - Task, TaskCache, TaskFilter types
-- [ ] 🟥 Create `types/electron/project-types.ts` - Project, StateConfig, TypeConfig types
 - [ ] 🟥 Create `types/electron/comment-types.ts` - Comment, Mention, User types
 - [ ] 🟥 Create `types/electron/app-types.ts` - App, Config, Telemetry, Shell types
-- [ ] 🟥 Create `types/electron/index.ts` - Re-export all and define ElectronAPI interface
-- [ ] 🟥 Update imports in renderer code
-- [ ] 🟥 Run typecheck to verify
+- [ ] 🟥 Complete migration of all interfaces
 
 ---
 
