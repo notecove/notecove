@@ -419,11 +419,26 @@ final class BackgroundSyncService: ObservableObject {
     /// Sync notes that changed (detected by SyncMonitor, ActivityMonitor, or local auto-save)
     /// - Parameter noteIds: IDs of notes that changed
     /// - Parameter fromOtherInstance: If true, posts per-note notifications and pushes live updates to open editor
-    /// - Parameter fromLocalAutoSave: If true, this is from local editing (always sync, don't skip)
+    /// - Parameter fromLocalAutoSave: If true, this is from local editing - only update modified timestamp, skip title extraction
     func syncChangedNotes(_ noteIds: [String], fromOtherInstance: Bool = false, fromLocalAutoSave: Bool = false) async {
         // Log the caller for debugging
         let caller = fromOtherInstance ? "ActivityMonitor" : (fromLocalAutoSave ? "LocalAutoSave" : "SyncMonitor")
         print("[BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
+
+        // For local auto-saves, only update the modified timestamp - skip full title extraction
+        // This is a performance optimization to avoid loading all CRDT files on every keystroke
+        // Title will be extracted when the user navigates away from the note
+        if fromLocalAutoSave {
+            for noteId in noteIds {
+                do {
+                    try dbManager.updateNoteModifiedTimestamp(id: noteId)
+                } catch {
+                    print("[BackgroundSyncService] Error updating timestamp for \(noteId): \(error)")
+                }
+            }
+            return
+        }
+
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
             return
@@ -440,9 +455,9 @@ final class BackgroundSyncService: ObservableObject {
         var syncedAny = false
 
         for noteId in noteIds {
-            // If this is from SyncMonitor (not from other instance, not from local auto-save),
+            // If this is from SyncMonitor (not from other instance),
             // check if we should skip to avoid overwriting fresh remote data
-            if !fromOtherInstance && !fromLocalAutoSave {
+            if !fromOtherInstance {
                 if let lastSyncFromOther = recentlySyncedFromOther[noteId] {
                     let elapsed = now.timeIntervalSince(lastSyncFromOther)
                     if elapsed < recentSyncProtectionSeconds {
@@ -454,7 +469,7 @@ final class BackgroundSyncService: ObservableObject {
 
             do {
                 // Note: For activity-based syncing from other instances, use syncFromActivity() instead
-                // This path is for SyncMonitor file-change detection and local auto-save
+                // This path is for SyncMonitor file-change detection
                 _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
                 syncedAny = true
 

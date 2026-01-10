@@ -1240,41 +1240,17 @@ function postToSwift(action: string, data: unknown = {}) {
   window.webkit?.messageHandlers?.noteCove?.postMessage({ action, ...data });
 }
 
-// Override console to forward logs to Swift (lazy - only when message handler available)
-const originalConsole = {
-  log: console.log.bind(console),
-  error: console.error.bind(console),
-  warn: console.warn.bind(console),
-};
+// Note: Console logging is handled by Swift's user script injection at document start.
+// No JS override needed here - Swift already forwards console.log/error to NSLog.
 
-function safePostConsole(level: string, args: unknown[]) {
-  try {
-    if (window.webkit?.messageHandlers?.noteCove) {
-      window.webkit.messageHandlers.noteCove.postMessage({
-        action: 'console',
-        level,
-        message: args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' '),
-      });
-    }
-  } catch {
-    // Ignore errors in console forwarding
+// Performance instrumentation - logs timings > threshold to help identify lag sources
+const PERF_THRESHOLD_MS = 5; // Only log if operation takes longer than this
+function perfLog(label: string, startTime: number) {
+  const duration = performance.now() - startTime;
+  if (duration > PERF_THRESHOLD_MS) {
+    console.log(`[PERF] ${label}: ${duration.toFixed(1)}ms`);
   }
 }
-
-console.log = (...args: unknown[]) => {
-  originalConsole.log(...args);
-  safePostConsole('log', args);
-};
-
-console.error = (...args: unknown[]) => {
-  originalConsole.error(...args);
-  safePostConsole('error', args);
-};
-
-console.warn = (...args: unknown[]) => {
-  originalConsole.warn(...args);
-  safePostConsole('warn', args);
-};
 
 // The editor instance
 let editor: Editor | null = null;
@@ -1331,13 +1307,16 @@ function cancelAutoSave() {
  */
 function performAutoSave() {
   if (!editor || !ydoc || !currentNoteId) return;
+  const t0 = performance.now();
 
   try {
     // Y.Doc is already up-to-date thanks to Collaboration extension
     // Just encode the delta since the last save
+    const t1 = performance.now();
     const update = originalStateVector
       ? Y.encodeStateAsUpdate(ydoc, originalStateVector)
       : Y.encodeStateAsUpdate(ydoc);
+    perfLog('performAutoSave.encodeStateAsUpdate', t1);
 
     // Check if there's actually anything to save (update might be empty)
     if (update.length <= 2) {
@@ -1345,13 +1324,18 @@ function performAutoSave() {
       return;
     }
 
+    const t2 = performance.now();
     const updateBase64 = uint8ArrayToBase64(update);
+    perfLog('performAutoSave.base64', t2);
 
     // Update the state vector for next save
+    const t3 = performance.now();
     originalStateVector = Y.encodeStateVector(ydoc);
+    perfLog('performAutoSave.encodeStateVector', t3);
 
     // Send to Swift for persistence
     postToSwift('autoSave', { noteId: currentNoteId, updateBase64 });
+    perfLog('performAutoSave.total', t0);
   } catch (error) {
     console.error('[ios-editor] Auto-save error:', error);
   }
@@ -1467,41 +1451,24 @@ const NoteCoveEditor = {
           return false;
         },
       },
-      onUpdate: ({ editor }) => {
-        // Notify Swift of content changes
-        postToSwift('contentChanged', {
-          noteId: currentNoteId,
-          html: editor.getHTML(),
-          json: editor.getJSON(),
-        });
-
+      onUpdate: () => {
+        const t0 = performance.now();
         // Schedule auto-save (debounced)
+        // Note: We intentionally don't call getHTML()/getJSON() here as they're expensive
+        // and would cause noticeable lag during fast typing (e.g., Scribble input)
         scheduleAutoSave();
+        perfLog('onUpdate', t0);
       },
-      onSelectionUpdate: ({ editor }) => {
-        // Notify Swift of selection/formatting state
-        postToSwift('selectionChanged', {
-          isBold: editor.isActive('bold'),
-          isItalic: editor.isActive('italic'),
-          isUnderline: editor.isActive('underline'),
-          isStrike: editor.isActive('strike'),
-          isCode: editor.isActive('code'),
-          isBulletList: editor.isActive('bulletList'),
-          isOrderedList: editor.isActive('orderedList'),
-          isTaskList: editor.isActive('taskList'),
-          isBlockquote: editor.isActive('blockquote'),
-          isCodeBlock: editor.isActive('codeBlock'),
-          heading: editor.isActive('heading', { level: 1 })
-            ? 1
-            : editor.isActive('heading', { level: 2 })
-              ? 2
-              : editor.isActive('heading', { level: 3 })
-                ? 3
-                : 0,
-        });
-      },
+      // Note: onSelectionUpdate removed for performance - it was firing on every
+      // selection change but Swift wasn't using the data. Can re-add if we need
+      // toolbar formatting state in the future.
       onFocus: () => {
         postToSwift('focused');
+        // Warm up Y.js paths to reduce first-keystroke lag (especially with Scribble)
+        // A no-op transaction primes the code paths before actual typing starts
+        if (ydoc) {
+          Y.transact(ydoc, () => {}, 'warmup');
+        }
       },
       onBlur: () => {
         postToSwift('blurred');
@@ -1670,6 +1637,15 @@ const NoteCoveEditor = {
     }
 
     try {
+      // IMPORTANT: Save any pending local edits BEFORE applying the remote update.
+      // Otherwise, local edits made since the last save would be "forgotten" when
+      // we update originalStateVector after applying the remote state.
+      // Only save if there's actually a pending auto-save timer (unsaved changes).
+      if (autoSaveTimer) {
+        cancelAutoSave();
+        performAutoSave();
+      }
+
       const bytes = base64ToUint8Array(updateBase64);
 
       // Apply update with 'remote' origin - Collaboration extension syncs to editor

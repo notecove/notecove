@@ -160,8 +160,18 @@ struct NoteEditorView: View {
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
             }
+
+            // Save snapshot for fast loading next time (before closing)
+            CRDTManager.shared.saveNoteSnapshot(noteId: note.id)
+
             CRDTManager.shared.closeNote(noteId: note.id)
             NoteEditorBridge.shared.unregisterEditor()
+
+            // Extract title now that user is navigating away
+            // This is deferred from auto-saves to avoid CRDT loading during editing
+            Task {
+                await BackgroundSyncService.shared.syncChangedNotes([note.id])
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .noteDidSyncFromOtherInstance)) { notification in
             handleSyncNotification(notification)
@@ -239,6 +249,12 @@ struct NoteEditorView: View {
                 }
             }
             isEditing = false
+
+            // Extract title now that user finished editing
+            // This is deferred from auto-saves to avoid CRDT loading during editing
+            Task {
+                await BackgroundSyncService.shared.syncChangedNotes([note.id])
+            }
         } else {
             // Entering edit mode
             isEditing = true
@@ -919,20 +935,20 @@ struct TipTapWebView: UIViewRepresentable {
         }
 
         private func handleAutoSave(noteId: String, updateBase64: String) {
-            // Save CRDT to disk SYNCHRONOUSLY to ensure it completes before we return
-            // This is important because WKWebView message delivery is async - we need
-            // the save to complete during this callback so navigating to another note
-            // reads the updated content
-            do {
-                try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
-                print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
-            } catch {
-                print("[TipTapWebView] Auto-save CRDT failed for note \(noteId): \(error)")
-            }
-
-            // Sync to database ASYNC - this is just for UI list update, doesn't need to block
-            // Use fromLocalAutoSave: true so we don't skip due to race condition protection
+            // Save CRDT to disk asynchronously to avoid blocking the main thread
+            // during Scribble input. The debounced auto-save doesn't need to be synchronous.
+            // Note: When navigating away, NoteEditorView.saveCurrentNote() does a synchronous
+            // save via syncAndGetUpdate to ensure content is persisted before navigation.
             Task {
+                do {
+                    try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+                    print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
+                } catch {
+                    print("[TipTapWebView] Auto-save CRDT failed for note \(noteId): \(error)")
+                }
+
+                // Sync to database - this is for UI list update
+                // Use fromLocalAutoSave: true so we don't skip due to race condition protection
                 await BackgroundSyncService.shared.syncChangedNotes([noteId], fromLocalAutoSave: true)
                 print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
             }
