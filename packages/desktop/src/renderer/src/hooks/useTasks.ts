@@ -175,6 +175,88 @@ export function useFolderTasks(folderId: string | null) {
 }
 
 /**
+ * Hook to fetch all tasks in a storage directory (for "All Notes/Tasks" view)
+ */
+export function useAllTasks(sdId: string | null) {
+  const [tasks, setTasks] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!sdId) {
+      setTasks([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const loadTasks = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.task.list({ sdId });
+        if (isActive) {
+          setTasks(data);
+        }
+      } catch (err) {
+        console.error(`[useAllTasks] Failed to load tasks for SD ${sdId}:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to load tasks'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadTasks();
+
+    // Subscribe to task events to keep list updated
+    const cleanupCreated = window.electronAPI.task.onCreated((data) => {
+      // For all tasks view, add any new task in this SD
+      if (data.task.sdId === sdId && isActive) {
+        setTasks((prev) => [...prev, data.task]);
+      }
+    });
+
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (!isActive) return;
+      setTasks((prev) => {
+        const index = prev.findIndex((t) => t.id === data.task.id);
+        if (index >= 0) {
+          // Update existing task
+          const newTasks = [...prev];
+          newTasks[index] = data.task;
+          return newTasks;
+        } else if (data.task.sdId === sdId) {
+          // Task appeared in this SD - add it
+          return [...prev, data.task];
+        }
+        return prev;
+      });
+    });
+
+    const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
+      if (isActive) {
+        setTasks((prev) => prev.filter((t) => t.id !== data.taskId));
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupCreated();
+      cleanupUpdated();
+      cleanupDeleted();
+    };
+  }, [sdId]);
+
+  return { tasks, loading, error };
+}
+
+/**
  * Hook to fetch tasks in a project
  */
 export function useProjectTasks(projectId: string | null, filter?: Partial<TaskFilter>) {

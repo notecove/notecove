@@ -397,13 +397,18 @@ describe('App', () => {
     await waitFor(() => {
       // After panel sizes load, notes list should show loading or empty state
       const hasLoading = screen.queryByText('Loading notes...');
-      const hasEmpty = screen.queryByText('No notes in this folder');
-      expect(hasLoading ?? hasEmpty).toBeTruthy();
+      // Message depends on folder type and view filter
+      const hasEmptyItems = screen.queryByText('No items in this folder');
+      const hasEmptyNotes = screen.queryByText('No notes in this folder');
+      expect(hasLoading ?? hasEmptyItems ?? hasEmptyNotes).toBeTruthy();
     });
 
     // Wait for notes to load and show empty state
     await waitFor(() => {
-      expect(screen.getByText('No notes in this folder')).toBeInTheDocument();
+      // Message can be "No items" or "No notes" depending on context
+      const hasEmptyItems = screen.queryByText('No items in this folder');
+      const hasEmptyNotes = screen.queryByText('No notes in this folder');
+      expect(hasEmptyItems ?? hasEmptyNotes).toBeTruthy();
     });
   });
 

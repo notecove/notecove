@@ -238,7 +238,7 @@ test.describe('Note Info Window', () => {
 
   test('Note Info window should show full folder path with SD name', async () => {
     // Click "All Notes" first to set active SD context (required for folder creation)
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create a folder

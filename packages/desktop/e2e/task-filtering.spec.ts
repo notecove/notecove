@@ -118,15 +118,19 @@ test.describe('Task/Note Filtering', () => {
 
     // Step 3: Create a regular note
     const noteId = await page.evaluate(async (sdId: string) => {
-      return (
-        window as unknown as {
-          electronAPI: {
-            note: {
-              create: (sdId: string, folderId: string, title: string) => Promise<string>;
-            };
+      const api = window as unknown as {
+        electronAPI: {
+          note: {
+            create: (sdId: string, folderId: string, title: string) => Promise<string>;
+            updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
           };
-        }
-      ).electronAPI.note.create(sdId, '', 'Test Note Title');
+        };
+      };
+      // Create the note (returns with title "Untitled")
+      const noteId = await api.electronAPI.note.create(sdId, '', 'Test Note Title');
+      // Update the title to the desired value
+      await api.electronAPI.note.updateTitle(noteId, 'Test Note Title', 'Test Note Title');
+      return noteId;
     }, sdId);
     expect(noteId).toBeTruthy();
     console.log('[E2E] Created note:', noteId);

@@ -132,7 +132,7 @@ test.describe('cross-machine sync - note move', () => {
     console.log('[NoteMoveSync] Instance 1 ready');
 
     // Click "All Notes" first to set active SD context (required for folder creation)
-    const allNotesFolder1 = window1.locator('[aria-label="All Notes"]').first();
+    const allNotesFolder1 = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder1.click();
     await window1.waitForTimeout(500);
 
@@ -164,7 +164,7 @@ test.describe('cross-machine sync - note move', () => {
     console.log('[NoteMoveSync] Moving note to folder...');
 
     // Click on "All Notes" to see the note - use aria-label since SD ID is dynamic
-    const allNotesNode = window1.locator('[aria-label="All Notes"]').first();
+    const allNotesNode = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesNode.click();
     await window1.waitForTimeout(500);
 

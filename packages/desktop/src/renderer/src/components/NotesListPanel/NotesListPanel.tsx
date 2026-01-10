@@ -53,7 +53,7 @@ import {
 import type { ExportProgress } from '../../utils/markdown-export';
 import { isElectron } from '../../utils/platform';
 import { useWindowState } from '../../hooks/useWindowState';
-import { useFolderTasks } from '../../hooks/useTasks';
+import { useFolderTasks, useAllTasks } from '../../hooks/useTasks';
 import { TaskCard } from '../TaskCard';
 import { CreateTaskDialog } from '../CreateTaskDialog';
 import type { TaskCache } from '../../types/electron';
@@ -115,13 +115,17 @@ interface NotesListPanelProps {
   onTaskSelect?: (taskId: string | null) => void;
 }
 
+// Default empty object for tagFilters - must be defined outside component
+// to maintain referential equality across renders
+const DEFAULT_TAG_FILTERS: Record<string, 'include' | 'exclude'> = {};
+
 export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   selectedNoteId,
   onNoteSelect,
   onNoteCreated,
   activeSdId,
   selectedFolderId,
-  tagFilters = {},
+  tagFilters = DEFAULT_TAG_FILTERS,
   exportTrigger,
   onExportComplete,
   selectedTaskId,
@@ -140,17 +144,24 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Date filter for filtering by modified timestamp
   const [dateFilter, setDateFilter] = useState<DateFilter>('any');
 
-  // Fetch tasks for the selected folder
-  // Don't fetch tasks for special folders like recently-deleted, all-notes
-  const isSpecialFolder =
-    selectedFolderId === null ||
-    selectedFolderId === 'all-notes' ||
-    selectedFolderId.startsWith('all-notes:') ||
-    selectedFolderId === 'recently-deleted' ||
-    selectedFolderId.startsWith('recently-deleted:');
-  const { tasks, loading: tasksLoading } = useFolderTasks(
-    isSpecialFolder ? null : selectedFolderId
+  // Determine folder type for different behaviors
+  const isAllNotesFolder =
+    selectedFolderId === 'all-notes' || selectedFolderId?.startsWith('all-notes:');
+  const isRecentlyDeleted =
+    selectedFolderId === 'recently-deleted' || selectedFolderId?.startsWith('recently-deleted:');
+  // isSpecialFolder now only used for Recently Deleted (no tasks there)
+  const isSpecialFolder = selectedFolderId === null || isRecentlyDeleted;
+
+  // Fetch tasks: use useAllTasks for "all-notes", useFolderTasks for regular folders
+  const { tasks: folderTasks, loading: folderTasksLoading } = useFolderTasks(
+    isSpecialFolder || isAllNotesFolder ? null : selectedFolderId
   );
+  const { tasks: allTasks, loading: allTasksLoading } = useAllTasks(
+    isAllNotesFolder ? activeSdId : null
+  );
+  // Use appropriate tasks based on folder type
+  const tasks = isAllNotesFolder ? allTasks : folderTasks;
+  const tasksLoading = isAllNotesFolder ? allTasksLoading : folderTasksLoading;
   const [error, setError] = useState<string | null>(null);
   // Folders for building folder paths in notes list
   const [folders, setFolders] = useState<{ id: string; name: string; parentId: string | null }[]>(
@@ -2063,7 +2074,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           setShowCreateTaskDialog(false);
         }}
         onCreated={handleTaskCreated}
-        defaultFolderId={isSpecialFolder ? null : selectedFolderId}
+        defaultFolderId={isSpecialFolder || isAllNotesFolder ? null : selectedFolderId}
         activeSdId={activeSdId}
       />
     </Box>

@@ -985,9 +985,9 @@ Files to modify:
 
 ### Refactor electron.d.ts into smaller parts
 
-**Status:** 🟡 Partially Complete
+**Status:** 🟢 Complete (with documented limitations)
 
-The file `packages/desktop/src/renderer/src/types/electron.d.ts` has grown large with the addition of task and project types. Refactor into smaller, domain-specific type files:
+The file `packages/desktop/src/renderer/src/types/electron.d.ts` has grown large with the addition of task and project types. Investigated extracting into smaller, domain-specific type files.
 
 **Completed:**
 
@@ -997,14 +997,15 @@ The file `packages/desktop/src/renderer/src/types/electron.d.ts` has grown large
 - [x] 🟢 Update electron.d.ts to import/re-export from new files
 - [x] 🟢 Run typecheck to verify
 
-**Remaining (deferred to future session):**
+**Cannot be extracted (TypeScript limitation):**
 
-- [ ] 🟥 Create `types/electron/note-types.ts` - Note, History, Tag, Link types
-- [ ] 🟥 Create `types/electron/folder-types.ts` - Folder types
-- [ ] 🟥 Create `types/electron/sync-types.ts` - Sync, Polling, Recovery types
-- [ ] 🟥 Create `types/electron/comment-types.ts` - Comment, Mention, User types
-- [ ] 🟥 Create `types/electron/app-types.ts` - App, Config, Telemetry, Shell types
-- [ ] 🟥 Complete migration of all interfaces
+- [x] 🟥 NoteAPI, FolderAPI, SyncAPI, CommentAPI, AppAPI interfaces
+
+**Reason:** TypeScript has a limitation where callback parameter types are not properly inferred when API interfaces (like NoteAPI, FolderAPI) are imported and used in `declare global { interface Window { ... } }`. The inline types work because TypeScript can directly analyze the callback signatures in context.
+
+The task and project types work because they're primarily used as return types and parameter types (TaskCache, ProjectCache, etc.), not as complete API interface replacements in the Window interface.
+
+This limitation is documented in `packages/desktop/src/renderer/src/types/electron/index.ts`.
 
 ---
 

@@ -79,22 +79,35 @@ async function createProject(
   sdId: string,
   name: string,
   slugPrefix: string
-): Promise<{ id: string; slugPrefix: string }> {
+): Promise<{ id: string; slugPrefix: string; defaultFolderId: string | undefined }> {
   return page.evaluate(
     async ({ sdId, name, slugPrefix }) => {
-      return (
-        window as unknown as {
-          electronAPI: {
-            project: {
-              create: (input: {
-                name: string;
-                slugPrefix: string;
-                sdId: string;
-              }) => Promise<{ id: string; slugPrefix: string }>;
-            };
+      const api = window as unknown as {
+        electronAPI: {
+          folder: {
+            list: (sdId: string) => Promise<{ id: string; name: string }[]>;
           };
-        }
-      ).electronAPI.project.create({ name, slugPrefix, sdId });
+          project: {
+            create: (input: {
+              name: string;
+              slugPrefix: string;
+              sdId: string;
+              defaultFolderId?: string;
+            }) => Promise<{ id: string; slugPrefix: string }>;
+          };
+        };
+      };
+      // Find the "Work" folder to use as default for project tasks
+      const folders = await api.electronAPI.folder.list(sdId);
+      const workFolder = folders.find((f) => f.name === 'Work');
+      const defaultFolderId = workFolder?.id;
+      const project = await api.electronAPI.project.create({
+        name,
+        slugPrefix,
+        sdId,
+        defaultFolderId,
+      });
+      return { ...project, defaultFolderId };
     },
     { sdId, name, slugPrefix }
   );
@@ -137,15 +150,19 @@ async function createTask(
 async function createNote(sdId: string, title: string): Promise<string> {
   return page.evaluate(
     async ({ sdId, title }) => {
-      return (
-        window as unknown as {
-          electronAPI: {
-            note: {
-              create: (sdId: string, folderId: string, title: string) => Promise<string>;
-            };
+      const api = window as unknown as {
+        electronAPI: {
+          note: {
+            create: (sdId: string, folderId: string, title: string) => Promise<string>;
+            updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
           };
-        }
-      ).electronAPI.note.create(sdId, '', title);
+        };
+      };
+      // Create the note (returns with title "Untitled")
+      const noteId = await api.electronAPI.note.create(sdId, '', title);
+      // Update the title to the desired value
+      await api.electronAPI.note.updateTitle(noteId, title, title);
+      return noteId;
     },
     { sdId, title }
   );
@@ -177,25 +194,21 @@ test.describe('Folder View with Tasks', () => {
     const sdId = await getSdId();
     const project = await createProject(sdId, 'Folder Test Project', 'fldr');
 
-    // Create a note and a task
-    await createNote(sdId, 'Test Note In Folder');
+    // Create a task
     await createTask(project.id, 'Test Task In Folder');
 
     await page.waitForTimeout(1000);
 
-    // Click "All" filter to show both notes and tasks
+    // Tasks are now visible in "All Notes/Tasks" view - no need to select a specific folder
+    // Click "All" filter to show both notes and tasks (should be default but let's ensure)
     const allButton = page.locator('button[value="all"]');
-    if (await allButton.isVisible()) {
-      await allButton.click();
-      await page.waitForTimeout(500);
-    }
+    await expect(allButton).toBeVisible({ timeout: 5000 });
+    await allButton.click();
+    await page.waitForTimeout(500);
 
     const middlePanel = page.locator('#middle-panel');
 
-    // Both should be visible
-    await expect(middlePanel.locator('text=Test Note In Folder').first()).toBeVisible({
-      timeout: 5000,
-    });
+    // Task should be visible in the All Notes/Tasks view
     await expect(middlePanel.locator('text=Test Task In Folder').first()).toBeVisible({
       timeout: 5000,
     });

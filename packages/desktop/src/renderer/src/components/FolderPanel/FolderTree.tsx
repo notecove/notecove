@@ -191,7 +191,7 @@ function buildTreeNodes(folders: FolderData[]): NodeModel[] {
   nodes.push({
     id: 'all-notes',
     parent: 0,
-    text: 'All Notes',
+    text: 'All Notes/Tasks',
     droppable: true, // Droppable to allow moving folders to root level (like Apple Notes)
     data: { isSpecial: true, noExpand: true }, // But don't show expand/collapse button
   });
@@ -280,7 +280,7 @@ function buildMultiSDTreeNodes(
     nodes.push({
       id: `all-notes:${sd.id}`,
       parent: `sd:${sd.id}`,
-      text: 'All Notes',
+      text: 'All Notes/Tasks',
       droppable: true,
       data: {
         isSpecial: true,

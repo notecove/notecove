@@ -22,6 +22,7 @@ const mockElectronAPI = {
     list: jest.fn().mockResolvedValue([]),
     create: jest.fn().mockResolvedValue('new-note-id'),
     search: jest.fn().mockResolvedValue([]),
+    searchUnified: jest.fn().mockResolvedValue([]),
     restore: jest.fn().mockResolvedValue(undefined),
     permanentDelete: jest.fn().mockResolvedValue(undefined),
     duplicate: jest.fn().mockResolvedValue('new-note-id'),
@@ -117,7 +118,7 @@ const defaultProps = {
 describe('NotesListPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.useFakeTimers();
+    // Don't use fake timers by default - it causes issues with async component logic
     folderSelectedCallbacks = [];
     sdUpdatedCallbacks = [];
     noteMovedCallbacks = [];
@@ -130,6 +131,7 @@ describe('NotesListPanel', () => {
     mockElectronAPI.note.list.mockResolvedValue([]);
     mockElectronAPI.note.create.mockResolvedValue('new-note-id');
     mockElectronAPI.note.search.mockResolvedValue([]);
+    mockElectronAPI.note.searchUnified.mockResolvedValue([]);
     mockElectronAPI.note.restore.mockResolvedValue(undefined);
     mockElectronAPI.note.permanentDelete.mockResolvedValue(undefined);
     mockElectronAPI.note.duplicate.mockResolvedValue('new-note-id');
@@ -206,12 +208,15 @@ describe('NotesListPanel', () => {
   });
 
   it('should show loading state initially', () => {
+    // Use fake timers for this synchronous check
+    jest.useFakeTimers();
     const { unmount } = render(<NotesListPanel {...defaultProps} />);
     expect(screen.getByText('Loading...')).toBeInTheDocument();
     unmount();
+    jest.useRealTimers();
   });
 
-  it('should show "No notes" when folder is empty', async () => {
+  it('should show "No items" when folder is empty (all-notes view)', async () => {
     // Use real timers for this test (same pattern as other async tests in this file)
     jest.useRealTimers();
 
@@ -225,10 +230,10 @@ describe('NotesListPanel', () => {
       { timeout: 5000 }
     );
 
-    // Now the empty state should be visible
+    // Now the empty state should be visible - "No items" because viewFilter defaults to 'all'
     await waitFor(
       () => {
-        expect(screen.getByText('No notes in this folder')).toBeInTheDocument();
+        expect(screen.getByText('No items in this folder')).toBeInTheDocument();
       },
       { timeout: 2000 }
     );
@@ -1228,7 +1233,7 @@ describe('NotesListPanel', () => {
       unmount();
     });
 
-    it('should not show view filter for all-notes folder', async () => {
+    it('should show view filter for all-notes folder', async () => {
       jest.useRealTimers();
 
       mockElectronAPI.note.list.mockResolvedValue([]);
@@ -1236,9 +1241,9 @@ describe('NotesListPanel', () => {
 
       const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
 
-      // Wait for component to load
+      // Wait for component to load - view filter should be visible for all-notes
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: /show all/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /show all/i })).toBeInTheDocument();
       });
 
       unmount();
@@ -1262,11 +1267,32 @@ describe('NotesListPanel', () => {
       unmount();
     });
 
-    it('should not fetch tasks for special folders', async () => {
+    it('should not fetch tasks for recently-deleted folder', async () => {
       jest.useRealTimers();
 
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockClear();
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="recently-deleted" />
+      );
+
+      // Wait for component to load
+      await waitFor(() => {
+        expect(mockElectronAPI.note.list).toHaveBeenCalled();
+      });
+
+      // Task.list should not have been called for recently-deleted folder
+      expect(mockElectronAPI.task.list).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should fetch all tasks for all-notes folder', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([mockTask]);
 
       const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
 
@@ -1275,8 +1301,10 @@ describe('NotesListPanel', () => {
         expect(mockElectronAPI.note.list).toHaveBeenCalled();
       });
 
-      // Task.list should not have been called for special folders
-      expect(mockElectronAPI.task.list).not.toHaveBeenCalled();
+      // Task.list should be called with sdId filter for all-notes view
+      await waitFor(() => {
+        expect(mockElectronAPI.task.list).toHaveBeenCalledWith({ sdId: 'default' });
+      });
 
       unmount();
     });

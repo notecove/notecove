@@ -236,7 +236,7 @@ test.describe('Multi-Select Functionality', () => {
     await expect(badge).not.toBeVisible();
 
     // Switch back to "All Notes"
-    const allNotes = window.locator('[aria-label="All Notes"]').first();
+    const allNotes = window.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotes.click();
     await window.waitForTimeout(500);
 
@@ -333,7 +333,7 @@ test.describe('Multi-Select Functionality', () => {
 
   test('should move multiple notes via context menu', async () => {
     // Click "All Notes" first to set active SD context (required for folder creation)
-    const allNotesFolder = window.locator('[aria-label="All Notes"]').first();
+    const allNotesFolder = window.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder.click();
     await window.waitForTimeout(500);
 

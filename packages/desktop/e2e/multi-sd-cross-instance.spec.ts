@@ -742,7 +742,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     // Get initial note count in All Notes
     console.log('[Test] Checking initial notes in All Notes...');
     await window1.waitForTimeout(1000);
-    const allNotesButton1 = window1.getByRole('button', { name: /All Notes/i });
+    const allNotesButton1 = window1.getByRole('button', { name: /All Notes\/Tasks/i });
     await allNotesButton1.click();
     await window1.waitForTimeout(1000);
 

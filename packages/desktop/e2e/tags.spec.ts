@@ -336,7 +336,7 @@ test.describe('Tags System - Persistence', () => {
     await page.waitForTimeout(1500);
 
     // Navigate to "All Notes" folder first
-    await page.getByRole('button', { name: /All Notes/ }).click();
+    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
     await page.waitForTimeout(1000);
 
     // Click on the note we created (by its title content)
@@ -911,7 +911,7 @@ test.describe('Tags System - Tag Panel', () => {
     await page.waitForTimeout(2500);
 
     // Navigate to "All Notes" to see all notes
-    await page.getByRole('button', { name: /All Notes/ }).click();
+    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
     await page.waitForTimeout(500);
 
     // Count notes before filtering
@@ -979,7 +979,7 @@ test.describe('Tags System - Tag Panel', () => {
     ).toBeVisible({ timeout: 5000 });
 
     // Navigate to "All Notes" and wait for the list to update
-    await page.getByRole('button', { name: /All Notes/ }).click();
+    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
 
     // Clear any active tag filters from previous tests
     const clearButton = page.getByRole('button', { name: /Clear all filters/i });
@@ -1056,7 +1056,7 @@ test.describe('Tags System - Tag Panel', () => {
 
   test('should clear all tag filters with clear button', async () => {
     // Navigate to "All Notes" and clear any existing filters first
-    await page.getByRole('button', { name: /All Notes/ }).click();
+    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
     await page.waitForTimeout(500);
 
     // Clear any active tag filters from previous tests
@@ -1084,7 +1084,7 @@ test.describe('Tags System - Tag Panel', () => {
     await page.waitForTimeout(2500);
 
     // Navigate to "All Notes" again
-    await page.getByRole('button', { name: /All Notes/ }).click();
+    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
     await page.waitForTimeout(500);
 
     // Click a tag chip to filter (mini-badge format)
@@ -1126,7 +1126,7 @@ test.describe('Tags System - Tag Panel', () => {
     await page.waitForTimeout(2500);
 
     // Navigate to "All Notes"
-    await page.getByRole('button', { name: /All Notes/ }).click();
+    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
     await page.waitForTimeout(500);
 
     // Click a tag chip to include it (first click → include, mini-badge format)

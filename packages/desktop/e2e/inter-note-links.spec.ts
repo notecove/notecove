@@ -522,7 +522,7 @@ test.describe('Inter-Note Links - Persistence', () => {
     await page.waitForTimeout(1500);
 
     // Navigate to "All Notes"
-    await page.getByRole('button', { name: /All Notes/ }).click();
+    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
     await page.waitForTimeout(1000);
 
     // Click on the note with the link

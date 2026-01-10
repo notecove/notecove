@@ -226,7 +226,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await recentlyDeleted2.click();
     await window2.waitForTimeout(1000);
 
-    const allNotes2 = window2.locator('text=All Notes').first();
+    const allNotes2 = window2.locator('text=All Notes/Tasks').first();
     await allNotes2.click();
     await window2.waitForTimeout(1000);
 

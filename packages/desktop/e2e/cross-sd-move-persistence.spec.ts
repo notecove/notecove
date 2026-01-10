@@ -65,7 +65,7 @@ test.describe('Cross-SD Move Persistence', () => {
 
       // Ensure "All Notes" is selected in the folder tree to see all notes
       console.log('[Test] Clicking on All Notes to ensure all notes are visible...');
-      const allNotesLabel = window.locator('text=All Notes').first();
+      const allNotesLabel = window.locator('text=All Notes/Tasks').first();
       await allNotesLabel.click();
       await window.waitForTimeout(1000);
 
