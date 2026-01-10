@@ -1,6 +1,6 @@
 # iOS App Implementation Plan
 
-**Overall Progress:** `72%`
+**Overall Progress:** `75%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -44,7 +44,7 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
 | 1     | Project Foundation  | 🟩 Complete    |
 | 2     | Read-Only MVP       | 🟩 Complete    |
 | 3     | Editing Support     | 🟩 Complete    |
-| 4     | Search & Navigation | 🟨 In Progress |
+| 4     | Search & Navigation | 🟩 Complete    |
 | 5     | Polish & Advanced   | 🟥 To Do       |
 | 6     | Multi-SD Support    | 🟥 To Do       |
 
@@ -271,12 +271,12 @@ Based on [iOS 26 developer documentation](https://www.hackingwithswift.com/artic
   - [x] 🟩 CRDTManager.swift: folder manipulation methods with log file persistence
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **4.5 Keyboard Shortcuts**
-  - [ ] 🟥 Implement Mac-style shortcuts for external keyboard
-  - [ ] 🟥 Cmd+N: New note
-  - [ ] 🟥 Cmd+F: Search
-  - [ ] 🟥 Cmd+B/I/U: Bold/Italic/Underline
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.5 Keyboard Shortcuts** ✅
+  - [x] 🟩 Implement Mac-style shortcuts for external keyboard
+  - [x] 🟩 Cmd+N: New note (NoteListView button with .keyboardShortcut)
+  - [x] 🟩 Cmd+F: Search (isPresented binding with .keyboardShortcut)
+  - [x] 🟩 Cmd+B/I/U: Bold/Italic/Underline (TipTap handles natively)
+  - [x] 🟩 Update PLAN.md
 
 ---
 
@@ -604,3 +604,5 @@ xcodebuild \
 | 2026-01-05 | Added Pending Issues section with `/feature` prompts for: heading links, typing performance, activity sync excess                                                                                                                                                                                                                                                               |
 | 2026-01-05 | Completed Phase 4.3: Tags Display with TagExtractor.swift for extraction, TagsRowView for note list display, iOSHashtag extension for editor styling                                                                                                                                                                                                                            |
 | 2026-01-05 | Completed Phase 4.4: Folder Management with folder create/rename/delete in FolderTreeView, move notes between folders in NoteListView with FolderPickerView, ios-bridge.ts folder operations, CRDTManager folder methods                                                                                                                                                        |
+| 2026-01-10 | Completed Phase 4.5: Keyboard Shortcuts with Cmd+N for new note (.keyboardShortcut on button), Cmd+F for search (isPresented binding), Cmd+B/I/U handled natively by TipTap                                                                                                                                                                                                      |
+| 2026-01-10 | **Phase 4 Complete**: Search & Navigation fully implemented (FTS5 search, inter-note links, tags display, folder management, keyboard shortcuts)                                                                                                                                                                                                                                 |

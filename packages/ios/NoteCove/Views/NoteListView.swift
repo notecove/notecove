@@ -17,6 +17,7 @@ struct NoteListView: View {
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var listRefreshTrigger = UUID()  // Forces List re-render when changed
     @State private var searchTask: Task<Void, Never>?  // For debouncing search
+    @State private var isSearchFocused = false  // Controls search field focus
 
     // Move to folder state
     @State private var noteToMove: Note?
@@ -137,7 +138,7 @@ struct NoteListView: View {
                             .presentationDetents([.large])
                     }
                 }
-                .searchable(text: $searchText, prompt: "Search notes")
+                .searchable(text: $searchText, isPresented: $isSearchFocused, prompt: "Search notes")
                 .onChange(of: searchText) { _, newValue in
                     performSearch(query: newValue)
                 }
@@ -166,6 +167,14 @@ struct NoteListView: View {
             refreshSelectedNote()
         }
         .toolbar {
+            // Hidden button for Cmd+F keyboard shortcut
+            ToolbarItem(placement: .keyboard) {
+                Button(action: { isSearchFocused = true }) {
+                    EmptyView()
+                }
+                .keyboardShortcut("f", modifiers: .command)
+            }
+
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 12) {
                     // Sync status indicator
@@ -183,6 +192,7 @@ struct NoteListView: View {
                     Button(action: createNewNote) {
                         Label("New Note", systemImage: "square.and.pencil")
                     }
+                    .keyboardShortcut("n", modifiers: .command)
                 }
             }
         }
