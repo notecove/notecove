@@ -50,17 +50,35 @@ final class StorageDirectoryManager: ObservableObject {
     }
 
     /// Register a storage directory after security access has already been granted
-    /// - Parameter url: The URL from the document picker (must already have security access)
+    /// - Parameters:
+    ///   - url: The URL from the document picker (must already have security access)
+    ///   - customName: Optional custom display name (defaults to folder name)
     /// - Returns: The registered StorageDirectoryInfo
     /// - Throws: StorageDirectoryError if validation fails
     @discardableResult
-    func registerDirectoryAfterAccess(from url: URL) async throws -> StorageDirectoryInfo {
+    func registerDirectoryAfterAccess(from url: URL, customName: String? = nil) async throws -> StorageDirectoryInfo {
         // Validate the directory (async to avoid blocking main thread)
-        let info = try await validateStorageDirectoryAsync(at: url)
+        var info = try await validateStorageDirectoryAsync(at: url)
+
+        // Apply custom name if provided
+        let displayName = customName?.isEmpty == false ? customName! : info.name
+        info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: displayName)
 
         // Check if already registered
-        if registeredDirectories.contains(where: { $0.id == info.id }) {
+        if let existingIndex = registeredDirectories.firstIndex(where: { $0.id == info.id }) {
             NSLog("[StorageDirectoryManager] SD already registered: %@", info.id)
+            // Update the name if a custom name was provided
+            if customName?.isEmpty == false {
+                registeredDirectories[existingIndex] = info
+                try? DatabaseManager.shared.upsertStorageDir(StorageDirRecord(
+                    id: info.id,
+                    name: displayName,
+                    path: url.path,
+                    uuid: nil,
+                    created: Int64(Date().timeIntervalSince1970 * 1000),
+                    isActive: true
+                ))
+            }
             // Just set as active and return
             setFocusedDirectory(id: info.id)
             return info
@@ -79,7 +97,7 @@ final class StorageDirectoryManager: ObservableObject {
         // Save to database
         let sdRecord = StorageDirRecord(
             id: info.id,
-            name: info.name,
+            name: displayName,
             path: url.path,
             uuid: nil,
             created: Int64(Date().timeIntervalSince1970 * 1000),
@@ -99,8 +117,47 @@ final class StorageDirectoryManager: ObservableObject {
         // Write profile presence file to SD
         await writeProfilePresence(to: url, sdId: info.id)
 
-        NSLog("[StorageDirectoryManager] Registered new SD: %@ (%@)", info.id, info.name)
+        NSLog("[StorageDirectoryManager] Registered new SD: %@ (%@)", info.id, displayName)
         return info
+    }
+
+    /// Rename a storage directory
+    /// - Parameters:
+    ///   - id: The SD ID to rename
+    ///   - newName: The new display name
+    func renameDirectory(id: String, newName: String) {
+        guard !newName.isEmpty else { return }
+
+        // Update in registered list
+        if let index = registeredDirectories.firstIndex(where: { $0.id == id }) {
+            let old = registeredDirectories[index]
+            registeredDirectories[index] = StorageDirectoryInfo(
+                id: old.id,
+                type: old.type,
+                url: old.url,
+                name: newName
+            )
+
+            // Update active directory if it's this one
+            if activeDirectory?.id == id {
+                activeDirectory = registeredDirectories[index]
+            }
+        }
+
+        // Update in database
+        if let existingRecord = try? DatabaseManager.shared.fetchStorageDir(id: id) {
+            let updatedRecord = StorageDirRecord(
+                id: existingRecord.id,
+                name: newName,
+                path: existingRecord.path,
+                uuid: existingRecord.uuid,
+                created: existingRecord.created,
+                isActive: existingRecord.isActive
+            )
+            try? DatabaseManager.shared.upsertStorageDir(updatedRecord)
+        }
+
+        NSLog("[StorageDirectoryManager] Renamed SD %@ to: %@", id, newName)
     }
 
     /// Unregister a storage directory (removes bookmark and database record, keeps files)
@@ -294,7 +351,11 @@ final class StorageDirectoryManager: ObservableObject {
                 }
 
                 // Validate and restore
-                let info = try validateStorageDirectory(at: url)
+                var info = try validateStorageDirectory(at: url)
+                // Use the custom name from database if available
+                if !sdRecord.name.isEmpty && sdRecord.name != info.name {
+                    info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: sdRecord.name)
+                }
                 accessingSDs.insert(info.id)
                 registeredDirectories.append(info)
                 restoredAny = true
@@ -812,12 +873,17 @@ final class StorageDirectoryManager: ObservableObject {
     /// Set a test directory for unit testing purposes
     func setTestDirectory(url: URL, id: String) {
         let info = StorageDirectoryInfo(id: id, type: "local", url: url, name: "Test SD")
+        // Add to registered directories so getDirectory(id:) works
+        registeredDirectories.removeAll { $0.id == id }
+        registeredDirectories.append(info)
         activeDirectory = info
         hasAccess = true
     }
 
     /// Clear the test directory
     func clearTestDirectory() {
+        // Remove test directories (those with "test-sd" prefix or "Test SD" name)
+        registeredDirectories.removeAll { $0.id.hasPrefix("test-sd") || $0.name == "Test SD" }
         activeDirectory = nil
         hasAccess = false
     }

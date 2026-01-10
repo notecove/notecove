@@ -1224,9 +1224,10 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        // Look up the SD by ID, not just use active directory
+        guard let sd = storageManager.getDirectory(id: sdId),
+              let sdURL = sd.url else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         let foldersDir = sdURL.appendingPathComponent("folders")

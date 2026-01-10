@@ -73,6 +73,11 @@ struct SettingsView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @State private var showingAddStorage = false
+    @State private var showingRenameAlert = false
+    @State private var renameSDName = ""
+    @State private var sdToRename: StorageDirectoryInfo?
+    @State private var showingRemoveConfirmation = false
+    @State private var sdToRemove: StorageDirectoryInfo?
 
     var body: some View {
         NavigationStack {
@@ -106,6 +111,10 @@ struct SettingsView: View {
                 Section {
                     ForEach(storageManager.registeredDirectories) { dir in
                         HStack {
+                            Image(systemName: dir.type == "icloud" ? "icloud" : "externaldrive")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24)
+
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(dir.name)
@@ -120,7 +129,7 @@ struct SettingsView: View {
                                             .clipShape(Capsule())
                                     }
                                 }
-                                Text(dir.type.capitalized)
+                                Text(dir.type == "icloud" ? "iCloud" : "Local")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -135,6 +144,52 @@ struct SettingsView: View {
                                 .controlSize(.small)
                             }
                         }
+                        .contextMenu {
+                            Button {
+                                sdToRename = dir
+                                renameSDName = dir.name
+                                showingRenameAlert = true
+                            } label: {
+                                Label("Rename", systemImage: "pencil")
+                            }
+
+                            if dir.id != storageManager.activeDirectory?.id {
+                                Button {
+                                    storageManager.setFocusedDirectory(id: dir.id)
+                                } label: {
+                                    Label("Set as Active", systemImage: "checkmark.circle")
+                                }
+                            }
+
+                            Divider()
+
+                            Button(role: .destructive) {
+                                sdToRemove = dir
+                                showingRemoveConfirmation = true
+                            } label: {
+                                Label("Remove", systemImage: "xmark.circle")
+                            }
+                            .disabled(storageManager.registeredDirectories.count <= 1)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            if storageManager.registeredDirectories.count > 1 {
+                                Button(role: .destructive) {
+                                    sdToRemove = dir
+                                    showingRemoveConfirmation = true
+                                } label: {
+                                    Label("Remove", systemImage: "xmark.circle")
+                                }
+                            }
+
+                            Button {
+                                sdToRename = dir
+                                renameSDName = dir.name
+                                showingRenameAlert = true
+                            } label: {
+                                Label("Rename", systemImage: "pencil")
+                            }
+                            .tint(.blue)
+                        }
                     }
 
                     Button {
@@ -142,17 +197,10 @@ struct SettingsView: View {
                     } label: {
                         Label("Add Storage Location", systemImage: "plus.circle")
                     }
-
-                    Button(role: .destructive) {
-                        appState.resetOnboarding()
-                        dismiss()
-                    } label: {
-                        Label("Reset All Storage", systemImage: "trash")
-                    }
                 } header: {
                     Text("Storage Locations")
                 } footer: {
-                    Text("You can sync notes across multiple storage locations. The active location is used for new notes.")
+                    Text("Swipe left on a storage location to rename or remove it. The active location is used for new notes.")
                 }
 
                 // About section
@@ -197,6 +245,27 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showingAddStorage) {
                 AddStorageView()
+            }
+            .alert("Rename Storage", isPresented: $showingRenameAlert) {
+                TextField("Name", text: $renameSDName)
+                Button("Cancel", role: .cancel) { }
+                Button("Rename") {
+                    if let sd = sdToRename, !renameSDName.isEmpty {
+                        storageManager.renameDirectory(id: sd.id, newName: renameSDName)
+                    }
+                }
+            } message: {
+                Text("Enter a new name for this storage location.")
+            }
+            .alert("Remove Storage?", isPresented: $showingRemoveConfirmation) {
+                Button("Cancel", role: .cancel) { }
+                Button("Remove", role: .destructive) {
+                    if let sd = sdToRemove {
+                        storageManager.unregisterDirectory(id: sd.id)
+                    }
+                }
+            } message: {
+                Text("This will remove the storage location from NoteCove. Your notes will not be deleted and you can add this location again later.")
             }
         }
     }
