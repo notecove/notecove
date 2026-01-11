@@ -1,6 +1,6 @@
 # Phase 4: Kanban (Desktop) - Detailed Plan
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 **Parent:** [PLAN.md](./PLAN.md)
 **Depends on:** [Phase 3](./PLAN-PHASE-3.md)
 
@@ -12,9 +12,29 @@ This phase implements Kanban boards for task visualization:
 
 - Kanban board component with columns
 - Drag-and-drop between columns
-- State-based and custom board types
-- Board configuration UI
+- State-based board type (MVP)
 - Per-project board management
+
+---
+
+## MVP Scope vs Deferred
+
+### MVP (Implemented)
+
+- ✅ **State-based boards only** (one column per workflow state)
+- ✅ **One default board per project** (auto-created)
+- ✅ **Drag tasks between columns** to change task state
+- ✅ **Project selection** in sidebar with close icon indicator
+- ✅ Uses **react-dnd** (existing codebase pattern, not dnd-kit)
+- ✅ **Auto-create default board** for new and existing projects
+
+### Deferred to Phase 4.5+ or Later
+
+- 🔜 **Custom filter-based boards** (4.4.3, 4.4.4)
+- 🔜 **Multiple boards per project**
+- 🔜 **Board configuration UI** (BoardSettingsDialog, StateColumnConfig, CustomColumnConfig, FilterBuilder)
+- 🔜 **Custom column ordering/colors**
+- 🔜 **Reordering within column** (position tracking)
 
 ---
 
@@ -76,48 +96,43 @@ export function createDefaultStateBoard(projectId: UUID, states: StateConfig[]):
 }
 ```
 
-- [ ] 🟥 Create `packages/shared/src/types/kanban-types.ts`
-- [ ] 🟥 Define `KanbanBoard`, `KanbanColumn`, `KanbanColumnFilter` interfaces
-- [ ] 🟥 Define `createDefaultStateBoard()` helper
-- [ ] 🟥 Export from `packages/shared/src/types/index.ts`
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Types defined in `packages/shared/src/crdt/project-doc.ts` (KanbanBoardConfig, KanbanColumnConfig)
+- [x] 🟩 Default board creation in project-handlers.ts and ProjectKanbanView.tsx
+- [x] 🟩 Export from shared types
 
 ### 4.1.2: Add Boards to ProjectDoc
 
-Update `packages/shared/src/crdt/project-doc.ts`:
+**✅ ALREADY IMPLEMENTED** in `packages/shared/src/crdt/project-doc.ts`:
 
 ```typescript
 // In ProjectDoc class
 readonly boards: Y.Array<Y.Map<unknown>>;
 
-// CRUD methods
-extractBoards(): KanbanBoard[];
-addBoard(board: KanbanBoard): void;
-updateBoard(boardId: string, updates: Partial<KanbanBoard>): void;
+// CRUD methods (all implemented)
+extractBoards(): KanbanBoardConfig[];
+addBoard(board: KanbanBoardConfig): void;
+updateBoard(boardId: string, updates: Partial<KanbanBoardConfig>): void;
 removeBoard(boardId: string): void;
-addColumn(boardId: string, column: KanbanColumn): void;
-updateColumn(boardId: string, columnId: string, updates: Partial<KanbanColumn>): void;
-removeColumn(boardId: string, columnId: string): void;
-reorderColumns(boardId: string, columnIds: string[]): void;
 ```
 
-- [ ] 🟥 Add `boards` Y.Array to ProjectDoc
-- [ ] 🟥 Implement board CRUD methods
-- [ ] 🟥 Implement column CRUD methods
-- [ ] 🟥 Write tests for board operations
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Add `boards` Y.Array to ProjectDoc
+- [x] 🟩 Implement board CRUD methods
+- [x] 🟩 Implement column CRUD methods (via nested Y.Array in board)
+- [x] 🟩 Write tests for board operations (in project-doc.test.ts)
+- [ ] 🔜 Column-level CRUD methods (addColumn, updateColumn, removeColumn, reorderColumns) - deferred
 
 ### 4.1.3: Database Schema for Board Cache
 
+**✅ IMPLEMENTED** in schema v13:
+
 ```sql
--- Add to schema v12 or v13
+-- Added to schema.ts (v13)
 CREATE TABLE IF NOT EXISTS kanban_boards (
   id TEXT NOT NULL,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   board_type TEXT NOT NULL CHECK (board_type IN ('state-based', 'custom')),
-  created INTEGER NOT NULL,
-  modified INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (project_id, id)
 );
 
@@ -135,10 +150,10 @@ CREATE TABLE IF NOT EXISTS kanban_columns (
 );
 ```
 
-- [ ] 🟥 Add `kanban_boards` table
-- [ ] 🟥 Add `kanban_columns` table
-- [ ] 🟥 Add to schema migration
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Add `kanban_boards` table
+- [x] 🟩 Add `kanban_columns` table
+- [x] 🟩 Add to schema migration (migrateToVersion13)
+- [x] 🟩 Create BoardRepository for caching
 
 ---
 
@@ -206,12 +221,11 @@ function groupTasksByColumn(board: KanbanBoard, tasks: Task[]): Record<string, T
 }
 ```
 
-- [ ] 🟥 Create `KanbanBoard.tsx` component
-- [ ] 🟥 Implement `groupTasksByColumn` logic
-- [ ] 🟥 Implement `matchesFilter` for custom boards
-- [ ] 🟥 Horizontal scrolling layout
-- [ ] 🟥 Use dnd-kit or similar for drag-drop
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Create `KanbanBoard.tsx` component
+- [x] 🟩 Implement `groupTasksByColumn` logic (tasks grouped by stateId)
+- [ ] 🔜 Implement `matchesFilter` for custom boards (deferred)
+- [x] 🟩 Horizontal scrolling layout
+- [x] 🟩 Use **react-dnd** (existing pattern) for drag-drop
 
 ### 4.2.2: Create KanbanColumn Component
 
@@ -252,12 +266,11 @@ export function KanbanColumn({ column, tasks, onTaskClick }: KanbanColumnProps) 
 }
 ```
 
-- [ ] 🟥 Create `KanbanColumn.tsx` component
-- [ ] 🟥 Column header with name and count
-- [ ] 🟥 Colored header bar
-- [ ] 🟥 Droppable area for cards
-- [ ] 🟥 Scroll within column if many tasks
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Create `KanbanColumn.tsx` component
+- [x] 🟩 Column header with name and count
+- [x] 🟩 Colored header bar
+- [x] 🟩 Droppable area for cards
+- [x] 🟩 Scroll within column if many tasks
 
 ### 4.2.3: Create SortableTaskCard Component
 
@@ -280,26 +293,23 @@ export function SortableTaskCard({ task, onClick }: Props) {
 }
 ```
 
-- [ ] 🟥 Create `SortableTaskCard.tsx` with drag handles
-- [ ] 🟥 Visual feedback during drag
-- [ ] 🟥 Reuse `TaskCard` component (compact mode)
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Create `DraggableTaskCard.tsx` with react-dnd useDrag
+- [x] 🟩 Visual feedback during drag (TaskDragLayer)
+- [x] 🟩 Reuse `TaskCard` component (compact mode)
 
 ### 4.2.4: Write Component Tests
 
-- [ ] 🟥 Test board renders columns
-- [ ] 🟥 Test tasks appear in correct columns
-- [ ] 🟥 Test column headers show counts
-- [ ] 🟥 Test state-based grouping
-- [ ] 🟥 Test custom filter grouping
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Test board renders columns (KanbanBoard.test.tsx)
+- [x] 🟩 Test tasks appear in correct columns
+- [x] 🟩 Test column headers show counts
+- [x] 🟩 Test state-based grouping
+- [ ] 🔜 Test custom filter grouping (deferred - custom boards not implemented)
 
 ### 4.2.5: Write E2E Tests
 
-- [ ] 🟥 E2E test: Kanban board displays
-- [ ] 🟥 E2E test: tasks grouped correctly
-- [ ] 🟥 E2E test: column scrolls with many tasks
-- [ ] 🟥 Update plan docs
+- [ ] 🔜 E2E test: Kanban board displays (deferred)
+- [ ] 🔜 E2E test: tasks grouped correctly (deferred)
+- [ ] 🔜 E2E test: column scrolls with many tasks (deferred)
 
 ---
 
@@ -334,35 +344,26 @@ function handleDragEnd(event: DragEndEvent) {
 }
 ```
 
-- [ ] 🟥 Implement drag end handler
-- [ ] 🟥 State-based: update task state on drop
-- [ ] 🟥 Custom: task stays, column filter determines display
-- [ ] 🟥 Handle reordering within column
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Implement drag end handler (handleTaskDrop in KanbanColumn)
+- [x] 🟩 State-based: update task state on drop
+- [ ] 🔜 Custom: task stays, column filter determines display (deferred)
+- [ ] 🔜 Handle reordering within column (deferred)
 
-### 4.3.2: Implement Position Tracking (Optional)
+### 4.3.2: Implement Position Tracking (Deferred)
 
-For custom boards where order matters within columns:
-
-```typescript
-// May need a task_column_positions table
-// or store position in task metadata
-```
-
-- [ ] 🟥 Decide if custom column position persists
-- [ ] 🟥 If yes, add position storage mechanism
-- [ ] 🟥 Update plan docs
+For custom boards where order matters within columns - deferred to future iteration.
 
 ### 4.3.3: Write E2E Tests
 
-- [ ] 🟥 E2E test: drag task to different column
-- [ ] 🟥 E2E test: state-based - state changes on drop
-- [ ] 🟥 E2E test: reorder within column
-- [ ] 🟥 Update plan docs
+- [ ] 🔜 E2E test: drag task to different column (deferred)
+- [ ] 🔜 E2E test: state-based - state changes on drop (deferred)
+- [ ] 🔜 E2E test: reorder within column (deferred)
 
 ---
 
 ## 4.4: Board Configuration UI
+
+> **🔜 DEFERRED** - This section is deferred from MVP. For MVP, we only create state-based boards automatically. Custom boards and board configuration UI will be added in a later iteration.
 
 ### 4.4.1: Create BoardSettingsDialog
 
@@ -548,62 +549,67 @@ function ProjectView({ projectId }: Props) {
 }
 ```
 
-- [ ] 🟥 Create `ProjectView.tsx` or update existing
-- [ ] 🟥 View toggle (Kanban / Folder)
-- [ ] 🟥 Board selector dropdown
-- [ ] 🟥 Board settings button
-- [ ] 🟥 Update plan docs
+- [x] 🟩 Create `ProjectKanbanView.tsx` component
+- [x] 🟩 View toggle (Kanban / List)
+- [ ] 🔜 Board selector dropdown (deferred - single board per project for MVP)
+- [ ] 🔜 Board settings button (deferred)
 
 ### 4.5.2: Create Default Board for New Projects
 
-```typescript
-// In ProjectRepository.createProject
-const defaultBoard = createDefaultStateBoard(projectId, DEFAULT_STATES);
-this.addBoard(projectId, defaultBoard);
-```
+- [x] 🟩 Auto-create default board on project creation (project-handlers.ts)
+- [x] 🟩 Auto-create default board for existing projects (ProjectKanbanView.tsx)
+- [x] 🟩 Board has columns for default states
 
-- [ ] 🟥 Auto-create default board on project creation
-- [ ] 🟥 Board has columns for default states
-- [ ] 🟥 Update plan docs
+### 4.5.3: Project Selection UI
 
-### 4.5.3: Write E2E Tests
+- [x] 🟩 ProjectsSection component in FolderPanel
+- [x] 🟩 Close icon indicator on selected project
+- [x] 🟩 Component tests (11 tests in ProjectsSection.test.tsx)
 
-- [ ] 🟥 E2E test: new project has default board
-- [ ] 🟥 E2E test: switch between Kanban and folder view
-- [ ] 🟥 E2E test: switch between boards
-- [ ] 🟥 E2E test: create new board from project view
-- [ ] 🟥 Update plan docs
+### 4.5.4: Write E2E Tests
+
+- [ ] 🔜 E2E test: new project has default board (deferred)
+- [ ] 🔜 E2E test: switch between Kanban and folder view (deferred)
+- [ ] 🔜 E2E test: switch between boards (deferred)
 
 ---
 
 ## File Summary
 
-New files:
+### New Files Created
 
-- `packages/shared/src/types/kanban-types.ts`
 - `packages/desktop/src/renderer/src/components/KanbanBoard/KanbanBoard.tsx`
 - `packages/desktop/src/renderer/src/components/KanbanBoard/KanbanColumn.tsx`
-- `packages/desktop/src/renderer/src/components/KanbanBoard/SortableTaskCard.tsx`
-- `packages/desktop/src/renderer/src/components/BoardSettingsDialog/BoardSettingsDialog.tsx`
-- `packages/desktop/src/renderer/src/components/BoardSettingsDialog/StateColumnConfig.tsx`
-- `packages/desktop/src/renderer/src/components/BoardSettingsDialog/CustomColumnConfig.tsx`
-- `packages/desktop/src/renderer/src/components/BoardSettingsDialog/FilterBuilder.tsx`
-- `packages/desktop/src/renderer/src/components/ProjectView/ProjectView.tsx`
-- Plus test files
+- `packages/desktop/src/renderer/src/components/KanbanBoard/DraggableTaskCard.tsx`
+- `packages/desktop/src/renderer/src/components/KanbanBoard/TaskDragLayer.tsx`
+- `packages/desktop/src/renderer/src/components/KanbanBoard/index.ts`
+- `packages/desktop/src/renderer/src/components/KanbanBoard/__tests__/KanbanBoard.test.tsx`
+- `packages/desktop/src/renderer/src/components/KanbanBoard/__tests__/KanbanColumn.test.tsx`
+- `packages/desktop/src/renderer/src/components/ProjectKanbanView/ProjectKanbanView.tsx`
+- `packages/desktop/src/renderer/src/components/ProjectKanbanView/index.ts`
+- `packages/desktop/src/renderer/src/components/FolderPanel/ProjectsSection.tsx`
+- `packages/desktop/src/renderer/src/components/FolderPanel/__tests__/ProjectsSection.test.tsx`
+- `packages/desktop/src/main/database/board-repository.ts`
 
-Files to modify:
+### Files Modified
 
-- `packages/shared/src/crdt/project-doc.ts` - add boards
-- `packages/shared/src/database/schema.ts` - add board tables
-- `packages/desktop/src/main/database/project-repository.ts` - add board methods
+- `packages/shared/src/database/schema.ts` - add board tables (v13)
+- `packages/desktop/src/main/database/schema-repository.ts` - migrateToVersion13
+- `packages/desktop/src/main/database/database.ts` - inject BoardRepository
+- `packages/desktop/src/preload/api.ts` - add board IPC methods
+- `packages/desktop/src/main/ipc/handlers/project-handlers.ts` - add board handlers
+- `packages/desktop/src/renderer/src/hooks/useTasks.ts` - add useProjectBoards hook
+- `packages/desktop/src/renderer/src/App.tsx` - add selectedProjectId state
+- `packages/desktop/src/renderer/src/components/FolderPanel/FolderPanel.tsx` - add ProjectsSection
+- `packages/desktop/src/renderer/src/components/LeftSidebar/LeftSidebar.tsx` - pass props
 
 ---
 
 ## Completion Checklist
 
-- [ ] All component tests pass
-- [ ] All E2E tests pass
-- [ ] Drag-and-drop works smoothly
-- [ ] State-based boards update task state
-- [ ] Custom boards filter correctly
-- [ ] PLAN.md updated with progress
+- [x] All component tests pass (26 tests: 7 KanbanBoard, 8 KanbanColumn, 11 ProjectsSection)
+- [ ] 🔜 E2E tests (deferred)
+- [x] Drag-and-drop works smoothly
+- [x] State-based boards update task state
+- [ ] 🔜 Custom boards filter correctly (deferred)
+- [x] PLAN.md updated with progress

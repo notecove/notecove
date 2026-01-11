@@ -450,6 +450,15 @@ export const browserApiStub: typeof window.electronAPI = {
     onTypeUpdated: stubEventSubscription,
     onTypeRemoved: stubEventSubscription,
     onTypesReordered: stubEventSubscription,
+    // Board stubs
+    getBoards: notImplemented('project.getBoards'),
+    getBoard: notImplemented('project.getBoard'),
+    addBoard: notImplemented('project.addBoard'),
+    updateBoard: notImplemented('project.updateBoard'),
+    deleteBoard: notImplemented('project.deleteBoard'),
+    onBoardAdded: stubEventSubscription,
+    onBoardUpdated: stubEventSubscription,
+    onBoardDeleted: stubEventSubscription,
   },
 };
 

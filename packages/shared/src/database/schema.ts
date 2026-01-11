@@ -483,6 +483,7 @@ export interface OEmbedFetchCache {
  * - v10: (reserved)
  * - v11: Added favicon_cache, thumbnail_cache, oembed_fetch_cache tables for oEmbed link unfurling
  * - v12: Added projects, tasks, project_states, project_types, task_relationships tables for task tracking
+ * - v13: Added kanban_boards and kanban_columns tables for Kanban board caching
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -490,7 +491,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 /**
  * SQL schema definitions
@@ -1071,5 +1072,49 @@ export const SCHEMA_SQL = {
 
     CREATE INDEX IF NOT EXISTS idx_project_sync_state_sd_id ON project_sync_state(sd_id);
     CREATE INDEX IF NOT EXISTS idx_project_sync_state_updated_at ON project_sync_state(updated_at);
+  `,
+
+  // ============================================================================
+  // KANBAN BOARD SYSTEM (v13)
+  // ============================================================================
+
+  /**
+   * Kanban boards table
+   * Caches board configurations from ProjectDoc CRDT
+   * @see plans/task-tracking-system/PLAN-PHASE-4.md
+   */
+  kanbanBoards: `
+    CREATE TABLE IF NOT EXISTS kanban_boards (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      board_type TEXT NOT NULL CHECK (board_type IN ('state-based', 'custom')),
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_kanban_boards_project_id ON kanban_boards(project_id);
+  `,
+
+  /**
+   * Kanban columns table
+   * Caches column configurations from ProjectDoc CRDT
+   * @see plans/task-tracking-system/PLAN-PHASE-4.md
+   */
+  kanbanColumns: `
+    CREATE TABLE IF NOT EXISTS kanban_columns (
+      id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      sort_order INTEGER NOT NULL,
+      color TEXT,
+      state_id TEXT,
+      filter_json TEXT,
+      PRIMARY KEY (project_id, board_id, id),
+      FOREIGN KEY (project_id, board_id) REFERENCES kanban_boards(project_id, id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_kanban_columns_board_id ON kanban_columns(project_id, board_id);
   `,
 };

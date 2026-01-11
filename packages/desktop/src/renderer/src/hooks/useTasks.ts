@@ -1063,3 +1063,132 @@ export function useProjectTypes(projectId: string | null) {
 
   return { types, loading, error, addType, updateType, removeType, reorderTypes };
 }
+
+/**
+ * Hook to fetch Kanban boards for a project
+ */
+export function useProjectBoards(projectId: string | null) {
+  const [boards, setBoards] = useState<
+    Array<{
+      id: string;
+      name: string;
+      boardType: 'state-based' | 'custom';
+      columns: Array<{
+        id: string;
+        name: string;
+        stateId?: string;
+        filter?: string;
+        color?: string;
+        order: number;
+      }>;
+    }>
+  >([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const loadBoards = useCallback(async () => {
+    if (!projectId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await window.electronAPI.project.getBoards(projectId);
+      setBoards(data);
+    } catch (err) {
+      console.error(`[useProjectBoards] Failed to load boards for ${projectId}:`, err);
+      setError(err instanceof Error ? err : new Error('Failed to load boards'));
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!projectId) {
+      setBoards([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    void loadBoards();
+
+    // Refresh when boards change
+    const cleanupBoardAdded = window.electronAPI.project.onBoardAdded((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadBoards();
+      }
+    });
+
+    const cleanupBoardUpdated = window.electronAPI.project.onBoardUpdated((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadBoards();
+      }
+    });
+
+    const cleanupBoardDeleted = window.electronAPI.project.onBoardDeleted((data) => {
+      if (data.projectId === projectId && isActive) {
+        void loadBoards();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupBoardAdded();
+      cleanupBoardUpdated();
+      cleanupBoardDeleted();
+    };
+  }, [projectId, loadBoards]);
+
+  const addBoard = useCallback(
+    async (config: {
+      name: string;
+      boardType: 'state-based' | 'custom';
+      columns: Array<{
+        id: string;
+        name: string;
+        stateId?: string;
+        filter?: string;
+        color?: string;
+        order: number;
+      }>;
+    }) => {
+      if (!projectId) return;
+      const id = crypto.randomUUID();
+      await window.electronAPI.project.addBoard(projectId, { id, ...config });
+    },
+    [projectId]
+  );
+
+  const updateBoard = useCallback(
+    async (
+      boardId: string,
+      updates: Partial<{
+        name: string;
+        boardType: 'state-based' | 'custom';
+        columns: Array<{
+          id: string;
+          name: string;
+          stateId?: string;
+          filter?: string;
+          color?: string;
+          order: number;
+        }>;
+      }>
+    ) => {
+      if (!projectId) return;
+      await window.electronAPI.project.updateBoard(projectId, boardId, updates);
+    },
+    [projectId]
+  );
+
+  const deleteBoard = useCallback(
+    async (boardId: string) => {
+      if (!projectId) return;
+      await window.electronAPI.project.deleteBoard(projectId, boardId);
+    },
+    [projectId]
+  );
+
+  return { boards, loading, error, addBoard, updateBoard, deleteBoard, refresh: loadBoards };
+}

@@ -39,7 +39,15 @@ export const Tree = ({
     'div',
     { 'data-testid': 'tree-mock' },
     nodes.map((node, index) =>
-      React.createElement('div', { key: index }, node.text ?? String(node.id))
+      React.createElement(
+        'div',
+        {
+          key: index,
+          'data-testid': `folder-tree-node-${node.id}`,
+          'aria-label': node.text ?? String(node.id),
+        },
+        node.text ?? String(node.id)
+      )
     )
   );
 };

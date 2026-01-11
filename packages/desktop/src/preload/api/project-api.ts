@@ -9,6 +9,7 @@ import type {
   UpdateProjectInput,
   StateConfig,
   TypeConfig,
+  KanbanBoardConfig,
 } from '@notecove/shared';
 
 // Re-export types for convenience
@@ -92,6 +93,31 @@ export const projectApi = {
 
   reorderTypes: (projectId: UUID, typeIds: string[]): Promise<void> =>
     ipcRenderer.invoke('project:reorderTypes', projectId, typeIds) as Promise<void>,
+
+  // Board configuration
+  getBoards: (projectId: UUID): Promise<KanbanBoardConfig[]> =>
+    ipcRenderer.invoke('project:getBoards', projectId) as Promise<KanbanBoardConfig[]>,
+
+  getBoard: (projectId: UUID, boardId: string): Promise<KanbanBoardConfig | null> =>
+    ipcRenderer.invoke('project:getBoard', projectId, boardId) as Promise<KanbanBoardConfig | null>,
+
+  addBoard: (projectId: UUID, board: KanbanBoardConfig): Promise<void> =>
+    ipcRenderer.invoke('project:addBoard', projectId, board) as Promise<void>,
+
+  updateBoard: (
+    projectId: UUID,
+    boardId: string,
+    updates: Partial<Omit<KanbanBoardConfig, 'id'>>
+  ): Promise<KanbanBoardConfig> =>
+    ipcRenderer.invoke(
+      'project:updateBoard',
+      projectId,
+      boardId,
+      updates
+    ) as Promise<KanbanBoardConfig>,
+
+  deleteBoard: (projectId: UUID, boardId: string): Promise<void> =>
+    ipcRenderer.invoke('project:deleteBoard', projectId, boardId) as Promise<void>,
 
   // Event listeners
   onCreated: (callback: (data: { project: ProjectCache; sdId: UUID }) => void): (() => void) => {
@@ -277,6 +303,59 @@ export const projectApi = {
     ipcRenderer.on('project:typesReordered', listener);
     return () => {
       ipcRenderer.removeListener('project:typesReordered', listener);
+    };
+  },
+
+  onBoardAdded: (
+    callback: (data: { projectId: UUID; board: KanbanBoardConfig }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { projectId: UUID; board: KanbanBoardConfig }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:boardAdded', listener);
+    return () => {
+      ipcRenderer.removeListener('project:boardAdded', listener);
+    };
+  },
+
+  onBoardUpdated: (
+    callback: (data: {
+      projectId: UUID;
+      board: KanbanBoardConfig;
+      updates: Partial<Omit<KanbanBoardConfig, 'id'>>;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: {
+        projectId: UUID;
+        board: KanbanBoardConfig;
+        updates: Partial<Omit<KanbanBoardConfig, 'id'>>;
+      }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:boardUpdated', listener);
+    return () => {
+      ipcRenderer.removeListener('project:boardUpdated', listener);
+    };
+  },
+
+  onBoardDeleted: (
+    callback: (data: { projectId: UUID; boardId: string }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { projectId: UUID; boardId: string }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:boardDeleted', listener);
+    return () => {
+      ipcRenderer.removeListener('project:boardDeleted', listener);
     };
   },
 };

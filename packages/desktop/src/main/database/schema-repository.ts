@@ -118,6 +118,10 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.taskRelationships);
     await this.adapter.exec(SCHEMA_SQL.tasksFts);
     await this.adapter.exec(SCHEMA_SQL.projectSyncState);
+
+    // Kanban board tables (v13)
+    await this.adapter.exec(SCHEMA_SQL.kanbanBoards);
+    await this.adapter.exec(SCHEMA_SQL.kanbanColumns);
   }
 
   /**
@@ -171,6 +175,11 @@ export class SchemaRepository {
     // Migration v11 -> v12: Add task tracking tables (projects, tasks, etc.)
     if (fromVersion < 12) {
       await this.migrateToVersion12();
+    }
+
+    // Migration v12 -> v13: Add Kanban board tables
+    if (fromVersion < 13) {
+      await this.migrateToVersion13();
     }
 
     // Add future migrations here following the pattern:
@@ -323,5 +332,27 @@ export class SchemaRepository {
       'Added task tracking tables (projects, tasks, project_states, project_types, task_relationships, tasks_fts, project_sync_state)'
     );
     console.log('[Database] Migration to v12 complete');
+  }
+
+  /**
+   * Migration to version 13:
+   * - Add kanban_boards and kanban_columns tables for Kanban board caching
+   */
+  private async migrateToVersion13(): Promise<void> {
+    console.log('[Database] Migrating to v13: Adding Kanban board tables');
+
+    // Create the Kanban tables (CREATE TABLE IF NOT EXISTS is safe)
+    await this.adapter.exec(SCHEMA_SQL.kanbanBoards);
+    console.log('[Database] Created/verified kanban_boards table');
+
+    await this.adapter.exec(SCHEMA_SQL.kanbanColumns);
+    console.log('[Database] Created/verified kanban_columns table');
+
+    // Record the migration
+    await this.recordVersion(
+      13,
+      'Added kanban_boards and kanban_columns tables for Kanban board caching'
+    );
+    console.log('[Database] Migration to v13 complete');
   }
 }

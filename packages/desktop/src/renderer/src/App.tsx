@@ -15,6 +15,7 @@ import { NotesListPanel } from './components/NotesListPanel/NotesListPanel';
 import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
 import { EditorPanel } from './components/EditorPanel/EditorPanel';
 import { TaskDetailPanel } from './components/TaskDetailPanel';
+import { ProjectKanbanView } from './components/ProjectKanbanView';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
 import { FeatureFlagsDialog } from './components/FeatureFlagsDialog';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
@@ -51,6 +52,8 @@ function App(): React.ReactElement {
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  // Project selection - when a project is selected, show ProjectKanbanView instead of NotesListPanel
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   // Heading ID to scroll to after navigating to a note (cleared after use)
   const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -169,6 +172,17 @@ function App(): React.ReactElement {
     setSelectedTaskId(taskId);
     if (taskId) {
       setSelectedNoteId(null);
+    }
+  }, []);
+
+  // Handle project selection - clears note selection, shows Kanban view
+  const handleProjectSelect = useCallback((projectId: string | null) => {
+    setSelectedProjectId(projectId);
+    if (projectId) {
+      // Clear note selection when entering project view
+      setSelectedNoteId(null);
+      // Clear task selection (will be set when user clicks a task in Kanban view)
+      setSelectedTaskId(null);
     }
   }, []);
 
@@ -1439,23 +1453,34 @@ function App(): React.ReactElement {
                           showTagPanel={showTagPanel}
                           {...(leftSidebarSizes ? { initialSizes: leftSidebarSizes } : {})}
                           onLayoutChange={handleLeftSidebarLayoutChange}
+                          selectedProjectId={selectedProjectId}
+                          onProjectSelect={handleProjectSelect}
                         />
                       }
                       middlePanel={
-                        <NotesListPanel
-                          selectedNoteId={selectedNoteId}
-                          onNoteSelect={handleNoteSelect}
-                          onNoteCreated={setNewlyCreatedNoteId}
-                          activeSdId={activeSdId}
-                          selectedFolderId={selectedFolderId}
-                          tagFilters={tagFilters}
-                          exportTrigger={exportTrigger}
-                          onExportComplete={() => {
-                            setExportTrigger(null);
-                          }}
-                          selectedTaskId={selectedTaskId}
-                          onTaskSelect={handleTaskSelect}
-                        />
+                        selectedProjectId ? (
+                          <ProjectKanbanView
+                            projectId={selectedProjectId}
+                            selectedTaskId={selectedTaskId}
+                            onTaskSelect={handleTaskSelect}
+                            onTaskDoubleClick={handleTaskSelect}
+                          />
+                        ) : (
+                          <NotesListPanel
+                            selectedNoteId={selectedNoteId}
+                            onNoteSelect={handleNoteSelect}
+                            onNoteCreated={setNewlyCreatedNoteId}
+                            activeSdId={activeSdId}
+                            selectedFolderId={selectedFolderId}
+                            tagFilters={tagFilters}
+                            exportTrigger={exportTrigger}
+                            onExportComplete={() => {
+                              setExportTrigger(null);
+                            }}
+                            selectedTaskId={selectedTaskId}
+                            onTaskSelect={handleTaskSelect}
+                          />
+                        )
                       }
                       rightPanel={
                         selectedTaskId ? (

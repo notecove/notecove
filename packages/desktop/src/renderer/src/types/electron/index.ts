@@ -23,4 +23,11 @@
 export type { TaskCache, TaskFilter, TaskAPI } from './task-types';
 
 // Project types
-export type { ProjectCache, StateConfig, TypeConfig, ProjectAPI } from './project-types';
+export type {
+  ProjectCache,
+  StateConfig,
+  TypeConfig,
+  KanbanBoardConfig,
+  KanbanColumnConfig,
+  ProjectAPI,
+} from './project-types';

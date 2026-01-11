@@ -13,6 +13,7 @@ import type {
   UpdateProjectInput,
   StateConfig,
   TypeConfig,
+  KanbanBoardConfig,
 } from '@notecove/shared';
 import type { ProjectCache } from '../../database/project-repository';
 import type { SqliteDatabase } from '../../database';
@@ -20,6 +21,11 @@ import type { SqliteDatabase } from '../../database';
 // Helper to get project repository from database
 function getProjectRepo(ctx: HandlerContext) {
   return (ctx.database as SqliteDatabase).getProjectRepository();
+}
+
+// Helper to get board repository from database
+function getBoardRepo(ctx: HandlerContext) {
+  return (ctx.database as SqliteDatabase).getBoardRepository();
 }
 
 /**
@@ -51,6 +57,13 @@ export function registerProjectHandlers(ctx: HandlerContext): void {
   ipcMain.handle('project:updateType', handleUpdateType(ctx));
   ipcMain.handle('project:removeType', handleRemoveType(ctx));
   ipcMain.handle('project:reorderTypes', handleReorderTypes(ctx));
+
+  // Board configuration
+  ipcMain.handle('project:getBoards', handleGetBoards(ctx));
+  ipcMain.handle('project:getBoard', handleGetBoard(ctx));
+  ipcMain.handle('project:addBoard', handleAddBoard(ctx));
+  ipcMain.handle('project:updateBoard', handleUpdateBoard(ctx));
+  ipcMain.handle('project:deleteBoard', handleDeleteBoard(ctx));
 }
 
 /**
@@ -75,6 +88,11 @@ export function unregisterProjectHandlers(): void {
   ipcMain.removeHandler('project:updateType');
   ipcMain.removeHandler('project:removeType');
   ipcMain.removeHandler('project:reorderTypes');
+  ipcMain.removeHandler('project:getBoards');
+  ipcMain.removeHandler('project:getBoard');
+  ipcMain.removeHandler('project:addBoard');
+  ipcMain.removeHandler('project:updateBoard');
+  ipcMain.removeHandler('project:deleteBoard');
 }
 
 // =============================================================================
@@ -85,8 +103,41 @@ function handleCreateProject(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, input: CreateProjectInput): Promise<ProjectCache> => {
     const { broadcastToAll } = ctx;
     const projectRepo = getProjectRepo(ctx);
+    const boardRepo = getBoardRepo(ctx);
 
     const project = await projectRepo.createProject(input);
+
+    // Auto-create default Kanban board based on project states
+    try {
+      const states = await projectRepo.getStates(project.id);
+
+      // Create default state-based board with a column for each state
+      const defaultBoard: KanbanBoardConfig = {
+        id: crypto.randomUUID(),
+        name: 'Main Board',
+        boardType: 'state-based',
+        columns: states.map((state: StateConfig, index: number) => ({
+          id: crypto.randomUUID(),
+          name: state.name,
+          stateId: state.id,
+          color: state.color,
+          order: index,
+        })),
+      };
+
+      // Cache the board in SQLite
+      await boardRepo.upsertBoard(project.id, defaultBoard);
+      await boardRepo.upsertColumns(project.id, defaultBoard.id, defaultBoard.columns);
+
+      // Broadcast board creation event
+      broadcastToAll('project:boardAdded', {
+        projectId: project.id,
+        board: defaultBoard,
+      });
+    } catch (error) {
+      // Log error but don't fail project creation
+      console.error('[project:create] Failed to create default board:', error);
+    }
 
     broadcastToAll('project:created', {
       project,
@@ -365,6 +416,99 @@ function handleReorderTypes(ctx: HandlerContext) {
     broadcastToAll('project:typesReordered', {
       projectId,
       typeIds,
+    });
+  };
+}
+
+// =============================================================================
+// Board Configuration Handlers
+// =============================================================================
+
+function handleGetBoards(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<KanbanBoardConfig[]> => {
+    const boardRepo = getBoardRepo(ctx);
+    return boardRepo.getBoards(projectId);
+  };
+}
+
+function handleGetBoard(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: UUID,
+    boardId: string
+  ): Promise<KanbanBoardConfig | null> => {
+    const boardRepo = getBoardRepo(ctx);
+    return boardRepo.getBoard(projectId, boardId);
+  };
+}
+
+function handleAddBoard(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: UUID,
+    board: KanbanBoardConfig
+  ): Promise<void> => {
+    const { broadcastToAll } = ctx;
+    const boardRepo = getBoardRepo(ctx);
+
+    // Get next sort order
+    const existingBoards = await boardRepo.getBoards(projectId);
+    const sortOrder = existingBoards.length;
+
+    await boardRepo.upsertBoard(projectId, board, sortOrder);
+
+    broadcastToAll('project:boardAdded', {
+      projectId,
+      board,
+    });
+  };
+}
+
+function handleUpdateBoard(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: UUID,
+    boardId: string,
+    updates: Partial<Omit<KanbanBoardConfig, 'id'>>
+  ): Promise<KanbanBoardConfig> => {
+    const { broadcastToAll } = ctx;
+    const boardRepo = getBoardRepo(ctx);
+
+    // Get current board
+    const currentBoard = await boardRepo.getBoard(projectId, boardId);
+    if (!currentBoard) {
+      throw new Error(`Board not found: ${boardId}`);
+    }
+
+    // Merge updates
+    const updatedBoard: KanbanBoardConfig = {
+      ...currentBoard,
+      ...updates,
+      id: boardId, // Ensure ID is preserved
+    };
+
+    await boardRepo.upsertBoard(projectId, updatedBoard);
+
+    broadcastToAll('project:boardUpdated', {
+      projectId,
+      board: updatedBoard,
+      updates,
+    });
+
+    return updatedBoard;
+  };
+}
+
+function handleDeleteBoard(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, projectId: UUID, boardId: string): Promise<void> => {
+    const { broadcastToAll } = ctx;
+    const boardRepo = getBoardRepo(ctx);
+
+    await boardRepo.deleteBoard(projectId, boardId);
+
+    broadcastToAll('project:boardDeleted', {
+      projectId,
+      boardId,
     });
   };
 }

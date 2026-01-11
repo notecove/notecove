@@ -1267,6 +1267,15 @@ export const webClient: typeof window.electronAPI = {
     onTypeUpdated: noopSubscription,
     onTypeRemoved: noopSubscription,
     onTypesReordered: noopSubscription,
+    // Board stubs
+    getBoards: browserNotAvailable('project.getBoards'),
+    getBoard: browserNotAvailable('project.getBoard'),
+    addBoard: browserNotAvailable('project.addBoard'),
+    updateBoard: browserNotAvailable('project.updateBoard'),
+    deleteBoard: browserNotAvailable('project.deleteBoard'),
+    onBoardAdded: noopSubscription,
+    onBoardUpdated: noopSubscription,
+    onBoardDeleted: noopSubscription,
   },
 };
 

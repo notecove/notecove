@@ -1646,6 +1646,16 @@ declare global {
         ) => Promise<TypeConfig>;
         removeType: (projectId: string, typeId: string) => Promise<void>;
         reorderTypes: (projectId: string, typeIds: string[]) => Promise<void>;
+        // Board configuration
+        getBoards: (projectId: string) => Promise<KanbanBoardConfig[]>;
+        getBoard: (projectId: string, boardId: string) => Promise<KanbanBoardConfig | null>;
+        addBoard: (projectId: string, board: KanbanBoardConfig) => Promise<void>;
+        updateBoard: (
+          projectId: string,
+          boardId: string,
+          updates: Partial<Omit<KanbanBoardConfig, 'id'>>
+        ) => Promise<KanbanBoardConfig>;
+        deleteBoard: (projectId: string, boardId: string) => Promise<void>;
         onCreated: (
           callback: (data: { project: ProjectCache; sdId: string }) => void
         ) => () => void;
@@ -1695,6 +1705,20 @@ declare global {
         ) => () => void;
         onTypesReordered: (
           callback: (data: { projectId: string; typeIds: string[] }) => void
+        ) => () => void;
+        // Board events
+        onBoardAdded: (
+          callback: (data: { projectId: string; board: KanbanBoardConfig }) => void
+        ) => () => void;
+        onBoardUpdated: (
+          callback: (data: {
+            projectId: string;
+            board: KanbanBoardConfig;
+            updates: Partial<Omit<KanbanBoardConfig, 'id'>>;
+          }) => void
+        ) => () => void;
+        onBoardDeleted: (
+          callback: (data: { projectId: string; boardId: string }) => void
         ) => () => void;
       };
     };

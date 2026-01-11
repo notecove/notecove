@@ -1,0 +1,168 @@
+/**
+ * Kanban Column Component
+ *
+ * A droppable column in the Kanban board containing task cards.
+ * Phase 4: Kanban (Desktop)
+ */
+
+import React from 'react';
+import { useDrop } from 'react-dnd';
+import { Box, Typography, Paper } from '@mui/material';
+import { DraggableTaskCard, ItemTypes, type TaskDragItem } from './DraggableTaskCard';
+import type { TaskCardData } from '../TaskCard';
+
+/** Column configuration */
+export interface KanbanColumnConfig {
+  id: string;
+  name: string;
+  stateId?: string;
+  filter?: string;
+  color?: string;
+  order: number;
+}
+
+/** Task with additional data for the card */
+export interface KanbanTask extends TaskCardData {
+  taskId: string;
+  projectId: string;
+  stateId: string | null;
+}
+
+interface KanbanColumnProps {
+  column: KanbanColumnConfig;
+  tasks: KanbanTask[];
+  selectedTaskId?: string | null;
+  onTaskClick: (taskId: string) => void;
+  onTaskDoubleClick?: (taskId: string) => void;
+  onTaskDrop: (taskId: string, columnId: string, stateId: string | null) => void;
+}
+
+export const KanbanColumn: React.FC<KanbanColumnProps> = ({
+  column,
+  tasks,
+  selectedTaskId,
+  onTaskClick,
+  onTaskDoubleClick,
+  onTaskDrop,
+}) => {
+  // Set up drop zone
+  const [{ isOver, canDrop }, drop] = useDrop(
+    () => ({
+      accept: ItemTypes.TASK,
+      drop: (item: TaskDragItem) => {
+        onTaskDrop(item.taskId, column.id, column.stateId ?? null);
+      },
+      canDrop: (item: TaskDragItem) => {
+        // Can drop if moving to a different state
+        return item.stateId !== column.stateId;
+      },
+      collect: (monitor) => ({
+        isOver: monitor.isOver(),
+        canDrop: monitor.canDrop(),
+      }),
+    }),
+    [column.id, column.stateId, onTaskDrop]
+  );
+
+  return (
+    <Paper
+      ref={drop}
+      elevation={0}
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: 280,
+        maxWidth: 320,
+        width: 300,
+        height: '100%',
+        backgroundColor: isOver && canDrop ? 'action.hover' : 'background.default',
+        border: '1px solid',
+        borderColor: isOver && canDrop ? 'primary.main' : 'divider',
+        borderRadius: 1,
+        transition: 'all 0.2s ease',
+        flexShrink: 0,
+      }}
+    >
+      {/* Column Header */}
+      <Box
+        sx={{
+          padding: 1.5,
+          borderBottom: '1px solid',
+          borderBottomColor: 'divider',
+          backgroundColor: column.color ? `${column.color}15` : undefined,
+          borderTopLeftRadius: 4,
+          borderTopRightRadius: 4,
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          {/* Color indicator */}
+          {column.color && (
+            <Box
+              sx={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                backgroundColor: column.color,
+              }}
+            />
+          )}
+          <Typography variant="subtitle2" fontWeight={600}>
+            {column.name}
+          </Typography>
+          <Typography
+            variant="caption"
+            sx={{
+              backgroundColor: 'action.selected',
+              borderRadius: 1,
+              px: 0.75,
+              py: 0.25,
+              fontWeight: 500,
+            }}
+          >
+            {tasks.length}
+          </Typography>
+        </Box>
+      </Box>
+
+      {/* Task List */}
+      <Box
+        sx={{
+          flex: 1,
+          padding: 1,
+          overflowY: 'auto',
+          minHeight: 200,
+        }}
+      >
+        {tasks.length === 0 ? (
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '100%',
+              color: 'text.secondary',
+              opacity: 0.5,
+            }}
+          >
+            <Typography variant="body2">No tasks</Typography>
+          </Box>
+        ) : (
+          tasks.map((task) => (
+            <DraggableTaskCard
+              key={task.taskId}
+              task={task}
+              selected={selectedTaskId === task.taskId}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTaskClick(task.taskId);
+              }}
+              {...(onTaskDoubleClick && {
+                onDoubleClick: () => onTaskDoubleClick(task.taskId),
+              })}
+            />
+          ))
+        )}
+      </Box>
+    </Paper>
+  );
+};

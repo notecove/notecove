@@ -34,6 +34,24 @@ export interface TypeConfig {
   order: number;
 }
 
+/** Kanban column configuration */
+export interface KanbanColumnConfig {
+  id: string;
+  name: string;
+  stateId?: string;
+  filter?: string;
+  color?: string;
+  order: number;
+}
+
+/** Kanban board configuration */
+export interface KanbanBoardConfig {
+  id: string;
+  name: string;
+  boardType: 'state-based' | 'custom';
+  columns: KanbanColumnConfig[];
+}
+
 /** Project API operations */
 export interface ProjectAPI {
   create: (input: {
@@ -81,6 +99,16 @@ export interface ProjectAPI {
   ) => Promise<TypeConfig>;
   removeType: (projectId: string, typeId: string) => Promise<void>;
   reorderTypes: (projectId: string, typeIds: string[]) => Promise<void>;
+  // Board configuration
+  getBoards: (projectId: string) => Promise<KanbanBoardConfig[]>;
+  getBoard: (projectId: string, boardId: string) => Promise<KanbanBoardConfig | null>;
+  addBoard: (projectId: string, board: KanbanBoardConfig) => Promise<void>;
+  updateBoard: (
+    projectId: string,
+    boardId: string,
+    updates: Partial<Omit<KanbanBoardConfig, 'id'>>
+  ) => Promise<KanbanBoardConfig>;
+  deleteBoard: (projectId: string, boardId: string) => Promise<void>;
   onCreated: (callback: (data: { project: ProjectCache; sdId: string }) => void) => () => void;
   onUpdated: (
     callback: (data: {
@@ -119,4 +147,16 @@ export interface ProjectAPI {
   onTypesReordered: (
     callback: (data: { projectId: string; typeIds: string[] }) => void
   ) => () => void;
+  // Board events
+  onBoardAdded: (
+    callback: (data: { projectId: string; board: KanbanBoardConfig }) => void
+  ) => () => void;
+  onBoardUpdated: (
+    callback: (data: {
+      projectId: string;
+      board: KanbanBoardConfig;
+      updates: Partial<Omit<KanbanBoardConfig, 'id'>>;
+    }) => void
+  ) => () => void;
+  onBoardDeleted: (callback: (data: { projectId: string; boardId: string }) => void) => () => void;
 }

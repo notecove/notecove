@@ -19,6 +19,7 @@ import {
 } from '@mui/material';
 import { Add as AddIcon, Settings as SettingsIcon } from '@mui/icons-material';
 import { FolderTree } from './FolderTree';
+import { ProjectsSection } from './ProjectsSection';
 
 export interface FolderPanelProps {
   onOpenSettings?: () => void;
@@ -28,6 +29,10 @@ export interface FolderPanelProps {
   selectedFolderId: string | null;
   /** Callback when folder selection changes */
   onFolderSelect: (folderId: string | null) => void;
+  /** Currently selected project ID */
+  selectedProjectId?: string | null;
+  /** Callback when project selection changes */
+  onProjectSelect?: (projectId: string | null) => void;
 }
 
 export const FolderPanel: React.FC<FolderPanelProps> = ({
@@ -36,6 +41,8 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   onActiveSdChange,
   selectedFolderId,
   onFolderSelect,
+  selectedProjectId,
+  onProjectSelect,
 }) => {
   const [expandedFolderIds, setExpandedFolderIds] = useState<string[]>([]);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -254,28 +261,38 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
       </Box>
 
       {/* Folder Tree */}
-      <Box sx={{ flex: 1, overflow: 'hidden' }}>
-        {stateLoaded ? (
-          <FolderTree
-            selectedFolderId={selectedFolderId}
-            expandedFolderIds={expandedFolderIds}
-            onFolderSelect={handleFolderSelect}
-            onExpandedChange={handleExpandedChange}
-            refreshTrigger={refreshTrigger}
-            onRefresh={() => {
-              setRefreshTrigger((prev) => prev + 1);
-            }}
-            {...(activeSdId && { activeSdId })}
-            onActiveSdChange={(sdId) => {
-              void handleActiveSdChange(sdId);
-            }}
+      <Box sx={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ flex: 1, overflow: 'auto' }}>
+          {stateLoaded ? (
+            <FolderTree
+              selectedFolderId={selectedFolderId}
+              expandedFolderIds={expandedFolderIds}
+              onFolderSelect={handleFolderSelect}
+              onExpandedChange={handleExpandedChange}
+              refreshTrigger={refreshTrigger}
+              onRefresh={() => {
+                setRefreshTrigger((prev) => prev + 1);
+              }}
+              {...(activeSdId && { activeSdId })}
+              onActiveSdChange={(sdId) => {
+                void handleActiveSdChange(sdId);
+              }}
+            />
+          ) : (
+            <Box sx={{ p: 2, textAlign: 'center' }}>
+              <Typography variant="body2" color="text.secondary">
+                Loading folders...
+              </Typography>
+            </Box>
+          )}
+        </Box>
+
+        {/* Projects Section */}
+        {onProjectSelect && (
+          <ProjectsSection
+            selectedProjectId={selectedProjectId ?? null}
+            onProjectSelect={onProjectSelect}
           />
-        ) : (
-          <Box sx={{ p: 2, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
-              Loading folders...
-            </Typography>
-          </Box>
         )}
       </Box>
 

@@ -157,7 +157,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     isSpecialFolder || isAllNotesFolder ? null : selectedFolderId
   );
   const { tasks: allTasks, loading: allTasksLoading } = useAllTasks(
-    isAllNotesFolder ? activeSdId : null
+    isAllNotesFolder ? (activeSdId ?? null) : null
   );
   // Use appropriate tasks based on folder type
   const tasks = isAllNotesFolder ? allTasks : folderTasks;

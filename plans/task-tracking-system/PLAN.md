@@ -1,6 +1,6 @@
 # Task Tracking System - Implementation Plan
 
-**Overall Progress:** `27%` (Phases 1-3 complete)
+**Overall Progress:** `36%` (Phases 1-4 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -21,7 +21,7 @@
 | 1     | Foundation           | 🟩 Done  | Data models, schema, slug system             |
 | 2     | Core Task System     | 🟩 Done  | Task CRUD, states, relationships, debug CLI  |
 | 3     | Task Views (Desktop) | 🟩 Done  | Task cards, detail view, comments, E2E tests |
-| 4     | Kanban (Desktop)     | 🟥 To Do | Kanban boards, columns, drag-drop, E2E tests |
+| 4     | Kanban (Desktop)     | 🟩 Done  | Kanban boards, columns, drag-drop, tests     |
 | 5     | CLI Infrastructure   | 🟥 To Do | Instance registry, auth, IPC                 |
 | 6     | CLI Task Commands    | 🟥 To Do | Full task CLI operations                     |
 | 7     | iOS Support          | 🟥 To Do | Swift models, bridge, views, E2E tests       |
@@ -188,6 +188,7 @@
 - [x] 🟩 **3.8: Task Search** - Unified search (notes + tasks) with searchUnified API
 
 **Additional Enhancements:**
+
 - [x] 🟩 "All Notes" renamed to "All Notes/Tasks" with tasks visible
 - [x] 🟩 useAllTasks hook for fetching all tasks by SD
 - [x] 🟩 Test infrastructure fixes (infinite re-render bug, E2E test fixes)
@@ -196,61 +197,46 @@
 
 ## Phase 4: Kanban (Desktop)
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 **Detailed Plan:** [PLAN-PHASE-4.md](./PLAN-PHASE-4.md)
 
 ### Goals
 
 - Build Kanban board component with drag-and-drop
-- Support state-based columns and custom columns (filter-based membership)
+- Support state-based columns (custom columns deferred)
 - Store board configuration per project
 
 ### Tasks
 
-- [ ] 🟥 **4.1: Kanban Board Data Model**
-  - [ ] 🟥 Define KanbanBoard interface (id, name, projectId, boardType, columns)
-  - [ ] 🟥 Define KanbanColumn interface (id, name, filter, stateId?, order, color)
-  - [ ] 🟥 boardType: 'state-based' | 'custom'
-  - [ ] 🟥 State-based: columns map to states, dropping changes state
-  - [ ] 🟥 Custom: columns have filters that determine membership
-  - [ ] 🟥 Store in project CRDT
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.1: Kanban Board Data Layer**
+  - [x] 🟩 Database schema v13 (kanban_boards, kanban_columns tables)
+  - [x] 🟩 BoardRepository for SQLite caching
+  - [x] 🟩 IPC methods for boards (preload/api.ts + handlers)
+  - [x] 🟩 useProjectBoards hook
 
-- [ ] 🟥 **4.2: Kanban Board Component**
-  - [ ] 🟥 Create KanbanBoard React component
-  - [ ] 🟥 Horizontal scrolling columns layout
-  - [ ] 🟥 Column headers with task count
-  - [ ] 🟥 Task cards within columns
-  - [ ] 🟥 Write component tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.2: Kanban Board Components**
+  - [x] 🟩 KanbanBoard component with horizontal scrolling
+  - [x] 🟩 KanbanColumn component with task count
+  - [x] 🟩 DraggableTaskCard with react-dnd
+  - [x] 🟩 TaskDragLayer for custom drag preview
+  - [x] 🟩 Component tests (KanbanBoard, KanbanColumn)
 
-- [ ] 🟥 **4.3: Drag and Drop**
-  - [ ] 🟥 Implement drag-and-drop between columns
-  - [ ] 🟥 State-based board: dropping changes task state
-  - [ ] 🟥 Custom board: filter determines which column task appears in
-  - [ ] 🟥 Reorder within column
-  - [ ] 🟥 Write drag-drop tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.3: Drag and Drop**
+  - [x] 🟩 Drag-and-drop between columns using react-dnd
+  - [x] 🟩 State-based board: dropping changes task state
+  - [ ] 🔜 Reorder within column (deferred)
 
-- [ ] 🟥 **4.4: Board Configuration UI**
-  - [ ] 🟥 Create/edit board dialog
-  - [ ] 🟥 Add/remove/reorder columns
-  - [ ] 🟥 Configure column filters (for custom boards)
-  - [ ] 🟥 Column color configuration
-  - [ ] 🟥 Write tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
+- [ ] 🔜 **4.4: Board Configuration UI** (Deferred)
+  - [ ] 🔜 Create/edit board dialog
+  - [ ] 🔜 Custom filter-based boards
+  - [ ] 🔜 Multiple boards per project
 
-- [ ] 🟥 **4.5: Project Kanban Integration**
-  - [ ] 🟥 Add Kanban view option in project view
-  - [ ] 🟥 Board selector (multiple boards per project)
-  - [ ] 🟥 Default state-based board creation for new projects
-  - [ ] 🟥 Write integration tests
-  - [ ] 🟥 Write Playwright E2E tests
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.5: Project Kanban Integration**
+  - [x] 🟩 ProjectKanbanView component with Kanban/List toggle
+  - [x] 🟩 ProjectsSection in FolderPanel with close icon indicator
+  - [x] 🟩 Auto-create default board on project creation
+  - [x] 🟩 Auto-create default board for existing projects
+  - [x] 🟩 ProjectsSection component tests (11 tests)
 
 ---
 
