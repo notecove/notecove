@@ -101,15 +101,17 @@ export function formatTaskSlug(
  * @returns Parsed components, or null if invalid format
  */
 export function parseTaskSlug(slug: string): ParsedSlug | null {
-  // Match: prefix-id or prefix-id:rest
-  // prefix: 1-10 chars of lowercase letters, numbers, underscores
+  // Match: prefix-id or prefix-id:rest (case-insensitive for prefix)
+  // prefix: 1-10 chars of letters, numbers, underscores
   // id: base64url characters (A-Za-z0-9_-)
-  const match = slug.match(/^([a-z0-9_]{1,10})-([A-Za-z0-9_-]+)(?::([A-Za-z0-9_-]*))?$/);
+  const match = slug.match(/^([a-z0-9_]{1,10})-([A-Za-z0-9_-]+)(?::([A-Za-z0-9_-]*))?$/i);
   if (!match) {
     return null;
   }
 
-  const [, projectSlugPrefix, firstPart, secondPart] = match;
+  // Normalize project prefix to lowercase (project slugs are stored lowercase)
+  const [, rawProjectSlugPrefix, firstPart, secondPart] = match;
+  const projectSlugPrefix = rawProjectSlugPrefix.toLowerCase();
   const partialId = secondPart !== undefined ? firstPart + secondPart : firstPart;
 
   // Validate that the partial ID only contains valid base64url characters
@@ -267,4 +269,32 @@ export function createSlugMatcher(
 
     return { type: 'ambiguous', matches };
   };
+}
+
+/**
+ * Check if a string looks like a task slug pattern (prefix-id format)
+ *
+ * @param str - String to check
+ * @returns True if it matches the task slug pattern
+ */
+export function isTaskSlugPattern(str: string): boolean {
+  // Match: prefix-id format where prefix is 1-10 lowercase alphanumeric/underscore
+  // and id is base64url characters
+  return /^[a-z0-9_]{1,10}-[A-Za-z0-9_-]+$/i.test(str.trim());
+}
+
+/**
+ * Check if a string looks like a raw base64url ID (for searching without project prefix)
+ *
+ * @param str - String to check
+ * @returns True if it's purely base64url characters (potential task ID prefix)
+ */
+export function isBase64UrlPattern(str: string): boolean {
+  const trimmed = str.trim();
+  // Must be at least 1 character and at most 22 (full UUID length)
+  if (trimmed.length === 0 || trimmed.length > 22) {
+    return false;
+  }
+  // Must be valid base64url characters only
+  return /^[A-Za-z0-9_-]+$/.test(trimmed);
 }

@@ -4,6 +4,7 @@
  */
 
 import type { DatabaseAdapter, NoteCache, SearchResult, UUID } from '@notecove/shared';
+import { isNoteSlugPattern, parseNoteSlug, normalizeUuid } from '@notecove/shared';
 
 export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -231,6 +232,12 @@ export class NoteRepository {
   }
 
   async searchNotes(query: string, limit = 50): Promise<SearchResult[]> {
+    // Check if query is a note slug pattern (e.g., "note-JVU", "note-abc123")
+    const trimmedQuery = query.trim();
+    if (isNoteSlugPattern(trimmedQuery)) {
+      return this.searchByNoteSlug(trimmedQuery, limit, false);
+    }
+
     // Transform special patterns in the query to match the indexed format
     // e.g., "#work" becomes "__hashtag__work", "/feature" becomes "__slash__feature"
     let transformedQuery = query;
@@ -309,6 +316,12 @@ export class NoteRepository {
    * Search notes, excluding notes that are tasks (to avoid duplicates in unified search).
    */
   async searchNotesExcludingTasks(query: string, limit = 50): Promise<SearchResult[]> {
+    // Check if query is a note slug pattern (e.g., "note-JVU", "note-abc123")
+    const trimmedQuery = query.trim();
+    if (isNoteSlugPattern(trimmedQuery)) {
+      return this.searchByNoteSlug(trimmedQuery, limit, true);
+    }
+
     // Transform special patterns in the query to match the indexed format
     let transformedQuery = query;
     transformedQuery = transformedQuery.replace(/#(\w+)/g, '__hashtag__$1');
@@ -403,6 +416,70 @@ export class NoteRepository {
       );
       onProgress?.(i + 1, total);
     }
+  }
+
+  /**
+   * Search notes by slug pattern (e.g., "note-JVU").
+   * Matches notes whose compact ID starts with the given prefix.
+   */
+  private async searchByNoteSlug(
+    query: string,
+    limit: number,
+    excludeTasks: boolean
+  ): Promise<SearchResult[]> {
+    const parsed = parseNoteSlug(query);
+    if (!parsed) {
+      return [];
+    }
+
+    const { partialId } = parsed;
+
+    // Notes are stored with full UUID format, so we need to find notes
+    // where the compact ID starts with the given prefix.
+    // We'll fetch all non-deleted notes and filter in JS since SQLite
+    // doesn't have built-in base64url encoding functions.
+    // For performance, we limit to a reasonable number and filter.
+
+    const baseQuery = excludeTasks
+      ? `SELECT notes.id, notes.title, notes.content_preview
+         FROM notes
+         LEFT JOIN tasks ON notes.id = tasks.note_id
+         WHERE notes.deleted = 0 AND tasks.note_id IS NULL
+         ORDER BY notes.modified DESC`
+      : `SELECT notes.id, notes.title, notes.content_preview
+         FROM notes
+         WHERE notes.deleted = 0
+         ORDER BY notes.modified DESC`;
+
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      content_preview: string;
+    }>(baseQuery);
+
+    const results: SearchResult[] = [];
+
+    for (const row of rows) {
+      if (results.length >= limit) break;
+
+      try {
+        // Convert note ID to compact format and check prefix match
+        const compactId = normalizeUuid(row.id);
+        if (compactId.toLowerCase().startsWith(partialId.toLowerCase())) {
+          results.push({
+            noteId: row.id,
+            title: row.title,
+            snippet: row.content_preview || '',
+            rank: 0, // Exact match, high priority
+          });
+        }
+      } catch {
+        // Skip notes with invalid UUIDs
+        continue;
+      }
+    }
+
+    return results;
   }
 
   private mapNoteRow(row: {

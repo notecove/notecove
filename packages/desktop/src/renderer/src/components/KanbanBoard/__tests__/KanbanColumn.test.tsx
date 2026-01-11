@@ -133,7 +133,9 @@ describe('KanbanColumn', () => {
 
   it('calls onTaskClick when task is clicked', () => {
     const handleClick = jest.fn();
-    const tasks = [createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Clickable Task' })];
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Clickable Task' }),
+    ];
 
     render(
       <DndWrapper>
@@ -147,15 +149,17 @@ describe('KanbanColumn', () => {
 
   it('calls onTaskDoubleClick when task is double-clicked', () => {
     const handleDoubleClick = jest.fn();
-    const tasks = [createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Double Click Task' })];
+    const tasks = [
+      createMockTask({
+        id: MOCK_UUIDS.task1,
+        taskId: MOCK_UUIDS.task1,
+        title: 'Double Click Task',
+      }),
+    ];
 
     render(
       <DndWrapper>
-        <KanbanColumn
-          {...defaultProps}
-          tasks={tasks}
-          onTaskDoubleClick={handleDoubleClick}
-        />
+        <KanbanColumn {...defaultProps} tasks={tasks} onTaskDoubleClick={handleDoubleClick} />
       </DndWrapper>
     );
 

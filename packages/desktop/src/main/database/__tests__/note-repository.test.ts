@@ -1,0 +1,197 @@
+/**
+ * Note Repository Tests
+ * Tests for note slug search functionality
+ */
+
+import { rm } from 'fs/promises';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { BetterSqliteAdapter } from '../adapter';
+import { SqliteDatabase } from '../database';
+import { NoteRepository } from '../note-repository';
+import { uuidToCompact } from '@notecove/shared';
+
+describe('NoteRepository', () => {
+  let db: SqliteDatabase;
+  let adapter: BetterSqliteAdapter;
+  let dbPath: string;
+  let repository: NoteRepository;
+
+  // Test UUIDs (proper format)
+  const testSdId = '550e8400-e29b-41d4-a716-446655440010';
+  const testNote1Id = '550e8400-e29b-41d4-a716-446655440001';
+  const testNote2Id = '550e8400-e29b-41d4-a716-446655440002';
+  const testNote3Id = '123e4567-e89b-12d3-a456-426614174000'; // Different prefix
+
+  beforeEach(async () => {
+    // Create temporary database for each test
+    dbPath = join(tmpdir(), `test-note-repo-${Date.now()}-${Math.random()}.db`);
+    adapter = new BetterSqliteAdapter(dbPath);
+    db = new SqliteDatabase(adapter);
+    await db.initialize();
+
+    repository = new NoteRepository(adapter);
+
+    // Setup test data: storage directory
+    await adapter.exec(
+      'INSERT INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+      [testSdId, 'Test SD', '/test/path', testSdId, Date.now(), 1]
+    );
+
+    // Insert test notes
+    await repository.upsertNote({
+      id: testNote1Id,
+      title: 'First Note',
+      sdId: testSdId,
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'This is the first note content',
+      contentText: 'This is the first note content',
+    });
+
+    await repository.upsertNote({
+      id: testNote2Id,
+      title: 'Second Note',
+      sdId: testSdId,
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'This is the second note content',
+      contentText: 'This is the second note content',
+    });
+
+    await repository.upsertNote({
+      id: testNote3Id,
+      title: 'Third Note',
+      sdId: testSdId,
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'This is the third note content with different ID prefix',
+      contentText: 'This is the third note content with different ID prefix',
+    });
+  });
+
+  afterEach(async () => {
+    // Close connection and cleanup
+    await adapter.close();
+    try {
+      await rm(dbPath, { force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  });
+
+  describe('searchNotes', () => {
+    describe('note slug search', () => {
+      it('should find a note by full compact ID slug', async () => {
+        const compactId = uuidToCompact(testNote1Id);
+        const results = await repository.searchNotes(`note-${compactId}`);
+
+        expect(results).toHaveLength(1);
+        expect(results[0]!.noteId).toBe(testNote1Id);
+        expect(results[0]!.title).toBe('First Note');
+      });
+
+      it('should find a note by partial slug prefix', async () => {
+        const compactId = uuidToCompact(testNote3Id);
+        const prefix = compactId.substring(0, 3);
+        const results = await repository.searchNotes(`note-${prefix}`);
+
+        expect(results).toHaveLength(1);
+        expect(results[0]!.noteId).toBe(testNote3Id);
+        expect(results[0]!.title).toBe('Third Note');
+      });
+
+      it('should find multiple notes with common prefix', async () => {
+        // testNote1Id and testNote2Id have the same prefix
+        const compactId1 = uuidToCompact(testNote1Id);
+        const compactId2 = uuidToCompact(testNote2Id);
+
+        // They share the same prefix for the first several characters
+        const commonLen = Math.min(compactId1.length, compactId2.length);
+        let prefixLen = 0;
+        while (prefixLen < commonLen && compactId1[prefixLen] === compactId2[prefixLen]) {
+          prefixLen++;
+        }
+
+        if (prefixLen >= 3) {
+          // They share a common prefix
+          const commonPrefix = compactId1.substring(0, prefixLen);
+          const results = await repository.searchNotes(`note-${commonPrefix}`);
+
+          expect(results.length).toBeGreaterThanOrEqual(2);
+          const noteIds = results.map((r) => r.noteId);
+          expect(noteIds).toContain(testNote1Id);
+          expect(noteIds).toContain(testNote2Id);
+        }
+      });
+
+      it('should be case-insensitive for note- prefix', async () => {
+        // Use testNote3Id which has a unique prefix
+        const compactId = uuidToCompact(testNote3Id);
+        const prefix = compactId.substring(0, 4);
+
+        const results1 = await repository.searchNotes(`note-${prefix}`);
+        const results2 = await repository.searchNotes(`NOTE-${prefix}`);
+        const results3 = await repository.searchNotes(`Note-${prefix}`);
+
+        expect(results1).toHaveLength(1);
+        expect(results2).toHaveLength(1);
+        expect(results3).toHaveLength(1);
+        expect(results1[0]!.noteId).toBe(results2[0]!.noteId);
+        expect(results1[0]!.noteId).toBe(results3[0]!.noteId);
+      });
+
+      it('should return empty for non-matching slug', async () => {
+        const results = await repository.searchNotes('note-ZZZZZZZZ');
+        expect(results).toHaveLength(0);
+      });
+
+      it('should not match deleted notes', async () => {
+        // Mark note1 as deleted
+        await repository.upsertNote({
+          id: testNote1Id,
+          title: 'First Note',
+          sdId: testSdId,
+          folderId: null,
+          created: Date.now(),
+          modified: Date.now(),
+          deleted: true,
+          pinned: false,
+          contentPreview: 'This is the first note content',
+          contentText: 'This is the first note content',
+        });
+
+        const compactId = uuidToCompact(testNote1Id);
+        const results = await repository.searchNotes(`note-${compactId}`);
+
+        expect(results).toHaveLength(0);
+      });
+    });
+
+    describe('regular FTS search', () => {
+      it('should still work for non-slug queries', async () => {
+        const results = await repository.searchNotes('first');
+        expect(results.some((r) => r.noteId === testNote1Id)).toBe(true);
+      });
+    });
+  });
+
+  describe('searchNotesExcludingTasks', () => {
+    it('should find notes by slug pattern excluding tasks', async () => {
+      const compactId = uuidToCompact(testNote1Id);
+      const results = await repository.searchNotesExcludingTasks(`note-${compactId}`);
+
+      expect(results).toHaveLength(1);
+      expect(results[0]!.noteId).toBe(testNote1Id);
+    });
+  });
+});

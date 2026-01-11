@@ -15,13 +15,15 @@ import { useProjects } from '../../../hooks/useTasks';
 const mockUseProjects = useProjects as jest.MockedFunction<typeof useProjects>;
 
 // Mock project data
-const createMockProject = (overrides: Partial<{
-  id: string;
-  sdId: string;
-  name: string;
-  slugPrefix: string;
-  deleted: boolean;
-}> = {}) => ({
+const createMockProject = (
+  overrides: Partial<{
+    id: string;
+    sdId: string;
+    name: string;
+    slugPrefix: string;
+    deleted: boolean;
+  }> = {}
+) => ({
   id: 'project-1',
   sdId: 'sd-1',
   name: 'Test Project',
@@ -152,12 +154,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(
-      <ProjectsSection
-        selectedProjectId="proj-1"
-        onProjectSelect={handleSelect}
-      />
-    );
+    render(<ProjectsSection selectedProjectId="proj-1" onProjectSelect={handleSelect} />);
 
     fireEvent.click(screen.getByText('Selected Project'));
 

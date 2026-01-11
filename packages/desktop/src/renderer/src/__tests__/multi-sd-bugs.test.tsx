@@ -63,7 +63,9 @@ const mockElectronAPI = {
     rename: jest.fn(),
     move: jest.fn(),
     reorder: jest.fn().mockResolvedValue(undefined),
-    getChildInfo: jest.fn().mockResolvedValue({ hasChildren: false, childCount: 0, descendantCount: 0 }),
+    getChildInfo: jest
+      .fn()
+      .mockResolvedValue({ hasChildren: false, childCount: 0, descendantCount: 0 }),
     onUpdated: jest.fn(() => () => {}),
     onSelected: jest.fn(() => () => {}),
   },

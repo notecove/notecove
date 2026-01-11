@@ -156,8 +156,18 @@ describe('KanbanBoard', () => {
 
   it('excludes deleted tasks', () => {
     const tasks = [
-      createMockTask({ id: MOCK_UUIDS.task1, title: 'Active Task', stateId: MOCK_UUIDS.state1, deleted: false }),
-      createMockTask({ id: MOCK_UUIDS.task2, title: 'Deleted Task', stateId: MOCK_UUIDS.state1, deleted: true }),
+      createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Active Task',
+        stateId: MOCK_UUIDS.state1,
+        deleted: false,
+      }),
+      createMockTask({
+        id: MOCK_UUIDS.task2,
+        title: 'Deleted Task',
+        stateId: MOCK_UUIDS.state1,
+        deleted: true,
+      }),
     ];
 
     render(
@@ -173,9 +183,27 @@ describe('KanbanBoard', () => {
   it('sorts columns by order', () => {
     const board = createMockBoard({
       columns: [
-        { id: MOCK_UUIDS.col3, name: 'Done', stateId: MOCK_UUIDS.state3, color: '#22C55E', order: 2 },
-        { id: MOCK_UUIDS.col1, name: 'To Do', stateId: MOCK_UUIDS.state1, color: '#888888', order: 0 },
-        { id: MOCK_UUIDS.col2, name: 'Doing', stateId: MOCK_UUIDS.state2, color: '#3B82F6', order: 1 },
+        {
+          id: MOCK_UUIDS.col3,
+          name: 'Done',
+          stateId: MOCK_UUIDS.state3,
+          color: '#22C55E',
+          order: 2,
+        },
+        {
+          id: MOCK_UUIDS.col1,
+          name: 'To Do',
+          stateId: MOCK_UUIDS.state1,
+          color: '#888888',
+          order: 0,
+        },
+        {
+          id: MOCK_UUIDS.col2,
+          name: 'Doing',
+          stateId: MOCK_UUIDS.state2,
+          color: '#3B82F6',
+          order: 1,
+        },
       ],
     });
 

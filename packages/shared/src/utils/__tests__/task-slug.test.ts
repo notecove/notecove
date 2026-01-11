@@ -74,7 +74,13 @@ describe('task-slug', () => {
     it('should return null for invalid format', () => {
       expect(parseTaskSlug('invalid')).toBeNull(); // no hyphen separator
       expect(parseTaskSlug('-abc')).toBeNull(); // no prefix
-      expect(parseTaskSlug('UPPER-abc')).toBeNull(); // uppercase prefix
+    });
+
+    it('should accept uppercase prefix and normalize to lowercase', () => {
+      const result = parseTaskSlug('UPPER-abc');
+      expect(result).not.toBeNull();
+      expect(result!.projectSlugPrefix).toBe('upper'); // normalized to lowercase
+      expect(result!.partialId).toBe('abc');
     });
 
     it('should parse short prefixes and IDs correctly', () => {
@@ -250,6 +256,52 @@ describe('task-slug', () => {
 
       expect(result.type).toBe('not_found');
       expect(result.matches).toHaveLength(0);
+    });
+  });
+
+  describe('isTaskSlugPattern', () => {
+    it('should return true for valid task slug patterns', () => {
+      const { isTaskSlugPattern } = require('../task-slug');
+      expect(isTaskSlugPattern('proj-abc')).toBe(true);
+      expect(isTaskSlugPattern('proj-ABC123')).toBe(true);
+      expect(isTaskSlugPattern('my_proj-abc_def')).toBe(true);
+      expect(isTaskSlugPattern('test-NGE')).toBe(true);
+      expect(isTaskSlugPattern('  proj-abc  ')).toBe(true); // with whitespace
+    });
+
+    it('should return false for non-matching patterns', () => {
+      const { isTaskSlugPattern } = require('../task-slug');
+      expect(isTaskSlugPattern('proj')).toBe(false); // no hyphen
+      expect(isTaskSlugPattern('proj-')).toBe(false); // no ID after hyphen
+      expect(isTaskSlugPattern('-abc')).toBe(false); // no prefix
+      expect(isTaskSlugPattern('ABC')).toBe(false); // no prefix-id format
+      expect(isTaskSlugPattern('')).toBe(false);
+    });
+  });
+
+  describe('isBase64UrlPattern', () => {
+    it('should return true for any valid base64url string', () => {
+      const { isBase64UrlPattern } = require('../task-slug');
+      expect(isBase64UrlPattern('ABC')).toBe(true);
+      expect(isBase64UrlPattern('abc')).toBe(true);
+      expect(isBase64UrlPattern('nge')).toBe(true);
+      expect(isBase64UrlPattern('abc123')).toBe(true);
+      expect(isBase64UrlPattern('NGE')).toBe(true);
+      expect(isBase64UrlPattern('abc_def')).toBe(true);
+      expect(isBase64UrlPattern('abc-def')).toBe(true);
+      expect(isBase64UrlPattern('A')).toBe(true);
+      expect(isBase64UrlPattern('1')).toBe(true);
+      expect(isBase64UrlPattern('user')).toBe(true);
+      expect(isBase64UrlPattern('hello')).toBe(true);
+    });
+
+    it('should return false for invalid patterns', () => {
+      const { isBase64UrlPattern } = require('../task-slug');
+      expect(isBase64UrlPattern('')).toBe(false);
+      expect(isBase64UrlPattern('abc@def')).toBe(false); // invalid char
+      expect(isBase64UrlPattern('abc def')).toBe(false); // space
+      // 23 chars is too long (max is 22 for full UUID)
+      expect(isBase64UrlPattern('12345678901234567890123')).toBe(false);
     });
   });
 });

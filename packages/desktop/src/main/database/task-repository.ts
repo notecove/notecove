@@ -25,6 +25,9 @@ import {
   formatTaskSlug,
   calculateUniquePrefixLength,
   generateCompactId,
+  isTaskSlugPattern,
+  isBase64UrlPattern,
+  parseTaskSlug,
 } from '@notecove/shared';
 
 /**
@@ -117,6 +120,29 @@ interface TaskRow {
   child_count: number;
   uncompleted_blocker_count: number;
   project_slug_prefix: string;
+}
+
+/**
+ * Build an FTS5 query with proper escaping for special characters.
+ * Terms containing hyphens, colons, or dots are quoted to prevent FTS5 misinterpretation.
+ * Terms >= 3 chars get prefix matching.
+ */
+function buildFts5Query(query: string): string {
+  return query
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word.length > 0)
+    .map((word) => {
+      // Quote terms containing special FTS5 characters (hyphen, colon, etc.)
+      const needsQuoting = /[-:.]/.test(word);
+      const escaped = word.replace(/"/g, '""'); // Escape any quotes
+      if (needsQuoting) {
+        // Put wildcard outside the quotes for prefix matching
+        return word.length >= 3 ? `"${escaped}"*` : `"${escaped}"`;
+      }
+      return word.length >= 3 ? `${escaped}*` : escaped;
+    })
+    .join(' ');
 }
 
 export class TaskRepository {
@@ -479,16 +505,148 @@ export class TaskRepository {
   }
 
   /**
-   * Search tasks using full-text search
+   * Search tasks using full-text search or slug-based search
    */
   async searchTasks(query: string, filter: TaskFilter = {}): Promise<TaskCache[]> {
-    // Build FTS query with prefix matching for words >= 3 chars
-    const fts5Query = query
-      .trim()
-      .split(/\s+/)
-      .filter((word) => word.length > 0)
-      .map((word) => (word.length >= 3 ? `${word}*` : word))
-      .join(' ');
+    const trimmedQuery = query.trim();
+
+    // Check if query looks like a task slug (e.g., "me-NGE") or raw base64url ID (e.g., "NGE")
+    if (isTaskSlugPattern(trimmedQuery) || isBase64UrlPattern(trimmedQuery)) {
+      const slugResults = await this.searchTasksBySlug(trimmedQuery, filter);
+      // If we found results via slug search, return them
+      if (slugResults.length > 0) {
+        return slugResults;
+      }
+      // Otherwise fall back to FTS search
+    }
+
+    // FTS search
+    return this.searchTasksByFts(query, filter);
+  }
+
+  /**
+   * Search tasks by slug pattern or raw base64url ID prefix
+   */
+  private async searchTasksBySlug(query: string, filter: TaskFilter): Promise<TaskCache[]> {
+    const trimmedQuery = query.trim();
+
+    // Parse as task slug if it has project prefix
+    const parsedSlug = parseTaskSlug(trimmedQuery);
+    let partialId: string;
+    let projectSlugPrefix: string | null = null;
+
+    if (parsedSlug) {
+      // Query is in format "prefix-id" (e.g., "me-NGE")
+      partialId = parsedSlug.partialId;
+      projectSlugPrefix = parsedSlug.projectSlugPrefix;
+    } else {
+      // Query is just the ID portion (e.g., "NGE")
+      partialId = trimmedQuery;
+    }
+
+    // Get all tasks and filter by ID prefix match
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+
+    if (filter.projectId) {
+      conditions.push('t.project_id = ?');
+      params.push(filter.projectId);
+    }
+
+    if (filter.sdId) {
+      conditions.push('n.sd_id = ?');
+      params.push(filter.sdId);
+    }
+
+    // Default to non-deleted
+    if (filter.deleted === undefined) {
+      conditions.push('n.deleted = 0');
+    } else {
+      conditions.push('n.deleted = ?');
+      params.push(filter.deleted ? 1 : 0);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const sql = `
+      SELECT
+        t.note_id,
+        n.title,
+        n.sd_id,
+        n.folder_id,
+        n.created,
+        n.modified,
+        n.deleted,
+        n.pinned,
+        n.content_preview,
+        t.project_id,
+        t.state_id,
+        t.priority,
+        t.type_id,
+        t.color,
+        t.parent_task_id,
+        t.created as task_created,
+        t.modified as task_modified,
+        ps.name as state_name,
+        ps.color as state_color,
+        ps.is_terminal,
+        pt.name as type_name,
+        (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
+        (SELECT COUNT(*) FROM task_relationships tr
+         JOIN tasks bt ON tr.related_task_id = bt.note_id
+         JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id
+         WHERE tr.task_id = t.note_id
+         AND tr.relationship_type = 'blocks'
+         AND bps.is_terminal = 0) as uncompleted_blocker_count,
+        p.slug_prefix as project_slug_prefix
+      FROM tasks t
+      INNER JOIN notes n ON t.note_id = n.id
+      INNER JOIN projects p ON t.project_id = p.id
+      INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
+      LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id
+      ${whereClause}
+      ORDER BY n.modified DESC
+    `;
+
+    const rows = await this.adapter.all<TaskRow>(sql, params);
+    const limit = filter.limit ?? 50;
+    const results: TaskCache[] = [];
+
+    for (const row of rows) {
+      if (results.length >= limit) break;
+
+      try {
+        // Convert task ID to compact format and check prefix match
+        const compactId = normalizeUuid(row.note_id);
+
+        // Check if compact ID starts with the partial ID (case-insensitive)
+        if (!compactId.toLowerCase().startsWith(partialId.toLowerCase())) {
+          continue;
+        }
+
+        // If project prefix was specified, also check it matches
+        if (
+          projectSlugPrefix &&
+          row.project_slug_prefix.toLowerCase() !== projectSlugPrefix.toLowerCase()
+        ) {
+          continue;
+        }
+
+        results.push(this.mapTaskRow(row));
+      } catch {
+        // Skip tasks with invalid UUIDs
+        continue;
+      }
+    }
+
+    return results;
+  }
+
+  /**
+   * Search tasks using FTS5 full-text search
+   */
+  private async searchTasksByFts(query: string, filter: TaskFilter): Promise<TaskCache[]> {
+    const fts5Query = buildFts5Query(query);
 
     const conditions: string[] = ['tasks_fts MATCH ?'];
     const params: unknown[] = [fts5Query];
@@ -566,13 +724,7 @@ export class TaskRepository {
    * Returns UnifiedSearchResult with type='task'.
    */
   async searchTasksWithSnippet(query: string, limit = 50): Promise<UnifiedSearchResult[]> {
-    // Build FTS query with prefix matching for words >= 3 chars
-    const fts5Query = query
-      .trim()
-      .split(/\s+/)
-      .filter((word) => word.length > 0)
-      .map((word) => (word.length >= 3 ? `${word}*` : word))
-      .join(' ');
+    const fts5Query = buildFts5Query(query);
 
     const sql = `
       SELECT

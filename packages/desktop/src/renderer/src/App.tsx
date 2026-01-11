@@ -1484,7 +1484,7 @@ function App(): React.ReactElement {
                       }
                       rightPanel={
                         selectedTaskId ? (
-                          <TaskDetailPanel taskId={selectedTaskId} />
+                          <TaskDetailPanel taskId={selectedTaskId} onTaskClick={handleTaskSelect} />
                         ) : (
                           <EditorPanel
                             selectedNoteId={selectedNoteId}

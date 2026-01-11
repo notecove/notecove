@@ -16,19 +16,20 @@
 
 ## Phase Overview
 
-| Phase | Name                 | Status   | Description                                  |
-| ----- | -------------------- | -------- | -------------------------------------------- |
-| 1     | Foundation           | 🟩 Done  | Data models, schema, slug system             |
-| 2     | Core Task System     | 🟩 Done  | Task CRUD, states, relationships, debug CLI  |
-| 3     | Task Views (Desktop) | 🟩 Done  | Task cards, detail view, comments, E2E tests |
-| 4     | Kanban (Desktop)     | 🟩 Done  | Kanban boards, columns, drag-drop, tests     |
-| 5     | CLI Infrastructure   | 🟥 To Do | Instance registry, auth, IPC                 |
-| 6     | CLI Task Commands    | 🟥 To Do | Full task CLI operations                     |
-| 7     | iOS Support          | 🟥 To Do | Swift models, bridge, views, E2E tests       |
-| 8     | Virtual Folders      | 🟥 To Do | Saved filter/sort views, E2E tests           |
-| 9     | CLI Document Access  | 🟥 To Do | Document/folder CLI commands                 |
-| 10    | New Attachments      | 🟥 To Do | PDFs, video for notes & tasks                |
-| 11    | Website Docs         | 🟥 To Do | Feature documentation                        |
+| Phase | Name                     | Status   | Description                                  |
+| ----- | ------------------------ | -------- | -------------------------------------------- |
+| 1     | Foundation               | 🟩 Done  | Data models, schema, slug system             |
+| 2     | Core Task System         | 🟩 Done  | Task CRUD, states, relationships, debug CLI  |
+| 3     | Task Views (Desktop)     | 🟩 Done  | Task cards, detail view, comments, E2E tests |
+| 4     | Kanban (Desktop)         | 🟩 Done  | Kanban boards, columns, drag-drop, tests     |
+| 4-bis | Project CRDT Persistence | 🟥 To Do | Store projects in SD for sync (critical gap) |
+| 5     | CLI Infrastructure       | 🟥 To Do | Instance registry, auth, IPC                 |
+| 6     | CLI Task Commands        | 🟥 To Do | Full task CLI operations                     |
+| 7     | iOS Support              | 🟥 To Do | Swift models, bridge, views, E2E tests       |
+| 8     | Virtual Folders          | 🟥 To Do | Saved filter/sort views, E2E tests           |
+| 9     | CLI Document Access      | 🟥 To Do | Document/folder CLI commands                 |
+| 10    | New Attachments          | 🟥 To Do | PDFs, video for notes & tasks                |
+| 11    | Website Docs             | 🟥 To Do | Feature documentation                        |
 
 ---
 
@@ -237,6 +238,47 @@
   - [x] 🟩 Auto-create default board on project creation
   - [x] 🟩 Auto-create default board for existing projects
   - [x] 🟩 ProjectsSection component tests (11 tests)
+
+---
+
+## Phase 4-bis: Project CRDT Persistence
+
+**Status:** 🟥 To Do
+**Detailed Plan:** [PLAN-PHASE-4-BIS.md](./PLAN-PHASE-4-BIS.md)
+
+### Problem
+
+Projects are currently stored **only in SQLite**, not persisted to the SD. This breaks sync:
+
+- Other instances cannot see projects created on this device
+- Project configuration changes don't sync
+
+### Goals
+
+- Store projects as CRDT in `<sd>/projects/` (like notes and folders)
+- SQLite becomes a cache, not the source of truth
+- Enable project sync across devices
+
+### Tasks
+
+- [ ] 🟥 **4-bis.1: Project Sync State Repository**
+  - [ ] 🟥 Implement ProjectSyncStateDb interface
+  - [ ] 🟥 CRUD for project_sync_state table
+
+- [ ] 🟥 **4-bis.2: Project CRDT Manager**
+  - [ ] 🟥 Create ProjectCRDTManager class
+  - [ ] 🟥 Wire up ProjectDoc + ProjectStorage (from shared package)
+  - [ ] 🟥 Sync CRDT state to SQLite cache
+
+- [ ] 🟥 **4-bis.3: File Watching**
+  - [ ] 🟥 Watch `<sd>/projects/` for changes
+  - [ ] 🟥 Reload CRDT on remote changes
+
+- [ ] 🟥 **4-bis.4: Update Project Handlers**
+  - [ ] 🟥 Use CRDT manager instead of direct SQLite writes
+
+- [ ] 🟥 **4-bis.5: Migration**
+  - [ ] 🟥 Convert existing SQLite-only projects to CRDT
 
 ---
 

@@ -563,6 +563,56 @@ describe('TaskRepository', () => {
       const results = await repository.searchTasks('authentication');
       expect(results).toHaveLength(0);
     });
+
+    it('should search by full task slug (project-id format)', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Slug search test task' })
+      );
+      const slug = await repository.formatSlug(task);
+
+      // Search with full slug format: "test-{uniquePrefix}"
+      const results = await repository.searchTasks(`test-${slug.uniquePrefix}`);
+      expect(results.length).toBeGreaterThanOrEqual(1);
+      expect(results.some((t) => t.id === task.id)).toBe(true);
+    });
+
+    it('should search by partial slug prefix', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Partial slug test' }));
+      const slug = await repository.formatSlug(task);
+
+      // Search with just first 2 chars of the ID portion
+      const partialPrefix = slug.uniquePrefix.substring(0, 2);
+      const results = await repository.searchTasks(`test-${partialPrefix}`);
+      expect(results.length).toBeGreaterThanOrEqual(1);
+      expect(results.some((t) => t.id === task.id)).toBe(true);
+    });
+
+    it('should search by raw base64url ID without project prefix', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Raw ID search test' })
+      );
+      const slug = await repository.formatSlug(task);
+
+      // Search with just the ID portion (containing uppercase chars)
+      const results = await repository.searchTasks(slug.uniquePrefix);
+      expect(results.length).toBeGreaterThanOrEqual(1);
+      expect(results.some((t) => t.id === task.id)).toBe(true);
+    });
+
+    it('should filter slug search by project prefix', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Project filter test' })
+      );
+      const slug = await repository.formatSlug(task);
+
+      // Search with wrong project prefix should not find the task
+      const wrongProjectResults = await repository.searchTasks(`wrongproject-${slug.uniquePrefix}`);
+      expect(wrongProjectResults.some((t) => t.id === task.id)).toBe(false);
+
+      // Search with correct project prefix should find the task
+      const correctResults = await repository.searchTasks(`test-${slug.uniquePrefix}`);
+      expect(correctResults.some((t) => t.id === task.id)).toBe(true);
+    });
   });
 
   describe('getTaskBySlug', () => {

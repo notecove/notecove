@@ -19,6 +19,7 @@ import {
   InputAdornment,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import { useSearchTasks, useProjectTasks } from '../../hooks/useTasks';
 import type { TaskCache } from '../../types/electron';
 
@@ -127,7 +128,7 @@ export function TaskPickerDialog({
  * Individual task item in the picker
  */
 function TaskPickerItem({ task, onClick }: { task: TaskCache; onClick: () => void }) {
-  const slug = `${task.projectSlugPrefix}-${task.id.substring(0, 7)}`;
+  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
 
   return (
     <ListItemButton
@@ -165,7 +166,7 @@ function TaskPickerItem({ task, onClick }: { task: TaskCache; onClick: () => voi
             {task.title || 'Untitled Task'}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-            {slug} {task.stateName && `- ${task.stateName}`}
+            {slug.short} {task.stateName && `- ${task.stateName}`}
           </Typography>
         </Box>
       </Box>

@@ -128,7 +128,8 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   };
 
   // Loading state
-  const isLoading = projectLoading || tasksLoading || statesLoading || boardsLoading || creatingBoard;
+  const isLoading =
+    projectLoading || tasksLoading || statesLoading || boardsLoading || creatingBoard;
 
   if (isLoading) {
     return (
