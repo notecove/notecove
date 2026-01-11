@@ -5,9 +5,9 @@
  * Communicates with Swift via webkit.messageHandlers.
  */
 
-import { Editor, Node, mergeAttributes, Extension } from '@tiptap/core';
+import { Editor, Node, Mark, mergeAttributes, Extension } from '@tiptap/core';
 import { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { StarterKit } from '@tiptap/starter-kit';
 import { Underline } from '@tiptap/extension-underline';
@@ -40,6 +40,11 @@ const INTER_NOTE_LINK_PATTERN =
 const noteTitleCache = new Map<string, string>();
 const brokenLinkCache = new Set<string>();
 
+// Cache for heading text: key is "noteId:headingId", value is heading text (null if not found)
+const headingTextCache = new Map<string, string | null>();
+// Track pending heading fetches to avoid duplicate requests
+const pendingHeadingFetches = new Set<string>();
+
 /**
  * Update the title cache for a note (called from Swift)
  */
@@ -53,11 +58,68 @@ function setNoteTitle(noteId: string, title: string, isBroken: boolean = false):
 }
 
 /**
+ * Update the heading text cache (called from Swift)
+ * @param noteId - The note containing the heading
+ * @param headingId - The heading ID (h_XXXXXXXX format)
+ * @param text - The heading text, or null if heading not found
+ */
+function setHeadingText(noteId: string, headingId: string, text: string | null): void {
+  const cacheKey = `${noteId}:${headingId}`;
+  headingTextCache.set(cacheKey, text);
+  pendingHeadingFetches.delete(cacheKey);
+}
+
+/**
  * Clear title caches (called when switching notes or on demand)
  */
 function clearNoteTitleCache(): void {
   noteTitleCache.clear();
   brokenLinkCache.clear();
+  headingTextCache.clear();
+  pendingHeadingFetches.clear();
+}
+
+/**
+ * Find a complete [[uuid]] or [[uuid#heading]] link ending exactly at the given position
+ * Used for Backspace handling to select the entire link
+ */
+function findLinkEndingAt(doc: ProseMirrorNode, pos: number): { from: number; to: number } | null {
+  const $pos = doc.resolve(pos);
+  const parentStart = $pos.start();
+  const textBefore = doc.textBetween(parentStart, pos, '\0', '\0');
+
+  // Pattern must end exactly at cursor position
+  const regex = new RegExp(INTER_NOTE_LINK_PATTERN.source + '$', 'i');
+  const match = regex.exec(textBefore);
+
+  if (!match) {
+    return null;
+  }
+
+  return { from: parentStart + match.index, to: pos };
+}
+
+/**
+ * Find a complete [[uuid]] or [[uuid#heading]] link starting exactly at the given position
+ * Used for Delete and ArrowRight handling
+ */
+function findLinkStartingAt(
+  doc: ProseMirrorNode,
+  pos: number
+): { from: number; to: number } | null {
+  const $pos = doc.resolve(pos);
+  const parentEnd = $pos.end();
+  const textAfter = doc.textBetween(pos, parentEnd, '\0', '\0');
+
+  // Pattern must start exactly at cursor position
+  const regex = new RegExp('^' + INTER_NOTE_LINK_PATTERN.source, 'i');
+  const match = regex.exec(textAfter);
+
+  if (!match) {
+    return null;
+  }
+
+  return { from: pos, to: pos + match[0].length };
 }
 
 /**
@@ -113,6 +175,105 @@ const iOSInterNoteLink = Extension.create({
         },
       }),
     ];
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      // Backspace: Select link if cursor is at end of link
+      Backspace: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        // Only handle collapsed selections (cursor, no range)
+        if (!selection.empty) {
+          return false;
+        }
+
+        const pos = selection.from;
+        const linkRange = findLinkEndingAt(state.doc, pos);
+        if (!linkRange) {
+          return false;
+        }
+
+        // If link is already selected, let default behavior delete it
+        if (selection.from === linkRange.from && selection.to === linkRange.to) {
+          return false;
+        }
+
+        // Select the link
+        const tr = state.tr.setSelection(
+          TextSelection.create(state.doc, linkRange.from, linkRange.to)
+        );
+        view.dispatch(tr);
+        return true;
+      },
+
+      // Delete: Select link if cursor is at start of link
+      Delete: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        if (!selection.empty) {
+          return false;
+        }
+
+        const pos = selection.from;
+        const linkRange = findLinkStartingAt(state.doc, pos);
+        if (!linkRange) {
+          return false;
+        }
+
+        if (selection.from === linkRange.from && selection.to === linkRange.to) {
+          return false;
+        }
+
+        const tr = state.tr.setSelection(
+          TextSelection.create(state.doc, linkRange.from, linkRange.to)
+        );
+        view.dispatch(tr);
+        return true;
+      },
+
+      // ArrowLeft: Skip over link when moving left
+      ArrowLeft: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        if (!selection.empty) {
+          return false;
+        }
+
+        const pos = selection.from;
+        const linkRange = findLinkEndingAt(state.doc, pos);
+        if (linkRange) {
+          const tr = state.tr.setSelection(TextSelection.create(state.doc, linkRange.from));
+          view.dispatch(tr);
+          return true;
+        }
+
+        return false;
+      },
+
+      // ArrowRight: Skip over link when moving right
+      ArrowRight: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        if (!selection.empty) {
+          return false;
+        }
+
+        const pos = selection.from;
+        const linkRange = findLinkStartingAt(state.doc, pos);
+        if (linkRange) {
+          const tr = state.tr.setSelection(TextSelection.create(state.doc, linkRange.to));
+          view.dispatch(tr);
+          return true;
+        }
+
+        return false;
+      },
+    };
   },
 });
 
@@ -226,7 +387,7 @@ const iOSHashtag = Extension.create({
  * - Keyboard navigation (arrow keys, enter, escape)
  */
 
-// Types for suggestion items
+// Types for suggestion items (matching desktop)
 interface NoteSuggestionItem {
   type: 'note';
   id: string;
@@ -258,10 +419,80 @@ let selectedIndex = 0;
 let currentQuery = '';
 let pendingNoteSelection: { noteId: string; noteTitle: string } | null = null;
 let suggestionProps: SuggestionProps<SuggestionItem> | null = null;
-let itemsCallback: ((items: SuggestionItem[]) => void) | null = null;
 
 // Marker for heading mode (shows note title instead of ID)
 const HEADING_MODE_MARKER = '→';
+
+// Promise-based Swift request system
+// Maps request IDs to their resolve/reject functions
+type HeadingInfo = { id: string; text: string; level: number };
+const pendingSwiftRequests = new Map<
+  string,
+  {
+    resolve: (value: unknown) => void;
+    reject: (error: Error) => void;
+  }
+>();
+let swiftRequestId = 0;
+
+/**
+ * Make a request to Swift and return a promise that resolves with the response
+ */
+function swiftRequest<T>(action: string, params: Record<string, unknown>): Promise<T> {
+  const requestId = `req_${++swiftRequestId}`;
+  return new Promise((resolve, reject) => {
+    pendingSwiftRequests.set(requestId, {
+      resolve: resolve as (value: unknown) => void,
+      reject,
+    });
+    postToSwift(action, { ...params, requestId });
+
+    // Timeout after 5 seconds
+    setTimeout(() => {
+      if (pendingSwiftRequests.has(requestId)) {
+        pendingSwiftRequests.delete(requestId);
+        reject(new Error(`Swift request ${action} timed out`));
+      }
+    }, 5000);
+  });
+}
+
+/**
+ * Resolve a pending Swift request (called from Swift via NoteCoveEditor)
+ */
+function resolveSwiftRequest(requestId: string, result: unknown): void {
+  const pending = pendingSwiftRequests.get(requestId);
+  if (pending) {
+    pendingSwiftRequests.delete(requestId);
+    pending.resolve(result);
+  }
+}
+
+/**
+ * Search notes for autocomplete (calls Swift, returns promise)
+ */
+async function searchNotesForAutocomplete(query: string): Promise<NoteSuggestionItem[]> {
+  try {
+    const result = await swiftRequest<NoteSuggestionItem[]>('searchNotesForAutocomplete', {
+      query,
+    });
+    return result ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Get headings for a note (calls Swift, returns promise)
+ */
+async function getHeadingsForNote(noteId: string): Promise<HeadingInfo[]> {
+  try {
+    const result = await swiftRequest<HeadingInfo[]>('getHeadingsForNote', { noteId });
+    return result ?? [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Find [[ pattern for suggestion trigger
@@ -488,33 +719,104 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Select an item from the suggestion list
+ * Handle item selection - matching desktop InterNoteLink.ts command callback
+ */
+function handleItemSelect(
+  editor: Editor,
+  range: { from: number; to: number },
+  item: SuggestionItem
+): void {
+  if (item.type === 'note') {
+    // Note selected: check if it has multiple headings (desktop pattern)
+    // Use async IIFE to handle the async flow
+    void (async () => {
+      try {
+        const headings = await getHeadingsForNote(item.id);
+
+        if (headings.length <= 1) {
+          // No meaningful headings (just title or none) - insert link directly
+          pendingNoteSelection = null;
+          editor
+            .chain()
+            .focus()
+            .deleteRange({ from: range.from, to: range.to })
+            .insertContent(`[[${item.id}]]`)
+            .run();
+        } else {
+          // Multiple headings - enter heading mode with title displayed
+          pendingNoteSelection = { noteId: item.id, noteTitle: item.title };
+          // Cache the title for later use
+          noteTitleCache.set(item.id, item.title);
+          editor
+            .chain()
+            .focus()
+            .deleteRange({ from: range.from, to: range.to })
+            .insertContent(`[[${item.title} ${HEADING_MODE_MARKER}`)
+            .run();
+        }
+      } catch (error) {
+        console.error('[iOSLinkAutocomplete] Failed to fetch headings:', error);
+        // On error, just insert the link directly
+        pendingNoteSelection = null;
+        editor
+          .chain()
+          .focus()
+          .deleteRange({ from: range.from, to: range.to })
+          .insertContent(`[[${item.id}]]`)
+          .run();
+      }
+    })();
+  } else if (item.type === 'heading') {
+    // Heading selected: complete the link with heading-id]]
+    // Check if this is a same-note heading by looking at the original text
+    const originalText = editor.state.doc.textBetween(range.from, range.to, '\0', '\0');
+    const isSameNoteHeading = originalText.startsWith('[[#');
+
+    // Get the note ID - either from pending selection or from the item
+    const noteId = pendingNoteSelection?.noteId ?? item.noteId;
+    pendingNoteSelection = null;
+
+    if (isSameNoteHeading) {
+      // Same-note heading: use [[#heading-id]] format
+      editor
+        .chain()
+        .focus()
+        .deleteRange({ from: range.from, to: range.to })
+        .insertContent(`[[#${item.id}]]`)
+        .run();
+    } else {
+      // Cross-note heading: use [[note-id#heading-id]] format
+      editor
+        .chain()
+        .focus()
+        .deleteRange({ from: range.from, to: range.to })
+        .insertContent(`[[${noteId}#${item.id}]]`)
+        .run();
+    }
+  } else {
+    // "Link to entire note" selected
+    // Get the note ID from pending selection or from the item
+    const noteId = pendingNoteSelection?.noteId ?? item.id;
+    pendingNoteSelection = null;
+
+    editor
+      .chain()
+      .focus()
+      .deleteRange({ from: range.from, to: range.to })
+      .insertContent(`[[${noteId}]]`)
+      .run();
+  }
+}
+
+/**
+ * Legacy selectItem for popup click handling
  */
 function selectItem(index: number) {
   const item = suggestionItems[index];
   if (!item || !suggestionProps) return;
 
   const { editor, range } = suggestionProps;
-
-  if (item.type === 'note') {
-    // For now, just insert a link to the note (simplified - no heading picker)
-    // Heading links can be added later with [[noteId#headingId]] syntax
-    const linkText = `[[${item.id}]]`;
-    editor.chain().focus().deleteRange(range).insertContent(linkText).run();
-    hidePopup();
-  } else if (item.type === 'heading') {
-    // Insert link with heading
-    const linkText = `[[${item.noteId}#${item.id}]]`;
-    editor.chain().focus().deleteRange(range).insertContent(linkText).run();
-    pendingNoteSelection = null;
-    hidePopup();
-  } else if (item.type === 'entireNote') {
-    // Insert link to just the note
-    const linkText = `[[${item.id}]]`;
-    editor.chain().focus().deleteRange(range).insertContent(linkText).run();
-    pendingNoteSelection = null;
-    hidePopup();
-  }
+  handleItemSelect(editor, range, item);
 }
 
 /**
@@ -530,53 +832,11 @@ function hidePopup() {
   currentQuery = '';
   pendingNoteSelection = null;
   suggestionProps = null;
-  itemsCallback = null;
-}
-
-/**
- * Set suggestions from Swift callback
- */
-function setLinkSuggestions(items: SuggestionItem[]) {
-  suggestionItems = items;
-  selectedIndex = 0;
-  renderItems();
-
-  if (itemsCallback) {
-    itemsCallback(items);
-  }
-}
-
-/**
- * Set headings from Swift callback (for heading mode)
- */
-function setHeadingSuggestions(headings: Array<{ id: string; text: string; level: number }>) {
-  if (!pendingNoteSelection) return;
-
-  const items: SuggestionItem[] = [
-    // Add "entire note" option first
-    {
-      type: 'entireNote',
-      id: pendingNoteSelection.noteId,
-      noteTitle: pendingNoteSelection.noteTitle,
-    },
-    // Then headings
-    ...headings.map((h) => ({
-      type: 'heading' as const,
-      id: h.id,
-      text: h.text,
-      level: h.level,
-      noteId: pendingNoteSelection!.noteId,
-      noteTitle: pendingNoteSelection!.noteTitle,
-    })),
-  ];
-
-  suggestionItems = items;
-  selectedIndex = 0;
-  renderItems();
 }
 
 /**
  * Create the suggestion configuration for TipTap
+ * Matches desktop InterNoteLink.ts pattern
  */
 function createLinkSuggestion(): Partial<SuggestionOptions<SuggestionItem>> {
   return {
@@ -588,69 +848,97 @@ function createLinkSuggestion(): Partial<SuggestionOptions<SuggestionItem>> {
     // Use custom match function for [[ trigger
     findSuggestionMatch: findDoubleBracketMatch,
 
+    // Async items callback - matches desktop pattern exactly
     items: async ({ query }) => {
       try {
         currentQuery = query;
         const parsed = parseAutocompleteQuery(query);
 
-        if (parsed.mode === 'pendingHeading') {
-          // Already showing headings, filter by query
-          return suggestionItems.filter((item) => {
-            if (item.type === 'entireNote') return true;
-            if (item.type === 'heading') {
-              return item.text.toLowerCase().includes(parsed.headingQuery.toLowerCase());
-            }
-            return false;
-          });
-        }
-
         if (parsed.mode === 'sameNoteHeading') {
-          // Request headings for current note
+          // Same-note heading mode: fetch headings for the current note
           if (!currentNoteId) {
+            console.warn('[iOSLinkAutocomplete] No current note ID for same-note heading');
             return [];
           }
-          postToSwift('searchHeadingsForLink', { noteId: currentNoteId, sameNote: true });
-          // Wait for Swift response with timeout
-          return new Promise((resolve) => {
-            itemsCallback = resolve;
-            // Timeout after 3 seconds to prevent hanging
-            setTimeout(() => {
-              if (itemsCallback === resolve) {
-                itemsCallback = null;
-                resolve([]);
-              }
-            }, 3000);
-          });
+
+          const headings = await getHeadingsForNote(currentNoteId);
+          const noteTitle = noteTitleCache.get(currentNoteId) ?? 'This note';
+
+          // Filter headings by the heading query (case-insensitive)
+          const filteredHeadings = parsed.headingQuery
+            ? headings.filter((h) =>
+                h.text.toLowerCase().includes(parsed.headingQuery.toLowerCase())
+              )
+            : headings;
+
+          // Build result: show headings only (no "entire note" option for same-note)
+          return filteredHeadings.slice(0, 10).map(
+            (h): HeadingSuggestionItem => ({
+              type: 'heading',
+              id: h.id,
+              text: h.text,
+              level: h.level,
+              noteId: currentNoteId!,
+              noteTitle,
+            })
+          );
+        } else if (parsed.mode === 'pendingHeading' && parsed.noteId) {
+          // Pending heading mode: user selected a note, now picking heading
+          const headings = await getHeadingsForNote(parsed.noteId);
+          const noteTitle = parsed.noteTitle ?? noteTitleCache.get(parsed.noteId) ?? 'Note';
+          const targetNoteId = parsed.noteId;
+
+          // Filter headings by the heading query (case-insensitive)
+          const filteredHeadings = parsed.headingQuery
+            ? headings.filter((h) =>
+                h.text.toLowerCase().includes(parsed.headingQuery.toLowerCase())
+              )
+            : headings;
+
+          // Build result: "Link to entire note" option first, then headings
+          const result: SuggestionItem[] = [
+            {
+              type: 'entireNote',
+              id: targetNoteId,
+              noteTitle,
+            },
+          ];
+
+          // Add filtered headings
+          for (const h of filteredHeadings.slice(0, 9)) {
+            result.push({
+              type: 'heading',
+              id: h.id,
+              text: h.text,
+              level: h.level,
+              noteId: targetNoteId,
+              noteTitle,
+            });
+          }
+
+          return result;
+        } else {
+          // Note mode: search for notes
+          const notes = await searchNotesForAutocomplete(parsed.headingQuery);
+          return notes.slice(0, 10);
         }
-
-        // Note search mode - request from Swift
-        postToSwift('searchNotesForLink', { query: parsed.headingQuery });
-
-        // Return a promise that will be resolved when Swift responds
-        return new Promise((resolve) => {
-          itemsCallback = resolve;
-          // Timeout after 3 seconds to prevent hanging
-          setTimeout(() => {
-            if (itemsCallback === resolve) {
-              itemsCallback = null;
-              resolve([]);
-            }
-          }, 3000);
-        });
       } catch (error) {
         console.error('[iOSLinkAutocomplete] Error in items:', error);
         return [];
       }
     },
 
+    // Command callback - uses handleItemSelect which matches desktop pattern
     command: ({ editor, range, props: item }) => {
-      selectItem(suggestionItems.indexOf(item));
+      handleItemSelect(editor, range, item);
     },
 
     render: () => {
       return {
         onStart: (props) => {
           suggestionProps = props;
+          suggestionItems = props.items ?? [];
+          selectedIndex = 0;
           createPopup();
           positionPopup(props.clientRect);
           renderItems();
@@ -658,7 +946,7 @@ function createLinkSuggestion(): Partial<SuggestionOptions<SuggestionItem>> {
 
         onUpdate: (props) => {
           suggestionProps = props;
-          suggestionItems = props.items;
+          suggestionItems = props.items ?? [];
           selectedIndex = 0;
           positionPopup(props.clientRect);
           renderItems();
@@ -747,45 +1035,93 @@ function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
         continue;
       }
 
-      // Normalize: lowercase full UUIDs
+      // Normalize: lowercase full UUIDs (36 chars), keep compact IDs (22 chars) as-is
+      // IMPORTANT: Compact base64url IDs can contain '-' so we can't use that to detect UUID format
       const normalizedNoteId = noteId
-        ? noteId.includes('-')
+        ? noteId.length === 36
           ? noteId.toLowerCase()
           : noteId
         : null;
 
-      // For same-note heading links, we don't need to fetch a title
-      // For note links (with or without heading), we need the note title
-      let title: string;
-      let isBroken = false;
+      // Check if this is a same-note heading link
+      const isSameNoteLink = !normalizedNoteId && !!headingId;
 
-      if (normalizedNoteId) {
-        title = noteTitleCache.get(normalizedNoteId) ?? 'Loading...';
-        isBroken = brokenLinkCache.has(normalizedNoteId);
-        if (headingId) {
-          // Show "Note Title > Heading" format
-          title = `${title} ›`;
+      // For same-note links, use the current note's ID
+      const resolvedNoteId = isSameNoteLink ? currentNoteId : normalizedNoteId;
+
+      // Skip if we can't resolve the note ID
+      if (!resolvedNoteId) {
+        continue;
+      }
+
+      // Check if note is broken
+      const isNoteBroken = brokenLinkCache.has(resolvedNoteId);
+
+      // Get heading text from cache if we have a heading
+      const headingCacheKey = headingId ? `${resolvedNoteId}:${headingId}` : null;
+      let headingText: string | null | undefined = undefined;
+      let isHeadingBroken = false;
+      if (headingId && headingCacheKey) {
+        headingText = headingTextCache.get(headingCacheKey);
+        // null means we fetched and heading wasn't found
+        isHeadingBroken = headingText === null;
+      }
+
+      // Build display text
+      let displayText: string;
+      if (isSameNoteLink) {
+        // Same-note heading link: [[#Heading Text]] format
+        if (headingText) {
+          displayText = `#${headingText}`;
+        } else if (headingText === null) {
+          displayText = '#[heading not found]';
+        } else {
+          displayText = '#...'; // Loading
         }
       } else {
-        // Same-note heading link: just show the heading ID for now
-        // In a full implementation, we'd resolve the heading text
-        title = '↓';
+        // Cross-note link
+        const title = noteTitleCache.get(resolvedNoteId) ?? 'Loading...';
+        displayText = title;
+
+        if (headingId) {
+          // Add heading text if available
+          if (headingText) {
+            displayText += `#${headingText}`;
+          } else if (headingText === null) {
+            displayText += '#[heading not found]';
+          }
+          // If undefined, still loading - don't show anything for heading yet
+        }
       }
+
+      // Determine CSS class based on broken status
+      let className = 'inter-note-link';
+      if (isNoteBroken) {
+        className = 'inter-note-link-broken';
+      } else if (isHeadingBroken) {
+        className = 'inter-note-link-heading-broken';
+      }
+
+      // Capture values for widget closure
+      const capturedNoteId = resolvedNoteId;
+      const capturedHeadingId = headingId;
+      const capturedIsSameNoteLink = isSameNoteLink;
 
       // Create a widget decoration that replaces the [[uuid]] text
       const widget = Decoration.widget(
         to,
         () => {
           const span = document.createElement('span');
-          span.className = isBroken ? 'inter-note-link-broken' : 'inter-note-link';
-          if (normalizedNoteId) {
-            span.setAttribute('data-note-id', normalizedNoteId);
+          span.className = className;
+          span.setAttribute('data-note-id', capturedNoteId);
+          if (capturedHeadingId) {
+            span.setAttribute('data-heading-id', capturedHeadingId);
           }
-          if (headingId) {
-            span.setAttribute('data-heading-id', headingId);
+          if (capturedIsSameNoteLink) {
+            span.setAttribute('data-same-note', 'true');
           }
-          span.setAttribute('role', isBroken ? 'text' : 'link');
-          span.textContent = `[[${title}]]`;
+          span.setAttribute('role', isNoteBroken ? 'text' : 'link');
+          span.textContent = `[[${displayText}]]`;
           return span;
         },
         { side: -1 }
@@ -798,10 +1134,18 @@ function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
 
       decorations.push(hideDecoration, widget);
 
-      // Request title from Swift if not cached (only for note links)
-      if (normalizedNoteId && !noteTitleCache.has(normalizedNoteId)) {
-        noteTitleCache.set(normalizedNoteId, 'Loading...');
-        postToSwift('requestNoteTitle', { noteId: normalizedNoteId });
+      // Request note title from Swift if not cached
+      if (!isSameNoteLink && !noteTitleCache.has(resolvedNoteId)) {
+        noteTitleCache.set(resolvedNoteId, 'Loading...');
+        postToSwift('requestNoteTitle', { noteId: resolvedNoteId });
+      }
+
+      // Request heading text from Swift if not cached
+      if (headingId && headingCacheKey && !headingTextCache.has(headingCacheKey)) {
+        if (!pendingHeadingFetches.has(headingCacheKey)) {
+          pendingHeadingFetches.add(headingCacheKey);
+          postToSwift('requestHeadingText', { noteId: resolvedNoteId, headingId });
+        }
       }
     }
   });
@@ -1358,6 +1702,669 @@ function scheduleAutoSave() {
   }, AUTO_SAVE_DELAY_MS);
 }
 
+// ============================================================================
+// OEmbed Unfurl Extension for iOS
+// ============================================================================
+
+/**
+ * OEmbedUnfurl node attributes - compatible with desktop
+ */
+interface OEmbedUnfurlAttrs {
+  url: string;
+  oembedType: string | null;
+  title: string | null;
+  description: string | null;
+  thumbnailUrl: string | null;
+  providerName: string | null;
+  providerUrl: string | null;
+  authorName: string | null;
+  html: string | null;
+  width: number | null;
+  height: number | null;
+  fetchedAt: number | null;
+  isLoading: boolean;
+  error: string | null;
+  errorType: string | null;
+}
+
+/**
+ * Pending oEmbed fetch requests (requestId -> position callback)
+ */
+const pendingOEmbedRequests = new Map<
+  string,
+  { getPos: () => number | undefined; attrs: OEmbedUnfurlAttrs }
+>();
+
+/**
+ * Generate a unique request ID
+ */
+function generateRequestId(): string {
+  return `oembed_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/**
+ * Extract domain from URL for display
+ */
+function extractDomain(url: string): string {
+  try {
+    const urlObj = new URL(url);
+    return urlObj.hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * OEmbedUnfurl TipTap Node Extension for iOS
+ *
+ * Simplified version that renders basic HTML and communicates with Swift for fetching.
+ * Compatible with desktop CRDT structure.
+ */
+const iOSOEmbedUnfurl = Node.create({
+  name: 'oembedUnfurl',
+
+  group: 'block',
+
+  atom: true,
+
+  draggable: true,
+
+  addAttributes() {
+    return {
+      url: { default: '' },
+      oembedType: { default: null },
+      title: { default: null },
+      description: { default: null },
+      thumbnailUrl: { default: null },
+      providerName: { default: null },
+      providerUrl: { default: null },
+      authorName: { default: null },
+      html: { default: null },
+      width: { default: null },
+      height: { default: null },
+      fetchedAt: { default: null },
+      isLoading: { default: false },
+      error: { default: null },
+      errorType: { default: null },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-oembed-unfurl]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-oembed-unfurl': '' })];
+  },
+
+  addCommands() {
+    return {
+      insertUnfurl:
+        (url: string) =>
+        ({ commands }) => {
+          return commands.insertContent({
+            type: this.name,
+            attrs: { url, isLoading: true },
+          });
+        },
+      updateUnfurl:
+        (attrs: Partial<OEmbedUnfurlAttrs>) =>
+        ({ commands }) => {
+          return commands.updateAttributes(this.name, attrs);
+        },
+      deleteUnfurl:
+        () =>
+        ({ commands }) => {
+          return commands.deleteNode(this.name);
+        },
+    };
+  },
+
+  addNodeView() {
+    return ({ node, getPos, editor: nodeEditor }) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'oembed-unfurl-wrapper';
+      wrapper.contentEditable = 'false';
+
+      const renderCard = (attrs: OEmbedUnfurlAttrs) => {
+        const domain = extractDomain(attrs.url);
+
+        if (attrs.isLoading) {
+          // Loading state
+          wrapper.innerHTML = `
+            <div class="unfurl-card unfurl-loading">
+              <div class="unfurl-skeleton">
+                <div class="skeleton-title"></div>
+                <div class="skeleton-desc"></div>
+                <div class="skeleton-meta"></div>
+              </div>
+            </div>
+          `;
+        } else if (attrs.error) {
+          // Error state
+          wrapper.innerHTML = `
+            <div class="unfurl-card unfurl-error">
+              <div class="unfurl-error-content">
+                <span class="unfurl-error-icon">⚠️</span>
+                <span class="unfurl-error-text">Preview not available</span>
+                <button class="unfurl-retry-btn" data-action="retry">Try Again</button>
+                <button class="unfurl-delete-btn" data-action="delete">✕</button>
+              </div>
+            </div>
+          `;
+        } else {
+          // Success state - render preview card matching desktop layout
+          // Desktop shows: thumbnail (large), then title + provider badge at bottom
+          const thumbnailHtml = attrs.thumbnailUrl
+            ? `<img class="unfurl-thumbnail" src="${attrs.thumbnailUrl}" alt="" loading="lazy" />`
+            : '';
+          const titleText = attrs.title || attrs.url;
+          const providerText = attrs.providerName || domain;
+
+          wrapper.innerHTML = `
+            <div class="unfurl-card">
+              ${thumbnailHtml}
+              <div class="unfurl-content">
+                <div class="unfurl-title">${escapeHtml(titleText)}</div>
+                <div class="unfurl-meta">
+                  <span class="unfurl-provider">${escapeHtml(providerText)}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        // Add click handlers
+        wrapper.querySelectorAll('[data-action]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const action = (btn as HTMLElement).dataset.action;
+            const pos = typeof getPos === 'function' ? getPos() : undefined;
+
+            if (action === 'open') {
+              postToSwift('openUrl', { url: attrs.url });
+            } else if (action === 'refresh' || action === 'retry') {
+              if (typeof pos === 'number') {
+                // Set loading state
+                const tr = nodeEditor.state.tr.setNodeMarkup(pos, undefined, {
+                  ...attrs,
+                  isLoading: true,
+                  error: null,
+                  errorType: null,
+                });
+                nodeEditor.view.dispatch(tr);
+                // Request fetch from Swift
+                requestOEmbedFetch(attrs.url, getPos, attrs);
+              }
+            } else if (action === 'delete') {
+              if (typeof pos === 'number') {
+                const tr = nodeEditor.state.tr.delete(pos, pos + node.nodeSize);
+                nodeEditor.view.dispatch(tr);
+              }
+            }
+          });
+        });
+
+        // Make the card itself clickable to open the URL
+        const card = wrapper.querySelector('.unfurl-card');
+        if (card && !attrs.isLoading && !attrs.error) {
+          card.addEventListener('click', () => {
+            postToSwift('openUrl', { url: attrs.url });
+          });
+        }
+      };
+
+      const requestOEmbedFetch = (
+        url: string,
+        posGetter: () => number | undefined,
+        attrs: OEmbedUnfurlAttrs
+      ) => {
+        const requestId = generateRequestId();
+        pendingOEmbedRequests.set(requestId, { getPos: posGetter, attrs });
+        postToSwift('fetchOEmbed', { url, requestId });
+      };
+
+      // Initial render
+      const attrs = node.attrs as OEmbedUnfurlAttrs;
+      renderCard(attrs);
+
+      // If loading and no data yet, request fetch from Swift
+      if (attrs.isLoading && !attrs.title && !attrs.fetchedAt) {
+        requestOEmbedFetch(attrs.url, getPos, attrs);
+      }
+
+      return {
+        dom: wrapper,
+        update: (updatedNode: ProseMirrorNode) => {
+          if (updatedNode.type.name !== 'oembedUnfurl') return false;
+          renderCard(updatedNode.attrs as OEmbedUnfurlAttrs);
+          return true;
+        },
+        destroy: () => {
+          // Cleanup if needed
+        },
+      };
+    };
+  },
+});
+
+/**
+ * Handle oEmbed fetch result from Swift
+ */
+function handleOEmbedResult(
+  requestId: string,
+  result: {
+    success: boolean;
+    data?: {
+      type: string;
+      title?: string;
+      description?: string;
+      thumbnail_url?: string;
+      provider_name?: string;
+      provider_url?: string;
+      author_name?: string;
+      html?: string;
+      width?: number;
+      height?: number;
+    };
+    error?: string;
+    errorType?: string;
+  }
+): void {
+  const pending = pendingOEmbedRequests.get(requestId);
+  if (!pending) return;
+
+  pendingOEmbedRequests.delete(requestId);
+
+  const pos = pending.getPos();
+  if (typeof pos !== 'number' || !editor) return;
+
+  const attrs = pending.attrs;
+
+  if (result.success && result.data) {
+    const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+      ...attrs,
+      oembedType: result.data.type,
+      title: result.data.title ?? null,
+      description: result.data.description ?? result.data.author_name ?? null,
+      thumbnailUrl: result.data.thumbnail_url ?? null,
+      providerName: result.data.provider_name ?? null,
+      providerUrl: result.data.provider_url ?? null,
+      authorName: result.data.author_name ?? null,
+      html: result.data.html ?? null,
+      width: result.data.width ?? null,
+      height: result.data.height ?? null,
+      fetchedAt: Date.now(),
+      isLoading: false,
+      error: null,
+      errorType: null,
+    });
+    editor.view.dispatch(tr);
+  } else {
+    const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+      ...attrs,
+      isLoading: false,
+      error: result.error ?? 'Failed to fetch preview',
+      errorType: result.errorType ?? null,
+    });
+    editor.view.dispatch(tr);
+  }
+}
+
+// =============================================================================
+// COMMENT MARK EXTENSION
+// =============================================================================
+
+/**
+ * CommentMark TipTap Extension for iOS
+ *
+ * A mark extension for highlighting text that has comments attached.
+ * Each mark stores the thread ID and can be clicked to select that thread
+ * in the comment panel.
+ */
+const iOSCommentMark = Mark.create({
+  name: 'commentMark',
+
+  // Allow multiple comment marks to stack on the same text range
+  excludes: '',
+
+  addAttributes() {
+    return {
+      threadId: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-thread-id'),
+        renderHTML: (attributes) => {
+          if (!attributes['threadId']) {
+            return {};
+          }
+          return {
+            'data-thread-id': attributes['threadId'] as string,
+          };
+        },
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'span[data-comment-mark]',
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'span',
+      mergeAttributes(HTMLAttributes, {
+        'data-comment-mark': '',
+        class: 'comment-highlight',
+      }),
+      0,
+    ];
+  },
+
+  addCommands() {
+    return {
+      setCommentMark:
+        (threadId: string) =>
+        ({ tr, state, dispatch }) => {
+          const { from, to } = state.selection;
+          const markType = state.schema.marks[this.name];
+          if (!markType) return false;
+
+          const mark = markType.create({ threadId });
+          if (dispatch) {
+            tr.addMark(from, to, mark);
+            dispatch(tr);
+          }
+          return true;
+        },
+      toggleCommentMark:
+        (threadId: string) =>
+        ({ commands }) => {
+          return commands.toggleMark(this.name, { threadId });
+        },
+      unsetCommentMark:
+        () =>
+        ({ commands }) => {
+          return commands.unsetMark(this.name);
+        },
+      removeCommentMarkById:
+        (threadId: string) =>
+        ({ tr, state, dispatch }) => {
+          const { doc } = state;
+          let modified = false;
+
+          doc.descendants((node, pos) => {
+            if (node.isText) {
+              const marks = node.marks.filter(
+                (mark) => mark.type.name === this.name && mark.attrs['threadId'] === threadId
+              );
+              if (marks.length > 0) {
+                marks.forEach((mark) => {
+                  tr.removeMark(pos, pos + node.nodeSize, mark);
+                  modified = true;
+                });
+              }
+            }
+          });
+
+          if (modified && dispatch) {
+            dispatch(tr);
+          }
+
+          return modified;
+        },
+    };
+  },
+
+  // Add click handler to notify Swift when comment is clicked
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('commentMarkClick'),
+        props: {
+          handleClick(view, pos, event) {
+            const target = event.target as HTMLElement;
+            const commentHighlight = target.closest('.comment-highlight');
+            if (commentHighlight) {
+              const threadId = commentHighlight.getAttribute('data-thread-id');
+              if (threadId) {
+                postToSwift('commentClicked', { threadId });
+                return true;
+              }
+            }
+            return false;
+          },
+        },
+      }),
+    ];
+  },
+});
+
+/**
+ * iOS WebLink Extension
+ *
+ * Extends TipTap's Link with displayMode attribute for chip/unfurl/link display.
+ * Creates decorations to hide links and render chips.
+ * Fetches metadata (title, favicon) from Swift for chip display.
+ */
+type WebLinkDisplayMode = 'auto' | 'chip' | 'unfurl' | 'link';
+
+// Caches for chip metadata
+const chipMetadataCache = new Map<string, { title?: string; favicon?: string }>();
+const pendingChipFetches = new Set<string>();
+const chipPluginKey = new PluginKey<DecorationSet>('iOSWebLinkChips');
+
+// Track pending chip metadata requests
+const pendingChipMetadataRequests = new Map<string, { url: string }>();
+
+/**
+ * Request chip metadata (title + favicon) from Swift
+ */
+function requestChipMetadata(url: string): void {
+  // Skip if already fetching or cached
+  if (pendingChipFetches.has(url) || chipMetadataCache.has(url)) {
+    return;
+  }
+
+  pendingChipFetches.add(url);
+  const requestId = generateRequestId();
+  pendingChipMetadataRequests.set(requestId, { url });
+  postToSwift('fetchChipMetadata', { url, requestId });
+}
+
+/**
+ * Handle chip metadata response from Swift
+ */
+function handleChipMetadataResponse(
+  requestId: string,
+  data: { title?: string; favicon?: string } | null
+): void {
+  const request = pendingChipMetadataRequests.get(requestId);
+  if (!request) return;
+
+  pendingChipMetadataRequests.delete(requestId);
+  pendingChipFetches.delete(request.url);
+
+  // Cache the result
+  chipMetadataCache.set(request.url, data ?? {});
+
+  // Refresh decorations to update chip display
+  if (editor) {
+    const tr = editor.state.tr.setMeta(chipPluginKey, { refresh: true });
+    editor.view.dispatch(tr);
+  }
+}
+
+const iOSWebLink = Link.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      displayMode: {
+        default: 'auto' as WebLinkDisplayMode,
+        parseHTML: (element: HTMLElement) =>
+          (element.getAttribute('data-display-mode') as WebLinkDisplayMode | null) ?? 'auto',
+        renderHTML: (attributes: { displayMode?: WebLinkDisplayMode }) => {
+          if (!attributes.displayMode || attributes.displayMode === 'auto') {
+            return {};
+          }
+          return { 'data-display-mode': attributes.displayMode };
+        },
+      },
+    };
+  },
+
+  addOptions() {
+    return {
+      ...this.parent?.(),
+      openOnClick: false,
+      HTMLAttributes: {
+        class: 'web-link',
+        rel: 'noopener noreferrer',
+      },
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const parentPlugins = this.parent?.() ?? [];
+
+    // Plugin to render chips and hide unfurl links
+    const chipDecorationPlugin = new Plugin({
+      key: chipPluginKey,
+      state: {
+        init(_, state) {
+          return findLinkDecorations(state.doc);
+        },
+        apply(tr, oldDecorations, _oldState, newState) {
+          // Check for refresh meta
+          const meta = tr.getMeta(chipPluginKey) as { refresh?: boolean } | undefined;
+          if (meta?.refresh) {
+            return findLinkDecorations(newState.doc);
+          }
+          if (tr.docChanged) {
+            return findLinkDecorations(newState.doc);
+          }
+          return oldDecorations;
+        },
+      },
+      props: {
+        decorations(state) {
+          return this.getState(state);
+        },
+        handleClick(_view, _pos, event) {
+          // Handle chip clicks - open URL
+          const target = event.target as HTMLElement;
+          const chip = target.closest('.link-chip');
+          if (chip) {
+            const url = chip.getAttribute('data-url');
+            if (url) {
+              postToSwift('openUrl', { url });
+            }
+            return true;
+          }
+          return false;
+        },
+      },
+    });
+
+    return [chipDecorationPlugin, ...parentPlugins];
+  },
+});
+
+/**
+ * Find all links and create decorations for chips and hidden unfurl links
+ */
+function findLinkDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+
+  doc.descendants((node, pos) => {
+    if (!node.isText) return true;
+
+    // Find link mark
+    const linkMark = node.marks.find((m) => m.type.name === 'link');
+    if (!linkMark) return true;
+
+    const href = linkMark.attrs['href'] as string;
+    const displayMode = (linkMark.attrs['displayMode'] as WebLinkDisplayMode) ?? 'auto';
+    const nodeEnd = pos + node.nodeSize;
+
+    // Handle chip mode - hide text and show chip widget
+    if (displayMode === 'chip') {
+      // Hide the link text
+      decorations.push(Decoration.inline(pos, nodeEnd, { class: 'web-link-hidden' }));
+
+      // Add chip widget
+      decorations.push(Decoration.widget(nodeEnd, () => createLinkChip(href), { side: 1 }));
+
+      // Trigger metadata fetch if not cached
+      if (!chipMetadataCache.has(href)) {
+        requestChipMetadata(href);
+      }
+    }
+
+    // Handle unfurl mode - hide the link text (unfurl block renders separately)
+    if (displayMode === 'unfurl') {
+      decorations.push(Decoration.inline(pos, nodeEnd, { class: 'web-link-hidden' }));
+    }
+
+    return true;
+  });
+
+  return DecorationSet.create(doc, decorations);
+}
+
+/**
+ * Create a chip element for a link
+ */
+function createLinkChip(href: string): HTMLElement {
+  const domain = extractDomain(href);
+  const cached = chipMetadataCache.get(href);
+  const displayTitle = cached?.title || domain;
+  const favicon = cached?.favicon;
+
+  const chip = document.createElement('span');
+  chip.className = 'link-chip';
+  chip.setAttribute('data-url', href);
+  chip.setAttribute('title', href);
+
+  // Favicon or default icon
+  if (favicon) {
+    const img = document.createElement('img');
+    img.src = favicon;
+    img.alt = '';
+    img.className = 'link-chip-favicon';
+    chip.appendChild(img);
+  } else {
+    // Link icon SVG
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('class', 'link-chip-icon');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '2');
+
+    const path1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path1.setAttribute('d', 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71');
+    const path2 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path2.setAttribute('d', 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71');
+
+    icon.appendChild(path1);
+    icon.appendChild(path2);
+    chip.appendChild(icon);
+  }
+
+  // Title text
+  const title = document.createElement('span');
+  title.className = 'link-chip-title';
+  title.textContent = displayTitle;
+  chip.appendChild(title);
+
+  return chip;
+}
+
 /**
  * iOS Editor Bridge API
  */
@@ -1397,12 +2404,8 @@ const NoteCoveEditor = {
         TableRow,
         TableCell,
         TableHeader,
-        Link.configure({
-          openOnClick: false,
-          HTMLAttributes: {
-            rel: 'noopener noreferrer',
-          },
-        }),
+        // Custom WebLink with displayMode support for chip/unfurl/link display
+        iOSWebLink,
         NotecoveImage,
         Placeholder.configure({
           placeholder: 'Start writing...',
@@ -1419,6 +2422,10 @@ const NoteCoveEditor = {
         iOSHashtag,
         // Link autocomplete extension for [[ trigger
         iOSLinkAutocomplete,
+        // oEmbed unfurl extension for link previews
+        iOSOEmbedUnfurl,
+        // Comment mark extension for comment thread highlighting
+        iOSCommentMark,
       ],
       editorProps: {
         attributes: {
@@ -1865,6 +2872,20 @@ const NoteCoveEditor = {
   },
 
   /**
+   * Set the heading text for a heading ID (called by Swift after heading lookup)
+   * This updates the display of [[note-id#heading-id]] links to show the heading text
+   *
+   * @param noteId - The note ID containing the heading
+   * @param headingId - The heading ID (h_XXXXXXXX format)
+   * @param text - The heading text to display, or null if not found
+   */
+  setHeadingText(noteId: string, headingId: string, text: string | null) {
+    setHeadingText(noteId, headingId, text);
+    // Trigger decoration refresh to show the new heading text
+    this.refreshLinkDecorations();
+  },
+
+  /**
    * Force refresh of inter-note link decorations
    * Call this after updating note titles in the cache
    */
@@ -1878,23 +2899,14 @@ const NoteCoveEditor = {
   // MARK: - Link Autocomplete
 
   /**
-   * Set note suggestions for link autocomplete
-   * Called by Swift in response to searchNotesForLink message
+   * Resolve a pending Swift request (promise-based communication)
+   * Called by Swift to return results for searchNotesForAutocomplete, getHeadingsForNote, etc.
    *
-   * @param items - Array of note items {type:'note', id, title, preview?}
+   * @param requestId - The request ID from the original message
+   * @param result - The result data to resolve the promise with
    */
-  setLinkSuggestions(items: Array<{ type: 'note'; id: string; title: string; preview?: string }>) {
-    setLinkSuggestions(items);
-  },
-
-  /**
-   * Set heading suggestions for link autocomplete
-   * Called by Swift in response to searchHeadingsForLink message
-   *
-   * @param headings - Array of heading items {id, text, level}
-   */
-  setHeadingSuggestions(headings: Array<{ id: string; text: string; level: number }>) {
-    setHeadingSuggestions(headings);
+  resolveSwiftRequest(requestId: string, result: unknown) {
+    resolveSwiftRequest(requestId, result);
   },
 
   /**
@@ -1902,6 +2914,53 @@ const NoteCoveEditor = {
    */
   isLinkAutocompleteActive(): boolean {
     return suggestionPopup !== null;
+  },
+
+  // MARK: - oEmbed
+
+  /**
+   * Set oEmbed fetch result from Swift
+   *
+   * Called by Swift after fetching oEmbed data for a URL.
+   * Updates the corresponding unfurl node with the result.
+   *
+   * @param requestId - The request ID from the original fetchOEmbed message
+   * @param result - The fetch result with data or error
+   */
+  setOEmbedResult(
+    requestId: string,
+    result: {
+      success: boolean;
+      data?: {
+        type: string;
+        title?: string;
+        description?: string;
+        thumbnail_url?: string;
+        provider_name?: string;
+        provider_url?: string;
+        author_name?: string;
+        html?: string;
+        width?: number;
+        height?: number;
+      };
+      error?: string;
+      errorType?: string;
+    }
+  ) {
+    handleOEmbedResult(requestId, result);
+  },
+
+  /**
+   * Set chip metadata result from Swift
+   *
+   * Called by Swift after fetching title and favicon for a chip URL.
+   * Updates the chip display with the fetched metadata.
+   *
+   * @param requestId - The request ID from the original fetchChipMetadata message
+   * @param result - The metadata with title and/or favicon (base64 data URL)
+   */
+  setChipMetadata(requestId: string, result: { title?: string; favicon?: string } | null) {
+    handleChipMetadataResponse(requestId, result);
   },
 
   // MARK: - Cleanup

@@ -270,6 +270,15 @@ async function build() {
       opacity: 0.7;
     }
 
+    .ProseMirror .inter-note-link-heading-broken {
+      color: var(--link-color);
+      cursor: pointer;
+      text-decoration: none;
+      border-radius: 3px;
+      padding: 1px 2px;
+      background-color: rgba(255, 149, 0, 0.15); /* Orange tint for warning */
+    }
+
     .ProseMirror .inter-note-link-hidden {
       font-size: 0;
       opacity: 0;
@@ -291,6 +300,258 @@ async function build() {
       .ProseMirror .hashtag {
         background-color: rgba(10, 132, 255, 0.15);
       }
+    }
+
+    /* Comment highlights */
+    .ProseMirror .comment-highlight {
+      background-color: rgba(255, 213, 79, 0.4);
+      border-bottom: 2px solid #ffc107;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .ProseMirror .comment-highlight:active {
+      background-color: rgba(255, 213, 79, 0.5);
+    }
+
+    /* Active/selected comment */
+    .ProseMirror .comment-highlight.comment-active {
+      background-color: rgba(255, 213, 79, 0.6);
+    }
+
+    /* Overlapping comments - nested highlights get progressively darker */
+    .ProseMirror .comment-highlight .comment-highlight {
+      background-color: rgba(255, 193, 7, 0.5);
+    }
+
+    .ProseMirror .comment-highlight .comment-highlight .comment-highlight {
+      background-color: rgba(255, 160, 0, 0.6);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .ProseMirror .comment-highlight {
+        background-color: rgba(255, 213, 79, 0.25);
+      }
+
+      .ProseMirror .comment-highlight:active {
+        background-color: rgba(255, 213, 79, 0.35);
+      }
+
+      .ProseMirror .comment-highlight.comment-active {
+        background-color: rgba(255, 213, 79, 0.45);
+      }
+
+      .ProseMirror .comment-highlight .comment-highlight {
+        background-color: rgba(255, 193, 7, 0.35);
+      }
+
+      .ProseMirror .comment-highlight .comment-highlight .comment-highlight {
+        background-color: rgba(255, 160, 0, 0.45);
+      }
+    }
+
+    /* Hidden web links (when displayed as chip or unfurl) */
+    .ProseMirror .web-link-hidden,
+    .ProseMirror a.web-link[data-display-mode="unfurl"],
+    .ProseMirror a.web-link[data-display-mode="chip"] {
+      font-size: 0;
+      opacity: 0;
+      position: absolute;
+      pointer-events: none;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+    }
+
+    /* Link chips - compact inline badges */
+    .link-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      background-color: var(--code-bg);
+      border-radius: 4px;
+      font-size: 14px;
+      color: var(--text-color);
+      text-decoration: none;
+      cursor: pointer;
+      max-width: 250px;
+      vertical-align: middle;
+      border: 1px solid var(--border-color);
+    }
+
+    .link-chip:active {
+      background-color: var(--border-color);
+    }
+
+    .link-chip-favicon {
+      width: 14px;
+      height: 14px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .link-chip-icon {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      opacity: 0.6;
+    }
+
+    .link-chip-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* oEmbed Unfurl Cards */
+    .oembed-unfurl-wrapper {
+      margin: 12px 0;
+    }
+
+    .unfurl-card {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      cursor: pointer;
+      transition: border-color 0.2s ease;
+    }
+
+    .unfurl-card:active {
+      border-color: var(--link-color);
+    }
+
+    .unfurl-thumbnail {
+      width: 100%;
+      max-height: 300px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .unfurl-content {
+      padding: 12px 16px;
+    }
+
+    .unfurl-title {
+      font-weight: 600;
+      font-size: 16px;
+      line-height: 1.3;
+      margin-bottom: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .unfurl-description {
+      font-size: 14px;
+      color: var(--placeholder-color);
+      line-height: 1.4;
+      margin-bottom: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .unfurl-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--placeholder-color);
+    }
+
+    .unfurl-provider {
+      opacity: 0.8;
+    }
+
+    .unfurl-actions {
+      display: none; /* Hide action buttons on mobile - tap card to open */
+    }
+
+    /* Loading state */
+    .unfurl-loading {
+      padding: 16px;
+    }
+
+    .unfurl-skeleton {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .skeleton-title,
+    .skeleton-desc,
+    .skeleton-meta {
+      background: linear-gradient(90deg, var(--border-color) 25%, var(--code-bg) 50%, var(--border-color) 75%);
+      background-size: 200% 100%;
+      animation: skeleton-shimmer 1.5s infinite;
+      border-radius: 4px;
+    }
+
+    .skeleton-title {
+      height: 20px;
+      width: 70%;
+    }
+
+    .skeleton-desc {
+      height: 16px;
+      width: 100%;
+    }
+
+    .skeleton-meta {
+      height: 14px;
+      width: 40%;
+    }
+
+    @keyframes skeleton-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Error state */
+    .unfurl-error {
+      padding: 16px;
+    }
+
+    .unfurl-error-content {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+
+    .unfurl-error-icon {
+      font-size: 24px;
+      opacity: 0.5;
+    }
+
+    .unfurl-error-text {
+      font-size: 14px;
+      color: var(--placeholder-color);
+    }
+
+    .unfurl-retry-btn,
+    .unfurl-delete-btn {
+      padding: 6px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: var(--bg-color);
+      color: var(--text-color);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .unfurl-retry-btn:active,
+    .unfurl-delete-btn:active {
+      background: var(--code-bg);
     }
   </style>
 </head>

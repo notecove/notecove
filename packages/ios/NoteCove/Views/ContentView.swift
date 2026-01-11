@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var debugTapCount = 0
     @State private var needsInitialSync = true
     @State private var showingSyncProgress = false
+    @State private var pendingHeadingId: String?  // Heading to scroll to after navigation
 
     var body: some View {
         Group {
@@ -124,14 +125,20 @@ struct ContentView: View {
                 NoteEditorView(
                     note: note,
                     startInEditMode: note.id == newlyCreatedNoteId,
-                    onNoteLinkClicked: { linkedNoteId in
-                        navigateToNote(id: linkedNoteId)
+                    pendingHeadingId: pendingHeadingId,
+                    onNoteLinkClicked: { linkedNoteId, headingId in
+                        navigateToNote(id: linkedNoteId, headingId: headingId)
                     }
                 )
                 .onChange(of: note.id) { _, _ in
                     // Clear newlyCreatedNoteId when note changes
                     if newlyCreatedNoteId != nil {
                         newlyCreatedNoteId = nil
+                    }
+                    // Clear pendingHeadingId after note changes
+                    // (it will have been used during the previous navigation)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        pendingHeadingId = nil
                     }
                 }
                 .onAppear {
@@ -183,8 +190,14 @@ struct ContentView: View {
     }
 
     /// Navigate to a note by ID (for inter-note links)
-    private func navigateToNote(id: String) {
-        print("[ContentView] Navigating to note: \(id)")
+    /// - Parameters:
+    ///   - id: The note ID to navigate to
+    ///   - headingId: Optional heading ID to scroll to after loading
+    private func navigateToNote(id: String, headingId: String? = nil) {
+        print("[ContentView] Navigating to note: \(id), heading: \(headingId ?? "nil")")
+
+        // Store pending heading for scroll after navigation
+        pendingHeadingId = headingId
 
         // Look up the note from the database
         let dbManager = DatabaseManager.shared

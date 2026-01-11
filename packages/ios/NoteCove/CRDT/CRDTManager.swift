@@ -92,6 +92,91 @@ struct HeadingInfo {
     let level: Int
 }
 
+// MARK: - Comment Types
+
+/// Comment thread data from CRDT
+struct CommentThread: Identifiable {
+    let id: String
+    let noteId: String
+    let anchorStartBase64: String  // Yjs RelativePosition as base64
+    let anchorEndBase64: String    // Yjs RelativePosition as base64
+    let originalText: String
+    let authorId: String
+    let authorName: String
+    let authorHandle: String
+    let content: String
+    let created: Date
+    let modified: Date
+    let resolved: Bool
+    let resolvedBy: String?
+    let resolvedAt: Date?
+}
+
+/// Input for creating a new comment thread
+struct CommentThreadInput {
+    let noteId: String
+    let anchorStartBase64: String
+    let anchorEndBase64: String
+    let originalText: String
+    let authorId: String
+    let authorName: String
+    let authorHandle: String
+    let content: String
+}
+
+/// Updates for a comment thread
+struct CommentThreadUpdate {
+    var content: String?
+    var resolved: Bool?
+    var resolvedBy: String?
+    var resolvedAt: Date?
+}
+
+/// Comment reply data from CRDT
+struct CommentReply: Identifiable {
+    let id: String
+    let threadId: String
+    let authorId: String
+    let authorName: String
+    let authorHandle: String
+    let content: String
+    let created: Date
+    let modified: Date
+}
+
+/// Input for creating a new comment reply
+struct CommentReplyInput {
+    let authorId: String
+    let authorName: String
+    let authorHandle: String
+    let content: String
+}
+
+/// Comment reaction data from CRDT
+struct CommentReaction: Identifiable {
+    let id: String
+    let targetType: CommentReactionTargetType
+    let targetId: String
+    let emoji: String
+    let authorId: String
+    let authorName: String
+    let created: Date
+}
+
+enum CommentReactionTargetType: String {
+    case thread
+    case reply
+}
+
+/// Input for creating a new comment reaction
+struct CommentReactionInput {
+    let targetType: CommentReactionTargetType
+    let targetId: String
+    let emoji: String
+    let authorId: String
+    let authorName: String
+}
+
 /// Manager for CRDT operations using JavaScriptCore
 @MainActor
 final class CRDTManager: ObservableObject {
@@ -1764,5 +1849,453 @@ final class CRDTManager: ObservableObject {
             return 0
         }
         return intValue
+    }
+
+    // MARK: - Comment Operations
+
+    /// Generate a unique comment ID
+    /// - Returns: A unique ID string for comments, threads, replies, or reactions
+    func generateCommentId() throws -> String {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let idResult = bridge.invokeMethod("generateCommentId", withArguments: []),
+              let newId = idResult.toString(), !newId.isEmpty else {
+            throw CRDTError.javaScriptError("Failed to generate comment ID")
+        }
+
+        return newId
+    }
+
+    /// Get all comment threads for a note
+    /// - Parameter noteId: The note ID (note must be open)
+    /// - Returns: Array of comment threads
+    func getCommentThreads(noteId: String) throws -> [CommentThread] {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod("getCommentThreads", withArguments: [noteId]) else {
+            throw CRDTError.noteNotOpen(noteId)
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(message)
+        }
+
+        guard result.isArray, let array = result.toArray() else {
+            return []
+        }
+
+        return array.compactMap { parseCommentThread($0) }
+    }
+
+    /// Get all replies for a comment thread
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - threadId: The thread ID
+    /// - Returns: Array of comment replies
+    func getCommentReplies(noteId: String, threadId: String) throws -> [CommentReply] {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod("getCommentReplies", withArguments: [noteId, threadId]) else {
+            throw CRDTError.noteNotOpen(noteId)
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(message)
+        }
+
+        guard result.isArray, let array = result.toArray() else {
+            return []
+        }
+
+        return array.compactMap { parseCommentReply($0) }
+    }
+
+    /// Get all reactions for a comment thread
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - threadId: The thread ID
+    /// - Returns: Array of comment reactions
+    func getCommentReactions(noteId: String, threadId: String) throws -> [CommentReaction] {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod("getCommentReactions", withArguments: [noteId, threadId]) else {
+            throw CRDTError.noteNotOpen(noteId)
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(message)
+        }
+
+        guard result.isArray, let array = result.toArray() else {
+            return []
+        }
+
+        return array.compactMap { parseCommentReaction($0) }
+    }
+
+    /// Add a new comment thread to a note
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - thread: The thread input data
+    /// - Returns: The new thread ID
+    func addCommentThread(noteId: String, thread: CommentThreadInput) throws -> String {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        let now = Date()
+        let timestamp = Int(now.timeIntervalSince1970 * 1000)
+
+        let threadDict: [String: Any] = [
+            "noteId": thread.noteId,
+            "anchorStartBase64": thread.anchorStartBase64,
+            "anchorEndBase64": thread.anchorEndBase64,
+            "originalText": thread.originalText,
+            "authorId": thread.authorId,
+            "authorName": thread.authorName,
+            "authorHandle": thread.authorHandle,
+            "content": thread.content,
+            "created": timestamp,
+            "modified": timestamp,
+            "resolved": false
+        ]
+
+        guard let result = bridge.invokeMethod("addCommentThread", withArguments: [noteId, threadDict]),
+              let dict = result.toDictionary() as? [String: Any],
+              let threadId = dict["threadId"] as? String,
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to add comment thread")
+        }
+
+        // Persist the update
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+
+        return threadId
+    }
+
+    /// Update a comment thread
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - threadId: The thread ID
+    ///   - updates: The fields to update
+    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        var updatesDict: [String: Any] = [:]
+        if let content = updates.content {
+            updatesDict["content"] = content
+        }
+        if let resolved = updates.resolved {
+            updatesDict["resolved"] = resolved
+        }
+        if let resolvedBy = updates.resolvedBy {
+            updatesDict["resolvedBy"] = resolvedBy
+        }
+        if let resolvedAt = updates.resolvedAt {
+            updatesDict["resolvedAt"] = Int(resolvedAt.timeIntervalSince1970 * 1000)
+        }
+
+        guard let result = bridge.invokeMethod("updateCommentThread", withArguments: [noteId, threadId, updatesDict]),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to update comment thread")
+        }
+
+        // Persist the update
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+    }
+
+    /// Delete a comment thread
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - threadId: The thread ID
+    func deleteCommentThread(noteId: String, threadId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod("deleteCommentThread", withArguments: [noteId, threadId]),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to delete comment thread")
+        }
+
+        // Persist the update
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+    }
+
+    /// Add a reply to a comment thread
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - threadId: The thread ID
+    ///   - reply: The reply input data
+    /// - Returns: The new reply ID
+    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput) throws -> String {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        let now = Date()
+        let timestamp = Int(now.timeIntervalSince1970 * 1000)
+
+        let replyDict: [String: Any] = [
+            "authorId": reply.authorId,
+            "authorName": reply.authorName,
+            "authorHandle": reply.authorHandle,
+            "content": reply.content,
+            "created": timestamp,
+            "modified": timestamp
+        ]
+
+        guard let result = bridge.invokeMethod("addCommentReply", withArguments: [noteId, threadId, replyDict]),
+              let dict = result.toDictionary() as? [String: Any],
+              let replyId = dict["replyId"] as? String,
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to add comment reply")
+        }
+
+        // Persist the update
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+
+        return replyId
+    }
+
+    /// Update a comment reply
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - threadId: The thread ID
+    ///   - replyId: The reply ID
+    ///   - content: The new content
+    func updateCommentReply(noteId: String, threadId: String, replyId: String, content: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod("updateCommentReply", withArguments: [noteId, threadId, replyId, content]),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to update comment reply")
+        }
+
+        // Persist the update
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+    }
+
+    /// Delete a comment reply
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - threadId: The thread ID
+    ///   - replyId: The reply ID
+    func deleteCommentReply(noteId: String, threadId: String, replyId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod("deleteCommentReply", withArguments: [noteId, threadId, replyId]),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to delete comment reply")
+        }
+
+        // Persist the update
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+    }
+
+    /// Add a reaction to a comment thread or reply
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - reaction: The reaction input data
+    /// - Returns: The new reaction ID
+    func addCommentReaction(noteId: String, reaction: CommentReactionInput) throws -> String {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        let now = Date()
+        let timestamp = Int(now.timeIntervalSince1970 * 1000)
+
+        let reactionDict: [String: Any] = [
+            "targetType": reaction.targetType.rawValue,
+            "targetId": reaction.targetId,
+            "emoji": reaction.emoji,
+            "authorId": reaction.authorId,
+            "authorName": reaction.authorName,
+            "created": timestamp
+        ]
+
+        guard let result = bridge.invokeMethod("addCommentReaction", withArguments: [noteId, reactionDict]),
+              let dict = result.toDictionary() as? [String: Any],
+              let reactionId = dict["reactionId"] as? String,
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to add comment reaction")
+        }
+
+        // Persist the update
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+
+        return reactionId
+    }
+
+    /// Remove a reaction from a comment
+    /// - Parameters:
+    ///   - noteId: The note ID (note must be open)
+    ///   - threadId: The thread ID containing the reaction
+    ///   - reactionId: The reaction ID
+    func removeCommentReaction(noteId: String, threadId: String, reactionId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod("removeCommentReaction", withArguments: [noteId, threadId, reactionId]),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if let exception = jsContext?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsContext?.exception = nil
+                throw CRDTError.javaScriptError(message)
+            }
+            throw CRDTError.javaScriptError("Failed to remove comment reaction")
+        }
+
+        // Persist the update
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+    }
+
+    // MARK: - Comment Parsing Helpers
+
+    /// Parse a JavaScript object into a CommentThread
+    private func parseCommentThread(_ item: Any) -> CommentThread? {
+        guard let dict = item as? [String: Any],
+              let id = dict["id"] as? String,
+              let noteId = dict["noteId"] as? String,
+              let anchorStartBase64 = dict["anchorStartBase64"] as? String,
+              let anchorEndBase64 = dict["anchorEndBase64"] as? String,
+              let originalText = dict["originalText"] as? String,
+              let authorId = dict["authorId"] as? String,
+              let authorName = dict["authorName"] as? String,
+              let authorHandle = dict["authorHandle"] as? String,
+              let content = dict["content"] as? String,
+              let created = dict["created"] as? Double,
+              let modified = dict["modified"] as? Double,
+              let resolved = dict["resolved"] as? Bool else {
+            return nil
+        }
+
+        let resolvedBy = dict["resolvedBy"] as? String
+        let resolvedAt: Date? = (dict["resolvedAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
+
+        return CommentThread(
+            id: id,
+            noteId: noteId,
+            anchorStartBase64: anchorStartBase64,
+            anchorEndBase64: anchorEndBase64,
+            originalText: originalText,
+            authorId: authorId,
+            authorName: authorName,
+            authorHandle: authorHandle,
+            content: content,
+            created: Date(timeIntervalSince1970: created / 1000),
+            modified: Date(timeIntervalSince1970: modified / 1000),
+            resolved: resolved,
+            resolvedBy: resolvedBy,
+            resolvedAt: resolvedAt
+        )
+    }
+
+    /// Parse a JavaScript object into a CommentReply
+    private func parseCommentReply(_ item: Any) -> CommentReply? {
+        guard let dict = item as? [String: Any],
+              let id = dict["id"] as? String,
+              let threadId = dict["threadId"] as? String,
+              let authorId = dict["authorId"] as? String,
+              let authorName = dict["authorName"] as? String,
+              let authorHandle = dict["authorHandle"] as? String,
+              let content = dict["content"] as? String,
+              let created = dict["created"] as? Double,
+              let modified = dict["modified"] as? Double else {
+            return nil
+        }
+
+        return CommentReply(
+            id: id,
+            threadId: threadId,
+            authorId: authorId,
+            authorName: authorName,
+            authorHandle: authorHandle,
+            content: content,
+            created: Date(timeIntervalSince1970: created / 1000),
+            modified: Date(timeIntervalSince1970: modified / 1000)
+        )
+    }
+
+    /// Parse a JavaScript object into a CommentReaction
+    private func parseCommentReaction(_ item: Any) -> CommentReaction? {
+        guard let dict = item as? [String: Any],
+              let id = dict["id"] as? String,
+              let targetTypeStr = dict["targetType"] as? String,
+              let targetType = CommentReactionTargetType(rawValue: targetTypeStr),
+              let targetId = dict["targetId"] as? String,
+              let emoji = dict["emoji"] as? String,
+              let authorId = dict["authorId"] as? String,
+              let authorName = dict["authorName"] as? String,
+              let created = dict["created"] as? Double else {
+            return nil
+        }
+
+        return CommentReaction(
+            id: id,
+            targetType: targetType,
+            targetId: targetId,
+            emoji: emoji,
+            authorId: authorId,
+            authorName: authorName,
+            created: Date(timeIntervalSince1970: created / 1000)
+        )
     }
 }

@@ -32,6 +32,7 @@ import {
 } from './storage/binary-format';
 import { generateCompactId } from './utils/uuid-encoding';
 import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync';
+import type { CommentThread, CommentReply, CommentReaction } from './comments/types';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {
@@ -62,6 +63,45 @@ interface ImageReference {
   alt: string;
 }
 
+// Types for comments (with Uint8Array fields serialized as base64)
+interface SerializedCommentThread {
+  id: string;
+  noteId: string;
+  anchorStartBase64: string; // Uint8Array as base64
+  anchorEndBase64: string; // Uint8Array as base64
+  originalText: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  created: number;
+  modified: number;
+  resolved: boolean;
+  resolvedBy?: string;
+  resolvedAt?: number;
+}
+
+interface SerializedCommentReply {
+  id: string;
+  threadId: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  created: number;
+  modified: number;
+}
+
+interface SerializedCommentReaction {
+  id: string;
+  targetType: 'thread' | 'reply';
+  targetId: string;
+  emoji: string;
+  authorId: string;
+  authorName: string;
+  created: number;
+}
+
 // Types for the bridge interface
 interface NoteCoveBridge {
   // Note operations
@@ -78,6 +118,36 @@ interface NoteCoveBridge {
   closeNote(noteId: string): void;
   isNoteOpen(noteId: string): boolean; // Check if a note is currently open
   moveNoteToFolder(noteId: string, folderId: string | null): string; // Move note to folder, returns update base64
+
+  // Comment operations
+  getCommentThreads(noteId: string): SerializedCommentThread[];
+  getCommentReplies(noteId: string, threadId: string): SerializedCommentReply[];
+  getCommentReactions(noteId: string, threadId: string): SerializedCommentReaction[];
+  addCommentThread(
+    noteId: string,
+    thread: Omit<SerializedCommentThread, 'id'>
+  ): { threadId: string; updateBase64: string };
+  updateCommentThread(
+    noteId: string,
+    threadId: string,
+    updates: Partial<
+      Pick<SerializedCommentThread, 'content' | 'resolved' | 'resolvedBy' | 'resolvedAt'>
+    >
+  ): string; // Returns updateBase64
+  deleteCommentThread(noteId: string, threadId: string): string; // Returns updateBase64
+  addCommentReply(
+    noteId: string,
+    threadId: string,
+    reply: Omit<SerializedCommentReply, 'id' | 'threadId'>
+  ): { replyId: string; updateBase64: string };
+  updateCommentReply(noteId: string, threadId: string, replyId: string, content: string): string; // Returns updateBase64
+  deleteCommentReply(noteId: string, threadId: string, replyId: string): string; // Returns updateBase64
+  addCommentReaction(
+    noteId: string,
+    reaction: Omit<SerializedCommentReaction, 'id'>
+  ): { reactionId: string; updateBase64: string };
+  removeCommentReaction(noteId: string, threadId: string, reactionId: string): string; // Returns updateBase64
+  generateCommentId(): string;
 
   // Folder tree operations
   createFolderTree(sdId: string): void;
@@ -282,6 +352,84 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
     binaryString += String.fromCharCode(bytes[i]);
   }
   return btoa(binaryString);
+}
+
+// ==================== Comment Serialization Helpers ====================
+
+/**
+ * Serialize a CommentThread for Swift (converts Uint8Array to base64)
+ */
+function serializeCommentThread(thread: CommentThread): SerializedCommentThread {
+  return {
+    id: thread.id,
+    noteId: thread.noteId,
+    anchorStartBase64: uint8ArrayToBase64(thread.anchorStart),
+    anchorEndBase64: uint8ArrayToBase64(thread.anchorEnd),
+    originalText: thread.originalText,
+    authorId: thread.authorId,
+    authorName: thread.authorName,
+    authorHandle: thread.authorHandle,
+    content: thread.content,
+    created: thread.created,
+    modified: thread.modified,
+    resolved: thread.resolved,
+    resolvedBy: thread.resolvedBy,
+    resolvedAt: thread.resolvedAt,
+  };
+}
+
+/**
+ * Deserialize a CommentThread from Swift (converts base64 to Uint8Array)
+ */
+function deserializeCommentThread(
+  serialized: Omit<SerializedCommentThread, 'id'>
+): Omit<CommentThread, 'id'> {
+  return {
+    noteId: serialized.noteId,
+    anchorStart: base64ToUint8Array(serialized.anchorStartBase64),
+    anchorEnd: base64ToUint8Array(serialized.anchorEndBase64),
+    originalText: serialized.originalText,
+    authorId: serialized.authorId,
+    authorName: serialized.authorName,
+    authorHandle: serialized.authorHandle,
+    content: serialized.content,
+    created: serialized.created,
+    modified: serialized.modified,
+    resolved: serialized.resolved,
+    resolvedBy: serialized.resolvedBy,
+    resolvedAt: serialized.resolvedAt,
+  };
+}
+
+/**
+ * Serialize a CommentReply for Swift
+ */
+function serializeCommentReply(reply: CommentReply): SerializedCommentReply {
+  return {
+    id: reply.id,
+    threadId: reply.threadId,
+    authorId: reply.authorId,
+    authorName: reply.authorName,
+    authorHandle: reply.authorHandle,
+    content: reply.content,
+    created: reply.created,
+    modified: reply.modified,
+  };
+}
+
+/**
+ * Serialize a CommentReaction for Swift
+ */
+function serializeCommentReaction(reaction: CommentReaction): SerializedCommentReaction {
+  return {
+    id: reaction.id,
+    targetType: reaction.targetType,
+    targetId: reaction.targetId,
+    emoji: reaction.emoji,
+    authorId: reaction.authorId,
+    authorName: reaction.authorName,
+    created: reaction.created,
+  };
 }
 
 // ==================== File I/O Wrappers ====================
@@ -1556,6 +1704,204 @@ const bridge: NoteCoveBridge = {
     filename: string
   ): { profileId: string | null; instanceId: string; timestamp: number } | null {
     return parseLogFilenameHelper(filename);
+  },
+
+  // ==================== Comment Operations ====================
+
+  /**
+   * Get all comment threads for a note
+   */
+  getCommentThreads(noteId: string): SerializedCommentThread[] {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    const threads = noteDoc.getCommentThreads();
+    return threads.map(serializeCommentThread);
+  },
+
+  /**
+   * Get all replies for a comment thread
+   */
+  getCommentReplies(noteId: string, threadId: string): SerializedCommentReply[] {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    const replies = noteDoc.getReplies(threadId);
+    return replies.map(serializeCommentReply);
+  },
+
+  /**
+   * Get all reactions for a comment thread
+   */
+  getCommentReactions(noteId: string, threadId: string): SerializedCommentReaction[] {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    const reactions = noteDoc.getReactions(threadId);
+    return reactions.map(serializeCommentReaction);
+  },
+
+  /**
+   * Add a new comment thread
+   */
+  addCommentThread(
+    noteId: string,
+    thread: Omit<SerializedCommentThread, 'id'>
+  ): { threadId: string; updateBase64: string } {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    const deserialized = deserializeCommentThread(thread);
+    const threadId = noteDoc.addCommentThread(deserialized);
+
+    // Get the update that was created
+    const update = Y.encodeStateAsUpdate(ydoc);
+    const updateBase64 = uint8ArrayToBase64(update);
+
+    return { threadId, updateBase64 };
+  },
+
+  /**
+   * Update a comment thread (content, resolved status)
+   */
+  updateCommentThread(
+    noteId: string,
+    threadId: string,
+    updates: Partial<
+      Pick<SerializedCommentThread, 'content' | 'resolved' | 'resolvedBy' | 'resolvedAt'>
+    >
+  ): string {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    noteDoc.updateCommentThread(threadId, updates);
+
+    const update = Y.encodeStateAsUpdate(ydoc);
+    return uint8ArrayToBase64(update);
+  },
+
+  /**
+   * Delete a comment thread
+   */
+  deleteCommentThread(noteId: string, threadId: string): string {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    noteDoc.deleteCommentThread(threadId);
+
+    const update = Y.encodeStateAsUpdate(ydoc);
+    return uint8ArrayToBase64(update);
+  },
+
+  /**
+   * Add a reply to a comment thread
+   */
+  addCommentReply(
+    noteId: string,
+    threadId: string,
+    reply: Omit<SerializedCommentReply, 'id' | 'threadId'>
+  ): { replyId: string; updateBase64: string } {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    const replyId = noteDoc.addReply(threadId, {
+      threadId,
+      ...reply,
+    });
+
+    const update = Y.encodeStateAsUpdate(ydoc);
+    const updateBase64 = uint8ArrayToBase64(update);
+
+    return { replyId, updateBase64 };
+  },
+
+  /**
+   * Update a comment reply
+   */
+  updateCommentReply(noteId: string, threadId: string, replyId: string, content: string): string {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    noteDoc.updateReply(threadId, replyId, { content });
+
+    const update = Y.encodeStateAsUpdate(ydoc);
+    return uint8ArrayToBase64(update);
+  },
+
+  /**
+   * Delete a comment reply
+   */
+  deleteCommentReply(noteId: string, threadId: string, replyId: string): string {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    noteDoc.deleteReply(threadId, replyId);
+
+    const update = Y.encodeStateAsUpdate(ydoc);
+    return uint8ArrayToBase64(update);
+  },
+
+  /**
+   * Add a reaction to a comment thread or reply
+   */
+  addCommentReaction(
+    noteId: string,
+    reaction: Omit<SerializedCommentReaction, 'id'>
+  ): { reactionId: string; updateBase64: string } {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    // For thread reactions, targetId is the threadId. For reply reactions, targetId is the replyId
+    // and we need the thread containing it - for now we only support thread reactions
+    const threadId = reaction.targetType === 'thread' ? reaction.targetId : reaction.targetId;
+    const reactionId = noteDoc.addReaction(threadId, reaction);
+
+    const update = Y.encodeStateAsUpdate(ydoc);
+    const updateBase64 = uint8ArrayToBase64(update);
+
+    return { reactionId, updateBase64 };
+  },
+
+  /**
+   * Remove a reaction
+   */
+  removeCommentReaction(noteId: string, threadId: string, reactionId: string): string {
+    const ydoc = openNotes.get(noteId);
+    if (!ydoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const noteDoc = new NoteDoc(noteId, ydoc);
+    noteDoc.removeReaction(threadId, reactionId);
+
+    const update = Y.encodeStateAsUpdate(ydoc);
+    return uint8ArrayToBase64(update);
+  },
+
+  /**
+   * Generate a unique comment ID
+   */
+  generateCommentId(): string {
+    return generateCompactId();
   },
 
   // Internal state (exposed for debugging)
