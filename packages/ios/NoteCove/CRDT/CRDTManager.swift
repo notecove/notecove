@@ -371,17 +371,23 @@ final class CRDTManager: ObservableObject {
     // MARK: - Note Operations
 
     /// Load a note's CRDT state from storage directory
-    /// - Parameter noteId: The note ID
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdId: The storage directory ID where the note is located
     /// - Returns: Base64-encoded CRDT state
     /// - Throws: CRDTError.filesDownloading if iCloud files need to be downloaded first
-    func loadNoteState(noteId: String) throws -> String {
+    func loadNoteState(noteId: String, sdId: String) throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        // Look up the SD by ID
+        guard let sd = storageManager.getDirectory(id: sdId),
+              let sdURL = sd.url else {
+            let registeredIds = storageManager.registeredDirectories.map { $0.id }
+            NSLog("[CRDTManager] loadNoteState ERROR: SD not found. Looking for: '%@', Registered: %@",
+                  sdId, registeredIds.joined(separator: ", "))
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         // Read all update files for this note
@@ -592,19 +598,25 @@ final class CRDTManager: ObservableObject {
     /// Load a note and get its Yjs state as base64 for the TipTap editor
     /// Note: This keeps the note open for editing. Call closeNote() when done.
     /// Uses DB snapshot caching for faster loading - only applies new log files.
-    /// - Parameter noteId: The note ID
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdId: The storage directory ID where the note is located
     /// - Returns: Base64-encoded Yjs state
-    func loadNoteStateForEditor(noteId: String) throws -> String {
+    func loadNoteStateForEditor(noteId: String, sdId: String) throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        // Look up the SD by ID
+        guard let sd = storageManager.getDirectory(id: sdId),
+              let sdURL = sd.url else {
+            // Log detailed debug info to help diagnose registration issues
+            let registeredIds = storageManager.registeredDirectories.map { $0.id }
+            NSLog("[CRDTManager] ERROR: SD not found. Looking for: '%@', Registered: %@",
+                  sdId, registeredIds.joined(separator: ", "))
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
-        let sdId = activeDir.id
         let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
 
         guard FileManager.default.fileExists(atPath: notesDir.path) else {

@@ -1,6 +1,18 @@
 import Foundation
 import GRDB
 
+/// Errors that can occur during database operations
+enum DatabaseError: Error, LocalizedError {
+    case notInitialized
+
+    var errorDescription: String? {
+        switch self {
+        case .notInitialized:
+            return "Database not initialized"
+        }
+    }
+}
+
 /// Database manager for NoteCove
 /// Wraps GRDB database operations and provides typed access to records
 @MainActor
@@ -218,13 +230,86 @@ final class DatabaseManager {
             """)
         }
 
+        // Migration 3: Remove UNIQUE constraint from storage_dirs.name
+        // Multiple SDs can have the same name (e.g., both named "NoteCove")
+        migrator.registerMigration("v3_storage_dirs_name_not_unique") { db in
+            // SQLite doesn't support DROP CONSTRAINT, so we recreate the table
+            // Disable foreign key checks during table recreation
+            try db.execute(sql: "PRAGMA foreign_keys = OFF")
+
+            try db.execute(sql: """
+                CREATE TABLE storage_dirs_new (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    path TEXT NOT NULL UNIQUE,
+                    uuid TEXT,
+                    created INTEGER NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+
+            try db.execute(sql: """
+                INSERT INTO storage_dirs_new (id, name, path, uuid, created, is_active)
+                SELECT id, name, path, uuid, created, is_active FROM storage_dirs
+            """)
+
+            try db.execute(sql: "DROP TABLE storage_dirs")
+            try db.execute(sql: "ALTER TABLE storage_dirs_new RENAME TO storage_dirs")
+
+            // Recreate indexes
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_storage_dirs_is_active ON storage_dirs(is_active)")
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_storage_dirs_uuid ON storage_dirs(uuid)")
+
+            // Re-enable foreign key checks
+            try db.execute(sql: "PRAGMA foreign_keys = ON")
+        }
+
         try migrator.migrate(dbPool)
     }
 
     // MARK: - Note Operations
 
-    /// Fetch all notes, optionally filtered by folder
-    func fetchNotes(folderId: String? = nil, includeDeleted: Bool = false) throws -> [NoteRecord] {
+    /// Fetch notes by folder (for folder view)
+    /// Desktop equivalent: getNotesByFolder(folderId)
+    func getNotesByFolder(folderId: String?) throws -> [NoteRecord] {
+        try pool.read { db in
+            var request = NoteRecord.filter(NoteRecord.Columns.deleted == false)
+            if let folderId {
+                request = request.filter(NoteRecord.Columns.folderId == folderId)
+            } else {
+                // folderId is nil means root level notes (no folder)
+                request = request.filter(NoteRecord.Columns.folderId == nil)
+            }
+            return try request
+                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Fetch all notes in a storage directory (for "All Notes" view)
+    /// Desktop equivalent: getNotesBySd(sdId)
+    func getNotesBySd(sdId: String) throws -> [NoteRecord] {
+        try pool.read { db in
+            try NoteRecord
+                .filter(NoteRecord.Columns.deleted == false)
+                .filter(NoteRecord.Columns.sdId == sdId)
+                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Fetch all notes across all SDs (for global "All Notes" view)
+    func getAllNotes() throws -> [NoteRecord] {
+        try pool.read { db in
+            try NoteRecord
+                .filter(NoteRecord.Columns.deleted == false)
+                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Legacy method - use getNotesByFolder, getNotesBySd, or getAllNotes instead
+    func fetchNotes(folderId: String? = nil, sdId: String? = nil, includeDeleted: Bool = false) throws -> [NoteRecord] {
         try pool.read { db in
             var request = NoteRecord.all()
             if !includeDeleted {
@@ -233,7 +318,9 @@ final class DatabaseManager {
             if let folderId {
                 request = request.filter(NoteRecord.Columns.folderId == folderId)
             }
-            // Order by pinned DESC (pinned first), then modified DESC (newest first)
+            if let sdId {
+                request = request.filter(NoteRecord.Columns.sdId == sdId)
+            }
             return try request
                 .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
                 .fetchAll(db)
@@ -345,14 +432,21 @@ final class DatabaseManager {
 
     /// Insert or update a storage directory
     func upsertStorageDir(_ sd: StorageDirRecord) throws {
+        NSLog("[DatabaseManager] upsertStorageDir called for: %@ (%@), isInitialized: %@",
+              sd.id, sd.name, isInitialized ? "YES" : "NO")
         guard isInitialized else {
-            NSLog("[DatabaseManager] Cannot upsert storage dir - database not initialized")
-            return
+            NSLog("[DatabaseManager] ERROR: Cannot upsert storage dir - database not initialized!")
+            throw DatabaseError.notInitialized
         }
-        try pool.write { db in
-            try sd.save(db)
+        do {
+            try pool.write { db in
+                try sd.save(db)
+            }
+            NSLog("[DatabaseManager] Successfully saved storage dir: %@ (%@)", sd.id, sd.name)
+        } catch {
+            NSLog("[DatabaseManager] Failed to save storage dir %@: %@", sd.id, error.localizedDescription)
+            throw error
         }
-        NSLog("[DatabaseManager] Upserted storage dir: %@ (%@)", sd.id, sd.name)
     }
 
     /// Fetch a single storage directory by ID
@@ -557,13 +651,53 @@ final class DatabaseManager {
 
     // MARK: - Database Observation
 
-    /// Observe notes for reactive updates
-    /// Returns an observation that publishes note arrays when the database changes
-    func observeNotes(folderId: String? = nil) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+    /// Observe notes in a specific folder
+    /// Desktop equivalent: getNotesByFolder observation
+    func observeNotesByFolder(folderId: String?) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
             var request = NoteRecord.filter(NoteRecord.Columns.deleted == false)
             if let folderId {
                 request = request.filter(NoteRecord.Columns.folderId == folderId)
+            } else {
+                request = request.filter(NoteRecord.Columns.folderId == nil)
+            }
+            return try request
+                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Observe all notes in a storage directory
+    /// Desktop equivalent: getNotesBySd observation
+    func observeNotesBySd(sdId: String) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+        ValueObservation.tracking { db in
+            try NoteRecord
+                .filter(NoteRecord.Columns.deleted == false)
+                .filter(NoteRecord.Columns.sdId == sdId)
+                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Observe all notes across all SDs
+    func observeAllNotes() -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+        ValueObservation.tracking { db in
+            try NoteRecord
+                .filter(NoteRecord.Columns.deleted == false)
+                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Legacy observation method - use specific observe methods instead
+    func observeNotes(folderId: String? = nil, sdId: String? = nil) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+        ValueObservation.tracking { db in
+            var request = NoteRecord.filter(NoteRecord.Columns.deleted == false)
+            if let folderId {
+                request = request.filter(NoteRecord.Columns.folderId == folderId)
+            }
+            if let sdId {
+                request = request.filter(NoteRecord.Columns.sdId == sdId)
             }
             return try request
                 .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)

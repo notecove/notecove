@@ -273,7 +273,7 @@ final class BackgroundSyncService: ObservableObject {
                     // This allows loadNoteState to create a fresh ydoc with all updates
                     crdtManager.closeNote(noteId: noteId)
 
-                    if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId) {
+                    if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: sdId) {
                         print("[BackgroundSyncService] Pushing update to editor for note \(noteId)")
                         NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
                         crdtManager.closeNote(noteId: noteId)
@@ -384,7 +384,7 @@ final class BackgroundSyncService: ObservableObject {
                         // Close the note first - it may be open from editor's initial load
                         crdtManager.closeNote(noteId: noteId)
 
-                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId) {
+                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: entry.sdId) {
                             print("[BackgroundSyncService] Pushing update to editor for note \(noteId) from polling group")
                             NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
                             crdtManager.closeNote(noteId: noteId)
@@ -486,7 +486,7 @@ final class BackgroundSyncService: ObservableObject {
 
                         // Load the note state to push to editor
                         // This reloads from disk to get the merged state
-                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId) {
+                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: sdId) {
                             print("[BackgroundSyncService] Pushing update to editor for note \(noteId) from syncChangedNotes")
                             NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
                             // Close the note we just loaded (editor has its own copy)

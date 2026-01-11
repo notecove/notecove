@@ -95,6 +95,7 @@ final class StorageDirectoryManager: ObservableObject {
         registeredDirectories.append(info)
 
         // Save to database
+        NSLog("[StorageDirectoryManager] Saving SD to database: %@ (%@)", info.id, displayName)
         let sdRecord = StorageDirRecord(
             id: info.id,
             name: displayName,
@@ -103,7 +104,11 @@ final class StorageDirectoryManager: ObservableObject {
             created: Int64(Date().timeIntervalSince1970 * 1000),
             isActive: true
         )
-        try? DatabaseManager.shared.upsertStorageDir(sdRecord)
+        do {
+            try DatabaseManager.shared.upsertStorageDir(sdRecord)
+        } catch {
+            NSLog("[StorageDirectoryManager] Failed to save SD to database: %@", error.localizedDescription)
+        }
 
         // Set as active
         setFocusedDirectory(id: info.id)

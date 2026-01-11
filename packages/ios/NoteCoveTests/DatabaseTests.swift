@@ -211,6 +211,37 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(active?.id, "sd-2")
     }
 
+    func testMultipleStorageDirectoriesWithSameName() throws {
+        // Regression test: Multiple SDs can have the same name (e.g., both named "NoteCove")
+        // This was previously broken due to a UNIQUE constraint on the name column
+        let sd1 = StorageDirRecord(
+            id: "sd-same-name-1",
+            name: "NoteCove",
+            path: "/path/to/sd-same-1",
+            uuid: "uuid-same-1",
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            isActive: true
+        )
+
+        let sd2 = StorageDirRecord(
+            id: "sd-same-name-2",
+            name: "NoteCove",  // Same name as sd1
+            path: "/path/to/sd-same-2",
+            uuid: "uuid-same-2",
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            isActive: false
+        )
+
+        // Both should save without error
+        try DatabaseManager.shared.upsertStorageDir(sd1)
+        try DatabaseManager.shared.upsertStorageDir(sd2)
+
+        // Verify both exist
+        let allSDs = try DatabaseManager.shared.fetchStorageDirs()
+        let sameNameSDs = allSDs.filter { $0.name == "NoteCove" }
+        XCTAssertEqual(sameNameSDs.count, 2)
+    }
+
     // MARK: - App State Tests
 
     func testAppStateStorage() throws {

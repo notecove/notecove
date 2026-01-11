@@ -316,7 +316,7 @@ struct NoteEditorView: View {
                     try crdtManager.initialize()
                 }
 
-                let state = try crdtManager.loadNoteStateForEditor(noteId: note.id)
+                let state = try crdtManager.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
                 yjsStateBase64 = state
                 isLoading = false
             } catch {

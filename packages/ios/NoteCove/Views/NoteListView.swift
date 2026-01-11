@@ -160,9 +160,8 @@ struct NoteListView: View {
             startObservingNotes()
         }
         .onChange(of: sdId) { _, _ in
-            // Re-filter when SD selection changes
-            // No need to restart observation, just re-render with new filter
-            listRefreshTrigger = UUID()
+            // Restart observation with new SD filter
+            startObservingNotes()
         }
         .onChange(of: storageManager.activeDirectory?.id) { _, _ in
             startObservingNotes()
@@ -316,9 +315,24 @@ struct NoteListView: View {
         isLoading = true
         errorMessage = nil
 
-        // Create observation for notes
-        // This will automatically update the notes array when database changes
-        let observation = dbManager.observeNotes(folderId: folder?.id)
+        // Create observation for notes matching desktop logic:
+        // - Folder selected → filter by folderId only
+        // - SD selected (no folder) → filter by sdId only
+        // - Neither (All Notes) → all notes
+        let observation: ValueObservation<ValueReducers.Fetch<[NoteRecord]>>
+        if let folderId = folder?.id {
+            // Folder selected: get notes in that folder
+            print("[NoteListView] Observing notes by folder: \(folderId)")
+            observation = dbManager.observeNotesByFolder(folderId: folderId)
+        } else if let sdId = sdId {
+            // SD selected but no folder: get all notes in that SD
+            print("[NoteListView] Observing notes by SD: \(sdId)")
+            observation = dbManager.observeNotesBySd(sdId: sdId)
+        } else {
+            // Neither: get all notes across all SDs
+            print("[NoteListView] Observing all notes")
+            observation = dbManager.observeAllNotes()
+        }
 
         observationCancellable = observation.start(
             in: dbManager.pool,
@@ -444,7 +458,18 @@ struct NoteListView: View {
         guard dbManager.isInitialized else { return }
 
         do {
-            let noteRecords = try dbManager.fetchNotes(folderId: folder?.id)
+            // Match desktop query logic:
+            // - Folder selected → filter by folderId only
+            // - SD selected (no folder) → filter by sdId only
+            // - Neither (All Notes) → all notes
+            let noteRecords: [NoteRecord]
+            if let folderId = folder?.id {
+                noteRecords = try dbManager.getNotesByFolder(folderId: folderId)
+            } else if let sdId = sdId {
+                noteRecords = try dbManager.getNotesBySd(sdId: sdId)
+            } else {
+                noteRecords = try dbManager.getAllNotes()
+            }
             let newNotes = noteRecords.map { Note(from: $0) }
 
             // Check if anything actually changed

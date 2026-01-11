@@ -66,7 +66,7 @@ final class CRDTManagerTests: XCTestCase {
         // Since we're using shared, we need to test differently
         // The shared instance may already be initialized from previous tests
         if !crdtManager.isInitialized {
-            XCTAssertThrowsError(try crdtManager.loadNoteState(noteId: "test")) { error in
+            XCTAssertThrowsError(try crdtManager.loadNoteState(noteId: "test", sdId: "test-sd")) { error in
                 XCTAssertTrue(error is CRDTError)
             }
         }
