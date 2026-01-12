@@ -198,10 +198,15 @@ export class ActivityLogger {
       const newContent = compactedLines.join('\n') + '\n';
       const newData = new TextEncoder().encode(newContent);
 
-      // Atomic write: write to temp file, then rename
-      const tempPath = `${this.activityLogPath}.compact.tmp`;
-      await this.fs.writeFile(tempPath, newData);
-      await this.fs.rename(tempPath, this.activityLogPath);
+      // Atomic write: write to temp file, then rename (if rename is available)
+      if (this.fs.rename) {
+        const tempPath = `${this.activityLogPath}.compact.tmp`;
+        await this.fs.writeFile(tempPath, newData);
+        await this.fs.rename(tempPath, this.activityLogPath);
+      } else {
+        // Fallback: direct write (not atomic, but better than nothing)
+        await this.fs.writeFile(this.activityLogPath, newData);
+      }
     } catch (error) {
       // File might not exist yet, that's fine
       console.error('[ActivityLogger] Failed to compact:', error);

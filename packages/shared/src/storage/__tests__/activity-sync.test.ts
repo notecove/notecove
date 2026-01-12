@@ -501,4 +501,142 @@ describe('ActivitySync', () => {
       consoleSpy.mockRestore();
     });
   });
+
+  describe('new activity log format (Phase 1)', () => {
+    it('should parse and sync notes with new format: note|itemid|sequence', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // New format: itemtype|itemid|sequence
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|note-123|100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+
+      // Should reload the note
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-123', 'test-sd');
+    });
+
+    it('should skip non-note items in new format (task, folder, project)', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // Mix of note and non-note items
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode(
+          'note|note-123|100\ntask|task-456|50\nfolder|0|10\nproject|0|5\nmedia-note|note-123|0\n'
+        )
+      );
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+
+      // Should only reload the note, skip task/folder/project/media items
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledTimes(1);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-123', 'test-sd');
+    });
+
+    it('should handle mix of old and new formats in same log', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // Old format and new format mixed
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note-1|profile-id|100\nnote|note-2|50\n')
+      );
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+
+      // Should reload both notes
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledTimes(2);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-1', 'test-sd');
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-2', 'test-sd');
+    });
+
+    it('should track highest sequence per note with new format', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // Multiple updates to same note in new format
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|note-123|100\nnote|note-123|105\nnote|note-123|110\n')
+      );
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+
+      // Should reload note once (batched to highest sequence)
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledTimes(1);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-123', 'test-sd');
+    });
+
+    it('should handle malformed new format lines gracefully', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // Malformed lines: empty fields, missing fields
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode(
+          'note|note-123|100\nnote||50\n|note-456|60\nnote|note-789\nnote|note-999|200\n'
+        )
+      );
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+
+      // Should only reload valid note entries (note-123 and note-999)
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledTimes(2);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-123', 'test-sd');
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-999', 'test-sd');
+    });
+  });
+
+  describe('cleanupOwnStaleEntries with new format', () => {
+    it('should clean up stale entries in new format', async () => {
+      mockFs.exists.mockResolvedValue(true);
+      mockFs.listFiles.mockResolvedValue(['test-instance.log']);
+      // Same note with large gap in new format
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|note-1|100\nnote|note-1|200\n')
+      );
+      mockFs.writeFile.mockResolvedValue(undefined);
+
+      const result = await sync.cleanupOwnStaleEntries();
+
+      expect(result).toHaveLength(1);
+      expect(result[0]?.noteId).toBe('note-1');
+      expect(result[0]?.sequence).toBe(100);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.writeFile).toHaveBeenCalledWith(
+        expect.stringContaining('test-instance.log'),
+        expect.any(Uint8Array)
+      );
+    });
+
+    it('should preserve non-note items during cleanup', async () => {
+      mockFs.exists.mockResolvedValue(true);
+      mockFs.listFiles.mockResolvedValue(['test-instance.log']);
+      // Mix of note and non-note items
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|note-1|100\ntask|task-1|50\nnote|note-1|200\nfolder|0|10\n')
+      );
+      mockFs.writeFile.mockResolvedValue(undefined);
+
+      await sync.cleanupOwnStaleEntries();
+
+      // Should have written compacted log
+      const writtenData = mockFs.writeFile.mock.calls[0]?.[1];
+      const writtenText = new TextDecoder().decode(writtenData);
+      const writtenLines = writtenText.split('\n').filter((l) => l.length > 0);
+
+      // Should keep: note-1 at seq 200, task-1, folder
+      // Should remove: note-1 at seq 100 (stale)
+      expect(writtenLines).toHaveLength(3);
+      expect(writtenLines).toContain('note|note-1|200');
+      expect(writtenLines).toContain('task|task-1|50');
+      expect(writtenLines).toContain('folder|0|10');
+    });
+  });
 });

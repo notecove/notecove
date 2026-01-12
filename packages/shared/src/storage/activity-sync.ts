@@ -187,6 +187,105 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
   };
 }
 
+/**
+ * Parsed activity log line
+ */
+interface ParsedActivityLine {
+  /** Note ID (null if not a note entry) */
+  noteId: string | null;
+  /** Sequence number */
+  sequence: number;
+  /** Profile ID and sequence in legacy format for logging */
+  profileSeq: string;
+  /** Item type ('note' for legacy formats, or specific type for new format) */
+  itemType: string;
+}
+
+/**
+ * Parse an activity log line to extract note ID and sequence.
+ *
+ * Supports three formats:
+ * - Newest: `itemtype|itemid|sequence` (Phase 1 new format)
+ * - New: `noteId|profileId|sequence` (Phase 0 format)
+ * - Old: `noteId|profileId_sequence` (legacy format)
+ *
+ * For Phase 1.5, only 'note' itemType entries are returned (other types return null noteId).
+ * Future phases will generalize to handle task, folder, project, media-note, media-task.
+ *
+ * @param line - The activity log line to parse
+ * @returns Parsed line info, or null if line is malformed
+ */
+function parseActivityLine(line: string): ParsedActivityLine | null {
+  const parts = line.split('|');
+  if (parts.length < 2) return null;
+
+  const firstPart = parts[0];
+  if (!firstPart) return null;
+
+  // Detect format by checking if first part is a known itemType
+  const knownItemTypes = ['note', 'task', 'folder', 'project', 'media-note', 'media-task'];
+  const isNewestFormat = knownItemTypes.includes(firstPart);
+
+  if (isNewestFormat) {
+    // Newest format: itemtype|itemid|sequence
+    if (parts.length < 3) return null;
+
+    const itemType = parts[0];
+    const itemId = parts[1];
+    const sequence = parseInt(parts[2] ?? '0', 10);
+
+    if (isNaN(sequence) || !itemId) return null;
+
+    // For Phase 1.5, only handle 'note' items
+    // Other item types will be handled in Phase 6-7 when generalizing callbacks
+    if (itemType === 'note') {
+      return {
+        noteId: itemId,
+        sequence,
+        profileSeq: `${itemId}|${sequence}`, // For logging consistency
+        itemType,
+      };
+    } else {
+      // Non-note items: skip for now (will be handled in Phase 6-7)
+      return {
+        noteId: null,
+        sequence,
+        profileSeq: `${itemType}|${itemId}|${sequence}`,
+        itemType: itemType ?? 'unknown',
+      };
+    }
+  } else {
+    // Legacy formats (assume firstPart is noteId)
+    const noteId = firstPart;
+
+    if (parts.length >= 3) {
+      // New legacy format: noteId|profileId|sequence
+      const sequence = parseInt(parts[2] ?? '0', 10);
+      if (isNaN(sequence)) return null;
+
+      return {
+        noteId,
+        sequence,
+        profileSeq: `${parts[1]}|${parts[2]}`,
+        itemType: 'note', // Legacy formats are always notes
+      };
+    } else {
+      // Old legacy format: noteId|profileId_sequence
+      const profileSeq = parts[1] ?? '';
+      const seqParts = profileSeq.split('_');
+      const sequence = parseInt(seqParts[seqParts.length - 1] ?? '0', 10);
+      if (isNaN(sequence)) return null;
+
+      return {
+        noteId,
+        sequence,
+        profileSeq,
+        itemType: 'note', // Legacy formats are always notes
+      };
+    }
+  }
+}
+
 export class ActivitySync {
   // Track line count per instance's activity log file
   // This is more robust than tracking sequence numbers because:
@@ -323,27 +422,16 @@ export class ActivitySync {
           const newLines = lines.slice(lastSeenCount);
 
           for (const line of newLines) {
-            const parts = line.split('|');
-            if (parts.length < 2) continue; // Invalid line
+            const parsed = parseActivityLine(line);
+            if (!parsed) continue; // Malformed line
 
-            const noteId = parts[0];
-            if (!noteId) continue;
+            // For Phase 1.5, only handle note items
+            // Other item types (task, folder, project, media-*) will be handled in Phase 6-7
+            const noteId = parsed.noteId;
+            if (!noteId) continue; // Skip non-note items for now
 
-            // Parse sequence from line
-            // New format: noteId|profileId|sequence (3 parts)
-            // Old format: noteId|profileId_sequence (2 parts)
-            let sequence: number;
-            let profileSeq: string; // Contains profileId|sequence, NOT instanceId
-            if (parts.length >= 3) {
-              // New format
-              sequence = parseInt(parts[2] ?? '0');
-              profileSeq = `${parts[1]}|${parts[2]}`; // profileId|sequence for logging
-            } else {
-              // Old format
-              profileSeq = parts[1] ?? '';
-              const seqParts = profileSeq.split('_');
-              sequence = parseInt(seqParts[seqParts.length - 1] ?? '0');
-            }
+            const sequence = parsed.sequence;
+            const profileSeq = parsed.profileSeq;
 
             affectedNotes.add(noteId);
 
@@ -787,25 +875,18 @@ export class ActivitySync {
       // Helper to parse sequence from line parts
       // New format: noteId|profileId|sequence (3 parts)
       // Old format: noteId|profileId_sequence (2 parts)
-      const parseSequence = (parts: string[]): number => {
-        if (parts.length >= 3) {
-          return parseInt(parts[2] ?? '0');
-        } else {
-          const instanceSeq = parts[1] ?? '';
-          const seqParts = instanceSeq.split('_');
-          return parseInt(seqParts[seqParts.length - 1] ?? '0');
-        }
-      };
-
       // Find highest sequence per-note in our log
       // Sequences are per-note-per-instance, so we need to track them separately
       const highestSeqPerNote = new Map<string, number>();
       for (const line of lines) {
-        const parts = line.split('|');
-        if (parts.length < 2) continue;
-        const noteId = parts[0];
-        if (!noteId) continue;
-        const seq = parseSequence(parts);
+        const parsed = parseActivityLine(line);
+        if (!parsed) continue;
+
+        // For Phase 1.5, only handle note items
+        const noteId = parsed.noteId;
+        if (!noteId) continue; // Skip non-note items
+
+        const seq = parsed.sequence;
         const currentHighest = highestSeqPerNote.get(noteId) ?? 0;
         if (seq > currentHighest) {
           highestSeqPerNote.set(noteId, seq);
@@ -815,19 +896,21 @@ export class ActivitySync {
       // Filter out stale entries (entries far behind the highest for that same note)
       const nonStaleLines: string[] = [];
       for (const line of lines) {
-        const parts = line.split('|');
-        if (parts.length < 2) {
+        const parsed = parseActivityLine(line);
+        if (!parsed) {
           nonStaleLines.push(line);
           continue;
         }
 
-        const noteId = parts[0];
+        // For Phase 1.5, only handle note items
+        const noteId = parsed.noteId;
         if (!noteId) {
+          // Keep non-note items (they'll be handled in Phase 6-7)
           nonStaleLines.push(line);
           continue;
         }
 
-        const seq = parseSequence(parts);
+        const seq = parsed.sequence;
         const highestSeqForNote = highestSeqPerNote.get(noteId) ?? seq;
         const gap = highestSeqForNote - seq;
 
