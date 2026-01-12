@@ -120,7 +120,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     await expect(noteItems).toHaveCount(0);
 
     // Verify note is also gone from All Notes
-    await window.click('text=All Notes');
+    await window.click('text=All Notes/Tasks');
     await window.waitForTimeout(1000);
     noteItems = getNotesList(window);
     // Should only have the welcome note
@@ -213,7 +213,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
   test('should place duplicated note in the same folder as original', async () => {
     // Select "All Notes" first to ensure we create a root-level folder
-    await window.locator('text=All Notes').first().click();
+    await window.locator('text=All Notes/Tasks').first().click();
     await window.waitForTimeout(500);
 
     // Create a folder
@@ -246,7 +246,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     await expect(noteItems).toHaveCount(2);
 
     // Navigate away and back to verify they're really in the folder
-    await window.click('text=All Notes');
+    await window.click('text=All Notes/Tasks');
     await window.waitForTimeout(1000);
     await window.click('text=Test Folder');
     await window.waitForTimeout(1000);

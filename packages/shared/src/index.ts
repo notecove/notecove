@@ -11,6 +11,7 @@ export * from './types';
 export {
   NoteDoc,
   FolderTreeDoc,
+  ProjectDoc,
   UpdateType,
   UPDATE_FORMAT_VERSION,
   parseUpdateFilename,

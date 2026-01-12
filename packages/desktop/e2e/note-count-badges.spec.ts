@@ -130,7 +130,7 @@ test.describe('Note count badges in folder tree', () => {
 
   test('should show note count badge on user folders', async () => {
     // Click "All Notes" first to set active SD context (required for folder creation)
-    await window.locator('text=All Notes').first().click();
+    await window.locator('text=All Notes/Tasks').first().click();
     await window.waitForTimeout(500);
 
     // Create a folder
@@ -227,7 +227,7 @@ test.describe('Note count badges in folder tree', () => {
 
   test('should update badge count when note is moved between folders', async () => {
     // Select "All Notes" first to ensure we create root-level folders
-    await window.locator('text=All Notes').first().click();
+    await window.locator('text=All Notes/Tasks').first().click();
     await window.waitForTimeout(500);
 
     // Create two folders

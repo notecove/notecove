@@ -104,6 +104,27 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.commentThreads);
     await this.adapter.exec(SCHEMA_SQL.commentReplies);
     await this.adapter.exec(SCHEMA_SQL.commentReactions);
+
+    // oEmbed tables (v11)
+    await this.adapter.exec(SCHEMA_SQL.faviconCache);
+    await this.adapter.exec(SCHEMA_SQL.thumbnailCache);
+    await this.adapter.exec(SCHEMA_SQL.oembedFetchCache);
+
+    // Task tracking tables (v12)
+    await this.adapter.exec(SCHEMA_SQL.projects);
+    await this.adapter.exec(SCHEMA_SQL.projectStates);
+    await this.adapter.exec(SCHEMA_SQL.projectTypes);
+    await this.adapter.exec(SCHEMA_SQL.tasks);
+    await this.adapter.exec(SCHEMA_SQL.taskRelationships);
+    await this.adapter.exec(SCHEMA_SQL.tasksFts);
+    await this.adapter.exec(SCHEMA_SQL.projectSyncState);
+
+    // Kanban board tables (v13)
+    await this.adapter.exec(SCHEMA_SQL.kanbanBoards);
+    await this.adapter.exec(SCHEMA_SQL.kanbanColumns);
+
+    // Task board positions (v15)
+    await this.adapter.exec(SCHEMA_SQL.taskBoardPositions);
   }
 
   /**
@@ -152,6 +173,26 @@ export class SchemaRepository {
     // Migration v10 -> v11: Add oEmbed tables (favicon_cache, thumbnail_cache, oembed_fetch_cache)
     if (fromVersion < 11) {
       await this.migrateToVersion11();
+    }
+
+    // Migration v11 -> v12: Add task tracking tables (projects, tasks, etc.)
+    if (fromVersion < 12) {
+      await this.migrateToVersion12();
+    }
+
+    // Migration v12 -> v13: Add Kanban board tables
+    if (fromVersion < 13) {
+      await this.migrateToVersion13();
+    }
+
+    // Migration v13 -> v14: Add position column to tasks for Kanban ordering
+    if (fromVersion < 14) {
+      await this.migrateToVersion14();
+    }
+
+    // Migration v14 -> v15: Add task_board_positions table for custom board positioning
+    if (fromVersion < 15) {
+      await this.migrateToVersion15();
     }
 
     // Add future migrations here following the pattern:
@@ -265,5 +306,108 @@ export class SchemaRepository {
       'Added oEmbed tables (favicon_cache, thumbnail_cache, oembed_fetch_cache)'
     );
     console.log('[Database] Migration to v11 complete');
+  }
+
+  /**
+   * Migration to version 12:
+   * - Add projects, project_states, project_types, tasks, task_relationships tables
+   * - Add tasks_fts virtual table for full-text search
+   * - Add project_sync_state table for CRDT sync
+   */
+  private async migrateToVersion12(): Promise<void> {
+    console.log('[Database] Migrating to v12: Adding task tracking tables');
+
+    // Create the task tracking tables (CREATE TABLE IF NOT EXISTS is safe)
+    await this.adapter.exec(SCHEMA_SQL.projects);
+    console.log('[Database] Created/verified projects table');
+
+    await this.adapter.exec(SCHEMA_SQL.projectStates);
+    console.log('[Database] Created/verified project_states table');
+
+    await this.adapter.exec(SCHEMA_SQL.projectTypes);
+    console.log('[Database] Created/verified project_types table');
+
+    await this.adapter.exec(SCHEMA_SQL.tasks);
+    console.log('[Database] Created/verified tasks table');
+
+    await this.adapter.exec(SCHEMA_SQL.taskRelationships);
+    console.log('[Database] Created/verified task_relationships table');
+
+    await this.adapter.exec(SCHEMA_SQL.tasksFts);
+    console.log('[Database] Created/verified tasks_fts table');
+
+    await this.adapter.exec(SCHEMA_SQL.projectSyncState);
+    console.log('[Database] Created/verified project_sync_state table');
+
+    // Record the migration
+    await this.recordVersion(
+      12,
+      'Added task tracking tables (projects, tasks, project_states, project_types, task_relationships, tasks_fts, project_sync_state)'
+    );
+    console.log('[Database] Migration to v12 complete');
+  }
+
+  /**
+   * Migration to version 13:
+   * - Add kanban_boards and kanban_columns tables for Kanban board caching
+   */
+  private async migrateToVersion13(): Promise<void> {
+    console.log('[Database] Migrating to v13: Adding Kanban board tables');
+
+    // Create the Kanban tables (CREATE TABLE IF NOT EXISTS is safe)
+    await this.adapter.exec(SCHEMA_SQL.kanbanBoards);
+    console.log('[Database] Created/verified kanban_boards table');
+
+    await this.adapter.exec(SCHEMA_SQL.kanbanColumns);
+    console.log('[Database] Created/verified kanban_columns table');
+
+    // Record the migration
+    await this.recordVersion(
+      13,
+      'Added kanban_boards and kanban_columns tables for Kanban board caching'
+    );
+    console.log('[Database] Migration to v13 complete');
+  }
+
+  /**
+   * Migration to version 14:
+   * - Add position column to tasks table for Kanban column ordering
+   */
+  private async migrateToVersion14(): Promise<void> {
+    console.log('[Database] Migrating to v14: Adding position column to tasks');
+
+    // Check if the column already exists (idempotent migration)
+    const tableInfo = await this.adapter.all<{ name: string }>("PRAGMA table_info('tasks')");
+    const hasPosition = tableInfo.some((col) => col.name === 'position');
+
+    if (!hasPosition) {
+      // Add the position column
+      await this.adapter.exec('ALTER TABLE tasks ADD COLUMN position REAL');
+      console.log('[Database] Added position column to tasks');
+    }
+
+    // Create the index if it doesn't exist
+    await this.adapter.exec('CREATE INDEX IF NOT EXISTS idx_tasks_position ON tasks(position)');
+    console.log('[Database] Created/verified idx_tasks_position index');
+
+    // Record the migration
+    await this.recordVersion(14, 'Added position column to tasks for Kanban ordering');
+    console.log('[Database] Migration to v14 complete');
+  }
+
+  /**
+   * Migration to version 15:
+   * - Add task_board_positions table for per-board task positioning
+   */
+  private async migrateToVersion15(): Promise<void> {
+    console.log('[Database] Migrating to v15: Adding task_board_positions table');
+
+    // Create the task_board_positions table
+    await this.adapter.exec(SCHEMA_SQL.taskBoardPositions);
+    console.log('[Database] Created task_board_positions table');
+
+    // Record the migration
+    await this.recordVersion(15, 'Added task_board_positions table for custom board positioning');
+    console.log('[Database] Migration to v15 complete');
   }
 }

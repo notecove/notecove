@@ -1,10 +1,28 @@
 /**
  * Electron API Type Definitions for Renderer
+ *
+ * Note: Some types have been extracted into electron/ subdirectory for better organization.
+ * See electron/index.ts for the list of extracted types.
  */
 
 import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/types';
-import type { PollingGroupStoredSettings, PollingGroupStatus } from '@notecove/shared';
+import type {
+  PollingGroupStoredSettings,
+  PollingGroupStatus,
+  KanbanBoardConfig,
+} from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
+
+// Re-export from refactored type files
+export type {
+  TaskCache,
+  TaskFilter,
+  TaskAPI,
+  ProjectCache,
+  StateConfig,
+  TypeConfig,
+  ProjectAPI,
+} from './electron';
 
 declare global {
   interface Window {
@@ -59,6 +77,34 @@ declare global {
             snippet: string;
             rank: number;
           }[]
+        >;
+        searchUnified: (
+          query: string,
+          limit?: number
+        ) => Promise<
+          (
+            | {
+                type: 'note';
+                noteId: string;
+                title: string;
+                snippet: string;
+                rank: number;
+              }
+            | {
+                type: 'task';
+                taskId: string;
+                noteId: string;
+                title: string;
+                snippet: string;
+                rank: number;
+                projectId: string;
+                projectSlugPrefix: string;
+                stateId: string;
+                stateName: string;
+                stateColor: string;
+                priority: 1 | 2 | 3 | 4 | 5;
+              }
+          )[]
         >;
         getCountForFolder: (sdId: string, folderId: string | null) => Promise<number>;
         getAllNotesCount: (sdId: string) => Promise<number>;
@@ -1468,8 +1514,236 @@ declare global {
           clearAllThumbnails: () => Promise<void>;
         };
       };
+
+      /** Task operations */
+      task: {
+        create: (input: {
+          title: string;
+          projectId: string;
+          folderId?: string | null;
+          priority?: 1 | 2 | 3 | 4 | 5;
+          typeId?: string | null;
+          color?: string | null;
+          parentTaskId?: string | null;
+        }) => Promise<TaskCache>;
+        get: (taskId: string) => Promise<TaskCache | null>;
+        getBySlug: (
+          projectSlugPrefix: string,
+          partialId: string
+        ) => Promise<{ task: TaskCache; exactMatch: boolean } | null>;
+        update: (
+          taskId: string,
+          updates: {
+            title?: string;
+            folderId?: string | null;
+            stateId?: string;
+            priority?: 1 | 2 | 3 | 4 | 5;
+            typeId?: string | null;
+            color?: string | null;
+            projectId?: string;
+            parentTaskId?: string | null;
+          }
+        ) => Promise<TaskCache>;
+        delete: (taskId: string) => Promise<void>;
+        list: (filter?: TaskFilter) => Promise<TaskCache[]>;
+        listByProject: (
+          projectId: string,
+          filter?: Omit<TaskFilter, 'projectId'>
+        ) => Promise<TaskCache[]>;
+        search: (query: string, filter?: TaskFilter) => Promise<TaskCache[]>;
+        getReadyTasks: (filter?: TaskFilter) => Promise<TaskCache[]>;
+        getChildren: (parentTaskId: string) => Promise<TaskCache[]>;
+        getParent: (taskId: string) => Promise<TaskCache | null>;
+        updateState: (taskId: string, stateId: string) => Promise<TaskCache>;
+        updatePriority: (taskId: string, priority: 1 | 2 | 3 | 4 | 5) => Promise<TaskCache>;
+        addBlocker: (taskId: string, blockerTaskId: string) => Promise<void>;
+        removeBlocker: (taskId: string, blockerTaskId: string) => Promise<void>;
+        getBlockers: (taskId: string) => Promise<TaskCache[]>;
+        getBlockedBy: (taskId: string) => Promise<TaskCache[]>;
+        addDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
+        removeDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
+        getDiscoveredFrom: (taskId: string) => Promise<TaskCache[]>;
+        onCreated: (
+          callback: (data: { task: TaskCache; projectId: string; folderId: string | null }) => void
+        ) => () => void;
+        onUpdated: (
+          callback: (data: {
+            task: TaskCache;
+            projectId: string;
+            updates: {
+              title?: string;
+              folderId?: string | null;
+              stateId?: string;
+              priority?: 1 | 2 | 3 | 4 | 5;
+              typeId?: string | null;
+              color?: string | null;
+              projectId?: string;
+              parentTaskId?: string | null;
+            };
+          }) => void
+        ) => () => void;
+        onDeleted: (
+          callback: (data: { taskId: string; projectId: string; folderId: string | null }) => void
+        ) => () => void;
+        onStateChanged: (
+          callback: (data: { task: TaskCache; projectId: string; newStateId: string }) => void
+        ) => () => void;
+        onPriorityChanged: (
+          callback: (data: {
+            task: TaskCache;
+            projectId: string;
+            newPriority: 1 | 2 | 3 | 4 | 5;
+          }) => void
+        ) => () => void;
+        onBlockerAdded: (
+          callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
+        ) => () => void;
+        onBlockerRemoved: (
+          callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
+        ) => () => void;
+        // Board positions for custom Kanban boards
+        setBoardPosition: (input: {
+          taskId: string;
+          projectId: string;
+          boardId: string;
+          columnId: string;
+          position: number;
+        }) => Promise<void>;
+        removeBoardPosition: (taskId: string, boardId: string) => Promise<void>;
+        getBoardPositions: (
+          projectId: string,
+          boardId: string
+        ) => Promise<Array<{ taskId: string; columnId: string | null; position: number }>>;
+      };
+
+      /** Project operations */
+      project: {
+        create: (input: {
+          name: string;
+          slugPrefix: string;
+          sdId: string;
+          description?: string | null;
+          defaultFolderId?: string | null;
+        }) => Promise<ProjectCache>;
+        get: (projectId: string) => Promise<ProjectCache | null>;
+        getBySlug: (sdId: string, slugPrefix: string) => Promise<ProjectCache | null>;
+        update: (
+          projectId: string,
+          updates: {
+            name?: string;
+            description?: string | null;
+            defaultFolderId?: string | null;
+          }
+        ) => Promise<ProjectCache>;
+        delete: (projectId: string) => Promise<void>;
+        restore: (projectId: string) => Promise<ProjectCache>;
+        list: (includeDeleted?: boolean) => Promise<ProjectCache[]>;
+        listBySd: (sdId: string, includeDeleted?: boolean) => Promise<ProjectCache[]>;
+        getStates: (projectId: string) => Promise<StateConfig[]>;
+        addState: (
+          projectId: string,
+          state: { id: string; name: string; color: string; isTerminal: boolean }
+        ) => Promise<StateConfig>;
+        updateState: (
+          projectId: string,
+          stateId: string,
+          updates: { name?: string; color?: string; isTerminal?: boolean }
+        ) => Promise<StateConfig>;
+        removeState: (projectId: string, stateId: string) => Promise<void>;
+        reorderStates: (projectId: string, stateIds: string[]) => Promise<void>;
+        getTypes: (projectId: string) => Promise<TypeConfig[]>;
+        addType: (
+          projectId: string,
+          type: { id: string; name: string; icon?: string }
+        ) => Promise<TypeConfig>;
+        updateType: (
+          projectId: string,
+          typeId: string,
+          updates: { name?: string; icon?: string }
+        ) => Promise<TypeConfig>;
+        removeType: (projectId: string, typeId: string) => Promise<void>;
+        reorderTypes: (projectId: string, typeIds: string[]) => Promise<void>;
+        // Board configuration
+        getBoards: (projectId: string) => Promise<KanbanBoardConfig[]>;
+        getBoard: (projectId: string, boardId: string) => Promise<KanbanBoardConfig | null>;
+        addBoard: (projectId: string, board: KanbanBoardConfig) => Promise<void>;
+        updateBoard: (
+          projectId: string,
+          boardId: string,
+          updates: Partial<Omit<KanbanBoardConfig, 'id'>>
+        ) => Promise<KanbanBoardConfig>;
+        deleteBoard: (projectId: string, boardId: string) => Promise<void>;
+        onCreated: (
+          callback: (data: { project: ProjectCache; sdId: string }) => void
+        ) => () => void;
+        onUpdated: (
+          callback: (data: {
+            project: ProjectCache;
+            sdId: string;
+            updates: {
+              name?: string;
+              description?: string | null;
+              defaultFolderId?: string | null;
+            };
+          }) => void
+        ) => () => void;
+        onDeleted: (callback: (data: { projectId: string; sdId: string }) => void) => () => void;
+        onRestored: (
+          callback: (data: { project: ProjectCache; sdId: string }) => void
+        ) => () => void;
+        onStateAdded: (
+          callback: (data: { projectId: string; state: StateConfig }) => void
+        ) => () => void;
+        onStateUpdated: (
+          callback: (data: {
+            projectId: string;
+            state: StateConfig;
+            updates: { name?: string; color?: string; isTerminal?: boolean };
+          }) => void
+        ) => () => void;
+        onStateRemoved: (
+          callback: (data: { projectId: string; stateId: string }) => void
+        ) => () => void;
+        onStatesReordered: (
+          callback: (data: { projectId: string; stateIds: string[] }) => void
+        ) => () => void;
+        onTypeAdded: (
+          callback: (data: { projectId: string; type: TypeConfig }) => void
+        ) => () => void;
+        onTypeUpdated: (
+          callback: (data: {
+            projectId: string;
+            type: TypeConfig;
+            updates: { name?: string; icon?: string };
+          }) => void
+        ) => () => void;
+        onTypeRemoved: (
+          callback: (data: { projectId: string; typeId: string }) => void
+        ) => () => void;
+        onTypesReordered: (
+          callback: (data: { projectId: string; typeIds: string[] }) => void
+        ) => () => void;
+        // Board events
+        onBoardAdded: (
+          callback: (data: { projectId: string; board: KanbanBoardConfig }) => void
+        ) => () => void;
+        onBoardUpdated: (
+          callback: (data: {
+            projectId: string;
+            board: KanbanBoardConfig;
+            updates: Partial<Omit<KanbanBoardConfig, 'id'>>;
+          }) => void
+        ) => () => void;
+        onBoardDeleted: (
+          callback: (data: { projectId: string; boardId: string }) => void
+        ) => () => void;
+      };
     };
   }
 }
+
+// Note: TaskCache, TaskFilter, ProjectCache, StateConfig, TypeConfig interfaces
+// are now defined in ./electron/task-types.ts and ./electron/project-types.ts
+// and re-exported from ./electron/index.ts above.
 
 export {};

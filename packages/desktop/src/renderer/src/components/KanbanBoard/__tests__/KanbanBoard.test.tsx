@@ -1,0 +1,473 @@
+/**
+ * KanbanBoard Component Tests
+ */
+
+import { render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { DndProvider } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+import { KanbanBoard } from '../KanbanBoard';
+import type { KanbanColumnConfig } from '../KanbanColumn';
+import type { TaskCache } from '../../../types/electron';
+
+// Wrapper component with DndProvider
+const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <DndProvider backend={HTML5Backend}>{children}</DndProvider>
+);
+
+// Valid UUIDs for testing
+const MOCK_UUIDS = {
+  board: '550e8400-e29b-41d4-a716-446655440000',
+  task1: '550e8400-e29b-41d4-a716-446655440001',
+  task2: '550e8400-e29b-41d4-a716-446655440002',
+  task3: '550e8400-e29b-41d4-a716-446655440003',
+  project: '550e8400-e29b-41d4-a716-446655440010',
+  state1: '550e8400-e29b-41d4-a716-446655440020',
+  state2: '550e8400-e29b-41d4-a716-446655440021',
+  state3: '550e8400-e29b-41d4-a716-446655440022',
+  col1: '550e8400-e29b-41d4-a716-446655440030',
+  col2: '550e8400-e29b-41d4-a716-446655440031',
+  col3: '550e8400-e29b-41d4-a716-446655440032',
+};
+
+// Mock board configuration
+const createMockBoard = (
+  overrides: Partial<{
+    id: string;
+    name: string;
+    boardType: 'state-based' | 'custom';
+    columns: KanbanColumnConfig[];
+  }> = {}
+) => ({
+  id: MOCK_UUIDS.board,
+  name: 'Main Board',
+  boardType: 'state-based' as const,
+  columns: [
+    { id: MOCK_UUIDS.col1, name: 'To Do', stateId: MOCK_UUIDS.state1, color: '#888888', order: 0 },
+    { id: MOCK_UUIDS.col2, name: 'Doing', stateId: MOCK_UUIDS.state2, color: '#3B82F6', order: 1 },
+    { id: MOCK_UUIDS.col3, name: 'Done', stateId: MOCK_UUIDS.state3, color: '#22C55E', order: 2 },
+  ],
+  ...overrides,
+});
+
+// Mock states
+const mockStates = [
+  { id: MOCK_UUIDS.state1, name: 'To Do', color: '#888888', isTerminal: false, order: 0 },
+  { id: MOCK_UUIDS.state2, name: 'Doing', color: '#3B82F6', isTerminal: false, order: 1 },
+  { id: MOCK_UUIDS.state3, name: 'Done', color: '#22C55E', isTerminal: true, order: 2 },
+];
+
+// Mock task
+const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
+  id: MOCK_UUIDS.task1,
+  projectId: MOCK_UUIDS.project,
+  title: 'Test Task',
+  stateId: MOCK_UUIDS.state1,
+  priority: 3,
+  typeName: null,
+  color: null,
+  hasUncompletedBlockers: false,
+  childCount: 0,
+  modified: Date.now(),
+  deleted: false,
+  parentTaskId: null,
+  description: null,
+  typeId: null,
+  ...overrides,
+});
+
+describe('KanbanBoard', () => {
+  const defaultProps = {
+    board: createMockBoard(),
+    tasks: [] as TaskCache[],
+    states: mockStates,
+    projectSlugPrefix: 'proj',
+    projectId: MOCK_UUIDS.project,
+    selectedTaskId: null,
+    onTaskClick: jest.fn(),
+    onTaskStateChange: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('renders all columns', () => {
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} />
+      </DndWrapper>
+    );
+
+    expect(screen.getByText('To Do')).toBeInTheDocument();
+    expect(screen.getByText('Doing')).toBeInTheDocument();
+    expect(screen.getByText('Done')).toBeInTheDocument();
+  });
+
+  it('renders empty state message when no columns', () => {
+    const board = createMockBoard({ columns: [] });
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} board={board} />
+      </DndWrapper>
+    );
+
+    expect(screen.getByText('No columns configured for this board')).toBeInTheDocument();
+  });
+
+  it('displays task count in column headers', () => {
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, stateId: MOCK_UUIDS.state1 }),
+      createMockTask({ id: MOCK_UUIDS.task2, stateId: MOCK_UUIDS.state1 }),
+      createMockTask({ id: MOCK_UUIDS.task3, stateId: MOCK_UUIDS.state2 }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+
+    // To Do column should show 2 tasks
+    expect(screen.getByText('2')).toBeInTheDocument();
+    // Doing column should show 1 task
+    expect(screen.getByText('1')).toBeInTheDocument();
+    // Done column should show 0 tasks
+    expect(screen.getByText('0')).toBeInTheDocument();
+  });
+
+  it('groups tasks by stateId into correct columns', () => {
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, title: 'Task in To Do', stateId: MOCK_UUIDS.state1 }),
+      createMockTask({ id: MOCK_UUIDS.task2, title: 'Task in Doing', stateId: MOCK_UUIDS.state2 }),
+      createMockTask({ id: MOCK_UUIDS.task3, title: 'Task in Done', stateId: MOCK_UUIDS.state3 }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+
+    expect(screen.getByText('Task in To Do')).toBeInTheDocument();
+    expect(screen.getByText('Task in Doing')).toBeInTheDocument();
+    expect(screen.getByText('Task in Done')).toBeInTheDocument();
+  });
+
+  it('excludes deleted tasks', () => {
+    const tasks = [
+      createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Active Task',
+        stateId: MOCK_UUIDS.state1,
+        deleted: false,
+      }),
+      createMockTask({
+        id: MOCK_UUIDS.task2,
+        title: 'Deleted Task',
+        stateId: MOCK_UUIDS.state1,
+        deleted: true,
+      }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+
+    expect(screen.getByText('Active Task')).toBeInTheDocument();
+    expect(screen.queryByText('Deleted Task')).not.toBeInTheDocument();
+  });
+
+  it('sorts columns by order', () => {
+    const board = createMockBoard({
+      columns: [
+        {
+          id: MOCK_UUIDS.col3,
+          name: 'Done',
+          stateId: MOCK_UUIDS.state3,
+          color: '#22C55E',
+          order: 2,
+        },
+        {
+          id: MOCK_UUIDS.col1,
+          name: 'To Do',
+          stateId: MOCK_UUIDS.state1,
+          color: '#888888',
+          order: 0,
+        },
+        {
+          id: MOCK_UUIDS.col2,
+          name: 'Doing',
+          stateId: MOCK_UUIDS.state2,
+          color: '#3B82F6',
+          order: 1,
+        },
+      ],
+    });
+
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} board={board} />
+      </DndWrapper>
+    );
+
+    const columnHeaders = screen.getAllByRole('heading', { level: 6 });
+    // Should be sorted by order: To Do, Doing, Done (using subtitle2 which is h6)
+    const columnTexts = columnHeaders.map((h) => h.textContent);
+    expect(columnTexts).toEqual(['To Do', 'Doing', 'Done']);
+  });
+
+  it('shows "No tasks" when column is empty', () => {
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} tasks={[]} />
+      </DndWrapper>
+    );
+
+    // All three columns should show "No tasks"
+    expect(screen.getAllByText('No tasks')).toHaveLength(3);
+  });
+
+  describe('custom boards with filters', () => {
+    const customBoard = createMockBoard({
+      boardType: 'custom',
+      columns: [
+        {
+          id: MOCK_UUIDS.col1,
+          name: 'High Priority',
+          filter: '{"priorities": [4, 5]}',
+          color: '#EF4444',
+          order: 0,
+        },
+        {
+          id: MOCK_UUIDS.col2,
+          name: 'Blocked',
+          filter: '{"hasBlockers": true}',
+          color: '#F97316',
+          order: 1,
+        },
+        {
+          id: MOCK_UUIDS.col3,
+          name: 'All Others',
+          // No filter means matches all tasks
+          color: '#888888',
+          order: 2,
+        },
+      ],
+    });
+
+    it('filters tasks by priority', () => {
+      const highPriorityTask = createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'High Priority Task',
+        priority: 5,
+      });
+      const normalTask = createMockTask({
+        id: MOCK_UUIDS.task2,
+        title: 'Normal Task',
+        priority: 3,
+      });
+
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={customBoard}
+            tasks={[highPriorityTask, normalTask]}
+          />
+        </DndWrapper>
+      );
+
+      // High priority task should be in first column
+      expect(screen.getByText('High Priority Task')).toBeInTheDocument();
+      // Normal task should be in "All Others" column (third)
+      expect(screen.getByText('Normal Task')).toBeInTheDocument();
+    });
+
+    it('filters tasks by hasBlockers', () => {
+      const blockedTask = createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Blocked Task',
+        priority: 3,
+        hasUncompletedBlockers: true,
+      });
+
+      render(
+        <DndWrapper>
+          <KanbanBoard {...defaultProps} board={customBoard} tasks={[blockedTask]} />
+        </DndWrapper>
+      );
+
+      // Blocked task should appear (in the Blocked column)
+      expect(screen.getByText('Blocked Task')).toBeInTheDocument();
+    });
+
+    it('task appears in first matching column only when scores are equal', () => {
+      // A task with priority 5 AND blockers should appear in High Priority (first by order)
+      // Both columns have score 1, so first column wins
+      const dualTask = createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Priority and Blocked',
+        priority: 5,
+        hasUncompletedBlockers: true,
+      });
+
+      render(
+        <DndWrapper>
+          <KanbanBoard {...defaultProps} board={customBoard} tasks={[dualTask]} />
+        </DndWrapper>
+      );
+
+      // Should only appear once (in High Priority column)
+      expect(screen.getAllByText('Priority and Blocked')).toHaveLength(1);
+    });
+
+    it('task goes to most specific matching column (highest score wins)', () => {
+      // Board: "All" (no filter, score 0), "High Priority" (filter, score 1)
+      // A high-priority task should go to "High Priority" not "All"
+      const boardWithAllFirst = createMockBoard({
+        boardType: 'custom',
+        columns: [
+          {
+            id: MOCK_UUIDS.col1,
+            name: 'All Tasks',
+            // No filter means matches all tasks with score 0
+            color: '#888888',
+            order: 0,
+          },
+          {
+            id: MOCK_UUIDS.col2,
+            name: 'High Priority',
+            filter: '{"priorities": [4, 5]}',
+            color: '#EF4444',
+            order: 1,
+          },
+          {
+            id: MOCK_UUIDS.col3,
+            name: 'Blocked',
+            filter: '{"hasBlockers": true}',
+            color: '#F97316',
+            order: 2,
+          },
+        ],
+      });
+
+      const highPriorityTask = createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Important Task',
+        priority: 5,
+        hasUncompletedBlockers: false,
+      });
+      const blockedTask = createMockTask({
+        id: MOCK_UUIDS.task2,
+        title: 'Blocked Task',
+        priority: 3,
+        hasUncompletedBlockers: true,
+      });
+      const normalTask = createMockTask({
+        id: MOCK_UUIDS.task3,
+        title: 'Regular Task',
+        priority: 3,
+        hasUncompletedBlockers: false,
+      });
+
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={boardWithAllFirst}
+            tasks={[highPriorityTask, blockedTask, normalTask]}
+          />
+        </DndWrapper>
+      );
+
+      // All three tasks should appear once
+      expect(screen.getAllByText('Important Task')).toHaveLength(1);
+      expect(screen.getAllByText('Blocked Task')).toHaveLength(1);
+      expect(screen.getAllByText('Regular Task')).toHaveLength(1);
+
+      // Check that task counts are correct:
+      // "All Tasks" should have 1 (Regular Task, score 0)
+      // "High Priority" should have 1 (Important Task, score 1)
+      // "Blocked" should have 1 (Blocked Task, score 1)
+      const counts = screen.getAllByText(/^[0-3]$/);
+      // Sort counts by their parent column order
+      expect(counts.map((c) => c.textContent)).toEqual(['1', '1', '1']);
+    });
+
+    it('tasks go to Done column when isTerminal matches instead of All', () => {
+      // Simulate the "Ad Hoc" board scenario
+      const adHocBoard = createMockBoard({
+        boardType: 'custom',
+        columns: [
+          {
+            id: MOCK_UUIDS.col1,
+            name: 'All',
+            // No filter - matches all with score 0
+            color: '#888888',
+            order: 0,
+          },
+          {
+            id: MOCK_UUIDS.col2,
+            name: 'Has Blocker',
+            filter: '{"hasBlockers": true}',
+            color: '#F97316',
+            order: 1,
+          },
+          {
+            id: MOCK_UUIDS.col3,
+            name: 'Done',
+            filter: '{"isTerminal": true}',
+            color: '#22C55E',
+            order: 2,
+          },
+        ],
+      });
+
+      // Create states including a terminal state
+      const statesWithDone = [
+        ...mockStates,
+        { id: 'done-state', name: 'Done', color: '#22C55E', isTerminal: true, order: 3 },
+      ];
+
+      const doneTask = createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Completed Task',
+        stateId: 'done-state', // Terminal state
+        priority: 3,
+        hasUncompletedBlockers: false,
+      });
+      const activeTask = createMockTask({
+        id: MOCK_UUIDS.task2,
+        title: 'Active Task',
+        stateId: MOCK_UUIDS.state1, // Non-terminal
+        priority: 3,
+        hasUncompletedBlockers: false,
+      });
+
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={adHocBoard}
+            states={statesWithDone}
+            tasks={[doneTask, activeTask]}
+          />
+        </DndWrapper>
+      );
+
+      // Both tasks should appear exactly once
+      expect(screen.getAllByText('Completed Task')).toHaveLength(1);
+      expect(screen.getAllByText('Active Task')).toHaveLength(1);
+
+      // Column counts should be:
+      // "All" = 1 (Active Task)
+      // "Has Blocker" = 0
+      // "Done" = 1 (Completed Task - isTerminal matches with score 1 > score 0 for All)
+      const counts = screen.getAllByText(/^[0-2]$/);
+      expect(counts.map((c) => c.textContent)).toEqual(['1', '0', '1']);
+    });
+  });
+});

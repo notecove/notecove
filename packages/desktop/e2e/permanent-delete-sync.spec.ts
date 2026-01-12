@@ -311,7 +311,7 @@ test.describe('permanent delete sync', () => {
     console.log('[Perm Delete Sync] Verifying note is deleted from instance 2...');
 
     // Navigate to All Notes to check
-    await window2.click('text=All Notes');
+    await window2.click('text=All Notes/Tasks');
     await window2.waitForTimeout(1000);
 
     // Should only have the welcome note now

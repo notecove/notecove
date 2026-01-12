@@ -97,6 +97,7 @@ export interface MockDatabase {
   deleteCommentThread?: jest.Mock;
   getCommentThreadsForNote?: jest.Mock;
   getProfilePresenceCache?: jest.Mock;
+  getProjectsUsingFolderAsDefault: jest.Mock;
   getAdapter: jest.Mock;
   adapter: {
     exec: jest.Mock;
@@ -281,6 +282,7 @@ export function createMockDatabase(): MockDatabase {
     deleteCommentThread: jest.fn().mockResolvedValue(undefined),
     getCommentThreadsForNote: jest.fn().mockResolvedValue([]),
     getProfilePresenceCache: jest.fn().mockResolvedValue([]),
+    getProjectsUsingFolderAsDefault: jest.fn().mockResolvedValue([]),
     getAdapter: jest.fn().mockReturnValue(adapter),
     adapter,
   };

@@ -84,7 +84,7 @@ describe('FolderTree', () => {
 
     await waitFor(() => {
       // Check for special items
-      expect(screen.getByText('All Notes')).toBeInTheDocument();
+      expect(screen.getByText('All Notes/Tasks')).toBeInTheDocument();
       expect(screen.getByText('Recently Deleted')).toBeInTheDocument();
 
       // Check for user folders
@@ -166,13 +166,13 @@ describe('FolderTree', () => {
     const { rerender } = render(<FolderTree sdId="default" selectedFolderId="all-notes" />);
 
     await waitFor(() => {
-      expect(screen.getByText('All Notes')).toBeInTheDocument();
+      expect(screen.getByText('All Notes/Tasks')).toBeInTheDocument();
     });
 
     // Verify no errors on rerender with different selection
     rerender(<FolderTree sdId="default" selectedFolderId="folder-1" />);
 
-    expect(screen.getByText('All Notes')).toBeInTheDocument();
+    expect(screen.getByText('All Notes/Tasks')).toBeInTheDocument();
   });
 
   it('should pass expandedFolderIds to tree', async () => {
@@ -181,7 +181,7 @@ describe('FolderTree', () => {
     render(<FolderTree sdId="default" expandedFolderIds={['folder-1', 'folder-2']} />);
 
     await waitFor(() => {
-      expect(screen.getByText('All Notes')).toBeInTheDocument();
+      expect(screen.getByText('All Notes/Tasks')).toBeInTheDocument();
     });
 
     // Verify component renders without errors with expanded IDs
@@ -242,7 +242,7 @@ describe('FolderTree', () => {
 
       await waitFor(() => {
         // Should have "All Notes" text appearing twice (once for each SD)
-        const allNotesElements = screen.getAllByText('All Notes');
+        const allNotesElements = screen.getAllByText('All Notes/Tasks');
         expect(allNotesElements.length).toBeGreaterThanOrEqual(1);
 
         const recentlyDeletedElements = screen.getAllByText('Recently Deleted');
@@ -416,7 +416,7 @@ describe('sortNodes', () => {
 
   describe('All Notes positioning', () => {
     it('should sort "all-notes" before any user folder', () => {
-      const allNotes = makeNode('all-notes', 'All Notes');
+      const allNotes = makeNode('all-notes', 'All Notes/Tasks');
       const userFolder = makeNode('folder-1', 'Work');
 
       expect(sortNodes(allNotes, userFolder)).toBeLessThan(0);
@@ -424,7 +424,7 @@ describe('sortNodes', () => {
     });
 
     it('should sort "all-notes:sd-id" before any user folder (multi-SD mode)', () => {
-      const allNotes = makeNode('all-notes:sd-123', 'All Notes');
+      const allNotes = makeNode('all-notes:sd-123', 'All Notes/Tasks');
       const userFolder = makeNode('folder-1', 'Work');
 
       expect(sortNodes(allNotes, userFolder)).toBeLessThan(0);
@@ -432,7 +432,7 @@ describe('sortNodes', () => {
     });
 
     it('should sort "all-notes" before folder starting with "A"', () => {
-      const allNotes = makeNode('all-notes', 'All Notes');
+      const allNotes = makeNode('all-notes', 'All Notes/Tasks');
       const aFolder = makeNode('folder-1', 'AI Workflow');
 
       expect(sortNodes(allNotes, aFolder)).toBeLessThan(0);
@@ -466,7 +466,7 @@ describe('sortNodes', () => {
 
   describe('All Notes vs Recently Deleted', () => {
     it('should sort "all-notes" before "recently-deleted"', () => {
-      const allNotes = makeNode('all-notes', 'All Notes');
+      const allNotes = makeNode('all-notes', 'All Notes/Tasks');
       const recentlyDeleted = makeNode('recently-deleted', 'Recently Deleted');
 
       expect(sortNodes(allNotes, recentlyDeleted)).toBeLessThan(0);
@@ -528,7 +528,7 @@ describe('sortNodes', () => {
         makeNode('folder-3', 'Zebra'),
         makeNode('recently-deleted', 'Recently Deleted'),
         makeNode('folder-1', 'Alpha'),
-        makeNode('all-notes', 'All Notes'),
+        makeNode('all-notes', 'All Notes/Tasks'),
         makeNode('folder-2', 'Beta'),
       ];
 
@@ -548,7 +548,7 @@ describe('sortNodes', () => {
         makeNode('folder-3', 'Zebra'),
         makeNode('recently-deleted:sd-1', 'Recently Deleted'),
         makeNode('folder-1', 'Alpha'),
-        makeNode('all-notes:sd-1', 'All Notes'),
+        makeNode('all-notes:sd-1', 'All Notes/Tasks'),
         makeNode('folder-2', 'Beta'),
       ];
 
@@ -615,7 +615,7 @@ describe('sortNodes', () => {
     it('should keep All Notes first even with reordered folders', () => {
       const nodes = [
         makeNodeWithOrder('folder-1', 'Work', 0),
-        makeNode('all-notes', 'All Notes'),
+        makeNode('all-notes', 'All Notes/Tasks'),
         makeNodeWithOrder('folder-2', 'Personal', 1),
       ];
 

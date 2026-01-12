@@ -1,0 +1,717 @@
+/**
+ * Task Repository Tests
+ */
+
+import { rm } from 'fs/promises';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { BetterSqliteAdapter } from '../adapter';
+import { SqliteDatabase } from '../database';
+import { TaskRepository, type TaskCache } from '../task-repository';
+import type { UUID, CreateTaskInput, TaskPriority } from '@notecove/shared';
+import { __resetMock as resetUuidMock } from '../../../__mocks__/uuid';
+
+describe('TaskRepository', () => {
+  let db: SqliteDatabase;
+  let dbPath: string;
+  let repository: TaskRepository;
+
+  // Test data IDs
+  const testSdId = 'sd-test-001' as UUID;
+  const testProjectId = 'project-test-001' as UUID;
+  const testFolderId = 'folder-test-001' as UUID;
+
+  // State IDs (created during setup)
+  let triageStateId: string;
+  let inProgressStateId: string;
+  let doneStateId: string;
+
+  // Type IDs
+  let bugTypeId: string;
+  let featureTypeId: string;
+
+  beforeEach(async () => {
+    // Reset UUID mock counter
+    resetUuidMock();
+
+    // Create temporary database for each test
+    dbPath = join(tmpdir(), `test-task-repo-${Date.now()}-${Math.random()}.db`);
+    const adapter = new BetterSqliteAdapter(dbPath);
+    db = new SqliteDatabase(adapter);
+    await db.initialize();
+
+    repository = new TaskRepository(adapter);
+
+    // Setup test data: storage directory
+    await adapter.exec(
+      'INSERT INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+      [testSdId, 'Test SD', '/test/path', testSdId, Date.now(), 1]
+    );
+
+    // Setup test data: folder
+    await db.upsertFolder({
+      id: testFolderId,
+      name: 'Test Folder',
+      parentId: null,
+      sdId: testSdId,
+      order: 0,
+      deleted: false,
+    });
+
+    // Setup test data: project
+    await adapter.exec(
+      `INSERT INTO projects (id, name, slug_prefix, sd_id, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+      [testProjectId, 'Test Project', 'test', testSdId, testFolderId, Date.now(), Date.now()]
+    );
+
+    // Setup test data: states
+    triageStateId = 'state-triage';
+    inProgressStateId = 'state-in-progress';
+    doneStateId = 'state-done';
+
+    await adapter.exec(
+      `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [triageStateId, testProjectId, 'Triage', '#808080', 0, 0]
+    );
+    await adapter.exec(
+      `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [inProgressStateId, testProjectId, 'In Progress', '#0000FF', 0, 1]
+    );
+    await adapter.exec(
+      `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [doneStateId, testProjectId, 'Done', '#00FF00', 1, 2]
+    );
+
+    // Setup test data: types
+    bugTypeId = 'type-bug';
+    featureTypeId = 'type-feature';
+
+    await adapter.exec(
+      `INSERT INTO project_types (id, project_id, name, icon, sort_order)
+       VALUES (?, ?, ?, ?, ?)`,
+      [bugTypeId, testProjectId, 'Bug', '🐛', 0]
+    );
+    await adapter.exec(
+      `INSERT INTO project_types (id, project_id, name, icon, sort_order)
+       VALUES (?, ?, ?, ?, ?)`,
+      [featureTypeId, testProjectId, 'Feature', '✨', 1]
+    );
+  });
+
+  afterEach(async () => {
+    await db.close();
+    try {
+      await rm(dbPath);
+    } catch {
+      // Ignore cleanup errors
+    }
+  });
+
+  const createTestTaskInput = (overrides: Partial<CreateTaskInput> = {}): CreateTaskInput => ({
+    title: 'Test Task',
+    projectId: testProjectId,
+    sdId: testSdId,
+    ...overrides,
+  });
+
+  describe('createTask', () => {
+    it('should create a task with minimal input', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+
+      expect(task).toBeDefined();
+      expect(task.id).toBeDefined();
+      expect(task.title).toBe('Test Task');
+      expect(task.projectId).toBe(testProjectId);
+      expect(task.stateId).toBe(triageStateId); // First non-terminal state
+      expect(task.stateName).toBe('Triage');
+      expect(task.priority).toBe(3); // Default priority
+      expect(task.deleted).toBe(false);
+      expect(task.folderId).toBe(testFolderId); // Project default folder
+    });
+
+    it('should create a task with all fields', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({
+          title: 'Full Task',
+          stateId: inProgressStateId,
+          priority: 5 as TaskPriority,
+          typeId: bugTypeId,
+          color: 'red',
+          folderId: testFolderId,
+          content: 'Task description content',
+        })
+      );
+
+      expect(task.title).toBe('Full Task');
+      expect(task.stateId).toBe(inProgressStateId);
+      expect(task.stateName).toBe('In Progress');
+      expect(task.priority).toBe(5);
+      expect(task.typeId).toBe(bugTypeId);
+      expect(task.typeName).toBe('Bug');
+      expect(task.color).toBe('red');
+      expect(task.folderId).toBe(testFolderId);
+    });
+
+    it('should throw error for non-existent project', async () => {
+      await expect(
+        repository.createTask(
+          createTestTaskInput({
+            projectId: 'non-existent-project' as UUID,
+          })
+        )
+      ).rejects.toThrow('Project not found');
+    });
+
+    it('should throw error for deleted project', async () => {
+      // Mark project as deleted
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      const adapter = db['adapter'] as BetterSqliteAdapter;
+      await adapter.exec('UPDATE projects SET deleted = 1 WHERE id = ?', [testProjectId]);
+
+      await expect(repository.createTask(createTestTaskInput())).rejects.toThrow(
+        'Cannot create task in deleted project'
+      );
+    });
+
+    it('should throw error for non-existent state', async () => {
+      await expect(
+        repository.createTask(
+          createTestTaskInput({
+            stateId: 'non-existent-state',
+          })
+        )
+      ).rejects.toThrow('State not found');
+    });
+
+    it('should throw error for non-existent type', async () => {
+      await expect(
+        repository.createTask(
+          createTestTaskInput({
+            typeId: 'non-existent-type',
+          })
+        )
+      ).rejects.toThrow('Type not found');
+    });
+
+    it('should create a child task', async () => {
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent Task' }));
+      const child = await repository.createTask(
+        createTestTaskInput({
+          title: 'Child Task',
+          parentTaskId: parent.id,
+        })
+      );
+
+      expect(child.parentTaskId).toBe(parent.id);
+    });
+
+    it('should throw error for parent task in different project', async () => {
+      // Create another project
+      const otherProjectId = 'project-other' as UUID;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      const adapter = db['adapter'] as BetterSqliteAdapter;
+      await adapter.exec(
+        `INSERT INTO projects (id, name, slug_prefix, sd_id, default_folder_id, created, modified, deleted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+        [otherProjectId, 'Other Project', 'other', testSdId, testFolderId, Date.now(), Date.now()]
+      );
+      await adapter.exec(
+        `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        ['state-other-triage', otherProjectId, 'Triage', '#808080', 0, 0]
+      );
+
+      const parent = await repository.createTask(
+        createTestTaskInput({ title: 'Parent in test project' })
+      );
+
+      await expect(
+        repository.createTask({
+          title: 'Child in other project',
+          projectId: otherProjectId,
+          sdId: testSdId,
+          parentTaskId: parent.id,
+        })
+      ).rejects.toThrow('Parent task must be in the same project');
+    });
+  });
+
+  describe('getTask', () => {
+    it('should get a task by ID', async () => {
+      const created = await repository.createTask(createTestTaskInput());
+      const retrieved = await repository.getTask(created.id);
+
+      expect(retrieved).toBeDefined();
+      expect(retrieved!.id).toBe(created.id);
+      expect(retrieved!.title).toBe('Test Task');
+    });
+
+    it('should return null for non-existent task', async () => {
+      const retrieved = await repository.getTask('non-existent-id' as UUID);
+      expect(retrieved).toBeNull();
+    });
+
+    it('should include computed fields', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const retrieved = await repository.getTask(task.id);
+
+      expect(retrieved).toBeDefined();
+      expect(retrieved!.stateName).toBe('Triage');
+      expect(retrieved!.stateColor).toBe('#808080');
+      expect(retrieved!.isTerminal).toBe(false);
+      expect(retrieved!.childCount).toBe(0);
+      expect(retrieved!.hasUncompletedBlockers).toBe(false);
+      expect(retrieved!.projectSlugPrefix).toBe('test');
+    });
+  });
+
+  describe('updateTask', () => {
+    it('should update task title', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const updated = await repository.updateTask(task.id, { title: 'Updated Title' });
+
+      expect(updated.title).toBe('Updated Title');
+    });
+
+    it('should update task state', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const updated = await repository.updateTask(task.id, { stateId: inProgressStateId });
+
+      expect(updated.stateId).toBe(inProgressStateId);
+      expect(updated.stateName).toBe('In Progress');
+    });
+
+    it('should update task priority', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const updated = await repository.updateTask(task.id, { priority: 5 as TaskPriority });
+
+      expect(updated.priority).toBe(5);
+    });
+
+    it('should update task type', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const updated = await repository.updateTask(task.id, { typeId: bugTypeId });
+
+      expect(updated.typeId).toBe(bugTypeId);
+      expect(updated.typeName).toBe('Bug');
+    });
+
+    it('should clear task type', async () => {
+      const task = await repository.createTask(createTestTaskInput({ typeId: bugTypeId }));
+      const updated = await repository.updateTask(task.id, { typeId: null });
+
+      expect(updated.typeId).toBeNull();
+      expect(updated.typeName).toBeNull();
+    });
+
+    it('should update task color', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const updated = await repository.updateTask(task.id, { color: 'blue' });
+
+      expect(updated.color).toBe('blue');
+    });
+
+    it('should update task folder', async () => {
+      // Create another folder
+      const otherFolderId = 'folder-other' as UUID;
+      await db.upsertFolder({
+        id: otherFolderId,
+        name: 'Other Folder',
+        parentId: null,
+        sdId: testSdId,
+        order: 1,
+        deleted: false,
+      });
+
+      const task = await repository.createTask(createTestTaskInput());
+      const updated = await repository.updateTask(task.id, { folderId: otherFolderId });
+
+      expect(updated.folderId).toBe(otherFolderId);
+    });
+
+    it('should update task parent', async () => {
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent' }));
+      const task = await repository.createTask(createTestTaskInput({ title: 'Child' }));
+
+      const updated = await repository.updateTask(task.id, { parentTaskId: parent.id });
+
+      expect(updated.parentTaskId).toBe(parent.id);
+    });
+
+    it('should throw error for non-existent task', async () => {
+      await expect(
+        repository.updateTask('non-existent-id' as UUID, { title: 'Updated' })
+      ).rejects.toThrow('Task not found');
+    });
+
+    it('should throw error for non-existent state', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      await expect(
+        repository.updateTask(task.id, { stateId: 'non-existent-state' })
+      ).rejects.toThrow('State not found');
+    });
+
+    it('should throw error for circular parent reference', async () => {
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent' }));
+      const child = await repository.createTask(
+        createTestTaskInput({ title: 'Child', parentTaskId: parent.id })
+      );
+
+      // Try to make parent a child of its own child
+      await expect(repository.updateTask(parent.id, { parentTaskId: child.id })).rejects.toThrow(
+        'Cannot set parent: would create circular reference'
+      );
+    });
+
+    it('should throw error for self-referential parent', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+
+      await expect(repository.updateTask(task.id, { parentTaskId: task.id })).rejects.toThrow(
+        'Cannot set parent: would create circular reference'
+      );
+    });
+  });
+
+  describe('deleteTask', () => {
+    it('should soft delete a task', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      await repository.deleteTask(task.id);
+
+      const retrieved = await repository.getTask(task.id);
+      expect(retrieved).toBeDefined();
+      expect(retrieved!.deleted).toBe(true);
+    });
+  });
+
+  describe('listTasks', () => {
+    beforeEach(async () => {
+      // Create several tasks for filtering tests
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Task 1',
+          priority: 1 as TaskPriority,
+          stateId: triageStateId,
+        })
+      );
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Task 2',
+          priority: 3 as TaskPriority,
+          stateId: inProgressStateId,
+          typeId: bugTypeId,
+        })
+      );
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Task 3',
+          priority: 5 as TaskPriority,
+          stateId: doneStateId,
+          typeId: featureTypeId,
+        })
+      );
+    });
+
+    it('should list all non-deleted tasks', async () => {
+      const tasks = await repository.listTasks();
+      expect(tasks).toHaveLength(3);
+    });
+
+    it('should filter by project', async () => {
+      const tasks = await repository.listTasks({ projectId: testProjectId });
+      expect(tasks).toHaveLength(3);
+
+      const noTasks = await repository.listTasks({ projectId: 'other-project' as UUID });
+      expect(noTasks).toHaveLength(0);
+    });
+
+    it('should filter by state', async () => {
+      const tasks = await repository.listTasks({ stateId: inProgressStateId });
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]!.title).toBe('Task 2');
+    });
+
+    it('should filter by multiple states', async () => {
+      const tasks = await repository.listTasks({
+        stateIds: [triageStateId, inProgressStateId],
+      });
+      expect(tasks).toHaveLength(2);
+    });
+
+    it('should filter by priority', async () => {
+      const tasks = await repository.listTasks({ priority: 3 as TaskPriority });
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]!.title).toBe('Task 2');
+    });
+
+    it('should filter by minimum priority', async () => {
+      const tasks = await repository.listTasks({ minPriority: 3 as TaskPriority });
+      expect(tasks).toHaveLength(2); // Task 2 (priority 3) and Task 3 (priority 5)
+    });
+
+    it('should filter by type', async () => {
+      const tasks = await repository.listTasks({ typeId: bugTypeId });
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]!.title).toBe('Task 2');
+    });
+
+    it('should filter by terminal state', async () => {
+      const terminalTasks = await repository.listTasks({ isTerminal: true });
+      expect(terminalTasks).toHaveLength(1);
+      expect(terminalTasks[0]!.title).toBe('Task 3');
+
+      const nonTerminalTasks = await repository.listTasks({ isTerminal: false });
+      expect(nonTerminalTasks).toHaveLength(2);
+    });
+
+    it('should filter by parent task', async () => {
+      // Create parent and children
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent Task' }));
+      await repository.createTask(
+        createTestTaskInput({ title: 'Child 1', parentTaskId: parent.id })
+      );
+      await repository.createTask(
+        createTestTaskInput({ title: 'Child 2', parentTaskId: parent.id })
+      );
+
+      // Filter children of parent
+      const children = await repository.listTasks({ parentTaskId: parent.id });
+      expect(children).toHaveLength(2);
+
+      // Filter root tasks (no parent)
+      const rootTasks = await repository.listTasks({ parentTaskId: null });
+      expect(rootTasks).toHaveLength(4); // 3 from beforeEach + 1 parent
+    });
+
+    it('should include deleted tasks when requested', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Will be deleted' }));
+      await repository.deleteTask(task.id);
+
+      const withoutDeleted = await repository.listTasks();
+      expect(withoutDeleted).toHaveLength(3);
+
+      const withDeleted = await repository.listTasks({ deleted: true });
+      expect(withDeleted).toHaveLength(1);
+      expect(withDeleted[0]!.title).toBe('Will be deleted');
+    });
+
+    it('should respect limit', async () => {
+      const tasks = await repository.listTasks({ limit: 2 });
+      expect(tasks).toHaveLength(2);
+    });
+
+    it('should order by modified descending', async () => {
+      const tasks = await repository.listTasks();
+      // Most recently created should be first
+      expect(tasks[0]!.title).toBe('Task 3');
+      expect(tasks[2]!.title).toBe('Task 1');
+    });
+  });
+
+  describe('searchTasks', () => {
+    beforeEach(async () => {
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Fix authentication bug',
+          content: 'Users cannot login with email',
+        })
+      );
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Add user profile page',
+          content: 'Create a new page for user settings',
+        })
+      );
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Update documentation',
+          content: 'Add API reference docs',
+        })
+      );
+    });
+
+    it('should search by title', async () => {
+      const tasks = await repository.searchTasks('authentication');
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]!.title).toBe('Fix authentication bug');
+    });
+
+    it('should search by content', async () => {
+      const tasks = await repository.searchTasks('settings');
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]!.title).toBe('Add user profile page');
+    });
+
+    it('should search with prefix matching', async () => {
+      const tasks = await repository.searchTasks('doc'); // Should match "documentation" and "docs"
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]!.title).toBe('Update documentation');
+    });
+
+    it('should filter search results by project', async () => {
+      const tasks = await repository.searchTasks('user', { projectId: testProjectId });
+      expect(tasks).toHaveLength(2); // "user" appears in auth bug (Users) and profile (user)
+    });
+
+    it('should exclude deleted tasks by default', async () => {
+      const task = (await repository.searchTasks('authentication'))[0]!;
+      await repository.deleteTask(task.id);
+
+      const results = await repository.searchTasks('authentication');
+      expect(results).toHaveLength(0);
+    });
+
+    it('should search by full task slug (project-id format)', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Slug search test task' })
+      );
+      const slug = await repository.formatSlug(task);
+
+      // Search with full slug format: "test-{uniquePrefix}"
+      const results = await repository.searchTasks(`test-${slug.uniquePrefix}`);
+      expect(results.length).toBeGreaterThanOrEqual(1);
+      expect(results.some((t) => t.id === task.id)).toBe(true);
+    });
+
+    it('should search by partial slug prefix', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Partial slug test' }));
+      const slug = await repository.formatSlug(task);
+
+      // Search with just first 2 chars of the ID portion
+      const partialPrefix = slug.uniquePrefix.substring(0, 2);
+      const results = await repository.searchTasks(`test-${partialPrefix}`);
+      expect(results.length).toBeGreaterThanOrEqual(1);
+      expect(results.some((t) => t.id === task.id)).toBe(true);
+    });
+
+    it('should search by raw base64url ID without project prefix', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Raw ID search test' })
+      );
+      const slug = await repository.formatSlug(task);
+
+      // Search with just the ID portion (containing uppercase chars)
+      const results = await repository.searchTasks(slug.uniquePrefix);
+      expect(results.length).toBeGreaterThanOrEqual(1);
+      expect(results.some((t) => t.id === task.id)).toBe(true);
+    });
+
+    it('should filter slug search by project prefix', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Project filter test' })
+      );
+      const slug = await repository.formatSlug(task);
+
+      // Search with wrong project prefix should not find the task
+      const wrongProjectResults = await repository.searchTasks(`wrongproject-${slug.uniquePrefix}`);
+      expect(wrongProjectResults.some((t) => t.id === task.id)).toBe(false);
+
+      // Search with correct project prefix should find the task
+      const correctResults = await repository.searchTasks(`test-${slug.uniquePrefix}`);
+      expect(correctResults.some((t) => t.id === task.id)).toBe(true);
+    });
+  });
+
+  describe('getTaskBySlug', () => {
+    it('should resolve exact slug match', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const slug = await repository.formatSlug(task);
+
+      const result = await repository.getTaskBySlug('test', slug.uniquePrefix);
+
+      expect(result.type).toBe('exact');
+      expect(result.matches).toHaveLength(1);
+      expect(result.matches[0]!.taskId).toBe(task.id);
+    });
+
+    it('should return not_found for non-existent project', async () => {
+      const result = await repository.getTaskBySlug('nonexistent', 'abc');
+      expect(result.type).toBe('not_found');
+      expect(result.matches).toHaveLength(0);
+    });
+
+    it('should return not_found for non-matching prefix', async () => {
+      await repository.createTask(createTestTaskInput());
+      const result = await repository.getTaskBySlug('test', 'zzzzzzz');
+      expect(result.type).toBe('not_found');
+    });
+
+    it('should return ambiguous for multiple matches', async () => {
+      // Create many tasks to increase chance of ambiguous prefix
+      const tasks: TaskCache[] = [];
+      for (let i = 0; i < 100; i++) {
+        tasks.push(await repository.createTask(createTestTaskInput({ title: `Task ${i}` })));
+      }
+
+      // Find first char of any task's encoded ID
+      const firstTask = tasks[0]!;
+      const slug = await repository.formatSlug(firstTask);
+      const firstChar = slug.uniquePrefix.charAt(0);
+
+      // Search with just the first character - likely to match multiple
+      const result = await repository.getTaskBySlug('test', firstChar);
+
+      // With 100 tasks and single char prefix, we expect multiple matches
+      expect(result.matches.length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('getChildTasks and getParentTask', () => {
+    let parentTask: TaskCache;
+    let childTask1: TaskCache;
+
+    beforeEach(async () => {
+      parentTask = await repository.createTask(createTestTaskInput({ title: 'Parent' }));
+      childTask1 = await repository.createTask(
+        createTestTaskInput({ title: 'Child 1', parentTaskId: parentTask.id })
+      );
+      // Create second child for proper child count testing
+      await repository.createTask(
+        createTestTaskInput({ title: 'Child 2', parentTaskId: parentTask.id })
+      );
+    });
+
+    it('should get child tasks', async () => {
+      const children = await repository.getChildTasks(parentTask.id);
+      expect(children).toHaveLength(2);
+      expect(children.map((c) => c.title).sort()).toEqual(['Child 1', 'Child 2']);
+    });
+
+    it('should return empty array for task with no children', async () => {
+      const children = await repository.getChildTasks(childTask1.id);
+      expect(children).toHaveLength(0);
+    });
+
+    it('should get parent task', async () => {
+      const parent = await repository.getParentTask(childTask1.id);
+      expect(parent).toBeDefined();
+      expect(parent!.id).toBe(parentTask.id);
+    });
+
+    it('should return null for task with no parent', async () => {
+      const parent = await repository.getParentTask(parentTask.id);
+      expect(parent).toBeNull();
+    });
+
+    it('should update childCount correctly', async () => {
+      const parent = await repository.getTask(parentTask.id);
+      expect(parent!.childCount).toBe(2);
+    });
+  });
+
+  describe('formatSlug', () => {
+    it('should format task slug correctly', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const slug = await repository.formatSlug(task);
+
+      expect(slug.short).toMatch(/^test-[a-zA-Z0-9_-]+$/);
+      expect(slug.uniquePrefix).toBeDefined();
+      expect(slug.uniquePrefix.length).toBeGreaterThanOrEqual(3); // Minimum 3 chars
+      expect(slug.rest).toBeDefined();
+      expect(slug.full).toMatch(/^test-[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]*$/);
+    });
+  });
+});

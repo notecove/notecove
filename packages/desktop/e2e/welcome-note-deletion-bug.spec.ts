@@ -89,7 +89,7 @@ test('should not move welcome note to Recently Deleted when switching folders', 
 
   // Step 4: Click "All Notes" - welcome note should still be there
   console.log('[E2E] Step 4: Click All Notes - should find welcome note');
-  const allNotesNode = page.locator('text=All Notes').first();
+  const allNotesNode = page.locator('text=All Notes/Tasks').first();
   await allNotesNode.click();
   await page.waitForTimeout(1000);
 

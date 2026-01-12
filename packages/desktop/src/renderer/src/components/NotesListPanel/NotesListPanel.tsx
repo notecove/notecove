@@ -5,7 +5,7 @@
  * Phase 2.5.1: Basic read-only display.
  */
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import {
   Box,
   Typography,
@@ -24,8 +24,22 @@ import {
   RadioGroup,
   FormControlLabel,
   Radio,
+  ToggleButtonGroup,
+  ToggleButton,
+  Divider,
+  Select,
+  FormControl,
+  InputLabel,
+  type SelectChangeEvent,
 } from '@mui/material';
-import { Add as AddIcon, Clear as ClearIcon, Folder as FolderIcon } from '@mui/icons-material';
+import {
+  Add as AddIcon,
+  AddTask as AddTaskIcon,
+  Clear as ClearIcon,
+  Folder as FolderIcon,
+  Description as NoteIcon,
+  CheckBox as TaskIcon,
+} from '@mui/icons-material';
 import { DraggableNoteItem } from './DraggableNoteItem';
 import { CrossSDConflictDialog } from './CrossSDConflictDialog';
 import { extractTags } from '@notecove/shared';
@@ -39,6 +53,10 @@ import {
 import type { ExportProgress } from '../../utils/markdown-export';
 import { isElectron } from '../../utils/platform';
 import { useWindowState } from '../../hooks/useWindowState';
+import { useFolderTasks, useAllTasks } from '../../hooks/useTasks';
+import { TaskCard } from '../TaskCard';
+import { CreateTaskDialog } from '../CreateTaskDialog';
+import type { TaskCache } from '../../types/electron';
 
 interface Note {
   id: string;
@@ -53,6 +71,34 @@ interface Note {
   contentText: string;
 }
 
+/** View filter for showing notes, tasks, or both */
+type ViewFilter = 'all' | 'notes' | 'tasks';
+
+/** Date filter presets for filtering by modified timestamp */
+type DateFilter = 'any' | 'today' | 'week' | 'month' | 'quarter';
+
+/** Get the cutoff timestamp for a date filter */
+function getDateFilterCutoff(filter: DateFilter): number | null {
+  if (filter === 'any') return null;
+
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+
+  switch (filter) {
+    case 'today':
+      // Start of today
+      return now - (now % day);
+    case 'week':
+      return now - 7 * day;
+    case 'month':
+      return now - 30 * day;
+    case 'quarter':
+      return now - 90 * day;
+    default:
+      return null;
+  }
+}
+
 interface NotesListPanelProps {
   selectedNoteId: string | null;
   onNoteSelect: (noteId: string | null) => void;
@@ -63,7 +109,15 @@ interface NotesListPanelProps {
   tagFilters?: Record<string, 'include' | 'exclude'>;
   exportTrigger?: 'selected' | 'all' | null;
   onExportComplete?: () => void;
+  /** Selected task ID */
+  selectedTaskId?: string | null;
+  /** Callback when a task is selected */
+  onTaskSelect?: (taskId: string | null) => void;
 }
+
+// Default empty object for tagFilters - must be defined outside component
+// to maintain referential equality across renders
+const DEFAULT_TAG_FILTERS: Record<string, 'include' | 'exclude'> = {};
 
 export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   selectedNoteId,
@@ -71,22 +125,51 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   onNoteCreated,
   activeSdId,
   selectedFolderId,
-  tagFilters = {},
+  tagFilters = DEFAULT_TAG_FILTERS,
   exportTrigger,
   onExportComplete,
+  selectedTaskId,
+  onTaskSelect,
 }) => {
   // Get window state hook for reporting visible notes
   const { reportVisibleNotes } = useWindowState();
 
   const [notes, setNotes] = useState<Note[]>([]);
+  // Search result tasks (separate from folder tasks)
+  const [searchTasks, setSearchTasks] = useState<TaskCache[]>([]);
   // Note: selectedFolderId is now passed as prop for window isolation
   const [loading, setLoading] = useState(true);
+  // View filter for showing notes, tasks, or both
+  const [viewFilter, setViewFilter] = useState<ViewFilter>('all');
+  // Date filter for filtering by modified timestamp
+  const [dateFilter, setDateFilter] = useState<DateFilter>('any');
+
+  // Determine folder type for different behaviors
+  const isAllNotesFolder =
+    selectedFolderId === 'all-notes' || selectedFolderId?.startsWith('all-notes:');
+  const isRecentlyDeleted =
+    selectedFolderId === 'recently-deleted' || selectedFolderId?.startsWith('recently-deleted:');
+  // isSpecialFolder now only used for Recently Deleted (no tasks there)
+  const isSpecialFolder = selectedFolderId === null || isRecentlyDeleted;
+
+  // Fetch tasks: use useAllTasks for "all-notes", useFolderTasks for regular folders
+  const { tasks: folderTasks, loading: folderTasksLoading } = useFolderTasks(
+    isSpecialFolder || isAllNotesFolder ? null : selectedFolderId
+  );
+  const { tasks: allTasks, loading: allTasksLoading } = useAllTasks(
+    isAllNotesFolder ? (activeSdId ?? null) : null
+  );
+  // Use appropriate tasks based on folder type
+  const tasks = isAllNotesFolder ? allTasks : folderTasks;
+  const tasksLoading = isAllNotesFolder ? allTasksLoading : folderTasksLoading;
   const [error, setError] = useState<string | null>(null);
   // Folders for building folder paths in notes list
   const [folders, setFolders] = useState<{ id: string; name: string; parentId: string | null }[]>(
     []
   );
   const [creating, setCreating] = useState(false);
+  // Create Task Dialog state
+  const [showCreateTaskDialog, setShowCreateTaskDialog] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -185,7 +268,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
   }, []);
 
-  // Perform search
+  // Perform unified search (notes and tasks)
   const performSearch = useCallback(
     async (query: string) => {
       setLoading(true);
@@ -193,27 +276,62 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       setIsSearching(true);
 
       try {
-        const searchResults = await window.electronAPI.note.search(query, 50);
+        const searchResults = await window.electronAPI.note.searchUnified(query, 50);
 
-        // Convert search results to Note format
-        const notesList: Note[] = searchResults.map((result) => ({
-          id: result.noteId,
-          title: result.title,
-          sdId: activeSdId ?? '', // Search results are display-only; actual sdId from note metadata
-          folderId: null, // Search results don't have folder info
-          created: 0,
-          modified: 0,
-          deleted: false,
-          pinned: false, // Search results don't include pin status
-          contentPreview: result.snippet,
-          contentText: result.snippet,
-        }));
+        // Separate note and task results
+        const noteResults: Note[] = [];
+        const taskResults: TaskCache[] = [];
 
-        setNotes(notesList);
+        for (const result of searchResults) {
+          if (result.type === 'note') {
+            noteResults.push({
+              id: result.noteId,
+              title: result.title,
+              sdId: activeSdId ?? '', // Search results are display-only
+              folderId: null, // Search results don't have folder info
+              created: 0,
+              modified: 0,
+              deleted: false,
+              pinned: false,
+              contentPreview: result.snippet,
+              contentText: result.snippet,
+            });
+          } else {
+            // Task result - convert to TaskCache format
+            taskResults.push({
+              id: result.taskId,
+              title: result.title,
+              sdId: activeSdId ?? '',
+              folderId: null,
+              created: 0,
+              modified: 0,
+              deleted: false,
+              pinned: false,
+              projectId: result.projectId,
+              stateId: result.stateId,
+              priority: result.priority,
+              typeId: null,
+              color: null,
+              parentTaskId: null,
+              contentPreview: result.snippet,
+              stateName: result.stateName,
+              stateColor: result.stateColor,
+              isTerminal: false,
+              typeName: null,
+              childCount: 0,
+              hasUncompletedBlockers: false,
+              projectSlugPrefix: result.projectSlugPrefix,
+            });
+          }
+        }
+
+        setNotes(noteResults);
+        setSearchTasks(taskResults);
       } catch (err) {
-        console.error('Failed to search notes:', err);
-        setError(err instanceof Error ? err.message : 'Failed to search notes');
+        console.error('Failed to search:', err);
+        setError(err instanceof Error ? err.message : 'Failed to search');
         setNotes([]);
+        setSearchTasks([]);
       } finally {
         setLoading(false);
       }
@@ -233,6 +351,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       setLoading(true);
       setError(null);
       setIsSearching(false);
+      setSearchTasks([]); // Clear search result tasks
 
       try {
         let notesList: Note[];
@@ -347,6 +466,48 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     },
     [notes, handleNoteSelect]
   );
+
+  // Handle task click
+  const handleTaskClick = useCallback(
+    (task: TaskCache) => {
+      // Clear note selection when selecting a task
+      onNoteSelect(null);
+      // Clear multi-select
+      setSelectedNoteIds(new Set());
+      lastSelectedIndexRef.current = -1;
+      // Select the task
+      onTaskSelect?.(task.id);
+    },
+    [onNoteSelect, onTaskSelect]
+  );
+
+  // Handle task created
+  const handleTaskCreated = useCallback(
+    (task: TaskCache) => {
+      // Clear note selection and select the new task
+      onNoteSelect(null);
+      setSelectedNoteIds(new Set());
+      lastSelectedIndexRef.current = -1;
+      onTaskSelect?.(task.id);
+    },
+    [onNoteSelect, onTaskSelect]
+  );
+
+  // Filter notes by date
+  const filteredNotes = useMemo(() => {
+    const cutoff = getDateFilterCutoff(dateFilter);
+    if (!cutoff) return notes;
+    return notes.filter((note) => note.modified >= cutoff);
+  }, [notes, dateFilter]);
+
+  // Filter tasks by date
+  const filteredTasks = useMemo(() => {
+    // When searching, use search result tasks instead of folder tasks
+    const sourceTasks = isSearching ? searchTasks : tasks;
+    const cutoff = getDateFilterCutoff(dateFilter);
+    if (!cutoff) return sourceTasks;
+    return sourceTasks.filter((task) => task.modified >= cutoff);
+  }, [tasks, searchTasks, dateFilter, isSearching]);
 
   // Clear multi-select when folder changes
   useEffect(() => {
@@ -1402,7 +1563,16 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             marginBottom: 1.5,
           }}
         >
-          <Typography variant="h6">Notes ({notes.length})</Typography>
+          <Typography variant="h6">
+            {/* For special folders, always show "Notes" since tasks aren't available */}
+            {isSpecialFolder
+              ? `Notes (${filteredNotes.length})`
+              : viewFilter === 'tasks'
+                ? `Tasks (${filteredTasks.length})`
+                : viewFilter === 'notes'
+                  ? `Notes (${filteredNotes.length})`
+                  : `Items (${filteredNotes.length + filteredTasks.length})`}
+          </Typography>
           <IconButton
             size="small"
             onClick={() => void handleCreateNote()}
@@ -1413,7 +1583,70 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           >
             <AddIcon />
           </IconButton>
+          {/* New Task button - only for regular folders */}
+          {!isSpecialFolder && (
+            <IconButton
+              size="small"
+              onClick={() => {
+                setShowCreateTaskDialog(true);
+              }}
+              title="Create task"
+              aria-label="create task"
+              sx={{ marginLeft: 0.5 }}
+            >
+              <AddTaskIcon />
+            </IconButton>
+          )}
         </Box>
+
+        {/* View Filter Toggle - only show for regular folders */}
+        {!isSpecialFolder && (
+          <Box sx={{ mb: 1.5 }}>
+            <ToggleButtonGroup
+              value={viewFilter}
+              exclusive
+              onChange={(_e, newValue: ViewFilter | null) => {
+                if (newValue) setViewFilter(newValue);
+              }}
+              size="small"
+              fullWidth
+              aria-label="view filter"
+            >
+              <ToggleButton value="all" aria-label="show all">
+                All
+              </ToggleButton>
+              <ToggleButton value="notes" aria-label="show notes only">
+                <NoteIcon sx={{ fontSize: '1rem', mr: 0.5 }} />
+                Notes ({filteredNotes.length})
+              </ToggleButton>
+              <ToggleButton value="tasks" aria-label="show tasks only">
+                <TaskIcon sx={{ fontSize: '1rem', mr: 0.5 }} />
+                Tasks ({filteredTasks.length})
+              </ToggleButton>
+            </ToggleButtonGroup>
+          </Box>
+        )}
+
+        {/* Date Filter Dropdown */}
+        <FormControl size="small" fullWidth sx={{ mb: 1.5 }}>
+          <InputLabel id="date-filter-label">Modified</InputLabel>
+          <Select
+            labelId="date-filter-label"
+            id="date-filter"
+            value={dateFilter}
+            label="Modified"
+            onChange={(e: SelectChangeEvent) => {
+              setDateFilter(e.target.value as DateFilter);
+            }}
+            aria-label="filter by date"
+          >
+            <MenuItem value="any">Any time</MenuItem>
+            <MenuItem value="today">Today</MenuItem>
+            <MenuItem value="week">Last 7 days</MenuItem>
+            <MenuItem value="month">Last 30 days</MenuItem>
+            <MenuItem value="quarter">Last 90 days</MenuItem>
+          </Select>
+        </FormControl>
 
         {/* Search Box */}
         <TextField
@@ -1477,12 +1710,12 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         </Box>
       )}
 
-      {/* Notes List or Status */}
+      {/* Notes and Tasks List or Status */}
       <Box sx={{ flexGrow: 1, overflow: 'auto' }} data-testid="notes-list">
-        {loading && notes.length === 0 ? (
+        {(loading || tasksLoading) && filteredNotes.length === 0 && filteredTasks.length === 0 ? (
           <Box sx={{ padding: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              Loading notes...
+              Loading...
             </Typography>
           </Box>
         ) : error ? (
@@ -1491,38 +1724,105 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
               Error: {error}
             </Typography>
           </Box>
-        ) : notes.length === 0 ? (
-          <Box sx={{ padding: 2 }}>
-            <Typography variant="body2" color="text.secondary">
-              {isSearching ? 'No results found' : 'No notes in this folder'}
-            </Typography>
-          </Box>
         ) : (
-          <List disablePadding>
-            {notes.map((note, index) => {
-              const isMultiSelected = selectedNoteIds.has(note.id);
-              const isSingleSelected = selectedNoteId === note.id;
-              return (
-                <DraggableNoteItem
-                  key={note.id}
-                  note={note}
-                  index={index}
-                  isMultiSelected={isMultiSelected}
-                  isSingleSelected={isSingleSelected}
-                  selectedNoteIds={selectedNoteIds}
-                  onClick={(event) => {
-                    handleNoteClick(note.id, index, event);
-                  }}
-                  onContextMenu={(e) => {
-                    handleContextMenu(e, note.id);
-                  }}
-                  truncatePreview={truncatePreview}
-                  formatDate={formatDate}
-                  folderPath={getFolderPathForNote(note.folderId)}
-                />
-              );
-            })}
-          </List>
+          <>
+            {/* Notes Section */}
+            {(viewFilter === 'all' || viewFilter === 'notes') && (
+              <>
+                {/* For special folders, always show "No notes" when empty since tasks aren't available */}
+                {filteredNotes.length === 0 && (isSpecialFolder || viewFilter === 'notes') ? (
+                  <Box sx={{ padding: 2 }}>
+                    <Typography variant="body2" color="text.secondary">
+                      {isSearching
+                        ? 'No results found'
+                        : dateFilter !== 'any'
+                          ? 'No notes match the date filter'
+                          : 'No notes in this folder'}
+                    </Typography>
+                  </Box>
+                ) : filteredNotes.length > 0 ? (
+                  <List disablePadding>
+                    {filteredNotes.map((note, index) => {
+                      const isMultiSelected = selectedNoteIds.has(note.id);
+                      const isSingleSelected = selectedNoteId === note.id;
+                      return (
+                        <DraggableNoteItem
+                          key={note.id}
+                          note={note}
+                          index={index}
+                          isMultiSelected={isMultiSelected}
+                          isSingleSelected={isSingleSelected}
+                          selectedNoteIds={selectedNoteIds}
+                          onClick={(event) => {
+                            handleNoteClick(note.id, index, event);
+                          }}
+                          onContextMenu={(e) => {
+                            handleContextMenu(e, note.id);
+                          }}
+                          truncatePreview={truncatePreview}
+                          formatDate={formatDate}
+                          folderPath={getFolderPathForNote(note.folderId)}
+                        />
+                      );
+                    })}
+                  </List>
+                ) : null}
+              </>
+            )}
+
+            {/* Tasks Section - only show for regular folders */}
+            {!isSpecialFolder && (viewFilter === 'all' || viewFilter === 'tasks') && (
+              <>
+                {/* Divider between notes and tasks when showing all */}
+                {viewFilter === 'all' && filteredNotes.length > 0 && filteredTasks.length > 0 && (
+                  <Divider sx={{ my: 1 }}>
+                    <Typography variant="caption" color="text.secondary">
+                      Tasks
+                    </Typography>
+                  </Divider>
+                )}
+                {filteredTasks.length === 0 && viewFilter === 'tasks' ? (
+                  <Box sx={{ padding: 2 }}>
+                    <Typography variant="body2" color="text.secondary">
+                      {dateFilter !== 'any'
+                        ? 'No tasks match the date filter'
+                        : 'No tasks in this folder'}
+                    </Typography>
+                  </Box>
+                ) : filteredTasks.length > 0 ? (
+                  <Box sx={{ px: 1, py: 0.5 }}>
+                    {filteredTasks.map((task) => (
+                      <Box key={task.id} sx={{ mb: 1 }}>
+                        <TaskCard
+                          task={task}
+                          selected={selectedTaskId === task.id}
+                          onClick={() => {
+                            handleTaskClick(task);
+                          }}
+                        />
+                      </Box>
+                    ))}
+                  </Box>
+                ) : null}
+              </>
+            )}
+
+            {/* Show empty message when both are empty in 'all' filter (regular folders only) */}
+            {!isSpecialFolder &&
+              viewFilter === 'all' &&
+              filteredNotes.length === 0 &&
+              filteredTasks.length === 0 && (
+                <Box sx={{ padding: 2 }}>
+                  <Typography variant="body2" color="text.secondary">
+                    {isSearching
+                      ? 'No results found'
+                      : dateFilter !== 'any'
+                        ? 'No items match the date filter'
+                        : 'No items in this folder'}
+                  </Typography>
+                </Box>
+              )}
+          </>
         )}
       </Box>
 
@@ -1766,6 +2066,17 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Create Task Dialog */}
+      <CreateTaskDialog
+        open={showCreateTaskDialog}
+        onClose={() => {
+          setShowCreateTaskDialog(false);
+        }}
+        onCreated={handleTaskCreated}
+        defaultFolderId={isSpecialFolder || isAllNotesFolder ? null : selectedFolderId}
+        activeSdId={activeSdId}
+      />
     </Box>
   );
 };

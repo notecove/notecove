@@ -49,6 +49,11 @@ const mockElectronAPI = {
     createSnapshot: jest.fn().mockResolvedValue({ success: true, filename: 'test-snapshot.yjson' }),
     getInfo: jest.fn().mockResolvedValue(null),
     reloadFromCRDTLogs: jest.fn().mockResolvedValue({ success: true }),
+    getAllNotesCount: jest.fn().mockResolvedValue(0),
+    getDeletedNoteCount: jest.fn().mockResolvedValue(0),
+    getCountForFolder: jest.fn().mockResolvedValue(0),
+    emptyTrash: jest.fn().mockResolvedValue(undefined),
+    moveToSD: jest.fn().mockResolvedValue(undefined),
   },
   folder: {
     list: jest.fn().mockResolvedValue([]),
@@ -57,6 +62,10 @@ const mockElectronAPI = {
     delete: jest.fn(),
     rename: jest.fn(),
     move: jest.fn(),
+    reorder: jest.fn().mockResolvedValue(undefined),
+    getChildInfo: jest
+      .fn()
+      .mockResolvedValue({ hasChildren: false, childCount: 0, descendantCount: 0 }),
     onUpdated: jest.fn(() => () => {}),
     onSelected: jest.fn(() => () => {}),
   },
@@ -65,6 +74,7 @@ const mockElectronAPI = {
     create: jest.fn(),
     setActive: jest.fn(),
     getActive: jest.fn().mockResolvedValue('default'),
+    rename: jest.fn().mockResolvedValue(undefined),
     onUpdated: jest.fn(() => () => {}),
     onOpenSettings: jest.fn(() => () => {
       /* unsubscribe */
@@ -180,6 +190,17 @@ const mockElectronAPI = {
   checkboxSettings: {
     onChanged: jest.fn((_callback: () => void) => () => {}),
   },
+  app: {
+    getInfo: jest.fn().mockResolvedValue({
+      version: '0.0.0',
+      isDevBuild: false,
+      profileName: null,
+    }),
+  },
+  windowState: {
+    getSavedState: jest.fn().mockResolvedValue(null),
+    reportPanelLayout: jest.fn().mockResolvedValue(undefined),
+  },
   user: {
     getCurrentProfile: jest.fn().mockResolvedValue({
       profileId: 'test-profile-id',
@@ -189,6 +210,37 @@ const mockElectronAPI = {
     onProfileChanged: jest.fn(() => () => {
       /* unsubscribe */
     }),
+  },
+  task: {
+    list: jest.fn().mockResolvedValue([]),
+    create: jest.fn(),
+    onCreated: jest.fn(() => () => {}),
+    onUpdated: jest.fn(() => () => {}),
+    onDeleted: jest.fn(() => () => {}),
+  },
+  project: {
+    list: jest.fn().mockResolvedValue([]),
+    getStates: jest.fn().mockResolvedValue([]),
+    getBoards: jest.fn().mockResolvedValue([]),
+    addBoard: jest.fn().mockResolvedValue(undefined),
+    onCreated: jest.fn(() => () => {}),
+    onUpdated: jest.fn(() => () => {}),
+    onDeleted: jest.fn(() => () => {}),
+    onStateAdded: jest.fn(() => () => {}),
+    onStateUpdated: jest.fn(() => () => {}),
+    onStateRemoved: jest.fn(() => () => {}),
+    onStatesReordered: jest.fn(() => () => {}),
+    onBoardAdded: jest.fn(() => () => {}),
+    onBoardUpdated: jest.fn(() => () => {}),
+    onBoardRemoved: jest.fn(() => () => {}),
+  },
+  tags: {
+    list: jest.fn().mockResolvedValue([]),
+    onUpdated: jest.fn(() => () => {}),
+  },
+  profileMode: {
+    get: jest.fn().mockResolvedValue(null),
+    onChange: jest.fn(() => () => {}),
   },
 };
 /* eslint-enable @typescript-eslint/no-empty-function */
@@ -201,6 +253,9 @@ Object.defineProperty(window, 'electronAPI', {
 describe('Multi-SD Bugs', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Reset sd.list to return empty array by default
+    // Individual tests can override this
+    mockElectronAPI.sd.list.mockResolvedValue([]);
   });
 
   describe('Bug 1: SD directory not created on disk', () => {
@@ -285,10 +340,12 @@ describe('Multi-SD Bugs', () => {
       });
 
       // Verify both SDs show different folders
-      await waitFor(() => {
-        expect(screen.getByText('Family')).toBeInTheDocument();
-        expect(screen.getByText('Projects')).toBeInTheDocument();
-      });
+      const familyFolder = await screen.findByText('Family');
+      expect(familyFolder).toBeInTheDocument();
+
+      // Projects appears in both the folder tree and ProjectsSection, so check for at least one
+      const projectsElements = await screen.findAllByText('Projects');
+      expect(projectsElements.length).toBeGreaterThan(0);
 
       // Verify SDs are displayed
       const personalSD = screen.getByText('Personal');

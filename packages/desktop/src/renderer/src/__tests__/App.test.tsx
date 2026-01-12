@@ -14,6 +14,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from '../App';
 
+// No-op function for mock return values
+// eslint-disable-next-line @typescript-eslint/no-empty-function
+const noop = () => {};
+
 // Mock window.electronAPI
 const mockElectronAPI = {
   platform: 'darwin',
@@ -278,6 +282,24 @@ const mockElectronAPI = {
     getSavedState: jest.fn().mockResolvedValue(null),
     reportVisibleNotes: jest.fn().mockResolvedValue(undefined),
   },
+  task: {
+    list: jest.fn().mockResolvedValue([]),
+    create: jest.fn(),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
+  },
+  project: {
+    list: jest.fn().mockResolvedValue([]),
+    getStates: jest.fn().mockResolvedValue([]),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
+    onStateAdded: jest.fn().mockReturnValue(noop),
+    onStateUpdated: jest.fn().mockReturnValue(noop),
+    onStateRemoved: jest.fn().mockReturnValue(noop),
+    onStatesReordered: jest.fn().mockReturnValue(noop),
+  },
 };
 
 Object.defineProperty(window, 'electronAPI', {
@@ -375,13 +397,18 @@ describe('App', () => {
     await waitFor(() => {
       // After panel sizes load, notes list should show loading or empty state
       const hasLoading = screen.queryByText('Loading notes...');
-      const hasEmpty = screen.queryByText('No notes in this folder');
-      expect(hasLoading ?? hasEmpty).toBeTruthy();
+      // Message depends on folder type and view filter
+      const hasEmptyItems = screen.queryByText('No items in this folder');
+      const hasEmptyNotes = screen.queryByText('No notes in this folder');
+      expect(hasLoading ?? hasEmptyItems ?? hasEmptyNotes).toBeTruthy();
     });
 
     // Wait for notes to load and show empty state
     await waitFor(() => {
-      expect(screen.getByText('No notes in this folder')).toBeInTheDocument();
+      // Message can be "No items" or "No notes" depending on context
+      const hasEmptyItems = screen.queryByText('No items in this folder');
+      const hasEmptyNotes = screen.queryByText('No notes in this folder');
+      expect(hasEmptyItems ?? hasEmptyNotes).toBeTruthy();
     });
   });
 

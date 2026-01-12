@@ -1,0 +1,186 @@
+/**
+ * BoardSettingsDialog Component
+ *
+ * Dialog for creating and editing Kanban boards.
+ * Supports both state-based and custom filter-based boards.
+ * Phase 4: Kanban (Desktop) - Board Configuration UI
+ */
+
+import { useState, useCallback, useEffect } from 'react';
+import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
+  TextField,
+  Box,
+  ToggleButtonGroup,
+  ToggleButton,
+  Typography,
+  Divider,
+} from '@mui/material';
+import type { KanbanBoardConfig, KanbanColumnConfig, StateConfig } from '@notecove/shared';
+import { StateColumnConfig } from './StateColumnConfig';
+import { CustomColumnConfig } from './CustomColumnConfig';
+
+export interface BoardSettingsDialogProps {
+  /** Whether the dialog is open */
+  open: boolean;
+  /** Callback when the dialog is closed */
+  onClose: () => void;
+  /** Callback when the board is saved */
+  onSave: (board: KanbanBoardConfig) => void;
+  /** Existing board to edit (undefined for new board) */
+  board?: KanbanBoardConfig;
+  /** Project states (for state-based boards) */
+  states: StateConfig[];
+  /** Project ID */
+  projectId: string;
+}
+
+export function BoardSettingsDialog({
+  open,
+  onClose,
+  onSave,
+  board,
+  states,
+  projectId: _projectId,
+}: BoardSettingsDialogProps) {
+  const isEditing = !!board;
+
+  // Form state
+  const [name, setName] = useState(board?.name ?? 'New Board');
+  const [boardType, setBoardType] = useState<'state-based' | 'custom'>(
+    board?.boardType ?? 'state-based'
+  );
+  const [columns, setColumns] = useState<KanbanColumnConfig[]>(board?.columns ?? []);
+
+  // Reset form when dialog opens or board changes
+  useEffect(() => {
+    if (open) {
+      setName(board?.name ?? 'New Board');
+      setBoardType(board?.boardType ?? 'state-based');
+      setColumns(board?.columns ?? getDefaultColumns(states, board?.boardType ?? 'state-based'));
+    }
+  }, [open, board, states]);
+
+  // Handle board type change
+  const handleBoardTypeChange = useCallback(
+    (_event: React.MouseEvent<HTMLElement>, newType: 'state-based' | 'custom' | null) => {
+      if (newType) {
+        setBoardType(newType);
+        // Reset columns to defaults for the new type
+        setColumns(getDefaultColumns(states, newType));
+      }
+    },
+    [states]
+  );
+
+  // Handle save
+  const handleSave = useCallback(() => {
+    const boardConfig: KanbanBoardConfig = {
+      id: board?.id ?? crypto.randomUUID(),
+      name: name.trim() || 'Unnamed Board',
+      boardType,
+      columns,
+    };
+    onSave(boardConfig);
+    onClose();
+  }, [board?.id, name, boardType, columns, onSave, onClose]);
+
+  // Check if form is valid
+  const isValid = name.trim().length > 0 && columns.length > 0;
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>{isEditing ? 'Edit Board' : 'Create Board'}</DialogTitle>
+      <DialogContent>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, pt: 1 }}>
+          {/* Board Name */}
+          <TextField
+            label="Board Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            fullWidth
+            autoFocus
+          />
+
+          {/* Board Type Toggle */}
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>
+              Board Type
+            </Typography>
+            <ToggleButtonGroup
+              value={boardType}
+              exclusive
+              onChange={handleBoardTypeChange}
+              size="small"
+            >
+              <ToggleButton value="state-based">State-Based</ToggleButton>
+              <ToggleButton value="custom">Custom</ToggleButton>
+            </ToggleButtonGroup>
+            <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'text.secondary' }}>
+              {boardType === 'state-based'
+                ? 'Columns map to workflow states. Dropping a task changes its state.'
+                : 'Columns filter tasks by criteria. Tasks can appear based on priority, type, etc.'}
+            </Typography>
+          </Box>
+
+          <Divider />
+
+          {/* Column Configuration */}
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 2 }}>
+              Columns
+            </Typography>
+            {boardType === 'state-based' ? (
+              <StateColumnConfig columns={columns} states={states} onChange={setColumns} />
+            ) : (
+              <CustomColumnConfig columns={columns} onChange={setColumns} />
+            )}
+          </Box>
+        </Box>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={handleSave} variant="contained" disabled={!isValid}>
+          {isEditing ? 'Save' : 'Create'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * Get default columns for a board type
+ */
+function getDefaultColumns(
+  states: StateConfig[],
+  boardType: 'state-based' | 'custom'
+): KanbanColumnConfig[] {
+  if (boardType === 'state-based') {
+    // Create one column per state
+    return states
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map((state, index) => ({
+        id: state.id, // Use state ID as column ID for state-based boards
+        name: state.name,
+        stateId: state.id,
+        color: state.color,
+        order: index,
+      }));
+  } else {
+    // Default custom board with some example columns
+    return [
+      {
+        id: crypto.randomUUID(),
+        name: 'All Tasks',
+        order: 0,
+      },
+    ];
+  }
+}
+
+export default BoardSettingsDialog;

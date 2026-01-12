@@ -335,7 +335,7 @@ test.describe('Markdown Export - File Menu', () => {
 
   test('should export notes from folder when viewing a specific folder', async () => {
     // Select "All Notes" first to ensure we create a root-level folder
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create a folder first

@@ -16,6 +16,7 @@ import type {
   User,
   AppState,
   SearchResult,
+  UnifiedSearchResult,
   SchemaVersionRecord,
   StorageDirCache,
   NoteSyncState,
@@ -40,6 +41,10 @@ import { SyncStateRepository } from './sync-state-repository';
 import { ProfilePresenceRepository } from './profile-presence-repository';
 import { ImageRepository } from './image-repository';
 import { CommentRepository } from './comment-repository';
+import { ProjectRepository } from './project-repository';
+import { TaskRepository } from './task-repository';
+import { BoardRepository } from './board-repository';
+import { TaskBoardPositionRepository } from './task-board-position-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -54,6 +59,10 @@ export class SqliteDatabase implements Database {
   private readonly profilePresenceRepo: ProfilePresenceRepository;
   private readonly imageRepo: ImageRepository;
   private readonly commentRepo: CommentRepository;
+  private readonly projectRepo: ProjectRepository;
+  private readonly taskRepo: TaskRepository;
+  private readonly boardRepo: BoardRepository;
+  private readonly taskBoardPositionRepo: TaskBoardPositionRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -68,6 +77,10 @@ export class SqliteDatabase implements Database {
     this.profilePresenceRepo = new ProfilePresenceRepository(adapter);
     this.imageRepo = new ImageRepository(adapter);
     this.commentRepo = new CommentRepository(adapter);
+    this.projectRepo = new ProjectRepository(adapter);
+    this.taskRepo = new TaskRepository(adapter);
+    this.boardRepo = new BoardRepository(adapter);
+    this.taskBoardPositionRepo = new TaskBoardPositionRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -146,6 +159,36 @@ export class SqliteDatabase implements Database {
 
   async searchNotes(query: string, limit = 50): Promise<SearchResult[]> {
     return this.noteRepo.searchNotes(query, limit);
+  }
+
+  /**
+   * Search both notes and tasks, returning unified results sorted by rank.
+   * Notes that are tasks are excluded from note results to avoid duplicates.
+   */
+  async searchUnified(query: string, limit = 50): Promise<UnifiedSearchResult[]> {
+    // Search notes (excluding tasks)
+    const noteResults = await this.noteRepo.searchNotesExcludingTasks(query, limit);
+
+    // Search tasks with snippet info
+    const taskResults = await this.taskRepo.searchTasksWithSnippet(query, limit);
+
+    // Combine and sort by rank (lower is better in FTS5)
+    const combined: UnifiedSearchResult[] = [
+      ...noteResults.map(
+        (r): UnifiedSearchResult => ({
+          type: 'note',
+          noteId: r.noteId,
+          title: r.title,
+          snippet: r.snippet,
+          rank: r.rank,
+        })
+      ),
+      ...taskResults,
+    ];
+
+    // Sort by rank (lower is better) and take top results
+    combined.sort((a, b) => a.rank - b.rank);
+    return combined.slice(0, limit);
   }
 
   async reindexNotes(onProgress?: (current: number, total: number) => void): Promise<void> {
@@ -532,5 +575,51 @@ export class SqliteDatabase implements Database {
 
   async deleteReactionsForTarget(targetType: 'thread' | 'reply', targetId: UUID): Promise<void> {
     return this.commentRepo.deleteReactionsForTarget(targetType, targetId);
+  }
+
+  // ============================================================================
+  // Project Operations - Delegated to ProjectRepository
+  // ============================================================================
+
+  /**
+   * Get projects that use a folder as their default folder
+   * Used to prevent deleting folders that are project defaults
+   */
+  async getProjectsUsingFolderAsDefault(
+    folderId: UUID
+  ): Promise<{ id: UUID; name: string; slugPrefix: string }[]> {
+    return this.projectRepo.getProjectsUsingFolderAsDefault(folderId);
+  }
+
+  /**
+   * Get the project repository for direct access
+   * Useful for IPC handlers that need full repository access
+   */
+  getProjectRepository(): ProjectRepository {
+    return this.projectRepo;
+  }
+
+  /**
+   * Get the task repository for direct access
+   * Useful for IPC handlers that need full repository access
+   */
+  getTaskRepository(): TaskRepository {
+    return this.taskRepo;
+  }
+
+  /**
+   * Get the board repository for direct access
+   * Useful for IPC handlers that need full repository access
+   */
+  getBoardRepository(): BoardRepository {
+    return this.boardRepo;
+  }
+
+  /**
+   * Get the task board position repository for direct access
+   * Useful for IPC handlers that need full repository access
+   */
+  getTaskBoardPositionRepository(): TaskBoardPositionRepository {
+    return this.taskBoardPositionRepo;
   }
 }

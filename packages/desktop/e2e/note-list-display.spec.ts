@@ -89,7 +89,7 @@ test.describe('Note List Display - Link Resolution', () => {
 
     // Step 3: Verify the notes list shows the linked note's title, not the UUID
     // Find the note in the notes list by clicking on All Notes
-    const allNotesButton = page.locator('[aria-label="All Notes"]').first();
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
     await page.waitForTimeout(1000);
 
@@ -142,7 +142,7 @@ test.describe('Note List Display - Link Resolution', () => {
     await page.waitForTimeout(3500); // Wait for auto-save and database update
 
     // Step 3: Verify the notes list snippet shows the linked note's title, not the UUID
-    const allNotesButton = page.locator('[aria-label="All Notes"]').first();
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
     await page.waitForTimeout(1000);
 
@@ -173,7 +173,7 @@ test.describe('Note List Display - Link Resolution', () => {
     await page.waitForTimeout(2500); // Wait for auto-save and database update
 
     // Verify the notes list shows "deleted note" for the broken link
-    const allNotesButton = page.locator('[aria-label="All Notes"]').first();
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
     await page.waitForTimeout(1000);
 
@@ -209,7 +209,7 @@ test.describe('Note List Display - Snippet Generation', () => {
     await page.waitForTimeout(3500); // Wait for auto-save (increased for debounce)
 
     // Navigate to All Notes to see the list
-    const allNotesButton = page.locator('[aria-label="All Notes"]').first();
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
     await page.waitForTimeout(1000);
 
@@ -243,7 +243,7 @@ test.describe('Note List Display - Snippet Generation', () => {
     await page.waitForTimeout(2500); // Wait for auto-save
 
     // Navigate to All Notes
-    const allNotesButton = page.locator('[aria-label="All Notes"]').first();
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
     await page.waitForTimeout(1000);
 
@@ -275,7 +275,7 @@ test.describe('Note List Display - Snippet Generation', () => {
     await page.waitForTimeout(3500); // Wait for auto-save
 
     // Navigate to All Notes
-    const allNotesButton = page.locator('[aria-label="All Notes"]').first();
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
     await page.waitForTimeout(1000);
 
@@ -308,7 +308,7 @@ test.describe('Note List Display - Snippet Generation', () => {
     await page.waitForTimeout(3500); // Wait for auto-save
 
     // Navigate to All Notes
-    const allNotesButton = page.locator('[aria-label="All Notes"]').first();
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
     await page.waitForTimeout(1000);
 

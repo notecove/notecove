@@ -1,0 +1,318 @@
+/**
+ * Kanban Board Component
+ *
+ * Main Kanban board displaying columns with draggable task cards.
+ * Phase 4: Kanban (Desktop)
+ */
+
+import React, { useMemo } from 'react';
+import { Box, Typography } from '@mui/material';
+import { countMatchingCriteria } from '@notecove/shared';
+import { KanbanColumn, type KanbanColumnConfig, type KanbanTask } from './KanbanColumn';
+import type { TaskCache } from '../../types/electron';
+
+/** Board position entry from the database */
+interface BoardPositionEntry {
+  taskId: string;
+  columnId: string | null;
+  position: number;
+}
+
+interface KanbanBoardProps {
+  /** Board configuration */
+  board: {
+    id: string;
+    name: string;
+    boardType: 'state-based' | 'custom';
+    columns: KanbanColumnConfig[];
+  };
+  /** All tasks for this project */
+  tasks: TaskCache[];
+  /** Project states for mapping */
+  states: Array<{
+    id: string;
+    name: string;
+    color: string;
+    isTerminal: boolean;
+    order: number;
+  }>;
+  /** Project slug prefix for task slugs */
+  projectSlugPrefix: string;
+  /** Project ID */
+  projectId: string;
+  /** Currently selected task */
+  selectedTaskId?: string | null;
+  /** Board positions for custom boards (taskId -> column/position) */
+  boardPositions?: BoardPositionEntry[] | undefined;
+  /** Callback when a task is clicked */
+  onTaskClick: (taskId: string) => void;
+  /** Callback when a task is double-clicked */
+  onTaskDoubleClick?: (taskId: string) => void;
+  /** Callback when task state changes (from drag-drop on state-based boards) */
+  onTaskStateChange: (taskId: string, stateId: string) => Promise<void>;
+  /** Callback when task position changes (from drag-drop on custom boards) */
+  onTaskPositionChange?: (taskId: string, columnId: string, position: number) => Promise<void>;
+}
+
+/** Map a TaskCache to a KanbanTask with display data */
+function mapTaskToKanbanTask(
+  task: TaskCache,
+  states: KanbanBoardProps['states'],
+  projectSlugPrefix: string,
+  projectId: string
+): KanbanTask {
+  const state = states.find((s) => s.id === task.stateId);
+
+  return {
+    // TaskCardData fields
+    id: task.id,
+    title: task.title || 'Untitled Task',
+    projectSlugPrefix,
+    stateName: state?.name ?? 'Unknown',
+    stateColor: state?.color ?? '#888888',
+    priority: task.priority,
+    typeName: task.typeName ?? null,
+    color: task.color ?? null,
+    hasUncompletedBlockers: task.hasUncompletedBlockers ?? false,
+    childCount: task.childCount ?? 0,
+    modified: task.modified,
+    isTerminal: state?.isTerminal ?? false,
+    // Additional fields for drag
+    taskId: task.id,
+    projectId,
+    stateId: task.stateId,
+  };
+}
+
+export const KanbanBoard: React.FC<KanbanBoardProps> = ({
+  board,
+  tasks,
+  states,
+  projectSlugPrefix,
+  projectId,
+  selectedTaskId,
+  boardPositions,
+  onTaskClick,
+  onTaskDoubleClick,
+  onTaskStateChange,
+  onTaskPositionChange,
+}) => {
+  // Create a map of positions by taskId for quick lookup
+  const positionsByTaskId = useMemo(() => {
+    const map = new Map<string, BoardPositionEntry>();
+    if (boardPositions) {
+      for (const pos of boardPositions) {
+        map.set(pos.taskId, pos);
+      }
+    }
+    return map;
+  }, [boardPositions]);
+
+  // Group tasks by column (based on stateId for state-based boards)
+  const tasksByColumn = useMemo(() => {
+    const result: Record<string, KanbanTask[]> = {};
+
+    // Initialize all columns with empty arrays
+    for (const column of board.columns) {
+      result[column.id] = [];
+    }
+
+    // Group tasks
+    for (const task of tasks) {
+      // Skip deleted tasks
+      if (task.deleted) continue;
+
+      if (board.boardType === 'state-based') {
+        // Find column by stateId
+        const column = board.columns.find((c) => c.stateId === task.stateId);
+        if (column) {
+          const kanbanTask = mapTaskToKanbanTask(task, states, projectSlugPrefix, projectId);
+          result[column.id]?.push(kanbanTask);
+        }
+      } else {
+        // Custom boards: check for explicit position first, then fall back to filter matching
+        const explicitPosition = positionsByTaskId.get(task.id);
+
+        if (explicitPosition && explicitPosition.columnId) {
+          // Task has an explicit position - use it
+          const column = board.columns.find((c) => c.id === explicitPosition.columnId);
+          if (column) {
+            const kanbanTask = mapTaskToKanbanTask(task, states, projectSlugPrefix, projectId);
+            result[column.id]?.push(kanbanTask);
+            continue; // Skip filter matching
+          }
+        }
+
+        // Fall back to filter matching - task appears in the MOST SPECIFIC matching column
+        const state = states.find((s) => s.id === task.stateId);
+        const filterableTask = {
+          stateId: task.stateId,
+          typeId: task.typeId ?? null,
+          priority: task.priority,
+          hasUncompletedBlockers: task.hasUncompletedBlockers ?? false,
+          isTerminal: state?.isTerminal ?? false,
+        };
+
+        // Find the best matching column (most criteria matched)
+        let bestColumn: KanbanColumnConfig | null = null;
+        let bestScore = -1;
+
+        // Sort columns by order to ensure consistent tie-breaking
+        const sortedColumns = [...board.columns].sort((a, b) => a.order - b.order);
+
+        for (const column of sortedColumns) {
+          const score = countMatchingCriteria(filterableTask, column.filter);
+          if (score > bestScore) {
+            bestScore = score;
+            bestColumn = column;
+          }
+        }
+
+        if (bestColumn && bestScore >= 0) {
+          const kanbanTask = mapTaskToKanbanTask(task, states, projectSlugPrefix, projectId);
+          result[bestColumn.id]?.push(kanbanTask);
+        }
+      }
+    }
+
+    // Sort tasks in each column
+    for (const columnId in result) {
+      if (board.boardType === 'custom') {
+        // For custom boards, sort by explicit position first, then by modified date
+        result[columnId]?.sort((a, b) => {
+          const posA = positionsByTaskId.get(a.taskId);
+          const posB = positionsByTaskId.get(b.taskId);
+          // Tasks with positions come first, sorted by position
+          if (posA && posB) {
+            return posA.position - posB.position;
+          }
+          if (posA) return -1;
+          if (posB) return 1;
+          // Fall back to modified date (most recent first)
+          return b.modified - a.modified;
+        });
+      } else {
+        // For state-based boards, sort by modified date (most recent first)
+        result[columnId]?.sort((a, b) => b.modified - a.modified);
+      }
+    }
+
+    return result;
+  }, [
+    board.columns,
+    board.boardType,
+    tasks,
+    states,
+    projectSlugPrefix,
+    projectId,
+    positionsByTaskId,
+  ]);
+
+  // Handle task drop on column (from cross-column drop)
+  const handleTaskDrop = async (taskId: string, columnId: string, stateId: string | null) => {
+    if (board.boardType === 'custom' && onTaskPositionChange) {
+      // For custom boards, save the position
+      // Calculate a position at the end of the column
+      const tasksInColumn = tasksByColumn[columnId] ?? [];
+      const lastTask = tasksInColumn[tasksInColumn.length - 1];
+      const lastPosition = lastTask ? (positionsByTaskId.get(lastTask.taskId)?.position ?? 0) : 0;
+      const newPosition = lastPosition + 1024;
+
+      await onTaskPositionChange(taskId, columnId, newPosition);
+    } else if (stateId) {
+      // For state-based boards, change the state
+      await onTaskStateChange(taskId, stateId);
+    }
+  };
+
+  // Handle task reordering within a column
+  const handleTaskReorder = async (taskId: string, columnId: string, targetIndex: number) => {
+    if (!onTaskPositionChange || board.boardType !== 'custom') return;
+
+    const tasksInColumn = tasksByColumn[columnId] ?? [];
+
+    // Find current task position in the list (if in same column)
+    const currentIndex = tasksInColumn.findIndex((t) => t.taskId === taskId);
+    if (currentIndex === targetIndex || currentIndex === targetIndex - 1) {
+      // No change needed
+      return;
+    }
+
+    // Calculate new position between adjacent tasks
+    let newPosition: number;
+
+    if (targetIndex === 0) {
+      // Insert at the beginning
+      const firstTask = tasksInColumn[0];
+      const firstPosition = firstTask
+        ? (positionsByTaskId.get(firstTask.taskId)?.position ?? 1024)
+        : 1024;
+      newPosition = firstPosition / 2;
+    } else if (targetIndex >= tasksInColumn.length) {
+      // Insert at the end
+      const lastTask = tasksInColumn[tasksInColumn.length - 1];
+      const lastPosition = lastTask ? (positionsByTaskId.get(lastTask.taskId)?.position ?? 0) : 0;
+      newPosition = lastPosition + 1024;
+    } else {
+      // Insert between two tasks
+      const taskBefore = tasksInColumn[targetIndex - 1];
+      const taskAfter = tasksInColumn[targetIndex];
+      const posBefore = taskBefore ? (positionsByTaskId.get(taskBefore.taskId)?.position ?? 0) : 0;
+      const posAfter = taskAfter
+        ? (positionsByTaskId.get(taskAfter.taskId)?.position ?? posBefore + 2048)
+        : posBefore + 2048;
+      newPosition = (posBefore + posAfter) / 2;
+    }
+
+    await onTaskPositionChange(taskId, columnId, newPosition);
+  };
+
+  if (board.columns.length === 0) {
+    return (
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          height: '100%',
+          color: 'text.secondary',
+        }}
+      >
+        <Typography variant="body1">No columns configured for this board</Typography>
+      </Box>
+    );
+  }
+
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        gap: 2,
+        padding: 2,
+        height: '100%',
+        overflowX: 'auto',
+        alignItems: 'stretch',
+      }}
+    >
+      {board.columns
+        .slice()
+        .sort((a, b) => a.order - b.order)
+        .map((column) => (
+          <KanbanColumn
+            key={column.id}
+            column={column}
+            tasks={tasksByColumn[column.id] ?? []}
+            selectedTaskId={selectedTaskId ?? null}
+            isCustomBoard={board.boardType === 'custom'}
+            onTaskClick={onTaskClick}
+            onTaskDrop={(taskId, columnId, stateId) => void handleTaskDrop(taskId, columnId, stateId)}
+            {...(onTaskDoubleClick && { onTaskDoubleClick })}
+            {...(board.boardType === 'custom' && {
+              onTaskReorder: (taskId, columnId, targetIndex) =>
+                void handleTaskReorder(taskId, columnId, targetIndex),
+            })}
+          />
+        ))}
+    </Box>
+  );
+};

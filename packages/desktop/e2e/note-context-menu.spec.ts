@@ -309,7 +309,7 @@ test.describe('Note Deletion', () => {
     await page.waitForTimeout(500);
 
     // Now switch back to "All Notes"
-    const allNotes = page.locator('text=All Notes').first();
+    const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
     await page.waitForTimeout(1000);
 
@@ -412,7 +412,7 @@ test.describe('Note Deletion', () => {
     expect(afterRestoreCount).toBe(0);
 
     // Navigate back to All Notes
-    const allNotes = page.locator('text=All Notes').first();
+    const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
     await page.waitForTimeout(1000);
 
@@ -479,7 +479,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForTimeout(1000);
 
     // Select "All Notes" first to ensure we create a root-level folder
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create a folder first
@@ -555,7 +555,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const beforeCount = await notesList.locator('li').count();
 
     // NOW create the folder - first select All Notes to ensure root-level folder
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     const plusButton = page.locator('button[title="Create folder"]');
@@ -579,8 +579,8 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForSelector('text=Work Notes', { timeout: 5000 });
 
     // Click "All Notes" to switch back to view our note
-    await page.waitForSelector('text=All Notes', { timeout: 5000 });
-    const allNotesItem = page.locator('text=All Notes').first();
+    await page.waitForSelector('text=All Notes/Tasks', { timeout: 5000 });
+    const allNotesItem = page.locator('text=All Notes/Tasks').first();
     await allNotesItem.click();
     await page.waitForTimeout(1500);
 
@@ -630,7 +630,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForTimeout(1000);
 
     // Select "All Notes" first to ensure we create a root-level folder
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create a folder
@@ -692,7 +692,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await expect(folderNotesList.locator('li')).toHaveCount(0);
 
     // Click "All Notes" to verify note is there
-    const allNotes = page.locator('text=All Notes').first();
+    const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
     await page.waitForTimeout(1000);
 
@@ -707,7 +707,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForTimeout(1000);
 
     // Select "All Notes" first to ensure we create root-level folders
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create two folders
@@ -787,7 +787,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForTimeout(1000);
 
     // Select "All Notes" first to ensure we create a root-level folder
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create a folder
@@ -860,7 +860,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const beforeCount = await notesList.locator('li').count();
 
     // NOW create the folder - first select All Notes to ensure root-level folder
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     const plusButton = page.locator('button[title="Create folder"]');
@@ -882,8 +882,8 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForSelector('text=Test Folder', { timeout: 5000 });
 
     // Click "All Notes" to switch back to view our note
-    await page.waitForSelector('text=All Notes', { timeout: 5000 });
-    const allNotesItem = page.locator('text=All Notes').first();
+    await page.waitForSelector('text=All Notes/Tasks', { timeout: 5000 });
+    const allNotesItem = page.locator('text=All Notes/Tasks').first();
     await allNotesItem.click();
     await page.waitForTimeout(1500);
 

@@ -9,6 +9,10 @@ import { SettingsDialog } from '../SettingsDialog';
 import { FeatureFlagsProvider } from '../../../contexts/FeatureFlagsContext';
 import { CheckboxSettingsProvider } from '../../../contexts/CheckboxSettingsContext';
 
+// No-op function for mock return values
+// eslint-disable-next-line @typescript-eslint/no-empty-function
+const noop = () => {};
+
 // Mock window.electronAPI
 const mockElectronAPI = {
   sd: {
@@ -18,6 +22,12 @@ const mockElectronAPI = {
     getActive: jest.fn(),
     selectPath: jest.fn(),
     getCloudStoragePaths: jest.fn().mockResolvedValue({}),
+  },
+  project: {
+    list: jest.fn().mockResolvedValue([]),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
   },
   appState: {
     get: jest.fn().mockImplementation((key: string) => {
@@ -156,6 +166,7 @@ describe('SettingsDialog', () => {
     });
 
     expect(screen.getByRole('tab', { name: 'Storage Directories' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Projects' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'User' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Appearance' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Web Server' })).toBeInTheDocument();

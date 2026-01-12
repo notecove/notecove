@@ -1,0 +1,208 @@
+/**
+ * TaskCard Component Tests
+ */
+
+import { render, screen, fireEvent } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { TaskCard, type TaskCardData } from '../TaskCard';
+
+// Mock task data
+const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => ({
+  id: '550e8400-e29b-41d4-a716-446655440000',
+  title: 'Fix the login flow bug',
+  projectSlugPrefix: 'myproj',
+  stateName: 'In Progress',
+  stateColor: '#3B82F6',
+  priority: 3,
+  typeName: 'Bug',
+  color: null,
+  hasUncompletedBlockers: false,
+  childCount: 0,
+  modified: Date.now() - 3600000, // 1 hour ago
+  isTerminal: false,
+  ...overrides,
+});
+
+describe('TaskCard', () => {
+  it('renders task title', () => {
+    const task = createMockTask();
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByText('Fix the login flow bug')).toBeInTheDocument();
+  });
+
+  it('renders "Untitled Task" when title is empty', () => {
+    const task = createMockTask({ title: '' });
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByText('Untitled Task')).toBeInTheDocument();
+  });
+
+  it('renders state with correct color', () => {
+    const task = createMockTask({ stateColor: '#22C55E' });
+    render(<TaskCard task={task} />);
+
+    // The state dot should have the correct background color
+    const container = screen.getByTestId(`task-card-${task.id}`);
+    // State dot is indicated by the left border color
+    expect(container).toHaveStyle('border-left-color: #22C55E');
+  });
+
+  it('renders priority indicator', () => {
+    const task = createMockTask({ priority: 4 });
+    render(<TaskCard task={task} />);
+
+    // Priority indicator should be present with correct aria-label
+    expect(screen.getByRole('img', { name: 'Priority 4 of 5' })).toBeInTheDocument();
+  });
+
+  it('renders type badge when type is set', () => {
+    const task = createMockTask({ typeName: 'Feature' });
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByText('Feature')).toBeInTheDocument();
+  });
+
+  it('does not render type badge when type is null', () => {
+    const task = createMockTask({ typeName: null });
+    render(<TaskCard task={task} />);
+
+    expect(screen.queryByText('Bug')).not.toBeInTheDocument();
+    expect(screen.queryByText('Feature')).not.toBeInTheDocument();
+  });
+
+  it('renders blocking indicator when task has uncompleted blockers', () => {
+    const task = createMockTask({ hasUncompletedBlockers: true });
+    render(<TaskCard task={task} />);
+
+    // Warning icon should be present with aria-label (from Tooltip)
+    expect(screen.getByLabelText('Has uncompleted blockers')).toBeInTheDocument();
+  });
+
+  it('does not render blocking indicator when task has no blockers', () => {
+    const task = createMockTask({ hasUncompletedBlockers: false });
+    render(<TaskCard task={task} />);
+
+    expect(screen.queryByLabelText('Has uncompleted blockers')).not.toBeInTheDocument();
+  });
+
+  it('renders child count badge when task has children', () => {
+    const task = createMockTask({ childCount: 5 });
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByText('5')).toBeInTheDocument();
+    expect(screen.getByLabelText('5 subtasks')).toBeInTheDocument();
+  });
+
+  it('uses singular "subtask" for child count of 1', () => {
+    const task = createMockTask({ childCount: 1 });
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByLabelText('1 subtask')).toBeInTheDocument();
+  });
+
+  it('does not render child count badge when task has no children', () => {
+    const task = createMockTask({ childCount: 0 });
+    render(<TaskCard task={task} />);
+
+    expect(screen.queryByLabelText(/subtask/)).not.toBeInTheDocument();
+  });
+
+  it('calls onClick handler when clicked', () => {
+    const task = createMockTask();
+    const handleClick = jest.fn();
+    render(<TaskCard task={task} onClick={handleClick} />);
+
+    fireEvent.click(screen.getByTestId(`task-card-${task.id}`));
+    expect(handleClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onDoubleClick handler when double-clicked', () => {
+    const task = createMockTask();
+    const handleDoubleClick = jest.fn();
+    render(<TaskCard task={task} onDoubleClick={handleDoubleClick} />);
+
+    fireEvent.doubleClick(screen.getByTestId(`task-card-${task.id}`));
+    expect(handleDoubleClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onContextMenu handler when right-clicked', () => {
+    const task = createMockTask();
+    const handleContextMenu = jest.fn();
+    render(<TaskCard task={task} onContextMenu={handleContextMenu} />);
+
+    fireEvent.contextMenu(screen.getByTestId(`task-card-${task.id}`));
+    expect(handleContextMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies selected styling when selected', () => {
+    const task = createMockTask();
+    render(<TaskCard task={task} selected />);
+
+    const container = screen.getByTestId(`task-card-${task.id}`);
+    // Should have primary.main border color when selected
+    expect(container).toHaveStyle('border-color: #1976d2');
+  });
+
+  it('renders slug in monospace font', () => {
+    const task = createMockTask();
+    render(<TaskCard task={task} />);
+
+    // Slug should be displayed (starts with project prefix)
+    const slugElement = screen.getByText(/myproj-/);
+    expect(slugElement).toBeInTheDocument();
+  });
+
+  it('displays relative time for modified timestamp', () => {
+    const task = createMockTask({ modified: Date.now() - 3600000 }); // 1 hour ago
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByText('1h ago')).toBeInTheDocument();
+  });
+
+  it('displays "just now" for very recent modifications', () => {
+    const task = createMockTask({ modified: Date.now() - 30000 }); // 30 seconds ago
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByText('just now')).toBeInTheDocument();
+  });
+
+  it('displays date for modifications older than a week', () => {
+    const eightDaysAgo = Date.now() - 8 * 86400000;
+    const task = createMockTask({ modified: eightDaysAgo });
+    render(<TaskCard task={task} />);
+
+    // Should show a date format like "Jan 1"
+    const dateElement = screen.getByText(/[A-Z][a-z]{2} \d{1,2}/);
+    expect(dateElement).toBeInTheDocument();
+  });
+
+  it('applies completed styling for terminal tasks', () => {
+    const task = createMockTask({ isTerminal: true, stateName: 'Done' });
+    render(<TaskCard task={task} />);
+
+    const container = screen.getByTestId(`task-card-${task.id}`);
+    // Should have reduced opacity for completed tasks
+    expect(container).toHaveStyle('opacity: 0.6');
+  });
+
+  it('applies strikethrough to title for terminal tasks', () => {
+    const task = createMockTask({ isTerminal: true, stateName: 'Done' });
+    render(<TaskCard task={task} />);
+
+    const title = screen.getByText('Fix the login flow bug');
+    expect(title).toHaveStyle('text-decoration: line-through');
+  });
+
+  it('does not apply completed styling for non-terminal tasks', () => {
+    const task = createMockTask({ isTerminal: false });
+    render(<TaskCard task={task} />);
+
+    const container = screen.getByTestId(`task-card-${task.id}`);
+    expect(container).toHaveStyle('opacity: 1');
+
+    const title = screen.getByText('Fix the login flow bug');
+    expect(title).toHaveStyle('text-decoration: none');
+  });
+});

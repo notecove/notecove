@@ -8,6 +8,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { FolderData, NoteCache } from '@notecove/shared';
 import { generateCompactId } from '@notecove/shared';
+import type { SqliteDatabase } from '../../database';
 
 /**
  * Register all folder-related IPC handlers
@@ -306,6 +307,17 @@ function handleDeleteFolder(ctx: HandlerContext) {
 
     if (!folder) {
       throw new Error(`Folder ${folderId} not found`);
+    }
+
+    // Check if folder is used as a project default
+    const sqliteDb = database as SqliteDatabase;
+    const projectsUsingFolder = await sqliteDb.getProjectsUsingFolderAsDefault(folderId);
+    if (projectsUsingFolder.length > 0) {
+      const projectNames = projectsUsingFolder.map((p: { name: string }) => p.name).join(', ');
+      throw new Error(
+        `Cannot delete folder: it is the default folder for project(s): ${projectNames}. ` +
+          `Please change the default folder in project settings first.`
+      );
     }
 
     const parentFolderId = folder.parentId; // null means root

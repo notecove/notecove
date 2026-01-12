@@ -1,0 +1,229 @@
+/**
+ * FilterBuilder Component
+ *
+ * UI for building filter criteria for custom board columns.
+ * Filters can match by state, type, priority, or blocker status.
+ * Phase 4: Kanban (Desktop) - Board Configuration UI
+ */
+
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Box,
+  FormControl,
+  FormControlLabel,
+  FormLabel,
+  Checkbox,
+  FormGroup,
+  Typography,
+  Chip,
+} from '@mui/material';
+import type { KanbanColumnFilter, TaskPriority } from '@notecove/shared';
+import { parseFilter, serializeFilter, isFilterEmpty } from '@notecove/shared';
+
+// Priority labels for display
+const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
+  { value: 5, label: 'Highest' },
+  { value: 4, label: 'High' },
+  { value: 3, label: 'Medium' },
+  { value: 2, label: 'Low' },
+  { value: 1, label: 'Lowest' },
+];
+
+interface FilterBuilderProps {
+  /** Current filter (JSON string or undefined) */
+  filter: string | undefined;
+  /** Callback when filter changes */
+  onChange: (filter: string | undefined) => void;
+}
+
+export function FilterBuilder({ filter, onChange }: FilterBuilderProps) {
+  // Parse the filter into state
+  const [filterState, setFilterState] = useState<KanbanColumnFilter>(() => {
+    return parseFilter(filter) ?? {};
+  });
+
+  // Update filter state when prop changes
+  useEffect(() => {
+    setFilterState(parseFilter(filter) ?? {});
+  }, [filter]);
+
+  // Update parent when filter state changes
+  const updateFilter = useCallback(
+    (newState: KanbanColumnFilter) => {
+      setFilterState(newState);
+      if (isFilterEmpty(newState)) {
+        onChange(undefined);
+      } else {
+        onChange(serializeFilter(newState));
+      }
+    },
+    [onChange]
+  );
+
+  // Toggle a priority
+  const handleTogglePriority = useCallback(
+    (priority: TaskPriority) => {
+      const current = filterState.priorities ?? [];
+      const newPriorities = current.includes(priority)
+        ? current.filter((p) => p !== priority)
+        : [...current, priority].sort((a, b) => b - a);
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (newPriorities.length > 0) {
+        updated.priorities = newPriorities;
+      } else {
+        delete updated.priorities;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Toggle hasBlockers filter
+  const handleToggleBlockers = useCallback(
+    (value: boolean | null) => {
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (value === null) {
+        delete updated.hasBlockers;
+      } else {
+        updated.hasBlockers = value;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Toggle isTerminal filter
+  const handleToggleTerminal = useCallback(
+    (value: boolean | null) => {
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (value === null) {
+        delete updated.isTerminal;
+      } else {
+        updated.isTerminal = value;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Clear all filters
+  const handleClearAll = useCallback(() => {
+    updateFilter({});
+  }, [updateFilter]);
+
+  const hasAnyFilter = !isFilterEmpty(filterState);
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Typography variant="subtitle2">Filter Criteria</Typography>
+        {hasAnyFilter && (
+          <Chip label="Clear All" size="small" onClick={handleClearAll} onDelete={handleClearAll} />
+        )}
+      </Box>
+
+      {/* Priority Filter */}
+      <FormControl component="fieldset" variant="standard">
+        <FormLabel component="legend">
+          <Typography variant="caption">Priority</Typography>
+        </FormLabel>
+        <FormGroup row>
+          {PRIORITY_OPTIONS.map((option) => (
+            <FormControlLabel
+              key={option.value}
+              control={
+                <Checkbox
+                  checked={filterState.priorities?.includes(option.value) ?? false}
+                  onChange={() => handleTogglePriority(option.value)}
+                  size="small"
+                />
+              }
+              label={<Typography variant="body2">{option.label}</Typography>}
+            />
+          ))}
+        </FormGroup>
+      </FormControl>
+
+      {/* Blocker Status Filter */}
+      <FormControl component="fieldset" variant="standard">
+        <FormLabel component="legend">
+          <Typography variant="caption">Blocker Status</Typography>
+        </FormLabel>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={filterState.hasBlockers === true}
+                indeterminate={filterState.hasBlockers === undefined}
+                onChange={() => {
+                  if (filterState.hasBlockers === true) {
+                    handleToggleBlockers(false);
+                  } else if (filterState.hasBlockers === false) {
+                    handleToggleBlockers(null);
+                  } else {
+                    handleToggleBlockers(true);
+                  }
+                }}
+                size="small"
+              />
+            }
+            label={
+              <Typography variant="body2">
+                {filterState.hasBlockers === true
+                  ? 'Has blockers'
+                  : filterState.hasBlockers === false
+                    ? 'No blockers'
+                    : 'Any'}
+              </Typography>
+            }
+          />
+        </Box>
+      </FormControl>
+
+      {/* Terminal State Filter */}
+      <FormControl component="fieldset" variant="standard">
+        <FormLabel component="legend">
+          <Typography variant="caption">Completion Status</Typography>
+        </FormLabel>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={filterState.isTerminal === true}
+                indeterminate={filterState.isTerminal === undefined}
+                onChange={() => {
+                  if (filterState.isTerminal === true) {
+                    handleToggleTerminal(false);
+                  } else if (filterState.isTerminal === false) {
+                    handleToggleTerminal(null);
+                  } else {
+                    handleToggleTerminal(true);
+                  }
+                }}
+                size="small"
+              />
+            }
+            label={
+              <Typography variant="body2">
+                {filterState.isTerminal === true
+                  ? 'Completed only'
+                  : filterState.isTerminal === false
+                    ? 'In progress only'
+                    : 'Any'}
+              </Typography>
+            }
+          />
+        </Box>
+      </FormControl>
+
+      {/* Summary */}
+      {!hasAnyFilter && (
+        <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+          No filter set - column will match all tasks.
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+export default FilterBuilder;

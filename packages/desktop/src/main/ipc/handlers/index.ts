@@ -72,6 +72,8 @@ import {
   unregisterFeatureFlagHandlers,
 } from './feature-flag-handlers';
 import { registerOEmbedHandlers, unregisterOEmbedHandlers } from './oembed-handlers';
+import { registerTaskHandlers, unregisterTaskHandlers } from './task-handlers';
+import { registerProjectHandlers, unregisterProjectHandlers } from './project-handlers';
 import { OEmbedService } from '../../oembed';
 import { OEmbedRepository } from '../../database/oembed-repository';
 
@@ -300,6 +302,8 @@ export class IPCHandlers {
     registerCommentHandlers(this.ctx);
     registerFeatureFlagHandlers(this.ctx);
     registerOEmbedHandlers(this.ctx);
+    registerTaskHandlers(this.ctx);
+    registerProjectHandlers(this.ctx);
     registerMiscHandlers(this.ctx);
   }
 
@@ -323,6 +327,8 @@ export class IPCHandlers {
     unregisterCommentHandlers();
     unregisterFeatureFlagHandlers();
     unregisterOEmbedHandlers();
+    unregisterTaskHandlers();
+    unregisterProjectHandlers();
     unregisterMiscHandlers();
   }
 }

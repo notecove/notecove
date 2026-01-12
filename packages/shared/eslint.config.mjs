@@ -42,7 +42,6 @@ export default tseslint.config(
       '**/build/**',
       '**/node_modules/**',
       '**/*.js',
-      '!eslint.config.js',
       '**/__manual__/**',
       '**/__tests__/**',
       '**/*.test.ts',

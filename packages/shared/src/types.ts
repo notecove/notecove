@@ -2,13 +2,29 @@
  * Shared types for NoteCove
  */
 
+import type { TaskPriority, TaskColor } from './types/task-types';
+
 /**
  * UUID type alias for clarity
  */
 export type UUID = string;
 
 /**
+ * Per-board task position for custom Kanban boards
+ * Stores manual column assignment and position within column
+ */
+export interface TaskBoardPosition {
+  /** Column ID within the board */
+  columnId: string;
+  /** Position within the column (fractional for insertion between tasks) */
+  position: number;
+}
+
+/**
  * Note metadata
+ *
+ * Notes can optionally be tasks (isTask=true), in which case
+ * the task-specific fields are meaningful.
  */
 export interface NoteMetadata {
   id: UUID;
@@ -18,6 +34,24 @@ export interface NoteMetadata {
   folderId: UUID | null; // null for orphan notes
   deleted: boolean;
   pinned: boolean;
+
+  // Task-specific fields (meaningful when isTask=true)
+  /** True if this note is a task */
+  isTask: boolean;
+  /** Project ID - required for tasks, null for regular notes */
+  projectId: UUID | null;
+  /** State ID from project's state configuration */
+  stateId: string | null;
+  /** Priority level (1-5) */
+  priority: TaskPriority | null;
+  /** Type ID from project's type configuration */
+  typeId: string | null;
+  /** Visual color for the task */
+  color: TaskColor | null;
+  /** Parent task ID for subtask hierarchy */
+  parentTaskId: UUID | null;
+  /** Per-board position overrides for custom Kanban boards (boardId -> position) */
+  boardPositions: Record<string, TaskBoardPosition> | null;
 }
 
 /**
@@ -79,3 +113,7 @@ export interface CreateStorageDirParams {
   /** File system path to the sync directory */
   path: string;
 }
+
+// Re-export task and project types
+export * from './types/task-types';
+export * from './types/project-types';

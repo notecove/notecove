@@ -134,14 +134,20 @@ test.describe('Note Search Functionality', () => {
     await page.waitForTimeout(500);
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await editor.fill('First Note About Cats\nCats are great pets');
+    // Use type() instead of fill() to properly trigger ProseMirror's input handling
+    await editor.type('First Note About Cats');
+    await page.keyboard.press('Enter');
+    await editor.type('Cats are great pets');
     await page.waitForTimeout(4000); // Wait for debounce (300ms) + save + FTS indexing
 
     // Second note
     await createButton.click();
     await page.waitForTimeout(500);
     await editor.click();
-    await editor.fill('Second Note About Dogs\nDogs are loyal companions');
+    // Use type() instead of fill() to properly trigger ProseMirror's input handling
+    await editor.type('Second Note About Dogs');
+    await page.keyboard.press('Enter');
+    await editor.type('Dogs are loyal companions');
     await page.waitForTimeout(4000); // Wait for debounce (300ms) + save + FTS indexing
 
     // Search for "cats"

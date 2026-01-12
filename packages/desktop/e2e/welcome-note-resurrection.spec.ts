@@ -153,7 +153,7 @@ test.describe('Welcome Note Resurrection Bug', () => {
     console.log(`${E2E_LOG_PREFIX} Step 5: Verify no notes remain`);
 
     // Go back to All Notes
-    const allNotes = page.locator('text=All Notes').first();
+    const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
     await page.waitForTimeout(500);
 

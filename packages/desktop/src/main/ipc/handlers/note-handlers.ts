@@ -296,6 +296,15 @@ function handleCreateNote(ctx: HandlerContext) {
         folderId: folderId,
         deleted: false,
         pinned: false,
+        // Task fields (not a task by default)
+        isTask: false,
+        projectId: null,
+        stateId: null,
+        priority: null,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
       });
     } else {
       console.error(`[Note] Failed to get NoteDoc for ${noteId} after loading`);

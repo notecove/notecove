@@ -131,7 +131,7 @@ test.describe('Recently Deleted Folder Bugs', () => {
 
     console.log('[Bug 1] Switching to All Notes to verify no blank note was created...');
     // Switch to All Notes to verify no blank note was created there
-    const allNotesFolder = page.locator('text=All Notes').first();
+    const allNotesFolder = page.locator('text=All Notes/Tasks').first();
     await allNotesFolder.click();
     await page.waitForTimeout(500);
 
@@ -227,10 +227,11 @@ test.describe('Recently Deleted Folder Bugs', () => {
     console.log('[Bug 4] Editor content after folder switch:', editorContent2?.substring(0, 50));
     expect(editorContent2).toContain('First Test Note');
 
-    // Notes list should show "No notes in this folder" since Work folder is empty
+    // Notes list should show "No items in this folder" since Work folder is empty
+    // (view filter defaults to 'all' which shows "items" instead of "notes")
     const middlePanel = page.locator('#middle-panel');
     const panelText = await middlePanel.textContent();
-    expect(panelText).toContain('No notes in this folder');
+    expect(panelText).toContain('No items in this folder');
 
     console.log('[Bug 4] Test passed!');
   });

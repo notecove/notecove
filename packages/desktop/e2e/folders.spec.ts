@@ -126,7 +126,7 @@ test.describe('Folder Context Menu', () => {
     await ensureSDExpansionState(firstSDNode, true);
 
     // Now find and click "All Notes" (should be visible after expanding SD)
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500); // Give React time to update state
 
     // Use unique folder name
@@ -170,7 +170,7 @@ test.describe('Folder Context Menu', () => {
     await ensureSDExpansionState(firstSDNode, true);
 
     // Select "All Notes" first to ensure we create a root-level folder
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Find the Test Folder we created (or create one if not exists)
@@ -220,7 +220,7 @@ test.describe('Folder Context Menu', () => {
     await ensureSDExpansionState(firstSDNode, true);
 
     // Select "All Notes" first
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create unique folder names to avoid conflicts
@@ -286,7 +286,7 @@ test.describe('Folder Context Menu', () => {
     await ensureSDExpansionState(firstSDNode, true);
 
     // Select "All Notes" first
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create a folder to delete
@@ -335,7 +335,7 @@ test.describe('Folder Context Menu', () => {
     await ensureSDExpansionState(firstSDNode, true);
 
     // Select "All Notes" first
-    await page.locator('text=All Notes').first().click();
+    await page.locator('text=All Notes/Tasks').first().click();
     await page.waitForTimeout(500);
 
     // Create unique folder names to avoid conflicts
@@ -429,7 +429,7 @@ test.describe('Folder Drag & Drop UI', () => {
     // We verify this behavior in folder-bugs.spec.ts drag tests
 
     // Get "All Notes" button - now visible after expanding SD
-    const allNotesButton = page.locator('text=All Notes').first();
+    const allNotesButton = page.locator('text=All Notes/Tasks').first();
 
     // Verify it's visible but drag protection is handled by canDrag callback
     await expect(allNotesButton).toBeVisible();
@@ -456,7 +456,7 @@ test.describe('Folder Drag & Drop UI', () => {
     await ensureSDExpansionState(firstSDNode, true);
 
     // Verify special items are present (using text instead of test ID since SD ID is dynamic)
-    await expect(page.locator('text=All Notes').first()).toBeVisible();
+    await expect(page.locator('text=All Notes/Tasks').first()).toBeVisible();
     await expect(page.locator('text=Recently Deleted').first()).toBeVisible();
 
     // Verify folder panel header is visible

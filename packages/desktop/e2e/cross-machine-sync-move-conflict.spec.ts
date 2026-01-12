@@ -135,7 +135,7 @@ test.describe('cross-machine sync - move conflict', () => {
     await window1.waitForTimeout(1000);
 
     // Click "All Notes" first to set active SD context (required for folder creation)
-    const allNotesFolder1 = window1.locator('[aria-label="All Notes"]').first();
+    const allNotesFolder1 = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder1.click();
     await window1.waitForTimeout(500);
 
@@ -162,7 +162,7 @@ test.describe('cross-machine sync - move conflict', () => {
     console.log('[MoveConflict] Folder A created:', folderAName);
 
     // Move note to Folder A - use aria-label since SD ID is dynamic
-    const allNotesNode1 = window1.locator('[aria-label="All Notes"]').first();
+    const allNotesNode1 = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesNode1.click();
     await window1.waitForTimeout(500);
 
@@ -229,7 +229,7 @@ test.describe('cross-machine sync - move conflict', () => {
     await window2.waitForTimeout(1000);
 
     // Click "All Notes" first to set active SD context (required for folder creation)
-    const allNotesFolder2 = window2.locator('[aria-label="All Notes"]').first();
+    const allNotesFolder2 = window2.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder2.click();
     await window2.waitForTimeout(500);
 

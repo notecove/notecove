@@ -11,6 +11,7 @@ import type {
   User,
   AppState,
   SearchResult,
+  UnifiedSearchResult,
   SchemaVersionRecord,
   StorageDirCache,
   NoteSyncState,
@@ -148,6 +149,7 @@ export interface NoteCacheOperations {
    * Full-text search notes
    */
   searchNotes(query: string, limit?: number): Promise<SearchResult[]>;
+  searchUnified(query: string, limit?: number): Promise<UnifiedSearchResult[]>;
 }
 
 /**

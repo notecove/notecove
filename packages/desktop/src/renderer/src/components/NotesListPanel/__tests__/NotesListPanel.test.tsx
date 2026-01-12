@@ -2,36 +2,40 @@
  * NotesListPanel Component Tests
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { NotesListPanel } from '../NotesListPanel';
 
 // Mock i18n
 jest.mock('../../../i18n', () => ({}));
 
+// No-op function for mock return values
+// eslint-disable-next-line @typescript-eslint/no-empty-function
+const noop = () => {};
+
 // Store for folder.onSelected callbacks so tests can trigger them
 let folderSelectedCallbacks: ((folderId: string) => void)[] = [];
 
 // Mock window.electronAPI
-/* eslint-disable @typescript-eslint/no-empty-function */
 const mockElectronAPI = {
   note: {
     list: jest.fn().mockResolvedValue([]),
     create: jest.fn().mockResolvedValue('new-note-id'),
     search: jest.fn().mockResolvedValue([]),
+    searchUnified: jest.fn().mockResolvedValue([]),
     restore: jest.fn().mockResolvedValue(undefined),
     permanentDelete: jest.fn().mockResolvedValue(undefined),
     duplicate: jest.fn().mockResolvedValue('new-note-id'),
     togglePin: jest.fn().mockResolvedValue(undefined),
-    onCreated: jest.fn().mockReturnValue(() => {}),
-    onDeleted: jest.fn().mockReturnValue(() => {}),
-    onRestored: jest.fn().mockReturnValue(() => {}),
-    onPermanentDeleted: jest.fn().mockReturnValue(() => {}),
-    onExternalUpdate: jest.fn().mockReturnValue(() => {}),
-    onTitleUpdated: jest.fn().mockReturnValue(() => {}),
-    onPinned: jest.fn().mockReturnValue(() => {}),
-    onMoved: jest.fn().mockReturnValue(() => {}),
-    onModifiedUpdated: jest.fn().mockReturnValue(() => {}),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
+    onRestored: jest.fn().mockReturnValue(noop),
+    onPermanentDeleted: jest.fn().mockReturnValue(noop),
+    onExternalUpdate: jest.fn().mockReturnValue(noop),
+    onTitleUpdated: jest.fn().mockReturnValue(noop),
+    onPinned: jest.fn().mockReturnValue(noop),
+    onMoved: jest.fn().mockReturnValue(noop),
+    onModifiedUpdated: jest.fn().mockReturnValue(noop),
   },
   folder: {
     list: jest.fn().mockResolvedValue([]),
@@ -66,10 +70,27 @@ const mockElectronAPI = {
     }),
   },
   sd: {
-    onUpdated: jest.fn().mockReturnValue(() => {}),
+    onUpdated: jest.fn().mockReturnValue(noop),
+  },
+  task: {
+    list: jest.fn().mockResolvedValue([]),
+    create: jest.fn(),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
+  },
+  project: {
+    list: jest.fn().mockResolvedValue([]),
+    getStates: jest.fn().mockResolvedValue([]),
+    onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onDeleted: jest.fn().mockReturnValue(noop),
+    onStateAdded: jest.fn().mockReturnValue(noop),
+    onStateUpdated: jest.fn().mockReturnValue(noop),
+    onStateRemoved: jest.fn().mockReturnValue(noop),
+    onStatesReordered: jest.fn().mockReturnValue(noop),
   },
 };
-/* eslint-enable @typescript-eslint/no-empty-function */
 
 // Store for sd.onUpdated callbacks so tests can trigger them
 let sdUpdatedCallbacks: ((data: { operation: string; sdId: string }) => void)[] = [];
@@ -97,11 +118,63 @@ const defaultProps = {
 describe('NotesListPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.useFakeTimers();
+    // Don't use fake timers by default - it causes issues with async component logic
     folderSelectedCallbacks = [];
     sdUpdatedCallbacks = [];
     noteMovedCallbacks = [];
     defaultProps.onNoteSelect.mockClear();
+
+    // Ensure window.electronAPI is set to our mock (in case another test file modified it)
+    (window as unknown as { electronAPI: typeof mockElectronAPI }).electronAPI = mockElectronAPI;
+
+    // Reset default mock implementations after clearAllMocks
+    mockElectronAPI.note.list.mockResolvedValue([]);
+    mockElectronAPI.note.create.mockResolvedValue('new-note-id');
+    mockElectronAPI.note.search.mockResolvedValue([]);
+    mockElectronAPI.note.searchUnified.mockResolvedValue([]);
+    mockElectronAPI.note.restore.mockResolvedValue(undefined);
+    mockElectronAPI.note.permanentDelete.mockResolvedValue(undefined);
+    mockElectronAPI.note.duplicate.mockResolvedValue('new-note-id');
+    mockElectronAPI.note.togglePin.mockResolvedValue(undefined);
+    mockElectronAPI.note.onCreated.mockReturnValue(noop);
+    mockElectronAPI.note.onDeleted.mockReturnValue(noop);
+    mockElectronAPI.note.onRestored.mockReturnValue(noop);
+    mockElectronAPI.note.onPermanentDeleted.mockReturnValue(noop);
+    mockElectronAPI.note.onExternalUpdate.mockReturnValue(noop);
+    mockElectronAPI.note.onTitleUpdated.mockReturnValue(noop);
+    mockElectronAPI.note.onPinned.mockReturnValue(noop);
+    mockElectronAPI.note.onModifiedUpdated.mockReturnValue(noop);
+    mockElectronAPI.folder.list.mockResolvedValue([]);
+    mockElectronAPI.tag.getAll.mockResolvedValue([]);
+    mockElectronAPI.tag.getNotesWithTags.mockResolvedValue([]);
+    mockElectronAPI.appState.set.mockResolvedValue(undefined);
+    mockElectronAPI.task.list.mockResolvedValue([]);
+    mockElectronAPI.task.onCreated.mockReturnValue(noop);
+    mockElectronAPI.task.onUpdated.mockReturnValue(noop);
+    mockElectronAPI.task.onDeleted.mockReturnValue(noop);
+    mockElectronAPI.project.list.mockResolvedValue([]);
+    mockElectronAPI.project.getStates.mockResolvedValue([]);
+    mockElectronAPI.project.onCreated.mockReturnValue(noop);
+    mockElectronAPI.project.onUpdated.mockReturnValue(noop);
+    mockElectronAPI.project.onDeleted.mockReturnValue(noop);
+    mockElectronAPI.project.onStateAdded.mockReturnValue(noop);
+    mockElectronAPI.project.onStateUpdated.mockReturnValue(noop);
+    mockElectronAPI.project.onStateRemoved.mockReturnValue(noop);
+    mockElectronAPI.project.onStatesReordered.mockReturnValue(noop);
+    mockElectronAPI.appState.get.mockImplementation((key: string) => {
+      if (key === 'searchQuery') return Promise.resolve(null);
+      if (key === 'selectedFolderId') return Promise.resolve(null);
+      if (key === 'selectedTags') return Promise.resolve([]);
+      return Promise.resolve(null);
+    });
+
+    // Set up folder.onSelected to capture callbacks
+    mockElectronAPI.folder.onSelected.mockImplementation((callback: (folderId: string) => void) => {
+      folderSelectedCallbacks.push(callback);
+      return () => {
+        folderSelectedCallbacks = folderSelectedCallbacks.filter((cb) => cb !== callback);
+      };
+    });
 
     // Set up sd.onUpdated to capture callbacks
     mockElectronAPI.sd.onUpdated.mockImplementation(
@@ -135,37 +208,38 @@ describe('NotesListPanel', () => {
   });
 
   it('should show loading state initially', () => {
+    // Use fake timers for this synchronous check
+    jest.useFakeTimers();
     const { unmount } = render(<NotesListPanel {...defaultProps} />);
-    expect(screen.getByText('Loading notes...')).toBeInTheDocument();
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
     unmount();
+    jest.useRealTimers();
   });
 
-  it('should show "No notes" when folder is empty', async () => {
+  it('should show "No items" when folder is empty (all-notes view)', async () => {
     // Use real timers for this test (same pattern as other async tests in this file)
     jest.useRealTimers();
 
-    // Reset mocks to default resolved values
-    mockElectronAPI.note.list.mockResolvedValue([]);
-    mockElectronAPI.folder.list.mockResolvedValue([]);
-    mockElectronAPI.appState.get.mockImplementation((key: string) => {
-      if (key === 'selectedFolderId') return Promise.resolve('all-notes');
-      if (key === 'searchQuery') return Promise.resolve(null);
-      return Promise.resolve(null);
-    });
-
     const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
 
-    // Wait for the empty state message to appear (same pattern as "Notes (2)" in next test)
-    // Use longer timeout since multiple async effects run on mount
+    // Wait for the loading state to clear and empty message to appear
     await waitFor(
       () => {
-        expect(screen.getByText('No notes in this folder')).toBeInTheDocument();
+        expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
       },
-      { timeout: 3000 }
+      { timeout: 5000 }
+    );
+
+    // Now the empty state should be visible - "No items" because viewFilter defaults to 'all'
+    await waitFor(
+      () => {
+        expect(screen.getByText('No items in this folder')).toBeInTheDocument();
+      },
+      { timeout: 2000 }
     );
 
     unmount();
-  });
+  }, 10000);
 
   it('should display notes list when notes are available', async () => {
     // Use real timers for this test
@@ -1071,6 +1145,512 @@ describe('NotesListPanel', () => {
       // And folder path should be displayed
       await waitFor(() => {
         expect(screen.getByText('Projects')).toBeInTheDocument();
+      });
+
+      unmount();
+    });
+  });
+
+  describe('Task Integration', () => {
+    // Use a valid UUID format for task ID
+    const mockTaskId = '12345678-1234-1234-1234-123456789abc';
+    const mockTask = {
+      id: mockTaskId,
+      title: 'Test Task',
+      sdId: 'default',
+      folderId: 'folder-1',
+      created: Date.now() - 100000,
+      modified: Date.now() - 10000,
+      deleted: false,
+      pinned: false,
+      projectId: 'project-1',
+      stateId: 'state-1',
+      priority: 3 as const,
+      typeId: 'type-1',
+      color: 'red' as const,
+      parentTaskId: null,
+      contentPreview: 'Task description preview',
+      stateName: 'In Progress',
+      stateColor: '#0000ff',
+      isTerminal: false,
+      typeName: 'Bug',
+      childCount: 0,
+      hasUncompletedBlockers: false,
+      projectSlugPrefix: 'TEST',
+    };
+
+    it('should display tasks alongside notes for regular folders', async () => {
+      jest.useRealTimers();
+
+      const mockNotes = [
+        {
+          id: 'note1',
+          title: 'Test Note',
+          sdId: 'default',
+          folderId: 'folder-1',
+          created: Date.now(),
+          modified: Date.now(),
+          deleted: false,
+          pinned: false,
+          contentPreview: 'Note preview',
+          contentText: 'Note content',
+        },
+      ];
+
+      mockElectronAPI.note.list.mockResolvedValue(mockNotes);
+      mockElectronAPI.task.list.mockResolvedValue([mockTask]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+
+      // Wait for notes and tasks to load
+      await waitFor(() => {
+        expect(screen.getByText('Test Note')).toBeInTheDocument();
+      });
+
+      // Task should also be visible
+      await waitFor(() => {
+        expect(screen.getByText('Test Task')).toBeInTheDocument();
+      });
+
+      unmount();
+    });
+
+    it('should show view filter toggle for regular folders', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+
+      // Wait for component to load
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /show all/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /show notes only/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /show tasks only/i })).toBeInTheDocument();
+      });
+
+      unmount();
+    });
+
+    it('should show view filter for all-notes folder', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+
+      // Wait for component to load - view filter should be visible for all-notes
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /show all/i })).toBeInTheDocument();
+      });
+
+      unmount();
+    });
+
+    it('should not show view filter for recently-deleted folder', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([]);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="recently-deleted" />
+      );
+
+      // Wait for component to load
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /show all/i })).not.toBeInTheDocument();
+      });
+
+      unmount();
+    });
+
+    it('should not fetch tasks for recently-deleted folder', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockClear();
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="recently-deleted" />
+      );
+
+      // Wait for component to load
+      await waitFor(() => {
+        expect(mockElectronAPI.note.list).toHaveBeenCalled();
+      });
+
+      // Task.list should not have been called for recently-deleted folder
+      expect(mockElectronAPI.task.list).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should fetch all tasks for all-notes folder', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([mockTask]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+
+      // Wait for component to load
+      await waitFor(() => {
+        expect(mockElectronAPI.note.list).toHaveBeenCalled();
+      });
+
+      // Task.list should be called with sdId filter for all-notes view
+      await waitFor(() => {
+        expect(mockElectronAPI.task.list).toHaveBeenCalledWith({ sdId: 'default' });
+      });
+
+      unmount();
+    });
+
+    it('should call onTaskSelect when task is clicked', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([mockTask]);
+
+      const onTaskSelect = jest.fn();
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" onTaskSelect={onTaskSelect} />
+      );
+
+      // Wait for task to load
+      await waitFor(() => {
+        expect(screen.getByText('Test Task')).toBeInTheDocument();
+      });
+
+      // Click the task card
+      const taskCard = screen.getByTestId(`task-card-${mockTaskId}`);
+      taskCard.click();
+
+      await waitFor(() => {
+        expect(onTaskSelect).toHaveBeenCalledWith(mockTaskId);
+      });
+
+      unmount();
+    });
+
+    it('should clear note selection when task is clicked', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([mockTask]);
+
+      const onNoteSelect = jest.fn();
+      const onTaskSelect = jest.fn();
+      const { unmount } = render(
+        <NotesListPanel
+          {...defaultProps}
+          selectedFolderId="folder-1"
+          onNoteSelect={onNoteSelect}
+          onTaskSelect={onTaskSelect}
+        />
+      );
+
+      // Wait for task to load
+      await waitFor(() => {
+        expect(screen.getByText('Test Task')).toBeInTheDocument();
+      });
+
+      // Click the task card
+      const taskCard = screen.getByTestId(`task-card-${mockTaskId}`);
+      taskCard.click();
+
+      await waitFor(() => {
+        // Note selection should be cleared
+        expect(onNoteSelect).toHaveBeenCalledWith(null);
+        // Task should be selected
+        expect(onTaskSelect).toHaveBeenCalledWith(mockTaskId);
+      });
+
+      unmount();
+    });
+
+    it('should show task count in header', async () => {
+      jest.useRealTimers();
+
+      const mockNotes = [
+        {
+          id: 'note1',
+          title: 'Test Note',
+          sdId: 'default',
+          folderId: 'folder-1',
+          created: Date.now(),
+          modified: Date.now(),
+          deleted: false,
+          pinned: false,
+          contentPreview: 'Preview',
+          contentText: 'Content',
+        },
+      ];
+
+      mockElectronAPI.note.list.mockResolvedValue(mockNotes);
+      mockElectronAPI.task.list.mockResolvedValue([mockTask]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+
+      // Wait for content to load - should show total count
+      await waitFor(() => {
+        expect(screen.getByText('Items (2)')).toBeInTheDocument();
+      });
+
+      // Toggle buttons should show individual counts
+      expect(screen.getByText(/Notes \(1\)/)).toBeInTheDocument();
+      expect(screen.getByText(/Tasks \(1\)/)).toBeInTheDocument();
+
+      unmount();
+    });
+
+    it('should show divider between notes and tasks', async () => {
+      jest.useRealTimers();
+
+      const mockNotes = [
+        {
+          id: 'note1',
+          title: 'Test Note',
+          sdId: 'default',
+          folderId: 'folder-1',
+          created: Date.now(),
+          modified: Date.now(),
+          deleted: false,
+          pinned: false,
+          contentPreview: 'Preview',
+          contentText: 'Content',
+        },
+      ];
+
+      mockElectronAPI.note.list.mockResolvedValue(mockNotes);
+      mockElectronAPI.task.list.mockResolvedValue([mockTask]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+
+      // Wait for content to load
+      await waitFor(() => {
+        expect(screen.getByText('Test Note')).toBeInTheDocument();
+        expect(screen.getByText('Test Task')).toBeInTheDocument();
+      });
+
+      // Should show "Tasks" divider
+      expect(screen.getByText('Tasks')).toBeInTheDocument();
+
+      unmount();
+    });
+  });
+
+  describe('Date Filter', () => {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+
+    // Base task template for date filter tests
+    const baseTask = {
+      id: '12345678-1234-1234-1234-123456789abc',
+      title: 'Test Task',
+      sdId: 'default',
+      folderId: 'folder-1',
+      created: now,
+      modified: now,
+      deleted: false,
+      pinned: false,
+      projectId: 'project-1',
+      stateId: 'state-1',
+      priority: 3 as const,
+      typeId: 'type-1',
+      color: 'red' as const,
+      parentTaskId: null,
+      contentPreview: 'Task description preview',
+      stateName: 'In Progress',
+      stateColor: '#0000ff',
+      isTerminal: false,
+      typeName: 'Bug',
+      childCount: 0,
+      hasUncompletedBlockers: false,
+      projectSlugPrefix: 'TEST',
+    };
+
+    it('should render date filter dropdown', async () => {
+      jest.useRealTimers();
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+
+      // Wait for render - find by the select element's id
+      await waitFor(() => {
+        expect(screen.getByLabelText('Modified')).toBeInTheDocument();
+      });
+
+      // Default should be "Any time"
+      expect(screen.getByText('Any time')).toBeInTheDocument();
+
+      unmount();
+    });
+
+    it('should filter notes by modified date', async () => {
+      jest.useRealTimers();
+
+      const recentNote = {
+        id: 'recent-note',
+        title: 'Recent Note',
+        sdId: 'default',
+        folderId: 'folder-1',
+        created: now,
+        modified: now - 2 * day, // 2 days ago
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Preview',
+        contentText: 'Content',
+      };
+
+      const oldNote = {
+        id: 'old-note',
+        title: 'Old Note',
+        sdId: 'default',
+        folderId: 'folder-1',
+        created: now - 60 * day,
+        modified: now - 60 * day, // 60 days ago
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Preview',
+        contentText: 'Content',
+      };
+
+      mockElectronAPI.note.list.mockResolvedValue([recentNote, oldNote]);
+      mockElectronAPI.task.list.mockResolvedValue([]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+
+      // Wait for both notes to appear
+      await waitFor(() => {
+        expect(screen.getByText('Recent Note')).toBeInTheDocument();
+        expect(screen.getByText('Old Note')).toBeInTheDocument();
+      });
+
+      // Open dropdown and select "Last 7 days" - use the select id
+      const dropdown = screen.getByLabelText('Modified');
+      fireEvent.mouseDown(dropdown);
+
+      const weekOption = await screen.findByRole('option', { name: 'Last 7 days' });
+      fireEvent.click(weekOption);
+
+      // Only recent note should be visible
+      await waitFor(() => {
+        expect(screen.getByText('Recent Note')).toBeInTheDocument();
+        expect(screen.queryByText('Old Note')).not.toBeInTheDocument();
+      });
+
+      // Header count should update
+      expect(screen.getByText('Notes (1)')).toBeInTheDocument();
+
+      unmount();
+    });
+
+    it('should filter tasks by modified date', async () => {
+      jest.useRealTimers();
+
+      const recentTask = {
+        ...baseTask,
+        id: '12345678-1234-1234-1234-123456789abc',
+        title: 'Recent Task',
+        modified: now - 2 * day, // 2 days ago
+      };
+
+      const oldTask = {
+        ...baseTask,
+        id: '12345678-1234-1234-1234-123456789def',
+        title: 'Old Task',
+        modified: now - 60 * day, // 60 days ago
+      };
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.task.list.mockResolvedValue([recentTask, oldTask]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+
+      // Wait for both tasks to appear
+      await waitFor(() => {
+        expect(screen.getByText('Recent Task')).toBeInTheDocument();
+        expect(screen.getByText('Old Task')).toBeInTheDocument();
+      });
+
+      // Open dropdown and select "Last 30 days"
+      const dropdown = screen.getByLabelText('Modified');
+      fireEvent.mouseDown(dropdown);
+
+      const monthOption = await screen.findByRole('option', { name: 'Last 30 days' });
+      fireEvent.click(monthOption);
+
+      // Only recent task should be visible
+      await waitFor(() => {
+        expect(screen.getByText('Recent Task')).toBeInTheDocument();
+        expect(screen.queryByText('Old Task')).not.toBeInTheDocument();
+      });
+
+      unmount();
+    });
+
+    it('should show empty message when no items match date filter', async () => {
+      jest.useRealTimers();
+
+      const oldNote = {
+        id: 'old-note',
+        title: 'Old Note',
+        sdId: 'default',
+        folderId: 'folder-1',
+        created: now - 60 * day,
+        modified: now - 60 * day, // 60 days ago
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Preview',
+        contentText: 'Content',
+      };
+
+      mockElectronAPI.note.list.mockResolvedValue([oldNote]);
+      mockElectronAPI.task.list.mockResolvedValue([]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+
+      // Wait for both note and date filter dropdown to appear (indicates loading complete)
+      await waitFor(() => {
+        expect(screen.getByText('Old Note')).toBeInTheDocument();
+        expect(screen.getByLabelText('Modified')).toBeInTheDocument();
+      });
+
+      // Wait a tick for all async operations to settle
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      // Open dropdown and select "Today"
+      const dropdown = screen.getByLabelText('Modified');
+      fireEvent.mouseDown(dropdown);
+
+      const todayOption = await screen.findByRole('option', { name: 'Today' });
+      fireEvent.click(todayOption);
+
+      // Should show empty message specific to date filter (uses 'items' since viewFilter defaults to 'all')
+      await waitFor(
+        () => {
+          expect(screen.getByText('No items match the date filter')).toBeInTheDocument();
+        },
+        { timeout: 3000 }
+      );
+
+      unmount();
+    });
+
+    it('should show date filter dropdown for special folders', async () => {
+      jest.useRealTimers();
+      mockElectronAPI.note.list.mockResolvedValue([]);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+
+      // Date filter should still be visible for special folders
+      await waitFor(() => {
+        expect(screen.getByLabelText('Modified')).toBeInTheDocument();
       });
 
       unmount();

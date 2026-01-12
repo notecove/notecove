@@ -14,6 +14,8 @@ import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
 import { NotesListPanel } from './components/NotesListPanel/NotesListPanel';
 import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
 import { EditorPanel } from './components/EditorPanel/EditorPanel';
+import { TaskDetailPanel } from './components/TaskDetailPanel';
+import { ProjectKanbanView } from './components/ProjectKanbanView';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
 import { FeatureFlagsDialog } from './components/FeatureFlagsDialog';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
@@ -49,6 +51,9 @@ function App(): React.ReactElement {
   const [leftSidebarSizes, setLeftSidebarSizes] = useState<number[] | undefined>(undefined);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  // Project selection - when a project is selected, show ProjectKanbanView instead of NotesListPanel
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   // Heading ID to scroll to after navigating to a note (cleared after use)
   const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -150,7 +155,35 @@ function App(): React.ReactElement {
   // Navigate to a note, optionally scrolling to a specific heading
   const handleNavigateToNote = useCallback((noteId: string, headingId?: string) => {
     setSelectedNoteId(noteId);
+    setSelectedTaskId(null); // Clear task selection when navigating to a note
     setPendingHeadingId(headingId);
+  }, []);
+
+  // Handle note selection - clears task selection for mutual exclusivity
+  const handleNoteSelect = useCallback((noteId: string | null) => {
+    setSelectedNoteId(noteId);
+    if (noteId) {
+      setSelectedTaskId(null);
+    }
+  }, []);
+
+  // Handle task selection - clears note selection for mutual exclusivity
+  const handleTaskSelect = useCallback((taskId: string | null) => {
+    setSelectedTaskId(taskId);
+    if (taskId) {
+      setSelectedNoteId(null);
+    }
+  }, []);
+
+  // Handle project selection - clears note selection, shows Kanban view
+  const handleProjectSelect = useCallback((projectId: string | null) => {
+    setSelectedProjectId(projectId);
+    if (projectId) {
+      // Clear note selection when entering project view
+      setSelectedNoteId(null);
+      // Clear task selection (will be set when user clicks a task in Kanban view)
+      setSelectedTaskId(null);
+    }
   }, []);
 
   // Parse URL parameters on mount (for minimal window mode with specific noteId)
@@ -1006,15 +1039,17 @@ function App(): React.ReactElement {
     });
 
     // Note Info - opens a new window instead of a dialog
+    // Works for both notes and tasks (tasks share the same ID as their underlying note)
     const cleanupNoteInfo = window.electronAPI.menu.onNoteInfo(() => {
-      if (selectedNoteId) {
-        void window.electronAPI.window.openNoteInfo(selectedNoteId).then((result) => {
+      const targetId = selectedNoteId ?? selectedTaskId;
+      if (targetId) {
+        void window.electronAPI.window.openNoteInfo(targetId).then((result) => {
           if (!result.success) {
             console.error('[Menu] Failed to open Note Info window:', result.error);
           }
         });
       } else {
-        console.log('[Menu] No note selected for Note Info');
+        console.log('[Menu] No note or task selected for Note Info');
       }
     });
 
@@ -1134,7 +1169,7 @@ function App(): React.ReactElement {
       cleanupPrint();
       cleanupFlagChanges();
     };
-  }, [selectedNoteId]);
+  }, [selectedNoteId, selectedTaskId]);
 
   const handleLayoutChange = (sizes: number[]): void => {
     // Save panel sizes - per-window if windowId available, otherwise global appState
@@ -1418,45 +1453,62 @@ function App(): React.ReactElement {
                           showTagPanel={showTagPanel}
                           {...(leftSidebarSizes ? { initialSizes: leftSidebarSizes } : {})}
                           onLayoutChange={handleLeftSidebarLayoutChange}
+                          selectedProjectId={selectedProjectId}
+                          onProjectSelect={handleProjectSelect}
                         />
                       }
                       middlePanel={
-                        <NotesListPanel
-                          selectedNoteId={selectedNoteId}
-                          onNoteSelect={setSelectedNoteId}
-                          onNoteCreated={setNewlyCreatedNoteId}
-                          activeSdId={activeSdId}
-                          selectedFolderId={selectedFolderId}
-                          tagFilters={tagFilters}
-                          exportTrigger={exportTrigger}
-                          onExportComplete={() => {
-                            setExportTrigger(null);
-                          }}
-                        />
+                        selectedProjectId ? (
+                          <ProjectKanbanView
+                            projectId={selectedProjectId}
+                            selectedTaskId={selectedTaskId}
+                            onTaskSelect={handleTaskSelect}
+                            onTaskDoubleClick={handleTaskSelect}
+                          />
+                        ) : (
+                          <NotesListPanel
+                            selectedNoteId={selectedNoteId}
+                            onNoteSelect={handleNoteSelect}
+                            onNoteCreated={setNewlyCreatedNoteId}
+                            activeSdId={activeSdId}
+                            selectedFolderId={selectedFolderId}
+                            tagFilters={tagFilters}
+                            exportTrigger={exportTrigger}
+                            onExportComplete={() => {
+                              setExportTrigger(null);
+                            }}
+                            selectedTaskId={selectedTaskId}
+                            onTaskSelect={handleTaskSelect}
+                          />
+                        )
                       }
                       rightPanel={
-                        <EditorPanel
-                          selectedNoteId={selectedNoteId}
-                          isNewlyCreated={selectedNoteId === newlyCreatedNoteId}
-                          onNoteLoaded={handleNoteLoaded}
-                          showHistoryPanel={historyPanelOpen}
-                          onHistoryPanelClose={() => {
-                            setHistoryPanelOpen(false);
-                          }}
-                          showSearchPanel={searchPanelOpen}
-                          onSearchPanelClose={() => {
-                            setSearchPanelOpen(false);
-                          }}
-                          showCommentPanel={commentPanelOpen}
-                          onCommentPanelClose={() => {
-                            setCommentPanelOpen(false);
-                          }}
-                          onCommentAdded={() => {
-                            setCommentPanelOpen(true);
-                          }}
-                          onNavigateToNote={handleNavigateToNote}
-                          {...(pendingHeadingId && { pendingHeadingId })}
-                        />
+                        selectedTaskId ? (
+                          <TaskDetailPanel taskId={selectedTaskId} onTaskClick={handleTaskSelect} />
+                        ) : (
+                          <EditorPanel
+                            selectedNoteId={selectedNoteId}
+                            isNewlyCreated={selectedNoteId === newlyCreatedNoteId}
+                            onNoteLoaded={handleNoteLoaded}
+                            showHistoryPanel={historyPanelOpen}
+                            onHistoryPanelClose={() => {
+                              setHistoryPanelOpen(false);
+                            }}
+                            showSearchPanel={searchPanelOpen}
+                            onSearchPanelClose={() => {
+                              setSearchPanelOpen(false);
+                            }}
+                            showCommentPanel={commentPanelOpen}
+                            onCommentPanelClose={() => {
+                              setCommentPanelOpen(false);
+                            }}
+                            onCommentAdded={() => {
+                              setCommentPanelOpen(true);
+                            }}
+                            onNavigateToNote={handleNavigateToNote}
+                            {...(pendingHeadingId && { pendingHeadingId })}
+                          />
+                        )
                       }
                       onLayoutChange={handleLayoutChange}
                       initialSizes={initialPanelSizes}

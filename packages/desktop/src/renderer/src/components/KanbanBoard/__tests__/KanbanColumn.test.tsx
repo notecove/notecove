@@ -1,0 +1,186 @@
+/**
+ * KanbanColumn Component Tests
+ */
+
+import { render, screen, fireEvent } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { DndProvider } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+import { KanbanColumn, type KanbanColumnConfig, type KanbanTask } from '../KanbanColumn';
+
+// Wrapper component with DndProvider
+const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <DndProvider backend={HTML5Backend}>{children}</DndProvider>
+);
+
+// Mock column configuration
+const createMockColumn = (overrides: Partial<KanbanColumnConfig> = {}): KanbanColumnConfig => ({
+  id: 'col-1',
+  name: 'To Do',
+  stateId: 'state-1',
+  color: '#888888',
+  order: 0,
+  ...overrides,
+});
+
+// Valid UUIDs for testing
+const MOCK_UUIDS = {
+  task1: '550e8400-e29b-41d4-a716-446655440001',
+  task2: '550e8400-e29b-41d4-a716-446655440002',
+  task3: '550e8400-e29b-41d4-a716-446655440003',
+  project: '550e8400-e29b-41d4-a716-446655440010',
+  state1: '550e8400-e29b-41d4-a716-446655440020',
+  col1: '550e8400-e29b-41d4-a716-446655440030',
+};
+
+// Mock task
+const createMockTask = (overrides: Partial<KanbanTask> = {}): KanbanTask => ({
+  id: MOCK_UUIDS.task1,
+  taskId: MOCK_UUIDS.task1,
+  projectId: MOCK_UUIDS.project,
+  title: 'Test Task',
+  projectSlugPrefix: 'proj',
+  stateName: 'To Do',
+  stateColor: '#888888',
+  stateId: MOCK_UUIDS.state1,
+  priority: 3,
+  typeName: null,
+  color: null,
+  hasUncompletedBlockers: false,
+  childCount: 0,
+  modified: Date.now(),
+  isTerminal: false,
+  ...overrides,
+});
+
+describe('KanbanColumn', () => {
+  const defaultProps = {
+    column: createMockColumn(),
+    tasks: [] as KanbanTask[],
+    selectedTaskId: null,
+    onTaskClick: jest.fn(),
+    onTaskDrop: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('renders column header with name', () => {
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} />
+      </DndWrapper>
+    );
+
+    expect(screen.getByText('To Do')).toBeInTheDocument();
+  });
+
+  it('renders column header with color indicator', () => {
+    const column = createMockColumn({ color: '#FF5733' });
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} column={column} />
+      </DndWrapper>
+    );
+
+    // Color indicator should be present (a small colored dot)
+    // We can't easily test the exact color, but we can verify the structure
+    expect(screen.getByText('To Do')).toBeInTheDocument();
+  });
+
+  it('displays task count badge', () => {
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1 }),
+      createMockTask({ id: MOCK_UUIDS.task2, taskId: MOCK_UUIDS.task2 }),
+      createMockTask({ id: MOCK_UUIDS.task3, taskId: MOCK_UUIDS.task3 }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+
+    expect(screen.getByText('3')).toBeInTheDocument();
+  });
+
+  it('displays "No tasks" when empty', () => {
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={[]} />
+      </DndWrapper>
+    );
+
+    expect(screen.getByText('No tasks')).toBeInTheDocument();
+  });
+
+  it('renders task cards', () => {
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'First Task' }),
+      createMockTask({ id: MOCK_UUIDS.task2, taskId: MOCK_UUIDS.task2, title: 'Second Task' }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+
+    expect(screen.getByText('First Task')).toBeInTheDocument();
+    expect(screen.getByText('Second Task')).toBeInTheDocument();
+  });
+
+  it('calls onTaskClick when task is clicked', () => {
+    const handleClick = jest.fn();
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Clickable Task' }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} onTaskClick={handleClick} />
+      </DndWrapper>
+    );
+
+    fireEvent.click(screen.getByText('Clickable Task'));
+    expect(handleClick).toHaveBeenCalledWith(MOCK_UUIDS.task1);
+  });
+
+  it('calls onTaskDoubleClick when task is double-clicked', () => {
+    const handleDoubleClick = jest.fn();
+    const tasks = [
+      createMockTask({
+        id: MOCK_UUIDS.task1,
+        taskId: MOCK_UUIDS.task1,
+        title: 'Double Click Task',
+      }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} onTaskDoubleClick={handleDoubleClick} />
+      </DndWrapper>
+    );
+
+    fireEvent.doubleClick(screen.getByText('Double Click Task'));
+    expect(handleDoubleClick).toHaveBeenCalledWith(MOCK_UUIDS.task1);
+  });
+
+  it('highlights selected task', () => {
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Selected Task' }),
+      createMockTask({ id: MOCK_UUIDS.task2, taskId: MOCK_UUIDS.task2, title: 'Other Task' }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} selectedTaskId={MOCK_UUIDS.task1} />
+      </DndWrapper>
+    );
+
+    // The selected task card should have selected styling
+    const selectedCard = screen.getByTestId(`task-card-${MOCK_UUIDS.task1}`);
+    expect(selectedCard).toHaveStyle('border-color: #1976d2');
+  });
+});

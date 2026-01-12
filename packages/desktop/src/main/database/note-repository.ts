@@ -4,6 +4,7 @@
  */
 
 import type { DatabaseAdapter, NoteCache, SearchResult, UUID } from '@notecove/shared';
+import { isNoteSlugPattern, parseNoteSlug, normalizeUuid } from '@notecove/shared';
 
 export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -68,8 +69,14 @@ export class NoteRepository {
       content_text: string;
     }>(
       folderId === null
-        ? 'SELECT * FROM notes WHERE folder_id IS NULL AND deleted = 0 ORDER BY modified DESC'
-        : 'SELECT * FROM notes WHERE folder_id = ? AND deleted = 0 ORDER BY modified DESC',
+        ? `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL
+           ORDER BY notes.modified DESC`
+        : `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+           ORDER BY notes.modified DESC`,
       folderId === null ? [] : [folderId]
     );
 
@@ -88,7 +95,13 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
-    }>('SELECT * FROM notes WHERE sd_id = ? AND deleted = 0 ORDER BY modified DESC', [sdId]);
+    }>(
+      `SELECT notes.* FROM notes
+       LEFT JOIN tasks ON notes.id = tasks.note_id
+       WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+       ORDER BY notes.modified DESC`,
+      [sdId]
+    );
 
     return rows.map((row) => this.mapNoteRow(row));
   }
@@ -105,7 +118,12 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
-    }>('SELECT * FROM notes WHERE deleted = 0 ORDER BY modified DESC');
+    }>(
+      `SELECT notes.* FROM notes
+       LEFT JOIN tasks ON notes.id = tasks.note_id
+       WHERE notes.deleted = 0 AND tasks.note_id IS NULL
+       ORDER BY notes.modified DESC`
+    );
 
     return rows.map((row) => this.mapNoteRow(row));
   }
@@ -124,8 +142,14 @@ export class NoteRepository {
       content_text: string;
     }>(
       sdId
-        ? 'SELECT * FROM notes WHERE deleted = 1 AND sd_id = ? ORDER BY modified DESC'
-        : 'SELECT * FROM notes WHERE deleted = 1 ORDER BY modified DESC',
+        ? `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.deleted = 1 AND notes.sd_id = ? AND tasks.note_id IS NULL
+           ORDER BY notes.modified DESC`
+        : `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.deleted = 1 AND tasks.note_id IS NULL
+           ORDER BY notes.modified DESC`,
       sdId ? [sdId] : []
     );
 
@@ -163,8 +187,12 @@ export class NoteRepository {
   async getNoteCountForFolder(sdId: string, folderId: string | null): Promise<number> {
     const row = await this.adapter.get<{ count: number }>(
       folderId === null
-        ? 'SELECT COUNT(*) as count FROM notes WHERE sd_id = ? AND folder_id IS NULL AND deleted = 0'
-        : 'SELECT COUNT(*) as count FROM notes WHERE sd_id = ? AND folder_id = ? AND deleted = 0',
+        ? `SELECT COUNT(*) as count FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.sd_id = ? AND notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL`
+        : `SELECT COUNT(*) as count FROM notes
+           LEFT JOIN tasks ON notes.id = tasks.note_id
+           WHERE notes.sd_id = ? AND notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL`,
       folderId === null ? [sdId] : [sdId, folderId]
     );
 
@@ -178,7 +206,9 @@ export class NoteRepository {
    */
   async getAllNotesCount(sdId: string): Promise<number> {
     const row = await this.adapter.get<{ count: number }>(
-      'SELECT COUNT(*) as count FROM notes WHERE sd_id = ? AND deleted = 0',
+      `SELECT COUNT(*) as count FROM notes
+       LEFT JOIN tasks ON notes.id = tasks.note_id
+       WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL`,
       [sdId]
     );
 
@@ -192,7 +222,9 @@ export class NoteRepository {
    */
   async getDeletedNoteCount(sdId: string): Promise<number> {
     const row = await this.adapter.get<{ count: number }>(
-      'SELECT COUNT(*) as count FROM notes WHERE sd_id = ? AND deleted = 1',
+      `SELECT COUNT(*) as count FROM notes
+       LEFT JOIN tasks ON notes.id = tasks.note_id
+       WHERE notes.sd_id = ? AND notes.deleted = 1 AND tasks.note_id IS NULL`,
       [sdId]
     );
 
@@ -200,6 +232,12 @@ export class NoteRepository {
   }
 
   async searchNotes(query: string, limit = 50): Promise<SearchResult[]> {
+    // Check if query is a note slug pattern (e.g., "note-JVU", "note-abc123")
+    const trimmedQuery = query.trim();
+    if (isNoteSlugPattern(trimmedQuery)) {
+      return this.searchByNoteSlug(trimmedQuery, limit, false);
+    }
+
     // Transform special patterns in the query to match the indexed format
     // e.g., "#work" becomes "__hashtag__work", "/feature" becomes "__slash__feature"
     let transformedQuery = query;
@@ -275,6 +313,76 @@ export class NoteRepository {
   }
 
   /**
+   * Search notes, excluding notes that are tasks (to avoid duplicates in unified search).
+   */
+  async searchNotesExcludingTasks(query: string, limit = 50): Promise<SearchResult[]> {
+    // Check if query is a note slug pattern (e.g., "note-JVU", "note-abc123")
+    const trimmedQuery = query.trim();
+    if (isNoteSlugPattern(trimmedQuery)) {
+      return this.searchByNoteSlug(trimmedQuery, limit, true);
+    }
+
+    // Transform special patterns in the query to match the indexed format
+    let transformedQuery = query;
+    transformedQuery = transformedQuery.replace(/#(\w+)/g, '__hashtag__$1');
+    transformedQuery = transformedQuery.replace(/(?:^|(?<=\s))\/(\w+)/g, '__slash__$1');
+
+    const fts5SpecialChars = /[/@:.^$(){}[\]\\|!&~<>'\-,;%?=`+]/;
+
+    const fts5Query = transformedQuery
+      .trim()
+      .split(/\s+/)
+      .filter((word) => word.length > 0)
+      .map((word) => {
+        if (word.startsWith('"') && word.endsWith('"')) {
+          return word;
+        }
+        if (word.includes('*')) {
+          return word;
+        }
+        if (fts5SpecialChars.test(word)) {
+          const escaped = word.replace(/"/g, '""');
+          if (word.length >= 3) {
+            return `"${escaped}"*`;
+          }
+          return `"${escaped}"`;
+        }
+        if (word.length >= 3) {
+          return `${word}*`;
+        }
+        return word;
+      })
+      .join(' ');
+
+    const rows = await this.adapter.all<{
+      note_id: string;
+      title: string;
+      content: string;
+      rank: number;
+    }>(
+      `SELECT
+        notes_fts.note_id,
+        notes_fts.title,
+        snippet(notes_fts, 2, '', '', '...', 32) as content,
+        notes_fts.rank
+      FROM notes_fts
+      INNER JOIN notes ON notes_fts.note_id = notes.id
+      LEFT JOIN tasks ON notes.id = tasks.note_id
+      WHERE notes_fts MATCH ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+      ORDER BY notes_fts.rank
+      LIMIT ?`,
+      [fts5Query, limit]
+    );
+
+    return rows.map((row) => ({
+      noteId: row.note_id,
+      title: row.title,
+      snippet: row.content,
+      rank: row.rank,
+    }));
+  }
+
+  /**
    * Reindex all notes in the FTS5 full-text search index.
    * This is useful after changes to the indexing logic (e.g., hashtag transformation).
    * @param onProgress Optional callback for progress updates (current, total)
@@ -308,6 +416,70 @@ export class NoteRepository {
       );
       onProgress?.(i + 1, total);
     }
+  }
+
+  /**
+   * Search notes by slug pattern (e.g., "note-JVU").
+   * Matches notes whose compact ID starts with the given prefix.
+   */
+  private async searchByNoteSlug(
+    query: string,
+    limit: number,
+    excludeTasks: boolean
+  ): Promise<SearchResult[]> {
+    const parsed = parseNoteSlug(query);
+    if (!parsed) {
+      return [];
+    }
+
+    const { partialId } = parsed;
+
+    // Notes are stored with full UUID format, so we need to find notes
+    // where the compact ID starts with the given prefix.
+    // We'll fetch all non-deleted notes and filter in JS since SQLite
+    // doesn't have built-in base64url encoding functions.
+    // For performance, we limit to a reasonable number and filter.
+
+    const baseQuery = excludeTasks
+      ? `SELECT notes.id, notes.title, notes.content_preview
+         FROM notes
+         LEFT JOIN tasks ON notes.id = tasks.note_id
+         WHERE notes.deleted = 0 AND tasks.note_id IS NULL
+         ORDER BY notes.modified DESC`
+      : `SELECT notes.id, notes.title, notes.content_preview
+         FROM notes
+         WHERE notes.deleted = 0
+         ORDER BY notes.modified DESC`;
+
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      content_preview: string;
+    }>(baseQuery);
+
+    const results: SearchResult[] = [];
+
+    for (const row of rows) {
+      if (results.length >= limit) break;
+
+      try {
+        // Convert note ID to compact format and check prefix match
+        const compactId = normalizeUuid(row.id);
+        if (compactId.toLowerCase().startsWith(partialId.toLowerCase())) {
+          results.push({
+            noteId: row.id,
+            title: row.title,
+            snippet: row.content_preview || '',
+            rank: 0, // Exact match, high priority
+          });
+        }
+      } catch {
+        // Skip notes with invalid UUIDs
+        continue;
+      }
+    }
+
+    return results;
   }
 
   private mapNoteRow(row: {
