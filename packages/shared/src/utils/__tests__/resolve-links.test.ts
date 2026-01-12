@@ -102,4 +102,54 @@ describe('resolveLinks', () => {
     expect(await resolveLinks(null as unknown as string, mockResolver)).toBe('');
     expect(await resolveLinks(undefined as unknown as string, mockResolver)).toBe('');
   });
+
+  it('should handle compact (base64url) UUIDs case-sensitively', async () => {
+    // Compact UUIDs are case-sensitive and should not be lowercased
+    const compactResolver: NoteTitleResolver = async (noteId: string) => {
+      const titles: Record<string, string> = {
+        'VQ6EAOI5QdSnFkRmVUQAAA': 'Compact Note One', // Compact format (22 chars)
+        'obrWaxgzRLi_TbBn9O1DxQ': 'Compact Note Two', // Another compact UUID
+      };
+      return titles[noteId] ?? null;
+    };
+
+    // Test compact UUID (case-sensitive)
+    const text1 = 'See [[VQ6EAOI5QdSnFkRmVUQAAA]]';
+    const result1 = await resolveLinks(text1, compactResolver);
+    expect(result1).toBe('See [[Compact Note One]]');
+
+    // Test another compact UUID
+    const text2 = 'Check [[obrWaxgzRLi_TbBn9O1DxQ]]';
+    const result2 = await resolveLinks(text2, compactResolver);
+    expect(result2).toBe('Check [[Compact Note Two]]');
+  });
+
+  it('should not lowercase compact UUIDs when resolving', async () => {
+    // This tests that compact UUIDs (non-full UUIDs) maintain their case
+    const caseSensitiveResolver: NoteTitleResolver = async (noteId: string) => {
+      // Only matches the exact case
+      if (noteId === 'VQ6EAOI5QdSnFkRmVUQAAA') {
+        return 'Found It';
+      }
+      // Lowercased version should not match
+      if (noteId === 'vq6eaoi5qdsnfkrmvuqaaa') {
+        return 'Wrong Case';
+      }
+      return null;
+    };
+
+    const text = 'Link [[VQ6EAOI5QdSnFkRmVUQAAA]]';
+    const result = await resolveLinks(text, caseSensitiveResolver);
+    expect(result).toBe('Link [[Found It]]');
+  });
+
+  it('should handle links that cannot be resolved (return null from resolver)', async () => {
+    const nullResolver: NoteTitleResolver = async () => null;
+
+    // Use valid UUID formats that will be matched by LINK_PATTERN
+    const text =
+      'Link to [[550e8400-e29b-41d4-a716-446655440000]] and [[VQ6EAOI5QdSnFkRmVUQAAA]]';
+    const result = await resolveLinks(text, nullResolver);
+    expect(result).toBe('Link to [[deleted note]] and [[deleted note]]');
+  });
 });
