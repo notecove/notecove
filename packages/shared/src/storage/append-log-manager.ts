@@ -159,7 +159,6 @@ export class AppendLogManager {
     };
   }
 
-
   /**
    * Get or create a NoteStorageManager for an SD.
    */
