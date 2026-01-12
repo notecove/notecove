@@ -101,17 +101,22 @@ export function unregisterProjectHandlers(): void {
 
 function handleCreateProject(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, input: CreateProjectInput): Promise<ProjectCache> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
-    const boardRepo = getBoardRepo(ctx);
 
-    const project = await projectRepo.createProject(input);
+    // Load ProjectsDoc for the SD (CRDT source of truth)
+    const projectsDoc = await crdtManager.loadProjectsDoc(input.sdId);
+
+    // Create project in CRDT
+    const project = projectsDoc.createProject(input);
+
+    // Sync to SQLite cache immediately (before reading)
+    await crdtManager.syncProjectsToCache(input.sdId);
 
     // Auto-create default Kanban board based on project states
-    try {
-      const states = await projectRepo.getStates(project.id);
+    const states = projectsDoc.extractStates(project.id);
 
-      // Create default state-based board with a column for each state
+    if (states.length > 0) {
       const defaultBoard: KanbanBoardConfig = {
         id: crypto.randomUUID(),
         name: 'Main Board',
@@ -125,18 +130,17 @@ function handleCreateProject(ctx: HandlerContext) {
         })),
       };
 
-      // Cache the board in SQLite
-      await boardRepo.upsertBoard(project.id, defaultBoard);
-      await boardRepo.upsertColumns(project.id, defaultBoard.id, defaultBoard.columns);
+      // Add board to CRDT
+      projectsDoc.addBoard(project.id, defaultBoard);
+
+      // Sync to SQLite cache (board was added to CRDT)
+      await crdtManager.syncProjectsToCache(input.sdId);
 
       // Broadcast board creation event
       broadcastToAll('project:boardAdded', {
         projectId: project.id,
         board: defaultBoard,
       });
-    } catch (error) {
-      // Log error but don't fail project creation
-      console.error('[project:create] Failed to create default board:', error);
     }
 
     broadcastToAll('project:created', {
@@ -144,7 +148,12 @@ function handleCreateProject(ctx: HandlerContext) {
       sdId: project.sdId,
     });
 
-    return project;
+    // Return cached data from SQLite (CRDT auto-syncs to cache)
+    const cachedProject = await projectRepo.getProject(project.id);
+    if (!cachedProject) {
+      throw new Error(`Failed to retrieve created project from cache: ${project.id}`);
+    }
+    return cachedProject;
   };
 }
 
@@ -176,10 +185,26 @@ function handleUpdateProject(ctx: HandlerContext) {
     projectId: UUID,
     updates: UpdateProjectInput
   ): Promise<ProjectCache> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    const project = await projectRepo.updateProject(projectId, updates);
+    // Get project to find its SD
+    const currentProject = await projectRepo.getProject(projectId);
+    if (!currentProject) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(currentProject.sdId);
+
+    // Update in CRDT (will auto-sync to SQLite)
+    projectsDoc.updateProject(projectId, updates);
+
+    // Read from cache
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Failed to update project: ${projectId}`);
+    }
 
     broadcastToAll('project:updated', {
       project,
@@ -193,7 +218,7 @@ function handleUpdateProject(ctx: HandlerContext) {
 
 function handleDeleteProject(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
     // Get project info before deletion for broadcast
@@ -202,7 +227,11 @@ function handleDeleteProject(ctx: HandlerContext) {
       throw new Error(`Project not found: ${projectId}`);
     }
 
-    await projectRepo.deleteProject(projectId);
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Delete in CRDT (will auto-sync to SQLite)
+    projectsDoc.deleteProject(projectId);
 
     broadcastToAll('project:deleted', {
       projectId,
@@ -213,10 +242,26 @@ function handleDeleteProject(ctx: HandlerContext) {
 
 function handleRestoreProject(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<ProjectCache> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    const project = await projectRepo.restoreProject(projectId);
+    // Get project to find its SD (it's deleted but still in SQLite cache)
+    const currentProject = await projectRepo.getProject(projectId);
+    if (!currentProject) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(currentProject.sdId);
+
+    // Restore in CRDT (will auto-sync to SQLite)
+    projectsDoc.restoreProject(projectId);
+
+    // Read from cache
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Failed to restore project: ${projectId}`);
+    }
 
     broadcastToAll('project:restored', {
       project,
@@ -272,10 +317,27 @@ function handleAddState(ctx: HandlerContext) {
     projectId: UUID,
     state: Omit<StateConfig, 'order'>
   ): Promise<StateConfig> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    const newState = await projectRepo.addState(projectId, state);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Add state to CRDT (will auto-sync to SQLite)
+    projectsDoc.addState(projectId, state as StateConfig);
+
+    // Read from cache
+    const states = await projectRepo.getStates(projectId);
+    const newState = states.find((s) => s.id === state.id);
+    if (!newState) {
+      throw new Error(`Failed to add state: ${state.id}`);
+    }
 
     broadcastToAll('project:stateAdded', {
       projectId,
@@ -293,10 +355,27 @@ function handleUpdateState(ctx: HandlerContext) {
     stateId: string,
     updates: Partial<Pick<StateConfig, 'name' | 'color' | 'isTerminal'>>
   ): Promise<StateConfig> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    const state = await projectRepo.updateState(projectId, stateId, updates);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Update state in CRDT (will auto-sync to SQLite)
+    projectsDoc.updateState(projectId, stateId, updates);
+
+    // Read from cache
+    const states = await projectRepo.getStates(projectId);
+    const state = states.find((s) => s.id === stateId);
+    if (!state) {
+      throw new Error(`State not found: ${stateId}`);
+    }
 
     broadcastToAll('project:stateUpdated', {
       projectId,
@@ -310,11 +389,21 @@ function handleUpdateState(ctx: HandlerContext) {
 
 function handleRemoveState(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, projectId: UUID, stateId: string): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    // Note: removeState fails if tasks are using the state
-    await projectRepo.removeState(projectId, stateId);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Remove state from CRDT (will auto-sync to SQLite)
+    // Note: This will fail if tasks are using the state (CRDT validation)
+    projectsDoc.removeState(projectId, stateId);
 
     broadcastToAll('project:stateRemoved', {
       projectId,
@@ -325,10 +414,28 @@ function handleRemoveState(ctx: HandlerContext) {
 
 function handleReorderStates(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, projectId: UUID, stateIds: string[]): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    await projectRepo.reorderStates(projectId, stateIds);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Reorder states in CRDT (will auto-sync to SQLite)
+    const states = projectsDoc.extractStates(projectId);
+    for (let i = 0; i < stateIds.length; i++) {
+      const stateId = stateIds[i];
+      if (!stateId) continue;
+      const state = states.find((s) => s.id === stateId);
+      if (state) {
+        projectsDoc.updateState(projectId, stateId, { ...state, order: i });
+      }
+    }
 
     broadcastToAll('project:statesReordered', {
       projectId,
@@ -356,10 +463,27 @@ function handleAddType(ctx: HandlerContext) {
     projectId: UUID,
     type: Omit<TypeConfig, 'order'>
   ): Promise<TypeConfig> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    const newType = await projectRepo.addType(projectId, type);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Add type to CRDT (will auto-sync to SQLite)
+    projectsDoc.addType(projectId, type as TypeConfig);
+
+    // Read from cache
+    const types = await projectRepo.getTypes(projectId);
+    const newType = types.find((t) => t.id === type.id);
+    if (!newType) {
+      throw new Error(`Failed to add type: ${type.id}`);
+    }
 
     broadcastToAll('project:typeAdded', {
       projectId,
@@ -377,10 +501,27 @@ function handleUpdateType(ctx: HandlerContext) {
     typeId: string,
     updates: Partial<Pick<TypeConfig, 'name' | 'icon'>>
   ): Promise<TypeConfig> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    const type = await projectRepo.updateType(projectId, typeId, updates);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Update type in CRDT (will auto-sync to SQLite)
+    projectsDoc.updateType(projectId, typeId, updates);
+
+    // Read from cache
+    const types = await projectRepo.getTypes(projectId);
+    const type = types.find((t) => t.id === typeId);
+    if (!type) {
+      throw new Error(`Type not found: ${typeId}`);
+    }
 
     broadcastToAll('project:typeUpdated', {
       projectId,
@@ -394,10 +535,20 @@ function handleUpdateType(ctx: HandlerContext) {
 
 function handleRemoveType(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, projectId: UUID, typeId: string): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    await projectRepo.removeType(projectId, typeId);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Remove type from CRDT (will auto-sync to SQLite)
+    projectsDoc.removeType(projectId, typeId);
 
     broadcastToAll('project:typeRemoved', {
       projectId,
@@ -408,10 +559,28 @@ function handleRemoveType(ctx: HandlerContext) {
 
 function handleReorderTypes(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, projectId: UUID, typeIds: string[]): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    await projectRepo.reorderTypes(projectId, typeIds);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Reorder types in CRDT (will auto-sync to SQLite)
+    const types = projectsDoc.extractTypes(projectId);
+    for (let i = 0; i < typeIds.length; i++) {
+      const typeId = typeIds[i];
+      if (!typeId) continue;
+      const type = types.find((t) => t.id === typeId);
+      if (type) {
+        projectsDoc.updateType(projectId, typeId, { ...type, order: i });
+      }
+    }
 
     broadcastToAll('project:typesReordered', {
       projectId,
@@ -448,14 +617,20 @@ function handleAddBoard(ctx: HandlerContext) {
     projectId: UUID,
     board: KanbanBoardConfig
   ): Promise<void> => {
-    const { broadcastToAll } = ctx;
-    const boardRepo = getBoardRepo(ctx);
+    const { broadcastToAll, crdtManager } = ctx;
+    const projectRepo = getProjectRepo(ctx);
 
-    // Get next sort order
-    const existingBoards = await boardRepo.getBoards(projectId);
-    const sortOrder = existingBoards.length;
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
 
-    await boardRepo.upsertBoard(projectId, board, sortOrder);
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Add board to CRDT (will auto-sync to SQLite)
+    projectsDoc.addBoard(projectId, board);
 
     broadcastToAll('project:boardAdded', {
       projectId,
@@ -471,23 +646,27 @@ function handleUpdateBoard(ctx: HandlerContext) {
     boardId: string,
     updates: Partial<Omit<KanbanBoardConfig, 'id'>>
   ): Promise<KanbanBoardConfig> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
+    const projectRepo = getProjectRepo(ctx);
     const boardRepo = getBoardRepo(ctx);
 
-    // Get current board
-    const currentBoard = await boardRepo.getBoard(projectId, boardId);
-    if (!currentBoard) {
-      throw new Error(`Board not found: ${boardId}`);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
     }
 
-    // Merge updates
-    const updatedBoard: KanbanBoardConfig = {
-      ...currentBoard,
-      ...updates,
-      id: boardId, // Ensure ID is preserved
-    };
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    await boardRepo.upsertBoard(projectId, updatedBoard);
+    // Update board in CRDT (will auto-sync to SQLite)
+    projectsDoc.updateBoard(projectId, boardId, updates);
+
+    // Read from cache
+    const updatedBoard = await boardRepo.getBoard(projectId, boardId);
+    if (!updatedBoard) {
+      throw new Error(`Board not found after update: ${boardId}`);
+    }
 
     broadcastToAll('project:boardUpdated', {
       projectId,
@@ -501,10 +680,20 @@ function handleUpdateBoard(ctx: HandlerContext) {
 
 function handleDeleteBoard(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, projectId: UUID, boardId: string): Promise<void> => {
-    const { broadcastToAll } = ctx;
-    const boardRepo = getBoardRepo(ctx);
+    const { broadcastToAll, crdtManager } = ctx;
+    const projectRepo = getProjectRepo(ctx);
 
-    await boardRepo.deleteBoard(projectId, boardId);
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Remove board from CRDT (will auto-sync to SQLite)
+    projectsDoc.removeBoard(projectId, boardId);
 
     broadcastToAll('project:boardDeleted', {
       projectId,

@@ -45,6 +45,7 @@ import { ProjectRepository } from './project-repository';
 import { TaskRepository } from './task-repository';
 import { BoardRepository } from './board-repository';
 import { TaskBoardPositionRepository } from './task-board-position-repository';
+import { ProjectsSyncStateRepository } from './projects-sync-state-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -63,6 +64,7 @@ export class SqliteDatabase implements Database {
   private readonly taskRepo: TaskRepository;
   private readonly boardRepo: BoardRepository;
   private readonly taskBoardPositionRepo: TaskBoardPositionRepository;
+  private readonly projectsSyncStateRepo: ProjectsSyncStateRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -81,6 +83,7 @@ export class SqliteDatabase implements Database {
     this.taskRepo = new TaskRepository(adapter);
     this.boardRepo = new BoardRepository(adapter);
     this.taskBoardPositionRepo = new TaskBoardPositionRepository(adapter);
+    this.projectsSyncStateRepo = new ProjectsSyncStateRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -625,5 +628,13 @@ export class SqliteDatabase implements Database {
    */
   getTaskBoardPositionRepository(): TaskBoardPositionRepository {
     return this.taskBoardPositionRepo;
+  }
+
+  /**
+   * Get the projects sync state repository for direct access
+   * Used by ProjectsStorage for CRDT cache management
+   */
+  getProjectsSyncStateRepository(): ProjectsSyncStateRepository {
+    return this.projectsSyncStateRepo;
   }
 }

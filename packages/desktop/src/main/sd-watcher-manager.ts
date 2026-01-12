@@ -547,6 +547,7 @@ export class SDWatcherManager {
     console.log(`[Init] Setting up watchers for SD: ${sdId} at ${sdPath}`);
 
     const folderLogsPath = join(sdPath, 'folders', 'logs');
+    const projectsLogsPath = join(sdPath, 'projects', 'logs');
     const activityDir = join(sdPath, 'activity');
     const deletionDir = join(sdPath, 'deleted');
 
@@ -710,6 +711,59 @@ export class SDWatcherManager {
     });
 
     this.sdFileWatchers.set(sdId, folderWatcher);
+
+    // Set up projects logs watcher (same format as folders - uses .crdtlog files)
+    const projectsWatcher = new NodeFileWatcher();
+    // Check if directory exists before watching
+    if (existsSync(projectsLogsPath)) {
+      await projectsWatcher.watch(projectsLogsPath, (event) => {
+        console.log(`[FileWatcher ${sdId}] Detected projects log file change:`, event.filename);
+
+        // Ignore directory creation events and temporary files
+        if (event.filename === 'logs' || event.filename.endsWith('.tmp')) {
+          return;
+        }
+
+        // Only process .crdtlog files
+        if (!event.filename.endsWith('.crdtlog')) {
+          return;
+        }
+
+        // Reload projects from disk using storage manager
+        void (async () => {
+          try {
+            const result = await storageManager.loadProjects(sdId);
+
+            // If there's an in-memory projects doc, apply the update to it
+            const projectsDoc = crdtManager.getProjectsDoc(sdId);
+            if (projectsDoc) {
+              Y.applyUpdate(projectsDoc.doc, Y.encodeStateAsUpdate(result.doc), 'external-sync');
+
+              // Sync to SQLite cache so UI can query it
+              await crdtManager.syncProjectsToCache(sdId);
+            }
+            result.doc.destroy();
+
+            // Always broadcast update to all windows so they refresh their project list
+            const windows = BrowserWindow.getAllWindows();
+            for (const window of windows) {
+              window.webContents.send('project:updated', {
+                sdId,
+                operation: 'external-sync',
+                projectId: 'unknown',
+              });
+            }
+          } catch (err) {
+            console.error(`[FileWatcher ${sdId}] Failed to reload projects:`, err);
+          }
+        })();
+      });
+      console.log(`[Init] Projects watcher set up for SD: ${sdId}`);
+    } else {
+      console.log(
+        `[Init] Projects logs directory doesn't exist yet for SD: ${sdId}, skipping watcher`
+      );
+    }
 
     // Set up activity watcher with startup grace period
     let startupComplete = false;

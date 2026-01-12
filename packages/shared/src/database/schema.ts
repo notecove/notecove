@@ -501,6 +501,7 @@ export interface OEmbedFetchCache {
  * - v13: Added kanban_boards and kanban_columns tables for Kanban board caching
  * - v14: Added position column to tasks table for ordering within views
  * - v15: Added task_board_positions table for per-board task positioning in custom boards
+ * - v16: Added projects_sync_state table (singleton per SD) for generalized config entity storage
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -508,7 +509,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 /**
  * SQL schema definitions
@@ -1076,7 +1077,7 @@ export const SCHEMA_SQL = {
   `,
 
   /**
-   * Project sync state table
+   * Project sync state table (DEPRECATED - use projects_sync_state instead)
    * Stores vector clock and document state for project CRDTs
    * @see plans/task-tracking-system/PLAN-PHASE-1.md
    */
@@ -1092,6 +1093,20 @@ export const SCHEMA_SQL = {
 
     CREATE INDEX IF NOT EXISTS idx_project_sync_state_sd_id ON project_sync_state(sd_id);
     CREATE INDEX IF NOT EXISTS idx_project_sync_state_updated_at ON project_sync_state(updated_at);
+  `,
+
+  /**
+   * Projects sync state table (singleton per SD)
+   * Stores vector clock and document state for ProjectsDoc CRDT (all projects in one doc)
+   * @see plans/task-tracking-system/PLAN-PHASE-4-BIS.md
+   */
+  projectsSyncState: `
+    CREATE TABLE IF NOT EXISTS projects_sync_state (
+      sd_id TEXT PRIMARY KEY,
+      vector_clock TEXT NOT NULL,
+      document_state BLOB NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
   `,
 
   // ============================================================================

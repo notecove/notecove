@@ -125,6 +125,9 @@ export class SchemaRepository {
 
     // Task board positions (v15)
     await this.adapter.exec(SCHEMA_SQL.taskBoardPositions);
+
+    // Projects sync state (v16) - singleton per SD
+    await this.adapter.exec(SCHEMA_SQL.projectsSyncState);
   }
 
   /**
@@ -193,6 +196,11 @@ export class SchemaRepository {
     // Migration v14 -> v15: Add task_board_positions table for custom board positioning
     if (fromVersion < 15) {
       await this.migrateToVersion15();
+    }
+
+    // Migration v15 -> v16: Add projects_sync_state table (singleton per SD)
+    if (fromVersion < 16) {
+      await this.migrateToVersion16();
     }
 
     // Add future migrations here following the pattern:
@@ -409,5 +417,26 @@ export class SchemaRepository {
     // Record the migration
     await this.recordVersion(15, 'Added task_board_positions table for custom board positioning');
     console.log('[Database] Migration to v15 complete');
+  }
+
+  /**
+   * Migration to version 16:
+   * - Add projects_sync_state table (singleton per SD) for generalized config entity storage
+   * - This table stores all projects in one CRDT document per SD
+   * - The old project_sync_state table remains for now but will be deprecated
+   */
+  private async migrateToVersion16(): Promise<void> {
+    console.log('[Database] Migrating to v16: Adding projects_sync_state table');
+
+    // Create the projects_sync_state table
+    await this.adapter.exec(SCHEMA_SQL.projectsSyncState);
+    console.log('[Database] Created projects_sync_state table');
+
+    // Record the migration
+    await this.recordVersion(
+      16,
+      'Added projects_sync_state table (singleton per SD) for generalized config entity storage'
+    );
+    console.log('[Database] Migration to v16 complete');
   }
 }

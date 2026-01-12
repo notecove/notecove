@@ -112,6 +112,28 @@ export interface CRDTManager {
   getFolderTree(sdId: string): import('@shared/crdt').FolderTreeDoc | undefined;
 
   /**
+   * Load a projects document for an SD
+   * @param sdId Sync Directory ID
+   * @returns Promise resolving to the ProjectsDoc instance
+   */
+  loadProjectsDoc(sdId: string): Promise<import('@shared/crdt').ProjectsDoc>;
+
+  /**
+   * Get the loaded projects doc for an SD
+   * @param sdId Sync Directory ID
+   * @returns The ProjectsDoc instance or undefined
+   */
+  getProjectsDoc(sdId: string): import('@shared/crdt').ProjectsDoc | undefined;
+
+  /**
+   * Force sync of projects CRDT to SQLite cache
+   * Use this when you need to ensure cache is up-to-date before reading
+   * @param sdId Sync Directory ID
+   * @returns Promise that resolves when sync is complete
+   */
+  syncProjectsToCache(sdId: string): Promise<void>;
+
+  /**
    * Set the activity logger for a specific SD
    * @param sdId Storage Directory ID
    * @param logger Activity logger instance

@@ -1,0 +1,917 @@
+/**
+ * CRDT document for all projects in a Storage Directory
+ *
+ * Similar to FolderTreeDoc, this is a singleton per SD containing all projects.
+ * Each project is stored as a nested Y.Map with metadata, states, types, and boards.
+ */
+
+import * as Y from 'yjs';
+import type { UUID } from '../types';
+import type {
+  Project,
+  StateConfig,
+  TypeConfig,
+  KanbanBoardConfig,
+  KanbanColumnConfig,
+  CreateProjectInput,
+  UpdateProjectInput,
+} from '../types/project-types';
+import { DEFAULT_STATES, DEFAULT_TYPES } from '../types/project-types';
+
+/**
+ * CRDT document for all projects in an SD
+ */
+export class ProjectsDoc {
+  readonly doc: Y.Doc;
+  readonly projects: Y.Map<Y.Map<unknown>>;
+
+  constructor(sdId: UUID, existingDoc?: Y.Doc) {
+    this.doc = existingDoc ?? new Y.Doc({ guid: sdId });
+    this.projects = this.doc.getMap('projects');
+  }
+
+  /**
+   * Create and initialize a new project document for an SD
+   */
+  static create(sdId: UUID): ProjectsDoc {
+    return new ProjectsDoc(sdId);
+  }
+
+  /**
+   * Create a ProjectsDoc from an existing Yjs update
+   */
+  static fromUpdate(sdId: UUID, update: Uint8Array): ProjectsDoc {
+    const projectsDoc = new ProjectsDoc(sdId);
+    projectsDoc.applyUpdate(update);
+    return projectsDoc;
+  }
+
+  /**
+   * Check if this document has any projects
+   */
+  hasProjects(): boolean {
+    return this.projects.size > 0;
+  }
+
+  // ============================================================================
+  // PROJECT CRUD
+  // ============================================================================
+
+  /**
+   * Create a new project
+   */
+  createProject(input: CreateProjectInput): Project {
+    const projectId = crypto.randomUUID() as UUID;
+    const now = Date.now();
+
+    this.doc.transact(() => {
+      const projectMap = new Y.Map<unknown>();
+
+      // Metadata
+      const metadataMap = new Y.Map<unknown>();
+      metadataMap.set('id', projectId);
+      metadataMap.set('name', input.name);
+      metadataMap.set('slugPrefix', input.slugPrefix);
+      metadataMap.set('sdId', input.sdId);
+      metadataMap.set('defaultFolderId', input.defaultFolderId ?? null);
+      metadataMap.set('deleted', false);
+      metadataMap.set('created', now);
+      metadataMap.set('modified', now);
+      projectMap.set('metadata', metadataMap);
+
+      // Initialize states
+      const statesArray = new Y.Array<Y.Map<unknown>>();
+      const initialStates = input.states ?? DEFAULT_STATES;
+      for (const state of initialStates) {
+        const stateMap = new Y.Map<unknown>();
+        stateMap.set('id', state.id);
+        stateMap.set('name', state.name);
+        stateMap.set('color', state.color);
+        stateMap.set('isTerminal', state.isTerminal);
+        stateMap.set('order', state.order);
+        statesArray.push([stateMap]);
+      }
+      projectMap.set('states', statesArray);
+
+      // Initialize types
+      const typesArray = new Y.Array<Y.Map<unknown>>();
+      const initialTypes = input.types ?? DEFAULT_TYPES;
+      for (const type of initialTypes) {
+        const typeMap = new Y.Map<unknown>();
+        typeMap.set('id', type.id);
+        typeMap.set('name', type.name);
+        if (type.icon !== undefined) {
+          typeMap.set('icon', type.icon);
+        }
+        typeMap.set('order', type.order);
+        typesArray.push([typeMap]);
+      }
+      projectMap.set('types', typesArray);
+
+      // Initialize boards (empty)
+      const boardsArray = new Y.Array<Y.Map<unknown>>();
+      projectMap.set('boards', boardsArray);
+
+      // Add project to projects map
+      this.projects.set(projectId, projectMap);
+    });
+
+    return this.extractProject(projectId)!;
+  }
+
+  /**
+   * Create a project from existing data (for migration)
+   */
+  createProjectFromData(
+    data: Project & {
+      states: StateConfig[];
+      types: TypeConfig[];
+      boards: KanbanBoardConfig[];
+    }
+  ): void {
+    this.doc.transact(() => {
+      const projectMap = new Y.Map<unknown>();
+
+      // Metadata
+      const metadataMap = new Y.Map<unknown>();
+      metadataMap.set('id', data.id);
+      metadataMap.set('name', data.name);
+      metadataMap.set('slugPrefix', data.slugPrefix);
+      metadataMap.set('sdId', data.sdId);
+      metadataMap.set('defaultFolderId', data.defaultFolderId);
+      metadataMap.set('deleted', data.deleted);
+      metadataMap.set('created', data.created);
+      metadataMap.set('modified', data.modified);
+      projectMap.set('metadata', metadataMap);
+
+      // States
+      const statesArray = new Y.Array<Y.Map<unknown>>();
+      for (const state of data.states) {
+        const stateMap = new Y.Map<unknown>();
+        stateMap.set('id', state.id);
+        stateMap.set('name', state.name);
+        stateMap.set('color', state.color);
+        stateMap.set('isTerminal', state.isTerminal);
+        stateMap.set('order', state.order);
+        statesArray.push([stateMap]);
+      }
+      projectMap.set('states', statesArray);
+
+      // Types
+      const typesArray = new Y.Array<Y.Map<unknown>>();
+      for (const type of data.types) {
+        const typeMap = new Y.Map<unknown>();
+        typeMap.set('id', type.id);
+        typeMap.set('name', type.name);
+        if (type.icon !== undefined) {
+          typeMap.set('icon', type.icon);
+        }
+        typeMap.set('order', type.order);
+        typesArray.push([typeMap]);
+      }
+      projectMap.set('types', typesArray);
+
+      // Boards
+      const boardsArray = new Y.Array<Y.Map<unknown>>();
+      for (const board of data.boards) {
+        const boardMap = this.createBoardMap(board);
+        boardsArray.push([boardMap]);
+      }
+      projectMap.set('boards', boardsArray);
+
+      // Add project to projects map
+      this.projects.set(data.id, projectMap);
+    });
+  }
+
+  /**
+   * Update project metadata
+   */
+  updateProject(projectId: UUID, updates: UpdateProjectInput): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      if (updates.name !== undefined) {
+        metadataMap.set('name', updates.name);
+      }
+      if (updates.defaultFolderId !== undefined) {
+        metadataMap.set('defaultFolderId', updates.defaultFolderId);
+      }
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Delete a project (soft delete)
+   */
+  deleteProject(projectId: UUID): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('deleted', true);
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Restore a deleted project
+   */
+  restoreProject(projectId: UUID): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('deleted', false);
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Extract a single project
+   */
+  extractProject(projectId: UUID): Project | null {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      return null;
+    }
+
+    const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+    const now = Date.now();
+
+    return {
+      id: metadataMap.get('id') as UUID,
+      name: metadataMap.get('name') as string,
+      slugPrefix: metadataMap.get('slugPrefix') as string,
+      sdId: metadataMap.get('sdId') as UUID,
+      defaultFolderId: (metadataMap.get('defaultFolderId') as UUID | null) ?? null,
+      deleted: (metadataMap.get('deleted') as boolean | undefined) ?? false,
+      created: (metadataMap.get('created') as number | undefined) ?? now,
+      modified: (metadataMap.get('modified') as number | undefined) ?? now,
+    };
+  }
+
+  /**
+   * Extract all projects
+   */
+  extractAllProjects(): Project[] {
+    const projects: Project[] = [];
+    for (const [projectId] of this.projects) {
+      const project = this.extractProject(projectId);
+      if (project) {
+        projects.push(project);
+      }
+    }
+    return projects;
+  }
+
+  /**
+   * Get the first non-terminal state for a project (used as default for new tasks)
+   */
+  getDefaultStateId(projectId: UUID): string | null {
+    const states = this.extractStates(projectId);
+    const defaultState = states.find((s) => !s.isTerminal);
+    return defaultState?.id ?? states[0]?.id ?? null;
+  }
+
+  // ============================================================================
+  // STATE CRUD
+  // ============================================================================
+
+  /**
+   * Add a new state to a project
+   */
+  addState(projectId: UUID, state: StateConfig): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const statesArray = projectMap.get('states') as Y.Array<Y.Map<unknown>>;
+      const stateMap = new Y.Map<unknown>();
+      stateMap.set('id', state.id);
+      stateMap.set('name', state.name);
+      stateMap.set('color', state.color);
+      stateMap.set('isTerminal', state.isTerminal);
+      stateMap.set('order', state.order);
+      statesArray.push([stateMap]);
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Update an existing state
+   */
+  updateState(projectId: UUID, stateId: string, updates: Partial<Omit<StateConfig, 'id'>>): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const statesArray = projectMap.get('states') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < statesArray.length; i++) {
+        const stateMap = statesArray.get(i);
+        if (stateMap.get('id') === stateId) {
+          if (updates.name !== undefined) {
+            stateMap.set('name', updates.name);
+          }
+          if (updates.color !== undefined) {
+            stateMap.set('color', updates.color);
+          }
+          if (updates.isTerminal !== undefined) {
+            stateMap.set('isTerminal', updates.isTerminal);
+          }
+          if (updates.order !== undefined) {
+            stateMap.set('order', updates.order);
+          }
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Remove a state from a project
+   */
+  removeState(projectId: UUID, stateId: string): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const statesArray = projectMap.get('states') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < statesArray.length; i++) {
+        const stateMap = statesArray.get(i);
+        if (stateMap.get('id') === stateId) {
+          statesArray.delete(i, 1);
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Reorder states in a project
+   */
+  reorderStates(projectId: UUID, stateIds: string[]): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const statesArray = projectMap.get('states') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < statesArray.length; i++) {
+        const stateMap = statesArray.get(i);
+        const stateId = stateMap.get('id') as string;
+        const newOrder = stateIds.indexOf(stateId);
+        if (newOrder !== -1) {
+          stateMap.set('order', newOrder);
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Extract all states for a project
+   */
+  extractStates(projectId: UUID): StateConfig[] {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      return [];
+    }
+
+    const statesArray = projectMap.get('states') as Y.Array<Y.Map<unknown>>;
+    const states: StateConfig[] = [];
+    for (let i = 0; i < statesArray.length; i++) {
+      const stateMap = statesArray.get(i);
+      states.push(this.mapToState(stateMap));
+    }
+    return states.sort((a, b) => a.order - b.order);
+  }
+
+  // ============================================================================
+  // TYPE CRUD
+  // ============================================================================
+
+  /**
+   * Add a new type to a project
+   */
+  addType(projectId: UUID, type: TypeConfig): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const typesArray = projectMap.get('types') as Y.Array<Y.Map<unknown>>;
+      const typeMap = new Y.Map<unknown>();
+      typeMap.set('id', type.id);
+      typeMap.set('name', type.name);
+      if (type.icon !== undefined) {
+        typeMap.set('icon', type.icon);
+      }
+      typeMap.set('order', type.order);
+      typesArray.push([typeMap]);
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Update an existing type
+   */
+  updateType(projectId: UUID, typeId: string, updates: Partial<Omit<TypeConfig, 'id'>>): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const typesArray = projectMap.get('types') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < typesArray.length; i++) {
+        const typeMap = typesArray.get(i);
+        if (typeMap.get('id') === typeId) {
+          if (updates.name !== undefined) {
+            typeMap.set('name', updates.name);
+          }
+          if (updates.icon !== undefined) {
+            typeMap.set('icon', updates.icon);
+          }
+          if (updates.order !== undefined) {
+            typeMap.set('order', updates.order);
+          }
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Remove a type from a project
+   */
+  removeType(projectId: UUID, typeId: string): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const typesArray = projectMap.get('types') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < typesArray.length; i++) {
+        const typeMap = typesArray.get(i);
+        if (typeMap.get('id') === typeId) {
+          typesArray.delete(i, 1);
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Reorder types in a project
+   */
+  reorderTypes(projectId: UUID, typeIds: string[]): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const typesArray = projectMap.get('types') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < typesArray.length; i++) {
+        const typeMap = typesArray.get(i);
+        const typeId = typeMap.get('id') as string;
+        const newOrder = typeIds.indexOf(typeId);
+        if (newOrder !== -1) {
+          typeMap.set('order', newOrder);
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Extract all types for a project
+   */
+  extractTypes(projectId: UUID): TypeConfig[] {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      return [];
+    }
+
+    const typesArray = projectMap.get('types') as Y.Array<Y.Map<unknown>>;
+    const types: TypeConfig[] = [];
+    for (let i = 0; i < typesArray.length; i++) {
+      const typeMap = typesArray.get(i);
+      types.push(this.mapToType(typeMap));
+    }
+    return types.sort((a, b) => a.order - b.order);
+  }
+
+  // ============================================================================
+  // BOARD CRUD
+  // ============================================================================
+
+  /**
+   * Add a new Kanban board to a project
+   */
+  addBoard(projectId: UUID, board: KanbanBoardConfig): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const boardsArray = projectMap.get('boards') as Y.Array<Y.Map<unknown>>;
+      const boardMap = this.createBoardMap(board);
+      boardsArray.push([boardMap]);
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Update a Kanban board
+   */
+  updateBoard(
+    projectId: UUID,
+    boardId: string,
+    updates: Partial<Omit<KanbanBoardConfig, 'id' | 'columns'>>
+  ): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const boardsArray = projectMap.get('boards') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < boardsArray.length; i++) {
+        const boardMap = boardsArray.get(i);
+        if (boardMap.get('id') === boardId) {
+          if (updates.name !== undefined) {
+            boardMap.set('name', updates.name);
+          }
+          if (updates.boardType !== undefined) {
+            boardMap.set('boardType', updates.boardType);
+          }
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Remove a Kanban board from a project
+   */
+  removeBoard(projectId: UUID, boardId: string): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const boardsArray = projectMap.get('boards') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < boardsArray.length; i++) {
+        const boardMap = boardsArray.get(i);
+        if (boardMap.get('id') === boardId) {
+          boardsArray.delete(i, 1);
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Extract all boards for a project
+   */
+  extractBoards(projectId: UUID): KanbanBoardConfig[] {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      return [];
+    }
+
+    const boardsArray = projectMap.get('boards') as Y.Array<Y.Map<unknown>>;
+    const boards: KanbanBoardConfig[] = [];
+    for (let i = 0; i < boardsArray.length; i++) {
+      const boardMap = boardsArray.get(i);
+      boards.push(this.mapToBoard(boardMap));
+    }
+    return boards;
+  }
+
+  // ============================================================================
+  // COLUMN CRUD
+  // ============================================================================
+
+  /**
+   * Add a column to a board
+   */
+  addColumn(projectId: UUID, boardId: string, column: KanbanColumnConfig): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const boardsArray = projectMap.get('boards') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < boardsArray.length; i++) {
+        const boardMap = boardsArray.get(i);
+        if (boardMap.get('id') === boardId) {
+          const columnsArray = boardMap.get('columns') as Y.Array<Y.Map<unknown>>;
+          const columnMap = new Y.Map<unknown>();
+          columnMap.set('id', column.id);
+          columnMap.set('name', column.name);
+          if (column.stateId !== undefined) {
+            columnMap.set('stateId', column.stateId);
+          }
+          if (column.filter !== undefined) {
+            columnMap.set('filter', column.filter);
+          }
+          if (column.color !== undefined) {
+            columnMap.set('color', column.color);
+          }
+          columnMap.set('order', column.order);
+          columnsArray.push([columnMap]);
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Update a column in a board
+   */
+  updateColumn(
+    projectId: UUID,
+    boardId: string,
+    columnId: string,
+    updates: Partial<Omit<KanbanColumnConfig, 'id'>>
+  ): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const boardsArray = projectMap.get('boards') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < boardsArray.length; i++) {
+        const boardMap = boardsArray.get(i);
+        if (boardMap.get('id') === boardId) {
+          const columnsArray = boardMap.get('columns') as Y.Array<Y.Map<unknown>>;
+          for (let j = 0; j < columnsArray.length; j++) {
+            const columnMap = columnsArray.get(j);
+            if (columnMap.get('id') === columnId) {
+              if (updates.name !== undefined) {
+                columnMap.set('name', updates.name);
+              }
+              if (updates.stateId !== undefined) {
+                columnMap.set('stateId', updates.stateId);
+              }
+              if (updates.filter !== undefined) {
+                columnMap.set('filter', updates.filter);
+              }
+              if (updates.color !== undefined) {
+                columnMap.set('color', updates.color);
+              }
+              if (updates.order !== undefined) {
+                columnMap.set('order', updates.order);
+              }
+              break;
+            }
+          }
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Remove a column from a board
+   */
+  removeColumn(projectId: UUID, boardId: string, columnId: string): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const boardsArray = projectMap.get('boards') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < boardsArray.length; i++) {
+        const boardMap = boardsArray.get(i);
+        if (boardMap.get('id') === boardId) {
+          const columnsArray = boardMap.get('columns') as Y.Array<Y.Map<unknown>>;
+          for (let j = 0; j < columnsArray.length; j++) {
+            const columnMap = columnsArray.get(j);
+            if (columnMap.get('id') === columnId) {
+              columnsArray.delete(j, 1);
+              break;
+            }
+          }
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Reorder columns in a board
+   */
+  reorderColumns(projectId: UUID, boardId: string, columnIds: string[]): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const boardsArray = projectMap.get('boards') as Y.Array<Y.Map<unknown>>;
+      for (let i = 0; i < boardsArray.length; i++) {
+        const boardMap = boardsArray.get(i);
+        if (boardMap.get('id') === boardId) {
+          const columnsArray = boardMap.get('columns') as Y.Array<Y.Map<unknown>>;
+          for (let j = 0; j < columnsArray.length; j++) {
+            const columnMap = columnsArray.get(j);
+            const columnId = columnMap.get('id') as string;
+            const newOrder = columnIds.indexOf(columnId);
+            if (newOrder !== -1) {
+              columnMap.set('order', newOrder);
+            }
+          }
+          break;
+        }
+      }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  // ============================================================================
+  // SERIALIZATION
+  // ============================================================================
+
+  /**
+   * Get the current state as an update
+   */
+  encodeStateAsUpdate(): Uint8Array {
+    return Y.encodeStateAsUpdate(this.doc);
+  }
+
+  /**
+   * Apply an update from another instance
+   */
+  applyUpdate(update: Uint8Array, origin: unknown = 'remote'): void {
+    Y.applyUpdate(this.doc, update, origin);
+  }
+
+  /**
+   * Destroy the document and free resources
+   */
+  destroy(): void {
+    this.doc.destroy();
+  }
+
+  // ============================================================================
+  // PRIVATE HELPERS
+  // ============================================================================
+
+  private createBoardMap(board: KanbanBoardConfig): Y.Map<unknown> {
+    const boardMap = new Y.Map<unknown>();
+    boardMap.set('id', board.id);
+    boardMap.set('name', board.name);
+    boardMap.set('boardType', board.boardType);
+
+    const columnsArray = new Y.Array<Y.Map<unknown>>();
+    for (const column of board.columns) {
+      const columnMap = new Y.Map<unknown>();
+      columnMap.set('id', column.id);
+      columnMap.set('name', column.name);
+      if (column.stateId !== undefined) {
+        columnMap.set('stateId', column.stateId);
+      }
+      if (column.filter !== undefined) {
+        columnMap.set('filter', column.filter);
+      }
+      if (column.color !== undefined) {
+        columnMap.set('color', column.color);
+      }
+      columnMap.set('order', column.order);
+      columnsArray.push([columnMap]);
+    }
+    boardMap.set('columns', columnsArray);
+
+    return boardMap;
+  }
+
+  private mapToState(map: Y.Map<unknown>): StateConfig {
+    return {
+      id: map.get('id') as string,
+      name: map.get('name') as string,
+      color: map.get('color') as string,
+      isTerminal: (map.get('isTerminal') as boolean | undefined) ?? false,
+      order: (map.get('order') as number | undefined) ?? 0,
+    };
+  }
+
+  private mapToType(map: Y.Map<unknown>): TypeConfig {
+    const type: TypeConfig = {
+      id: map.get('id') as string,
+      name: map.get('name') as string,
+      order: (map.get('order') as number | undefined) ?? 0,
+    };
+    const icon = map.get('icon') as string | undefined;
+    if (icon !== undefined) {
+      type.icon = icon;
+    }
+    return type;
+  }
+
+  private mapToBoard(map: Y.Map<unknown>): KanbanBoardConfig {
+    const columnsArray = map.get('columns') as Y.Array<Y.Map<unknown>> | undefined;
+    const columns: KanbanColumnConfig[] = [];
+
+    if (columnsArray) {
+      for (let i = 0; i < columnsArray.length; i++) {
+        const columnMap = columnsArray.get(i);
+        columns.push(this.mapToColumn(columnMap));
+      }
+    }
+
+    return {
+      id: map.get('id') as string,
+      name: map.get('name') as string,
+      boardType: map.get('boardType') as 'state-based' | 'custom',
+      columns: columns.sort((a, b) => a.order - b.order),
+    };
+  }
+
+  private mapToColumn(map: Y.Map<unknown>): KanbanColumnConfig {
+    const column: KanbanColumnConfig = {
+      id: map.get('id') as string,
+      name: map.get('name') as string,
+      order: (map.get('order') as number | undefined) ?? 0,
+    };
+    const stateId = map.get('stateId') as string | undefined;
+    const filter = map.get('filter') as string | undefined;
+    const color = map.get('color') as string | undefined;
+    if (stateId !== undefined) {
+      column.stateId = stateId;
+    }
+    if (filter !== undefined) {
+      column.filter = filter;
+    }
+    if (color !== undefined) {
+      column.color = color;
+    }
+    return column;
+  }
+}

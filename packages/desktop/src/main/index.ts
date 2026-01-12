@@ -475,7 +475,44 @@ void app.whenReady().then(async () => {
       console.log(`[ProfileId] Normalized to compact: ${selectedProfileId} → ${profileId}`);
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-    storageManager = new AppendLogManager(fsAdapter as any, database, profileId, instanceId);
+    storageManager = new AppendLogManager(
+      fsAdapter as any,
+      {
+        ...database,
+        getNoteSyncState: (noteId: string, sdId: string) => {
+          if (!database) throw new Error('Database not initialized');
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return (database as any).getNoteSyncState(noteId, sdId);
+        },
+        upsertNoteSyncState: (state: any) => {
+          if (!database) throw new Error('Database not initialized');
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return (database as any).upsertNoteSyncState(state);
+        },
+        getFolderSyncState: (sdId: string) => {
+          if (!database) throw new Error('Database not initialized');
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return (database as any).getFolderSyncState(sdId);
+        },
+        upsertFolderSyncState: (state: any) => {
+          if (!database) throw new Error('Database not initialized');
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return (database as any).upsertFolderSyncState(state);
+        },
+        getProjectsSyncState: (sdId: string) => {
+          if (!database) throw new Error('Database not initialized');
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return (database as any).getProjectsSyncStateRepository().getProjectsSyncState(sdId);
+        },
+        upsertProjectsSyncState: (state: any) => {
+          if (!database) throw new Error('Database not initialized');
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return (database as any).getProjectsSyncStateRepository().upsertProjectsSyncState(state);
+        },
+      } as any,
+      profileId,
+      instanceId
+    );
 
     // Register ALL storage directories from database
     // All SDs are treated uniformly - no special "default" handling

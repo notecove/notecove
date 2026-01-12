@@ -38,7 +38,7 @@ export { SnapshotWriter } from './snapshot-writer';
 export { SnapshotReader, type SnapshotFileInfo, type SnapshotContent } from './snapshot-reader';
 export {
   NoteStorageManager,
-  type VectorClock,
+  type VectorClock as NoteVectorClock,
   type NoteLogPaths,
   type LoadNoteResult,
   type SaveUpdateResult,

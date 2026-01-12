@@ -494,6 +494,62 @@ export class ProjectRepository {
   }
 
   // ============================================================================
+  // CRDT Sync Methods
+  // ============================================================================
+
+  /**
+   * Sync states from CRDT (replace all states for a project)
+   * Used when syncing from CRDT source of truth to SQLite cache
+   */
+  async syncStatesFromCrdt(projectId: UUID, states: StateConfig[]): Promise<void> {
+    await this.adapter.beginTransaction();
+    try {
+      // Delete all existing states for this project
+      await this.adapter.exec('DELETE FROM project_states WHERE project_id = ?', [projectId]);
+
+      // Insert all states from CRDT
+      for (const state of states) {
+        await this.adapter.exec(
+          `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [state.id, projectId, state.name, state.color, state.isTerminal ? 1 : 0, state.order]
+        );
+      }
+
+      await this.adapter.commit();
+    } catch (error) {
+      await this.adapter.rollback();
+      throw error;
+    }
+  }
+
+  /**
+   * Sync types from CRDT (replace all types for a project)
+   * Used when syncing from CRDT source of truth to SQLite cache
+   */
+  async syncTypesFromCrdt(projectId: UUID, types: TypeConfig[]): Promise<void> {
+    await this.adapter.beginTransaction();
+    try {
+      // Delete all existing types for this project
+      await this.adapter.exec('DELETE FROM project_types WHERE project_id = ?', [projectId]);
+
+      // Insert all types from CRDT
+      for (const type of types) {
+        await this.adapter.exec(
+          `INSERT INTO project_types (id, project_id, name, icon, sort_order)
+           VALUES (?, ?, ?, ?, ?)`,
+          [type.id, projectId, type.name, type.icon ?? null, type.order]
+        );
+      }
+
+      await this.adapter.commit();
+    } catch (error) {
+      await this.adapter.rollback();
+      throw error;
+    }
+  }
+
+  // ============================================================================
   // Folder Integration
   // ============================================================================
 

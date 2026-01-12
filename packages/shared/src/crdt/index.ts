@@ -5,6 +5,7 @@
 export { NoteDoc, type CommentChangeEvent, type CommentChangeEventType } from './note-doc';
 export { FolderTreeDoc } from './folder-tree-doc';
 export { ProjectDoc } from './project-doc';
+export { ProjectsDoc } from './projects-doc';
 export {
   UpdateType,
   UPDATE_FORMAT_VERSION,

@@ -176,8 +176,7 @@ describe('Deletion Log Format Compatibility', () => {
   });
 
   it('should handle vector clock with multiple instances', () => {
-    const line =
-      'note|note-123|1700000000000|{"desktop-1":42,"ios-1":17,"web-1":99,"desktop-2":5}';
+    const line = 'note|note-123|1700000000000|{"desktop-1":42,"ios-1":17,"web-1":99,"desktop-2":5}';
     const parsed = parseDeletionLine(line);
 
     expect(parsed).toEqual({
