@@ -306,6 +306,21 @@ Even more.
       const result = findHeadingById(headings, 'H_INTRO001');
       expect(result).toBeNull(); // IDs are case-sensitive
     });
+
+    it('should return null for empty ID', () => {
+      const result = findHeadingById(headings, '');
+      expect(result).toBeNull();
+    });
+
+    it('should return null for null headings', () => {
+      const result = findHeadingById(null as never, 'h_intro001');
+      expect(result).toBeNull();
+    });
+
+    it('should return null for undefined headings', () => {
+      const result = findHeadingById(undefined as never, 'h_intro001');
+      expect(result).toBeNull();
+    });
   });
 
   describe('findHeadingBySlug', () => {
@@ -339,6 +354,222 @@ Even more.
     it('should be case-insensitive for slug matching', () => {
       const result = findHeadingBySlug(headings, 'INTRODUCTION');
       expect(result).toEqual({ text: 'Introduction', level: 1, id: 'h_intro001' });
+    });
+
+    it('should return null for empty slug', () => {
+      const result = findHeadingBySlug(headings, '');
+      expect(result).toBeNull();
+    });
+
+    it('should return null for null headings', () => {
+      const result = findHeadingBySlug(null as never, 'introduction');
+      expect(result).toBeNull();
+    });
+
+    it('should return null for undefined headings', () => {
+      const result = findHeadingBySlug(undefined as never, 'introduction');
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('extractHeadingsFromFragment', () => {
+    // Import Y.js for creating fragment test fixtures
+    const Y = require('yjs');
+
+    it('should extract headings from Y.XmlFragment', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      // Add heading elements
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 1);
+      h1.setAttribute('id', 'h_test0001');
+      h1.insert(0, [new Y.XmlText('Introduction')]);
+
+      const h2 = new Y.XmlElement('heading');
+      h2.setAttribute('level', 2);
+      h2.setAttribute('id', 'h_test0002');
+      h2.insert(0, [new Y.XmlText('Getting Started')]);
+
+      fragment.insert(0, [h1, h2]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(2);
+      expect(headings[0]).toEqual({
+        text: 'Introduction',
+        level: 1,
+        id: 'h_test0001',
+      });
+      expect(headings[1]).toEqual({
+        text: 'Getting Started',
+        level: 2,
+        id: 'h_test0002',
+      });
+    });
+
+    it('should generate IDs for headings without IDs', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 1);
+      h1.insert(0, [new Y.XmlText('No ID Heading')]);
+
+      fragment.insert(0, [h1]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].text).toBe('No ID Heading');
+      expect(isValidHeadingId(headings[0].id)).toBe(true);
+    });
+
+    it('should handle headings with invalid IDs', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 1);
+      h1.setAttribute('id', 'invalid-id-format');
+      h1.insert(0, [new Y.XmlText('Invalid ID')]);
+
+      fragment.insert(0, [h1]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].text).toBe('Invalid ID');
+      expect(headings[0].id).not.toBe('invalid-id-format');
+      expect(isValidHeadingId(headings[0].id)).toBe(true);
+    });
+
+    it('should skip non-XmlElement nodes', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 1);
+      h1.setAttribute('id', 'h_test0001');
+      h1.insert(0, [new Y.XmlText('Heading')]);
+
+      // Add a non-XmlElement node (just text)
+      const text = new Y.XmlText('Not a heading');
+
+      fragment.insert(0, [h1, text]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].text).toBe('Heading');
+    });
+
+    it('should skip non-heading elements', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 1);
+      h1.setAttribute('id', 'h_test0001');
+      h1.insert(0, [new Y.XmlText('Heading')]);
+
+      const para = new Y.XmlElement('paragraph');
+      para.insert(0, [new Y.XmlText('Paragraph text')]);
+
+      fragment.insert(0, [h1, para]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].text).toBe('Heading');
+    });
+
+    it('should skip headings with empty text', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 1);
+      h1.setAttribute('id', 'h_test0001');
+      h1.insert(0, [new Y.XmlText('   ')]);
+
+      const h2 = new Y.XmlElement('heading');
+      h2.setAttribute('level', 2);
+      h2.setAttribute('id', 'h_test0002');
+      h2.insert(0, [new Y.XmlText('Valid Heading')]);
+
+      fragment.insert(0, [h1, h2]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].text).toBe('Valid Heading');
+    });
+
+    it('should extract text from nested elements', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 1);
+      h1.setAttribute('id', 'h_test0001');
+
+      // Add text and nested element
+      const text1 = new Y.XmlText('Heading with ');
+      const bold = new Y.XmlElement('strong');
+      bold.insert(0, [new Y.XmlText('bold')]);
+      const text2 = new Y.XmlText(' text');
+
+      h1.insert(0, [text1, bold, text2]);
+      fragment.insert(0, [h1]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].text).toBe('Heading with bold text');
+    });
+
+    it('should handle level as string attribute', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', '3');
+      h1.setAttribute('id', 'h_test0001');
+      h1.insert(0, [new Y.XmlText('Level 3')]);
+
+      fragment.insert(0, [h1]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].level).toBe(3);
+    });
+
+    it('should default to level 1 for invalid level', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 'invalid');
+      h1.setAttribute('id', 'h_test0001');
+      h1.insert(0, [new Y.XmlText('Default Level')]);
+
+      fragment.insert(0, [h1]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].level).toBe(1);
+    });
+
+    it('should handle empty fragment', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toEqual([]);
     });
   });
 });
