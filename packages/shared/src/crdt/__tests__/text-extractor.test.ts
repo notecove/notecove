@@ -121,6 +121,35 @@ describe('extractTextFromFragment', () => {
     const text = extractTextFromFragment(fragment);
     expect(text).toBe('Buy groceries\nWalk the dog');
   });
+
+  it('should handle top-level XmlText nodes', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    // Add XmlText directly to fragment (not wrapped in element)
+    const text1 = new Y.XmlText('First line');
+    const text2 = new Y.XmlText('Second line');
+
+    fragment.insert(0, [text1, text2]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('First line\nSecond line');
+  });
+
+  it('should handle mixed XmlElement and XmlText nodes', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const p = new Y.XmlElement('paragraph');
+    p.insert(0, [new Y.XmlText('Paragraph text')]);
+
+    const directText = new Y.XmlText('Direct text');
+
+    fragment.insert(0, [p, directText]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('Paragraph text\nDirect text');
+  });
 });
 
 describe('extractSnippet', () => {
