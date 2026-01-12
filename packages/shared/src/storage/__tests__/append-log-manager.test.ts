@@ -29,7 +29,13 @@ function createMockFs(): FileSystemAdapter & {
     },
 
     async mkdir(path: string): Promise<void> {
-      directories.add(path);
+      // Add all parent directories too (like mkdir -p)
+      const parts = path.split('/').filter((p) => p.length > 0);
+      let currentPath = '';
+      for (const part of parts) {
+        currentPath += '/' + part;
+        directories.add(currentPath);
+      }
     },
 
     async readFile(path: string): Promise<Uint8Array> {
@@ -146,8 +152,8 @@ describe('AppendLogManager', () => {
       const fs = createMockFs();
       const db = createMockDb();
 
-      // Create required directories
-      fs.directories.add('/storage/sd-123/notes/note-abc/logs');
+      // Create required directories (mkdir will create parents too)
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-abc/logs');
 
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');
@@ -161,7 +167,7 @@ describe('AppendLogManager', () => {
       expect(result.sequence).toBe(1);
 
       // Verify log file was created
-      const logFiles = await fs.listFiles('/storage/sd-123/notes/note-abc/logs');
+      const logFiles = await fs.listFiles('/storage/sd-123/notes/n/o/note-abc/logs');
       expect(logFiles.length).toBe(1);
     });
 
@@ -169,7 +175,7 @@ describe('AppendLogManager', () => {
       const fs = createMockFs();
       const db = createMockDb();
 
-      fs.directories.add('/storage/sd-123/notes/note-abc/logs');
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-abc/logs');
 
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');
@@ -191,8 +197,8 @@ describe('AppendLogManager', () => {
       const fs = createMockFs();
       const db = createMockDb();
 
-      fs.directories.add('/storage/sd-123/notes/note-abc/logs');
-      fs.directories.add('/storage/sd-123/notes/note-abc/snapshots');
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-abc/logs');
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-abc/snapshots');
 
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');
@@ -214,8 +220,8 @@ describe('AppendLogManager', () => {
       const fs = createMockFs();
       const db = createMockDb();
 
-      fs.directories.add('/storage/sd-123/notes/note-new/logs');
-      fs.directories.add('/storage/sd-123/notes/note-new/snapshots');
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-new/logs');
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-new/snapshots');
 
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');
@@ -232,7 +238,7 @@ describe('AppendLogManager', () => {
       const fs = createMockFs();
       const db = createMockDb();
 
-      fs.directories.add('/storage/sd-123/folders/logs');
+      await fs.mkdir('/storage/sd-123/folders/logs');
 
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');
@@ -256,8 +262,8 @@ describe('AppendLogManager', () => {
       const fs = createMockFs();
       const db = createMockDb();
 
-      fs.directories.add('/storage/sd-123/folders/logs');
-      fs.directories.add('/storage/sd-123/folders/snapshots');
+      await fs.mkdir('/storage/sd-123/folders/logs');
+      await fs.mkdir('/storage/sd-123/folders/snapshots');
 
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');
@@ -285,8 +291,8 @@ describe('AppendLogManager', () => {
       const fs = createMockFs();
       const db = createMockDb();
 
-      fs.directories.add('/storage/sd-123/notes/note-abc/logs');
-      fs.directories.add('/storage/sd-123/notes/note-abc/snapshots');
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-abc/logs');
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-abc/snapshots');
 
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');
@@ -308,7 +314,7 @@ describe('AppendLogManager', () => {
       const fs = createMockFs();
       const db = createMockDb();
 
-      fs.directories.add('/storage/sd-123/notes/note-abc/logs');
+      await fs.mkdir('/storage/sd-123/notes/n/o/note-abc/logs');
 
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');

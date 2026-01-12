@@ -7,10 +7,12 @@ import type {
   FileSystemAdapter,
   SyncDirectoryPaths,
   NotePaths,
+  TaskPaths,
   ProjectPaths,
   SyncDirectoryConfig,
 } from './types';
 import type { UUID } from '../types';
+import { getShardedPath } from '../utils/sharding';
 
 /**
  * Sync Directory structure manager
@@ -28,6 +30,7 @@ export class SyncDirectoryStructure {
     return {
       root: this.config.path,
       notes: this.fs.joinPath(this.config.path, 'notes'),
+      tasks: this.fs.joinPath(this.config.path, 'tasks'),
       folders: this.fs.joinPath(this.config.path, 'folders'),
       activity: this.fs.joinPath(this.config.path, 'activity'),
       profiles: this.fs.joinPath(this.config.path, 'profiles'),
@@ -38,10 +41,14 @@ export class SyncDirectoryStructure {
 
   /**
    * Get paths for a specific note
+   * Uses sharding: {SD}/notes/{first}/{second}/{noteId}/
    */
   getNotePaths(noteId: UUID): NotePaths {
     const paths = this.getPaths();
-    const noteRoot = this.fs.joinPath(paths.notes, noteId);
+    // Generate sharded path: notes/a/b/abc123/ (with trailing slash)
+    const shardedRelativePath = getShardedPath('notes', noteId);
+    // Remove trailing slash for joining with subdirectories
+    const noteRoot = this.fs.joinPath(paths.root, shardedRelativePath.slice(0, -1));
     return {
       root: noteRoot,
       updates: this.fs.joinPath(noteRoot, 'updates'),
@@ -49,6 +56,26 @@ export class SyncDirectoryStructure {
       packs: this.fs.joinPath(noteRoot, 'packs'),
       meta: this.fs.joinPath(noteRoot, 'meta'),
       logs: this.fs.joinPath(noteRoot, 'logs'),
+    };
+  }
+
+  /**
+   * Get paths for a specific task
+   * Uses sharding: {SD}/tasks/{first}/{second}/{taskId}/
+   */
+  getTaskPaths(taskId: UUID): TaskPaths {
+    const paths = this.getPaths();
+    // Generate sharded path: tasks/t/a/task-abc123/ (with trailing slash)
+    const shardedRelativePath = getShardedPath('tasks', taskId);
+    // Remove trailing slash for joining with subdirectories
+    const taskRoot = this.fs.joinPath(paths.root, shardedRelativePath.slice(0, -1));
+    return {
+      root: taskRoot,
+      updates: this.fs.joinPath(taskRoot, 'updates'),
+      snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
+      packs: this.fs.joinPath(taskRoot, 'packs'),
+      meta: this.fs.joinPath(taskRoot, 'meta'),
+      logs: this.fs.joinPath(taskRoot, 'logs'),
     };
   }
 
@@ -87,6 +114,7 @@ export class SyncDirectoryStructure {
     // Create root directories
     await this.fs.mkdir(paths.root);
     await this.fs.mkdir(paths.notes);
+    await this.fs.mkdir(paths.tasks);
     await this.fs.mkdir(paths.folders);
     await this.fs.mkdir(paths.activity);
     await this.fs.mkdir(paths.profiles);
@@ -109,6 +137,18 @@ export class SyncDirectoryStructure {
     await this.fs.mkdir(notePaths.snapshots);
     await this.fs.mkdir(notePaths.packs);
     await this.fs.mkdir(notePaths.meta);
+  }
+
+  /**
+   * Initialize structure for a specific task
+   */
+  async initializeTask(taskId: UUID): Promise<void> {
+    const taskPaths = this.getTaskPaths(taskId);
+    await this.fs.mkdir(taskPaths.root);
+    await this.fs.mkdir(taskPaths.updates);
+    await this.fs.mkdir(taskPaths.snapshots);
+    await this.fs.mkdir(taskPaths.packs);
+    await this.fs.mkdir(taskPaths.meta);
   }
 
   /**
@@ -159,15 +199,90 @@ export class SyncDirectoryStructure {
 
   /**
    * List all note IDs in the SD
+   * Traverses sharded directory structure: {SD}/notes/{first}/{second}/{noteId}/
    */
   async listNotes(): Promise<UUID[]> {
     const paths = this.getPaths();
-    const noteExists = await this.fs.exists(paths.notes);
+    const notesDir = paths.notes;
+    const noteExists = await this.fs.exists(notesDir);
     if (!noteExists) {
       return [];
     }
-    const files = await this.fs.listFiles(paths.notes);
-    return files;
+
+    const noteIds: UUID[] = [];
+
+    // Traverse first-level directories (a-z, 0-9)
+    const firstLevelDirs = await this.fs.listFiles(notesDir);
+    for (const firstDir of firstLevelDirs) {
+      const firstDirPath = this.fs.joinPath(notesDir, firstDir);
+
+      // Check if this is a directory (should be single char for sharded structure)
+      // But also handle legacy un-sharded notes that are directly under notes/
+      if (firstDir.length === 1) {
+        // Sharded: traverse second level
+        const secondLevelDirs = await this.fs.listFiles(firstDirPath);
+        for (const secondDir of secondLevelDirs) {
+          const secondDirPath = this.fs.joinPath(firstDirPath, secondDir);
+
+          // List note directories at third level
+          const noteDirs = await this.fs.listFiles(secondDirPath);
+          noteIds.push(...noteDirs);
+        }
+      } else {
+        // Legacy un-sharded note directory - add it directly
+        noteIds.push(firstDir);
+      }
+    }
+
+    return noteIds;
+  }
+
+  /**
+   * Check if task structure exists
+   */
+  async taskExists(taskId: UUID): Promise<boolean> {
+    const taskPaths = this.getTaskPaths(taskId);
+    return await this.fs.exists(taskPaths.root);
+  }
+
+  /**
+   * List all task IDs in the SD
+   * Traverses sharded directory structure: {SD}/tasks/{first}/{second}/{taskId}/
+   */
+  async listTasks(): Promise<UUID[]> {
+    const paths = this.getPaths();
+    const tasksDir = paths.tasks;
+    const tasksExist = await this.fs.exists(tasksDir);
+    if (!tasksExist) {
+      return [];
+    }
+
+    const taskIds: UUID[] = [];
+
+    // Traverse first-level directories (a-z, 0-9)
+    const firstLevelDirs = await this.fs.listFiles(tasksDir);
+    for (const firstDir of firstLevelDirs) {
+      const firstDirPath = this.fs.joinPath(tasksDir, firstDir);
+
+      // Check if this is a directory (should be single char for sharded structure)
+      // But also handle legacy un-sharded tasks that are directly under tasks/
+      if (firstDir.length === 1) {
+        // Sharded: traverse second level
+        const secondLevelDirs = await this.fs.listFiles(firstDirPath);
+        for (const secondDir of secondLevelDirs) {
+          const secondDirPath = this.fs.joinPath(firstDirPath, secondDir);
+
+          // List task directories at third level
+          const taskDirs = await this.fs.listFiles(secondDirPath);
+          taskIds.push(...taskDirs);
+        }
+      } else {
+        // Legacy un-sharded task directory - add it directly
+        taskIds.push(firstDir);
+      }
+    }
+
+    return taskIds;
   }
 
   /**
@@ -236,6 +351,46 @@ export class SyncDirectoryStructure {
    */
   getPackFilePath(noteId: UUID, filename: string): string {
     const packsPath = this.getPacksPath(noteId);
+    return this.fs.joinPath(packsPath, filename);
+  }
+
+  /**
+   * Get update file path for a task
+   */
+  getTaskUpdateFilePath(taskId: UUID, filename: string): string {
+    const taskPaths = this.getTaskPaths(taskId);
+    return this.fs.joinPath(taskPaths.updates, filename);
+  }
+
+  /**
+   * Get snapshots directory path for a task
+   */
+  getTaskSnapshotsPath(taskId: UUID): string {
+    const taskPaths = this.getTaskPaths(taskId);
+    return taskPaths.snapshots;
+  }
+
+  /**
+   * Get snapshot file path for a task
+   */
+  getTaskSnapshotFilePath(taskId: UUID, filename: string): string {
+    const snapshotsPath = this.getTaskSnapshotsPath(taskId);
+    return this.fs.joinPath(snapshotsPath, filename);
+  }
+
+  /**
+   * Get packs directory path for a task
+   */
+  getTaskPacksPath(taskId: UUID): string {
+    const taskPaths = this.getTaskPaths(taskId);
+    return taskPaths.packs;
+  }
+
+  /**
+   * Get pack file path for a task
+   */
+  getTaskPackFilePath(taskId: UUID, filename: string): string {
+    const packsPath = this.getTaskPacksPath(taskId);
     return this.fs.joinPath(packsPath, filename);
   }
 

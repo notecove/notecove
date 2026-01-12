@@ -10,8 +10,10 @@
 import * as Y from 'yjs';
 import { NoteStorageManager, type VectorClock, type NoteSyncStateDb } from './note-storage-manager';
 import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager';
+import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage';
 import { LogSync } from './log-sync';
 import type { FileSystemAdapter } from './types';
+import { getShardedPath } from '../utils/sharding';
 
 /** Storage Directory registration */
 interface SDRegistration {
@@ -26,7 +28,8 @@ export interface LoadResult {
 }
 
 /** Combined database interface for AppendLogManager */
-export interface AppendLogManagerDb extends NoteSyncStateDb, FolderSyncStateDb {}
+export interface AppendLogManagerDb
+  extends NoteSyncStateDb, FolderSyncStateDb, ProjectsSyncStateDb {}
 
 export class AppendLogManager {
   private readonly fs: FileSystemAdapter;
@@ -37,10 +40,12 @@ export class AppendLogManager {
   private readonly registeredSDs = new Map<string, SDRegistration>();
   private readonly noteManagers = new Map<string, NoteStorageManager>();
   private readonly folderManagers = new Map<string, FolderStorageManager>();
+  private readonly projectsManagers = new Map<string, ProjectsStorage>();
 
   /** Track current vector clocks per note for snapshot building */
   private readonly noteVectorClocks = new Map<string, VectorClock>();
   private readonly folderVectorClocks = new Map<string, VectorClock>();
+  private readonly projectsVectorClocks = new Map<string, VectorClock>();
 
   constructor(
     fs: FileSystemAdapter,
@@ -95,8 +100,30 @@ export class AppendLogManager {
 
   /**
    * Get note paths for a given SD and note.
+   * Uses sharding: {SD}/notes/{first}/{second}/{noteId}/
    */
   private getNotePaths(
+    sdId: string,
+    noteId: string
+  ): { logs: string; snapshots: string; root: string } {
+    const sdPath = this.getSDPath(sdId);
+    // Generate sharded path: notes/a/b/abc123/ (with trailing slash)
+    const shardedRelativePath = getShardedPath('notes', noteId);
+    // Remove trailing slash before joining to avoid double slashes
+    const noteRoot = this.fs.joinPath(sdPath, shardedRelativePath.slice(0, -1));
+    return {
+      root: noteRoot,
+      logs: this.fs.joinPath(noteRoot, 'logs'),
+      snapshots: this.fs.joinPath(noteRoot, 'snapshots'),
+    };
+  }
+
+  /**
+   * Get legacy (un-sharded) note paths for backward compatibility.
+   * Used when loading notes that were created before sharding was implemented.
+   * Format: {SD}/notes/{noteId}/
+   */
+  private getLegacyNotePaths(
     sdId: string,
     noteId: string
   ): { logs: string; snapshots: string; root: string } {
@@ -121,6 +148,56 @@ export class AppendLogManager {
   }
 
   /**
+   * Get projects paths for a given SD.
+   * Projects are stored at top level: {SD}/projects/
+   */
+  private getProjectsPaths(sdId: string): { logs: string; snapshots: string } {
+    const sdPath = this.getSDPath(sdId);
+    return {
+      logs: this.fs.joinPath(sdPath, 'projects', 'logs'),
+      snapshots: this.fs.joinPath(sdPath, 'projects', 'snapshots'),
+    };
+  }
+
+  /**
+   * Get task paths for a given SD and task.
+   * Uses sharding: {SD}/tasks/{first}/{second}/{taskId}/
+   */
+  private getTaskPaths(
+    sdId: string,
+    taskId: string
+  ): { logs: string; snapshots: string; root: string } {
+    const sdPath = this.getSDPath(sdId);
+    // Generate sharded path: tasks/t/a/task-abc123/ (with trailing slash)
+    const shardedRelativePath = getShardedPath('tasks', taskId);
+    // Remove trailing slash before joining to avoid double slashes
+    const taskRoot = this.fs.joinPath(sdPath, shardedRelativePath.slice(0, -1));
+    return {
+      root: taskRoot,
+      logs: this.fs.joinPath(taskRoot, 'logs'),
+      snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
+    };
+  }
+
+  /**
+   * Get legacy (un-sharded) task paths for backward compatibility.
+   * Used when loading tasks that were created before sharding was implemented.
+   * Format: {SD}/tasks/{taskId}/
+   */
+  private getLegacyTaskPaths(
+    sdId: string,
+    taskId: string
+  ): { logs: string; snapshots: string; root: string } {
+    const sdPath = this.getSDPath(sdId);
+    const taskRoot = this.fs.joinPath(sdPath, 'tasks', taskId);
+    return {
+      root: taskRoot,
+      logs: this.fs.joinPath(taskRoot, 'logs'),
+      snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
+    };
+  }
+
+  /**
    * Get or create a NoteStorageManager for an SD.
    */
   private getNoteManager(sdId: string): NoteStorageManager {
@@ -140,6 +217,18 @@ export class AppendLogManager {
     if (!manager) {
       manager = new FolderStorageManager(this.fs, this.db, this.profileId, this.instanceId);
       this.folderManagers.set(sdId, manager);
+    }
+    return manager;
+  }
+
+  /**
+   * Get or create a ProjectsStorage for an SD.
+   */
+  private getProjectsManager(sdId: string): ProjectsStorage {
+    let manager = this.projectsManagers.get(sdId);
+    if (!manager) {
+      manager = new ProjectsStorage(this.fs, this.db, this.profileId, this.instanceId);
+      this.projectsManagers.set(sdId, manager);
     }
     return manager;
   }
@@ -196,6 +285,7 @@ export class AppendLogManager {
   /**
    * Load a note from storage.
    * First tries DB cache, then falls back to full load from files.
+   * Supports both sharded and legacy (un-sharded) paths for backward compatibility.
    * The cache + vector clock system ensures convergence:
    * - Cached state is applied first
    * - Then new log records (not covered by cached vector clock) are applied
@@ -203,7 +293,21 @@ export class AppendLogManager {
    */
   async loadNote(sdId: string, noteId: string): Promise<LoadResult> {
     const manager = this.getNoteManager(sdId);
-    const paths = this.getNotePaths(sdId, noteId);
+
+    // Try sharded paths first (new format)
+    let paths = this.getNotePaths(sdId, noteId);
+    let useSharded = await this.fs.exists(paths.logs);
+
+    // If sharded location doesn't exist, try legacy un-sharded location
+    if (!useSharded) {
+      const legacyPaths = this.getLegacyNotePaths(sdId, noteId);
+      const legacyExists = await this.fs.exists(legacyPaths.logs);
+      if (legacyExists) {
+        paths = legacyPaths;
+        useSharded = false;
+        console.log(`[AppendLogManager] Using legacy un-sharded path for note ${noteId}`);
+      }
+    }
 
     // Try cache first - it will automatically apply any new log records
     const cached = await manager.loadNoteFromCache(sdId, noteId, paths);
@@ -211,14 +315,18 @@ export class AppendLogManager {
       // DO NOT update noteVectorClocks here - it will be updated when we save a snapshot
       // The cached.vectorClock represents what's in the loaded doc, but we should only
       // persist it when we actually save a snapshot with that state
-      console.log(`[AppendLogManager] Loaded note ${noteId} from DB cache + new logs`);
+      console.log(
+        `[AppendLogManager] Loaded note ${noteId} from DB cache + new logs (${useSharded ? 'sharded' : 'legacy'})`
+      );
       return cached;
     }
 
     // Full load from files (no cache exists)
     const result = await manager.loadNote(sdId, noteId, paths);
     // DO NOT update noteVectorClocks here either - same reason as above
-    console.log(`[AppendLogManager] Loaded note ${noteId} from files (no cache)`);
+    console.log(
+      `[AppendLogManager] Loaded note ${noteId} from files (no cache, ${useSharded ? 'sharded' : 'legacy'})`
+    );
     return result;
   }
 
@@ -271,6 +379,59 @@ export class AppendLogManager {
   }
 
   /**
+   * Write a projects update to the log file.
+   * Returns the sequence number of the written update.
+   */
+  async writeProjectsUpdate(sdId: string, update: Uint8Array): Promise<number> {
+    const manager = this.getProjectsManager(sdId);
+    const paths = this.getProjectsPaths(sdId);
+
+    const result = await manager.saveUpdate(sdId, paths, update);
+
+    // Update vector clock for projects
+    const existingClock = this.projectsVectorClocks.get(sdId) || {};
+    existingClock[this.instanceId] = {
+      sequence: result.sequence,
+      offset: result.offset,
+      file: result.file,
+    };
+    this.projectsVectorClocks.set(sdId, existingClock);
+
+    return result.sequence;
+  }
+
+  /**
+   * Load projects from storage.
+   * First tries DB cache, then falls back to full load from files.
+   */
+  async loadProjects(sdId: string): Promise<LoadResult> {
+    const manager = this.getProjectsManager(sdId);
+    const paths = this.getProjectsPaths(sdId);
+
+    // Try cache first
+    const cached = await manager.loadProjectsFromCache(sdId, paths);
+    if (cached) {
+      this.projectsVectorClocks.set(sdId, cached.vectorClock);
+      return cached;
+    }
+
+    // Full load from files
+    const result = await manager.loadProjects(sdId, paths);
+    this.projectsVectorClocks.set(sdId, result.vectorClock);
+    return result;
+  }
+
+  /**
+   * Save a projects snapshot to the database.
+   */
+  async saveProjectsSnapshot(sdId: string, doc: Y.Doc): Promise<void> {
+    const manager = this.getProjectsManager(sdId);
+    const vectorClock = this.projectsVectorClocks.get(sdId) || {};
+
+    await manager.saveDbSnapshot(sdId, doc, vectorClock);
+  }
+
+  /**
    * Get the current vector clock for a note.
    */
   getNoteVectorClock(sdId: string, noteId: string): VectorClock {
@@ -282,6 +443,13 @@ export class AppendLogManager {
    */
   getFolderVectorClock(sdId: string): VectorClock {
     return this.folderVectorClocks.get(sdId) || {};
+  }
+
+  /**
+   * Get the current vector clock for projects.
+   */
+  getProjectsVectorClock(sdId: string): VectorClock {
+    return this.projectsVectorClocks.get(sdId) || {};
   }
 
   /**
@@ -306,6 +474,11 @@ export class AppendLogManager {
 
     // Finalize all folder managers
     for (const manager of this.folderManagers.values()) {
+      await manager.finalize();
+    }
+
+    // Finalize all projects managers
+    for (const manager of this.projectsManagers.values()) {
       await manager.finalize();
     }
   }

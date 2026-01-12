@@ -10,6 +10,7 @@
 export interface SyncDirectoryPaths {
   root: string;
   notes: string;
+  tasks: string;
   folders: string;
   activity: string;
   /** Profile presence files - identifies who is using this SD */
@@ -24,6 +25,19 @@ export interface SyncDirectoryPaths {
  * Paths for a specific note
  */
 export interface NotePaths {
+  root: string;
+  updates: string;
+  snapshots: string;
+  packs: string;
+  meta: string;
+  /** New append-only log format */
+  logs: string;
+}
+
+/**
+ * Paths for a specific task
+ */
+export interface TaskPaths {
   root: string;
   updates: string;
   snapshots: string;

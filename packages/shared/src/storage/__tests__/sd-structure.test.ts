@@ -15,7 +15,13 @@ class MockFileSystemAdapter implements FileSystemAdapter {
   }
 
   async mkdir(path: string): Promise<void> {
-    this.dirs.add(path);
+    // Add all parent directories too (like mkdir -p)
+    const parts = path.split('/').filter((p) => p.length > 0);
+    let currentPath = '';
+    for (const part of parts) {
+      currentPath += '/' + part;
+      this.dirs.add(currentPath);
+    }
   }
 
   async readFile(path: string): Promise<Uint8Array> {
@@ -121,21 +127,37 @@ describe('SyncDirectoryStructure', () => {
 
       expect(paths.root).toBe('/test/sd');
       expect(paths.notes).toBe('/test/sd/notes');
+      expect(paths.tasks).toBe('/test/sd/tasks');
       expect(paths.folders).toBe('/test/sd/folders');
       expect(paths.activity).toBe('/test/sd/activity');
       expect(paths.profiles).toBe('/test/sd/profiles');
       expect(paths.media).toBe('/test/sd/media');
+      expect(paths.projects).toBe('/test/sd/projects');
     });
   });
 
   describe('getNotePaths', () => {
-    it('should return correct note paths', () => {
+    it('should return correct sharded note paths', () => {
       const noteId = 'note-123' as UUID;
       const paths = sdStructure.getNotePaths(noteId);
 
-      expect(paths.root).toBe('/test/sd/notes/note-123');
-      expect(paths.updates).toBe('/test/sd/notes/note-123/updates');
-      expect(paths.meta).toBe('/test/sd/notes/note-123/meta');
+      // Should use sharding: notes/n/o/note-123
+      expect(paths.root).toBe('/test/sd/notes/n/o/note-123');
+      expect(paths.updates).toBe('/test/sd/notes/n/o/note-123/updates');
+      expect(paths.snapshots).toBe('/test/sd/notes/n/o/note-123/snapshots');
+      expect(paths.packs).toBe('/test/sd/notes/n/o/note-123/packs');
+      expect(paths.meta).toBe('/test/sd/notes/n/o/note-123/meta');
+      expect(paths.logs).toBe('/test/sd/notes/n/o/note-123/logs');
+    });
+
+    it('should shard based on first two characters', () => {
+      const noteId1 = 'abc123' as UUID;
+      const paths1 = sdStructure.getNotePaths(noteId1);
+      expect(paths1.root).toBe('/test/sd/notes/a/b/abc123');
+
+      const noteId2 = 'xyz789' as UUID;
+      const paths2 = sdStructure.getNotePaths(noteId2);
+      expect(paths2.root).toBe('/test/sd/notes/x/y/xyz789');
     });
   });
 
@@ -155,23 +177,28 @@ describe('SyncDirectoryStructure', () => {
 
       expect(fs.getDir('/test/sd')).toBe(true);
       expect(fs.getDir('/test/sd/notes')).toBe(true);
+      expect(fs.getDir('/test/sd/tasks')).toBe(true);
       expect(fs.getDir('/test/sd/folders')).toBe(true);
       expect(fs.getDir('/test/sd/folders/updates')).toBe(true);
       expect(fs.getDir('/test/sd/folders/meta')).toBe(true);
       expect(fs.getDir('/test/sd/activity')).toBe(true);
       expect(fs.getDir('/test/sd/profiles')).toBe(true);
       expect(fs.getDir('/test/sd/media')).toBe(true);
+      expect(fs.getDir('/test/sd/projects')).toBe(true);
     });
   });
 
   describe('initializeNote', () => {
-    it('should create note directories', async () => {
+    it('should create sharded note directories', async () => {
       const noteId = 'note-123' as UUID;
       await sdStructure.initializeNote(noteId);
 
-      expect(fs.getDir('/test/sd/notes/note-123')).toBe(true);
-      expect(fs.getDir('/test/sd/notes/note-123/updates')).toBe(true);
-      expect(fs.getDir('/test/sd/notes/note-123/meta')).toBe(true);
+      // Should create sharded structure: notes/n/o/note-123
+      expect(fs.getDir('/test/sd/notes/n/o/note-123')).toBe(true);
+      expect(fs.getDir('/test/sd/notes/n/o/note-123/updates')).toBe(true);
+      expect(fs.getDir('/test/sd/notes/n/o/note-123/snapshots')).toBe(true);
+      expect(fs.getDir('/test/sd/notes/n/o/note-123/packs')).toBe(true);
+      expect(fs.getDir('/test/sd/notes/n/o/note-123/meta')).toBe(true);
     });
   });
 
@@ -238,12 +265,12 @@ describe('SyncDirectoryStructure', () => {
   });
 
   describe('getNoteUpdateFilePath', () => {
-    it('should return correct update file path', () => {
+    it('should return correct sharded update file path', () => {
       const noteId = 'note-123' as UUID;
       const filename = 'inst-1_note-123_1234567890.yjson';
 
       const filePath = sdStructure.getNoteUpdateFilePath(noteId, filename);
-      expect(filePath).toBe('/test/sd/notes/note-123/updates/inst-1_note-123_1234567890.yjson');
+      expect(filePath).toBe('/test/sd/notes/n/o/note-123/updates/inst-1_note-123_1234567890.yjson');
     });
   });
 
@@ -275,6 +302,152 @@ describe('SyncDirectoryStructure', () => {
       const profileId = '2379a4cf-1234-5678-9abc-def012345678';
       const filePath = sdStructure.getProfilePresenceFilePath(profileId);
       expect(filePath).toBe('/test/sd/profiles/2379a4cf-1234-5678-9abc-def012345678.json');
+    });
+  });
+
+  describe('getTaskPaths', () => {
+    it('should return correct sharded task paths', () => {
+      const taskId = 'task-abc123' as UUID;
+      const paths = sdStructure.getTaskPaths(taskId);
+
+      // Should use sharding: tasks/t/a/task-abc123
+      expect(paths.root).toBe('/test/sd/tasks/t/a/task-abc123');
+      expect(paths.updates).toBe('/test/sd/tasks/t/a/task-abc123/updates');
+      expect(paths.snapshots).toBe('/test/sd/tasks/t/a/task-abc123/snapshots');
+      expect(paths.packs).toBe('/test/sd/tasks/t/a/task-abc123/packs');
+      expect(paths.meta).toBe('/test/sd/tasks/t/a/task-abc123/meta');
+      expect(paths.logs).toBe('/test/sd/tasks/t/a/task-abc123/logs');
+    });
+
+    it('should shard based on first two characters', () => {
+      const taskId1 = 'abc123' as UUID;
+      const paths1 = sdStructure.getTaskPaths(taskId1);
+      expect(paths1.root).toBe('/test/sd/tasks/a/b/abc123');
+
+      const taskId2 = 'xyz789' as UUID;
+      const paths2 = sdStructure.getTaskPaths(taskId2);
+      expect(paths2.root).toBe('/test/sd/tasks/x/y/xyz789');
+    });
+  });
+
+  describe('initializeTask', () => {
+    it('should create sharded task directories', async () => {
+      const taskId = 'task-abc' as UUID;
+      await sdStructure.initializeTask(taskId);
+
+      // Should create sharded structure: tasks/t/a/task-abc
+      expect(fs.getDir('/test/sd/tasks/t/a/task-abc')).toBe(true);
+      expect(fs.getDir('/test/sd/tasks/t/a/task-abc/updates')).toBe(true);
+      expect(fs.getDir('/test/sd/tasks/t/a/task-abc/snapshots')).toBe(true);
+      expect(fs.getDir('/test/sd/tasks/t/a/task-abc/packs')).toBe(true);
+      expect(fs.getDir('/test/sd/tasks/t/a/task-abc/meta')).toBe(true);
+    });
+  });
+
+  describe('taskExists', () => {
+    it('should return false when task does not exist', async () => {
+      const taskId = 'task-123' as UUID;
+      const exists = await sdStructure.taskExists(taskId);
+      expect(exists).toBe(false);
+    });
+
+    it('should return true when task exists', async () => {
+      const taskId = 'task-123' as UUID;
+      await sdStructure.initializeTask(taskId);
+      const exists = await sdStructure.taskExists(taskId);
+      expect(exists).toBe(true);
+    });
+  });
+
+  describe('listTasks', () => {
+    it('should return empty array when no tasks exist', async () => {
+      const tasks = await sdStructure.listTasks();
+      expect(tasks).toEqual([]);
+    });
+
+    it('should return empty array when tasks directory does not exist', async () => {
+      const tasks = await sdStructure.listTasks();
+      expect(tasks).toEqual([]);
+    });
+
+    it('should list all sharded task IDs', async () => {
+      await sdStructure.initialize();
+      await sdStructure.initializeTask('task-1' as UUID);
+      await sdStructure.initializeTask('task-2' as UUID);
+      await sdStructure.initializeTask('abc-123' as UUID);
+
+      const tasks = await sdStructure.listTasks();
+      expect(tasks).toHaveLength(3);
+      expect(tasks).toContain('task-1');
+      expect(tasks).toContain('task-2');
+      expect(tasks).toContain('abc-123');
+    });
+
+    it('should handle mixed sharded and legacy tasks', async () => {
+      await sdStructure.initialize();
+
+      // Create sharded tasks
+      await sdStructure.initializeTask('task-1' as UUID);
+      await sdStructure.initializeTask('abc-123' as UUID);
+
+      // Manually create legacy un-sharded task (directly under tasks/)
+      await fs.mkdir('/test/sd/tasks');
+      await fs.mkdir('/test/sd/tasks/legacy-task');
+
+      const tasks = await sdStructure.listTasks();
+      expect(tasks).toHaveLength(3);
+      expect(tasks).toContain('task-1');
+      expect(tasks).toContain('abc-123');
+      expect(tasks).toContain('legacy-task');
+    });
+  });
+
+  describe('getTaskUpdateFilePath', () => {
+    it('should return correct sharded task update file path', () => {
+      const taskId = 'task-123' as UUID;
+      const filename = 'inst-1_task-123_1234567890.yjson';
+
+      const filePath = sdStructure.getTaskUpdateFilePath(taskId, filename);
+      expect(filePath).toBe('/test/sd/tasks/t/a/task-123/updates/inst-1_task-123_1234567890.yjson');
+    });
+  });
+
+  describe('sharding integration', () => {
+    it('should distribute notes across different shard directories', async () => {
+      await sdStructure.initialize();
+
+      // Create notes with different first chars
+      await sdStructure.initializeNote('abc-1' as UUID);
+      await sdStructure.initializeNote('bcd-2' as UUID);
+      await sdStructure.initializeNote('xyz-3' as UUID);
+
+      // Check that they're in different shard directories
+      expect(fs.getDir('/test/sd/notes/a/b/abc-1')).toBe(true);
+      expect(fs.getDir('/test/sd/notes/b/c/bcd-2')).toBe(true);
+      expect(fs.getDir('/test/sd/notes/x/y/xyz-3')).toBe(true);
+
+      // List should find all of them
+      const notes = await sdStructure.listNotes();
+      expect(notes).toHaveLength(3);
+      expect(notes).toContain('abc-1');
+      expect(notes).toContain('bcd-2');
+      expect(notes).toContain('xyz-3');
+    });
+
+    it('should support legacy un-sharded notes alongside sharded notes', async () => {
+      await sdStructure.initialize();
+
+      // Create sharded note
+      await sdStructure.initializeNote('note-1' as UUID);
+
+      // Manually create legacy un-sharded note
+      await fs.mkdir('/test/sd/notes/legacy-note');
+
+      // List should find both
+      const notes = await sdStructure.listNotes();
+      expect(notes).toHaveLength(2);
+      expect(notes).toContain('note-1');
+      expect(notes).toContain('legacy-note');
     });
   });
 });

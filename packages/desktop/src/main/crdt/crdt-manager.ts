@@ -7,7 +7,7 @@
 
 import * as Y from 'yjs';
 import type { CRDTManager, DocumentState, SyncEvent } from './types';
-import { NoteDoc, FolderTreeDoc } from '@shared/crdt';
+import { NoteDoc, FolderTreeDoc, ProjectsDoc } from '@shared/crdt';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
 import type { UUID, FolderData } from '@shared/types';
@@ -19,6 +19,7 @@ import { randomUUID } from 'crypto';
 export class CRDTManagerImpl implements CRDTManager {
   private documents = new Map<string, DocumentState>();
   private folderTrees = new Map<string, FolderTreeDoc>();
+  private projectsDocs = new Map<string, ProjectsDoc>();
   private activityLoggers = new Map<string, import('@shared/storage').ActivityLogger>();
   private snapshotCheckTimer: NodeJS.Timeout | undefined;
   // Track pending update writes for graceful shutdown
@@ -546,12 +547,24 @@ export class CRDTManagerImpl implements CRDTManager {
     expectedSequence: number
   ): Promise<boolean> {
     const { LogReader } = await import('@shared/storage');
+    const { getShardedPath } = await import('@shared/utils/sharding');
     const { NodeFileSystemAdapter } = await import('../storage/node-fs-adapter');
     const fsAdapter = new NodeFileSystemAdapter();
 
-    // Construct the logs path manually since getNotePaths is private
+    // Construct the logs path using sharding with fallback to legacy
     const sdPath = this.storageManager.getSDPath(sdId);
-    const logsPath = fsAdapter.joinPath(sdPath, 'notes', noteId, 'logs');
+    const shardedRelativePath = getShardedPath('notes', noteId);
+    let logsPath = fsAdapter.joinPath(sdPath, shardedRelativePath, 'logs');
+
+    // Check if sharded location exists, otherwise try legacy location
+    const shardedExists = await fsAdapter.exists(logsPath);
+    if (!shardedExists) {
+      const legacyLogsPath = fsAdapter.joinPath(sdPath, 'notes', noteId, 'logs');
+      const legacyExists = await fsAdapter.exists(legacyLogsPath);
+      if (legacyExists) {
+        logsPath = legacyLogsPath;
+      }
+    }
 
     try {
       const logFiles = await LogReader.listLogFiles(logsPath, fsAdapter);
@@ -842,6 +855,229 @@ export class CRDTManagerImpl implements CRDTManager {
    */
   getFolderTree(sdId: string): FolderTreeDoc | undefined {
     return this.folderTrees.get(sdId);
+  }
+
+  /**
+   * Load projects doc for an SD (async - waits for data to load from disk)
+   * @see plans/task-tracking-system/PLAN-PHASE-4-BIS.md
+   */
+  async loadProjectsDoc(sdId: string): Promise<ProjectsDoc> {
+    const existing = this.projectsDocs.get(sdId);
+    if (existing) {
+      return existing;
+    }
+
+    // Create new ProjectsDoc
+    const projectsDoc = new ProjectsDoc(sdId);
+
+    // Set up update listener to write changes to disk
+    projectsDoc.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      this.handleProjectsUpdate(sdId, update, origin).catch((error: Error) => {
+        console.error(`Failed to handle projects update for ${sdId}:`, error);
+      });
+    });
+
+    this.projectsDocs.set(sdId, projectsDoc);
+
+    // Load updates from disk and wait for completion before returning
+    await this.loadProjectsDocUpdates(sdId, projectsDoc);
+
+    // Run migration for existing SQLite-only projects (Phase 4-bis)
+    await this.migrateProjectsToCRDT(sdId, projectsDoc);
+
+    return projectsDoc;
+  }
+
+  /**
+   * Load projects doc updates from disk
+   */
+  private async loadProjectsDocUpdates(sdId: string, projectsDoc: ProjectsDoc): Promise<void> {
+    try {
+      // Load from storage (handles snapshots, logs, DB cache automatically)
+      const loadResult = await this.storageManager.loadProjects(sdId);
+
+      // Apply loaded state with 'load' origin to prevent triggering persistence
+      Y.applyUpdate(projectsDoc.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
+      loadResult.doc.destroy();
+
+      // Sync to SQLite cache
+      await this.syncProjectsToDb(sdId);
+    } catch (error) {
+      console.error(`Failed to load projects doc updates for ${sdId}:`, error);
+      // On error, just log it - the doc will be empty
+    }
+  }
+
+  /**
+   * Handle projects doc update by writing to disk and syncing to DB
+   */
+  private async handleProjectsUpdate(
+    sdId: string,
+    update: Uint8Array,
+    origin: unknown
+  ): Promise<void> {
+    // Don't persist updates that originated from loading (would create duplicate files)
+    if (origin === 'load') {
+      return;
+    }
+
+    // Write update to disk
+    await this.storageManager.writeProjectsUpdate(sdId, update);
+
+    // Sync to SQLite cache
+    await this.syncProjectsToDb(sdId);
+  }
+
+  /**
+   * Sync projects CRDT to SQLite cache
+   * Extracts all projects from the CRDT and updates the database
+   */
+  private async syncProjectsToDb(sdId: string): Promise<void> {
+    const projectsDoc = this.projectsDocs.get(sdId);
+    if (!projectsDoc || !this.database) {
+      return;
+    }
+
+    try {
+      const projects = projectsDoc.extractAllProjects();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const projectRepo = (this.database as any).getProjectRepository();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const boardRepo = (this.database as any).getBoardRepository();
+
+      for (const project of projects) {
+        // Upsert project directly via SQL (bypass validation since CRDT is source of truth)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const db = (this.database as any).adapter;
+        await db.exec(
+          `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, deleted, created, modified)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             slug_prefix = excluded.slug_prefix,
+             default_folder_id = excluded.default_folder_id,
+             modified = excluded.modified`,
+          [
+            project.id,
+            project.sdId,
+            project.name,
+            project.slugPrefix,
+            project.defaultFolderId ?? null,
+            project.deleted ? 1 : 0,
+            project.created,
+            project.modified,
+          ]
+        );
+
+        // Sync states, types, and boards from CRDT
+        const states = projectsDoc.extractStates(project.id);
+        const types = projectsDoc.extractTypes(project.id);
+        const boards = projectsDoc.extractBoards(project.id);
+
+        await projectRepo.syncStatesFromCrdt(project.id, states);
+        await projectRepo.syncTypesFromCrdt(project.id, types);
+        await boardRepo.syncBoardsFromCrdt(project.id, boards);
+      }
+    } catch (error) {
+      console.error(`Failed to sync projects to DB for ${sdId}:`, error);
+    }
+  }
+
+  /**
+   * Get loaded projects doc
+   */
+  getProjectsDoc(sdId: string): ProjectsDoc | undefined {
+    return this.projectsDocs.get(sdId);
+  }
+
+  /**
+   * Force sync of projects CRDT to SQLite cache
+   * Use this when you need to ensure cache is up-to-date before reading
+   */
+  async syncProjectsToCache(sdId: string): Promise<void> {
+    return this.syncProjectsToDb(sdId);
+  }
+
+  /**
+   * Migrate existing SQLite-only projects to CRDT system (Phase 4-bis).
+   * This runs automatically when a ProjectsDoc is first loaded.
+   *
+   * Migration logic:
+   * - If ProjectsDoc is empty AND SQLite has projects -> migrate them
+   * - Otherwise, assume migration already done or no projects exist
+   */
+  private async migrateProjectsToCRDT(sdId: string, projectsDoc: ProjectsDoc): Promise<void> {
+    if (!this.database) {
+      return;
+    }
+
+    try {
+      // Check if CRDT already has projects
+      const existingProjects = projectsDoc.extractAllProjects();
+      if (existingProjects.length > 0) {
+        // CRDT already has projects, no migration needed
+        return;
+      }
+
+      // Check if SQLite has projects for this SD
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sqliteProjects = await (this.database as any)
+        .getProjectRepository()
+        .listProjects(sdId, false);
+      if (sqliteProjects.length === 0) {
+        // No projects to migrate
+        return;
+      }
+
+      console.log(
+        `[CRDT Manager] Migrating ${sqliteProjects.length} projects to CRDT for SD ${sdId}`
+      );
+
+      // Migrate each project to CRDT
+      for (const project of sqliteProjects) {
+        try {
+          // Get project configuration from SQLite
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const states = await (this.database as any).getProjectRepository().getStates(project.id);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const types = await (this.database as any).getProjectRepository().getTypes(project.id);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const boards = await (this.database as any).getBoardRepository().getBoards(project.id);
+
+          // Create project in CRDT with all its data (preserving IDs and timestamps)
+          projectsDoc.createProjectFromData({
+            id: project.id,
+            name: project.name,
+            slugPrefix: project.slugPrefix,
+            sdId: project.sdId,
+            defaultFolderId: project.defaultFolderId || undefined,
+            created: project.created,
+            modified: project.modified,
+            deleted: project.deleted,
+            states,
+            types,
+            boards,
+          });
+
+          console.log(`[CRDT Manager] Migrated project: ${project.name} (${project.id})`);
+        } catch (error) {
+          console.error(`[CRDT Manager] Failed to migrate project ${project.id}:`, error);
+          // Continue with other projects even if one fails
+        }
+      }
+
+      // CRDT update listener will automatically:
+      // - Write the updates to disk
+      // - Sync back to SQLite cache
+      // No manual sync needed here
+
+      console.log(
+        `[CRDT Manager] Migration complete for SD ${sdId}: ${sqliteProjects.length} projects migrated`
+      );
+    } catch (error) {
+      console.error(`[CRDT Manager] Failed to migrate projects for SD ${sdId}:`, error);
+      // Don't throw - migration failure shouldn't block app startup
+    }
   }
 
   /**
@@ -1233,5 +1469,10 @@ export class CRDTManagerImpl implements CRDTManager {
       folderTree.destroy();
     }
     this.folderTrees.clear();
+
+    for (const projectsDoc of this.projectsDocs.values()) {
+      projectsDoc.destroy();
+    }
+    this.projectsDocs.clear();
   }
 }
