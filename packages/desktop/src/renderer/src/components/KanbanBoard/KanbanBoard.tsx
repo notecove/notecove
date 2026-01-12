@@ -305,7 +305,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             selectedTaskId={selectedTaskId ?? null}
             isCustomBoard={board.boardType === 'custom'}
             onTaskClick={onTaskClick}
-            onTaskDrop={(taskId, columnId, stateId) => void handleTaskDrop(taskId, columnId, stateId)}
+            onTaskDrop={(taskId, columnId, stateId) =>
+              void handleTaskDrop(taskId, columnId, stateId)
+            }
             {...(onTaskDoubleClick && { onTaskDoubleClick })}
             {...(board.boardType === 'custom' && {
               onTaskReorder: (taskId, columnId, targetIndex) =>
