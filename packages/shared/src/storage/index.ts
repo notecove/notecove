@@ -14,7 +14,7 @@ export {
   type SyncMetricsCallbacks,
   type ParsedActivityFilename,
 } from './activity-sync';
-export { DeletionLogger } from './deletion-logger';
+export { DeletionLogger, type ItemType as DeletionItemType } from './deletion-logger';
 export { DeletionSync, type DeletionSyncCallbacks } from './deletion-sync';
 export { SdUuidManager, type SdIdFile, type SdUuidInitResult } from './sd-uuid';
 export {

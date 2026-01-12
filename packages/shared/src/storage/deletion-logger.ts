@@ -1,15 +1,27 @@
 /**
  * Deletion Logger
  *
- * Tracks permanent note deletions for cross-instance synchronization.
+ * Tracks permanent deletions for cross-instance synchronization.
  * Each instance maintains its own log file to avoid multi-writer conflicts.
  *
- * Log format: {noteId}|{timestamp}\n
- * - noteId: The UUID of the deleted note
+ * New log format (Phase 2): itemtype|itemid|timestamp|vectorclock
+ * - itemtype: 'note', 'task', 'folder', 'project'
+ * - itemid: The UUID of the deleted item (or '0' for singletons)
  * - timestamp: Unix timestamp (ms) when the deletion occurred
+ * - vectorclock: JSON-serialized vector clock (for resurrection detection)
+ *
+ * Example: note|abc123-def456|1234567890|{"desktop-1":42,"ios-1":17}
+ *
+ * Old format (deprecated): {noteId}|{timestamp}
  */
 
 import type { FileSystemAdapter } from './types';
+import { serializeVectorClock, type VectorClock } from '../utils/vector-clock';
+
+/**
+ * Item types that can be deleted
+ */
+export type ItemType = 'note' | 'task' | 'folder' | 'project';
 
 export class DeletionLogger {
   private deletionLogPath: string;
@@ -51,11 +63,43 @@ export class DeletionLogger {
   }
 
   /**
-   * Record a permanent deletion
+   * Record a permanent deletion (new format with vector clocks)
    *
-   * IMPORTANT: This must be called BEFORE deleting the note files from disk.
+   * IMPORTANT: This must be called BEFORE deleting the item files from disk.
    * The deletion entry ensures other instances can discover and replicate
    * the deletion even if cloud sync delivers files out of order.
+   *
+   * Format: itemtype|itemid|timestamp|vectorclock
+   *
+   * @param itemType - The type of item being deleted ('note', 'task', 'folder', 'project')
+   * @param itemId - The UUID of the item (or '0' for singletons like folder/project)
+   * @param timestamp - Unix timestamp (ms) when the deletion occurred
+   * @param vectorClock - Vector clock for resurrection detection
+   *
+   * @example
+   * await logger.recordDeletionWithVectorClock(
+   *   'note',
+   *   'abc123-def456',
+   *   Date.now(),
+   *   { 'desktop-1': 42, 'ios-1': 17 }
+   * );
+   */
+  async recordDeletionWithVectorClock(
+    itemType: ItemType,
+    itemId: string,
+    timestamp: number,
+    vectorClock: VectorClock
+  ): Promise<void> {
+    const vcJson = serializeVectorClock(vectorClock);
+    const line = `${itemType}|${itemId}|${timestamp}|${vcJson}`;
+    await this.appendLine(line);
+  }
+
+  /**
+   * Record a permanent deletion (legacy format)
+   *
+   * @deprecated Use recordDeletionWithVectorClock() instead for new deletions.
+   * This method is kept for backward compatibility only.
    *
    * Format: noteId|timestamp
    */

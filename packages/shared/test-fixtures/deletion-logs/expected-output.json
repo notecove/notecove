@@ -1,0 +1,86 @@
+{
+  "basic-note.log": [
+    {
+      "itemType": "note",
+      "itemId": "abc123-def456-789",
+      "timestamp": 1700000000000,
+      "vectorClock": { "desktop-1": 42 }
+    },
+    {
+      "itemType": "note",
+      "itemId": "xyz789-abc123-456",
+      "timestamp": 1700000001000,
+      "vectorClock": { "desktop-1": 43, "ios-1": 17 }
+    }
+  ],
+  "mixed-items.log": [
+    {
+      "itemType": "note",
+      "itemId": "note-001",
+      "timestamp": 1700000000000,
+      "vectorClock": { "desktop-1": 100 }
+    },
+    {
+      "itemType": "task",
+      "itemId": "task-001",
+      "timestamp": 1700000001000,
+      "vectorClock": { "desktop-1": 101, "ios-1": 50 }
+    },
+    {
+      "itemType": "folder",
+      "itemId": "0",
+      "timestamp": 1700000002000,
+      "vectorClock": { "desktop-1": 102 }
+    },
+    {
+      "itemType": "project",
+      "itemId": "0",
+      "timestamp": 1700000003000,
+      "vectorClock": { "desktop-1": 103, "ios-1": 51, "web-1": 25 }
+    },
+    {
+      "itemType": "note",
+      "itemId": "note-002",
+      "timestamp": 1700000004000,
+      "vectorClock": { "desktop-1": 104 }
+    },
+    {
+      "itemType": "task",
+      "itemId": "task-002",
+      "timestamp": 1700000005000,
+      "vectorClock": { "desktop-1": 105 }
+    }
+  ],
+  "edge-cases.log": [
+    {
+      "itemType": "note",
+      "itemId": "a",
+      "timestamp": 0,
+      "vectorClock": {}
+    },
+    {
+      "itemType": "note",
+      "itemId": "01234567-89ab-cdef-0123-456789abcdef",
+      "timestamp": 999999,
+      "vectorClock": { "desktop-1": 999999 }
+    },
+    {
+      "itemType": "task",
+      "itemId": "very-long-task-id-with-lots-of-characters-012345678",
+      "timestamp": 12345,
+      "vectorClock": { "d1": 1, "d2": 2, "d3": 3 }
+    },
+    {
+      "itemType": "folder",
+      "itemId": "0",
+      "timestamp": 0,
+      "vectorClock": { "desktop-1": 0 }
+    },
+    {
+      "itemType": "project",
+      "itemId": "0",
+      "timestamp": 1,
+      "vectorClock": { "instance-with-very-long-name-abc123": 12345 }
+    }
+  ]
+}

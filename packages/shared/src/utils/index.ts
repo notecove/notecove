@@ -13,3 +13,4 @@ export * from './note-slug';
 export * from './kanban-filter';
 export * from './wikilink-parser';
 export * from './folder-path';
+export * from './vector-clock';
