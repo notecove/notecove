@@ -1873,24 +1873,38 @@ final class CRDTManager: ObservableObject {
     /// - Returns: Array of comment threads
     func getCommentThreads(noteId: String) throws -> [CommentThread] {
         guard isInitialized, let bridge = bridge else {
+            print("[CRDTManager] getCommentThreads: bridge not initialized")
             throw CRDTError.bridgeNotInitialized
         }
 
+        // First check if note is open
+        if let isOpenResult = bridge.invokeMethod("isNoteOpen", withArguments: [noteId]),
+           isOpenResult.toBool() == false {
+            print("[CRDTManager] getCommentThreads: note \(noteId) is not open in bridge")
+            throw CRDTError.noteNotOpen(noteId)
+        }
+
         guard let result = bridge.invokeMethod("getCommentThreads", withArguments: [noteId]) else {
+            print("[CRDTManager] getCommentThreads: invokeMethod returned nil for note \(noteId)")
             throw CRDTError.noteNotOpen(noteId)
         }
 
         if let exception = jsContext?.exception {
             let message = exception.toString() ?? "Unknown error"
             jsContext?.exception = nil
+            print("[CRDTManager] getCommentThreads: JS exception: \(message)")
             throw CRDTError.javaScriptError(message)
         }
 
         guard result.isArray, let array = result.toArray() else {
+            print("[CRDTManager] getCommentThreads: result is not array for note \(noteId), result: \(result)")
             return []
         }
 
-        return array.compactMap { parseCommentThread($0) }
+        print("[CRDTManager] getCommentThreads: got \(array.count) raw threads for note \(noteId)")
+        let threads = array.compactMap { parseCommentThread($0) }
+        print("[CRDTManager] getCommentThreads: parsed \(threads.count) threads for note \(noteId)")
+        return threads
     }
 
     /// Get all replies for a comment thread
@@ -2224,6 +2238,12 @@ final class CRDTManager: ObservableObject {
               let created = dict["created"] as? Double,
               let modified = dict["modified"] as? Double,
               let resolved = dict["resolved"] as? Bool else {
+            // Log when parsing fails to help debug
+            if let dict = item as? [String: Any] {
+                print("[CRDTManager] parseCommentThread: failed to parse, keys: \(dict.keys)")
+            } else {
+                print("[CRDTManager] parseCommentThread: item is not a dictionary")
+            }
             return nil
         }
 

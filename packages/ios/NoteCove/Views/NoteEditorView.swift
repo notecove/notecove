@@ -21,6 +21,9 @@ struct NoteEditorView: View {
     @State private var displayTitle: String  // Reactive title that updates from database
     @State private var showCommentPanel = false
     @State private var selectedCommentThreadId: String?
+    @State private var showCommentInput = false
+    @State private var pendingCommentSelection: (from: Int, to: Int, text: String)?
+    @State private var commentInputText = ""
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
@@ -54,6 +57,8 @@ struct NoteEditorView: View {
                         if isEditing {
                             EditorFormattingToolbar(webView: editorWebView, onInsertImage: {
                                 showingImagePicker = true
+                            }, onAddComment: {
+                                handleAddComment()
                             })
                         }
 
@@ -203,7 +208,19 @@ struct NoteEditorView: View {
             }
         }
         .sheet(isPresented: $showCommentPanel) {
-            CommentPanelView(noteId: note.id)
+            CommentPanelView(noteId: note.id, sdId: note.sdId)
+        }
+        .sheet(isPresented: $showCommentInput) {
+            CommentInputSheet(
+                selectedText: pendingCommentSelection?.text ?? "",
+                commentText: $commentInputText,
+                onSubmit: { submitComment() },
+                onCancel: {
+                    showCommentInput = false
+                    pendingCommentSelection = nil
+                    commentInputText = ""
+                }
+            )
         }
     }
 
@@ -377,6 +394,98 @@ struct NoteEditorView: View {
             }
         } catch {
             print("[NoteEditorView] Error refreshing display title: \(error)")
+        }
+    }
+
+    /// Handle adding a comment on the current selection
+    private func handleAddComment() {
+        guard let webView = editorWebView else {
+            print("[NoteEditorView] handleAddComment: no webView")
+            return
+        }
+
+        // Ask the editor for the current selection
+        let js = "NoteCoveEditor.getSelectionForComment()"
+        webView.evaluateJavaScript(js) { result, error in
+            if let error = error {
+                print("[NoteEditorView] handleAddComment: JS error: \(error)")
+                return
+            }
+
+            guard let dict = result as? [String: Any],
+                  let from = dict["from"] as? Int,
+                  let to = dict["to"] as? Int,
+                  let text = dict["text"] as? String else {
+                print("[NoteEditorView] handleAddComment: invalid selection result: \(String(describing: result))")
+                return
+            }
+
+            // Check if there's a selection
+            if from == to {
+                print("[NoteEditorView] handleAddComment: no selection")
+                return
+            }
+
+            print("[NoteEditorView] handleAddComment: selection from \(from) to \(to), text: \(text)")
+
+            // Store the selection and show input sheet
+            pendingCommentSelection = (from: from, to: to, text: text)
+            commentInputText = ""
+            showCommentInput = true
+        }
+    }
+
+    private func submitComment() {
+        guard let selection = pendingCommentSelection,
+              let webView = editorWebView else {
+            return
+        }
+
+        let content = commentInputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty else { return }
+
+        let crdtManager = CRDTManager.shared
+        let profileId = ProfileID.shared.id
+
+        // Encode positions as simple byte arrays (matching desktop)
+        var fromBytes = UInt32(selection.from)
+        let anchorStartData = Data(bytes: &fromBytes, count: MemoryLayout<UInt32>.size)
+        var toBytes = UInt32(selection.to)
+        let anchorEndData = Data(bytes: &toBytes, count: MemoryLayout<UInt32>.size)
+
+        let threadInput = CommentThreadInput(
+            noteId: note.id,
+            anchorStartBase64: anchorStartData.base64EncodedString(),
+            anchorEndBase64: anchorEndData.base64EncodedString(),
+            originalText: selection.text,
+            authorId: profileId,
+            authorName: "You",
+            authorHandle: "@me",
+            content: content
+        )
+
+        do {
+            let threadId = try crdtManager.addCommentThread(noteId: note.id, thread: threadInput)
+            print("[NoteEditorView] submitComment: created thread \(threadId)")
+
+            // Apply the comment mark to the selection
+            let applyJs = "NoteCoveEditor.applyCommentMark('\(threadId)', \(selection.from), \(selection.to))"
+            webView.evaluateJavaScript(applyJs) { _, error in
+                if let error = error {
+                    print("[NoteEditorView] submitComment: failed to apply mark: \(error)")
+                } else {
+                    print("[NoteEditorView] submitComment: applied comment mark")
+                }
+            }
+
+            // Clean up and show comment panel
+            showCommentInput = false
+            pendingCommentSelection = nil
+            commentInputText = ""
+            selectedCommentThreadId = threadId
+            showCommentPanel = true
+        } catch {
+            print("[NoteEditorView] submitComment: failed to create thread: \(error)")
         }
     }
 }
@@ -1606,6 +1715,7 @@ struct TipTapWebView: UIViewRepresentable {
 struct EditorFormattingToolbar: View {
     let webView: WKWebView?
     var onInsertImage: (() -> Void)?
+    var onAddComment: (() -> Void)?
     @State private var showingHeadingPicker = false
     @State private var showingListPicker = false
 
@@ -1693,6 +1803,13 @@ struct EditorFormattingToolbar: View {
 
                 // Image
                 toolbarButton(icon: "photo", action: { onInsertImage?() })
+
+                Divider()
+                    .frame(height: 24)
+                    .padding(.horizontal, 4)
+
+                // Comment
+                toolbarButton(icon: "bubble.left", action: { onAddComment?() })
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
@@ -1714,6 +1831,65 @@ struct EditorFormattingToolbar: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
+    }
+}
+
+/// Sheet for entering comment text
+struct CommentInputSheet: View {
+    let selectedText: String
+    @Binding var commentText: String
+    let onSubmit: () -> Void
+    let onCancel: () -> Void
+
+    @FocusState private var isTextFieldFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                // Selected text quote
+                if !selectedText.isEmpty {
+                    HStack(spacing: 8) {
+                        Rectangle()
+                            .fill(Color.accentColor)
+                            .frame(width: 3)
+
+                        Text(selectedText)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                    }
+                    .padding(.vertical, 8)
+                }
+
+                // Comment input
+                TextField("Add your comment...", text: $commentText, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(3...8)
+                    .focused($isTextFieldFocused)
+
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Add Comment")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        onCancel()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        onSubmit()
+                    }
+                    .disabled(commentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear {
+                isTextFieldFocused = true
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 

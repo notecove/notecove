@@ -173,7 +173,9 @@ function main() {
     console.log(`   ⚠️  ${iosInfoPlistPath} not found, skipping`);
   } else {
     // Parse the version from Info.plist
-    const versionMatch = plistContent.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/);
+    const versionMatch = plistContent.match(
+      /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/
+    );
     const currentPlistVersion = versionMatch ? versionMatch[1] : null;
 
     if (currentPlistVersion === version) {

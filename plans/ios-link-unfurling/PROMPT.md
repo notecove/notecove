@@ -7,6 +7,7 @@ Implement link preview cards on iOS, showing rich previews (title, description, 
 ## Background
 
 The desktop app has link unfurling that:
+
 - Detects URLs in note content
 - Fetches oEmbed/OpenGraph metadata
 - Displays preview cards with title, description, image
@@ -17,6 +18,7 @@ iOS currently has no link unfurling - Phase 5.5 was deferred because it requires
 ## Requirements
 
 ### Core Functionality
+
 1. **Detect URLs** - Identify links in note content
 2. **Fetch metadata** - oEmbed or OpenGraph scraping
 3. **Display preview cards** - Rich inline previews in editor
@@ -24,6 +26,7 @@ iOS currently has no link unfurling - Phase 5.5 was deferred because it requires
 5. **Paranoid Mode** - Disable all network fetching when enabled
 
 ### UI/UX
+
 - Preview cards match desktop styling
 - Loading state while fetching
 - Error state for failed fetches
@@ -31,6 +34,7 @@ iOS currently has no link unfurling - Phase 5.5 was deferred because it requires
 - Option to remove/collapse preview
 
 ### Technical
+
 - Network layer for oEmbed/OpenGraph requests
 - Database table for metadata cache
 - TipTap extension for rendering previews
@@ -40,6 +44,7 @@ iOS currently has no link unfurling - Phase 5.5 was deferred because it requires
 ## Desktop Reference
 
 Look at the desktop implementation for guidance:
+
 - `packages/desktop/src/renderer/src/components/EditorPanel/` - Link preview UI
 - `packages/shared/src/database/schema.ts` - Link cache tables
 - TipTap extensions for link handling
@@ -56,6 +61,7 @@ Look at the desktop implementation for guidance:
 ## oEmbed Providers
 
 Common providers to support:
+
 - YouTube, Vimeo (video)
 - Twitter/X (tweets)
 - GitHub (repos, gists)

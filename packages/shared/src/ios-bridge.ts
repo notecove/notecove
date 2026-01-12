@@ -338,6 +338,10 @@ function parseLogFilenameHelper(
 
 // Utility: Base64 encoding/decoding
 function base64ToUint8Array(base64: string): Uint8Array {
+  if (!base64) {
+    console.log('[ios-bridge] base64ToUint8Array: received empty string');
+    return new Uint8Array(0);
+  }
   const binaryString = atob(base64);
   const bytes = new Uint8Array(binaryString.length);
   for (let i = 0; i < binaryString.length; i++) {
@@ -346,7 +350,11 @@ function base64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
-function uint8ArrayToBase64(bytes: Uint8Array): string {
+function uint8ArrayToBase64(bytes: Uint8Array | undefined | null): string {
+  if (!bytes) {
+    console.log('[ios-bridge] uint8ArrayToBase64: received null/undefined');
+    return '';
+  }
   let binaryString = '';
   for (let i = 0; i < bytes.length; i++) {
     binaryString += String.fromCharCode(bytes[i]);
@@ -360,19 +368,29 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
  * Serialize a CommentThread for Swift (converts Uint8Array to base64)
  */
 function serializeCommentThread(thread: CommentThread): SerializedCommentThread {
+  // Debug: log thread fields
+  console.log(
+    '[ios-bridge] serializeCommentThread: id=',
+    thread.id,
+    'anchorStart type=',
+    typeof thread.anchorStart,
+    'anchorEnd type=',
+    typeof thread.anchorEnd
+  );
+
   return {
     id: thread.id,
     noteId: thread.noteId,
     anchorStartBase64: uint8ArrayToBase64(thread.anchorStart),
     anchorEndBase64: uint8ArrayToBase64(thread.anchorEnd),
-    originalText: thread.originalText,
-    authorId: thread.authorId,
-    authorName: thread.authorName,
-    authorHandle: thread.authorHandle,
-    content: thread.content,
-    created: thread.created,
-    modified: thread.modified,
-    resolved: thread.resolved,
+    originalText: thread.originalText ?? '',
+    authorId: thread.authorId ?? '',
+    authorName: thread.authorName ?? '',
+    authorHandle: thread.authorHandle ?? '',
+    content: thread.content ?? '',
+    created: thread.created ?? 0,
+    modified: thread.modified ?? 0,
+    resolved: thread.resolved ?? false,
     resolvedBy: thread.resolvedBy,
     resolvedAt: thread.resolvedAt,
   };
@@ -548,6 +566,17 @@ const bridge: NoteCoveBridge = {
     if (!doc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+
+    // Debug: log comment info when getting state
+    const noteDoc = new NoteDoc(noteId, doc);
+    const commentsSize = noteDoc.comments.size;
+    console.log(
+      '[ios-bridge] getDocumentState: note',
+      noteId,
+      'has',
+      commentsSize,
+      'comments in Y.Map'
+    );
 
     const stateBytes = Y.encodeStateAsUpdate(doc);
     return uint8ArrayToBase64(stateBytes);
@@ -1529,6 +1558,16 @@ const bridge: NoteCoveBridge = {
       const stateBytes = base64ToUint8Array(cachedStateBase64);
       Y.applyUpdate(doc, stateBytes);
 
+      // Debug: check comments after loading cache
+      const commentsMap = doc.getMap('comments');
+      console.log(
+        '[ios-bridge] loadNoteFromCache: loaded note',
+        noteId,
+        'with',
+        commentsMap.size,
+        'comments in cache'
+      );
+
       // Initialize vector clock from JSON (desktop format: {instanceId: {sequence, offset, file}})
       const vectorClock = JSON.parse(vectorClockJson) as VectorClock;
       noteVectorClocks.set(noteId, vectorClock);
@@ -1712,12 +1751,28 @@ const bridge: NoteCoveBridge = {
    * Get all comment threads for a note
    */
   getCommentThreads(noteId: string): SerializedCommentThread[] {
+    console.log('[ios-bridge] getCommentThreads called for note:', noteId);
     const ydoc = openNotes.get(noteId);
     if (!ydoc) {
+      console.log('[ios-bridge] getCommentThreads: note not open');
       throw new Error(`Note ${noteId} is not open`);
     }
     const noteDoc = new NoteDoc(noteId, ydoc);
+
+    // Debug: check comments map size directly
+    const commentsMap = ydoc.getMap('comments');
+    console.log('[ios-bridge] getCommentThreads: comments Y.Map size:', commentsMap.size);
+
     const threads = noteDoc.getCommentThreads();
+    console.log('[ios-bridge] getCommentThreads: found', threads.length, 'threads');
+    if (threads.length > 0) {
+      console.log(
+        '[ios-bridge] getCommentThreads: first thread id:',
+        threads[0].id,
+        'noteId:',
+        threads[0].noteId
+      );
+    }
     return threads.map(serializeCommentThread);
   },
 
@@ -1754,13 +1809,18 @@ const bridge: NoteCoveBridge = {
     noteId: string,
     thread: Omit<SerializedCommentThread, 'id'>
   ): { threadId: string; updateBase64: string } {
+    console.log('[ios-bridge] addCommentThread: noteId=', noteId);
     const ydoc = openNotes.get(noteId);
     if (!ydoc) {
+      console.log('[ios-bridge] addCommentThread: note not open');
       throw new Error(`Note ${noteId} is not open`);
     }
+    console.log('[ios-bridge] addCommentThread: note is open, deserializing thread');
     const noteDoc = new NoteDoc(noteId, ydoc);
     const deserialized = deserializeCommentThread(thread);
+    console.log('[ios-bridge] addCommentThread: adding thread to NoteDoc');
     const threadId = noteDoc.addCommentThread(deserialized);
+    console.log('[ios-bridge] addCommentThread: created threadId=', threadId);
 
     // Get the update that was created
     const update = Y.encodeStateAsUpdate(ydoc);

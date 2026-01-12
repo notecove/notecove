@@ -2963,6 +2963,80 @@ const NoteCoveEditor = {
     handleChipMetadataResponse(requestId, result);
   },
 
+  // MARK: - Comments
+
+  /**
+   * Get the current selection for creating a comment.
+   * Returns the selection positions and selected text.
+   *
+   * Called by Swift when the user taps the comment button.
+   *
+   * @returns Object with from, to positions and selected text, or null if no selection
+   */
+  getSelectionForComment(): { from: number; to: number; text: string } | null {
+    if (!editor) return null;
+
+    const { from, to, empty } = editor.state.selection;
+    if (empty) {
+      return { from, to, text: '' };
+    }
+
+    const text = editor.state.doc.textBetween(from, to, ' ');
+    return { from, to, text };
+  },
+
+  /**
+   * Apply a comment mark to a range of text.
+   * Called by Swift after creating a comment thread.
+   *
+   * @param threadId - The ID of the comment thread
+   * @param from - Start position
+   * @param to - End position
+   */
+  applyCommentMark(threadId: string, from: number, to: number): boolean {
+    if (!editor) return false;
+
+    editor.chain().focus().setTextSelection({ from, to }).setCommentMark(threadId).run();
+    return true;
+  },
+
+  /**
+   * Remove a comment mark from the editor.
+   * Called by Swift when a comment thread is deleted.
+   *
+   * @param threadId - The ID of the comment thread to remove
+   */
+  removeCommentMark(threadId: string): boolean {
+    if (!editor) return false;
+
+    // Find and remove the comment mark with this threadId
+    const { doc, schema } = editor.state;
+    const markType = schema.marks['commentMark'];
+    if (!markType) return false;
+
+    let foundMark = false;
+    const tr = editor.state.tr;
+
+    // Search for all ranges with this mark
+    doc.descendants((node, pos) => {
+      if (node.isText) {
+        const marks = node.marks.filter(
+          (m) => m.type === markType && m.attrs['threadId'] === threadId
+        );
+        if (marks.length > 0) {
+          foundMark = true;
+          const mark = marks[0];
+          tr.removeMark(pos, pos + node.nodeSize, mark);
+        }
+      }
+    });
+
+    if (foundMark) {
+      editor.view.dispatch(tr);
+    }
+    return foundMark;
+  },
+
   // MARK: - Cleanup
 
   /**

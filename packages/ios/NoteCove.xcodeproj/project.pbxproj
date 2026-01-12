@@ -10,9 +10,7 @@
 		06B6D406DBDE4BB2D73E9D2F /* ProfileID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A75355B0A2AC1D54908F339 /* ProfileID.swift */; };
 		0960094113448A9952005D0B /* ios-bridge-bundle.js in Resources */ = {isa = PBXBuildFile; fileRef = 40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */; };
 		09B63004246FAF52F47FAAFB /* CRDTManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3226CF2D6FA123164C6422D /* CRDTManagerTests.swift */; };
-		FOLDROP1234567890ABCDEF1 /* FolderOperationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FOLDROP1234567890ABCDEF2 /* FolderOperationsTests.swift */; };
 		1EA12ABE431E3E753446796B /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEDF59B5876B5F580178B168 /* OnboardingView.swift */; };
-		ADDSTRGBF1234567890ABCD /* AddStorageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDSTRGE1234567890ABCDEF /* AddStorageView.swift */; };
 		235F4B3EE752E68D43DC0316 /* ImageStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA73C9DA73F84661CDE4BC09 /* ImageStorage.swift */; };
 		3151CEFB67EE6299D9CB351C /* Note.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66FA11B67F6593B58F1D1544 /* Note.swift */; };
 		35308C91F9FB5404E8B3DF76 /* NoteCoveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 255C548184391C53FB2DFA6F /* NoteCoveApp.swift */; };
@@ -24,17 +22,17 @@
 		631C5EF5059EB0D16DDE20AA /* NoteListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C45AF0F1375E05AF1DC6C463 /* NoteListView.swift */; };
 		7A265E4560BAB59B1C406DEC /* ios-bridge-bundle.js in Resources */ = {isa = PBXBuildFile; fileRef = 40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */; };
 		7B0FDDFF9B07D51279B09176 /* BackgroundSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90F723AFA3EDB05EB484EE3 /* BackgroundSyncService.swift */; };
-		OEMBEDSRVBF1234567890AB /* OEmbedService.swift in Sources */ = {isa = PBXBuildFile; fileRef = OEMBEDSRVFE1234567890AB /* OEmbedService.swift */; };
-		CMTPNLBF1234567890ABCD /* CommentPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CMTPNLFE1234567890ABCDEF /* CommentPanelView.swift */; };
 		8796B79499F416DB214CE3C7 /* NoteCoveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B862C088E86BD2F092B1594 /* NoteCoveUITests.swift */; };
 		88D906F3ED8A50AAC02561CC /* StorageDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FA2DBD1A6944132D8DB425 /* StorageDirectoryTests.swift */; };
 		8A1A8F759C1EA8C6DE17C3D3 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA3CA629A30408DFA3D3A48B /* ContentView.swift */; };
 		99BD7EACC1F2164596950FFD /* ios-editor.html in Resources */ = {isa = PBXBuildFile; fileRef = 00EF45CFF09D48777C4EEF8E /* ios-editor.html */; };
 		ACTMONBF1234567890ABCD12 /* ActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACTMONE1234567890ABCDEF /* ActivityMonitor.swift */; };
 		ACTSYNCBF1234567890ABC12 /* ActivitySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */; };
+		ADDSTRGBF1234567890ABCD /* AddStorageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDSTRGE1234567890ABCDEF /* AddStorageView.swift */; };
 		B7A811B0739354864EB31DCD /* ActivityLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79EFB73F16328FB707275919 /* ActivityLogger.swift */; };
 		BB1C91DE9A5A251A087F15D1 /* ImageSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */; };
 		C3626DDCB1B05E5ACB08210A /* StorageDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26ADFF95122C4217035DF32A /* StorageDirectory.swift */; };
+		CMTPNLBF1234567890ABCD /* CommentPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CMTPNLFE1234567890ABCDEF /* CommentPanelView.swift */; };
 		D3D65EF6683FEA09DCF199D3 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 0C47157B589FE19A8E813B8E /* GRDB */; };
 		D4F2B7EE9857F6A489F8E6CA /* SampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBC635389550CEBBF70056C5 /* SampleData.swift */; };
 		DA9BFBF400ECEDECEAA10D84 /* Schema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A3CD2E8DAA5A6716F8A9CB9 /* Schema.swift */; };
@@ -44,14 +42,16 @@
 		E988DE53E3E56C35BAF15597 /* DebugView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 663C47D9E5EA43068BEF60EF /* DebugView.swift */; };
 		EA0887F1517CA465A941728C /* InstanceID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16F5C35C1FB68795A41FFB1F /* InstanceID.swift */; };
 		ECB9748285EA4B412A61ABE2 /* NoteEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */; };
-		NOTEINFOBF1234567890ABCD /* NoteInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = NOTEINFOE1234567890ABCDEF /* NoteInfoView.swift */; };
-		SETTNGSBF1234567890ABCD /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = SETTNGSFE1234567890ABCDEF /* SettingsView.swift */; };
 		F17EA9CEAA94A01A8668C786 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CB0D032179A2E5AB04CDAE8A /* Assets.xcassets */; };
 		F8CEB84C82016AE94E2A852A /* ImageSchemeHandlerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88F88E1A204C449552FD9D2 /* ImageSchemeHandlerTests.swift */; };
 		F8F97509EBE4F8CB80BF0D90 /* Folder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9764E24E7D5F2C7D7F556884 /* Folder.swift */; };
 		FC6670171C030B0457B51B40 /* DatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */; };
 		FD00FAC3A917F6B91B40B6E0 /* SyncMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EA06251314C23D9B3EB65A2 /* SyncMonitor.swift */; };
+		FOLDROP1234567890ABCDEF1 /* FolderOperationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FOLDROP1234567890ABCDEF2 /* FolderOperationsTests.swift */; };
 		NEDBRGBF1234567890ABCD12 /* NoteEditorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = NEDBRGE1234567890ABCDEF /* NoteEditorBridge.swift */; };
+		NOTEINFOBF1234567890ABCD /* NoteInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = NOTEINFOE1234567890ABCDEF /* NoteInfoView.swift */; };
+		OEMBEDSRVBF1234567890AB /* OEmbedService.swift in Sources */ = {isa = PBXBuildFile; fileRef = OEMBEDSRVFE1234567890AB /* OEmbedService.swift */; };
+		SETTNGSBF1234567890ABCD /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = SETTNGSFE1234567890ABCDEF /* SettingsView.swift */; };
 		TAGEXTBF1234567890ABCD12 /* TagExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = TAGEXTE1234567890ABCDEF /* TagExtractor.swift */; };
 /* End PBXBuildFile section */
 
@@ -99,18 +99,16 @@
 		9321BEDA245CC75B1AE6EF74 /* FolderTreeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderTreeView.swift; sourceTree = "<group>"; };
 		9764E24E7D5F2C7D7F556884 /* Folder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Folder.swift; sourceTree = "<group>"; };
 		A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditorView.swift; sourceTree = "<group>"; };
-		NOTEINFOE1234567890ABCDEF /* NoteInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteInfoView.swift; sourceTree = "<group>"; };
-		SETTNGSFE1234567890ABCDEF /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSchemeHandler.swift; sourceTree = "<group>"; };
 		ACTMONE1234567890ABCDEF /* ActivityMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityMonitor.swift; sourceTree = "<group>"; };
 		ACTSYNCE1234567890ABCDEF /* ActivitySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySync.swift; sourceTree = "<group>"; };
+		ADDSTRGE1234567890ABCDEF /* AddStorageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddStorageView.swift; sourceTree = "<group>"; };
 		AEB5841B19AF45DCB5986817 /* NoteCoveTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = NoteCoveTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B3226CF2D6FA123164C6422D /* CRDTManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRDTManagerTests.swift; sourceTree = "<group>"; };
-		FOLDROP1234567890ABCDEF2 /* FolderOperationsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderOperationsTests.swift; sourceTree = "<group>"; };
 		C45AF0F1375E05AF1DC6C463 /* NoteListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteListView.swift; sourceTree = "<group>"; };
-		CMTPNLFE1234567890ABCDEF /* CommentPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentPanelView.swift; sourceTree = "<group>"; };
 		CA73C9DA73F84661CDE4BC09 /* ImageStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageStorage.swift; sourceTree = "<group>"; };
 		CB0D032179A2E5AB04CDAE8A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		CMTPNLFE1234567890ABCDEF /* CommentPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentPanelView.swift; sourceTree = "<group>"; };
 		D88F88E1A204C449552FD9D2 /* ImageSchemeHandlerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSchemeHandlerTests.swift; sourceTree = "<group>"; };
 		E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseTests.swift; sourceTree = "<group>"; };
 		F68B5A42A22C91E69C3AFBA5 /* ios-editor-bundle.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "ios-editor-bundle.js"; sourceTree = "<group>"; };
@@ -119,9 +117,11 @@
 		FAE371D9267609B12C06B891 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FBC635389550CEBBF70056C5 /* SampleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleData.swift; sourceTree = "<group>"; };
 		FEDF59B5876B5F580178B168 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
-		ADDSTRGE1234567890ABCDEF /* AddStorageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddStorageView.swift; sourceTree = "<group>"; };
+		FOLDROP1234567890ABCDEF2 /* FolderOperationsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderOperationsTests.swift; sourceTree = "<group>"; };
 		NEDBRGE1234567890ABCDEF /* NoteEditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditorBridge.swift; sourceTree = "<group>"; };
+		NOTEINFOE1234567890ABCDEF /* NoteInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteInfoView.swift; sourceTree = "<group>"; };
 		OEMBEDSRVFE1234567890AB /* OEmbedService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OEmbedService.swift; sourceTree = "<group>"; };
+		SETTNGSFE1234567890ABCDEF /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		TAGEXTE1234567890ABCDEF /* TagExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagExtractor.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -357,6 +357,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = CF489AE162445E693543A1B0 /* Build configuration list for PBXNativeTarget "NoteCove" */;
 			buildPhases = (
+				3AAFB21E2F14680600D8BE0F /* Copy JS Bundles */,
 				334BBB5C790C3F587D8407DC /* Sources */,
 				22307F784C454FE03ED88E05 /* Resources */,
 				C7ED617FC240221E9A1F9D66 /* Frameworks */,
@@ -434,6 +435,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		3AAFB21E2F14680600D8BE0F /* Copy JS Bundles */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy JS Bundles";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# \"Copy JS Bundles\"\n\"${SRCROOT}/scripts/copy-js-bundles.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		334BBB5C790C3F587D8407DC /* Sources */ = {

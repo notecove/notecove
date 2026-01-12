@@ -7,6 +7,7 @@ Implement inline comments on iOS, allowing users to highlight text and add threa
 ## Background
 
 The desktop app has a comments system that:
+
 - Allows highlighting text and adding comments
 - Stores comments as CRDT data alongside the note
 - Supports threaded replies
@@ -17,6 +18,7 @@ iOS currently has no comments support - Phase 5.4 was deferred because it requir
 ## Requirements
 
 ### Core Functionality
+
 1. **View existing comments** - Display comments created on desktop
 2. **Add new comments** - Highlight text and create comment threads
 3. **Reply to comments** - Add replies to existing threads
@@ -24,6 +26,7 @@ iOS currently has no comments support - Phase 5.4 was deferred because it requir
 5. **Sync with desktop** - CRDT-based sync for bidirectional editing
 
 ### UI/UX
+
 - Comment highlights visible in editor (subtle background color)
 - Tap highlight to view/reply to comment
 - Comment panel/sheet for viewing all comments
@@ -31,6 +34,7 @@ iOS currently has no comments support - Phase 5.4 was deferred because it requir
 - Author attribution (instance ID → display name mapping)
 
 ### Technical
+
 - Database table for local comment caching
 - CRDT operations for comment create/update/delete
 - Integration with existing ios-bridge.ts
@@ -39,6 +43,7 @@ iOS currently has no comments support - Phase 5.4 was deferred because it requir
 ## Desktop Reference
 
 Look at the desktop implementation for guidance:
+
 - `packages/desktop/src/renderer/src/components/EditorPanel/` - Comment UI components
 - `packages/shared/src/database/schema.ts` - Comment-related tables
 - `packages/shared/src/crdt/` - CRDT operations for comments
