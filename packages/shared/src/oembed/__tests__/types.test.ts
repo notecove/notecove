@@ -8,7 +8,10 @@ import {
   type OEmbedProvider,
   type OEmbedResult,
   type OEmbedNodeAttrs,
+  type OEmbedErrorType,
   DEFAULT_OEMBED_NODE_ATTRS,
+  isRetryableError,
+  getOEmbedErrorMessage,
 } from '../types';
 
 describe('oEmbed types', () => {
@@ -164,6 +167,73 @@ describe('oEmbed types', () => {
       };
       expect(attrs.oembedType).toBe('video');
       expect(attrs.displayMode).toBe('unfurl');
+    });
+  });
+
+  describe('isRetryableError', () => {
+    it('should return true for retryable errors', () => {
+      expect(isRetryableError('NETWORK_ERROR')).toBe(true);
+      expect(isRetryableError('TIMEOUT')).toBe(true);
+      expect(isRetryableError('RATE_LIMITED')).toBe(true);
+      expect(isRetryableError('OFFLINE')).toBe(true);
+    });
+
+    it('should return false for non-retryable errors', () => {
+      expect(isRetryableError('PROVIDER_ERROR')).toBe(false);
+      expect(isRetryableError('INVALID_RESPONSE')).toBe(false);
+      expect(isRetryableError('NOT_FOUND')).toBe(false);
+    });
+
+    it('should return false for undefined', () => {
+      expect(isRetryableError(undefined)).toBe(false);
+    });
+
+    it('should handle invalid error types', () => {
+      expect(isRetryableError('INVALID' as OEmbedErrorType)).toBe(false);
+    });
+  });
+
+  describe('getOEmbedErrorMessage', () => {
+    it('should return correct message for NETWORK_ERROR', () => {
+      expect(getOEmbedErrorMessage('NETWORK_ERROR')).toBe(
+        'Unable to connect. Check your internet connection.'
+      );
+    });
+
+    it('should return correct message for TIMEOUT', () => {
+      expect(getOEmbedErrorMessage('TIMEOUT')).toBe('Request timed out. The site may be slow.');
+    });
+
+    it('should return correct message for PROVIDER_ERROR', () => {
+      expect(getOEmbedErrorMessage('PROVIDER_ERROR')).toBe('The site returned an error.');
+    });
+
+    it('should return correct message for INVALID_RESPONSE', () => {
+      expect(getOEmbedErrorMessage('INVALID_RESPONSE')).toBe(
+        "This site doesn't support link previews."
+      );
+    });
+
+    it('should return correct message for NOT_FOUND', () => {
+      expect(getOEmbedErrorMessage('NOT_FOUND')).toBe('Preview not available for this link.');
+    });
+
+    it('should return correct message for RATE_LIMITED', () => {
+      expect(getOEmbedErrorMessage('RATE_LIMITED')).toBe('Too many requests. Try again later.');
+    });
+
+    it('should return correct message for OFFLINE', () => {
+      expect(getOEmbedErrorMessage('OFFLINE')).toBe(
+        'You are offline. Preview will load when connected.'
+      );
+    });
+
+    it('should return default message for undefined', () => {
+      expect(getOEmbedErrorMessage(undefined)).toBe('Something went wrong.');
+    });
+
+    it('should return default message for unknown error type', () => {
+      expect(getOEmbedErrorMessage('UNKNOWN' as OEmbedErrorType)).toBe('Something went wrong.');
     });
   });
 });
