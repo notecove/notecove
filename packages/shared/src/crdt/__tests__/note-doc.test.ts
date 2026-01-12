@@ -446,4 +446,243 @@ describe('NoteDoc', () => {
       doc2.destroy();
     });
   });
+
+  describe('hasMetadata', () => {
+    it('should return true when all required metadata fields exist', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      expect(noteDoc.hasMetadata()).toBe(true);
+
+      noteDoc.destroy();
+    });
+
+    it('should return false when metadata is not initialized', () => {
+      const noteDoc = new NoteDoc(noteId);
+
+      expect(noteDoc.hasMetadata()).toBe(false);
+
+      noteDoc.destroy();
+    });
+  });
+
+  describe('task-specific metadata fields', () => {
+    it('should update isTask field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateMetadata({ isTask: true, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.isTask).toBe(true);
+
+      noteDoc.destroy();
+    });
+
+    it('should update projectId field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      const projectId = 'project-123' as UUID;
+      noteDoc.updateMetadata({ projectId, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.projectId).toBe(projectId);
+
+      noteDoc.destroy();
+    });
+
+    it('should update stateId field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      const stateId = 'state-456' as UUID;
+      noteDoc.updateMetadata({ stateId, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.stateId).toBe(stateId);
+
+      noteDoc.destroy();
+    });
+
+    it('should update priority field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateMetadata({ priority: 5, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.priority).toBe(5);
+
+      noteDoc.destroy();
+    });
+
+    it('should update typeId field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      const typeId = 'type-789' as UUID;
+      noteDoc.updateMetadata({ typeId, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.typeId).toBe(typeId);
+
+      noteDoc.destroy();
+    });
+
+    it('should update color field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateMetadata({ color: '#ff0000', modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.color).toBe('#ff0000');
+
+      noteDoc.destroy();
+    });
+
+    it('should update parentTaskId field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      const parentTaskId = 'parent-task-123' as UUID;
+      noteDoc.updateMetadata({ parentTaskId, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.parentTaskId).toBe(parentTaskId);
+
+      noteDoc.destroy();
+    });
+
+    it('should update boardPositions field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      const boardPositions = {
+        'board-1': { columnId: 'col-1', position: 512 },
+        'board-2': { columnId: 'col-2', position: 1024 },
+      };
+      noteDoc.updateMetadata({ boardPositions, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.boardPositions).toEqual(boardPositions);
+
+      noteDoc.destroy();
+    });
+
+    it('should update pinned field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateMetadata({ pinned: true, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.pinned).toBe(true);
+
+      noteDoc.destroy();
+    });
+
+    it('should update sdId field', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      const newSdId = 'new-sd-123';
+      noteDoc.updateMetadata({ sdId: newSdId, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.sdId).toBe(newSdId);
+
+      noteDoc.destroy();
+    });
+  });
+
+  describe('updateBoardPosition', () => {
+    it('should add a board position', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateBoardPosition('board-1', { columnId: 'col-1', position: 512 });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.boardPositions).toEqual({
+        'board-1': { columnId: 'col-1', position: 512 },
+      });
+
+      noteDoc.destroy();
+    });
+
+    it('should update an existing board position', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateBoardPosition('board-1', { columnId: 'col-1', position: 512 });
+      noteDoc.updateBoardPosition('board-1', { columnId: 'col-2', position: 1024 });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.boardPositions).toEqual({
+        'board-1': { columnId: 'col-2', position: 1024 },
+      });
+
+      noteDoc.destroy();
+    });
+
+    it('should add multiple board positions', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateBoardPosition('board-1', { columnId: 'col-1', position: 512 });
+      noteDoc.updateBoardPosition('board-2', { columnId: 'col-2', position: 1024 });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.boardPositions).toEqual({
+        'board-1': { columnId: 'col-1', position: 512 },
+        'board-2': { columnId: 'col-2', position: 1024 },
+      });
+
+      noteDoc.destroy();
+    });
+
+    it('should remove a board position when set to null', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateBoardPosition('board-1', { columnId: 'col-1', position: 512 });
+      noteDoc.updateBoardPosition('board-2', { columnId: 'col-2', position: 1024 });
+      noteDoc.updateBoardPosition('board-1', null);
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.boardPositions).toEqual({
+        'board-2': { columnId: 'col-2', position: 1024 },
+      });
+
+      noteDoc.destroy();
+    });
+
+    it('should set boardPositions to null when removing last position', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      noteDoc.updateBoardPosition('board-1', { columnId: 'col-1', position: 512 });
+      noteDoc.updateBoardPosition('board-1', null);
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.boardPositions).toBeNull();
+
+      noteDoc.destroy();
+    });
+
+    it('should handle removing position when none exist', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      // Should not throw
+      noteDoc.updateBoardPosition('board-1', null);
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.boardPositions).toBeNull();
+
+      noteDoc.destroy();
+    });
+  });
 });

@@ -735,4 +735,454 @@ describe('FolderTreeDoc', () => {
       treeDoc.destroy();
     });
   });
+
+  describe('getDescendants', () => {
+    it('should return all descendants in breadth-first order', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      // Create tree:
+      // root
+      //   ├─ child1
+      //   │   └─ grandchild1
+      //   └─ child2
+
+      const root: FolderData = {
+        id: 'root' as UUID,
+        name: 'Root',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child1: FolderData = {
+        id: 'child1' as UUID,
+        name: 'Child1',
+        parentId: 'root' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child2: FolderData = {
+        id: 'child2' as UUID,
+        name: 'Child2',
+        parentId: 'root' as UUID,
+        sdId,
+        order: 1,
+        deleted: false,
+      };
+      const grandchild1: FolderData = {
+        id: 'grandchild1' as UUID,
+        name: 'Grandchild1',
+        parentId: 'child1' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(root);
+      treeDoc.createFolder(child1);
+      treeDoc.createFolder(child2);
+      treeDoc.createFolder(grandchild1);
+
+      const descendants = treeDoc.getDescendants('root' as UUID);
+
+      // Should get child1, child2 (breadth-first level 1), then grandchild1 (level 2)
+      expect(descendants).toHaveLength(3);
+      expect(descendants.map((f) => f.id)).toEqual(['child1', 'child2', 'grandchild1']);
+
+      treeDoc.destroy();
+    });
+
+    it('should exclude deleted descendants', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const root: FolderData = {
+        id: 'root' as UUID,
+        name: 'Root',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child1: FolderData = {
+        id: 'child1' as UUID,
+        name: 'Child1',
+        parentId: 'root' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child2: FolderData = {
+        id: 'child2' as UUID,
+        name: 'Child2',
+        parentId: 'root' as UUID,
+        sdId,
+        order: 1,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(root);
+      treeDoc.createFolder(child1);
+      treeDoc.createFolder(child2);
+      treeDoc.deleteFolder('child2' as UUID);
+
+      const descendants = treeDoc.getDescendants('root' as UUID);
+
+      expect(descendants).toHaveLength(1);
+      expect(descendants[0]?.id).toBe('child1');
+
+      treeDoc.destroy();
+    });
+
+    it('should return empty array for folder with no children', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const folder: FolderData = {
+        id: 'folder' as UUID,
+        name: 'Folder',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(folder);
+
+      const descendants = treeDoc.getDescendants('folder' as UUID);
+
+      expect(descendants).toEqual([]);
+
+      treeDoc.destroy();
+    });
+
+    it('should not include the folder itself in descendants', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const folder: FolderData = {
+        id: 'folder' as UUID,
+        name: 'Folder',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child: FolderData = {
+        id: 'child' as UUID,
+        name: 'Child',
+        parentId: 'folder' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(folder);
+      treeDoc.createFolder(child);
+
+      const descendants = treeDoc.getDescendants('folder' as UUID);
+
+      expect(descendants.some((f) => f.id === 'folder')).toBe(false);
+
+      treeDoc.destroy();
+    });
+  });
+
+  describe('hasDeletedAncestor', () => {
+    it('should return false when folder has no ancestors', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const root: FolderData = {
+        id: 'root' as UUID,
+        name: 'Root',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(root);
+
+      expect(treeDoc.hasDeletedAncestor('root' as UUID)).toBe(false);
+
+      treeDoc.destroy();
+    });
+
+    it('should return false when all ancestors are active', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const root: FolderData = {
+        id: 'root' as UUID,
+        name: 'Root',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child: FolderData = {
+        id: 'child' as UUID,
+        name: 'Child',
+        parentId: 'root' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(root);
+      treeDoc.createFolder(child);
+
+      expect(treeDoc.hasDeletedAncestor('child' as UUID)).toBe(false);
+
+      treeDoc.destroy();
+    });
+
+    it('should return true when parent is deleted', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const root: FolderData = {
+        id: 'root' as UUID,
+        name: 'Root',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child: FolderData = {
+        id: 'child' as UUID,
+        name: 'Child',
+        parentId: 'root' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(root);
+      treeDoc.createFolder(child);
+      treeDoc.deleteFolder('root' as UUID);
+
+      expect(treeDoc.hasDeletedAncestor('child' as UUID)).toBe(true);
+
+      treeDoc.destroy();
+    });
+
+    it('should return true when grandparent is deleted', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const root: FolderData = {
+        id: 'root' as UUID,
+        name: 'Root',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child: FolderData = {
+        id: 'child' as UUID,
+        name: 'Child',
+        parentId: 'root' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const grandchild: FolderData = {
+        id: 'grandchild' as UUID,
+        name: 'Grandchild',
+        parentId: 'child' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(root);
+      treeDoc.createFolder(child);
+      treeDoc.createFolder(grandchild);
+      treeDoc.deleteFolder('root' as UUID);
+
+      expect(treeDoc.hasDeletedAncestor('grandchild' as UUID)).toBe(true);
+
+      treeDoc.destroy();
+    });
+
+    it('should return true when parent does not exist (orphaned)', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const orphan: FolderData = {
+        id: 'orphan' as UUID,
+        name: 'Orphan',
+        parentId: 'non-existent' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(orphan);
+
+      expect(treeDoc.hasDeletedAncestor('orphan' as UUID)).toBe(true);
+
+      treeDoc.destroy();
+    });
+
+    it('should return true for non-existent folder', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      expect(treeDoc.hasDeletedAncestor('non-existent' as UUID)).toBe(true);
+
+      treeDoc.destroy();
+    });
+  });
+
+  describe('getVisibleFolders', () => {
+    it('should return only non-deleted folders without deleted ancestors', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const root1: FolderData = {
+        id: 'root1' as UUID,
+        name: 'Root1',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const root2: FolderData = {
+        id: 'root2' as UUID,
+        name: 'Root2',
+        parentId: null,
+        sdId,
+        order: 1,
+        deleted: false,
+      };
+      const child1: FolderData = {
+        id: 'child1' as UUID,
+        name: 'Child1',
+        parentId: 'root1' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const child2: FolderData = {
+        id: 'child2' as UUID,
+        name: 'Child2',
+        parentId: 'root2' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(root1);
+      treeDoc.createFolder(root2);
+      treeDoc.createFolder(child1);
+      treeDoc.createFolder(child2);
+
+      // Delete root2 - this should hide both root2 and child2
+      treeDoc.deleteFolder('root2' as UUID);
+
+      const visible = treeDoc.getVisibleFolders();
+
+      expect(visible).toHaveLength(2);
+      expect(visible.map((f) => f.id).sort()).toEqual(['child1', 'root1']);
+
+      treeDoc.destroy();
+    });
+
+    it('should exclude directly deleted folders', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const folder1: FolderData = {
+        id: 'folder1' as UUID,
+        name: 'Folder1',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const folder2: FolderData = {
+        id: 'folder2' as UUID,
+        name: 'Folder2',
+        parentId: null,
+        sdId,
+        order: 1,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(folder1);
+      treeDoc.createFolder(folder2);
+      treeDoc.deleteFolder('folder2' as UUID);
+
+      const visible = treeDoc.getVisibleFolders();
+
+      expect(visible).toHaveLength(1);
+      expect(visible[0]?.id).toBe('folder1');
+
+      treeDoc.destroy();
+    });
+
+    it('should sort folders by order then by name', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const folderC: FolderData = {
+        id: 'c' as UUID,
+        name: 'Charlie',
+        parentId: null,
+        sdId,
+        order: 2,
+        deleted: false,
+      };
+      const folderA: FolderData = {
+        id: 'a' as UUID,
+        name: 'Alice',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const folderB: FolderData = {
+        id: 'b' as UUID,
+        name: 'Bob',
+        parentId: null,
+        sdId,
+        order: 1,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(folderC);
+      treeDoc.createFolder(folderA);
+      treeDoc.createFolder(folderB);
+
+      const visible = treeDoc.getVisibleFolders();
+
+      expect(visible.map((f) => f.id)).toEqual(['a', 'b', 'c']);
+
+      treeDoc.destroy();
+    });
+
+    it('should use case-insensitive name sorting as secondary sort', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      // Same order, different names
+      const folderZ: FolderData = {
+        id: 'z' as UUID,
+        name: 'Zebra',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const folderA: FolderData = {
+        id: 'a' as UUID,
+        name: 'apple',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(folderZ);
+      treeDoc.createFolder(folderA);
+
+      const visible = treeDoc.getVisibleFolders();
+
+      // Should sort by name (case-insensitive) when order is same
+      expect(visible.map((f) => f.name)).toEqual(['apple', 'Zebra']);
+
+      treeDoc.destroy();
+    });
+  });
 });
