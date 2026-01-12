@@ -155,6 +155,7 @@ export class ActivityLogger {
 
       for (let lineNo = 0; lineNo < lines.length; lineNo++) {
         const line = lines[lineNo];
+        if (!line) continue;
         const parts = line.split('|');
 
         // Handle both old format (noteId|profileId|seq) and new format (itemtype|itemid|seq)

@@ -377,9 +377,13 @@ export function createDeletionSyncCallbacks(
       console.log(`[DeletionSync] Successfully processed remote deletion for note ${noteId}`);
       return true;
     },
-    checkNoteExists: async (noteId: string) => {
-      const note = await database.getNote(noteId);
-      return note !== null;
+    checkItemExists: async (itemType: string, itemId: string) => {
+      if (itemType === 'note') {
+        const note = await database.getNote(itemId);
+        return note !== null;
+      }
+      // Future: handle other item types (tasks, folders, projects)
+      return false;
     },
   };
 }

@@ -11,7 +11,7 @@
 
 import * as Y from 'yjs';
 import { CRDTManagerImpl } from '../crdt-manager';
-import type { AppendLogManager, ActivityLogger, VectorClock } from '@shared/storage';
+import type { AppendLogManager, ActivityLogger, NoteVectorClock } from '@shared/storage';
 import type { Database } from '@notecove/shared';
 
 // Mock the shared dependencies
@@ -44,7 +44,7 @@ jest.mock('@shared/storage', () => {
           replaceWith: jest.fn(),
         };
       }),
-      fromStorage: jest.fn((state: Uint8Array, _vectorClock: VectorClock) => {
+      fromStorage: jest.fn((state: Uint8Array, _vectorClock: NoteVectorClock) => {
         // Create one doc that persists for this snapshot instance
         const doc = new (jest.requireActual('yjs').Doc)() as Y.Doc;
         Y.applyUpdate(doc, state);

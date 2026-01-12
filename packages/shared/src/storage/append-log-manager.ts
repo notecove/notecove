@@ -159,43 +159,6 @@ export class AppendLogManager {
     };
   }
 
-  /**
-   * Get task paths for a given SD and task.
-   * Uses sharding: {SD}/tasks/{first}/{second}/{taskId}/
-   */
-  private getTaskPaths(
-    sdId: string,
-    taskId: string
-  ): { logs: string; snapshots: string; root: string } {
-    const sdPath = this.getSDPath(sdId);
-    // Generate sharded path: tasks/t/a/task-abc123/ (with trailing slash)
-    const shardedRelativePath = getShardedPath('tasks', taskId);
-    // Remove trailing slash before joining to avoid double slashes
-    const taskRoot = this.fs.joinPath(sdPath, shardedRelativePath.slice(0, -1));
-    return {
-      root: taskRoot,
-      logs: this.fs.joinPath(taskRoot, 'logs'),
-      snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
-    };
-  }
-
-  /**
-   * Get legacy (un-sharded) task paths for backward compatibility.
-   * Used when loading tasks that were created before sharding was implemented.
-   * Format: {SD}/tasks/{taskId}/
-   */
-  private getLegacyTaskPaths(
-    sdId: string,
-    taskId: string
-  ): { logs: string; snapshots: string; root: string } {
-    const sdPath = this.getSDPath(sdId);
-    const taskRoot = this.fs.joinPath(sdPath, 'tasks', taskId);
-    return {
-      root: taskRoot,
-      logs: this.fs.joinPath(taskRoot, 'logs'),
-      snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
-    };
-  }
 
   /**
    * Get or create a NoteStorageManager for an SD.
