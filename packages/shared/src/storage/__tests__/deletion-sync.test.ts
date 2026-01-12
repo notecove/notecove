@@ -198,4 +198,182 @@ describe('DeletionSync', () => {
       expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('setProfileId', () => {
+    it('should set profile ID for instance', () => {
+      const profileId = 'profile-abc-123';
+      sync.setProfileId(profileId);
+
+      // Profile ID is used internally - verify by checking that new format files are skipped
+      // We can't directly verify the private property, but the behavior will be tested in filename parsing
+    });
+
+    it('should skip own file based on profile ID', async () => {
+      // Use valid ID lengths (22 chars for compact UUID format)
+      const ownProfileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
+      const otherProfileId = 'XyZ9876543210ZyXwVuTsR'; // 22 chars (different)
+      const ownInstance = 'wXyZ1234567890abcdefgh'; // 22 chars
+      const otherInstance = '1234567890abcdefghijkl'; // 22 chars
+
+      const ownSync = new DeletionSync(mockFs, ownInstance, deletionDir, mockCallbacks);
+      ownSync.setProfileId(ownProfileId);
+
+      // Create files with different profile IDs
+      mockFs.listFiles.mockResolvedValue([
+        `${ownProfileId}_${ownInstance}.log`, // Should be skipped (our profile + our instance)
+        `${otherProfileId}_${otherInstance}.log`, // Should be processed (different profile)
+      ]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
+
+      await ownSync.syncFromOtherInstances();
+
+      // Should only read the other profile's file
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
+      expect(mockFs.readFile).toHaveBeenCalledWith(
+        `/test/deleted/${otherProfileId}_${otherInstance}.log`
+      );
+    });
+  });
+
+  describe('getProcessedDeletions', () => {
+    it('should return copy of processed deletions', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note-1|1700000000000\nnote-2|1700000001000\n')
+      );
+
+      await sync.syncFromOtherInstances();
+
+      const processed = sync.getProcessedDeletions();
+
+      expect(processed.size).toBe(1);
+      expect(processed.has('other-instance')).toBe(true);
+      const noteIds = processed.get('other-instance');
+      expect(noteIds?.has('note-1')).toBe(true);
+      expect(noteIds?.has('note-2')).toBe(true);
+    });
+
+    it('should return a deep copy (modifications do not affect internal state)', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
+
+      await sync.syncFromOtherInstances();
+
+      const processed1 = sync.getProcessedDeletions();
+      const noteIds = processed1.get('other-instance');
+      noteIds?.add('note-3'); // Modify the copy
+
+      // Get again and verify original not affected
+      const processed2 = sync.getProcessedDeletions();
+      const noteIds2 = processed2.get('other-instance');
+      expect(noteIds2?.has('note-3')).toBe(false);
+      expect(noteIds2?.has('note-1')).toBe(true);
+    });
+  });
+
+  describe('new format filenames', () => {
+    it('should parse new format filenames with profile ID', async () => {
+      // Use valid ID lengths (22 chars)
+      const otherProfileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
+      const otherInstanceId = '1234567890abcdefghijkl'; // 22 chars
+
+      mockFs.listFiles.mockResolvedValue([`${otherProfileId}_${otherInstanceId}.log`]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
+
+      await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-1');
+    });
+
+    it('should handle old format filenames without profile ID', async () => {
+      mockFs.listFiles.mockResolvedValue(['old-instance-format.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
+
+      await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-1');
+    });
+
+    it('should handle mixed old and new format files', async () => {
+      // Use valid ID lengths (22 chars)
+      const profileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
+      const newInstance = '1234567890abcdefghijkl'; // 22 chars
+
+      mockFs.listFiles.mockResolvedValue([
+        'old-instance.log',
+        `${profileId}_${newInstance}.log`,
+      ]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
+
+      await sync.syncFromOtherInstances();
+
+      expect(mockFs.readFile).toHaveBeenCalledTimes(2);
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('error handling', () => {
+    it('should handle processRemoteDeletion throwing error', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note-1|1700000000000\nnote-2|1700000001000\n')
+      );
+
+      // First deletion fails, second succeeds
+      mockCallbacks.processRemoteDeletion.mockRejectedValueOnce(new Error('Deletion failed'));
+      mockCallbacks.processRemoteDeletion.mockResolvedValueOnce(true);
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      // Should continue processing after error
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(2);
+      // Only note-2 was successfully deleted
+      expect(deleted.has('note-2')).toBe(true);
+      expect(deleted.has('note-1')).toBe(false);
+
+      // Both should be marked as processed
+      const processed = sync.getProcessedDeletions();
+      const noteIds = processed.get('other-instance');
+      expect(noteIds?.has('note-1')).toBe(true);
+      expect(noteIds?.has('note-2')).toBe(true);
+    });
+
+    it('should handle file read errors gracefully', async () => {
+      mockFs.listFiles.mockResolvedValue(['corrupted.log', 'valid.log']);
+      mockFs.readFile.mockRejectedValueOnce(new Error('Read failed'));
+      mockFs.readFile.mockResolvedValueOnce(new TextEncoder().encode('note-1|1700000000000\n'));
+
+      // Should not throw and should process the valid file
+      const deleted = await sync.syncFromOtherInstances();
+
+      expect(deleted.size).toBe(1);
+      expect(deleted.has('note-1')).toBe(true);
+    });
+
+    it('should handle non-ENOENT directory errors', async () => {
+      mockFs.listFiles.mockRejectedValue(new Error('Permission denied'));
+
+      // Should not throw
+      const deleted = await sync.syncFromOtherInstances();
+
+      expect(deleted.size).toBe(0);
+    });
+
+    it('should return false from processRemoteDeletion when note does not exist', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
+
+      // Note doesn't exist - processRemoteDeletion returns false
+      mockCallbacks.processRemoteDeletion.mockResolvedValue(false);
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      // Should not be in deleted set
+      expect(deleted.has('note-1')).toBe(false);
+
+      // But should still be marked as processed
+      const processed = sync.getProcessedDeletions();
+      expect(processed.get('other-instance')?.has('note-1')).toBe(true);
+    });
+  });
 });
