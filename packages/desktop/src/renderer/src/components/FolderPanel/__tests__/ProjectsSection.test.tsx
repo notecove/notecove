@@ -201,7 +201,7 @@ describe('ProjectsSection', () => {
     expect(otherCloseIcon).not.toBeInTheDocument();
   });
 
-  it('can collapse and expand the section', () => {
+  it('can collapse and expand the section', async () => {
     mockUseProjects.mockReturnValue({
       projects: [createMockProject({ id: 'proj-1', name: 'Test Project' })],
       loading: false,
@@ -217,7 +217,7 @@ describe('ProjectsSection', () => {
     fireEvent.click(screen.getByText('Projects'));
 
     // Project should no longer be visible (collapsed)
-    waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByText('Test Project')).not.toBeVisible();
     });
 
@@ -225,7 +225,7 @@ describe('ProjectsSection', () => {
     fireEvent.click(screen.getByText('Projects'));
 
     // Project should be visible again
-    waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByText('Test Project')).toBeVisible();
     });
   });

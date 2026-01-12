@@ -365,6 +365,126 @@ describe('ProjectDoc', () => {
     });
   });
 
+  describe('column mutations', () => {
+    let projectDoc: ProjectDoc;
+
+    beforeEach(() => {
+      projectDoc = ProjectDoc.create({
+        name: 'Test',
+        slugPrefix: 'test',
+        sdId: testSdId,
+      });
+      // Add a board to test column operations
+      projectDoc.addBoard({
+        id: 'test-board',
+        name: 'Test Board',
+        boardType: 'state-based',
+        columns: [
+          { id: 'col-1', name: 'Column 1', stateId: 'todo', order: 0, color: '#ff0000' },
+          { id: 'col-2', name: 'Column 2', stateId: 'doing', order: 1 },
+        ],
+      });
+    });
+
+    it('should add a column to a board', () => {
+      projectDoc.addColumn('test-board', {
+        id: 'col-3',
+        name: 'Column 3',
+        stateId: 'done',
+        order: 2,
+        color: '#00ff00',
+      });
+
+      const boards = projectDoc.extractBoards();
+      const board = boards.find((b) => b.id === 'test-board');
+      expect(board!.columns).toHaveLength(3);
+      const newColumn = board!.columns.find((c) => c.id === 'col-3');
+      expect(newColumn).toBeDefined();
+      expect(newColumn!.name).toBe('Column 3');
+      expect(newColumn!.stateId).toBe('done');
+      expect(newColumn!.color).toBe('#00ff00');
+    });
+
+    it('should add a column with filter for custom boards', () => {
+      projectDoc.addBoard({
+        id: 'custom-board',
+        name: 'Custom Board',
+        boardType: 'custom',
+        columns: [],
+      });
+
+      projectDoc.addColumn('custom-board', {
+        id: 'filter-col',
+        name: 'High Priority',
+        filter: '{"priority": 5}',
+        order: 0,
+      });
+
+      const boards = projectDoc.extractBoards();
+      const board = boards.find((b) => b.id === 'custom-board');
+      expect(board!.columns[0]!.filter).toBe('{"priority": 5}');
+    });
+
+    it('should update a column', () => {
+      projectDoc.updateColumn('test-board', 'col-1', {
+        name: 'Updated Column',
+        color: '#0000ff',
+      });
+
+      const boards = projectDoc.extractBoards();
+      const board = boards.find((b) => b.id === 'test-board');
+      const column = board!.columns.find((c) => c.id === 'col-1');
+      expect(column!.name).toBe('Updated Column');
+      expect(column!.color).toBe('#0000ff');
+      // stateId should remain unchanged
+      expect(column!.stateId).toBe('todo');
+    });
+
+    it('should remove a column', () => {
+      projectDoc.removeColumn('test-board', 'col-1');
+
+      const boards = projectDoc.extractBoards();
+      const board = boards.find((b) => b.id === 'test-board');
+      expect(board!.columns).toHaveLength(1);
+      expect(board!.columns.find((c) => c.id === 'col-1')).toBeUndefined();
+      expect(board!.columns.find((c) => c.id === 'col-2')).toBeDefined();
+    });
+
+    it('should reorder columns', () => {
+      projectDoc.addColumn('test-board', {
+        id: 'col-3',
+        name: 'Column 3',
+        stateId: 'done',
+        order: 2,
+      });
+
+      // Reorder: 3, 1, 2
+      projectDoc.reorderColumns('test-board', ['col-3', 'col-1', 'col-2']);
+
+      const boards = projectDoc.extractBoards();
+      const board = boards.find((b) => b.id === 'test-board');
+      // Columns are sorted by order when extracted
+      expect(board!.columns[0]!.id).toBe('col-3');
+      expect(board!.columns[1]!.id).toBe('col-1');
+      expect(board!.columns[2]!.id).toBe('col-2');
+    });
+
+    it('should not affect other boards when modifying columns', () => {
+      projectDoc.addBoard({
+        id: 'other-board',
+        name: 'Other Board',
+        boardType: 'state-based',
+        columns: [{ id: 'other-col', name: 'Other Column', order: 0 }],
+      });
+
+      projectDoc.removeColumn('test-board', 'col-1');
+
+      const boards = projectDoc.extractBoards();
+      const otherBoard = boards.find((b) => b.id === 'other-board');
+      expect(otherBoard!.columns).toHaveLength(1);
+    });
+  });
+
   describe('serialization', () => {
     it('should encode and decode state', () => {
       const projectDoc = ProjectDoc.create({

@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { UUID, NoteMetadata, TaskPriority, TaskColor } from '../types';
+import type { UUID, NoteMetadata, TaskPriority, TaskColor, TaskBoardPosition } from '../types';
 import {
   type CommentThread,
   type CommentReply,
@@ -69,6 +69,7 @@ export class NoteDoc {
       this.metadata.set('typeId', meta.typeId);
       this.metadata.set('color', meta.color);
       this.metadata.set('parentTaskId', meta.parentTaskId);
+      this.metadata.set('boardPositions', meta.boardPositions);
 
       // Initialize empty ProseMirror structure
       // This ensures iOS can extract a title (even if empty) instead of "Untitled"
@@ -111,6 +112,11 @@ export class NoteDoc {
       typeId: (this.metadata.get('typeId') as string | null | undefined) ?? null,
       color: (this.metadata.get('color') as TaskColor | null | undefined) ?? null,
       parentTaskId: (this.metadata.get('parentTaskId') as UUID | null | undefined) ?? null,
+      boardPositions:
+        (this.metadata.get('boardPositions') as
+          | Record<string, TaskBoardPosition>
+          | null
+          | undefined) ?? null,
     };
   }
 
@@ -172,7 +178,32 @@ export class NoteDoc {
       if (updates.parentTaskId !== undefined) {
         this.metadata.set('parentTaskId', updates.parentTaskId);
       }
+      if (updates.boardPositions !== undefined) {
+        this.metadata.set('boardPositions', updates.boardPositions);
+      }
     }, origin);
+  }
+
+  /**
+   * Update a single board position for this task
+   * @param boardId The board ID
+   * @param position The column and position, or null to remove
+   */
+  updateBoardPosition(boardId: string, position: TaskBoardPosition | null): void {
+    const currentPositions =
+      (this.metadata.get('boardPositions') as Record<string, TaskBoardPosition>) ?? {};
+    const newPositions = { ...currentPositions };
+
+    if (position === null) {
+      delete newPositions[boardId];
+    } else {
+      newPositions[boardId] = position;
+    }
+
+    this.updateMetadata({
+      boardPositions: Object.keys(newPositions).length > 0 ? newPositions : null,
+      modified: Date.now(),
+    });
   }
 
   /**

@@ -37,7 +37,7 @@ describe('SqliteDatabase', () => {
     it('should initialize database schema', async () => {
       // Database is initialized in beforeEach
       const version = await db.getCurrentVersion();
-      expect(version).toBe(13); // Version 13 adds kanban boards tables
+      expect(version).toBe(15); // Version 15 adds board positions table
     });
 
     it('should create all required tables', async () => {
@@ -1438,7 +1438,7 @@ describe('SqliteDatabase', () => {
   describe('Schema Version', () => {
     it('should get current version', async () => {
       const version = await db.getCurrentVersion();
-      expect(version).toBe(13);
+      expect(version).toBe(15);
     });
 
     it('should get version history', async () => {

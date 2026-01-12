@@ -20,6 +20,7 @@ export interface TaskCache {
   typeId: string | null;
   color: TaskColor | null;
   parentTaskId: string | null;
+  position: number | null;
   contentPreview: string;
   stateName: string;
   stateColor: string;
@@ -79,6 +80,7 @@ export interface TaskAPI {
       color?: string | null;
       projectId?: string;
       parentTaskId?: string | null;
+      position?: number | null;
     }
   ) => Promise<TaskCache>;
   delete: (taskId: string) => Promise<void>;
@@ -100,6 +102,18 @@ export interface TaskAPI {
   addDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
   removeDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
   getDiscoveredFrom: (taskId: string) => Promise<TaskCache[]>;
+  setBoardPosition: (input: {
+    taskId: string;
+    projectId: string;
+    boardId: string;
+    columnId: string;
+    position: number;
+  }) => Promise<void>;
+  removeBoardPosition: (taskId: string, boardId: string) => Promise<void>;
+  getBoardPositions: (
+    projectId: string,
+    boardId: string
+  ) => Promise<Array<{ taskId: string; columnId: string | null; position: number }>>;
   onCreated: (
     callback: (data: { task: TaskCache; projectId: string; folderId: string | null }) => void
   ) => () => void;

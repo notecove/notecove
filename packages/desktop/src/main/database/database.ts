@@ -44,6 +44,7 @@ import { CommentRepository } from './comment-repository';
 import { ProjectRepository } from './project-repository';
 import { TaskRepository } from './task-repository';
 import { BoardRepository } from './board-repository';
+import { TaskBoardPositionRepository } from './task-board-position-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -61,6 +62,7 @@ export class SqliteDatabase implements Database {
   private readonly projectRepo: ProjectRepository;
   private readonly taskRepo: TaskRepository;
   private readonly boardRepo: BoardRepository;
+  private readonly taskBoardPositionRepo: TaskBoardPositionRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -78,6 +80,7 @@ export class SqliteDatabase implements Database {
     this.projectRepo = new ProjectRepository(adapter);
     this.taskRepo = new TaskRepository(adapter);
     this.boardRepo = new BoardRepository(adapter);
+    this.taskBoardPositionRepo = new TaskBoardPositionRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -610,5 +613,13 @@ export class SqliteDatabase implements Database {
    */
   getBoardRepository(): BoardRepository {
     return this.boardRepo;
+  }
+
+  /**
+   * Get the task board position repository for direct access
+   * Useful for IPC handlers that need full repository access
+   */
+  getTaskBoardPositionRepository(): TaskBoardPositionRepository {
+    return this.taskBoardPositionRepo;
   }
 }

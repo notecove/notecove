@@ -10,6 +10,17 @@ import type { TaskPriority, TaskColor } from './types/task-types';
 export type UUID = string;
 
 /**
+ * Per-board task position for custom Kanban boards
+ * Stores manual column assignment and position within column
+ */
+export interface TaskBoardPosition {
+  /** Column ID within the board */
+  columnId: string;
+  /** Position within the column (fractional for insertion between tasks) */
+  position: number;
+}
+
+/**
  * Note metadata
  *
  * Notes can optionally be tasks (isTask=true), in which case
@@ -39,6 +50,8 @@ export interface NoteMetadata {
   color: TaskColor | null;
   /** Parent task ID for subtask hierarchy */
   parentTaskId: UUID | null;
+  /** Per-board position overrides for custom Kanban boards (boardId -> position) */
+  boardPositions: Record<string, TaskBoardPosition> | null;
 }
 
 /**

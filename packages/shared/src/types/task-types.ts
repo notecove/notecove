@@ -152,6 +152,9 @@ export interface Task {
   /** Parent task ID (optional) */
   parentTaskId: UUID | null;
 
+  /** Position for ordering within Kanban columns (optional) */
+  position: number | null;
+
   /** Content preview */
   contentPreview: string;
 }
@@ -215,4 +218,7 @@ export interface UpdateTaskInput {
 
   /** New folder ID */
   folderId?: UUID | null;
+
+  /** New position for Kanban ordering (use null to clear) */
+  position?: number | null;
 }

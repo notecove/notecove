@@ -1233,6 +1233,9 @@ export const webClient: typeof window.electronAPI = {
     onPriorityChanged: noopSubscription,
     onBlockerAdded: noopSubscription,
     onBlockerRemoved: noopSubscription,
+    setBoardPosition: browserNotAvailable('task.setBoardPosition'),
+    removeBoardPosition: browserNotAvailable('task.removeBoardPosition'),
+    getBoardPositions: browserNotAvailable('task.getBoardPositions'),
   },
 
   // Project operations are not available in browser mode (desktop-only feature)

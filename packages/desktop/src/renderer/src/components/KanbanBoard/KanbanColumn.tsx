@@ -32,37 +32,62 @@ interface KanbanColumnProps {
   column: KanbanColumnConfig;
   tasks: KanbanTask[];
   selectedTaskId?: string | null;
+  /** Whether this is a custom (filter-based) board vs state-based */
+  isCustomBoard?: boolean;
+  /** For custom boards: check if a task can be dropped in this column */
+  canAcceptTask?: (taskId: string, columnId: string) => boolean;
   onTaskClick: (taskId: string) => void;
   onTaskDoubleClick?: (taskId: string) => void;
   onTaskDrop: (taskId: string, columnId: string, stateId: string | null) => void;
+  /** Callback for reordering within column (custom boards) */
+  onTaskReorder?: (taskId: string, columnId: string, targetIndex: number) => void;
 }
 
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   column,
   tasks,
   selectedTaskId,
+  isCustomBoard = false,
+  canAcceptTask,
   onTaskClick,
   onTaskDoubleClick,
   onTaskDrop,
+  onTaskReorder,
 }) => {
   // Set up drop zone
-  const [{ isOver, canDrop }, drop] = useDrop(
+  const [{ isOver, canDrop, isDragging }, drop] = useDrop(
     () => ({
       accept: ItemTypes.TASK,
       drop: (item: TaskDragItem) => {
         onTaskDrop(item.taskId, column.id, column.stateId ?? null);
       },
       canDrop: (item: TaskDragItem) => {
-        // Can drop if moving to a different state
-        return item.stateId !== column.stateId;
+        // Don't allow dropping in the same column (check by tasks present)
+        const isInThisColumn = tasks.some((t) => t.taskId === item.taskId);
+        if (isInThisColumn) {
+          return false;
+        }
+
+        if (isCustomBoard) {
+          // For custom boards, use the canAcceptTask callback if provided
+          // Otherwise allow dropping in any column (position-based placement)
+          return canAcceptTask ? canAcceptTask(item.taskId, column.id) : true;
+        } else {
+          // For state-based boards, only allow if moving to different state
+          return item.stateId !== column.stateId;
+        }
       },
       collect: (monitor) => ({
         isOver: monitor.isOver(),
         canDrop: monitor.canDrop(),
+        isDragging: monitor.getItem() !== null,
       }),
     }),
-    [column.id, column.stateId, onTaskDrop]
+    [column.id, column.stateId, tasks, isCustomBoard, canAcceptTask, onTaskDrop]
   );
+
+  // Show drop indicator when dragging (even if not directly over)
+  const showDropIndicator = isDragging && canDrop;
 
   return (
     <Paper
@@ -76,11 +101,14 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
         width: 300,
         height: '100%',
         backgroundColor: isOver && canDrop ? 'action.hover' : 'background.default',
-        border: '1px solid',
-        borderColor: isOver && canDrop ? 'primary.main' : 'divider',
+        border: showDropIndicator ? '2px dashed' : '1px solid',
+        borderColor:
+          isOver && canDrop ? 'primary.main' : showDropIndicator ? 'primary.light' : 'divider',
         borderRadius: 1,
         transition: 'all 0.2s ease',
         flexShrink: 0,
+        // Subtle glow effect when this column can accept drop
+        boxShadow: showDropIndicator ? '0 0 8px rgba(25, 118, 210, 0.3)' : 'none',
       }}
     >
       {/* Column Header */}
@@ -147,10 +175,11 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             <Typography variant="body2">No tasks</Typography>
           </Box>
         ) : (
-          tasks.map((task) => (
+          tasks.map((task, index) => (
             <DraggableTaskCard
               key={task.taskId}
               task={task}
+              index={index}
               selected={selectedTaskId === task.taskId}
               onClick={(e) => {
                 e.stopPropagation();
@@ -158,6 +187,10 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               }}
               {...(onTaskDoubleClick && {
                 onDoubleClick: () => onTaskDoubleClick(task.taskId),
+              })}
+              {...(onTaskReorder && {
+                onReorder: (dragTaskId: string, hoverIndex: number) =>
+                  onTaskReorder(dragTaskId, column.id, hoverIndex),
               })}
             />
           ))

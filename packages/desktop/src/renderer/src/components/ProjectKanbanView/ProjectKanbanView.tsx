@@ -13,9 +13,25 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Chip,
+  IconButton,
+  Menu,
+  MenuItem,
+  ListItemIcon,
+  ListItemText,
+  Divider,
+  Tooltip,
 } from '@mui/material';
-import { ViewKanban as KanbanIcon, ViewList as ListIcon } from '@mui/icons-material';
+import {
+  ViewKanban as KanbanIcon,
+  ViewList as ListIcon,
+  Settings as SettingsIcon,
+  Add as AddIcon,
+  ArrowDropDown as ArrowDropDownIcon,
+  Check as CheckIcon,
+} from '@mui/icons-material';
+import type { KanbanBoardConfig } from '@notecove/shared';
 import { KanbanBoard, TaskDragLayer } from '../KanbanBoard';
+import { BoardSettingsDialog } from '../BoardSettings';
 import {
   useProject,
   useProjectTasks,
@@ -44,16 +60,32 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('kanban');
   const [creatingBoard, setCreatingBoard] = useState(false);
+  const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
+  const [boardMenuAnchor, setBoardMenuAnchor] = useState<HTMLElement | null>(null);
+  const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
+  const [editingBoard, setEditingBoard] = useState<KanbanBoardConfig | undefined>(undefined);
   const boardCreationAttempted = useRef(false);
+
+  // Board positions state for custom boards
+  const [boardPositions, setBoardPositions] = useState<
+    Array<{ taskId: string; columnId: string | null; position: number }>
+  >([]);
+  const [positionsLoading, setPositionsLoading] = useState(false);
 
   // Fetch project data
   const { project, loading: projectLoading } = useProject(projectId);
   const { tasks, loading: tasksLoading } = useProjectTasks(projectId);
   const { states, loading: statesLoading } = useProjectStates(projectId);
-  const { boards, loading: boardsLoading, addBoard } = useProjectBoards(projectId);
+  const {
+    boards,
+    loading: boardsLoading,
+    addBoard,
+    updateBoard,
+    deleteBoard,
+  } = useProjectBoards(projectId);
 
-  // For MVP, use the first board (default state-based board)
-  const activeBoard = boards[0];
+  // Select the active board (use selectedBoardId or default to first)
+  const activeBoard = boards.find((b) => b.id === selectedBoardId) ?? boards[0] ?? null;
 
   // Auto-create default board for existing projects that don't have one
   useEffect(() => {
@@ -95,10 +127,98 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     void createDefaultBoard();
   }, [boards.length, boardsLoading, states, statesLoading, addBoard]);
 
-  // Reset board creation flag when project changes
+  // Reset board creation flag and selection when project changes
   useEffect(() => {
     boardCreationAttempted.current = false;
+    setSelectedBoardId(null);
   }, [projectId]);
+
+  // Select first board when boards load and nothing is selected
+  useEffect(() => {
+    if (boards.length > 0 && selectedBoardId === null) {
+      setSelectedBoardId(boards[0]?.id ?? null);
+    }
+  }, [boards, selectedBoardId]);
+
+  // Fetch board positions when active board changes (only for custom boards)
+  useEffect(() => {
+    const fetchPositions = async () => {
+      if (!activeBoard || activeBoard.boardType !== 'custom') {
+        setBoardPositions([]);
+        return;
+      }
+
+      setPositionsLoading(true);
+      try {
+        const positions = await window.electronAPI.task.getBoardPositions(
+          projectId,
+          activeBoard.id
+        );
+        setBoardPositions(positions);
+      } catch (error) {
+        console.error('[ProjectKanbanView] Failed to fetch board positions:', error);
+        setBoardPositions([]);
+      } finally {
+        setPositionsLoading(false);
+      }
+    };
+
+    void fetchPositions();
+  }, [projectId, activeBoard?.id, activeBoard?.boardType]);
+
+  // Board menu handlers
+  const handleBoardMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>) => {
+    setBoardMenuAnchor(event.currentTarget);
+  }, []);
+
+  const handleBoardMenuClose = useCallback(() => {
+    setBoardMenuAnchor(null);
+  }, []);
+
+  const handleSelectBoard = useCallback((boardId: string) => {
+    setSelectedBoardId(boardId);
+    setBoardMenuAnchor(null);
+  }, []);
+
+  // Board settings handlers
+  const handleOpenSettings = useCallback(() => {
+    setEditingBoard(activeBoard ?? undefined);
+    setBoardSettingsOpen(true);
+    setBoardMenuAnchor(null);
+  }, [activeBoard]);
+
+  const handleCreateBoard = useCallback(() => {
+    setEditingBoard(undefined);
+    setBoardSettingsOpen(true);
+    setBoardMenuAnchor(null);
+  }, []);
+
+  const handleCloseSettings = useCallback(() => {
+    setBoardSettingsOpen(false);
+    setEditingBoard(undefined);
+  }, []);
+
+  const handleSaveBoard = useCallback(
+    async (board: KanbanBoardConfig) => {
+      try {
+        if (editingBoard) {
+          // Update existing board
+          await updateBoard(board.id, board);
+        } else {
+          // Create new board
+          await addBoard(board);
+          setSelectedBoardId(board.id);
+        }
+      } catch (error) {
+        console.error('[ProjectKanbanView] Failed to save board:', error);
+      }
+    },
+    [editingBoard, updateBoard, addBoard]
+  );
+
+  // Note: deleteBoard function is available but not yet exposed in UI
+  // Will be used when delete functionality is added to BoardSettingsDialog
+  void deleteBoard;
 
   // Handle task state change via drag-and-drop
   const handleTaskStateChange = useCallback(async (taskId: string, stateId: string) => {
@@ -108,6 +228,32 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       console.error('[ProjectKanbanView] Failed to update task state:', error);
     }
   }, []);
+
+  // Handle task position change for custom boards (drag-and-drop)
+  const handleTaskPositionChange = useCallback(
+    async (taskId: string, columnId: string, position: number) => {
+      if (!activeBoard) return;
+
+      try {
+        await window.electronAPI.task.setBoardPosition({
+          taskId,
+          projectId,
+          boardId: activeBoard.id,
+          columnId,
+          position,
+        });
+
+        // Optimistically update local state
+        setBoardPositions((prev) => {
+          const filtered = prev.filter((p) => p.taskId !== taskId);
+          return [...filtered, { taskId, columnId, position }];
+        });
+      } catch (error) {
+        console.error('[ProjectKanbanView] Failed to update task position:', error);
+      }
+    },
+    [projectId, activeBoard]
+  );
 
   // Handle task click
   const handleTaskClick = useCallback(
@@ -129,7 +275,12 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
 
   // Loading state
   const isLoading =
-    projectLoading || tasksLoading || statesLoading || boardsLoading || creatingBoard;
+    projectLoading ||
+    tasksLoading ||
+    statesLoading ||
+    boardsLoading ||
+    creatingBoard ||
+    positionsLoading;
 
   if (isLoading) {
     return (
@@ -192,11 +343,59 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           flexShrink: 0,
         }}
       >
-        {/* Project name and task count */}
+        {/* Project name, board selector, and task count */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Typography variant="h6" fontWeight={600}>
             {project.name}
           </Typography>
+
+          {/* Board selector */}
+          {boards.length > 0 && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Chip
+                label={activeBoard?.name ?? 'Select Board'}
+                size="small"
+                onClick={handleBoardMenuOpen}
+                onDelete={handleBoardMenuOpen}
+                deleteIcon={<ArrowDropDownIcon />}
+                sx={{ cursor: 'pointer' }}
+              />
+              <Menu
+                anchorEl={boardMenuAnchor}
+                open={Boolean(boardMenuAnchor)}
+                onClose={handleBoardMenuClose}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+              >
+                {boards.map((board) => (
+                  <MenuItem
+                    key={board.id}
+                    onClick={() => handleSelectBoard(board.id)}
+                    selected={board.id === activeBoard?.id}
+                  >
+                    <ListItemIcon>
+                      {board.id === activeBoard?.id && <CheckIcon fontSize="small" />}
+                    </ListItemIcon>
+                    <ListItemText>{board.name}</ListItemText>
+                  </MenuItem>
+                ))}
+                <Divider />
+                <MenuItem onClick={handleCreateBoard}>
+                  <ListItemIcon>
+                    <AddIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText>New Board</ListItemText>
+                </MenuItem>
+              </Menu>
+
+              {/* Settings button */}
+              <Tooltip title="Board settings">
+                <IconButton size="small" onClick={handleOpenSettings}>
+                  <SettingsIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              </Tooltip>
+            </Box>
+          )}
+
           <Chip
             label={`${tasks.filter((t) => !t.deleted).length} tasks`}
             size="small"
@@ -228,8 +427,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
                 projectSlugPrefix={project.slugPrefix}
                 projectId={projectId}
                 selectedTaskId={selectedTaskId}
+                boardPositions={activeBoard.boardType === 'custom' ? boardPositions : undefined}
                 onTaskClick={handleTaskClick}
                 onTaskStateChange={handleTaskStateChange}
+                onTaskPositionChange={handleTaskPositionChange}
                 {...(onTaskDoubleClick && { onTaskDoubleClick })}
               />
             </>
@@ -263,6 +464,16 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           </Box>
         )}
       </Box>
+
+      {/* Board settings dialog */}
+      <BoardSettingsDialog
+        open={boardSettingsOpen}
+        onClose={handleCloseSettings}
+        onSave={(board) => void handleSaveBoard(board)}
+        {...(editingBoard && { board: editingBoard })}
+        states={states}
+        projectId={projectId}
+      />
     </Box>
   );
 };

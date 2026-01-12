@@ -440,6 +440,128 @@ export class ProjectDoc {
   }
 
   // ============================================================================
+  // COLUMN MUTATIONS
+  // ============================================================================
+
+  /**
+   * Add a column to a board
+   */
+  addColumn(boardId: string, column: KanbanColumnConfig): void {
+    this.doc.transact(() => {
+      for (let i = 0; i < this.boards.length; i++) {
+        const boardMap = this.boards.get(i);
+        if (boardMap.get('id') === boardId) {
+          const columnsArray = boardMap.get('columns') as Y.Array<Y.Map<unknown>>;
+          const columnMap = new Y.Map<unknown>();
+          columnMap.set('id', column.id);
+          columnMap.set('name', column.name);
+          if (column.stateId !== undefined) {
+            columnMap.set('stateId', column.stateId);
+          }
+          if (column.filter !== undefined) {
+            columnMap.set('filter', column.filter);
+          }
+          if (column.color !== undefined) {
+            columnMap.set('color', column.color);
+          }
+          columnMap.set('order', column.order);
+          columnsArray.push([columnMap]);
+          break;
+        }
+      }
+      this.metadata.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Update a column in a board
+   */
+  updateColumn(
+    boardId: string,
+    columnId: string,
+    updates: Partial<Omit<KanbanColumnConfig, 'id'>>
+  ): void {
+    this.doc.transact(() => {
+      for (let i = 0; i < this.boards.length; i++) {
+        const boardMap = this.boards.get(i);
+        if (boardMap.get('id') === boardId) {
+          const columnsArray = boardMap.get('columns') as Y.Array<Y.Map<unknown>>;
+          for (let j = 0; j < columnsArray.length; j++) {
+            const columnMap = columnsArray.get(j);
+            if (columnMap.get('id') === columnId) {
+              if (updates.name !== undefined) {
+                columnMap.set('name', updates.name);
+              }
+              if (updates.stateId !== undefined) {
+                columnMap.set('stateId', updates.stateId);
+              }
+              if (updates.filter !== undefined) {
+                columnMap.set('filter', updates.filter);
+              }
+              if (updates.color !== undefined) {
+                columnMap.set('color', updates.color);
+              }
+              if (updates.order !== undefined) {
+                columnMap.set('order', updates.order);
+              }
+              break;
+            }
+          }
+          break;
+        }
+      }
+      this.metadata.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Remove a column from a board
+   */
+  removeColumn(boardId: string, columnId: string): void {
+    this.doc.transact(() => {
+      for (let i = 0; i < this.boards.length; i++) {
+        const boardMap = this.boards.get(i);
+        if (boardMap.get('id') === boardId) {
+          const columnsArray = boardMap.get('columns') as Y.Array<Y.Map<unknown>>;
+          for (let j = 0; j < columnsArray.length; j++) {
+            const columnMap = columnsArray.get(j);
+            if (columnMap.get('id') === columnId) {
+              columnsArray.delete(j, 1);
+              break;
+            }
+          }
+          break;
+        }
+      }
+      this.metadata.set('modified', Date.now());
+    });
+  }
+
+  /**
+   * Reorder columns in a board by setting new order values
+   */
+  reorderColumns(boardId: string, columnIds: string[]): void {
+    this.doc.transact(() => {
+      for (let i = 0; i < this.boards.length; i++) {
+        const boardMap = this.boards.get(i);
+        if (boardMap.get('id') === boardId) {
+          const columnsArray = boardMap.get('columns') as Y.Array<Y.Map<unknown>>;
+          for (let j = 0; j < columnsArray.length; j++) {
+            const columnMap = columnsArray.get(j);
+            const columnId = columnMap.get('id') as string;
+            const newOrder = columnIds.indexOf(columnId);
+            if (newOrder !== -1) {
+              columnMap.set('order', newOrder);
+            }
+          }
+          break;
+        }
+      }
+      this.metadata.set('modified', Date.now());
+    });
+  }
+
+  // ============================================================================
   // SERIALIZATION
   // ============================================================================
 

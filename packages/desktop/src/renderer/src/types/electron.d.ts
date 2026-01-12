@@ -6,7 +6,11 @@
  */
 
 import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/types';
-import type { PollingGroupStoredSettings, PollingGroupStatus, TaskColor } from '@notecove/shared';
+import type {
+  PollingGroupStoredSettings,
+  PollingGroupStatus,
+  KanbanBoardConfig,
+} from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 
 // Re-export from refactored type files
@@ -1597,6 +1601,19 @@ declare global {
         onBlockerRemoved: (
           callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
         ) => () => void;
+        // Board positions for custom Kanban boards
+        setBoardPosition: (input: {
+          taskId: string;
+          projectId: string;
+          boardId: string;
+          columnId: string;
+          position: number;
+        }) => Promise<void>;
+        removeBoardPosition: (taskId: string, boardId: string) => Promise<void>;
+        getBoardPositions: (
+          projectId: string,
+          boardId: string
+        ) => Promise<Array<{ taskId: string; columnId: string | null; position: number }>>;
       };
 
       /** Project operations */

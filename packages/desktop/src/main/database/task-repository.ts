@@ -111,6 +111,7 @@ interface TaskRow {
   type_id: string | null;
   color: string | null;
   parent_task_id: string | null;
+  position: number | null;
   task_created: number;
   task_modified: number;
   state_name: string;
@@ -234,8 +235,8 @@ export class TaskRepository {
 
     // Insert task record
     await this.adapter.exec(
-      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, created, modified)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, created, modified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         noteId,
         input.projectId,
@@ -244,6 +245,7 @@ export class TaskRepository {
         input.typeId ?? null,
         input.color ?? null,
         input.parentTaskId ?? null,
+        null, // Position is null initially, set when reordering on Kanban
         now,
         now,
       ]
@@ -366,6 +368,11 @@ export class TaskRepository {
       }
       updates.push('parent_task_id = ?');
       params.push(input.parentTaskId);
+    }
+
+    if (input.position !== undefined) {
+      updates.push('position = ?');
+      params.push(input.position);
     }
 
     if (updates.length > 0) {
@@ -1259,6 +1266,7 @@ export class TaskRepository {
         t.type_id,
         t.color,
         t.parent_task_id,
+        t.position,
         t.created as task_created,
         t.modified as task_modified,
         ps.name as state_name,
@@ -1302,6 +1310,7 @@ export class TaskRepository {
       typeId: row.type_id,
       color: row.color as TaskColor | null,
       parentTaskId: row.parent_task_id,
+      position: row.position,
       stateName: row.state_name,
       stateColor: row.state_color,
       isTerminal: row.is_terminal === 1,

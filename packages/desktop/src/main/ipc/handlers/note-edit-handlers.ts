@@ -117,6 +117,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
         typeId: null,
         color: null,
         parentTaskId: null,
+        boardPositions: null,
       });
     }
 

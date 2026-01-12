@@ -122,6 +122,9 @@ export class SchemaRepository {
     // Kanban board tables (v13)
     await this.adapter.exec(SCHEMA_SQL.kanbanBoards);
     await this.adapter.exec(SCHEMA_SQL.kanbanColumns);
+
+    // Task board positions (v15)
+    await this.adapter.exec(SCHEMA_SQL.taskBoardPositions);
   }
 
   /**
@@ -180,6 +183,16 @@ export class SchemaRepository {
     // Migration v12 -> v13: Add Kanban board tables
     if (fromVersion < 13) {
       await this.migrateToVersion13();
+    }
+
+    // Migration v13 -> v14: Add position column to tasks for Kanban ordering
+    if (fromVersion < 14) {
+      await this.migrateToVersion14();
+    }
+
+    // Migration v14 -> v15: Add task_board_positions table for custom board positioning
+    if (fromVersion < 15) {
+      await this.migrateToVersion15();
     }
 
     // Add future migrations here following the pattern:
@@ -354,5 +367,47 @@ export class SchemaRepository {
       'Added kanban_boards and kanban_columns tables for Kanban board caching'
     );
     console.log('[Database] Migration to v13 complete');
+  }
+
+  /**
+   * Migration to version 14:
+   * - Add position column to tasks table for Kanban column ordering
+   */
+  private async migrateToVersion14(): Promise<void> {
+    console.log('[Database] Migrating to v14: Adding position column to tasks');
+
+    // Check if the column already exists (idempotent migration)
+    const tableInfo = await this.adapter.all<{ name: string }>("PRAGMA table_info('tasks')");
+    const hasPosition = tableInfo.some((col) => col.name === 'position');
+
+    if (!hasPosition) {
+      // Add the position column
+      await this.adapter.exec('ALTER TABLE tasks ADD COLUMN position REAL');
+      console.log('[Database] Added position column to tasks');
+    }
+
+    // Create the index if it doesn't exist
+    await this.adapter.exec('CREATE INDEX IF NOT EXISTS idx_tasks_position ON tasks(position)');
+    console.log('[Database] Created/verified idx_tasks_position index');
+
+    // Record the migration
+    await this.recordVersion(14, 'Added position column to tasks for Kanban ordering');
+    console.log('[Database] Migration to v14 complete');
+  }
+
+  /**
+   * Migration to version 15:
+   * - Add task_board_positions table for per-board task positioning
+   */
+  private async migrateToVersion15(): Promise<void> {
+    console.log('[Database] Migrating to v15: Adding task_board_positions table');
+
+    // Create the task_board_positions table
+    await this.adapter.exec(SCHEMA_SQL.taskBoardPositions);
+    console.log('[Database] Created task_board_positions table');
+
+    // Record the migration
+    await this.recordVersion(15, 'Added task_board_positions table for custom board positioning');
+    console.log('[Database] Migration to v15 complete');
   }
 }

@@ -16,6 +16,11 @@ function getTaskRepo(ctx: HandlerContext) {
   return (ctx.database as SqliteDatabase).getTaskRepository();
 }
 
+// Helper to get task board position repository from database
+function getTaskBoardPositionRepo(ctx: HandlerContext) {
+  return (ctx.database as SqliteDatabase).getTaskBoardPositionRepository();
+}
+
 /**
  * Register all task IPC handlers
  */
@@ -47,6 +52,11 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:addDiscoveredFrom', handleAddDiscoveredFrom(ctx));
   ipcMain.handle('task:removeDiscoveredFrom', handleRemoveDiscoveredFrom(ctx));
   ipcMain.handle('task:getDiscoveredFrom', handleGetDiscoveredFrom(ctx));
+
+  // Board positions (for custom Kanban boards)
+  ipcMain.handle('task:setBoardPosition', handleSetBoardPosition(ctx));
+  ipcMain.handle('task:removeBoardPosition', handleRemoveBoardPosition(ctx));
+  ipcMain.handle('task:getBoardPositions', handleGetBoardPositions(ctx));
 }
 
 /**
@@ -73,6 +83,9 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:addDiscoveredFrom');
   ipcMain.removeHandler('task:removeDiscoveredFrom');
   ipcMain.removeHandler('task:getDiscoveredFrom');
+  ipcMain.removeHandler('task:setBoardPosition');
+  ipcMain.removeHandler('task:removeBoardPosition');
+  ipcMain.removeHandler('task:getBoardPositions');
 }
 
 // =============================================================================
@@ -109,6 +122,7 @@ function handleCreateTask(ctx: HandlerContext) {
         typeId: task.typeId,
         color: task.color,
         parentTaskId: task.parentTaskId,
+        boardPositions: null,
       });
     } else {
       console.error(`[Task] Failed to get NoteDoc for ${task.id} after loading`);
@@ -401,5 +415,99 @@ function handleGetDiscoveredFrom(ctx: HandlerContext) {
     const taskRepo = getTaskRepo(ctx);
 
     return taskRepo.getDiscoveredFromTasks(taskId);
+  };
+}
+
+// =============================================================================
+// Board Position Handlers
+// =============================================================================
+
+interface BoardPositionInput {
+  taskId: UUID;
+  projectId: UUID;
+  boardId: string;
+  columnId: string;
+  position: number;
+}
+
+function handleSetBoardPosition(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, input: BoardPositionInput): Promise<void> => {
+    const { broadcastToAll, crdtManager } = ctx;
+    const positionRepo = getTaskBoardPositionRepo(ctx);
+    const taskRepo = getTaskRepo(ctx);
+
+    // Get task to find sdId
+    const task = await taskRepo.getTask(input.taskId);
+    if (!task) {
+      console.error(`[Task] Task not found: ${input.taskId}`);
+      return;
+    }
+
+    // Save to SQLite cache
+    await positionRepo.setTaskPosition(
+      input.taskId,
+      input.projectId,
+      input.boardId,
+      input.columnId,
+      input.position
+    );
+
+    // Update CRDT for sync - load if needed, then get NoteDoc
+    await crdtManager.loadNote(input.taskId, task.sdId);
+    const noteDoc = crdtManager.getNoteDoc(input.taskId);
+    if (noteDoc) {
+      noteDoc.updateBoardPosition(input.boardId, {
+        columnId: input.columnId,
+        position: input.position,
+      });
+    }
+
+    // Broadcast change
+    broadcastToAll('task:boardPositionChanged', {
+      taskId: input.taskId,
+      projectId: input.projectId,
+      boardId: input.boardId,
+      columnId: input.columnId,
+      position: input.position,
+    });
+  };
+}
+
+function handleRemoveBoardPosition(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, taskId: UUID, boardId: string): Promise<void> => {
+    const { broadcastToAll, crdtManager } = ctx;
+    const positionRepo = getTaskBoardPositionRepo(ctx);
+
+    // Remove from SQLite cache
+    await positionRepo.removeTaskPosition(taskId, boardId);
+
+    // Update CRDT for sync
+    const noteDoc = crdtManager.getNoteDoc(taskId);
+    if (noteDoc) {
+      noteDoc.updateBoardPosition(boardId, null);
+    }
+
+    // Broadcast change
+    broadcastToAll('task:boardPositionRemoved', {
+      taskId,
+      boardId,
+    });
+  };
+}
+
+interface TaskBoardPositionResult {
+  taskId: string;
+  columnId: string | null;
+  position: number;
+}
+
+function handleGetBoardPositions(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: UUID,
+    boardId: string
+  ): Promise<TaskBoardPositionResult[]> => {
+    const positionRepo = getTaskBoardPositionRepo(ctx);
+    return positionRepo.getPositionsForBoard(projectId, boardId);
   };
 }

@@ -38,7 +38,7 @@ function getItemStyles(currentOffset: { x: number; y: number } | null): React.CS
 
 export const TaskDragLayer: React.FC = () => {
   const { itemType, isDragging, item, currentOffset } = useDragLayer((monitor) => ({
-    item: monitor.getItem() as TaskDragItem | null,
+    item: monitor.getItem<TaskDragItem | null>(),
     itemType: monitor.getItemType(),
     isDragging: monitor.isDragging(),
     currentOffset: monitor.getSourceClientOffset(),

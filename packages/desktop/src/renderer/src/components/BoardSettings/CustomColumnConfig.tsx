@@ -1,0 +1,251 @@
+/**
+ * CustomColumnConfig Component
+ *
+ * Configuration for custom filter-based board columns.
+ * Allows adding, removing, reordering columns, and configuring filters.
+ * Phase 4: Kanban (Desktop) - Board Configuration UI
+ */
+
+import { useCallback } from 'react';
+import {
+  Box,
+  Button,
+  IconButton,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText,
+  TextField,
+  Typography,
+  Paper,
+  Collapse,
+} from '@mui/material';
+import {
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  KeyboardArrowUp as UpIcon,
+  KeyboardArrowDown as DownIcon,
+  ExpandMore as ExpandIcon,
+  ExpandLess as CollapseIcon,
+  DragIndicator as DragIcon,
+} from '@mui/icons-material';
+import { useState } from 'react';
+import type { KanbanColumnConfig } from '@notecove/shared';
+import { FilterBuilder } from './FilterBuilder';
+import { ColorPickerPopover } from './ColorPickerPopover';
+
+interface CustomColumnConfigProps {
+  /** Current column configuration */
+  columns: KanbanColumnConfig[];
+  /** Callback when columns change */
+  onChange: (columns: KanbanColumnConfig[]) => void;
+}
+
+export function CustomColumnConfig({ columns, onChange }: CustomColumnConfigProps) {
+  // Track which column's filter is expanded
+  const [expandedColumnId, setExpandedColumnId] = useState<string | null>(null);
+
+  // Add a new column
+  const handleAddColumn = useCallback(() => {
+    const newColumn: KanbanColumnConfig = {
+      id: crypto.randomUUID(),
+      name: `Column ${columns.length + 1}`,
+      order: columns.length,
+    };
+    onChange([...columns, newColumn]);
+    setExpandedColumnId(newColumn.id);
+  }, [columns, onChange]);
+
+  // Remove a column
+  const handleRemoveColumn = useCallback(
+    (columnId: string) => {
+      const newColumns = columns
+        .filter((c) => c.id !== columnId)
+        .map((c, i) => ({ ...c, order: i }));
+      onChange(newColumns);
+      if (expandedColumnId === columnId) {
+        setExpandedColumnId(null);
+      }
+    },
+    [columns, expandedColumnId, onChange]
+  );
+
+  // Update column name
+  const handleUpdateName = useCallback(
+    (columnId: string, name: string) => {
+      onChange(columns.map((c) => (c.id === columnId ? { ...c, name } : c)));
+    },
+    [columns, onChange]
+  );
+
+  // Update column filter
+  const handleUpdateFilter = useCallback(
+    (columnId: string, filter: string | undefined) => {
+      onChange(
+        columns.map((c) => {
+          if (c.id !== columnId) return c;
+          const updated = { ...c };
+          if (filter === undefined) {
+            delete updated.filter;
+          } else {
+            updated.filter = filter;
+          }
+          return updated;
+        })
+      );
+    },
+    [columns, onChange]
+  );
+
+  // Update column color
+  const handleUpdateColor = useCallback(
+    (columnId: string, color: string | undefined) => {
+      onChange(
+        columns.map((c) => {
+          if (c.id !== columnId) return c;
+          const updated = { ...c };
+          if (color === undefined) {
+            delete updated.color;
+          } else {
+            updated.color = color;
+          }
+          return updated;
+        })
+      );
+    },
+    [columns, onChange]
+  );
+
+  // Move a column up in order
+  const handleMoveUp = useCallback(
+    (columnId: string) => {
+      const index = columns.findIndex((c) => c.id === columnId);
+      if (index <= 0) return;
+
+      const newColumns = [...columns];
+      [newColumns[index - 1], newColumns[index]] = [newColumns[index]!, newColumns[index - 1]!];
+      onChange(newColumns.map((c, i) => ({ ...c, order: i })));
+    },
+    [columns, onChange]
+  );
+
+  // Move a column down in order
+  const handleMoveDown = useCallback(
+    (columnId: string) => {
+      const index = columns.findIndex((c) => c.id === columnId);
+      if (index < 0 || index >= columns.length - 1) return;
+
+      const newColumns = [...columns];
+      [newColumns[index], newColumns[index + 1]] = [newColumns[index + 1]!, newColumns[index]!];
+      onChange(newColumns.map((c, i) => ({ ...c, order: i })));
+    },
+    [columns, onChange]
+  );
+
+  // Toggle expanded state
+  const handleToggleExpanded = useCallback((columnId: string) => {
+    setExpandedColumnId((prev) => (prev === columnId ? null : columnId));
+  }, []);
+
+  // Sort columns by order for display
+  const sortedColumns = [...columns].sort((a, b) => a.order - b.order);
+
+  return (
+    <Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Add columns with custom filters. Tasks appear in the first matching column.
+      </Typography>
+
+      {/* Column list */}
+      {sortedColumns.length > 0 ? (
+        <List sx={{ bgcolor: 'background.paper', borderRadius: 1, mb: 2 }}>
+          {sortedColumns.map((column, index) => (
+            <Paper key={column.id} variant="outlined" sx={{ mb: 1 }}>
+              <ListItem
+                secondaryAction={
+                  <Box sx={{ display: 'flex', gap: 0.5 }}>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleMoveUp(column.id)}
+                      disabled={index === 0}
+                    >
+                      <UpIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleMoveDown(column.id)}
+                      disabled={index === sortedColumns.length - 1}
+                    >
+                      <DownIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleRemoveColumn(column.id)}
+                      color="error"
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+                }
+              >
+                <ListItemIcon sx={{ minWidth: 36 }}>
+                  <DragIcon sx={{ color: 'text.disabled' }} />
+                </ListItemIcon>
+                <ListItemIcon sx={{ minWidth: 32 }}>
+                  <ColorPickerPopover
+                    color={column.color}
+                    onChange={(color) => handleUpdateColor(column.id, color)}
+                  />
+                </ListItemIcon>
+                <ListItemText
+                  primary={
+                    <TextField
+                      value={column.name}
+                      onChange={(e) => handleUpdateName(column.id, e.target.value)}
+                      variant="standard"
+                      size="small"
+                      sx={{ width: 200 }}
+                    />
+                  }
+                  secondary={
+                    column.filter ? (
+                      <Typography variant="caption" color="text.secondary">
+                        Filter active
+                      </Typography>
+                    ) : (
+                      <Typography variant="caption" color="text.secondary">
+                        No filter (matches all)
+                      </Typography>
+                    )
+                  }
+                />
+                <IconButton size="small" onClick={() => handleToggleExpanded(column.id)}>
+                  {expandedColumnId === column.id ? <CollapseIcon /> : <ExpandIcon />}
+                </IconButton>
+              </ListItem>
+              <Collapse in={expandedColumnId === column.id} timeout="auto" unmountOnExit>
+                <Box sx={{ p: 2, pt: 0 }}>
+                  <FilterBuilder
+                    filter={column.filter}
+                    onChange={(filter) => handleUpdateFilter(column.id, filter)}
+                  />
+                </Box>
+              </Collapse>
+            </Paper>
+          ))}
+        </List>
+      ) : (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2, fontStyle: 'italic' }}>
+          No columns configured. Add at least one column.
+        </Typography>
+      )}
+
+      {/* Add column button */}
+      <Button startIcon={<AddIcon />} onClick={handleAddColumn} variant="outlined" size="small">
+        Add Column
+      </Button>
+    </Box>
+  );
+}
+
+export default CustomColumnConfig;

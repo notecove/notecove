@@ -484,6 +484,8 @@ export interface OEmbedFetchCache {
  * - v11: Added favicon_cache, thumbnail_cache, oembed_fetch_cache tables for oEmbed link unfurling
  * - v12: Added projects, tasks, project_states, project_types, task_relationships tables for task tracking
  * - v13: Added kanban_boards and kanban_columns tables for Kanban board caching
+ * - v14: Added position column to tasks table for ordering within views
+ * - v15: Added task_board_positions table for per-board task positioning in custom boards
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -491,7 +493,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 15;
 
 /**
  * SQL schema definitions
@@ -1013,6 +1015,7 @@ export const SCHEMA_SQL = {
       type_id TEXT,
       color TEXT,
       parent_task_id TEXT REFERENCES tasks(note_id) ON DELETE SET NULL,
+      position REAL,
       created INTEGER NOT NULL,
       modified INTEGER NOT NULL
     );
@@ -1022,6 +1025,8 @@ export const SCHEMA_SQL = {
     CREATE INDEX IF NOT EXISTS idx_tasks_parent_task_id ON tasks(parent_task_id);
     CREATE INDEX IF NOT EXISTS idx_tasks_priority ON tasks(priority);
     CREATE INDEX IF NOT EXISTS idx_tasks_modified ON tasks(modified);
+    -- Note: idx_tasks_position index is created in migrateToVersion14 for existing databases
+    -- For new databases, it will be created when v14 migration runs
   `,
 
   /**
@@ -1116,5 +1121,26 @@ export const SCHEMA_SQL = {
     );
 
     CREATE INDEX IF NOT EXISTS idx_kanban_columns_board_id ON kanban_columns(project_id, board_id);
+  `,
+
+  /**
+   * Task board positions table
+   * Stores per-board positioning for tasks in custom Kanban boards.
+   * Allows manual column assignment and ordering within columns.
+   * For state-based boards, position is derived from task.state_id.
+   */
+  taskBoardPositions: `
+    CREATE TABLE IF NOT EXISTS task_board_positions (
+      task_id TEXT NOT NULL REFERENCES tasks(note_id) ON DELETE CASCADE,
+      board_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      column_id TEXT,
+      position REAL NOT NULL,
+      PRIMARY KEY (task_id, board_id),
+      FOREIGN KEY (project_id, board_id) REFERENCES kanban_boards(project_id, id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_task_board_positions_board ON task_board_positions(project_id, board_id);
+    CREATE INDEX IF NOT EXISTS idx_task_board_positions_column ON task_board_positions(project_id, board_id, column_id);
   `,
 };

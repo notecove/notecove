@@ -21,6 +21,7 @@ export interface TaskCache {
   typeId: string | null;
   color: string | null;
   parentTaskId: UUID | null;
+  position: number | null;
   contentPreview: string;
   stateName: string;
   stateColor: string;
@@ -123,6 +124,26 @@ export const taskApi = {
 
   getDiscoveredFrom: (taskId: UUID): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:getDiscoveredFrom', taskId) as Promise<TaskCache[]>,
+
+  // Board positions (for custom Kanban boards)
+  setBoardPosition: (input: {
+    taskId: UUID;
+    projectId: UUID;
+    boardId: string;
+    columnId: string;
+    position: number;
+  }): Promise<void> => ipcRenderer.invoke('task:setBoardPosition', input) as Promise<void>,
+
+  removeBoardPosition: (taskId: UUID, boardId: string): Promise<void> =>
+    ipcRenderer.invoke('task:removeBoardPosition', taskId, boardId) as Promise<void>,
+
+  getBoardPositions: (
+    projectId: UUID,
+    boardId: string
+  ): Promise<{ taskId: string; columnId: string | null; position: number }[]> =>
+    ipcRenderer.invoke('task:getBoardPositions', projectId, boardId) as Promise<
+      { taskId: string; columnId: string | null; position: number }[]
+    >,
 
   // Event listeners
   onCreated: (
