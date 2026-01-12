@@ -104,6 +104,18 @@ describe('note-slug', () => {
       expect(result).not.toBeNull();
       expect(result!.partialId).toBe('abc_def-ghi');
     });
+
+    it('should return null for ID with invalid characters', () => {
+      // Contains invalid characters like @ ! $ etc
+      const result1 = parseNoteSlug('note-abc@def');
+      const result2 = parseNoteSlug('note-abc!def');
+      const result3 = parseNoteSlug('note-abc$def');
+
+      expect(result1).toBeNull();
+      expect(result2).toBeNull();
+      expect(result3).toBeNull();
+    });
+
   });
 
   describe('parsedNoteSlugToUuid', () => {
@@ -127,6 +139,7 @@ describe('note-slug', () => {
       const uuid = parsedNoteSlugToUuid(parsed!);
       expect(uuid).toBeNull();
     });
+
   });
 
   describe('isNoteSlugPattern', () => {
