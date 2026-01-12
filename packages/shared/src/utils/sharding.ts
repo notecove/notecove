@@ -39,8 +39,8 @@ export function getShardedPath(baseDir: string, itemId: string): string {
     throw new Error(`Item ID must be at least 2 characters, got: "${itemId}"`);
   }
 
-  const firstChar = itemId[0]!.toLowerCase();
-  const secondChar = itemId[1]!.toLowerCase();
+  const firstChar = itemId.charAt(0).toLowerCase();
+  const secondChar = itemId.charAt(1).toLowerCase();
 
   return `${baseDir}/${firstChar}/${secondChar}/${itemId}/`;
 }
@@ -64,8 +64,8 @@ export function getShardedDir(baseDir: string, itemId: string): string {
     throw new Error(`Item ID must be at least 2 characters, got: "${itemId}"`);
   }
 
-  const firstChar = itemId[0]!.toLowerCase();
-  const secondChar = itemId[1]!.toLowerCase();
+  const firstChar = itemId.charAt(0).toLowerCase();
+  const secondChar = itemId.charAt(1).toLowerCase();
 
   return `${baseDir}/${firstChar}/${secondChar}/`;
 }
