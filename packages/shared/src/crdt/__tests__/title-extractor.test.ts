@@ -102,6 +102,51 @@ describe('extractTitleFromFragment', () => {
     const title = extractTitleFromFragment(fragment);
     expect(title).toBe('Trimmed Title');
   });
+
+  it('should handle XmlText node at top level', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+    const text = new Y.XmlText('Direct text');
+    fragment.insert(0, [text]);
+
+    const title = extractTitleFromFragment(fragment);
+    expect(title).toBe('Direct text');
+  });
+
+  it('should skip XmlText with only whitespace and find next', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+    const text1 = new Y.XmlText('   ');
+    const text2 = new Y.XmlText('Second text');
+    fragment.insert(0, [text1, text2]);
+
+    const title = extractTitleFromFragment(fragment);
+    expect(title).toBe('Second text');
+  });
+
+  it('should handle formatted text in XmlText', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+    const text = new Y.XmlText();
+    text.insert(0, 'Bold', { bold: true });
+    text.insert(4, ' text', {});
+    fragment.insert(0, [text]);
+
+    const title = extractTitleFromFragment(fragment);
+    expect(title).toBe('Bold text');
+  });
+
+  it('should handle empty XmlText node', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+    const emptyText = new Y.XmlText();
+    const p = new Y.XmlElement('p');
+    p.insert(0, [new Y.XmlText('Real content')]);
+    fragment.insert(0, [emptyText, p]);
+
+    const title = extractTitleFromFragment(fragment);
+    expect(title).toBe('Real content');
+  });
 });
 
 describe('extractTitleFromDoc', () => {
