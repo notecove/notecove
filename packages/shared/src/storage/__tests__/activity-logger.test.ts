@@ -103,33 +103,153 @@ describe('ActivityLogger', () => {
     });
   });
 
-  describe('compact', () => {
+  describe('recordActivity', () => {
     beforeEach(async () => {
       mockFs.exists.mockResolvedValue(false);
       await logger.initialize();
       jest.clearAllMocks();
     });
 
+    it('should record note activity with new format', async () => {
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+
+      await logger.recordActivity('note', 'note-123', 100);
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      expect(text).toBe('note|note-123|100\n');
+    });
+
+    it('should record task activity with new format', async () => {
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+
+      await logger.recordActivity('task', 'task-456', 50);
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      expect(text).toBe('task|task-456|50\n');
+    });
+
+    it('should record folder activity with singleton id', async () => {
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+
+      await logger.recordActivity('folder', '0', 10);
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      expect(text).toBe('folder|0|10\n');
+    });
+
+    it('should record project activity with singleton id', async () => {
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+
+      await logger.recordActivity('project', '0', 5);
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      expect(text).toBe('project|0|5\n');
+    });
+
+    it('should record media-note activity', async () => {
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+
+      await logger.recordActivity('media-note', 'note-789', 2);
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      expect(text).toBe('media-note|note-789|2\n');
+    });
+
+    it('should record media-task activity', async () => {
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+
+      await logger.recordActivity('media-task', 'task-999', 0);
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      expect(text).toBe('media-task|task-999|0\n');
+    });
+
+    it('should append multiple different item types', async () => {
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+
+      await logger.recordActivity('note', 'note-1', 100);
+      const firstWrite = mockFs.writeFile.mock.calls[0]?.[1];
+
+      mockFs.readFile.mockResolvedValue(firstWrite);
+      await logger.recordActivity('task', 'task-1', 50);
+      const secondWrite = mockFs.writeFile.mock.calls[1]?.[1];
+
+      mockFs.readFile.mockResolvedValue(secondWrite);
+      await logger.recordActivity('folder', '0', 10);
+      const thirdWrite = mockFs.writeFile.mock.calls[2]?.[1];
+
+      const text = new TextDecoder().decode(thirdWrite);
+      const lines = text.split('\n').filter((l) => l.length > 0);
+
+      expect(lines).toHaveLength(3);
+      expect(lines[0]).toBe('note|note-1|100');
+      expect(lines[1]).toBe('task|task-1|50');
+      expect(lines[2]).toBe('folder|0|10');
+    });
+
+    it('should have separate sequence tracking per item', async () => {
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+
+      // Same note, different sequences
+      await logger.recordActivity('note', 'note-1', 100);
+      const firstWrite = mockFs.writeFile.mock.calls[0]?.[1];
+
+      mockFs.readFile.mockResolvedValue(firstWrite);
+      await logger.recordActivity('note', 'note-1', 105);
+      const secondWrite = mockFs.writeFile.mock.calls[1]?.[1];
+
+      const text = new TextDecoder().decode(secondWrite);
+      const lines = text.split('\n').filter((l) => l.length > 0);
+
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toBe('note|note-1|100');
+      expect(lines[1]).toBe('note|note-1|105');
+    });
+  });
+
+  describe('compact', () => {
+    beforeEach(async () => {
+      mockFs.exists.mockResolvedValue(false);
+      mockFs.rename = jest.fn();
+      await logger.initialize();
+      jest.clearAllMocks();
+    });
+
     it('should not write if under retention limit', async () => {
-      // Using new format: noteId|profileId|sequence
+      // Using new format: itemtype|itemid|sequence
       const lines =
-        Array.from({ length: 500 }, (_, i) => `note-${i}|test-profile|${1000 + i}`).join('\n') +
-        '\n';
+        Array.from({ length: 5000 }, (_, i) => `note|note-${i}|${1000 + i}`).join('\n') + '\n';
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode(lines));
 
       await logger.compact();
 
-      // Should not write because file is under limit
+      // Should not write because file is under limit (10,000)
       // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(mockFs.writeFile).not.toHaveBeenCalled();
     });
 
-    it('should trim to retention limit if over', async () => {
-      // Using new format: noteId|profileId|sequence
-      const lines =
-        Array.from({ length: 1500 }, (_, i) => `note-${i}|test-profile|${1000 + i}`).join('\n') +
-        '\n';
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(lines));
+    it('should deduplicate and keep last entry per item', async () => {
+      // Create log with 12,000 entries (over limit) with duplicates
+      const lines: string[] = [];
+
+      // Add 10,000 base entries
+      for (let i = 0; i < 10000; i++) {
+        lines.push(`note|note-${i}|${i}`);
+      }
+
+      // Add 2,000 duplicate updates to first 2,000 notes
+      for (let i = 0; i < 2000; i++) {
+        lines.push(`note|note-${i}|${10000 + i}`);
+      }
+
+      const content = lines.join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
 
       await logger.compact();
 
@@ -137,10 +257,165 @@ describe('ActivityLogger', () => {
       const text = new TextDecoder().decode(written);
       const writtenLines = text.split('\n').filter((l) => l.length > 0);
 
-      expect(writtenLines).toHaveLength(1000);
-      // Should keep the most recent 1000 lines
-      expect(writtenLines[0]).toBe('note-500|test-profile|1500');
-      expect(writtenLines[writtenLines.length - 1]).toBe('note-1499|test-profile|2499');
+      // After deduplication: 10,000 unique notes (note-0 through note-9999)
+      // All should fit in the 10,000 limit
+      expect(writtenLines).toHaveLength(10000);
+
+      // Chronological order by line number:
+      // note-2000 through note-9999 (lines 2000-9999, no duplicates)
+      // note-0 through note-1999 (lines 10000-11999, last occurrences)
+
+      // First entries should be notes 2000-9999 (lower line numbers, no duplicates)
+      expect(writtenLines[0]).toBe('note|note-2000|2000');
+      expect(writtenLines[7999]).toBe('note|note-9999|9999');
+
+      // Last entries should be notes 0-1999 (higher line numbers, updated)
+      expect(writtenLines[8000]).toBe('note|note-0|10000');
+      expect(writtenLines[9999]).toBe('note|note-1999|11999');
+    });
+
+    it('should preserve chronological order after deduplication', async () => {
+      // Create 12,000 entries with interleaved updates
+      const lines: string[] = [];
+
+      // Add 9,000 base entries
+      for (let i = 0; i < 9000; i++) {
+        lines.push(`note|note-${i}|${i}`);
+      }
+
+      // Add 3,000 interleaved duplicates
+      for (let i = 0; i < 3000; i++) {
+        lines.push(`note|note-${i}|${9000 + i}`); // Update first 3,000 notes
+      }
+
+      const content = lines.join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
+
+      await logger.compact();
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      const writtenLines = text.split('\n').filter((l) => l.length > 0);
+
+      // After deduplication: 9,000 unique notes
+      expect(writtenLines).toHaveLength(9000);
+
+      // Chronological order by line number:
+      // note-3000 through note-8999 (lines 3000-8999, no duplicates)
+      // note-0 through note-2999 (lines 9000-11999, last occurrences)
+
+      // First entries should be notes 3000-8999 (lower line numbers)
+      expect(writtenLines[0]).toBe('note|note-3000|3000');
+      expect(writtenLines[5999]).toBe('note|note-8999|8999');
+
+      // Last entries should be notes 0-2999 (higher line numbers, updated)
+      expect(writtenLines[6000]).toBe('note|note-0|9000');
+      expect(writtenLines[8999]).toBe('note|note-2999|11999');
+    });
+
+    it('should trim to 10,000 entries after deduplication', async () => {
+      // Create 15,000 entries for 12,000 unique items (some duplicates)
+      const lines: string[] = [];
+      for (let i = 0; i < 10000; i++) {
+        lines.push(`note|note-${i}|${i}`);
+      }
+      for (let i = 0; i < 5000; i++) {
+        // Duplicate first 5000 notes
+        lines.push(`note|note-${i}|${10000 + i}`);
+      }
+
+      const content = lines.join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
+
+      await logger.compact();
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      const writtenLines = text.split('\n').filter((l) => l.length > 0);
+
+      // After deduplication: 10,000 unique items
+      // Should keep all 10,000 (at the limit)
+      expect(writtenLines).toHaveLength(10000);
+
+      // Chronological order by line number:
+      // note-5000 through note-9999 (lines 5000-9999, no duplicates)
+      // note-0 through note-4999 (lines 10000-14999, last occurrences)
+
+      // First 5000 should be notes with no duplicates (lower line numbers)
+      expect(writtenLines[0]).toBe('note|note-5000|5000');
+      expect(writtenLines[4999]).toBe('note|note-9999|9999');
+
+      // Last 5000 should be updated versions (higher line numbers)
+      expect(writtenLines[5000]).toBe('note|note-0|10000');
+      expect(writtenLines[9999]).toBe('note|note-4999|14999');
+    });
+
+    it('should handle old format entries during compaction', async () => {
+      // Mix of old format (noteId|profileId|seq) and new format (itemtype|itemid|seq)
+      // Need 10,001+ lines to trigger compaction
+      const lines: string[] = [];
+
+      // Add old format entries for first 5,000 notes
+      for (let i = 0; i < 5000; i++) {
+        lines.push(`note-${i}|test-profile|${i}`);
+      }
+
+      // Add new format entries for notes 5,000-10,000
+      for (let i = 5000; i < 10000; i++) {
+        lines.push(`note|note-${i}|${i}`);
+      }
+
+      // Add new format entries for tasks
+      for (let i = 0; i < 1001; i++) {
+        lines.push(`task|task-${i}|${i}`);
+      }
+
+      const content = lines.join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
+
+      await logger.compact();
+
+      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
+      const text = new TextDecoder().decode(written);
+      const writtenLines = text.split('\n').filter((l) => l.length > 0);
+
+      // Should trim to 10,000 entries
+      expect(writtenLines).toHaveLength(10000);
+
+      // Chronological order: last 10,000 entries by line number
+      // Total 11,001 lines → keep lines 1001-11000
+      // That's: old format notes 1001-4999 (3,999 lines), new format notes 5000-9999 (5,000 lines), tasks 0-1000 (1,001 lines)
+
+      // First entries should be old format notes (lines 1001-4999, which is 3,999 entries)
+      expect(writtenLines[0]).toBe('note-1001|test-profile|1001');
+
+      // Transition point: line 3998 is last old format, line 3999 is first new format
+      expect(writtenLines[3998]).toBe('note-4999|test-profile|4999');
+      expect(writtenLines[3999]).toBe('note|note-5000|5000');
+
+      // Last note entries (line 8998 is last note)
+      expect(writtenLines[8998]).toBe('note|note-9999|9999');
+
+      // Tasks start at line 8999 (line 10000 in original, which is task-0)
+      expect(writtenLines[8999]).toBe('task|task-0|0');
+      expect(writtenLines[9999]).toBe('task|task-1000|1000');
+    });
+
+    it('should write atomically using temp file and rename', async () => {
+      const lines =
+        Array.from({ length: 15000 }, (_, i) => `note|note-${i}|${i}`).join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(lines));
+
+      await logger.compact();
+
+      // Should write to temp file first
+      const tempPath = `${logger.getLogPath()}.compact.tmp`;
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.writeFile).toHaveBeenCalledWith(tempPath, expect.any(Uint8Array));
+
+      // Then rename temp to actual path
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.rename).toHaveBeenCalledWith(tempPath, logger.getLogPath());
     });
   });
 });

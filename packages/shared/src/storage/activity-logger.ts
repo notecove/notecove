@@ -1,11 +1,21 @@
 /**
  * Activity Logger
  *
- * Tracks note editing activity for cross-instance synchronization.
+ * Tracks editing activity for cross-instance synchronization.
  * Each instance maintains its own log file to avoid multi-writer conflicts.
+ *
+ * Format: itemtype|itemid|sequenceno
+ * - itemtype: 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task'
+ * - itemid: UUID for notes/tasks, '0' for singletons (folder/project), '{itemid}' for media
+ * - sequenceno: Sequence number for this item type
  */
 
 import type { FileSystemAdapter } from './types';
+
+/**
+ * Item types that can be tracked in activity log
+ */
+export type ItemType = 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task';
 
 export class ActivityLogger {
   private activityLogPath: string;
@@ -50,18 +60,39 @@ export class ActivityLogger {
   }
 
   /**
-   * Record note activity
+   * Record activity for any item type
    *
    * Always appends a new line for each update to ensure other instances
    * see all intermediate sequence numbers during incremental sync.
    *
-   * Format: noteId|profileId|sequenceNumber
+   * Format: itemtype|itemid|sequenceno
+   * - For notes/tasks: itemtype='note'|'task', itemid=UUID
+   * - For singletons: itemtype='folder'|'project', itemid='0'
+   * - For media: itemtype='media-note'|'media-task', itemid=parentItemId
+   *
+   * Note: The compact() function prevents unbounded growth by deduplicating
+   * and keeping only the last 10,000 entries.
+   */
+  async recordActivity(itemType: ItemType, itemId: string, sequenceNumber: number): Promise<void> {
+    const line = `${itemType}|${itemId}|${sequenceNumber}`;
+
+    // Always append - don't use replaceLastLine optimization
+    // This ensures other instances see ALL intermediate sequences, which is
+    // critical when cloud sync services (iCloud, Dropbox) sync files incrementally
+    await this.appendLine(line);
+  }
+
+  /**
+   * Record note activity
+   *
+   * @deprecated Use recordActivity('note', noteId, sequenceNumber) instead
+   *
+   * Legacy method for backward compatibility. New code should use recordActivity().
+   *
+   * Format: noteId|profileId|sequenceNumber (OLD FORMAT)
    * Uses '|' as delimiter for all fields since profileId can contain '_'.
    *
    * Old formats (with '_' delimiter) are still readable in activity-sync.ts.
-   *
-   * Note: The compact() function prevents unbounded growth by keeping
-   * only the last 1000 entries.
    */
   async recordNoteActivity(noteId: string, sequenceNumber: number): Promise<void> {
     const line = `${noteId}|${this.profileId}|${sequenceNumber}`;
@@ -91,23 +122,86 @@ export class ActivityLogger {
   }
 
   /**
-   * Compact activity log to keep only the last N entries
+   * Compact activity log using smart deduplication algorithm
    *
-   * This prevents unbounded file growth. Safe to call from any instance
-   * because each instance only modifies its own log file.
+   * Algorithm:
+   * 1. Parse entire log (format: itemtype|itemid|sequenceno)
+   * 2. Keep only LAST entry per (itemtype, itemid) pair (deduplication)
+   * 3. Sort deduplicated entries by original line number (preserve chronological order)
+   * 4. Keep last maxEntries after deduplication
+   * 5. Write compacted log atomically (temp file + rename)
+   *
+   * Benefits:
+   * - Removes redundant updates to same item
+   * - Prevents one frequently-updated item from dominating log
+   * - If 50,000 entries but only 3,000 unique items → keeps all 3,000
+   * - If 50,000 entries for 15,000 unique items → keeps most recent 10,000
+   *
+   * Safe to call from any instance because each instance only modifies its own log file.
    */
-  async compact(maxEntries = 1000): Promise<void> {
+  async compact(maxEntries = 10000): Promise<void> {
     try {
       const data = await this.fs.readFile(this.activityLogPath);
       const content = new TextDecoder().decode(data);
       const lines = content.split('\n').filter((l) => l.length > 0);
 
-      if (lines.length > maxEntries) {
-        const kept = lines.slice(-maxEntries);
-        const newContent = kept.join('\n') + '\n';
-        const newData = new TextEncoder().encode(newContent);
-        await this.fs.writeFile(this.activityLogPath, newData);
+      // If fewer lines than max, no compaction needed
+      if (lines.length <= maxEntries) {
+        return;
       }
+
+      // Deduplication: Keep only last occurrence of each (itemtype, itemid) pair
+      const items = new Map<string, { lineNo: number; line: string }>();
+
+      for (let lineNo = 0; lineNo < lines.length; lineNo++) {
+        const line = lines[lineNo];
+        const parts = line.split('|');
+
+        // Handle both old format (noteId|profileId|seq) and new format (itemtype|itemid|seq)
+        let key: string;
+        if (parts.length === 3) {
+          // Try to determine if this is old or new format
+          // New format: itemtype is one of the known types
+          const possibleItemType = parts[0];
+          if (
+            possibleItemType === 'note' ||
+            possibleItemType === 'task' ||
+            possibleItemType === 'folder' ||
+            possibleItemType === 'project' ||
+            possibleItemType === 'media-note' ||
+            possibleItemType === 'media-task'
+          ) {
+            // New format: itemtype|itemid|seq
+            key = `${parts[0]}|${parts[1]}`;
+          } else {
+            // Old format: noteId|profileId|seq → treat as note|noteId
+            key = `note|${parts[0]}`;
+          }
+        } else {
+          // Malformed line, skip it
+          continue;
+        }
+
+        // Keep only the LAST occurrence (overwrite previous)
+        items.set(key, { lineNo, line });
+      }
+
+      // Convert map to array and sort by original line number (chronological order)
+      const deduplicatedEntries = Array.from(items.values());
+      deduplicatedEntries.sort((a, b) => a.lineNo - b.lineNo);
+
+      // Keep last maxEntries
+      const trimmed = deduplicatedEntries.slice(-maxEntries);
+
+      // Build compacted content
+      const compactedLines = trimmed.map((entry) => entry.line);
+      const newContent = compactedLines.join('\n') + '\n';
+      const newData = new TextEncoder().encode(newContent);
+
+      // Atomic write: write to temp file, then rename
+      const tempPath = `${this.activityLogPath}.compact.tmp`;
+      await this.fs.writeFile(tempPath, newData);
+      await this.fs.rename(tempPath, this.activityLogPath);
     } catch (error) {
       // File might not exist yet, that's fine
       console.error('[ActivityLogger] Failed to compact:', error);

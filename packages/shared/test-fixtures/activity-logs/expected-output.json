@@ -1,0 +1,103 @@
+{
+  "basic-note.log": [
+    {
+      "itemType": "note",
+      "itemId": "abc123-def456-789",
+      "sequenceNumber": 100
+    },
+    {
+      "itemType": "note",
+      "itemId": "abc123-def456-789",
+      "sequenceNumber": 101
+    },
+    {
+      "itemType": "note",
+      "itemId": "xyz789-abc123-456",
+      "sequenceNumber": 50
+    }
+  ],
+  "mixed-items.log": [
+    {
+      "itemType": "note",
+      "itemId": "note-001",
+      "sequenceNumber": 100
+    },
+    {
+      "itemType": "task",
+      "itemId": "task-001",
+      "sequenceNumber": 50
+    },
+    {
+      "itemType": "folder",
+      "itemId": "0",
+      "sequenceNumber": 10
+    },
+    {
+      "itemType": "project",
+      "itemId": "0",
+      "sequenceNumber": 5
+    },
+    {
+      "itemType": "media-note",
+      "itemId": "note-001",
+      "sequenceNumber": 0
+    },
+    {
+      "itemType": "media-note",
+      "itemId": "note-001",
+      "sequenceNumber": 1
+    },
+    {
+      "itemType": "media-task",
+      "itemId": "task-001",
+      "sequenceNumber": 0
+    },
+    {
+      "itemType": "note",
+      "itemId": "note-002",
+      "sequenceNumber": 101
+    },
+    {
+      "itemType": "task",
+      "itemId": "task-002",
+      "sequenceNumber": 51
+    },
+    {
+      "itemType": "folder",
+      "itemId": "0",
+      "sequenceNumber": 11
+    }
+  ],
+  "edge-cases.log": [
+    {
+      "itemType": "note",
+      "itemId": "a",
+      "sequenceNumber": 0
+    },
+    {
+      "itemType": "note",
+      "itemId": "01234567-89ab-cdef-0123-456789abcdef",
+      "sequenceNumber": 999999
+    },
+    {
+      "itemType": "task",
+      "itemId": "very-long-task-id-with-lots-of-characters-012345678",
+      "sequenceNumber": 12345
+    },
+    {
+      "itemType": "folder",
+      "itemId": "0",
+      "sequenceNumber": 0
+    },
+    {
+      "itemType": "project",
+      "itemId": "0",
+      "sequenceNumber": 0
+    },
+    {
+      "itemType": "media-note",
+      "itemId": "abc",
+      "sequenceNumber": 9999
+    }
+  ]
+}

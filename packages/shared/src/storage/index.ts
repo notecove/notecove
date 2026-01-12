@@ -5,7 +5,7 @@
 export * from './types';
 export { SyncDirectoryStructure } from './sd-structure';
 // UpdateManager removed - replaced by AppendLogManager
-export { ActivityLogger } from './activity-logger';
+export { ActivityLogger, type ItemType } from './activity-logger';
 export {
   ActivitySync,
   DEFAULT_FAST_PATH_MAX_DELAY_MS,
@@ -56,6 +56,12 @@ export {
   type LoadProjectResult,
   type ProjectSyncStateDb,
 } from './project-storage';
+export {
+  ProjectsStorage,
+  type ProjectsPaths,
+  type LoadProjectsResult,
+  type ProjectsSyncStateDb,
+} from './projects-storage';
 export {
   CrashRecovery,
   type RecoverDocumentResult,
