@@ -15,6 +15,7 @@ import type {
   TypeConfig,
   KanbanBoardConfig,
 } from '@notecove/shared';
+import { generateBase32Id } from '@notecove/shared';
 import type { ProjectCache } from '../../database/project-repository';
 import type { SqliteDatabase } from '../../database';
 
@@ -118,11 +119,11 @@ function handleCreateProject(ctx: HandlerContext) {
 
     if (states.length > 0) {
       const defaultBoard: KanbanBoardConfig = {
-        id: crypto.randomUUID(),
+        id: generateBase32Id(),
         name: 'Main Board',
         boardType: 'state-based',
         columns: states.map((state: StateConfig, index: number) => ({
-          id: crypto.randomUUID(),
+          id: generateBase32Id(),
           name: state.name,
           stateId: state.id,
           color: state.color,

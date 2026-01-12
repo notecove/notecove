@@ -17,6 +17,7 @@ import type {
   UpdateProjectInput,
 } from '../types/project-types';
 import { DEFAULT_STATES, DEFAULT_TYPES } from '../types/project-types';
+import { generateBase32Id } from '../utils/id-generation';
 
 /**
  * CRDT document for all projects in an SD
@@ -61,7 +62,7 @@ export class ProjectsDoc {
    * Create a new project
    */
   createProject(input: CreateProjectInput): Project {
-    const projectId = crypto.randomUUID() as UUID;
+    const projectId = generateBase32Id();
     const now = Date.now();
 
     this.doc.transact(() => {

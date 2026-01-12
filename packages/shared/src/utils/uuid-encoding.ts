@@ -17,6 +17,8 @@
  * - No padding characters (=)
  */
 
+import { isValidBase32Id } from './id-generation';
+
 // Base64url alphabet
 const BASE64URL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -98,14 +100,17 @@ export function isFullUuid(str: string): boolean {
 
 /**
  * Normalize a UUID to compact format.
- * Accepts either full UUID or compact format, returns compact.
+ * Accepts either full UUID, compact Base64 format, or compact Base32 format.
  *
- * @param str - Either full UUID or compact ID
- * @returns Compact ID
- * @throws Error if input is neither format
+ * @param str - Either full UUID (36 chars), compact Base64 (22 chars), or compact Base32 (26 chars)
+ * @returns Compact ID (Base64 or Base32)
+ * @throws Error if input is none of these formats
  */
 export function normalizeUuid(str: string): string {
   if (isCompactUuid(str)) {
+    return str;
+  }
+  if (isValidBase32Id(str)) {
     return str;
   }
   if (isFullUuid(str)) {

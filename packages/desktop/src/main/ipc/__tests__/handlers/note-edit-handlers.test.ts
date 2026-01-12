@@ -370,8 +370,8 @@ describe('Note Edit Handlers', () => {
 
       const duplicateId = await invokeHandler('note:duplicate', mockEvent, originalNoteId);
 
-      // Check that a valid compact UUID was generated (22 chars, base64url)
-      expect(duplicateId).toMatch(/^[A-Za-z0-9_-]{22}$/);
+      // Check that a valid Base32 ID was generated (26 chars, Crockford Base32)
+      expect(duplicateId).toMatch(/^[0-9a-z]{26}$/);
       expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(duplicateId, 'test-sd');
       expect(mocks.database.upsertNote).toHaveBeenCalledWith(
         expect.objectContaining({

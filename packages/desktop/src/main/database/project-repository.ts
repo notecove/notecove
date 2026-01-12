@@ -15,8 +15,12 @@ import type {
   CreateProjectInput,
   UpdateProjectInput,
 } from '@notecove/shared';
-import { DEFAULT_STATES, DEFAULT_TYPES, validateSlugPrefix } from '@notecove/shared';
-import { v4 as uuidv4 } from 'uuid';
+import {
+  DEFAULT_STATES,
+  DEFAULT_TYPES,
+  validateSlugPrefix,
+  generateBase32Id,
+} from '@notecove/shared';
 
 /**
  * Project cache with state and type counts
@@ -74,7 +78,7 @@ export class ProjectRepository {
       throw new Error(`Slug prefix "${slugPrefix}" is already in use`);
     }
 
-    const id = uuidv4();
+    const id = generateBase32Id();
     const now = Date.now();
 
     // Insert project

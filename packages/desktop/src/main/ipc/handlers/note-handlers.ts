@@ -17,7 +17,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { UUID } from '@notecove/shared';
-import { generateCompactId } from '@notecove/shared';
+import { generateBase32Id } from '@notecove/shared';
 import { extractTags, extractLinks } from '@notecove/shared';
 
 /**
@@ -282,7 +282,7 @@ function handleCreateNote(ctx: HandlerContext) {
   ): Promise<string> => {
     const { crdtManager, database, broadcastToAll } = ctx;
 
-    const noteId = generateCompactId();
+    const noteId = generateBase32Id();
     await crdtManager.loadNote(noteId, sdId);
 
     const noteDoc = crdtManager.getNoteDoc(noteId);

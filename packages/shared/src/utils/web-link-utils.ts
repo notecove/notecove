@@ -254,12 +254,15 @@ const IPV4_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 function isIPv4Address(text: string): boolean {
   // Extract just the IP part (before any port/path)
   const ipPart = text.split(/[:/]/)[0];
+  if (!ipPart) return false;
   const match = ipPart.match(IPV4_PATTERN);
   if (!match) return false;
 
   // Validate each octet is 0-255
   for (let i = 1; i <= 4; i++) {
-    const octet = parseInt(match[i], 10);
+    const octetStr = match[i];
+    if (!octetStr) return false;
+    const octet = parseInt(octetStr, 10);
     if (octet < 0 || octet > 255) return false;
   }
   return true;
@@ -272,15 +275,20 @@ function isIPv4Address(text: string): boolean {
 function extractTld(hostname: string): string | null {
   // Remove any path, query, or fragment
   const hostPart = hostname.split(/[/?#]/)[0];
+  if (!hostPart) return null;
 
   // Remove any port
   const hostWithoutPort = hostPart.split(':')[0];
+  if (!hostWithoutPort) return null;
 
   // Split by dots and get the last part
   const parts = hostWithoutPort.split('.');
   if (parts.length < 2) return null;
 
-  return parts[parts.length - 1].toLowerCase();
+  const tld = parts[parts.length - 1];
+  if (!tld) return null;
+
+  return tld.toLowerCase();
 }
 
 /**

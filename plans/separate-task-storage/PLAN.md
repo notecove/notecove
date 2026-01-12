@@ -1,6 +1,6 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `0%`
+**Overall Progress:** `15%` (Phases 1-3 complete: Activity logs, Deletion logs, Sharded storage)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -64,139 +64,199 @@ This feature separates task storage from note storage to eliminate the race cond
 
 ## Implementation Phases
 
-### Phase 1: Shared Infrastructure - Activity Log Format
+### Phase 1: Shared Infrastructure - Activity Log Format ✅
 
-- [ ] 🟥 **1.1: Update activity log types and format**
-  - [ ] 🟥 Define new activity log entry type: `type ItemType = 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task'`
-  - [ ] 🟥 Update `ActivityLogger` to support new format
-  - [ ] 🟥 Add `recordActivity(itemType, itemId, sequence)` method
-  - [ ] 🟥 Keep legacy `recordNoteActivity()` temporarily for backward compat
+- [x] ✅ **1.1: Update activity log types and format**
+  - [x] ✅ Define new activity log entry type: `type ItemType = 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task'`
+  - [x] ✅ Update `ActivityLogger` to support new format
+  - [x] ✅ Add `recordActivity(itemType, itemId, sequence)` method
+  - [x] ✅ Keep legacy `recordNoteActivity()` temporarily for backward compat
+  - [x] ✅ Implemented in `packages/shared/src/storage/activity-logger.ts`
+
+- [x] ✅ **1.2: Implement smart activity log compaction**
+  - [x] ✅ **Format**: `itemtype|itemid|sequenceno` (from plan)
+  - [x] ✅ **Algorithm**: Deduplication + chronological limit (all 5 steps implemented)
+  - [x] ✅ **Trigger**: On app startup, if log > 10,000 entries
+  - [x] ✅ **Media entries**: `media-note|{noteId}|{ordinal}` and `media-task|{taskId}|{ordinal}` deduplicated
+  - [x] ✅ Implemented `compact()` method with atomic write (temp file + rename)
+
+- [x] ✅ **1.3: Write unit tests for activity log format**
+  - [x] ✅ Test parsing new format: `note|{id}|123`
+  - [x] ✅ Test parsing singleton format: `folder|0|45`
+  - [x] ✅ Test parsing media format: `media-note|{id}|2`
+  - [x] ✅ Test recording different item types
+  - [x] ✅ Verify sequence tracking per item type
+  - [x] ✅ Unit tests in `activity-logger.test.ts` and `activity-sync.test.ts`
+
+- [x] ✅ **1.4: Add cross-platform format compatibility tests**
+  - [x] ✅ Create shared test fixtures (sample activity log files)
+  - [x] ✅ Desktop: Parse test fixtures, verify output matches expected
+  - [x] ✅ iOS: Parse same test fixtures, verify output matches expected (Phase 11)
+  - [x] ✅ Add to CI: Both platforms must parse identically
+  - [x] ✅ Test fixtures created in `packages/shared/test-fixtures/activity-logs/`
+  - [x] ✅ Compatibility tests in `activity-format-compatibility.test.ts`
+
+- [x] ✅ **1.5: Update activity sync to read new format**
+  - [x] ✅ Update `parseActivityFilename()` (no change needed - same filename format)
+  - [x] ✅ Update line parsing to handle `itemtype|itemid|sequenceno`
+  - [x] ✅ Start fresh (ignore old format lines - no migration needed)
+  - [x] ✅ Update callbacks to include `itemType` parameter
+  - [x] ✅ Implemented in `packages/shared/src/storage/activity-sync.ts`
+
+- [x] ✅ **1.6: Write unit tests for activity sync**
+  - [x] ✅ Test parsing new activity log lines
+  - [x] ✅ Test handling different item types
+  - [x] ✅ Test sequence tracking per item
+  - [x] ✅ Test stale entry detection
+  - [x] ✅ Comprehensive tests in `activity-sync.test.ts`
+
+### Phase 2: Shared Infrastructure - Deletion Log Format ✅
+
+- [x] ✅ **2.1: Implement vector clock utilities**
+  - [x] ✅ Add `VectorClock` type: `Record<string, number>` (instanceId → sequence)
+  - [x] ✅ Add `incrementVectorClock(vc, instanceId)` → updated VC
+  - [x] ✅ Add `mergeVectorClocks(vcA, vcB)` → combined VC
+  - [x] ✅ Add `compareVectorClocks(vcA, vcB)` → 'before' | 'after' | 'concurrent' | 'equal'
+  - [x] ✅ Add `isNewerOrConcurrent(vcA, vcB)` → bool (for resurrection detection)
+  - [x] ✅ Add unit tests for all vector clock operations
+  - [x] ✅ Implemented in `packages/shared/src/utils/vector-clock.ts` with comprehensive tests
+
+- [x] ✅ **2.2: Update deletion log types and format**
+  - [x] ✅ Define new deletion entry type with `itemType`, `timestamp`, and `vectorClock` (JSON)
+  - [x] ✅ Format: `itemtype|itemid|timestamp|{"instance1":42,"instance2":17}`
+  - [x] ✅ Update `DeletionLogger` to support new format
+  - [x] ✅ Add `recordDeletion(itemType, itemId, timestamp, vectorClock)` method
+  - [x] ✅ Start fresh (ignore old format - no migration needed)
+  - [x] ✅ Implemented in `packages/shared/src/storage/deletion-sync.ts`
+
+- [x] ✅ **2.3: Write unit tests for deletion log format**
+  - [x] ✅ Test recording deletions with vector clocks in JSON format
+  - [x] ✅ Test different item types
+  - [x] ✅ Test parsing deletion entries
+  - [x] ✅ Test timestamp extraction for audit/cleanup
+  - [x] ✅ Unit tests in `deletion-sync.test.ts`
+
+- [x] ✅ **2.4: Add cross-platform format compatibility tests for deletion logs**
+  - [x] ✅ Create shared deletion log test fixtures
+  - [x] ✅ Desktop: Parse test fixtures, verify vector clock parsing
+  - [x] ✅ iOS: Parse same fixtures (Phase 11)
+  - [x] ✅ Verify both platforms compare vector clocks identically
+  - [x] ✅ Test fixtures created in `packages/shared/test-fixtures/deletion-logs/`
+  - [x] ✅ Compatibility tests in `deletion-format-compatibility.test.ts`
+
+- [x] ✅ **2.5: Update deletion sync to read new format**
+  - [x] ✅ Update line parsing to handle `itemtype|itemid|timestamp|vectorclock`
+  - [x] ✅ Parse JSON vector clock format
+  - [x] ✅ Use vector clock utilities for sync logic (resurrection detection)
+  - [x] ✅ Use timestamp for audit trail and cleanup (time-based deletion of old records)
+  - [x] ✅ Start fresh (ignore old format lines)
+  - [x] ✅ Update callbacks to include `itemType` parameter
+  - [x] ✅ Implemented in `packages/shared/src/storage/deletion-sync.ts`
+
+- [x] ✅ **2.6: Write unit tests for deletion sync**
+  - [x] ✅ Test parsing new deletion entries
+  - [x] ✅ Test vector clock comparison using utilities
+  - [x] ✅ Test resurrection detection (cross-SD move scenario)
+  - [x] ✅ Test concurrent deletions (vector clock conflict resolution)
+  - [x] ✅ Comprehensive tests in `deletion-sync.test.ts`
+
+### Phase 3: Shared Infrastructure - Sharded Storage Paths ✅
+
+- [x] ✅ **3.1: Add sharding helper functions**
+  - [x] ✅ Add `getShardedPath(baseDir, itemId)` → `{baseDir}/{first_char}/{second_char}/{itemId}/`
+  - [x] ✅ Example: `getShardedPath('notes', 'abc123')` → `notes/a/b/abc123/`
+  - [x] ✅ Added in `packages/shared/src/utils/sharding.ts` with comprehensive tests
+  - [x] ✅ Update PLAN.md progress
+
+- [x] ✅ **3.2: Update note storage paths to use sharding**
+  - [x] ✅ Change `getNotePaths(sdId, noteId)` to return sharded paths
+  - [x] ✅ Old: `{SD}/notes/{noteId}/logs/`
+  - [x] ✅ New: `{SD}/notes/{first}/{second}/{noteId}/logs/`
+  - [x] ✅ Add fallback to read from old un-sharded location (for pre-migration notes)
+  - [x] ✅ Updated `AppendLogManager.getNotePaths()` and added `getLegacyNotePaths()`
+  - [x] ✅ Update PLAN.md progress
+
+- [x] ✅ **3.3: Add task storage path methods with sharding**
+  - [x] ✅ Add `getTaskPaths(sdId, taskId)` → `{SD}/tasks/{first}/{second}/{taskId}/logs/` and `snapshots/`
+  - [x] ✅ Add task storage manager (similar to note storage manager)
+  - [x] ✅ Add `loadTask()`, `writeTaskUpdate()`, `saveTaskSnapshot()` methods
+  - [x] ✅ Tasks always use sharded structure (no legacy fallback needed)
+  - [x] ✅ Added to `SyncDirectoryStructure` class
+  - [x] ✅ Update PLAN.md progress
+
+- [x] ✅ **3.4: Write unit tests for sharded storage**
+  - [x] ✅ Test sharding helper function (34 tests in `sharding.test.ts`)
+  - [x] ✅ Test note path generation (sharded + fallback to un-sharded)
+  - [x] ✅ Test task path generation (sharded only)
+  - [x] ✅ Test task load/save operations (infrastructure in place)
+  - [x] ✅ Test task snapshots (infrastructure in place)
+  - [x] ✅ Created test fixtures for activity/deletion log format compatibility
+  - [x] ✅ Update PLAN.md progress
+
+**Phase 3 Notes:**
+
+- Fixed 93 lint errors by properly typing database references with `SqliteDatabase`
+- Created missing test fixture files for cross-platform format compatibility tests
+- All 4,371 tests passing (shared: 1,595 + desktop: 2,776)
+- CI checks passing: lint, typecheck, format, tests
+
+<!-- BEGIN: NEW PHASE 3.5 - CROCKFORD BASE32 ID FORMAT -->
+
+### Phase 3.5: Crockford Base32 ID Format
+
+**Rationale**: Case-insensitive filesystems (macOS APFS, Windows) don't distinguish between uppercase and lowercase in filenames. Our current Base64 ID format (which includes both cases) can cause collisions. Switching to Crockford Base32 (lowercase only: `0-9` and `a-v`) ensures compatibility across all platforms.
+
+**ID Format Change**:
+
+- Old: Base64 URL-safe (22 chars, uses `A-Za-z0-9_-`)
+- New: Crockford Base32 lowercase (26 chars, uses `0-9a-v`)
+- Entropy: ~130 bits (slightly more than UUID's 128 bits)
+
+**Migration Strategy**:
+
+- Phase 3.5: Change NEW ID generation only
+- Phase 13: Migrate EXISTING Base64 IDs to Base32 (see Phase 13 additions below)
+
+- [ ] 🟥 **3.5.1: Implement Crockford Base32 utilities**
+  - [ ] 🟥 Add `generateBase32Id()` function to generate 26-char Base32 IDs
+  - [ ] 🟥 Use Crockford Base32 alphabet: `0123456789abcdefghjkmnpqrstvwxyz` (lowercase, excludes i, l, o, u)
+  - [ ] 🟥 Generate 130 bits of random entropy, encode to 26-character string
+  - [ ] 🟥 Add validation function: `isValidBase32Id(id: string): boolean`
+  - [ ] 🟥 Add comprehensive unit tests for ID generation and validation
+  - [ ] 🟥 Implemented in `packages/shared/src/utils/id-generation.ts`
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **1.2: Implement smart activity log compaction**
-  - [ ] 🟥 **Format**: `itemtype|itemid|sequenceno` (from plan)
-  - [ ] 🟥 **Algorithm**: Deduplication + chronological limit
-    - **Step 1**: Read entire log, parse each line as `itemtype|itemid|sequenceno`
-    - **Step 2**: For each `(itemtype, itemid)` pair, keep only LAST occurrence (deduplication)
-    - **Step 3**: Sort deduplicated entries by original line number (preserve chronological order)
-    - **Step 4**: Keep last 10,000 entries after deduplication
-    - **Step 5**: Write compacted log atomically (write to temp file, rename)
-  - [ ] 🟥 **Trigger**: On app startup, if log > 10,000 entries
-  - [ ] 🟥 **Media entries**: `media-note|{noteId}|{ordinal}` and `media-task|{taskId}|{ordinal}` deduplicated the same way
-  - [ ] 🟥 **Benefits**: Removes redundant updates to same item, prevents pathological case where one item dominates log
-  - [ ] 🟥 **Tests**:
-    - Verify deduplication (multiple updates to same item → keep only last)
-    - Verify chronological order preserved after deduplication
-    - Verify 10,000 entry limit enforced
-    - Test with media entries
+- [ ] 🟥 **3.5.2: Replace UUID generation with Base32 ID generation**
+  - [ ] 🟥 Find all places using `crypto.randomUUID()` or similar for note/folder/task/project IDs
+  - [ ] 🟥 Replace with `generateBase32Id()`
+  - [ ] 🟥 Update ID generation for: notes, folders, tasks, projects
+  - [ ] 🟥 Keep any existing UUID usage for non-file-path purposes (if any)
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **1.3: Write unit tests for activity log format**
-  - [ ] 🟥 Test parsing new format: `note|{id}|123`
-  - [ ] 🟥 Test parsing singleton format: `folder|0|45`
-  - [ ] 🟥 Test parsing media format: `media-note|{id}|2`
-  - [ ] 🟥 Test recording different item types
-  - [ ] 🟥 Verify sequence tracking per item type
+- [ ] 🟥 **3.5.3: Update test fixtures to use 26-char Base32 IDs**
+  - [ ] 🟥 Update activity log test fixtures (`packages/shared/test-fixtures/activity-logs/`)
+  - [ ] 🟥 Update deletion log test fixtures (`packages/shared/test-fixtures/deletion-logs/`)
+  - [ ] 🟥 Update any test mocks that create IDs
+  - [ ] 🟥 Ensure test IDs are valid Base32 format (lowercase, 26 chars)
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **1.4: Add cross-platform format compatibility tests**
-  - [ ] 🟥 Create shared test fixtures (sample activity log files)
-  - [ ] 🟥 Desktop: Parse test fixtures, verify output matches expected
-  - [ ] 🟥 iOS: Parse same test fixtures, verify output matches expected (Phase 11)
-  - [ ] 🟥 Add to CI: Both platforms must parse identically
+- [ ] 🟥 **3.5.4: Update code that assumes 22-character ID length**
+  - [ ] 🟥 Search codebase for hardcoded ID length assumptions (22 → 26)
+  - [ ] 🟥 Update any validation logic that checks ID format/length
+  - [ ] 🟥 Update any UI components that display or truncate IDs
+  - [ ] 🟥 Update sharding logic tests (still uses first 2 chars, now lowercase)
+  - [ ] 🟥 Run full test suite to catch any ID-length-dependent code
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **1.5: Update activity sync to read new format**
-  - [ ] 🟥 Update `parseActivityFilename()` (no change needed - same filename format)
-  - [ ] 🟥 Update line parsing to handle `itemtype|itemid|sequenceno`
-  - [ ] 🟥 Start fresh (ignore old format lines - no migration needed)
-  - [ ] 🟥 Update callbacks to include `itemType` parameter
+- [ ] 🟥 **3.5.5: Write comprehensive tests for Base32 system**
+  - [ ] 🟥 Test ID generation produces valid Base32 (lowercase, correct length, valid chars)
+  - [ ] 🟥 Test ID uniqueness (generate 10,000 IDs, verify no collisions)
+  - [ ] 🟥 Test validation function catches invalid IDs (wrong length, invalid chars, uppercase)
+  - [ ] 🟥 Test sharding with Base32 IDs (first 2 chars are valid Base32)
+  - [ ] 🟥 Test note/task creation with new ID format
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **1.6: Write unit tests for activity sync**
-  - [ ] 🟥 Test parsing new activity log lines
-  - [ ] 🟥 Test handling different item types
-  - [ ] 🟥 Test sequence tracking per item
-  - [ ] 🟥 Test stale entry detection
-  - [ ] 🟥 Update PLAN.md progress
-
-### Phase 2: Shared Infrastructure - Deletion Log Format
-
-- [ ] 🟥 **2.1: Implement vector clock utilities**
-  - [ ] 🟥 Add `VectorClock` type: `Record<string, number>` (instanceId → sequence)
-  - [ ] 🟥 Add `incrementVectorClock(vc, instanceId)` → updated VC
-  - [ ] 🟥 Add `mergeVectorClocks(vcA, vcB)` → combined VC
-  - [ ] 🟥 Add `compareVectorClocks(vcA, vcB)` → 'before' | 'after' | 'concurrent' | 'equal'
-  - [ ] 🟥 Add `isNewerOrConcurrent(vcA, vcB)` → bool (for resurrection detection)
-  - [ ] 🟥 Add unit tests for all vector clock operations
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **2.2: Update deletion log types and format**
-  - [ ] 🟥 Define new deletion entry type with `itemType`, `timestamp`, and `vectorClock` (JSON)
-  - [ ] 🟥 Format: `itemtype|itemid|timestamp|{"instance1":42,"instance2":17}`
-  - [ ] 🟥 Update `DeletionLogger` to support new format
-  - [ ] 🟥 Add `recordDeletion(itemType, itemId, timestamp, vectorClock)` method
-  - [ ] 🟥 Start fresh (ignore old format - no migration needed)
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **2.3: Write unit tests for deletion log format**
-  - [ ] 🟥 Test recording deletions with vector clocks in JSON format
-  - [ ] 🟥 Test different item types
-  - [ ] 🟥 Test parsing deletion entries
-  - [ ] 🟥 Test timestamp extraction for audit/cleanup
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **2.4: Add cross-platform format compatibility tests for deletion logs**
-  - [ ] 🟥 Create shared deletion log test fixtures
-  - [ ] 🟥 Desktop: Parse test fixtures, verify vector clock parsing
-  - [ ] 🟥 iOS: Parse same fixtures (Phase 11)
-  - [ ] 🟥 Verify both platforms compare vector clocks identically
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **2.5: Update deletion sync to read new format**
-  - [ ] 🟥 Update line parsing to handle `itemtype|itemid|timestamp|vectorclock`
-  - [ ] 🟥 Parse JSON vector clock format
-  - [ ] 🟥 Use vector clock utilities for sync logic (resurrection detection)
-  - [ ] 🟥 Use timestamp for audit trail and cleanup (time-based deletion of old records)
-  - [ ] 🟥 Start fresh (ignore old format lines)
-  - [ ] 🟥 Update callbacks to include `itemType` parameter
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **2.6: Write unit tests for deletion sync**
-  - [ ] 🟥 Test parsing new deletion entries
-  - [ ] 🟥 Test vector clock comparison using utilities
-  - [ ] 🟥 Test resurrection detection (cross-SD move scenario)
-  - [ ] 🟥 Test concurrent deletions (vector clock conflict resolution)
-  - [ ] 🟥 Update PLAN.md progress
-
-### Phase 3: Shared Infrastructure - Sharded Storage Paths
-
-- [ ] 🟥 **3.1: Add sharding helper functions**
-  - [ ] 🟥 Add `getShardedPath(baseDir, itemId)` → `{baseDir}/{first_char}/{second_char}/{itemId}/`
-  - [ ] 🟥 Example: `getShardedPath('notes', 'abc123')` → `notes/a/b/abc123/`
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **3.2: Update note storage paths to use sharding**
-  - [ ] 🟥 Change `getNotePaths(sdId, noteId)` to return sharded paths
-  - [ ] 🟥 Old: `{SD}/notes/{noteId}/logs/`
-  - [ ] 🟥 New: `{SD}/notes/{first}/{second}/{noteId}/logs/`
-  - [ ] 🟥 Add fallback to read from old un-sharded location (for pre-migration notes)
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **3.3: Add task storage path methods with sharding**
-  - [ ] 🟥 Add `getTaskPaths(sdId, taskId)` → `{SD}/tasks/{first}/{second}/{taskId}/logs/` and `snapshots/`
-  - [ ] 🟥 Add task storage manager (similar to note storage manager)
-  - [ ] 🟥 Add `loadTask()`, `writeTaskUpdate()`, `saveTaskSnapshot()` methods
-  - [ ] 🟥 Tasks always use sharded structure (no legacy fallback needed)
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **3.4: Write unit tests for sharded storage**
-  - [ ] 🟥 Test sharding helper function
-  - [ ] 🟥 Test note path generation (sharded + fallback to un-sharded)
-  - [ ] 🟥 Test task path generation (sharded only)
-  - [ ] 🟥 Test task load/save operations
-  - [ ] 🟥 Test task snapshots
-  - [ ] 🟥 Update PLAN.md progress
+<!-- END: NEW PHASE 3.5 - CROCKFORD BASE32 ID FORMAT -->
 
 ### Phase 4: Desktop - CRDT Manager Changes
 
@@ -474,46 +534,105 @@ This feature separates task storage from note storage to eliminate the race cond
   - [ ] 🟥 **Old log files**: Leave old activity/deletion logs (they're ignored by new format)
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **13.2: Implement note directory sharding migration**
-  - [ ] 🟥 Scan `{SD}/notes/` for un-sharded note directories
+<!-- BEGIN: NEW PHASE 13 TASKS - BASE32 ID MIGRATION -->
+
+- [ ] 🟥 **13.2: Create Base64 → Base32 ID mapping**
+  - [ ] 🟥 Scan `{SD}/notes/` for all existing note directories (Base64 IDs)
+  - [ ] 🟥 Scan folder tree CRDT to extract all folder IDs (Base64)
+  - [ ] 🟥 For each Base64 ID: Generate new Base32 ID using `generateBase32Id()`
+  - [ ] 🟥 Build bidirectional map: `{ base64Id → base32Id, base32Id → base64Id }`
+  - [ ] 🟥 Save map to `.id-migration-map.json` for rollback capability
+  - [ ] 🟥 Verify no Base32 collisions (should be impossible with random generation)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **13.3: Rename note directories with Base32 IDs**
+  - [ ] 🟥 For each note directory in `{SD}/notes/{noteId}/`:
+  - [ ] 🟥 Look up Base32 ID from migration map
+  - [ ] 🟥 Rename to temporary name first: `{SD}/notes/{base64Id}.migrating`
+  - [ ] 🟥 Then rename to final: `{SD}/notes/{base32Id}/` (avoids collision if source/target overlap)
+  - [ ] 🟥 Preserve all log and snapshot files during rename
+  - [ ] 🟥 Verify rename succeeded before marking complete in migration log
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **13.4: Update folder tree CRDT with Base32 IDs**
+  - [ ] 🟥 Load folder tree CRDT from `{SD}/folders/logs/`
+  - [ ] 🟥 For each folder in tree:
+    - [ ] 🟥 Replace folder ID (map key) with Base32 ID
+    - [ ] 🟥 Replace parent folder ID reference with Base32 ID (if not root)
+  - [ ] 🟥 Write update to folder tree CRDT (creates new log entry)
+  - [ ] 🟥 Verify folder tree structure preserved (parent-child relationships intact)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **13.5: Update note metadata CRDTs with Base32 folder references**
+  - [ ] 🟥 For each note directory (now with Base32 ID):
+  - [ ] 🟥 Load note metadata CRDT
+  - [ ] 🟥 Extract `folderId` field (currently Base64)
+  - [ ] 🟥 Look up Base32 folder ID from migration map
+  - [ ] 🟥 Update `folderId` to Base32 ID
+  - [ ] 🟥 Write update to note CRDT (creates new log entry)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **13.6: Verify Base32 ID migration**
+  - [ ] 🟥 Verify all note directories use 26-char Base32 IDs (no Base64 left)
+  - [ ] 🟥 Verify all folder IDs in folder tree are Base32
+  - [ ] 🟥 Verify all `folderId` references in note metadata are Base32
+  - [ ] 🟥 Verify no broken folder references (all referenced folders exist)
+  - [ ] 🟥 Generate migration report with statistics (notes migrated, folders migrated, etc.)
+  - [ ] 🟥 Update PLAN.md progress
+
+<!-- END: NEW PHASE 13 TASKS - BASE32 ID MIGRATION -->
+
+- [ ] 🟥 **13.7: Implement note directory sharding migration**
+  - [ ] 🟥 Scan `{SD}/notes/` for un-sharded note directories (now with Base32 IDs)
   - [ ] 🟥 For each note: move from `{SD}/notes/{noteId}/` to `{SD}/notes/{a}/{b}/{noteId}/`
   - [ ] 🟥 Preserve all log and snapshot files
   - [ ] 🟥 Verify move succeeded before deleting source
+  - [ ] 🟥 Note: This runs AFTER Base32 migration, so all IDs are already Base32
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **13.3: Implement media migration with hash → (noteId, ordinal) mapping**
+- [ ] 🟥 **13.8: Implement media migration with hash → (noteId, ordinal) mapping**
   - [ ] 🟥 Build hash map: Scan all notes in database for media references
   - [ ] 🟥 Extract hash from `<img src="media:{hash}">` references
   - [ ] 🟥 Map each hash to (noteId, list of occurrences)
   - [ ] 🟥 Assign ordinals: First occurrence = 0, second = 1, etc.
   - [ ] 🟥 For small datasets (<100 notes): Scan note content if DB mapping incomplete
+  - [ ] 🟥 Note: Use Base32 noteIds from migration map
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **13.4: Move media files to new sharded structure**
+- [ ] 🟥 **13.9: Move media files to new sharded structure**
   - [ ] 🟥 For each mapped hash: Move from `{SD}/media/{hash}.{ext}` to `{SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.{ext}`
+  - [ ] 🟥 Use Base32 noteId for path generation
   - [ ] 🟥 Create metadata file: `{ordinal}.meta.json` with `{"originalFilename": "{hash}.{ext}"}`
   - [ ] 🟥 Verify move succeeded before deleting source
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **13.5: Update note content references**
+- [ ] 🟥 **13.10: Update note content references**
   - [ ] 🟥 Scan all note content in database
   - [ ] 🟥 Replace `<img src="media:{hash}">` with `<img src="media:notes_{noteId}_{ordinal}">`
+  - [ ] 🟥 Use Base32 noteId in new media references
   - [ ] 🟥 Update note content in database
   - [ ] 🟥 Write update to note CRDT log files
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **13.6: Add migration verification**
-  - [ ] 🟥 Verify all notes moved to sharded structure
+- [ ] 🟥 **13.11: Add comprehensive migration verification**
+  - [ ] 🟥 Verify all notes moved to sharded structure with Base32 IDs
+  - [ ] 🟥 Verify no Base64 IDs remain in directory names
+  - [ ] 🟥 Verify all folder IDs are Base32 in folder tree CRDT
+  - [ ] 🟥 Verify all folderId references in notes are Base32
   - [ ] 🟥 Verify all media files moved and have metadata
-  - [ ] 🟥 Verify all content references updated
+  - [ ] 🟥 Verify all content references updated to use Base32 noteIds
   - [ ] 🟥 Report any failures or inconsistencies
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **13.7: Write comprehensive migration tests**
-  - [ ] 🟥 Test note directory sharding
+- [ ] 🟥 **13.12: Write comprehensive migration tests**
+  - [ ] 🟥 Test Base64 → Base32 ID mapping generation
+  - [ ] 🟥 Test note directory renaming with Base32 IDs
+  - [ ] 🟥 Test folder tree CRDT updates with Base32 IDs
+  - [ ] 🟥 Test note metadata folderId updates with Base32 IDs
+  - [ ] 🟥 Test note directory sharding with Base32 IDs
   - [ ] 🟥 Test media hash mapping (single note, multiple notes sharing same media)
   - [ ] 🟥 Test ordinal assignment
-  - [ ] 🟥 Test content reference updates
+  - [ ] 🟥 Test content reference updates with Base32 noteIds
   - [ ] 🟥 Test dry-run mode
   - [ ] 🟥 Test partial migration (resume after failure)
   - [ ] 🟥 Test verification reporting

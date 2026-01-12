@@ -15,3 +15,4 @@ export * from './wikilink-parser';
 export * from './folder-path';
 export * from './vector-clock';
 export * from './sharding';
+export * from './id-generation';

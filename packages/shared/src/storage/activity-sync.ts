@@ -144,8 +144,10 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
 
   const baseName = filename.slice(0, -4); // Remove .log
 
-  // Check if both parts look like valid IDs (22 or 36 chars, or ios-* format)
-  const isValidIdLength = (s: string) => s.length === 22 || s.length === 36 || s.startsWith('ios-');
+  // Check if both parts look like valid IDs (22/26 chars compact, 36 chars full UUID, or ios-* format)
+  // 22 = legacy Base64, 26 = new Base32, 36 = full UUID
+  const isValidIdLength = (s: string) =>
+    s.length === 22 || s.length === 26 || s.length === 36 || s.startsWith('ios-');
 
   // Try new format first: {profileId}.{instanceId}.log
   // Find the last '.' which separates profileId from instanceId

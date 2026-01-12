@@ -11,10 +11,10 @@ import { NoteDoc, FolderTreeDoc, ProjectsDoc } from '@shared/crdt';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
 import type { UUID, FolderData } from '@shared/types';
-import type { Database } from '@notecove/shared';
 import { getCRDTMetrics } from '../telemetry/crdt-metrics';
 import { CRDTCommentObserver } from './crdt-comment-observer';
-import { randomUUID } from 'crypto';
+import { generateBase32Id } from '@shared/utils';
+import type { SqliteDatabase } from '../database/database';
 
 export class CRDTManagerImpl implements CRDTManager {
   private documents = new Map<string, DocumentState>();
@@ -41,7 +41,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
   constructor(
     private storageManager: AppendLogManager,
-    private database?: Database
+    private database?: SqliteDatabase
   ) {
     // Start periodic snapshot checker (every 10 minutes)
     this.startPeriodicSnapshotChecker();
@@ -102,7 +102,7 @@ export class CRDTManagerImpl implements CRDTManager {
     updateSize: number
   ): void {
     const event: SyncEvent = {
-      id: randomUUID(),
+      id: generateBase32Id(),
       timestamp: Date.now(),
       noteId,
       direction,
@@ -940,15 +940,12 @@ export class CRDTManagerImpl implements CRDTManager {
 
     try {
       const projects = projectsDoc.extractAllProjects();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const projectRepo = (this.database as any).getProjectRepository();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const boardRepo = (this.database as any).getBoardRepository();
+      const projectRepo = this.database.getProjectRepository();
+      const boardRepo = this.database.getBoardRepository();
 
       for (const project of projects) {
         // Upsert project directly via SQL (bypass validation since CRDT is source of truth)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const db = (this.database as any).adapter;
+        const db = this.database.getAdapter();
         await db.exec(
           `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, deleted, created, modified)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -1020,10 +1017,7 @@ export class CRDTManagerImpl implements CRDTManager {
       }
 
       // Check if SQLite has projects for this SD
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const sqliteProjects = await (this.database as any)
-        .getProjectRepository()
-        .listProjects(sdId, false);
+      const sqliteProjects = await this.database.getProjectRepository().listProjects(sdId, false);
       if (sqliteProjects.length === 0) {
         // No projects to migrate
         return;
@@ -1037,12 +1031,9 @@ export class CRDTManagerImpl implements CRDTManager {
       for (const project of sqliteProjects) {
         try {
           // Get project configuration from SQLite
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const states = await (this.database as any).getProjectRepository().getStates(project.id);
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const types = await (this.database as any).getProjectRepository().getTypes(project.id);
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const boards = await (this.database as any).getBoardRepository().getBoards(project.id);
+          const states = await this.database.getProjectRepository().getStates(project.id);
+          const types = await this.database.getProjectRepository().getTypes(project.id);
+          const boards = await this.database.getBoardRepository().getBoards(project.id);
 
           // Create project in CRDT with all its data (preserving IDs and timestamps)
           projectsDoc.createProjectFromData({
@@ -1050,7 +1041,7 @@ export class CRDTManagerImpl implements CRDTManager {
             name: project.name,
             slugPrefix: project.slugPrefix,
             sdId: project.sdId,
-            defaultFolderId: project.defaultFolderId || undefined,
+            defaultFolderId: project.defaultFolderId,
             created: project.created,
             modified: project.modified,
             deleted: project.deleted,

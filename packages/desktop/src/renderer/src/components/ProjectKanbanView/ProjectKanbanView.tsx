@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { generateBase32Id } from '../../utils/id-generation';
 import {
   Box,
   Typography,
@@ -109,7 +110,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           name: 'Main Board',
           boardType: 'state-based',
           columns: states.map((state, index) => ({
-            id: crypto.randomUUID(),
+            id: generateBase32Id(),
             name: state.name,
             stateId: state.id,
             color: state.color,

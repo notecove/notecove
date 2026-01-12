@@ -14,7 +14,8 @@
  */
 
 import type { UUID } from '../types';
-import { uuidToCompact, compactToUuid, isCompactUuid, normalizeUuid } from './uuid-encoding';
+import { compactToUuid, isCompactUuid, normalizeUuid } from './uuid-encoding';
+import { isValidBase32Id } from './id-generation';
 
 /**
  * Parsed task slug components
@@ -22,7 +23,7 @@ import { uuidToCompact, compactToUuid, isCompactUuid, normalizeUuid } from './uu
 export interface TaskSlug {
   /** Project slug prefix (e.g., "myproj") */
   projectSlugPrefix: string;
-  /** Full 22-char base64url UUID */
+  /** Full encoded UUID (26-char Base32 or 22-char Base64 for legacy) */
   encodedId: string;
 }
 
@@ -58,9 +59,10 @@ export interface ParsedSlug {
 export const MIN_UNIQUE_PREFIX_LENGTH = 3;
 
 /**
- * Full base64url UUID length (without dashes)
+ * Full encoded UUID length (Base32 format)
+ * Note: Legacy Base64 IDs are 22 chars, new Base32 IDs are 26 chars
  */
-export const FULL_ENCODED_LENGTH = 22;
+export const FULL_ENCODED_LENGTH = 26;
 
 /**
  * Format a task slug for display
@@ -111,6 +113,10 @@ export function parseTaskSlug(slug: string): ParsedSlug | null {
 
   // Normalize project prefix to lowercase (project slugs are stored lowercase)
   const [, rawProjectSlugPrefix, firstPart, secondPart] = match;
+  if (!rawProjectSlugPrefix || !firstPart) {
+    return null;
+  }
+
   const projectSlugPrefix = rawProjectSlugPrefix.toLowerCase();
   const partialId = secondPart !== undefined ? firstPart + secondPart : firstPart;
 
@@ -119,11 +125,12 @@ export function parseTaskSlug(slug: string): ParsedSlug | null {
     return null;
   }
 
-  // Check if it's the full 22-char ID
+  // Check if it's the full 26-char ID
   const isComplete = partialId.length === FULL_ENCODED_LENGTH;
 
-  // If it's supposedly complete, validate it can be decoded
-  if (isComplete && !isCompactUuid(partialId)) {
+  // If it's supposedly complete, validate it's a valid ID format
+  // Support both Base64 (22 chars, legacy) and Base32 (26 chars, current)
+  if (isComplete && !isCompactUuid(partialId) && !isValidBase32Id(partialId)) {
     return null;
   }
 
@@ -135,15 +142,22 @@ export function parseTaskSlug(slug: string): ParsedSlug | null {
 }
 
 /**
- * Convert a parsed slug to a full UUID (if complete)
+ * Convert a parsed slug to a full ID (if complete)
+ * For Base32 IDs, returns the ID as-is since they're already in final form.
+ * For Base64 compact UUIDs, converts back to full UUID format.
  *
  * @param parsed - The parsed slug
- * @returns The full UUID, or null if the slug is incomplete
+ * @returns The ID (Base32 or full UUID), or null if the slug is incomplete
  */
 export function parsedSlugToUuid(parsed: ParsedSlug): UUID | null {
   if (!parsed.isComplete) {
     return null;
   }
+  // Base32 IDs are already in their final form, return as-is
+  if (isValidBase32Id(parsed.partialId)) {
+    return parsed.partialId;
+  }
+  // Base64 compact UUIDs can be converted back to full UUID format
   try {
     return compactToUuid(parsed.partialId);
   } catch {
@@ -174,6 +188,7 @@ export function calculateUniquePrefixLength(encodedIds: string[]): number {
   for (let i = 0; i < sorted.length - 1; i++) {
     const a = sorted[i];
     const b = sorted[i + 1];
+    if (!a || !b) continue;
 
     // Find length of common prefix
     let commonLen = 0;
@@ -229,7 +244,7 @@ export function createSlugMatcher(
   // Pre-compute encoded IDs and unique prefix length
   const encodedTasks = tasks.map((task) => ({
     ...task,
-    encodedId: uuidToCompact(task.id),
+    encodedId: normalizeUuid(task.id),
   }));
 
   const encodedIds = encodedTasks.map((t) => t.encodedId);
@@ -291,8 +306,9 @@ export function isTaskSlugPattern(str: string): boolean {
  */
 export function isBase64UrlPattern(str: string): boolean {
   const trimmed = str.trim();
-  // Must be at least 1 character and at most 22 (full UUID length)
-  if (trimmed.length === 0 || trimmed.length > 22) {
+  // Must be at least 1 character and at most 26 (full Base32 ID length)
+  // Legacy Base64 IDs are 22 chars, new Base32 IDs are 26 chars
+  if (trimmed.length === 0 || trimmed.length > 26) {
     return false;
   }
   // Must be valid base64url characters only

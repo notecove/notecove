@@ -131,6 +131,7 @@ export function extractLinks(text: string): UUID[] {
   while ((match = regex.exec(text)) !== null) {
     // Extract the UUID from the capture group (match[1])
     const id = match[1];
+    if (!id) continue;
     // Normalize full UUIDs to lowercase for consistency
     // Compact IDs are case-sensitive (base64url) so keep them as-is
     const normalizedId = isFullUuidFormat(id) ? id.toLowerCase() : id;

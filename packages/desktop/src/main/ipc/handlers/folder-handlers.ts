@@ -7,7 +7,7 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { FolderData, NoteCache } from '@notecove/shared';
-import { generateCompactId } from '@notecove/shared';
+import { generateBase32Id } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 
 /**
@@ -117,7 +117,7 @@ function handleCreateFolder(ctx: HandlerContext) {
     }
 
     // Generate new folder ID
-    const folderId = generateCompactId();
+    const folderId = generateBase32Id();
 
     // Find alphabetical insertion position among siblings (case-insensitive)
     const sortedSiblings = [...siblings].sort((a, b) =>

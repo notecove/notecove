@@ -7,39 +7,37 @@ import {
   NOTE_MIN_PREFIX_LENGTH,
 } from '../note-slug';
 import { FULL_ENCODED_LENGTH } from '../task-slug';
-import { uuidToCompact } from '../uuid-encoding';
 
 describe('note-slug', () => {
-  // Test UUIDs and their compact forms
-  const testUuid1 = '550e8400-e29b-41d4-a716-446655440000';
-  const testUuid2 = '123e4567-e89b-12d3-a456-426614174000';
+  // Test Base32 IDs (26 characters)
+  const testId1 = '0a1b2c3d4e5f6g7h8j9kmn0pqr';
+  const testId2 = 'xyz9mn0p1q2r3s4t5v6w7x8y9k';
 
   describe('formatNoteSlug', () => {
     it('should format a note slug with minimum prefix length', () => {
-      const encoded = uuidToCompact(testUuid1);
-      const result = formatNoteSlug(testUuid1, NOTE_MIN_PREFIX_LENGTH);
+      const result = formatNoteSlug(testId1, NOTE_MIN_PREFIX_LENGTH);
 
       expect(result.uniquePrefix).toHaveLength(NOTE_MIN_PREFIX_LENGTH);
       expect(result.short).toBe(`${NOTE_SLUG_PREFIX}-${result.uniquePrefix}`);
       expect(result.full).toBe(`${NOTE_SLUG_PREFIX}-${result.uniquePrefix}:${result.rest}`);
-      expect(result.uniquePrefix + result.rest).toBe(encoded);
+      expect(result.uniquePrefix + result.rest).toBe(testId1);
     });
 
     it('should use longer prefix when specified', () => {
-      const result = formatNoteSlug(testUuid1, 5);
+      const result = formatNoteSlug(testId1, 5);
 
       expect(result.uniquePrefix).toHaveLength(5);
       expect(result.rest).toHaveLength(FULL_ENCODED_LENGTH - 5);
     });
 
     it('should enforce minimum prefix length', () => {
-      const result = formatNoteSlug(testUuid1, 1);
+      const result = formatNoteSlug(testId1, 1);
 
       expect(result.uniquePrefix).toHaveLength(NOTE_MIN_PREFIX_LENGTH);
     });
 
     it('should handle compact UUID input', () => {
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
       const result = formatNoteSlug(encoded, NOTE_MIN_PREFIX_LENGTH);
 
       expect(result.short).toBe(
@@ -58,7 +56,7 @@ describe('note-slug', () => {
     });
 
     it('should parse a full slug with colon', () => {
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
       const prefix = encoded.substring(0, NOTE_MIN_PREFIX_LENGTH);
       const rest = encoded.substring(NOTE_MIN_PREFIX_LENGTH);
       const result = parseNoteSlug(`note-${prefix}:${rest}`);
@@ -69,7 +67,7 @@ describe('note-slug', () => {
     });
 
     it('should parse a full slug without colon', () => {
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
       const result = parseNoteSlug(`note-${encoded}`);
 
       expect(result).not.toBeNull();
@@ -119,14 +117,14 @@ describe('note-slug', () => {
 
   describe('parsedNoteSlugToUuid', () => {
     it('should convert complete parsed slug to UUID', () => {
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
       const parsed = parseNoteSlug(`note-${encoded}`);
 
       expect(parsed).not.toBeNull();
       expect(parsed!.isComplete).toBe(true);
 
       const uuid = parsedNoteSlugToUuid(parsed!);
-      expect(uuid).toBe(testUuid1);
+      expect(uuid).toBe(testId1);
     });
 
     it('should return null for incomplete slug', () => {
@@ -163,19 +161,19 @@ describe('note-slug', () => {
 
   describe('round-trip conversion', () => {
     it('should convert UUID to slug and back', () => {
-      const encoded = uuidToCompact(testUuid1);
-      const slug = formatNoteSlug(testUuid1, NOTE_MIN_PREFIX_LENGTH);
+      const encoded = testId1;
+      const slug = formatNoteSlug(testId1, NOTE_MIN_PREFIX_LENGTH);
 
       const parsed = parseNoteSlug(slug.full);
       expect(parsed).not.toBeNull();
       expect(parsed!.isComplete).toBe(true);
 
       const recovered = parsedNoteSlugToUuid(parsed!);
-      expect(recovered).toBe(testUuid1);
+      expect(recovered).toBe(testId1);
     });
 
     it('should work with different UUIDs', () => {
-      for (const uuid of [testUuid1, testUuid2]) {
+      for (const uuid of [testId1, testId2]) {
         const slug = formatNoteSlug(uuid, NOTE_MIN_PREFIX_LENGTH);
         const parsed = parseNoteSlug(slug.full);
         const recovered = parsedNoteSlugToUuid(parsed!);

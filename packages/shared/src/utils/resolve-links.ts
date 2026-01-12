@@ -39,6 +39,7 @@ export async function resolveLinks(text: string, resolver: NoteTitleResolver): P
   for (const match of matches) {
     // Only lowercase full UUIDs for consistency - compact UUIDs are case-sensitive
     const rawId = match[1];
+    if (!rawId) continue;
     linkIds.add(isFullUuid(rawId) ? rawId.toLowerCase() : rawId);
   }
 

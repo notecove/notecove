@@ -6,8 +6,6 @@
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { randomUUID } from 'crypto';
-import * as Y from 'yjs';
 import type { Database } from '@notecove/shared';
 import {
   markdownToProsemirrorWithMetadata,
@@ -22,6 +20,7 @@ import {
   extractTags,
   ImageStorage,
   SyncDirectoryStructure,
+  generateBase32Id,
   type FileSystemAdapter,
   type ProseMirrorNode,
 } from '@notecove/shared';
@@ -147,7 +146,7 @@ export class ImportService {
       // This allows links between notes to be resolved during creation
       const pathToNoteId = new Map<string, string>();
       for (const file of scanResult.files) {
-        const noteId = randomUUID();
+        const noteId = generateBase32Id();
         pathToNoteId.set(file.relativePath, noteId);
         // Also add without extension for convenience
         if (file.relativePath.endsWith('.md')) {
@@ -405,7 +404,7 @@ export class ImportService {
     }
 
     // Create folder in CRDT
-    const folderId = randomUUID();
+    const folderId = generateBase32Id();
     folderTree.createFolder({
       id: folderId,
       name: uniqueName,

@@ -24,7 +24,7 @@ import {
   normalizeUuid,
   formatTaskSlug,
   calculateUniquePrefixLength,
-  generateCompactId,
+  generateBase32Id,
   isTaskSlugPattern,
   isBase64UrlPattern,
   parseTaskSlug,
@@ -153,7 +153,7 @@ export class TaskRepository {
    * Create a new task
    */
   async createTask(input: CreateTaskInput): Promise<TaskCache> {
-    const noteId = generateCompactId();
+    const noteId = generateBase32Id();
     const now = Date.now();
 
     // Get project to validate and get defaults

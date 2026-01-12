@@ -14,6 +14,7 @@
 
 import type { UUID } from '../types';
 import { normalizeUuid, compactToUuid, isCompactUuid } from './uuid-encoding';
+import { isValidBase32Id } from './id-generation';
 
 /**
  * Fixed prefix for all note slugs
@@ -26,9 +27,10 @@ export const NOTE_SLUG_PREFIX = 'note';
 export const NOTE_MIN_PREFIX_LENGTH = 3;
 
 /**
- * Full base64url UUID length (without dashes)
+ * Full encoded UUID length (Base32 format)
+ * Note: Legacy Base64 IDs are 22 chars, new Base32 IDs are 26 chars
  */
-const FULL_ENCODED_ID_LENGTH = 22;
+const FULL_ENCODED_ID_LENGTH = 26;
 
 /**
  * Formatted note slug with display options
@@ -95,6 +97,10 @@ export function parseNoteSlug(slug: string): ParsedNoteSlug | null {
   }
 
   const [, firstPart, secondPart] = match;
+  if (!firstPart) {
+    return null;
+  }
+
   const partialId = secondPart !== undefined ? firstPart + secondPart : firstPart;
 
   // Validate that the partial ID only contains valid base64url characters
@@ -102,11 +108,12 @@ export function parseNoteSlug(slug: string): ParsedNoteSlug | null {
     return null;
   }
 
-  // Check if it's the full 22-char ID
+  // Check if it's the full 26-char ID
   const isComplete = partialId.length === FULL_ENCODED_ID_LENGTH;
 
-  // If it's supposedly complete, validate it can be decoded
-  if (isComplete && !isCompactUuid(partialId)) {
+  // If it's supposedly complete, validate it's a valid ID format
+  // Support both Base64 (22 chars, legacy) and Base32 (26 chars, current)
+  if (isComplete && !isCompactUuid(partialId) && !isValidBase32Id(partialId)) {
     return null;
   }
 
@@ -117,15 +124,22 @@ export function parseNoteSlug(slug: string): ParsedNoteSlug | null {
 }
 
 /**
- * Convert a parsed note slug to a full UUID (if complete)
+ * Convert a parsed note slug to a full ID (if complete)
+ * For Base32 IDs, returns the ID as-is since they're already in final form.
+ * For Base64 compact UUIDs, converts back to full UUID format.
  *
  * @param parsed - The parsed slug
- * @returns The full UUID, or null if the slug is incomplete
+ * @returns The ID (Base32 or full UUID), or null if the slug is incomplete
  */
 export function parsedNoteSlugToUuid(parsed: ParsedNoteSlug): UUID | null {
   if (!parsed.isComplete) {
     return null;
   }
+  // Base32 IDs are already in their final form, return as-is
+  if (isValidBase32Id(parsed.partialId)) {
+    return parsed.partialId;
+  }
+  // Base64 compact UUIDs can be converted back to full UUID format
   try {
     return compactToUuid(parsed.partialId);
   } catch {

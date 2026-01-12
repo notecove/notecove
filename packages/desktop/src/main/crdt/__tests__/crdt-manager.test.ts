@@ -12,7 +12,7 @@
 import * as Y from 'yjs';
 import { CRDTManagerImpl } from '../crdt-manager';
 import type { AppendLogManager, ActivityLogger, NoteVectorClock } from '@shared/storage';
-import type { Database } from '@notecove/shared';
+import type { SqliteDatabase } from '../../database/database';
 
 // Mock the shared dependencies
 jest.mock('@shared/storage', () => {
@@ -102,10 +102,10 @@ function createMockStorageManager(): jest.Mocked<AppendLogManager> {
 }
 
 // Create mock database factory
-function createMockDatabase(): jest.Mocked<Database> {
+function createMockDatabase(): jest.Mocked<SqliteDatabase> {
   return {
     getNote: jest.fn().mockResolvedValue({ sdId: 'default' }),
-  } as unknown as jest.Mocked<Database>;
+  } as unknown as jest.Mocked<SqliteDatabase>;
 }
 
 // Create mock activity logger factory
@@ -118,7 +118,7 @@ function createMockActivityLogger(): jest.Mocked<ActivityLogger> {
 describe('CRDTManagerImpl', () => {
   let manager: CRDTManagerImpl;
   let mockStorageManager: jest.Mocked<AppendLogManager>;
-  let mockDatabase: jest.Mocked<Database>;
+  let mockDatabase: jest.Mocked<SqliteDatabase>;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -692,7 +692,7 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
 
   let manager: CRDTManagerImpl;
   let mockStorageManager: jest.Mocked<AppendLogManager>;
-  let mockDatabase: jest.Mocked<Database>;
+  let mockDatabase: jest.Mocked<SqliteDatabase>;
 
   // Import the real DocumentSnapshot to get actual sequence validation
   const RealStorage: typeof import('@shared/storage') = jest.requireActual('@shared/storage');
@@ -721,7 +721,7 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
         modified: 1000,
       }),
       upsertNote: jest.fn().mockResolvedValue(undefined),
-    } as unknown as jest.Mocked<Database>;
+    } as unknown as jest.Mocked<SqliteDatabase>;
 
     manager = new CRDTManagerImpl(mockStorageManager, mockDatabase);
   });
@@ -837,12 +837,12 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
   // Tests for the feature: "When a note is edited, its modified timestamp should update"
   // This test suite verifies that applyUpdate updates the modified timestamp in:
   // 1. CRDT metadata (via NoteDoc.updateMetadata)
-  // 2. Database cache (via database.upsertNote)
+  // 2. SqliteDatabase cache (via database.upsertNote)
   // 3. Broadcasts an event to renderer (via modifiedUpdateCallback)
 
   let manager: CRDTManagerImpl;
   let mockStorageManager: jest.Mocked<AppendLogManager>;
-  let mockDatabase: jest.Mocked<Database>;
+  let mockDatabase: jest.Mocked<SqliteDatabase>;
   let testDoc: Y.Doc;
 
   beforeEach(() => {
@@ -882,7 +882,7 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
         modified: 1000, // Old timestamp
       }),
       upsertNote: jest.fn().mockResolvedValue(undefined),
-    } as unknown as jest.Mocked<Database>;
+    } as unknown as jest.Mocked<SqliteDatabase>;
 
     manager = new CRDTManagerImpl(mockStorageManager, mockDatabase);
   });

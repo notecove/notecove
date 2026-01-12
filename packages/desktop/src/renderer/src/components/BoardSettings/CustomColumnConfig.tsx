@@ -7,6 +7,7 @@
  */
 
 import { useCallback } from 'react';
+import { generateBase32Id } from '../../utils/id-generation';
 import {
   Box,
   Button,
@@ -48,7 +49,7 @@ export function CustomColumnConfig({ columns, onChange }: CustomColumnConfigProp
   // Add a new column
   const handleAddColumn = useCallback(() => {
     const newColumn: KanbanColumnConfig = {
-      id: crypto.randomUUID(),
+      id: generateBase32Id(),
       name: `Column ${columns.length + 1}`,
       order: columns.length,
     };

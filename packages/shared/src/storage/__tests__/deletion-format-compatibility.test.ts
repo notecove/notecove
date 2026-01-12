@@ -103,7 +103,7 @@ describe('Deletion Log Format Compatibility', () => {
   });
 
   it('should parse basic-note.log correctly', () => {
-    const fixturePath = path.join(fixturesDir, 'basic-note.log');
+    const fixturePath = path.join(fixturesDir, 'basic-note.fixture');
     const content = fs.readFileSync(fixturePath, 'utf-8');
     const parsed = parseDeletionLog(content);
 
@@ -111,7 +111,7 @@ describe('Deletion Log Format Compatibility', () => {
   });
 
   it('should parse mixed-items.log correctly', () => {
-    const fixturePath = path.join(fixturesDir, 'mixed-items.log');
+    const fixturePath = path.join(fixturesDir, 'mixed-items.fixture');
     const content = fs.readFileSync(fixturePath, 'utf-8');
     const parsed = parseDeletionLog(content);
 
@@ -119,7 +119,7 @@ describe('Deletion Log Format Compatibility', () => {
   });
 
   it('should parse edge-cases.log correctly', () => {
-    const fixturePath = path.join(fixturesDir, 'edge-cases.log');
+    const fixturePath = path.join(fixturesDir, 'edge-cases.fixture');
     const content = fs.readFileSync(fixturePath, 'utf-8');
     const parsed = parseDeletionLog(content);
 

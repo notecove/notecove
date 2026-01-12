@@ -12,6 +12,7 @@ import type {
   TypeConfig,
   ProjectCache,
 } from '../types/electron';
+import { generateBase32Id } from '../utils/id-generation';
 
 /**
  * Hook to fetch a single task by ID
@@ -923,7 +924,7 @@ export function useProjectStates(projectId: string | null) {
   const addState = useCallback(
     async (config: { name: string; color: string; isTerminal: boolean }) => {
       if (!projectId) return;
-      const id = crypto.randomUUID();
+      const id = generateBase32Id();
       await window.electronAPI.project.addState(projectId, { id, ...config });
     },
     [projectId]
@@ -1031,7 +1032,7 @@ export function useProjectTypes(projectId: string | null) {
   const addType = useCallback(
     async (config: { name: string; icon?: string }) => {
       if (!projectId) return;
-      const id = crypto.randomUUID();
+      const id = generateBase32Id();
       await window.electronAPI.project.addType(projectId, { id, ...config });
     },
     [projectId]
@@ -1154,7 +1155,7 @@ export function useProjectBoards(projectId: string | null) {
       }>;
     }) => {
       if (!projectId) return;
-      const id = crypto.randomUUID();
+      const id = generateBase32Id();
       await window.electronAPI.project.addBoard(projectId, { id, ...config });
     },
     [projectId]

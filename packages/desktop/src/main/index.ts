@@ -5,7 +5,6 @@
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
 import { join } from 'path';
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
-import type { Database } from '@notecove/shared';
 import {
   AppendLogManager,
   SyncDirectoryStructure,
@@ -99,7 +98,7 @@ if (process.platform === 'darwin' && process.env['NODE_ENV'] === 'test') {
 
 let mainWindow: BrowserWindow | null = null;
 let webServerManager: WebServerManager | null = null;
-let database: Database | null = null;
+let database: SqliteDatabase | null = null;
 let configManager: ConfigManager | null = null;
 let selectedProfileId: string | null = null;
 let selectedProfileName: string | null = null;
@@ -177,7 +176,7 @@ async function restoreWindows(): Promise<boolean> {
  *
  * @param profileId - Optional profile ID for profile-specific database path
  */
-async function initializeDatabase(profileId?: string): Promise<Database> {
+async function initializeDatabase(profileId?: string): Promise<SqliteDatabase> {
   // Initialize config manager if not already done
   if (!configManager) {
     const configPath = process.env['TEST_CONFIG_PATH'] ?? undefined;
@@ -474,42 +473,35 @@ void app.whenReady().then(async () => {
       profileId = uuidToCompact(selectedProfileId);
       console.log(`[ProfileId] Normalized to compact: ${selectedProfileId} → ${profileId}`);
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
     storageManager = new AppendLogManager(
-      fsAdapter as any,
+      fsAdapter,
       {
         ...database,
         getNoteSyncState: (noteId: string, sdId: string) => {
           if (!database) throw new Error('Database not initialized');
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          return (database as any).getNoteSyncState(noteId, sdId);
+          return database.getNoteSyncState(noteId, sdId);
         },
-        upsertNoteSyncState: (state: any) => {
+        upsertNoteSyncState: (state) => {
           if (!database) throw new Error('Database not initialized');
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          return (database as any).upsertNoteSyncState(state);
+          return database.upsertNoteSyncState(state);
         },
         getFolderSyncState: (sdId: string) => {
           if (!database) throw new Error('Database not initialized');
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          return (database as any).getFolderSyncState(sdId);
+          return database.getFolderSyncState(sdId);
         },
-        upsertFolderSyncState: (state: any) => {
+        upsertFolderSyncState: (state) => {
           if (!database) throw new Error('Database not initialized');
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          return (database as any).upsertFolderSyncState(state);
+          return database.upsertFolderSyncState(state);
         },
         getProjectsSyncState: (sdId: string) => {
           if (!database) throw new Error('Database not initialized');
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          return (database as any).getProjectsSyncStateRepository().getProjectsSyncState(sdId);
+          return database.getProjectsSyncStateRepository().getProjectsSyncState(sdId);
         },
-        upsertProjectsSyncState: (state: any) => {
+        upsertProjectsSyncState: (state) => {
           if (!database) throw new Error('Database not initialized');
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          return (database as any).getProjectsSyncStateRepository().upsertProjectsSyncState(state);
+          return database.getProjectsSyncStateRepository().upsertProjectsSyncState(state);
         },
-      } as any,
+      },
       profileId,
       instanceId
     );

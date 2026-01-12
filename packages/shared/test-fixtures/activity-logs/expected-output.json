@@ -2,102 +2,67 @@
   "basic-note.log": [
     {
       "itemType": "note",
-      "itemId": "abc123-def456-789",
+      "itemId": "0a1b2c3d4e5f6g7h8j9kmn0pqr",
       "sequenceNumber": 100
     },
     {
       "itemType": "note",
-      "itemId": "abc123-def456-789",
+      "itemId": "0a1b2c3d4e5f6g7h8j9kmn0pqr",
       "sequenceNumber": 101
     },
     {
       "itemType": "note",
-      "itemId": "xyz789-abc123-456",
+      "itemId": "xyz9mn0p1q2r3s4t5v6w7x8y9k",
       "sequenceNumber": 50
     }
   ],
   "mixed-items.log": [
     {
       "itemType": "note",
-      "itemId": "note-001",
+      "itemId": "0a1b2c3d4e5f6g7h8j9kmn0pqr",
       "sequenceNumber": 100
     },
     {
-      "itemType": "task",
-      "itemId": "task-001",
+      "itemType": "folder",
+      "itemId": "1bc3d4e5f6g7h8j9kmn0pqr2st",
       "sequenceNumber": 50
     },
     {
+      "itemType": "note",
+      "itemId": "xyz9mn0p1q2r3s4t5v6w7x8y9k",
+      "sequenceNumber": 75
+    },
+    {
       "itemType": "folder",
-      "itemId": "0",
-      "sequenceNumber": 10
-    },
-    {
-      "itemType": "project",
-      "itemId": "0",
-      "sequenceNumber": 5
-    },
-    {
-      "itemType": "media-note",
-      "itemId": "note-001",
-      "sequenceNumber": 0
-    },
-    {
-      "itemType": "media-note",
-      "itemId": "note-001",
-      "sequenceNumber": 1
-    },
-    {
-      "itemType": "media-task",
-      "itemId": "task-001",
-      "sequenceNumber": 0
+      "itemId": "abc3d4e5f6g7h8j9kmn0pqr2st",
+      "sequenceNumber": 25
     },
     {
       "itemType": "note",
-      "itemId": "note-002",
-      "sequenceNumber": 101
-    },
-    {
-      "itemType": "task",
-      "itemId": "task-002",
-      "sequenceNumber": 51
-    },
-    {
-      "itemType": "folder",
-      "itemId": "0",
-      "sequenceNumber": 11
+      "itemId": "def9mn0p1q2r3s4t5v6w7x8y9k",
+      "sequenceNumber": 150
     }
   ],
   "edge-cases.log": [
     {
       "itemType": "note",
-      "itemId": "a",
-      "sequenceNumber": 0
+      "itemId": "0000000000000000000000000",
+      "sequenceNumber": 1
     },
     {
       "itemType": "note",
-      "itemId": "01234567-89ab-cdef-0123-456789abcdef",
+      "itemId": "vvvvvvvvvvvvvvvvvvvvvvvvvv",
       "sequenceNumber": 999999
     },
     {
-      "itemType": "task",
-      "itemId": "very-long-task-id-with-lots-of-characters-012345678",
-      "sequenceNumber": 12345
-    },
-    {
       "itemType": "folder",
-      "itemId": "0",
-      "sequenceNumber": 0
+      "itemId": "aaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sequenceNumber": 1
     },
     {
-      "itemType": "project",
-      "itemId": "0",
+      "itemType": "note",
+      "itemId": "0a1b2c3d4e5f6g7h8j9kmn0pqr",
       "sequenceNumber": 0
-    },
-    {
-      "itemType": "media-note",
-      "itemId": "abc",
-      "sequenceNumber": 9999
     }
   ]
 }

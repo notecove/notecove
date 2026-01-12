@@ -7,34 +7,33 @@ import {
   MIN_UNIQUE_PREFIX_LENGTH,
   FULL_ENCODED_LENGTH,
 } from '../task-slug';
-import { uuidToCompact, compactToUuid } from '../uuid-encoding';
+import { compactToUuid } from '../uuid-encoding';
 
 describe('task-slug', () => {
-  // Test UUIDs and their compact forms
-  const testUuid1 = '550e8400-e29b-41d4-a716-446655440000';
-  const testUuid2 = '550e8400-e29b-41d4-a716-446655440001';
-  const testUuid3 = '123e4567-e89b-12d3-a456-426614174000';
+  // Test Base32 IDs (26 characters)
+  const testId1 = '0a1b2c3d4e5f6g7h8j9kmn0pqr';
+  const testId2 = '0a1b2c3d4e5f6g7h8j9kmn0pqs';
+  const testId3 = 'xyz9mn0p1q2r3s4t5v6w7x8y9k';
 
   describe('formatTaskSlug', () => {
     it('should format a task slug with minimum prefix length', () => {
-      const encoded = uuidToCompact(testUuid1);
-      const result = formatTaskSlug('myproj', testUuid1, MIN_UNIQUE_PREFIX_LENGTH);
+      const result = formatTaskSlug('myproj', testId1, MIN_UNIQUE_PREFIX_LENGTH);
 
       expect(result.uniquePrefix).toHaveLength(MIN_UNIQUE_PREFIX_LENGTH);
       expect(result.short).toBe(`myproj-${result.uniquePrefix}`);
       expect(result.full).toBe(`myproj-${result.uniquePrefix}:${result.rest}`);
-      expect(result.uniquePrefix + result.rest).toBe(encoded);
+      expect(result.uniquePrefix + result.rest).toBe(testId1);
     });
 
     it('should use longer prefix when specified', () => {
-      const result = formatTaskSlug('proj', testUuid1, 5);
+      const result = formatTaskSlug('proj', testId1, 5);
 
       expect(result.uniquePrefix).toHaveLength(5);
       expect(result.rest).toHaveLength(FULL_ENCODED_LENGTH - 5);
     });
 
     it('should enforce minimum prefix length', () => {
-      const result = formatTaskSlug('proj', testUuid1, 1);
+      const result = formatTaskSlug('proj', testId1, 1);
 
       expect(result.uniquePrefix).toHaveLength(MIN_UNIQUE_PREFIX_LENGTH);
     });
@@ -51,7 +50,7 @@ describe('task-slug', () => {
     });
 
     it('should parse a full slug with colon', () => {
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
       const prefix = encoded.substring(0, MIN_UNIQUE_PREFIX_LENGTH);
       const rest = encoded.substring(MIN_UNIQUE_PREFIX_LENGTH);
       const result = parseTaskSlug(`myproj-${prefix}:${rest}`);
@@ -63,7 +62,7 @@ describe('task-slug', () => {
     });
 
     it('should parse a full slug without colon', () => {
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
       const result = parseTaskSlug(`myproj-${encoded}`);
 
       expect(result).not.toBeNull();
@@ -116,14 +115,14 @@ describe('task-slug', () => {
 
   describe('parsedSlugToUuid', () => {
     it('should convert complete parsed slug to UUID', () => {
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
       const parsed = parseTaskSlug(`myproj-${encoded}`);
 
       expect(parsed).not.toBeNull();
       expect(parsed!.isComplete).toBe(true);
 
       const uuid = parsedSlugToUuid(parsed!);
-      expect(uuid).toBe(testUuid1);
+      expect(uuid).toBe(testId1);
     });
 
     it('should return null for incomplete slug', () => {
@@ -183,45 +182,45 @@ describe('task-slug', () => {
 
   describe('createSlugMatcher', () => {
     const tasks = [
-      { id: testUuid1, title: 'Task One' },
-      { id: testUuid2, title: 'Task Two' },
-      { id: testUuid3, title: 'Task Three' },
+      { id: testId1, title: 'Task One' },
+      { id: testId2, title: 'Task Two' },
+      { id: testId3, title: 'Task Three' },
     ];
 
     it('should find exact match with full slug', () => {
       const matcher = createSlugMatcher('myproj', tasks);
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
 
       const result = matcher(`myproj-${encoded}`);
 
       expect(result.type).toBe('exact');
       expect(result.matches).toHaveLength(1);
-      expect(result.matches[0]!.taskId).toBe(testUuid1);
+      expect(result.matches[0]!.taskId).toBe(testId1);
       expect(result.matches[0]!.title).toBe('Task One');
     });
 
     it('should find exact match with short slug', () => {
       const matcher = createSlugMatcher('myproj', tasks);
       // Get a unique prefix that only matches one task
-      const encoded1 = uuidToCompact(testUuid1);
-      const encoded3 = uuidToCompact(testUuid3);
+      const encoded1 = testId1;
+      const encoded3 = testId3;
 
-      // testUuid1 and testUuid2 start with the same prefix, testUuid3 is different
-      // So using a prefix from testUuid3 should give exact match
+      // testId1 and testId2 start with the same prefix, testId3 is different
+      // So using a prefix from testId3 should give exact match
       const uniquePrefix = encoded3.substring(0, 6); // use 6 chars to be safe
 
       const result = matcher(`myproj-${uniquePrefix}`);
 
       expect(result.type).toBe('exact');
       expect(result.matches).toHaveLength(1);
-      expect(result.matches[0]!.taskId).toBe(testUuid3);
+      expect(result.matches[0]!.taskId).toBe(testId3);
     });
 
     it('should return ambiguous for prefix matching multiple tasks', () => {
       const matcher = createSlugMatcher('myproj', tasks);
-      // testUuid1 and testUuid2 are very similar (only differ in last char)
-      const encoded1 = uuidToCompact(testUuid1);
-      const encoded2 = uuidToCompact(testUuid2);
+      // testId1 and testId2 are very similar (only differ in last char)
+      const encoded1 = testId1;
+      const encoded2 = testId2;
 
       // Find common prefix
       let commonLen = 0;
@@ -250,7 +249,7 @@ describe('task-slug', () => {
 
     it('should return not_found for wrong project prefix', () => {
       const matcher = createSlugMatcher('myproj', tasks);
-      const encoded = uuidToCompact(testUuid1);
+      const encoded = testId1;
 
       const result = matcher(`wrongproj-${encoded}`);
 
@@ -300,8 +299,8 @@ describe('task-slug', () => {
       expect(isBase64UrlPattern('')).toBe(false);
       expect(isBase64UrlPattern('abc@def')).toBe(false); // invalid char
       expect(isBase64UrlPattern('abc def')).toBe(false); // space
-      // 23 chars is too long (max is 22 for full UUID)
-      expect(isBase64UrlPattern('12345678901234567890123')).toBe(false);
+      // 27 chars is too long (max is 26 for full Base32 ID)
+      expect(isBase64UrlPattern('123456789012345678901234567')).toBe(false);
     });
   });
 });

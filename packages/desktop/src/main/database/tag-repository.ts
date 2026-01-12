@@ -3,8 +3,8 @@
  * Handles all tag operations
  */
 
-import { randomUUID } from 'crypto';
 import type { DatabaseAdapter, Tag, NoteCache, UUID } from '@notecove/shared';
+import { generateBase32Id } from '@notecove/shared';
 
 export class TagRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -17,7 +17,7 @@ export class TagRepository {
     }
 
     // Generate UUID for new tag
-    const id = randomUUID() as UUID;
+    const id = generateBase32Id();
     await this.adapter.exec('INSERT INTO tags (id, name) VALUES (?, ?)', [id, name]);
 
     return { id, name };

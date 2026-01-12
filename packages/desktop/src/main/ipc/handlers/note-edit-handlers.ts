@@ -17,7 +17,7 @@ import {
   extractSnippet,
   resolveLinks,
   ImageStorage,
-  generateCompactId,
+  generateBase32Id,
   SyncDirectoryStructure,
 } from '@notecove/shared';
 import { extractImageReferencesFromXmlFragment } from '../../image-cleanup-manager';
@@ -58,7 +58,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
       throw new Error(`Source note ${sourceNoteId} not found`);
     }
 
-    const newNoteId = generateCompactId();
+    const newNoteId = generateBase32Id();
 
     let sourceDoc = crdtManager.getDocument(sourceNoteId);
     const wasSourceLoaded = sourceDoc != null;
@@ -509,7 +509,7 @@ async function moveNoteToSD_Legacy(
 ): Promise<void> {
   const { database, broadcastToAll } = ctx;
 
-  const targetNoteId: string = generateCompactId();
+  const targetNoteId: string = generateBase32Id();
 
   // Get SD paths for image copy
   const sourceSD = await database.getStorageDir(sourceSdId);

@@ -7,6 +7,7 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
+import { generateBase32Id } from '../../utils/id-generation';
 import {
   Dialog,
   DialogTitle,
@@ -80,7 +81,7 @@ export function BoardSettingsDialog({
   // Handle save
   const handleSave = useCallback(() => {
     const boardConfig: KanbanBoardConfig = {
-      id: board?.id ?? crypto.randomUUID(),
+      id: board?.id ?? generateBase32Id(),
       name: name.trim() || 'Unnamed Board',
       boardType,
       columns,
@@ -175,7 +176,7 @@ function getDefaultColumns(
     // Default custom board with some example columns
     return [
       {
-        id: crypto.randomUUID(),
+        id: generateBase32Id(),
         name: 'All Tasks',
         order: 0,
       },
