@@ -4,10 +4,16 @@
  * Synchronizes permanent deletions across multiple instances by reading other
  * instances' deletion logs and triggering local permanent deletes.
  *
- * Log format: {noteId}|{timestamp}\n
+ * New log format (Phase 2): itemtype|itemid|timestamp|vectorclock
+ * Old log format (deprecated): {noteId}|{timestamp}
  */
 
 import type { FileSystemAdapter } from './types';
+import {
+  deserializeVectorClock,
+  isNewerOrConcurrent,
+  type VectorClock,
+} from '../utils/vector-clock';
 
 /** Parsed deletion log filename information */
 interface ParsedDeletionFilename {
@@ -19,19 +25,108 @@ interface ParsedDeletionFilename {
   instanceId: string;
 }
 
+/** Parsed deletion log entry */
+interface ParsedDeletionEntry {
+  /** Item type ('note' for old format, specific type for new format) */
+  itemType: string;
+  /** Item ID */
+  itemId: string;
+  /** Timestamp (ms) */
+  timestamp: number;
+  /** Vector clock (null for old format) */
+  vectorClock: VectorClock | null;
+}
+
+/**
+ * Parse a deletion log line to extract item info and vector clock.
+ *
+ * Supports two formats:
+ * - New (Phase 2): itemtype|itemid|timestamp|vectorclock
+ * - Old (deprecated): noteId|timestamp
+ *
+ * @param line - The deletion log line to parse
+ * @returns Parsed entry, or null if line is malformed
+ */
+function parseDeletionLine(line: string): ParsedDeletionEntry | null {
+  const parts = line.split('|');
+  if (parts.length < 2) return null;
+
+  // Detect format by checking if we have 4 parts (new format)
+  if (parts.length === 4) {
+    // New format: itemtype|itemid|timestamp|vectorclock
+    const itemType = parts[0];
+    const itemId = parts[1];
+    const timestampStr = parts[2];
+    const vcJson = parts[3];
+
+    if (!itemType || !itemId || !timestampStr || !vcJson) return null;
+
+    const timestamp = parseInt(timestampStr, 10);
+    if (isNaN(timestamp)) return null;
+
+    const vectorClock = deserializeVectorClock(vcJson);
+
+    return {
+      itemType,
+      itemId,
+      timestamp,
+      vectorClock,
+    };
+  } else if (parts.length === 2) {
+    // Old format: noteId|timestamp
+    const noteId = parts[0];
+    const timestampStr = parts[1];
+
+    if (!noteId || !timestampStr) return null;
+
+    const timestamp = parseInt(timestampStr, 10);
+    if (isNaN(timestamp)) return null;
+
+    return {
+      itemType: 'note', // Old format is always notes
+      itemId: noteId,
+      timestamp,
+      vectorClock: null, // No vector clock in old format
+    };
+  }
+
+  return null;
+}
+
 /**
  * Parse deletion log filename to extract profile and instance IDs.
  *
- * Supports both formats:
+ * Supports three formats (in priority order):
+ * - Newest: `{profileId}.{instanceId}.log` (dot delimiter)
+ * - New: `{profileId}_{instanceId}.log` (underscore delimiter)
  * - Old: `{instanceId}.log`
- * - New: `{profileId}_{instanceId}.log`
  */
 function parseDeletionFilename(filename: string): ParsedDeletionFilename | null {
   if (!filename.endsWith('.log')) return null;
 
   const baseName = filename.slice(0, -4); // Remove .log
-  const underscoreIndex = baseName.indexOf('_');
 
+  // Try newest format first: {profileId}.{instanceId}.log
+  const dotIndex = baseName.indexOf('.');
+  if (dotIndex !== -1) {
+    const firstPart = baseName.slice(0, dotIndex);
+    const secondPart = baseName.slice(dotIndex + 1);
+
+    // Check if both parts look like valid IDs (22 or 36 chars) and no more dots
+    const isValidIdLength = (s: string) => s.length === 22 || s.length === 36;
+
+    if (isValidIdLength(firstPart) && isValidIdLength(secondPart) && !secondPart.includes('.')) {
+      // Newest format: {profileId}.{instanceId}.log
+      return {
+        filename,
+        profileId: firstPart,
+        instanceId: secondPart,
+      };
+    }
+  }
+
+  // Try new format with underscore: {profileId}_{instanceId}.log
+  const underscoreIndex = baseName.indexOf('_');
   if (underscoreIndex !== -1) {
     const firstPart = baseName.slice(0, underscoreIndex);
     const secondPart = baseName.slice(underscoreIndex + 1);
@@ -59,16 +154,31 @@ function parseDeletionFilename(filename: string): ParsedDeletionFilename | null 
 
 export interface DeletionSyncCallbacks {
   /**
-   * Permanently delete a note from the local database and CRDT manager.
+   * Permanently delete an item from the local database and CRDT manager.
    * This should NOT re-log the deletion (to avoid infinite loops).
-   * Returns true if the note existed and was deleted, false if already gone.
+   * Returns true if the item existed and was deleted, false if already gone.
+   *
+   * @param itemType - The type of item ('note', 'task', 'folder', 'project')
+   * @param itemId - The item ID
    */
-  processRemoteDeletion: (noteId: string) => Promise<boolean>;
+  processRemoteDeletion: (itemType: string, itemId: string) => Promise<boolean>;
 
   /**
-   * Check if a note exists (hasn't been permanently deleted locally)
+   * Check if an item exists (hasn't been permanently deleted locally)
+   *
+   * @param itemType - The type of item ('note', 'task', 'folder', 'project')
+   * @param itemId - The item ID
    */
-  checkNoteExists?: (noteId: string) => Promise<boolean>;
+  checkItemExists?: (itemType: string, itemId: string) => Promise<boolean>;
+
+  /**
+   * Get the current vector clock for an item (for resurrection detection).
+   * Returns null if the item doesn't exist or doesn't have a vector clock yet.
+   *
+   * @param itemType - The type of item ('note', 'task', 'folder', 'project')
+   * @param itemId - The item ID
+   */
+  getItemVectorClock?: (itemType: string, itemId: string) => Promise<VectorClock | null>;
 }
 
 export class DeletionSync {
@@ -141,42 +251,75 @@ export class DeletionSync {
 
           // Process new deletion entries
           for (const line of lines) {
-            const parts = line.split('|');
-            if (parts.length < 2) continue; // Invalid line
+            const parsed = parseDeletionLine(line);
+            if (!parsed) continue; // Invalid line
 
-            const noteId = parts[0];
-            if (!noteId) continue;
+            const { itemType, itemId, timestamp, vectorClock } = parsed;
+
+            // For Phase 2.5, we only handle 'note' items (tasks/folders/projects in future phases)
+            if (itemType !== 'note') {
+              // Skip non-note items for now (will be handled in Phase 6-7)
+              continue;
+            }
 
             // Skip if we've already processed this deletion
-            if (processed.has(noteId)) continue;
+            const trackingKey = `${itemType}:${itemId}`;
+            if (processed.has(trackingKey)) continue;
 
-            // Check if note still exists locally
-            if (this.callbacks.checkNoteExists) {
-              const exists = await this.callbacks.checkNoteExists(noteId);
+            // Resurrection detection: Check if the item was recreated after deletion
+            if (vectorClock && this.callbacks.getItemVectorClock) {
+              try {
+                const currentVc = await this.callbacks.getItemVectorClock(itemType, itemId);
+                if (currentVc) {
+                  // Item exists locally with a vector clock - check if it's a resurrection
+                  if (isNewerOrConcurrent(currentVc, vectorClock)) {
+                    // Current item is newer than or concurrent with the deletion
+                    // This means it was recreated after deletion (e.g., via cross-SD move)
+                    console.log(
+                      `[DeletionSync] Resurrection detected: ${itemType} ${itemId} ` +
+                        `(deletion VC: ${JSON.stringify(vectorClock)}, ` +
+                        `current VC: ${JSON.stringify(currentVc)})`
+                    );
+                    processed.add(trackingKey);
+                    continue; // Don't delete
+                  }
+                }
+              } catch (error) {
+                console.error(
+                  `[DeletionSync] Failed to get vector clock for ${itemType} ${itemId}:`,
+                  error
+                );
+              }
+            }
+
+            // Check if item still exists locally
+            if (this.callbacks.checkItemExists) {
+              const exists = await this.callbacks.checkItemExists(itemType, itemId);
               if (!exists) {
-                // Note already deleted locally, just mark as processed
-                processed.add(noteId);
+                // Item already deleted locally, just mark as processed
+                processed.add(trackingKey);
                 continue;
               }
             }
 
             console.log(
-              `[DeletionSync] Processing remote deletion: note ${noteId} from instance ${otherInstanceId}`
+              `[DeletionSync] Processing remote deletion: ${itemType} ${itemId} from instance ${otherInstanceId} ` +
+                `(timestamp: ${timestamp}${vectorClock ? `, VC: ${JSON.stringify(vectorClock)}` : ''})`
             );
 
             // Process the deletion
             try {
-              const wasDeleted = await this.callbacks.processRemoteDeletion(noteId);
+              const wasDeleted = await this.callbacks.processRemoteDeletion(itemType, itemId);
               if (wasDeleted) {
-                deletedNotes.add(noteId);
-                console.log(`[DeletionSync] Successfully deleted note ${noteId}`);
+                deletedNotes.add(itemId);
+                console.log(`[DeletionSync] Successfully deleted ${itemType} ${itemId}`);
               }
             } catch (error) {
-              console.error(`[DeletionSync] Failed to delete note ${noteId}:`, error);
+              console.error(`[DeletionSync] Failed to delete ${itemType} ${itemId}:`, error);
             }
 
             // Mark as processed regardless of success/failure to avoid retrying
-            processed.add(noteId);
+            processed.add(trackingKey);
           }
         } catch (error) {
           // File might have been deleted or is corrupted
@@ -207,3 +350,6 @@ export class DeletionSync {
     return new Map(Array.from(this.processedDeletions.entries()).map(([k, v]) => [k, new Set(v)]));
   }
 }
+
+// Export parse functions for testing
+export { parseDeletionFilename, parseDeletionLine };

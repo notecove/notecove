@@ -24,7 +24,8 @@ describe('DeletionSync', () => {
 
     mockCallbacks = {
       processRemoteDeletion: jest.fn().mockResolvedValue(true),
-      checkNoteExists: jest.fn().mockResolvedValue(true),
+      checkItemExists: jest.fn().mockResolvedValue(true),
+      getItemVectorClock: jest.fn().mockResolvedValue(null),
     } as jest.Mocked<DeletionSyncCallbacks>;
 
     sync = new DeletionSync(mockFs, instanceId, deletionDir, mockCallbacks);
@@ -58,8 +59,8 @@ describe('DeletionSync', () => {
 
       const deleted = await sync.syncFromOtherInstances();
 
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-1');
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-2');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-1');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-2');
       expect(deleted.has('note-1')).toBe(true);
       expect(deleted.has('note-2')).toBe(true);
     });
@@ -86,7 +87,7 @@ describe('DeletionSync', () => {
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       // Note already deleted locally
-      (mockCallbacks.checkNoteExists as jest.Mock).mockResolvedValue(false);
+      (mockCallbacks.checkItemExists as jest.Mock).mockResolvedValue(false);
 
       await sync.syncFromOtherInstances();
 
@@ -115,8 +116,8 @@ describe('DeletionSync', () => {
       await sync.syncFromOtherInstances();
 
       // Should only process valid entries
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-1');
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-2');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-1');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-2');
       expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(2);
     });
 
@@ -141,7 +142,7 @@ describe('DeletionSync', () => {
 
       // Should only process note-1 (has complete line with trailing \n)
       expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(1);
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-1');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-1');
     });
 
     it('should process truncated line once newline appears', async () => {
@@ -154,7 +155,7 @@ describe('DeletionSync', () => {
 
       await sync.syncFromOtherInstances();
       expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(1);
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-1');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-1');
 
       jest.clearAllMocks();
 
@@ -167,7 +168,7 @@ describe('DeletionSync', () => {
 
       // Now note-2 should be processed
       expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(1);
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-2');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-2');
     });
 
     it('should handle file with only truncated content (no complete lines)', async () => {
@@ -249,8 +250,8 @@ describe('DeletionSync', () => {
       expect(processed.size).toBe(1);
       expect(processed.has('other-instance')).toBe(true);
       const noteIds = processed.get('other-instance');
-      expect(noteIds?.has('note-1')).toBe(true);
-      expect(noteIds?.has('note-2')).toBe(true);
+      expect(noteIds?.has('note:note-1')).toBe(true);
+      expect(noteIds?.has('note:note-2')).toBe(true);
     });
 
     it('should return a deep copy (modifications do not affect internal state)', async () => {
@@ -261,13 +262,13 @@ describe('DeletionSync', () => {
 
       const processed1 = sync.getProcessedDeletions();
       const noteIds = processed1.get('other-instance');
-      noteIds?.add('note-3'); // Modify the copy
+      noteIds?.add('note:note-3'); // Modify the copy
 
       // Get again and verify original not affected
       const processed2 = sync.getProcessedDeletions();
       const noteIds2 = processed2.get('other-instance');
-      expect(noteIds2?.has('note-3')).toBe(false);
-      expect(noteIds2?.has('note-1')).toBe(true);
+      expect(noteIds2?.has('note:note-3')).toBe(false);
+      expect(noteIds2?.has('note:note-1')).toBe(true);
     });
   });
 
@@ -282,7 +283,7 @@ describe('DeletionSync', () => {
 
       await sync.syncFromOtherInstances();
 
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-1');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-1');
     });
 
     it('should handle old format filenames without profile ID', async () => {
@@ -291,7 +292,7 @@ describe('DeletionSync', () => {
 
       await sync.syncFromOtherInstances();
 
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note-1');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-1');
     });
 
     it('should handle mixed old and new format files', async () => {
@@ -331,8 +332,8 @@ describe('DeletionSync', () => {
       // Both should be marked as processed
       const processed = sync.getProcessedDeletions();
       const noteIds = processed.get('other-instance');
-      expect(noteIds?.has('note-1')).toBe(true);
-      expect(noteIds?.has('note-2')).toBe(true);
+      expect(noteIds?.has('note:note-1')).toBe(true);
+      expect(noteIds?.has('note:note-2')).toBe(true);
     });
 
     it('should handle file read errors gracefully', async () => {
@@ -370,7 +371,173 @@ describe('DeletionSync', () => {
 
       // But should still be marked as processed
       const processed = sync.getProcessedDeletions();
-      expect(processed.get('other-instance')?.has('note-1')).toBe(true);
+      expect(processed.get('other-instance')?.has('note:note-1')).toBe(true);
+    });
+  });
+
+  describe('new deletion log format (Phase 2)', () => {
+    it('should parse and process new format: itemtype|itemid|timestamp|vectorclock', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode(
+          'note|note-123|1700000000000|{"desktop-1":42}\nnote|note-456|1700000001000|{"ios-1":17}\n'
+        )
+      );
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-456');
+      expect(deleted.has('note-123')).toBe(true);
+      expect(deleted.has('note-456')).toBe(true);
+    });
+
+    it('should skip non-note items in new format (Phase 2.5 limitation)', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode(
+          'note|note-123|1700000000000|{"desktop-1":42}\n' +
+            'task|task-456|1700000001000|{"desktop-1":50}\n' +
+            'folder|0|1700000002000|{"desktop-1":51}\n' +
+            'project|0|1700000003000|{"desktop-1":52}\n'
+        )
+      );
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      // Should only process the note, skip task/folder/project
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(1);
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
+      expect(deleted.has('note-123')).toBe(true);
+      expect(deleted.has('task-456')).toBe(false);
+    });
+
+    it('should handle mix of old and new formats in same log', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode(
+          'note-1|1700000000000\nnote|note-2|1700000001000|{"desktop-1":42}\nnote-3|1700000002000\n'
+        )
+      );
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(3);
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-1');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-2');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-3');
+    });
+
+    it('should detect resurrection using vector clocks', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // Deletion with vector clock { "desktop-1": 10 }
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|note-123|1700000000000|{"desktop-1":10}\n')
+      );
+
+      // Item exists locally with newer vector clock (resurrection)
+      (mockCallbacks.getItemVectorClock as jest.Mock).mockResolvedValue({ 'desktop-1': 15 });
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      // Should NOT call processRemoteDeletion (resurrection detected)
+      expect(mockCallbacks.processRemoteDeletion).not.toHaveBeenCalled();
+      expect(deleted.size).toBe(0);
+    });
+
+    it('should delete item when local vector clock is older than deletion', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // Deletion with vector clock { "desktop-1": 10 }
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|note-123|1700000000000|{"desktop-1":10}\n')
+      );
+
+      // Item exists locally with older vector clock (should be deleted)
+      (mockCallbacks.getItemVectorClock as jest.Mock).mockResolvedValue({ 'desktop-1': 5 });
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      // Should call processRemoteDeletion (local copy is older)
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
+      expect(deleted.has('note-123')).toBe(true);
+    });
+
+    it('should detect resurrection with concurrent vector clocks', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // Deletion with vector clock { "desktop-1": 10 }
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|note-123|1700000000000|{"desktop-1":10}\n')
+      );
+
+      // Item exists locally with concurrent vector clock (different instance modified)
+      (mockCallbacks.getItemVectorClock as jest.Mock).mockResolvedValue({
+        'desktop-1': 10,
+        'ios-1': 5,
+      });
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      // Should NOT call processRemoteDeletion (concurrent = possible resurrection)
+      expect(mockCallbacks.processRemoteDeletion).not.toHaveBeenCalled();
+      expect(deleted.size).toBe(0);
+    });
+
+    it('should handle old format entries (no vector clock) without resurrection detection', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // Old format has no vector clock
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-123|1700000000000\n'));
+
+      // Item exists locally with vector clock (but old format has none)
+      (mockCallbacks.getItemVectorClock as jest.Mock).mockResolvedValue({ 'desktop-1': 15 });
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      // Should call processRemoteDeletion (old format, no resurrection detection)
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
+      expect(deleted.has('note-123')).toBe(true);
+    });
+
+    it('should handle empty vector clock in new format', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|note-123|1700000000000|{}\n')
+      );
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
+      expect(deleted.has('note-123')).toBe(true);
+    });
+
+    it('should handle getItemVectorClock throwing error gracefully', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|note-123|1700000000000|{"desktop-1":10}\n')
+      );
+
+      // getItemVectorClock throws error
+      (mockCallbacks.getItemVectorClock as jest.Mock).mockRejectedValue(
+        new Error('Database error')
+      );
+
+      const deleted = await sync.syncFromOtherInstances();
+
+      // Should still process deletion (fallback to deleting)
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
+      expect(deleted.has('note-123')).toBe(true);
+    });
+
+    it('should parse dot-delimited filenames (newest format)', async () => {
+      // profileId.instanceId.log (dot delimiter)
+      const profileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
+      const instanceId = '1234567890abcdefghijkl'; // 22 chars
+
+      mockFs.listFiles.mockResolvedValue([`${profileId}.${instanceId}.log`]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-123|1700000000000\n'));
+
+      await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
     });
   });
 });
