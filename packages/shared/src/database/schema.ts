@@ -334,6 +334,18 @@ export interface NoteSyncState {
 }
 
 /**
+ * Task sync state (cached CRDT state for fast loading)
+ * Phase 4: Separate task storage
+ */
+export interface TaskSyncState {
+  taskId: string;
+  sdId: string;
+  vectorClock: string; // JSON: { [instanceId]: { sequence, offset, file } }
+  documentState: Uint8Array; // Yjs encoded state
+  updatedAt: number;
+}
+
+/**
  * Folder tree sync state
  */
 export interface FolderSyncState {

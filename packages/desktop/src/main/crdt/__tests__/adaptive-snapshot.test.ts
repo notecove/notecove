@@ -55,6 +55,7 @@ describe('Adaptive Snapshot Threshold Logic', () => {
       noteDoc,
       noteId,
       sdId: 'default',
+      isTask: false,
       refCount: 1,
       lastModified: now,
       editCount,

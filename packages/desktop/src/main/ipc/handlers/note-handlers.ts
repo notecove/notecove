@@ -446,14 +446,40 @@ export async function permanentlyDeleteNote(
       throw new Error(`Note ${noteId} must be soft-deleted before permanent delete`);
     }
 
+    // Get vector clock before unloading (Phase 4: deletion with vector clocks)
+    const detailedVectorClock = crdtManager.getVectorClock(noteId) || {};
+    // Convert detailed format {sequence, offset, file} to simple format (just sequence numbers)
+    const vectorClock: Record<string, number> = {};
+    for (const [instanceId, entry] of Object.entries(detailedVectorClock)) {
+      vectorClock[instanceId] = entry.sequence;
+    }
+    logMsg(
+      `[permanentlyDeleteNote] Retrieved vector clock for note ${noteId}: ${JSON.stringify(vectorClock)}`
+    );
+
     await crdtManager.unloadNote(noteId);
     logMsg(`[permanentlyDeleteNote] Unloaded note ${noteId} from memory`);
+
+    // Check if this is a task (Phase 4: separate task storage)
+    const taskRepo = (
+      database as import('../../database/database').SqliteDatabase
+    ).getTaskRepository();
+    const task = await taskRepo.getTask(noteId);
+    const itemType = task ? 'task' : 'note';
 
     if (getDeletionLogger) {
       const deletionLogger = getDeletionLogger(note.sdId);
       if (deletionLogger) {
-        await deletionLogger.recordDeletion(noteId);
-        logMsg(`[permanentlyDeleteNote] Recorded deletion in deletion log for SD ${note.sdId}`);
+        // Use new deletion format with vector clocks (Phase 4.2)
+        await deletionLogger.recordDeletionWithVectorClock(
+          itemType,
+          noteId,
+          Date.now(),
+          vectorClock
+        );
+        logMsg(
+          `[permanentlyDeleteNote] Recorded ${itemType} deletion in deletion log for SD ${note.sdId}`
+        );
       } else {
         logMsg(`[permanentlyDeleteNote] WARNING: No deletion logger found for SD ${note.sdId}`);
       }

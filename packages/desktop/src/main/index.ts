@@ -501,6 +501,14 @@ void app.whenReady().then(async () => {
           if (!database) throw new Error('Database not initialized');
           return database.getProjectsSyncStateRepository().upsertProjectsSyncState(state);
         },
+        getTaskSyncState: (taskId: string, sdId: string) => {
+          if (!database) throw new Error('Database not initialized');
+          return database.getTaskSyncStateRepository().getTaskSyncState(taskId, sdId);
+        },
+        upsertTaskSyncState: (state) => {
+          if (!database) throw new Error('Database not initialized');
+          return database.getTaskSyncStateRepository().upsertTaskSyncState(state);
+        },
       },
       profileId,
       instanceId

@@ -57,12 +57,15 @@ export interface MockCRDTManager {
   createDocument: jest.Mock;
   getNoteDoc: jest.Mock;
   getDocument: jest.Mock;
+  getVectorClock: jest.Mock;
 }
 
 export interface MockDatabase {
   upsertFolder: jest.Mock;
   upsertNote: jest.Mock;
   getNote: jest.Mock;
+  getTask: jest.Mock;
+  getTaskRepository: jest.Mock;
   getNotesBySd: jest.Mock;
   getNotesByFolder: jest.Mock;
   getDeletedNotes: jest.Mock;
@@ -225,6 +228,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
     createDocument: jest.fn().mockResolvedValue('new-note-id'),
     getNoteDoc: jest.fn().mockReturnValue(createMockNoteDoc()),
     getDocument: jest.fn().mockReturnValue({ getText: () => ({ toJSON: () => 'Content' }) }),
+    getVectorClock: jest.fn().mockReturnValue({}),
   };
 }
 
@@ -248,6 +252,10 @@ export function createMockDatabase(): MockDatabase {
     upsertFolder: jest.fn().mockResolvedValue(undefined),
     upsertNote: jest.fn().mockResolvedValue(undefined),
     getNote: jest.fn(),
+    getTask: jest.fn().mockResolvedValue(null),
+    getTaskRepository: jest.fn().mockReturnValue({
+      getTask: jest.fn().mockResolvedValue(null),
+    }),
     getNotesBySd: jest.fn().mockResolvedValue([]),
     getNotesByFolder: jest.fn().mockResolvedValue([]),
     getDeletedNotes: jest.fn().mockResolvedValue([]),
@@ -380,6 +388,7 @@ export interface AllMocks {
   noteMoveManager: MockNoteMoveManager;
   diagnosticsManager: MockDiagnosticsManager;
   backupManager: MockBackupManager;
+  getDeletionLogger: jest.Mock;
 }
 
 /**
@@ -395,6 +404,14 @@ export function createAllMocks(): AllMocks {
   const diagnosticsManager = createMockDiagnosticsManager();
   const backupManager = createMockBackupManager();
 
+  // Create mock deletion logger that's returned for any SD
+  const mockDeletionLogger = {
+    recordDeletion: jest.fn().mockResolvedValue(undefined),
+    recordDeletionWithVectorClock: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const getDeletionLogger = jest.fn().mockReturnValue(mockDeletionLogger);
+
   return {
     folderTree,
     crdtManager,
@@ -404,6 +421,7 @@ export function createAllMocks(): AllMocks {
     noteMoveManager,
     diagnosticsManager,
     backupManager,
+    getDeletionLogger,
   };
 }
 

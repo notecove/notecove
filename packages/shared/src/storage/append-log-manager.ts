@@ -9,6 +9,7 @@
 
 import * as Y from 'yjs';
 import { NoteStorageManager, type VectorClock, type NoteSyncStateDb } from './note-storage-manager';
+import { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager';
 import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager';
 import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage';
 import { LogSync } from './log-sync';
@@ -29,7 +30,7 @@ export interface LoadResult {
 
 /** Combined database interface for AppendLogManager */
 export interface AppendLogManagerDb
-  extends NoteSyncStateDb, FolderSyncStateDb, ProjectsSyncStateDb {}
+  extends NoteSyncStateDb, TaskSyncStateDb, FolderSyncStateDb, ProjectsSyncStateDb {}
 
 export class AppendLogManager {
   private readonly fs: FileSystemAdapter;
@@ -39,11 +40,13 @@ export class AppendLogManager {
 
   private readonly registeredSDs = new Map<string, SDRegistration>();
   private readonly noteManagers = new Map<string, NoteStorageManager>();
+  private readonly taskManagers = new Map<string, TaskStorageManager>();
   private readonly folderManagers = new Map<string, FolderStorageManager>();
   private readonly projectsManagers = new Map<string, ProjectsStorage>();
 
   /** Track current vector clocks per note for snapshot building */
   private readonly noteVectorClocks = new Map<string, VectorClock>();
+  private readonly taskVectorClocks = new Map<string, VectorClock>();
   private readonly folderVectorClocks = new Map<string, VectorClock>();
   private readonly projectsVectorClocks = new Map<string, VectorClock>();
 
@@ -137,6 +140,44 @@ export class AppendLogManager {
   }
 
   /**
+   * Get task paths for a given SD and task.
+   * Uses sharding: {SD}/tasks/{first}/{second}/{taskId}/
+   */
+  private getTaskPaths(
+    sdId: string,
+    taskId: string
+  ): { logs: string; snapshots: string; root: string } {
+    const sdPath = this.getSDPath(sdId);
+    // Generate sharded path: tasks/a/b/abc123/ (with trailing slash)
+    const shardedRelativePath = getShardedPath('tasks', taskId);
+    // Remove trailing slash before joining to avoid double slashes
+    const taskRoot = this.fs.joinPath(sdPath, shardedRelativePath.slice(0, -1));
+    return {
+      root: taskRoot,
+      logs: this.fs.joinPath(taskRoot, 'logs'),
+      snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
+    };
+  }
+
+  /**
+   * Get legacy (un-sharded) task paths for backward compatibility.
+   * Used when loading tasks that were created before sharding was implemented.
+   * Format: {SD}/tasks/{taskId}/
+   */
+  private getLegacyTaskPaths(
+    sdId: string,
+    taskId: string
+  ): { logs: string; snapshots: string; root: string } {
+    const sdPath = this.getSDPath(sdId);
+    const taskRoot = this.fs.joinPath(sdPath, 'tasks', taskId);
+    return {
+      root: taskRoot,
+      logs: this.fs.joinPath(taskRoot, 'logs'),
+      snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
+    };
+  }
+
+  /**
    * Get folder paths for a given SD.
    */
   private getFolderPaths(sdId: string): { logs: string; snapshots: string } {
@@ -167,6 +208,18 @@ export class AppendLogManager {
     if (!manager) {
       manager = new NoteStorageManager(this.fs, this.db, this.profileId, this.instanceId);
       this.noteManagers.set(sdId, manager);
+    }
+    return manager;
+  }
+
+  /**
+   * Get or create a TaskStorageManager for an SD.
+   */
+  private getTaskManager(sdId: string): TaskStorageManager {
+    let manager = this.taskManagers.get(sdId);
+    if (!manager) {
+      manager = new TaskStorageManager(this.fs, this.db, this.profileId, this.instanceId);
+      this.taskManagers.set(sdId, manager);
     }
     return manager;
   }
@@ -218,6 +271,33 @@ export class AppendLogManager {
       file: result.file,
     };
     this.noteVectorClocks.set(key, existingClock);
+
+    return result;
+  }
+
+  /**
+   * Write a task update to the log file.
+   * Returns the save result with sequence number, offset, and file.
+   */
+  async writeTaskUpdate(
+    sdId: string,
+    taskId: string,
+    update: Uint8Array
+  ): Promise<import('./task-storage-manager').SaveUpdateResult> {
+    const manager = this.getTaskManager(sdId);
+    const paths = this.getTaskPaths(sdId, taskId);
+
+    const result = await manager.saveUpdate(sdId, taskId, paths, update);
+
+    // Update vector clock for this task
+    const key = `${sdId}:${taskId}`;
+    const existingClock = this.taskVectorClocks.get(key) || {};
+    existingClock[this.instanceId] = {
+      sequence: result.sequence,
+      offset: result.offset,
+      file: result.file,
+    };
+    this.taskVectorClocks.set(key, existingClock);
 
     return result;
   }
@@ -293,6 +373,54 @@ export class AppendLogManager {
   }
 
   /**
+   * Load a task from storage.
+   * First tries DB cache, then falls back to full load from files.
+   * Supports both sharded and legacy (un-sharded) paths for backward compatibility.
+   * The cache + vector clock system ensures convergence:
+   * - Cached state is applied first
+   * - Then new log records (not covered by cached vector clock) are applied
+   * - Result converges to the correct state
+   */
+  async loadTask(sdId: string, taskId: string): Promise<LoadResult> {
+    const manager = this.getTaskManager(sdId);
+
+    // Try sharded paths first (new format)
+    let paths = this.getTaskPaths(sdId, taskId);
+    let useSharded = await this.fs.exists(paths.logs);
+
+    // If sharded location doesn't exist, try legacy un-sharded location
+    if (!useSharded) {
+      const legacyPaths = this.getLegacyTaskPaths(sdId, taskId);
+      const legacyExists = await this.fs.exists(legacyPaths.logs);
+      if (legacyExists) {
+        paths = legacyPaths;
+        useSharded = false;
+        console.log(`[AppendLogManager] Using legacy un-sharded path for task ${taskId}`);
+      }
+    }
+
+    // Try cache first - it will automatically apply any new log records
+    const cached = await manager.loadTaskFromCache(sdId, taskId, paths);
+    if (cached) {
+      // DO NOT update taskVectorClocks here - it will be updated when we save a snapshot
+      // The cached.vectorClock represents what's in the loaded doc, but we should only
+      // persist it when we actually save a snapshot with that state
+      console.log(
+        `[AppendLogManager] Loaded task ${taskId} from DB cache + new logs (${useSharded ? 'sharded' : 'legacy'})`
+      );
+      return cached;
+    }
+
+    // Full load from files (no cache exists)
+    const result = await manager.loadTask(sdId, taskId, paths);
+    // DO NOT update taskVectorClocks here either - same reason as above
+    console.log(
+      `[AppendLogManager] Loaded task ${taskId} from files (no cache, ${useSharded ? 'sharded' : 'legacy'})`
+    );
+    return result;
+  }
+
+  /**
    * Load a folder tree from storage.
    */
   async loadFolderTree(sdId: string): Promise<LoadResult> {
@@ -328,6 +456,24 @@ export class AppendLogManager {
     const clockToUse = vectorClock ?? this.noteVectorClocks.get(key) ?? {};
 
     await manager.saveDbSnapshot(sdId, noteId, encodedState, clockToUse);
+  }
+
+  /**
+   * Save a task snapshot to the database.
+   * Call this periodically or after significant changes.
+   * @param vectorClock Optional vector clock to use. If not provided, uses internal tracking.
+   */
+  async saveTaskSnapshot(
+    sdId: string,
+    taskId: string,
+    encodedState: Uint8Array,
+    vectorClock?: VectorClock
+  ): Promise<void> {
+    const manager = this.getTaskManager(sdId);
+    const key = `${sdId}:${taskId}`;
+    const clockToUse = vectorClock ?? this.taskVectorClocks.get(key) ?? {};
+
+    await manager.saveDbSnapshot(sdId, taskId, encodedState, clockToUse);
   }
 
   /**
@@ -401,6 +547,13 @@ export class AppendLogManager {
   }
 
   /**
+   * Get the current vector clock for a task.
+   */
+  getTaskVectorClock(sdId: string, taskId: string): VectorClock {
+    return this.taskVectorClocks.get(`${sdId}:${taskId}`) || {};
+  }
+
+  /**
    * Get the current vector clock for folders.
    */
   getFolderVectorClock(sdId: string): VectorClock {
@@ -431,6 +584,11 @@ export class AppendLogManager {
   async shutdown(): Promise<void> {
     // Finalize all note managers
     for (const manager of this.noteManagers.values()) {
+      await manager.finalize();
+    }
+
+    // Finalize all task managers
+    for (const manager of this.taskManagers.values()) {
       await manager.finalize();
     }
 

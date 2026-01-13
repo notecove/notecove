@@ -129,7 +129,11 @@ describe('Note Core Handlers', () => {
       realMocks.noteMoveManager,
       realMocks.diagnosticsManager,
       realMocks.backupManager,
-      'test-profile-id'
+      'test-profile-id',
+      undefined, // createWindowFn
+      undefined, // onStorageDirCreated
+      undefined, // onStorageDirDeleted
+      mocks.getDeletionLogger // Pass the getDeletionLogger mock
     );
   });
 
@@ -364,6 +368,134 @@ describe('Note Core Handlers', () => {
 
       expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(noteId);
       expect(mocks.database.deleteNote).toHaveBeenCalledWith(noteId);
+    });
+
+    it('should record deletion with vector clock (Phase 4)', async () => {
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const sdId = 'test-sd';
+
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId,
+        folderId: null,
+        deleted: true,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const mockVectorClock = {
+        'instance-1': { sequence: 5, offset: 100, file: 'test.crdtlog' },
+        'instance-2': { sequence: 3, offset: 50, file: 'test2.crdtlog' },
+      };
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null), // Not a task
+      });
+      mocks.crdtManager.getVectorClock.mockReturnValue(mockVectorClock);
+
+      await invokeHandler('note:permanentDelete', mockEvent, noteId);
+
+      // Verify vector clock was retrieved before unloading
+      expect(mocks.crdtManager.getVectorClock).toHaveBeenCalledWith(noteId);
+
+      // Verify deletion was recorded with vector clock (converted to simple format)
+      const deletionLogger = mocks.getDeletionLogger(sdId);
+      expect(deletionLogger.recordDeletionWithVectorClock).toHaveBeenCalledWith(
+        'note',
+        noteId,
+        expect.any(Number), // timestamp
+        { 'instance-1': 5, 'instance-2': 3 } // Simple format (just sequence numbers)
+      );
+
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(noteId);
+    });
+
+    it('should use task item type when deleting a task (Phase 4)', async () => {
+      const mockEvent = {} as any;
+      const taskId = 'task-123';
+      const sdId = 'test-sd';
+
+      const mockNote = {
+        id: taskId,
+        title: 'Test Task',
+        sdId,
+        folderId: null,
+        deleted: true,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const mockTask = {
+        id: taskId,
+        noteId: taskId,
+        projectId: 'project-1',
+        sdId,
+      };
+
+      const mockVectorClock = {
+        'instance-1': { sequence: 2, offset: 40, file: 'test.crdtlog' },
+      };
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(mockTask), // Is a task
+      });
+      mocks.crdtManager.getVectorClock.mockReturnValue(mockVectorClock);
+
+      await invokeHandler('note:permanentDelete', mockEvent, taskId);
+
+      // Verify deletion was recorded with 'task' item type and simple vector clock format
+      const deletionLogger = mocks.getDeletionLogger(sdId);
+      expect(deletionLogger.recordDeletionWithVectorClock).toHaveBeenCalledWith(
+        'task',
+        taskId,
+        expect.any(Number), // timestamp
+        { 'instance-1': 2 } // Simple format (just sequence numbers)
+      );
+    });
+
+    it('should handle empty vector clock (Phase 4)', async () => {
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const sdId = 'test-sd';
+
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId,
+        folderId: null,
+        deleted: true,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      // Empty vector clock (note not yet loaded or no updates)
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getTask.mockResolvedValue(null);
+      mocks.crdtManager.getVectorClock.mockReturnValue(undefined);
+
+      await invokeHandler('note:permanentDelete', mockEvent, noteId);
+
+      // Verify deletion was recorded with empty vector clock
+      const deletionLogger = mocks.getDeletionLogger(sdId);
+      expect(deletionLogger.recordDeletionWithVectorClock).toHaveBeenCalledWith(
+        'note',
+        noteId,
+        expect.any(Number),
+        {} // Empty vector clock when getVectorClock returns undefined
+      );
     });
   });
 

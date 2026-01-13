@@ -26,6 +26,7 @@ export interface DocumentState {
   noteDoc: import('@shared/crdt').NoteDoc; // NoteDoc wrapper with metadata methods
   noteId: string;
   sdId: string; // Storage Directory ID for this note
+  isTask: boolean; // Whether this is a task (true) or note (false) - used for routing to correct storage
   refCount: number; // Number of renderer windows using this document
   lastModified: number;
   // Edit rate tracking for adaptive snapshot frequency

@@ -164,6 +164,9 @@ export class CRDTManagerImpl implements CRDTManager {
     // If sdId not provided, try to determine it from existing updates
     const noteSdId = sdId ?? (await this.getNoteSdId(noteId));
 
+    // Check if this is a task (Phase 4: separate task storage)
+    const itemIsTask = await this.isTask(noteId);
+
     // Load from storage with retry logic for transient errors
     // (e.g., truncated files during cloud sync)
     const snapshot = await this.loadNoteWithRetry(noteSdId, noteId);
@@ -179,6 +182,7 @@ export class CRDTManagerImpl implements CRDTManager {
       noteDoc,
       noteId,
       sdId: noteSdId,
+      isTask: itemIsTask,
       refCount: 1,
       lastModified: now,
       editCount: 0,
@@ -337,8 +341,13 @@ export class CRDTManagerImpl implements CRDTManager {
     // Write update to disk first to get sequence information
     const writePromise = (async () => {
       try {
-        // Write update to disk using the note's SD ID and get the save result
-        const saveResult = await this.storageManager.writeNoteUpdate(state.sdId, noteId, update);
+        // Determine item type for logging (Phase 4: separate task storage)
+        const itemType = state.isTask ? 'task' : 'note';
+
+        // Write update to disk using the appropriate storage method based on item type
+        const saveResult = state.isTask
+          ? await this.storageManager.writeTaskUpdate(state.sdId, noteId, update)
+          : await this.storageManager.writeNoteUpdate(state.sdId, noteId, update);
 
         // Apply update to snapshot with strict sequencing
         // Pass 'ipc' origin so the doc.on('update') listener knows this update
@@ -372,16 +381,20 @@ export class CRDTManagerImpl implements CRDTManager {
         if (activityLogger) {
           try {
             console.log(
-              `[CRDT Manager] Recording activity for note ${noteId} in SD ${state.sdId} (sequence: ${saveResult.sequence})`
+              `[CRDT Manager] Recording activity for ${itemType} ${noteId} in SD ${state.sdId} (sequence: ${saveResult.sequence})`
             );
-            await activityLogger.recordNoteActivity(noteId, saveResult.sequence);
+            // Use the new recordActivity() method with item type (Phase 4: activity log format)
+            await activityLogger.recordActivity(itemType, noteId, saveResult.sequence);
           } catch (error) {
             // Don't let activity logging errors break the update
-            console.error(`[CRDT Manager] Failed to record activity for note ${noteId}:`, error);
+            console.error(
+              `[CRDT Manager] Failed to record activity for ${itemType} ${noteId}:`,
+              error
+            );
           }
         } else {
           console.warn(
-            `[CRDT Manager] No activity logger found for SD ${state.sdId} when updating note ${noteId}`
+            `[CRDT Manager] No activity logger found for SD ${state.sdId} when updating ${itemType} ${noteId}`
           );
           console.warn(
             `[CRDT Manager] Available loggers:`,
@@ -475,8 +488,13 @@ export class CRDTManagerImpl implements CRDTManager {
       return;
     }
 
-    // Write update to disk using the note's SD ID and get the save result
-    const saveResult = await this.storageManager.writeNoteUpdate(state.sdId, noteId, update);
+    // Determine item type for logging (Phase 4: separate task storage)
+    const itemType = state.isTask ? 'task' : 'note';
+
+    // Write update to disk using the appropriate storage method based on item type
+    const saveResult = state.isTask
+      ? await this.storageManager.writeTaskUpdate(state.sdId, noteId, update)
+      : await this.storageManager.writeNoteUpdate(state.sdId, noteId, update);
 
     // Record that the update was already applied to the doc (via Y.Doc's 'update' event)
     // This updates the vector clock to match the doc's current state
@@ -498,16 +516,17 @@ export class CRDTManagerImpl implements CRDTManager {
     if (activityLogger) {
       try {
         console.log(
-          `[CRDT Manager] Recording activity for note ${noteId} in SD ${state.sdId} (sequence: ${saveResult.sequence})`
+          `[CRDT Manager] Recording activity for ${itemType} ${noteId} in SD ${state.sdId} (sequence: ${saveResult.sequence})`
         );
-        await activityLogger.recordNoteActivity(noteId, saveResult.sequence);
+        // Use the new recordActivity() method with item type (Phase 4: activity log format)
+        await activityLogger.recordActivity(itemType, noteId, saveResult.sequence);
       } catch (error) {
         // Don't let activity logging errors break the update
-        console.error(`[CRDT Manager] Failed to record activity for note ${noteId}:`, error);
+        console.error(`[CRDT Manager] Failed to record activity for ${itemType} ${noteId}:`, error);
       }
     } else {
       console.warn(
-        `[CRDT Manager] No activity logger found for SD ${state.sdId} when updating note ${noteId}`
+        `[CRDT Manager] No activity logger found for SD ${state.sdId} when updating ${itemType} ${noteId}`
       );
       console.warn(`[CRDT Manager] Available loggers:`, Array.from(this.activityLoggers.keys()));
     }
@@ -847,7 +866,25 @@ export class CRDTManagerImpl implements CRDTManager {
     }
 
     // Write update to disk
-    await this.storageManager.writeFolderUpdate(sdId, update);
+    const sequence = await this.storageManager.writeFolderUpdate(sdId, update);
+
+    // Record activity for cross-instance sync (Phase 4: activity log format)
+    // Folders use '0' as itemId since there's only one folder tree per SD
+    const activityLogger = this.activityLoggers.get(sdId);
+    if (activityLogger) {
+      try {
+        console.log(
+          `[CRDT Manager] Recording activity for folder tree in SD ${sdId} (sequence: ${sequence})`
+        );
+        await activityLogger.recordActivity('folder', '0', sequence);
+      } catch (error) {
+        // Don't let activity logging errors break the update
+        console.error(
+          `[CRDT Manager] Failed to record activity for folder tree in SD ${sdId}:`,
+          error
+        );
+      }
+    }
   }
 
   /**
@@ -922,7 +959,25 @@ export class CRDTManagerImpl implements CRDTManager {
     }
 
     // Write update to disk
-    await this.storageManager.writeProjectsUpdate(sdId, update);
+    const sequence = await this.storageManager.writeProjectsUpdate(sdId, update);
+
+    // Record activity for cross-instance sync (Phase 4: activity log format)
+    // Projects use '0' as itemId since there's only one projects doc per SD
+    const activityLogger = this.activityLoggers.get(sdId);
+    if (activityLogger) {
+      try {
+        console.log(
+          `[CRDT Manager] Recording activity for projects in SD ${sdId} (sequence: ${sequence})`
+        );
+        await activityLogger.recordActivity('project', '0', sequence);
+      } catch (error) {
+        // Don't let activity logging errors break the update
+        console.error(
+          `[CRDT Manager] Failed to record activity for projects in SD ${sdId}:`,
+          error
+        );
+      }
+    }
 
     // Sync to SQLite cache
     await this.syncProjectsToDb(sdId);
@@ -1125,6 +1180,26 @@ export class CRDTManagerImpl implements CRDTManager {
   }
 
   /**
+   * Check if an ID is a task (by querying the tasks table)
+   * @param id Item ID (could be note or task)
+   * @returns true if the ID is a task, false otherwise
+   */
+  private async isTask(id: string): Promise<boolean> {
+    if (!this.database) {
+      return false;
+    }
+
+    try {
+      const taskRepo = this.database.getTaskRepository();
+      const task = await taskRepo.getTask(id);
+      return task !== null;
+    } catch (error) {
+      console.error(`[CRDT Manager] Failed to query database for task ${id}:`, error);
+      return false;
+    }
+  }
+
+  /**
    * Get the SD ID for a note by querying the database
    * @param noteId Note ID
    * @returns SD ID or active/primary SD as fallback
@@ -1177,17 +1252,27 @@ export class CRDTManagerImpl implements CRDTManager {
    *
    * Handles truncation errors that can occur during cloud file sync (iCloud, Dropbox, etc.)
    * Retries up to 8 times with exponential backoff before falling back to empty snapshot.
+   *
+   * NOTE: This method also handles tasks (they use the same CRDT structure as notes).
+   * Tasks are stored in separate paths ({SD}/tasks/ instead of {SD}/notes/).
    */
   private async loadNoteWithRetry(sdId: string, noteId: string): Promise<DocumentSnapshot> {
     // Retry delays: 100ms, 200ms, 500ms, 1s, 2s, 3s, 5s (total ~12s max wait)
     const delays = [100, 200, 500, 1000, 2000, 3000, 5000];
 
+    // Check if this is a task (Phase 4: separate task storage)
+    const itemIsTask = await this.isTask(noteId);
+    const itemType = itemIsTask ? 'task' : 'note';
+
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       try {
-        const loadResult = await this.storageManager.loadNote(sdId, noteId);
+        // Route to appropriate storage based on item type
+        const loadResult = itemIsTask
+          ? await this.storageManager.loadTask(sdId, noteId)
+          : await this.storageManager.loadNote(sdId, noteId);
 
         console.log(
-          `[CRDT Manager] Loaded note ${noteId} from storage, vectorClock:`,
+          `[CRDT Manager] Loaded ${itemType} ${noteId} from storage, vectorClock:`,
           JSON.stringify(loadResult.vectorClock)
         );
 
@@ -1213,14 +1298,14 @@ export class CRDTManagerImpl implements CRDTManager {
         if (isTransient && attempt < delays.length) {
           const delay = delays[attempt] ?? 100;
           console.log(
-            `[CRDT Manager] Transient error loading note ${noteId} (attempt ${attempt + 1}/${delays.length + 1}), retrying in ${delay}ms: ${errorMessage}`
+            `[CRDT Manager] Transient error loading ${itemType} ${noteId} (attempt ${attempt + 1}/${delays.length + 1}), retrying in ${delay}ms: ${errorMessage}`
           );
           await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
 
         // Non-transient error or exhausted retries
-        console.error(`Failed to load note ${noteId}:`, error);
+        console.error(`Failed to load ${itemType} ${noteId}:`, error);
         break;
       }
     }

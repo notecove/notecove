@@ -96,7 +96,7 @@ function createMockStorageManager(): jest.Mocked<AppendLogManager> {
     loadFolderTree: jest.fn().mockResolvedValue({
       doc: new Y.Doc(),
     }),
-    writeFolderUpdate: jest.fn().mockResolvedValue(undefined),
+    writeFolderUpdate: jest.fn().mockResolvedValue(1),
     saveNoteSnapshot: jest.fn().mockResolvedValue(undefined),
   } as unknown as jest.Mocked<AppendLogManager>;
 }
@@ -105,6 +105,9 @@ function createMockStorageManager(): jest.Mocked<AppendLogManager> {
 function createMockDatabase(): jest.Mocked<SqliteDatabase> {
   return {
     getNote: jest.fn().mockResolvedValue({ sdId: 'default' }),
+    getTaskRepository: jest.fn().mockReturnValue({
+      getTask: jest.fn().mockResolvedValue(null),
+    }),
   } as unknown as jest.Mocked<SqliteDatabase>;
 }
 
@@ -1033,6 +1036,260 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
       expect(mockDatabase.upsertNote).not.toHaveBeenCalled();
 
       sourceDoc.destroy();
+    });
+  });
+
+  describe('Task Storage Routing (Phase 4)', () => {
+    beforeEach(() => {
+      // Add task storage mocks to storage manager
+      mockStorageManager.loadTask = jest.fn().mockResolvedValue({
+        doc: new Y.Doc(),
+        vectorClock: {},
+      });
+      mockStorageManager.writeTaskUpdate = jest.fn().mockResolvedValue({
+        sequence: 1,
+        offset: 0,
+        file: 'test.crdtlog',
+      });
+    });
+
+    it('should route task IDs to task storage when loading', async () => {
+      // Mock database to return a task
+      mockDatabase.getTaskRepository = jest.fn().mockReturnValue({
+        getTask: jest.fn().mockResolvedValue({
+          id: 'task-123',
+          noteId: 'task-123',
+          sdId: 'test-sd',
+          projectId: 'project-1',
+        }),
+      });
+      mockDatabase.getNote = jest.fn().mockResolvedValue({
+        id: 'task-123',
+        sdId: 'test-sd',
+      });
+
+      await manager.loadNote('task-123', 'test-sd');
+
+      // Verify loadTask was called instead of loadNote
+      expect(mockStorageManager.loadTask).toHaveBeenCalledWith('test-sd', 'task-123');
+    });
+
+    it('should route note IDs to note storage when loading', async () => {
+      // Mock database to return null for task (it's a note)
+      mockDatabase.getTaskRepository = jest.fn().mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
+      mockDatabase.getNote = jest.fn().mockResolvedValue({
+        id: 'note-123',
+        sdId: 'test-sd',
+      });
+
+      await manager.loadNote('note-123', 'test-sd');
+
+      // Verify loadNote was called
+      expect(mockStorageManager.loadNote).toHaveBeenCalledWith('test-sd', 'note-123');
+      expect(mockStorageManager.loadTask).not.toHaveBeenCalled();
+    });
+
+    it('should use task storage when applying updates to tasks', async () => {
+      // Mock database to return a task
+      mockDatabase.getTaskRepository = jest.fn().mockReturnValue({
+        getTask: jest.fn().mockResolvedValue({
+          id: 'task-123',
+          noteId: 'task-123',
+          sdId: 'test-sd',
+          projectId: 'project-1',
+        }),
+      });
+      mockDatabase.getNote = jest.fn().mockResolvedValue({
+        id: 'task-123',
+        sdId: 'test-sd',
+      });
+
+      // Load the task
+      await manager.loadNote('task-123', 'test-sd');
+
+      // Create an update
+      const sourceDoc = new Y.Doc();
+      const text = sourceDoc.getText('content');
+      text.insert(0, 'Task content');
+      const update = Y.encodeStateAsUpdate(sourceDoc);
+
+      // Apply the update
+      await manager.applyUpdate('task-123', update);
+
+      // Verify writeTaskUpdate was called instead of writeNoteUpdate
+      expect(mockStorageManager.writeTaskUpdate).toHaveBeenCalledWith(
+        'test-sd',
+        'task-123',
+        update
+      );
+      expect(mockStorageManager.writeNoteUpdate).not.toHaveBeenCalled();
+
+      sourceDoc.destroy();
+    });
+
+    it('should use correct item type in activity logging for tasks', async () => {
+      const mockLogger = {
+        recordActivity: jest.fn().mockResolvedValue(undefined),
+        recordNoteActivity: jest.fn().mockResolvedValue(undefined),
+      } as unknown as jest.Mocked<ActivityLogger>;
+
+      manager.setActivityLogger('test-sd', mockLogger);
+
+      // Mock database to return a task
+      mockDatabase.getTaskRepository = jest.fn().mockReturnValue({
+        getTask: jest.fn().mockResolvedValue({
+          id: 'task-123',
+          noteId: 'task-123',
+          sdId: 'test-sd',
+          projectId: 'project-1',
+        }),
+      });
+      mockDatabase.getNote = jest.fn().mockResolvedValue({
+        id: 'task-123',
+        sdId: 'test-sd',
+      });
+
+      // Load the task
+      await manager.loadNote('task-123', 'test-sd');
+
+      // Create an update
+      const sourceDoc = new Y.Doc();
+      const text = sourceDoc.getText('content');
+      text.insert(0, 'Task content');
+      const update = Y.encodeStateAsUpdate(sourceDoc);
+
+      // Apply the update
+      await manager.applyUpdate('task-123', update);
+
+      // Wait for async operations
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      // Verify recordActivity was called with 'task' item type
+      expect(mockLogger.recordActivity).toHaveBeenCalledWith('task', 'task-123', 1);
+
+      sourceDoc.destroy();
+    });
+
+    it('should use correct item type in activity logging for notes', async () => {
+      const mockLogger = {
+        recordActivity: jest.fn().mockResolvedValue(undefined),
+        recordNoteActivity: jest.fn().mockResolvedValue(undefined),
+      } as unknown as jest.Mocked<ActivityLogger>;
+
+      manager.setActivityLogger('test-sd', mockLogger);
+
+      // Mock database to return null for task (it's a note)
+      mockDatabase.getTaskRepository = jest.fn().mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
+      mockDatabase.getNote = jest.fn().mockResolvedValue({
+        id: 'note-123',
+        sdId: 'test-sd',
+      });
+
+      // Load the note
+      await manager.loadNote('note-123', 'test-sd');
+
+      // Create an update
+      const sourceDoc = new Y.Doc();
+      const text = sourceDoc.getText('content');
+      text.insert(0, 'Note content');
+      const update = Y.encodeStateAsUpdate(sourceDoc);
+
+      // Apply the update
+      await manager.applyUpdate('note-123', update);
+
+      // Wait for async operations
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      // Verify recordActivity was called with 'note' item type
+      expect(mockLogger.recordActivity).toHaveBeenCalledWith('note', 'note-123', 1);
+
+      sourceDoc.destroy();
+    });
+
+    it('should use folder item type for folder tree updates', async () => {
+      const mockLogger = {
+        recordActivity: jest.fn().mockResolvedValue(undefined),
+      } as unknown as jest.Mocked<ActivityLogger>;
+
+      manager.setActivityLogger('test-sd', mockLogger);
+
+      // Ensure writeFolderUpdate returns a sequence number
+      mockStorageManager.writeFolderUpdate = jest.fn().mockResolvedValue(1);
+
+      // Load folder tree
+      await manager.loadFolderTree('test-sd');
+
+      // Get the folder tree and make a change
+      const folderTree = manager.getFolderTree('test-sd');
+      expect(folderTree).toBeDefined();
+
+      // Trigger an update by creating a folder
+      folderTree!.createFolder({
+        id: 'folder-1' as any,
+        name: 'Test Folder',
+        parentId: null,
+        sdId: 'test-sd',
+        order: 0,
+        deleted: false,
+      });
+
+      // Wait for async operations
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      // Verify recordActivity was called with 'folder' item type and '0' as itemId
+      expect(mockLogger.recordActivity).toHaveBeenCalledWith('folder', '0', expect.any(Number));
+    });
+
+    it('should use project item type for projects doc updates', async () => {
+      const mockLogger = {
+        recordActivity: jest.fn().mockResolvedValue(undefined),
+      } as unknown as jest.Mocked<ActivityLogger>;
+
+      manager.setActivityLogger('test-sd', mockLogger);
+
+      // Mock storage manager for projects
+      mockStorageManager.loadProjects = jest.fn().mockResolvedValue({
+        doc: new Y.Doc(),
+        vectorClock: {},
+      });
+      mockStorageManager.writeProjectsUpdate = jest.fn().mockResolvedValue(1);
+
+      // Mock database for projects
+      mockDatabase.getProjectRepository = jest.fn().mockReturnValue({
+        listProjects: jest.fn().mockResolvedValue([]),
+        syncStatesFromCrdt: jest.fn().mockResolvedValue(undefined),
+        syncTypesFromCrdt: jest.fn().mockResolvedValue(undefined),
+      });
+      mockDatabase.getBoardRepository = jest.fn().mockReturnValue({
+        syncBoardsFromCrdt: jest.fn().mockResolvedValue(undefined),
+      });
+      mockDatabase.getAdapter = jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(undefined),
+      });
+
+      // Load projects doc
+      await manager.loadProjectsDoc('test-sd');
+
+      // Get the projects doc and make a change
+      const projectsDoc = manager.getProjectsDoc('test-sd');
+      expect(projectsDoc).toBeDefined();
+
+      // Trigger an update by creating a project
+      projectsDoc!.createProject({
+        name: 'Test Project',
+        slugPrefix: 'test',
+        sdId: 'test-sd',
+      });
+
+      // Wait for async operations
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Verify recordActivity was called with 'project' item type and '0' as itemId
+      expect(mockLogger.recordActivity).toHaveBeenCalledWith('project', '0', expect.any(Number));
     });
   });
 });
