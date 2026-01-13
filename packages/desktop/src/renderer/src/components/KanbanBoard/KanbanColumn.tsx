@@ -93,6 +93,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
     <Paper
       ref={drop}
       elevation={0}
+      data-testid={`kanban-column-${column.stateId || column.id}`}
       sx={{
         display: 'flex',
         flexDirection: 'column',

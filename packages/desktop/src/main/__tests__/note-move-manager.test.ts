@@ -9,6 +9,30 @@ import * as fs from 'fs';
 import { NoteMoveManager } from '../note-move-manager';
 import type { Database, NoteMove, NoteMoveState, NoteCache } from '@notecove/shared';
 
+/**
+ * Helper to get sharded note path for tests
+ * @param basePath - The SD path
+ * @param noteId - The note ID
+ * @returns Sharded path like {basePath}/notes/n/o/note-1
+ */
+function getTestNotePath(basePath: string, noteId: string): string {
+  const firstChar = noteId.charAt(0).toLowerCase();
+  const secondChar = noteId.charAt(1).toLowerCase();
+  return join(basePath, 'notes', firstChar, secondChar, noteId);
+}
+
+/**
+ * Helper to get sharded temp path for tests
+ * @param basePath - The SD path
+ * @param noteId - The note ID
+ * @returns Sharded temp path like {basePath}/notes/n/o/.moving-note-1
+ */
+function getTestTempPath(basePath: string, noteId: string): string {
+  const firstChar = noteId.charAt(0).toLowerCase();
+  const secondChar = noteId.charAt(1).toLowerCase();
+  return join(basePath, 'notes', firstChar, secondChar, `.moving-${noteId}`);
+}
+
 interface MockAdapter {
   exec: jest.Mock;
   get: jest.Mock;
@@ -505,8 +529,8 @@ describe('NoteMoveManager', () => {
       await mkdir(join(sourcePath, 'notes'), { recursive: true });
       await mkdir(join(targetPath, 'notes'), { recursive: true });
 
-      // Create source note with test files
-      const sourceNotePath = join(sourcePath, 'notes', 'note-1');
+      // Create source note with test files (using sharded path)
+      const sourceNotePath = getTestNotePath(sourcePath, 'note-1');
       await mkdir(sourceNotePath, { recursive: true });
       await fs.promises.writeFile(join(sourceNotePath, 'state.bin'), 'test data');
       await fs.promises.writeFile(join(sourceNotePath, 'meta.json'), '{}');
@@ -613,14 +637,14 @@ describe('NoteMoveManager', () => {
       expect(result.success).toBe(true);
       expect(result.moveId).toBe(moveId);
 
-      // Verify files were moved
-      const finalPath = join(targetPath, 'notes', noteId);
+      // Verify files were moved (using sharded paths)
+      const finalPath = getTestNotePath(targetPath, noteId);
       expect(fs.existsSync(finalPath)).toBe(true);
       expect(fs.existsSync(join(finalPath, 'state.bin'))).toBe(true);
       expect(fs.existsSync(join(finalPath, 'meta.json'))).toBe(true);
 
-      // Verify source was cleaned up
-      const oldSourcePath = join(sourcePath, 'notes', noteId);
+      // Verify source was cleaned up (using sharded paths)
+      const oldSourcePath = getTestNotePath(sourcePath, noteId);
       expect(fs.existsSync(oldSourcePath)).toBe(false);
 
       // Verify state transitions
@@ -864,7 +888,8 @@ describe('NoteMoveManager', () => {
       const moveId = 'test-move-cleanup';
       const sourcePath = join(testDir, 'source-sd');
       const targetPath = join(testDir, 'target-sd');
-      const tempPath = join(targetPath, 'notes', '.moving-note-1');
+      // Use sharded temp path
+      const tempPath = getTestTempPath(targetPath, 'note-1');
 
       await mkdir(tempPath, { recursive: true });
       fs.writeFileSync(join(tempPath, 'snapshot.yjs'), 'test');

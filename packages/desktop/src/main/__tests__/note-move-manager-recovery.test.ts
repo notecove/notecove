@@ -15,6 +15,24 @@ import { SqliteDatabase } from '../database/database';
 import { BetterSqliteAdapter } from '../database/adapter';
 import type { Database } from '@notecove/shared';
 
+/**
+ * Helper to get sharded note path for tests
+ */
+function getTestNotePath(basePath: string, noteId: string): string {
+  const firstChar = noteId.charAt(0).toLowerCase();
+  const secondChar = noteId.charAt(1).toLowerCase();
+  return join(basePath, 'notes', firstChar, secondChar, noteId);
+}
+
+/**
+ * Helper to get sharded temp path for tests
+ */
+function getTestTempPath(basePath: string, noteId: string): string {
+  const firstChar = noteId.charAt(0).toLowerCase();
+  const secondChar = noteId.charAt(1).toLowerCase();
+  return join(basePath, 'notes', firstChar, secondChar, `.moving-${noteId}`);
+}
+
 describe('NoteMoveManager Recovery Integration Tests', () => {
   let testDir: string;
   let database: Database;
@@ -41,8 +59,8 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
     await mkdir(join(sourceSdPath, 'notes'), { recursive: true });
     await mkdir(join(targetSdPath, 'notes'), { recursive: true });
 
-    // Create source note with test files
-    const sourceNotePath = join(sourceSdPath, 'notes', noteId);
+    // Create source note with test files (using sharded path)
+    const sourceNotePath = getTestNotePath(sourceSdPath, noteId);
     await mkdir(sourceNotePath, { recursive: true });
     await writeFile(join(sourceNotePath, 'state.bin'), 'test CRDT data');
     await writeFile(join(sourceNotePath, 'meta.json'), JSON.stringify({ version: 1 }));
@@ -118,8 +136,8 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       const move = await manager1.getMoveRecord(moveId);
       expect(move?.state).toBe('initiated');
 
-      // Verify source files still exist
-      const sourceNotePath = join(sourceSdPath, 'notes', noteId);
+      // Verify source files still exist (using sharded path)
+      const sourceNotePath = getTestNotePath(sourceSdPath, noteId);
       expect(fs.existsSync(sourceNotePath)).toBe(true);
 
       // Step 2: Simulate crash - create new manager instance
@@ -132,8 +150,8 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       const recoveredMove = await manager2.getMoveRecord(moveId);
       expect(recoveredMove?.state).toBe('completed');
 
-      // Verify files were moved
-      const targetNotePath = join(targetSdPath, 'notes', noteId);
+      // Verify files were moved (using sharded path)
+      const targetNotePath = getTestNotePath(targetSdPath, noteId);
       expect(fs.existsSync(targetNotePath)).toBe(true);
       expect(fs.existsSync(join(targetNotePath, 'state.bin'))).toBe(true);
       expect(fs.existsSync(join(targetNotePath, 'meta.json'))).toBe(true);
@@ -184,12 +202,12 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       }
       expect(recoveredMove?.state).toBe('completed');
 
-      // Verify files were moved
-      const targetNotePath = join(targetSdPath, 'notes', noteId);
+      // Verify files were moved (using sharded path)
+      const targetNotePath = getTestNotePath(targetSdPath, noteId);
       expect(fs.existsSync(targetNotePath)).toBe(true);
 
-      // Verify source was cleaned up
-      const sourceNotePath = join(sourceSdPath, 'notes', noteId);
+      // Verify source was cleaned up (using sharded path)
+      const sourceNotePath = getTestNotePath(sourceSdPath, noteId);
       expect(fs.existsSync(sourceNotePath)).toBe(false);
 
       // Verify database was updated
@@ -220,8 +238,8 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       const move = await manager1.getMoveRecord(moveId);
       expect(move?.state).toBe('files_copied');
 
-      // Verify temp directory exists with files
-      const tempPath = join(targetSdPath, 'notes', `.moving-${noteId}`);
+      // Verify temp directory exists with files (using sharded path)
+      const tempPath = getTestTempPath(targetSdPath, noteId);
       expect(fs.existsSync(tempPath)).toBe(true);
       expect(fs.existsSync(join(tempPath, 'state.bin'))).toBe(true);
 
@@ -239,8 +257,8 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       const recoveredMove = await manager2.getMoveRecord(moveId);
       expect(recoveredMove?.state).toBe('completed');
 
-      // Verify files in final location
-      const finalPath = join(targetSdPath, 'notes', noteId);
+      // Verify files in final location (using sharded path)
+      const finalPath = getTestNotePath(targetSdPath, noteId);
       expect(fs.existsSync(finalPath)).toBe(true);
 
       // Verify temp directory was removed
@@ -250,8 +268,8 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       note = await database.getNote(noteId);
       expect(note?.sdId).toBe(targetSdId);
 
-      // Verify source was cleaned up
-      const sourceNotePath = join(sourceSdPath, 'notes', noteId);
+      // Verify source was cleaned up (using sharded path)
+      const sourceNotePath = getTestNotePath(sourceSdPath, noteId);
       expect(fs.existsSync(sourceNotePath)).toBe(false);
     });
   });
@@ -282,12 +300,12 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       let note = await database.getNote(noteId);
       expect(note?.sdId).toBe(targetSdId);
 
-      // Verify temp directory still exists
-      const tempPath = join(targetSdPath, 'notes', `.moving-${noteId}`);
+      // Verify temp directory still exists (using sharded path)
+      const tempPath = getTestTempPath(targetSdPath, noteId);
       expect(fs.existsSync(tempPath)).toBe(true);
 
-      // Verify source files still exist
-      const sourceNotePath = join(sourceSdPath, 'notes', noteId);
+      // Verify source files still exist (using sharded path)
+      const sourceNotePath = getTestNotePath(sourceSdPath, noteId);
       expect(fs.existsSync(sourceNotePath)).toBe(true);
 
       // Step 2: Simulate crash - create new manager instance
@@ -300,8 +318,8 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       const recoveredMove = await manager2.getMoveRecord(moveId);
       expect(recoveredMove?.state).toBe('completed');
 
-      // Verify files in final location
-      const finalPath = join(targetSdPath, 'notes', noteId);
+      // Verify files in final location (using sharded path)
+      const finalPath = getTestNotePath(targetSdPath, noteId);
       expect(fs.existsSync(finalPath)).toBe(true);
 
       // Verify temp directory was removed
@@ -338,16 +356,16 @@ describe('NoteMoveManager Recovery Integration Tests', () => {
       const move = await manager1.getMoveRecord(moveId);
       expect(move?.state).toBe('cleaning');
 
-      // Verify files in final location
-      const finalPath = join(targetSdPath, 'notes', noteId);
+      // Verify files in final location (using sharded path)
+      const finalPath = getTestNotePath(targetSdPath, noteId);
       expect(fs.existsSync(finalPath)).toBe(true);
 
       // Verify database was updated
       let note = await database.getNote(noteId);
       expect(note?.sdId).toBe(targetSdId);
 
-      // Source files still exist at this point
-      const sourceNotePath = join(sourceSdPath, 'notes', noteId);
+      // Source files still exist at this point (using sharded path)
+      const sourceNotePath = getTestNotePath(sourceSdPath, noteId);
       expect(fs.existsSync(sourceNotePath)).toBe(true);
 
       // Step 2: Simulate crash - create new manager instance

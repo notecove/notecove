@@ -479,7 +479,10 @@ More content here.
     // Get the note ID from the link span
     const noteIdB = await linkSpan.getAttribute('data-note-id');
     expect(noteIdB).toBeTruthy();
-    expect(noteIdB).toMatch(/^[0-9a-f-]+$/); // UUID format
+    // Note IDs can be UUID format (36 chars with dashes) or Base32 format (26 chars lowercase alphanumeric)
+    expect(noteIdB).toMatch(
+      /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26})$/i
+    );
 
     // Click the link to navigate to Note B
     await linkSpan.click();
@@ -493,7 +496,10 @@ More content here.
     await expect(linkBackSpan).toBeVisible({ timeout: 5000 });
     const noteIdA = await linkBackSpan.getAttribute('data-note-id');
     expect(noteIdA).toBeTruthy();
-    expect(noteIdA).toMatch(/^[0-9a-f-]+$/);
+    // Note IDs can be UUID format (36 chars with dashes) or Base32 format (26 chars lowercase alphanumeric)
+    expect(noteIdA).toMatch(
+      /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26})$/i
+    );
 
     // Verify the two note IDs are different (A links to B, B links to A)
     expect(noteIdA).not.toBe(noteIdB);

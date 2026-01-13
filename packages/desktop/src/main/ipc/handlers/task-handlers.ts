@@ -137,6 +137,14 @@ function handleCreateTask(ctx: HandlerContext) {
       folderId: task.folderId,
     });
 
+    // If this task has a parent, broadcast update for parent (childCount changed)
+    if (task.parentTaskId) {
+      const parentTask = await taskRepo.getTask(task.parentTaskId);
+      if (parentTask) {
+        broadcastToAll('task:updated', { task: parentTask });
+      }
+    }
+
     return task;
   };
 }
@@ -207,6 +215,8 @@ function handleDeleteTask(ctx: HandlerContext) {
       throw new Error(`Task not found: ${taskId}`);
     }
 
+    const parentTaskId = task.parentTaskId;
+
     await taskRepo.deleteTask(taskId);
 
     broadcastToAll('task:deleted', {
@@ -214,6 +224,14 @@ function handleDeleteTask(ctx: HandlerContext) {
       projectId: task.projectId,
       folderId: task.folderId,
     });
+
+    // If this task had a parent, broadcast update for parent (childCount changed)
+    if (parentTaskId) {
+      const parentTask = await taskRepo.getTask(parentTaskId);
+      if (parentTask) {
+        broadcastToAll('task:updated', { task: parentTask });
+      }
+    }
   };
 }
 
@@ -342,6 +360,11 @@ function handleAddBlocker(ctx: HandlerContext) {
       blockerTaskId,
       task,
     });
+
+    // Also broadcast task:updated so hooks that only listen to that event get the update
+    if (task) {
+      broadcastToAll('task:updated', { task });
+    }
   };
 }
 
@@ -360,6 +383,11 @@ function handleRemoveBlocker(ctx: HandlerContext) {
       blockerTaskId,
       task,
     });
+
+    // Also broadcast task:updated so hooks that only listen to that event get the update
+    if (task) {
+      broadcastToAll('task:updated', { task });
+    }
   };
 }
 

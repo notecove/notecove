@@ -91,50 +91,70 @@ export async function inspectSDContents(sdPath: string): Promise<SDContents> {
   };
 
   try {
-    // Check notes directory
+    // Check notes directory (with sharding: notes/{first}/{second}/{noteId}/)
     const notesPath = join(sdPath, 'notes');
     try {
-      const noteDirs = await readdir(notesPath);
+      const firstLevelDirs = await readdir(notesPath);
 
-      for (const noteId of noteDirs) {
-        const notePath = join(notesPath, noteId);
-        const noteStat = await stat(notePath);
+      for (const firstChar of firstLevelDirs) {
+        const firstLevelPath = join(notesPath, firstChar);
+        const firstStat = await stat(firstLevelPath);
 
-        if (noteStat.isDirectory()) {
-          const logsPath = join(notePath, 'logs');
-          const snapshotsPath = join(notePath, 'snapshots');
+        if (firstStat.isDirectory() && firstChar.length === 1) {
+          // This is a shard directory (single character)
+          const secondLevelDirs = await readdir(firstLevelPath);
 
-          let logFiles: string[] = [];
-          let snapshotFiles: string[] = [];
-          let totalLogSize = 0;
+          for (const secondChar of secondLevelDirs) {
+            const secondLevelPath = join(firstLevelPath, secondChar);
+            const secondStat = await stat(secondLevelPath);
 
-          try {
-            logFiles = await readdir(logsPath);
-            contents.totalFiles += logFiles.length;
+            if (secondStat.isDirectory() && secondChar.length === 1) {
+              // This is a second-level shard directory
+              const noteDirs = await readdir(secondLevelPath);
 
-            // Calculate total log size
-            for (const logFile of logFiles) {
-              const logFilePath = join(logsPath, logFile);
-              const logStat = await stat(logFilePath);
-              totalLogSize += logStat.size;
+              for (const noteId of noteDirs) {
+                const notePath = join(secondLevelPath, noteId);
+                const noteStat = await stat(notePath);
+
+                if (noteStat.isDirectory()) {
+                  const logsPath = join(notePath, 'logs');
+                  const snapshotsPath = join(notePath, 'snapshots');
+
+                  let logFiles: string[] = [];
+                  let snapshotFiles: string[] = [];
+                  let totalLogSize = 0;
+
+                  try {
+                    logFiles = await readdir(logsPath);
+                    contents.totalFiles += logFiles.length;
+
+                    // Calculate total log size
+                    for (const logFile of logFiles) {
+                      const logFilePath = join(logsPath, logFile);
+                      const logStat = await stat(logFilePath);
+                      totalLogSize += logStat.size;
+                    }
+                  } catch {
+                    // Logs directory doesn't exist yet
+                  }
+
+                  try {
+                    snapshotFiles = await readdir(snapshotsPath);
+                    contents.totalFiles += snapshotFiles.length;
+                  } catch {
+                    // Snapshots directory doesn't exist yet
+                  }
+
+                  contents.notes.push({
+                    id: noteId,
+                    logFiles,
+                    snapshotFiles,
+                    totalLogSize,
+                  });
+                }
+              }
             }
-          } catch {
-            // Logs directory doesn't exist yet
           }
-
-          try {
-            snapshotFiles = await readdir(snapshotsPath);
-            contents.totalFiles += snapshotFiles.length;
-          } catch {
-            // Snapshots directory doesn't exist yet
-          }
-
-          contents.notes.push({
-            id: noteId,
-            logFiles,
-            snapshotFiles,
-            totalLogSize,
-          });
         }
       }
     } catch {
@@ -548,36 +568,55 @@ export async function validateAllSequences(sdPath: string): Promise<{
   const results = new Map<string, { valid: boolean; errors: string[] }>();
   let allValid = true;
 
+  // Handle sharded structure: notes/{first}/{second}/{noteId}/
   const notesPath = join(sdPath, 'notes');
   try {
-    const noteDirs = await readdir(notesPath);
+    const firstLevelDirs = await readdir(notesPath);
 
-    for (const noteId of noteDirs) {
-      const logsPath = join(notesPath, noteId, 'logs');
-      try {
-        const logFiles = await readdir(logsPath);
+    for (const firstChar of firstLevelDirs) {
+      const firstLevelPath = join(notesPath, firstChar);
+      const firstStat = await stat(firstLevelPath);
 
-        for (const logFile of logFiles) {
-          if (logFile.endsWith('.crdtlog')) {
-            const logPath = join(logsPath, logFile);
-            const validation = await validateSequenceOrder(logPath);
+      if (firstStat.isDirectory() && firstChar.length === 1) {
+        const secondLevelDirs = await readdir(firstLevelPath);
 
-            if (!validation.valid) {
-              allValid = false;
-              results.set(`${noteId}/${logFile}`, {
-                valid: false,
-                errors: validation.errors,
-              });
-            } else {
-              results.set(`${noteId}/${logFile}`, {
-                valid: true,
-                errors: [],
-              });
+        for (const secondChar of secondLevelDirs) {
+          const secondLevelPath = join(firstLevelPath, secondChar);
+          const secondStat = await stat(secondLevelPath);
+
+          if (secondStat.isDirectory() && secondChar.length === 1) {
+            const noteDirs = await readdir(secondLevelPath);
+
+            for (const noteId of noteDirs) {
+              const logsPath = join(secondLevelPath, noteId, 'logs');
+              try {
+                const logFiles = await readdir(logsPath);
+
+                for (const logFile of logFiles) {
+                  if (logFile.endsWith('.crdtlog')) {
+                    const logPath = join(logsPath, logFile);
+                    const validation = await validateSequenceOrder(logPath);
+
+                    if (!validation.valid) {
+                      allValid = false;
+                      results.set(`${noteId}/${logFile}`, {
+                        valid: false,
+                        errors: validation.errors,
+                      });
+                    } else {
+                      results.set(`${noteId}/${logFile}`, {
+                        valid: true,
+                        errors: [],
+                      });
+                    }
+                  }
+                }
+              } catch {
+                // Logs directory doesn't exist
+              }
             }
           }
         }
-      } catch {
-        // Logs directory doesn't exist
       }
     }
   } catch {

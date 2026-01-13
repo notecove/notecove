@@ -596,7 +596,9 @@ test.describe('Task Relationships', () => {
       await page.waitForTimeout(500);
 
       // Select the blocking task from the picker dialog
-      const blockerOption = page.locator('text=Task That Will Block').first();
+      // Scope the search to within the dialog to avoid clicking the task in the background list
+      const dialog = page.locator('dialog[role="dialog"]').or(page.locator('[role="dialog"]'));
+      const blockerOption = dialog.locator('text=Task That Will Block');
       if (await blockerOption.isVisible()) {
         await blockerOption.click();
         await page.waitForTimeout(500);

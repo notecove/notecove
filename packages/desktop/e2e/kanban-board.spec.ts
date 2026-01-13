@@ -371,13 +371,26 @@ test.describe('Board Settings', () => {
     const dialog = page.locator('[role="dialog"]');
 
     // Find board name input and change it
-    const nameInput = dialog.locator('input[value="Main Board"]');
+    // The input is the first input in the dialog (Board Name field)
+    const nameInput = dialog.locator('input').first();
     await nameInput.clear();
     await nameInput.fill('My Custom Board');
+
+    // Verify the input has the new value
+    await expect(nameInput).toHaveValue('My Custom Board');
 
     // Save changes
     const saveButton = dialog.locator('button:has-text("Save")');
     await saveButton.click();
+
+    // Wait for dialog to close
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+
+    // Wait for:
+    // 1. API call to complete
+    // 2. Broadcast event to fire
+    // 3. Frontend to reload boards
+    // 4. UI to re-render
     await page.waitForTimeout(1000);
 
     // Board selector should now show new name

@@ -23,6 +23,16 @@ async function getFirstWindow(app: ElectronApplication, timeoutMs = 60000): Prom
 }
 
 /**
+ * Helper to get sharded note path.
+ * Uses format: notes/{first_char}/{second_char}/{noteId}/
+ */
+function getShardedNotePath(sdPath: string, noteId: string): string {
+  const firstChar = noteId.charAt(0).toLowerCase();
+  const secondChar = noteId.charAt(1).toLowerCase();
+  return join(sdPath, 'notes', firstChar, secondChar, noteId);
+}
+
+/**
  * Wait for a condition with polling
  */
 async function waitFor(
@@ -407,7 +417,7 @@ test.describe('permanent delete sync - truncated line handling', () => {
 
     // Create a fake note in SD2 that matches the noteId we're trying to delete
     // This note should NOT be deleted because the line is truncated
-    const notesDir2 = join(sd2, 'notes', noteIdToDelete, 'logs');
+    const notesDir2 = join(getShardedNotePath(sd2, noteIdToDelete), 'logs');
     await mkdir(notesDir2, { recursive: true });
     await writeFile(join(notesDir2, 'dummy.crdtlog'), 'dummy content');
     console.log('[Truncated Line Test] Created fake note directory in SD2');
@@ -444,7 +454,7 @@ test.describe('permanent delete sync - truncated line handling', () => {
 
     // Verify the fake note directory still exists (truncated line was ignored)
     console.log('[Truncated Line Test] Verifying truncated line was ignored...');
-    const noteStillExists = await readdir(join(sd2, 'notes', noteIdToDelete, 'logs'))
+    const noteStillExists = await readdir(join(getShardedNotePath(sd2, noteIdToDelete), 'logs'))
       .then(() => true)
       .catch(() => false);
 
@@ -493,8 +503,8 @@ test.describe('permanent delete sync - truncated line handling', () => {
     await writeFile(logPath2, truncatedOnlyContent);
     console.log('[Truncated Only Test] Created deletion log with only truncated content');
 
-    // Create the fake note
-    const notesDir2 = join(sd2, 'notes', noteIdToDelete, 'logs');
+    // Create the fake note (using sharded path)
+    const notesDir2 = join(getShardedNotePath(sd2, noteIdToDelete), 'logs');
     await mkdir(notesDir2, { recursive: true });
     await writeFile(join(notesDir2, 'dummy.crdtlog'), 'dummy');
 
@@ -521,7 +531,7 @@ test.describe('permanent delete sync - truncated line handling', () => {
     await window2.waitForTimeout(3000);
 
     // Verify note still exists
-    const noteStillExists = await readdir(join(sd2, 'notes', noteIdToDelete, 'logs'))
+    const noteStillExists = await readdir(join(getShardedNotePath(sd2, noteIdToDelete), 'logs'))
       .then(() => true)
       .catch(() => false);
 

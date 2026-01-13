@@ -2,6 +2,14 @@
 
 **Overall Progress:** `30%` (Phases 1-6 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestone validated)
 
+**Latest Session (2026-01-13):** Fixed e2e test regressions from Phase 3.5 (Base32 IDs) and sharding changes:
+
+- Fixed task handlers to broadcast `task:updated` when childCount/hasUncompletedBlockers change
+- Added aria-label attributes to TaskCard for accessibility and test selectors
+- Fixed test selectors in task-views.spec.ts, note-multi-select.spec.ts, web-links.spec.ts
+- Fixed inter-note link patterns to recognize Base32 IDs (26-char format)
+- All 419 e2e tests now passing, all 4487 unit tests passing
+
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
 **Questions & Answers:**

@@ -127,10 +127,14 @@ async function listNotesInSD(
 
 /**
  * Helper to check if a note directory exists in an SD
+ * Uses sharded path format: notes/{first_char}/{second_char}/{noteId}/
  */
 async function noteExistsInSDFilesystem(sdPath: string, noteId: string): Promise<boolean> {
   try {
-    const notePath = join(sdPath, 'notes', noteId);
+    // Use sharded path: notes/a/b/abc123/
+    const firstChar = noteId.charAt(0).toLowerCase();
+    const secondChar = noteId.charAt(1).toLowerCase();
+    const notePath = join(sdPath, 'notes', firstChar, secondChar, noteId);
     const stats = await stat(notePath);
     return stats.isDirectory();
   } catch {

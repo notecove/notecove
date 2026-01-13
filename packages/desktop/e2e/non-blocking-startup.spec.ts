@@ -68,7 +68,10 @@ test.describe('Non-Blocking Startup', () => {
     // cause sync delays (referencing sequences that don't exist yet)
     const noteId = 'test-note-' + Date.now();
     const fakeInstanceId = 'fake-instance-' + Date.now();
-    const notesDir = join(storageDir, 'notes', noteId);
+    // Use sharded path: notes/t/e/test-note-xxx/
+    const firstChar = noteId.charAt(0).toLowerCase();
+    const secondChar = noteId.charAt(1).toLowerCase();
+    const notesDir = join(storageDir, 'notes', firstChar, secondChar, noteId);
     const activityDir = join(storageDir, 'activity');
 
     // Create directories

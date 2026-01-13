@@ -16,7 +16,13 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import type { ResolvedPos } from '@tiptap/pm/model';
-import { LINK_WITH_HEADING_PATTERN, parseLink, isCompactUuid, isFullUuid } from '@notecove/shared';
+import {
+  LINK_WITH_HEADING_PATTERN,
+  parseLink,
+  isCompactUuid,
+  isFullUuid,
+  isValidBase32Id,
+} from '@notecove/shared';
 import Suggestion from '@tiptap/suggestion';
 import type { SuggestionMatch } from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
@@ -167,8 +173,8 @@ export function parseAutocompleteQuery(query: string): {
     };
   }
 
-  // Check if the part before # is a valid note ID (UUID)
-  if (isFullUuid(beforeHash) || isCompactUuid(beforeHash)) {
+  // Check if the part before # is a valid note ID (UUID or Base32)
+  if (isFullUuid(beforeHash) || isCompactUuid(beforeHash) || isValidBase32Id(beforeHash)) {
     return {
       mode: 'heading',
       noteId: beforeHash,

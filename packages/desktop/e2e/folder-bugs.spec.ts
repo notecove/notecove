@@ -108,11 +108,12 @@ test.describe('Bug: Right-click rename renames wrong folder', () => {
     // Verify "Work" folder exists (top level)
     await expect(page.locator('text=Work')).toBeVisible();
 
-    // Wait for "Projects" to be visible (tree starts fully expanded, but expansion is async)
-    await expect(page.locator('text=Projects')).toBeVisible({ timeout: 15000 });
+    // Wait for "Projects" folder to be visible (tree starts fully expanded, but expansion is async)
+    // Use data-testid to target the folder tree node specifically (avoids matching "Projects" heading section)
+    const projectsFolder = page.getByTestId('folder-tree-node-folder-2');
+    await expect(projectsFolder).toBeVisible({ timeout: 15000 });
 
-    // Right-click on "Projects" (nested under Work)
-    const projectsFolder = page.locator('text=Projects').first();
+    // Right-click on "Projects" folder
     await projectsFolder.click({ button: 'right' });
 
     // Wait for context menu
@@ -742,8 +743,9 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
     await workFolder.click(); // Ensure Work is expanded
     await page.waitForTimeout(500);
 
-    // Verify "Projects" (child of Work) is visible
-    await expect(page.locator('text=Projects')).toBeVisible();
+    // Verify "Projects" folder (child of Work) is visible - use testid to avoid matching Projects heading
+    const projectsFolder = page.getByTestId('folder-tree-node-folder-2');
+    await expect(projectsFolder).toBeVisible();
 
     // Find the expand/collapse all button by its SVG icon (UnfoldMore or UnfoldLess)
     // Look for the button in the border-divided section at top of folder panel
@@ -758,16 +760,16 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
     await expandCollapseButton.click();
     await page.waitForTimeout(500);
 
-    // After clicking collapse all, "Projects" should NOT be visible (folder closed)
+    // After clicking collapse all, "Projects" folder should NOT be visible (folder closed)
     // This will FAIL initially because the button doesn't actually work (the bug)
-    await expect(page.locator('text=Projects')).not.toBeVisible();
+    await expect(projectsFolder).not.toBeVisible();
 
     // Click again to expand all
     await expandCollapseButton.click();
     await page.waitForTimeout(500);
 
-    // After clicking expand all, "Projects" should be visible again
-    await expect(page.locator('text=Projects')).toBeVisible();
+    // After clicking expand all, "Projects" folder should be visible again
+    await expect(projectsFolder).toBeVisible();
   });
 });
 

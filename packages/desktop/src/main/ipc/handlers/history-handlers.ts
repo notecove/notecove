@@ -14,6 +14,16 @@ import {
   TimelineBuilder,
 } from '@notecove/shared/history';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getShardedPath } from '@notecove/shared';
+
+/**
+ * Get the logs directory path for a note (using sharded structure).
+ */
+function getNoteLogsDir(sdPath: string, noteId: string): string {
+  // Use sharded path: notes/a/b/abc123/logs
+  const shardedPath = getShardedPath('notes', noteId);
+  return path.join(sdPath, shardedPath.replace(/\/$/, ''), 'logs');
+}
 
 /**
  * Register all history-related IPC handlers
@@ -51,7 +61,7 @@ function handleGetTimeline(ctx: HandlerContext) {
 
     // Get the SD path for this note
     const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = path.join(sdPath, 'notes', noteId, 'logs');
+    const logsDir = getNoteLogsDir(sdPath, noteId);
 
     console.log(`[History] Building timeline for note ${noteId}, logsDir: ${logsDir}`);
 
@@ -87,7 +97,7 @@ function handleGetHistoryStats(ctx: HandlerContext) {
 
     // Get the SD path for this note
     const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = path.join(sdPath, 'notes', noteId, 'logs');
+    const logsDir = getNoteLogsDir(sdPath, noteId);
 
     // Build timeline and compute stats
     const fsAdapter = new NodeFileSystemAdapter();
@@ -131,7 +141,7 @@ function handleReconstructAt(ctx: HandlerContext) {
 
     // Get the SD path for this note
     const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = path.join(sdPath, 'notes', noteId, 'logs');
+    const logsDir = getNoteLogsDir(sdPath, noteId);
 
     // Build timeline to get all updates
     const fsAdapter = new NodeFileSystemAdapter();
@@ -167,7 +177,7 @@ function handleGetSessionPreview(ctx: HandlerContext) {
 
     // Get the SD path for this note
     const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = path.join(sdPath, 'notes', noteId, 'logs');
+    const logsDir = getNoteLogsDir(sdPath, noteId);
 
     // Build timeline to find the session
     const fsAdapter = new NodeFileSystemAdapter();

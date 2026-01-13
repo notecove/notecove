@@ -23,6 +23,7 @@ import {
   isCompactUuid,
   isFullUuid,
 } from '../../utils/link-extractor';
+import { isValidBase32Id } from '../../utils/id-generation';
 
 // ============================================================================
 // Types
@@ -223,8 +224,8 @@ export function parseAutocompleteQuery(query: string): {
     return { mode: 'sameNoteHeading', headingQuery: afterHash };
   }
 
-  // Check if the part before # is a valid note ID (UUID)
-  if (isFullUuid(beforeHash) || isCompactUuid(beforeHash)) {
+  // Check if the part before # is a valid note ID (UUID or Base32)
+  if (isFullUuid(beforeHash) || isCompactUuid(beforeHash) || isValidBase32Id(beforeHash)) {
     return { mode: 'heading', noteId: beforeHash, headingQuery: afterHash };
   }
 

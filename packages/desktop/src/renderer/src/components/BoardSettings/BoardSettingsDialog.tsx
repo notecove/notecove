@@ -59,10 +59,16 @@ export function BoardSettingsDialog({
 
   // Reset form when dialog opens or board changes
   useEffect(() => {
-    if (open) {
-      setName(board?.name ?? 'New Board');
-      setBoardType(board?.boardType ?? 'state-based');
-      setColumns(board?.columns ?? getDefaultColumns(states, board?.boardType ?? 'state-based'));
+    if (open && board) {
+      const initialBoardType = board.boardType;
+      setName(board.name);
+      setBoardType(initialBoardType);
+      setColumns(board.columns);
+    } else if (open && !board) {
+      // New board
+      setName('New Board');
+      setBoardType('state-based');
+      setColumns(getDefaultColumns(states, 'state-based'));
     }
   }, [open, board, states]);
 

@@ -67,9 +67,9 @@ test('should not move welcome note to Recently Deleted when switching folders', 
   await personalFolder.click();
   await page.waitForTimeout(1000);
 
-  // Check if the middle panel shows empty state (Personal folder has no notes)
+  // Check if the middle panel shows empty state (Personal folder has no items)
   const middlePanel = page.locator('#middle-panel');
-  await expect(middlePanel).toContainText('No notes in this folder');
+  await expect(middlePanel).toContainText('No items in this folder');
 
   // NEW BEHAVIOR: Editor panel SHOULD still show welcome note content
   // because we intentionally don't clear the editor when changing folders
@@ -84,7 +84,7 @@ test('should not move welcome note to Recently Deleted when switching folders', 
   await page.waitForTimeout(1000);
 
   // Work folder should also be empty (but editor still shows welcome note)
-  await expect(middlePanel).toContainText('No notes in this folder');
+  await expect(middlePanel).toContainText('No items in this folder');
   await expect(editorPanel).toContainText('Welcome to NoteCove');
 
   // Step 4: Click "All Notes" - welcome note should still be there

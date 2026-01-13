@@ -22,7 +22,7 @@ import type { UUID } from '../types';
  *   Example: [[VQ6EAOKbQdSnFkRmVUQAAA]]
  */
 export const LINK_PATTERN =
-  /\[\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{22})\]\]/gi;
+  /\[\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})\]\]/gi;
 
 /**
  * Regex pattern for matching inter-note links with optional heading support
@@ -32,11 +32,16 @@ export const LINK_PATTERN =
  * - [[note-id#heading-id]] - link to heading (group 1: note-id, group 2: heading-id)
  * - [[#heading-id]] - same-note heading link (group 1: undefined, group 2: heading-id)
  *
+ * Note ID formats (order matters - longer patterns first):
+ * - Full UUID: 36 chars with dashes (e.g., 550e8400-e29b-41d4-a716-446655440000)
+ * - Base32 ID: 26 chars Crockford Base32 (e.g., 7zjn42r72k7cgzy589m7jy7f7f)
+ * - Compact UUID: 22 chars base64url (e.g., VQ6EAOKbQdSnFkRmVUQAAA)
+ *
  * Heading IDs: short UUIDs using base64url characters (A-Za-z0-9_-)
  * Format: h_XXXXXXXX (8 chars after prefix)
  */
 export const LINK_WITH_HEADING_PATTERN =
-  /\[\[(?:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{22}))?(?:#(h_[A-Za-z0-9_-]{8}))?\]\]/gi;
+  /\[\[(?:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22}))?(?:#(h_[A-Za-z0-9_-]{8}))?\]\]/gi;
 
 /**
  * Check if a string is a full UUID format (36 chars with dashes)

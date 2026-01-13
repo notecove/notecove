@@ -514,6 +514,7 @@ export interface OEmbedFetchCache {
  * - v14: Added position column to tasks table for ordering within views
  * - v15: Added task_board_positions table for per-board task positioning in custom boards
  * - v16: Added projects_sync_state table (singleton per SD) for generalized config entity storage
+ * - v17: Added task_sync_state table for CRDT sync state tracking of tasks
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -521,7 +522,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 /**
  * SQL schema definitions
@@ -1055,6 +1056,24 @@ export const SCHEMA_SQL = {
     CREATE INDEX IF NOT EXISTS idx_tasks_modified ON tasks(modified);
     -- Note: idx_tasks_position index is created in migrateToVersion14 for existing databases
     -- For new databases, it will be created when v14 migration runs
+  `,
+
+  /**
+   * Task sync state table
+   * Stores vector clock and document state for each task (CRDT sync)
+   */
+  taskSyncState: `
+    CREATE TABLE IF NOT EXISTS task_sync_state (
+      task_id TEXT NOT NULL,
+      sd_id TEXT NOT NULL,
+      vector_clock TEXT NOT NULL,
+      document_state BLOB NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (task_id, sd_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_task_sync_state_sd_id ON task_sync_state(sd_id);
+    CREATE INDEX IF NOT EXISTS idx_task_sync_state_updated_at ON task_sync_state(updated_at);
   `,
 
   /**

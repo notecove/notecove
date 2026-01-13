@@ -204,7 +204,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       try {
         if (editingBoard) {
           // Update existing board
-          await updateBoard(board.id, board);
+          // Extract only the updatable fields (exclude id and columns which are handled separately)
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { id, columns, ...updates } = board;
+          await updateBoard(board.id, updates);
         } else {
           // Create new board
           await addBoard(board);

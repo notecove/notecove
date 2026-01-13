@@ -498,20 +498,14 @@ test.describe('Web Links - Cmd+K Shortcut', () => {
     await page.keyboard.press('Meta+k');
     await page.waitForTimeout(500);
 
-    // Popup should appear with both text and URL inputs
-    const popup = page.locator('.floating-popup-wrapper');
-    await expect(popup).toBeVisible({ timeout: 5000 });
+    // Popup should appear with URL input (text is already selected, so only URL is needed)
+    // The popup is a tooltip, not a floating-popup-wrapper
+    const urlInput = page.getByPlaceholder(/enter url/i);
+    await expect(urlInput).toBeVisible({ timeout: 5000 });
 
-    // Fill both text and URL inputs
-    const textInput = popup.getByPlaceholder(/text/i);
-    const urlInput = popup.getByPlaceholder(/URL/);
-    await expect(textInput).toBeVisible();
-    await expect(urlInput).toBeVisible();
-
-    // Enter text and URL
-    await textInput.fill('Link this');
+    // Enter URL
     await urlInput.fill('https://cmdk-test.com');
-    const saveButton = popup.locator('button[aria-label="Save link"]');
+    const saveButton = page.locator('button[aria-label="Save link"]');
     await saveButton.click();
     await page.waitForTimeout(300);
 

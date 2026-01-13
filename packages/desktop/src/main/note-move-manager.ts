@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Database, NoteMove, NoteMoveState } from '@notecove/shared';
+import { getShardedPath } from '@notecove/shared';
 
 /**
  * Valid state transitions for the move state machine
@@ -464,17 +465,24 @@ export class NoteMoveManager {
   }
 
   /**
-   * Get temporary directory path for a move
+   * Get temporary directory path for a move.
+   * Uses sharded path structure to match the final location.
    */
   private getTempDirPath(targetSdPath: string, noteId: string): string {
-    return path.join(targetSdPath, 'notes', `.moving-${noteId}`);
+    // Use sharded path: notes/{a}/{b}/.moving-{noteId}/
+    const shardedPath = getShardedPath('notes', noteId);
+    // Replace the final noteId with .moving-{noteId}
+    const shardedDir = shardedPath.replace(`/${noteId}/`, `/.moving-${noteId}/`);
+    return path.join(targetSdPath, shardedDir.replace(/\/$/, ''));
   }
 
   /**
-   * Get final note directory path
+   * Get final note directory path using sharded structure.
    */
   private getNoteDirPath(sdPath: string, noteId: string): string {
-    return path.join(sdPath, 'notes', noteId);
+    // Use sharded path: notes/{a}/{b}/{noteId}/
+    const shardedPath = getShardedPath('notes', noteId);
+    return path.join(sdPath, shardedPath.replace(/\/$/, ''));
   }
 
   /**

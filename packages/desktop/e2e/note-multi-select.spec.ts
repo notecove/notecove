@@ -354,8 +354,8 @@ test.describe('Multi-Select Functionality', () => {
     // Increased wait time to ensure folder deselection completes
     await allNotesFolder.click();
     await window.waitForTimeout(1000);
-    // Verify we're on All Notes by checking the notes panel header
-    await expect(window.locator('h6:has-text("Notes")')).toBeVisible({ timeout: 5000 });
+    // Verify we're on All Notes by checking the notes panel header (now shows "Items" since tasks and notes are combined)
+    await expect(window.locator('h6:has-text("Items")')).toBeVisible({ timeout: 5000 });
 
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');

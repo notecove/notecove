@@ -203,6 +203,11 @@ export class SchemaRepository {
       await this.migrateToVersion16();
     }
 
+    // Migration v16 -> v17: Add task_sync_state table for CRDT sync
+    if (fromVersion < 17) {
+      await this.migrateToVersion17();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -438,5 +443,20 @@ export class SchemaRepository {
       'Added projects_sync_state table (singleton per SD) for generalized config entity storage'
     );
     console.log('[Database] Migration to v16 complete');
+  }
+
+  private async migrateToVersion17(): Promise<void> {
+    console.log('[Database] Migrating to v17: Adding task_sync_state table');
+
+    // Create the task_sync_state table
+    await this.adapter.exec(SCHEMA_SQL.taskSyncState);
+    console.log('[Database] Created task_sync_state table');
+
+    // Record the migration
+    await this.recordVersion(
+      17,
+      'Added task_sync_state table for CRDT sync state tracking of tasks'
+    );
+    console.log('[Database] Migration to v17 complete');
   }
 }

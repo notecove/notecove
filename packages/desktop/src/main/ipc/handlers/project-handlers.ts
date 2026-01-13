@@ -660,8 +660,11 @@ function handleUpdateBoard(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Update board in CRDT (will auto-sync to SQLite)
+    // Update board in CRDT
     projectsDoc.updateBoard(projectId, boardId, updates);
+
+    // Sync to SQLite cache immediately (CRDT → SQLite sync is async, so we must wait for it)
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     // Read from cache
     const updatedBoard = await boardRepo.getBoard(projectId, boardId);

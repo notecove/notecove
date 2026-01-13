@@ -78,6 +78,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       data-testid={`task-card-${task.id}`}
+      data-selected={selected ? 'true' : 'false'}
       sx={{
         position: 'relative',
         padding: 1.5,
@@ -160,6 +161,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         {task.hasUncompletedBlockers && (
           <Tooltip title="Has uncompleted blockers">
             <BlockedIcon
+              aria-label="Has uncompleted blockers"
               sx={{
                 fontSize: '1rem',
                 color: 'warning.main',
@@ -172,6 +174,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         {task.childCount > 0 && (
           <Tooltip title={`${task.childCount} subtask${task.childCount !== 1 ? 's' : ''}`}>
             <Box
+              aria-label={`${task.childCount} subtask${task.childCount !== 1 ? 's' : ''}`}
               sx={{
                 display: 'flex',
                 alignItems: 'center',
