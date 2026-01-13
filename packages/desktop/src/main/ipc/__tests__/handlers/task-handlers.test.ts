@@ -1,0 +1,262 @@
+/**
+ * Task Handlers Tests (Phase 5)
+ *
+ * Tests for task storage separation:
+ * - Task creation uses task storage paths
+ * - Task updates work with task storage
+ * - Task deletion works correctly
+ */
+
+import {
+  createAllMocks,
+  castMocksToReal,
+  resetUuidCounter,
+  clearHandlerRegistry,
+  invokeHandler,
+  createMockNoteDoc,
+  type AllMocks,
+} from './test-utils';
+import type { CreateTaskInput, UpdateTaskInput } from '@notecove/shared';
+import type { TaskCache } from '../../../database/task-repository';
+
+// Mock electron with handler registry
+/* eslint-disable @typescript-eslint/no-require-imports */
+jest.mock('electron', () => ({
+  ipcMain: require('./test-utils').createMockIpcMain(),
+  BrowserWindow: {
+    getAllWindows: jest.fn(() => []),
+  },
+  app: {
+    getPath: jest.fn((name: string) => {
+      if (name === 'userData') {
+        return '/mock/user/data';
+      }
+      return `/mock/${name}`;
+    }),
+  },
+}));
+
+// Mock crypto and uuid
+jest.mock('crypto', () => ({
+  ...jest.requireActual('crypto'),
+  randomUUID: jest.fn((): string => {
+    const { nextUuid } = require('./test-utils');
+    return nextUuid();
+  }),
+}));
+
+jest.mock('uuid', () => ({
+  v4: jest.fn((): string => {
+    const { nextUuid } = require('./test-utils');
+    return nextUuid();
+  }),
+}));
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+// Import handlers to register them
+import { IPCHandlers } from '../../handlers';
+
+describe('Task Handlers (Phase 5)', () => {
+  let mocks: AllMocks;
+  let realMocks: ReturnType<typeof castMocksToReal>;
+  let handlers: IPCHandlers;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    clearHandlerRegistry();
+    resetUuidCounter();
+    mocks = createAllMocks();
+    realMocks = castMocksToReal(mocks);
+
+    handlers = new IPCHandlers(
+      realMocks.crdtManager,
+      realMocks.database,
+      realMocks.configManager,
+      realMocks.appendLogManager,
+      realMocks.noteMoveManager,
+      realMocks.diagnosticsManager,
+      realMocks.backupManager,
+      'test-profile-id'
+    );
+  });
+
+  afterEach(() => {
+    handlers.destroy();
+    clearHandlerRegistry();
+  });
+
+  describe('Phase 5.1: Task creation uses task storage', () => {
+    it('should create task and load through CRDT manager (which routes to task storage)', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const projectId = 'test-project';
+      const folderId = 'test-folder';
+
+      const input: CreateTaskInput = {
+        sdId,
+        projectId,
+        folderId,
+        stateId: 'backlog',
+        title: 'Test Task',
+      };
+
+      const mockTask = {
+        id: 'task-123',
+        sdId,
+        projectId,
+        folderId,
+        stateId: 'backlog',
+        title: 'Test Task',
+        created: Date.now(),
+        modified: Date.now(),
+        priority: 'medium' as const,
+        deleted: false,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        slug: '1',
+        slugPrefix: 'TEST',
+        contentPreview: '',
+        contentText: '',
+        hasUncompletedBlockers: false,
+      };
+
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.initializeNote = jest.fn();
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        createTask: jest.fn().mockResolvedValue(mockTask),
+        getTask: jest.fn().mockResolvedValue(mockTask),
+      } as any);
+
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      mocks.crdtManager.loadNote.mockResolvedValue({} as any);
+      mocks.crdtManager.unloadNote.mockResolvedValue(undefined);
+
+      const result = await invokeHandler('task:create', mockEvent, input);
+
+      // Verify task was created
+      expect(result).toEqual(mockTask);
+
+      // Verify CRDT manager was called with task ID
+      // Phase 4 smart routing automatically detects this is a task and uses task storage
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('task-123', sdId);
+
+      // Verify note doc was initialized with task properties
+      expect(mockNoteDoc.initializeNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'task-123',
+          sdId,
+          folderId,
+          projectId,
+          stateId: 'backlog',
+          isTask: true,
+        })
+      );
+
+      // Verify note was unloaded after initialization
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith('task-123');
+    });
+  });
+
+  describe('Phase 5.2: Task updates work correctly', () => {
+    it('should update task properties', async () => {
+      const mockEvent = {} as any;
+      const taskId = 'task-123';
+
+      const updates: UpdateTaskInput = {
+        title: 'Updated Task Title',
+        stateId: 'in-progress',
+      };
+
+      const updatedTask = {
+        id: taskId,
+        sdId: 'test-sd',
+        projectId: 'test-project',
+        folderId: 'test-folder',
+        stateId: 'in-progress',
+        title: 'Updated Task Title',
+        created: Date.now(),
+        modified: Date.now(),
+        priority: 'medium' as const,
+        deleted: false,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        slug: '1',
+        slugPrefix: 'TEST',
+        contentPreview: '',
+        contentText: '',
+        hasUncompletedBlockers: false,
+      };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        updateTask: jest.fn().mockResolvedValue(updatedTask),
+      } as any);
+
+      const result = (await invokeHandler('task:update', mockEvent, taskId, updates)) as TaskCache;
+
+      // Verify task was updated
+      expect(result).toEqual(updatedTask);
+      expect(result.title).toBe('Updated Task Title');
+      expect(result.stateId).toBe('in-progress');
+    });
+  });
+
+  describe('Phase 5.3: Task deletion works correctly', () => {
+    it('should delete task', async () => {
+      const mockEvent = {} as any;
+      const taskId = 'task-123';
+
+      const mockTask = {
+        id: taskId,
+        sdId: 'test-sd',
+        projectId: 'test-project',
+        folderId: 'test-folder',
+        stateId: 'backlog',
+        title: 'Test Task',
+        created: Date.now(),
+        modified: Date.now(),
+        priority: 'medium' as const,
+        deleted: false,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        slug: '1',
+        slugPrefix: 'TEST',
+        contentPreview: '',
+        contentText: '',
+        hasUncompletedBlockers: false,
+      };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(mockTask),
+        deleteTask: jest.fn().mockResolvedValue(undefined),
+      } as any);
+
+      await invokeHandler('task:delete', mockEvent, taskId);
+
+      // Verify task was deleted
+      const taskRepo = mocks.database.getTaskRepository();
+      expect(taskRepo.deleteTask).toHaveBeenCalledWith(taskId);
+    });
+
+    it('should throw error when deleting non-existent task', async () => {
+      const mockEvent = {} as any;
+      const taskId = 'non-existent-task';
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+        deleteTask: jest.fn(),
+      } as any);
+
+      await expect(invokeHandler('task:delete', mockEvent, taskId)).rejects.toThrow(
+        'Task not found'
+      );
+
+      // Verify deleteTask was not called
+      const taskRepo = mocks.database.getTaskRepository();
+      expect(taskRepo.deleteTask).not.toHaveBeenCalled();
+    });
+  });
+});

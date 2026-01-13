@@ -112,7 +112,7 @@ function createMockDb(): MockDbOperations {
 }
 
 // Helper to create a Yjs update
-function createYjsUpdate(taskId: string, content: string): { doc: Y.Doc; update: Uint8Array} {
+function createYjsUpdate(taskId: string, content: string): { doc: Y.Doc; update: Uint8Array } {
   const doc = new Y.Doc();
   doc.clientID = Math.floor(Math.random() * 1000000);
   const text = doc.getText('content');

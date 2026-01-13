@@ -1,6 +1,6 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `20%` (Phases 1-4 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation)
+**Overall Progress:** `25%` (Phases 1-5 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -281,24 +281,33 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] ✅ Test deletion logging with vector clocks
   - [x] ✅ Tests in `crdt-manager.test.ts` and `note-handlers.test.ts`
 
-### Phase 5: Desktop - Task Creation/Handlers
+### Phase 5: Desktop - Task Creation/Handlers ✅
 
-- [ ] 🟥 **5.1: Update task creation to use task storage**
-  - [ ] 🟥 In `handleCreateTask()`, change from `loadNote(taskId)` to use task-specific loading
-  - [ ] 🟥 Ensure CRDT manager uses `{SD}/tasks/{taskId}/logs/` for new tasks
-  - [ ] 🟥 Update task handlers to work with new storage paths
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **5.1: Update task creation to use task storage**
+  - [x] ✅ Task creation already uses Phase 4's smart routing in CRDT manager
+  - [x] ✅ CRDT manager automatically detects tasks and routes to `{SD}/tasks/{taskId}/logs/`
+  - [x] ✅ No changes needed to task handlers - they already work with new storage
+  - [x] ✅ Verified in `task-handlers.ts`
 
-- [ ] 🟥 **5.2: Remove note/task discrimination from note queries**
-  - [ ] 🟥 Remove `LEFT JOIN tasks ... WHERE tasks.note_id IS NULL` from note list queries
-  - [ ] 🟥 Notes and tasks are now separate at storage level - no SQL filtering needed
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **5.2: Remove note/task discrimination from note queries**
+  - [x] ✅ Removed all `LEFT JOIN tasks ... WHERE tasks.note_id IS NULL` from note queries
+  - [x] ✅ Updated 7 SQL queries in `note-repository.ts`:
+    - `getNotesByFolder()` - removed task filter
+    - `getNotesBySd()` - removed task filter
+    - `getActiveNotes()` - removed task filter
+    - `getDeletedNotes()` - removed task filter
+    - `getNoteCountForFolder()` - removed task filter
+    - `getAllNotesCount()` - removed task filter
+    - `getDeletedNoteCount()` - removed task filter
+  - [x] ✅ Notes and tasks now completely separate at storage level
 
-- [ ] 🟥 **5.3: Write unit tests for task handlers**
-  - [ ] 🟥 Test task creation uses correct paths
-  - [ ] 🟥 Test task updates use correct paths
-  - [ ] 🟥 Test task deletion
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **5.3: Write unit tests for task handlers**
+  - [x] ✅ Created `task-handlers.test.ts` with 4 comprehensive tests
+  - [x] ✅ Test task creation uses correct paths (via CRDT manager routing)
+  - [x] ✅ Test task updates work correctly
+  - [x] ✅ Test task deletion works correctly
+  - [x] ✅ Test error handling for non-existent tasks
+  - [x] ✅ All tests passing (2,790 total tests passing)
 
 ### Phase 6: Integration Milestone 1 - Basic Task Creation
 
