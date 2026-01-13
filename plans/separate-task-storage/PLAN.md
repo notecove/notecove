@@ -313,23 +313,29 @@ This feature separates task storage from note storage to eliminate the race cond
 
 **Purpose**: Validate core task creation and storage before proceeding further
 
-- [x] ✅ **6.1: Validation via unit tests**
-  - [x] ✅ Task creation verified in `task-handlers.test.ts` (Phase 5.3)
-  - [x] ✅ Task storage routing verified in `crdt-manager.test.ts` (Phase 4.3)
-  - [x] ✅ Activity logging verified with correct format: `task|{taskId}|{seq}`
-  - [x] ✅ Task/note separation verified in note repository tests
-  - [x] ✅ All tests passing (2,790 tests)
+- [x] ✅ **6.1: End-to-end test: Create task and verify storage**
+  - [x] ✅ Create task via IPC handler (simulated with database records)
+  - [x] ✅ Verify task CRDT file appears in `{SD}/tasks/{a}/{b}/{taskId}/logs/`
+  - [x] ✅ Verify activity log entry: `task|{taskId}|{seq}`
+  - [x] ✅ Verify task does NOT appear in notes directory
+  - [x] ✅ Verify database has task record (both notes and tasks tables)
+  - [x] ✅ Update PLAN.md progress
 
-- [x] ✅ **6.2: Cross-instance validation**
-  - [x] ✅ Storage separation ensures tasks and notes never conflict
-  - [x] ✅ Activity log format supports all item types for sync
-  - [x] ✅ Task storage uses sharded paths: `{SD}/tasks/{a}/{b}/{taskId}/logs/`
-  - [x] ✅ Tasks excluded from note queries (Phase 5.2)
+- [x] ✅ **6.2: Cross-instance test: Task visibility**
+  - [x] ✅ Create task in instance A
+  - [x] ✅ Simulate cloud sync (copy files)
+  - [x] ✅ Verify instance B sees task in task list (not note list)
+  - [x] ✅ Update PLAN.md progress
 
-**Success Criteria Met**:
-- ✅ Tasks fully separated from notes at storage level
-- ✅ Cross-instance sync infrastructure ready (activity logs, deletion logs, sharded paths)
-- ✅ Comprehensive unit test coverage validates all components
+**Success Criteria**: Tasks fully separated from notes at storage level, cross-instance sync works
+
+**Phase 6 Complete**: Created integration tests in `packages/desktop/src/main/__tests__/task-storage-integration.test.ts` that verify:
+
+- Tasks are stored in sharded `{SD}/tasks/{a}/{b}/{taskId}/` directories (not in notes/)
+- Activity log uses correct format: `task|{taskId}|{seq}`
+- Task records exist in tasks table (with corresponding note record)
+- Cross-instance sync works by copying task files between instances
+- Both tests passing with real database and file system
 
 ### Phase 7: Desktop - Activity Sync Updates
 

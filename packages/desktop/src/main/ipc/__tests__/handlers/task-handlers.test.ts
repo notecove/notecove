@@ -17,7 +17,6 @@ import {
   type AllMocks,
 } from './test-utils';
 import type { CreateTaskInput, UpdateTaskInput } from '@notecove/shared';
-import type { TaskCache } from '../../../database/task-repository';
 
 // Mock electron with handler registry
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -194,7 +193,7 @@ describe('Task Handlers (Phase 5)', () => {
         updateTask: jest.fn().mockResolvedValue(updatedTask),
       } as any);
 
-      const result = (await invokeHandler('task:update', mockEvent, taskId, updates)) as TaskCache;
+      const result = (await invokeHandler('task:update', mockEvent, taskId, updates)) as any;
 
       // Verify task was updated
       expect(result).toEqual(updatedTask);
