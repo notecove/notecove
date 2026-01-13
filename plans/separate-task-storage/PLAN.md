@@ -1,6 +1,6 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `20%` (Phases 1-3.5 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs)
+**Overall Progress:** `20%` (Phases 1-4 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -258,28 +258,28 @@ This feature separates task storage from note storage to eliminate the race cond
 
 <!-- END: NEW PHASE 3.5 - CROCKFORD BASE32 ID FORMAT -->
 
-### Phase 4: Desktop - CRDT Manager Changes
+### Phase 4: Desktop - CRDT Manager Changes ✅
 
-- [ ] 🟥 **4.1: Update CRDT manager for task separation**
-  - [ ] 🟥 Change `loadNote()` to check if ID is a task (query tasks table)
-  - [ ] 🟥 If task, use `getTaskPaths()` instead of `getNotePaths()`
-  - [ ] 🟥 Update activity logging to use `recordActivity('task', taskId, seq)` for tasks
-  - [ ] 🟥 Update activity logging to use `recordActivity('note', noteId, seq)` for notes
-  - [ ] 🟥 Update activity logging to use `recordActivity('folder', '0', seq)` for folders
-  - [ ] 🟥 Update activity logging to use `recordActivity('project', '0', seq)` for projects
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **4.1: Update CRDT manager for task separation**
+  - [x] ✅ Change `loadNote()` to check if ID is a task (query tasks table)
+  - [x] ✅ If task, use `getTaskPaths()` instead of `getNotePaths()`
+  - [x] ✅ Update activity logging to use `recordActivity('task', taskId, seq)` for tasks
+  - [x] ✅ Update activity logging to use `recordActivity('note', noteId, seq)` for notes
+  - [x] ✅ Update activity logging to use `recordActivity('folder', '0', seq)` for folders
+  - [x] ✅ Update activity logging to use `recordActivity('project', '0', seq)` for projects
+  - [x] ✅ Implemented in `packages/desktop/src/main/crdt/crdt-manager.ts`
 
-- [ ] 🟥 **4.2: Update deletion handling**
-  - [ ] 🟥 Update permanent delete to use new deletion format with vector clocks
-  - [ ] 🟥 Update for notes: `recordDeletion('note', noteId, vectorClock)`
-  - [ ] 🟥 Update for tasks: `recordDeletion('task', taskId, vectorClock)`
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **4.2: Update deletion handling**
+  - [x] ✅ Update permanent delete to use new deletion format with vector clocks
+  - [x] ✅ Update for notes: `recordDeletion('note', noteId, vectorClock)`
+  - [x] ✅ Update for tasks: `recordDeletion('task', taskId, vectorClock)`
+  - [x] ✅ Implemented in `packages/desktop/src/main/ipc/handlers/note-handlers.ts`
 
-- [ ] 🟥 **4.3: Write unit tests for CRDT manager changes**
-  - [ ] 🟥 Test task vs note path selection
-  - [ ] 🟥 Test activity logging for different item types
-  - [ ] 🟥 Test deletion logging with vector clocks
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **4.3: Write unit tests for CRDT manager changes**
+  - [x] ✅ Test task vs note path selection
+  - [x] ✅ Test activity logging for different item types
+  - [x] ✅ Test deletion logging with vector clocks
+  - [x] ✅ Tests in `crdt-manager.test.ts` and `note-handlers.test.ts`
 
 ### Phase 5: Desktop - Task Creation/Handlers
 
