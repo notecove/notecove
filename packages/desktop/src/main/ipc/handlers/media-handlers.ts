@@ -13,11 +13,13 @@
  * @see plans/separate-task-storage/PLAN.md Phase 12
  */
 
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';
+import * as fs from 'fs/promises';
 import type { HandlerContext } from './types';
 import {
   MediaStorage,
   isSupportedMimeType,
+  getMimeTypeFromExtension,
   SyncDirectoryStructure,
   type MediaInfo,
   type MediaItemType,
@@ -63,6 +65,8 @@ export function registerMediaHandlers(
   ipcMain.handle('media:deleteForNote', handleMediaDeleteForNote(ctx));
   ipcMain.handle('media:deleteForTask', handleMediaDeleteForTask(ctx));
   ipcMain.handle('media:getByRef', handleMediaGetByRef(ctx));
+  ipcMain.handle('media:pickAndSaveForNote', handleMediaPickAndSaveForNote(ctx, getActivityLogger));
+  ipcMain.handle('media:pickAndSaveForTask', handleMediaPickAndSaveForTask(ctx, getActivityLogger));
 }
 
 /**
@@ -80,6 +84,8 @@ export function unregisterMediaHandlers(): void {
   ipcMain.removeHandler('media:deleteForNote');
   ipcMain.removeHandler('media:deleteForTask');
   ipcMain.removeHandler('media:getByRef');
+  ipcMain.removeHandler('media:pickAndSaveForNote');
+  ipcMain.removeHandler('media:pickAndSaveForTask');
 }
 
 /**
@@ -483,5 +489,171 @@ function handleMediaGetByRef(ctx: HandlerContext) {
     // This will be handled by the existing image handlers for backward compatibility
     // Return null here to signal the caller should fall back to legacy handlers
     return null;
+  };
+}
+
+// =============================================================================
+// File Picker Handlers
+// =============================================================================
+
+/**
+ * Handle opening file picker and saving images for a note
+ * Returns array of mediaRefs (e.g., ["notes_abc123_0", "notes_abc123_1"])
+ */
+function handleMediaPickAndSaveForNote(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (_event: IpcMainInvokeEvent, sdId: string, noteId: string): Promise<string[]> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    // Show file picker dialog
+    const result = await dialog.showOpenDialog({
+      title: 'Select Images',
+      buttonLabel: 'Insert',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: 'Images',
+          extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'heif'],
+        },
+      ],
+    });
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return [];
+    }
+
+    const mediaRefs: string[] = [];
+
+    // Process each selected file
+    for (const filePath of result.filePaths) {
+      try {
+        // Read file data
+        const data = await fs.readFile(filePath);
+
+        // Determine MIME type from extension
+        const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+        const mimeType = getMimeTypeFromExtension(ext);
+
+        if (!mimeType || !isSupportedMimeType(mimeType)) {
+          console.warn(`[Media] Skipping unsupported file type: ${filePath}`);
+          continue;
+        }
+
+        // Get original filename
+        const originalFilename = filePath.split('/').pop() ?? `image.${ext}`;
+
+        // Save the media
+        const saveResult = await storage.mediaStorage.saveMedia(
+          'note',
+          noteId,
+          new Uint8Array(data),
+          mimeType,
+          originalFilename
+        );
+
+        const mediaRef = createMediaRef('note', noteId, saveResult.ordinal);
+        mediaRefs.push(mediaRef);
+
+        // Log activity for cross-instance sync
+        if (getActivityLogger) {
+          const logger = getActivityLogger(sdId);
+          if (logger) {
+            await logger.recordActivity('media-note', noteId, saveResult.ordinal);
+          }
+        }
+
+        console.log(`[Media] Picked and saved for note: ${mediaRef}`);
+      } catch (err) {
+        console.error(`[Media] Failed to save picked file ${filePath}:`, err);
+      }
+    }
+
+    return mediaRefs;
+  };
+}
+
+/**
+ * Handle opening file picker and saving images for a task
+ * Returns array of mediaRefs (e.g., ["tasks_abc123_0", "tasks_abc123_1"])
+ */
+function handleMediaPickAndSaveForTask(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (_event: IpcMainInvokeEvent, sdId: string, taskId: string): Promise<string[]> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    // Show file picker dialog
+    const result = await dialog.showOpenDialog({
+      title: 'Select Images',
+      buttonLabel: 'Insert',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: 'Images',
+          extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'heif'],
+        },
+      ],
+    });
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return [];
+    }
+
+    const mediaRefs: string[] = [];
+
+    // Process each selected file
+    for (const filePath of result.filePaths) {
+      try {
+        // Read file data
+        const data = await fs.readFile(filePath);
+
+        // Determine MIME type from extension
+        const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+        const mimeType = getMimeTypeFromExtension(ext);
+
+        if (!mimeType || !isSupportedMimeType(mimeType)) {
+          console.warn(`[Media] Skipping unsupported file type: ${filePath}`);
+          continue;
+        }
+
+        // Get original filename
+        const originalFilename = filePath.split('/').pop() ?? `image.${ext}`;
+
+        // Save the media
+        const saveResult = await storage.mediaStorage.saveMedia(
+          'task',
+          taskId,
+          new Uint8Array(data),
+          mimeType,
+          originalFilename
+        );
+
+        const mediaRef = createMediaRef('task', taskId, saveResult.ordinal);
+        mediaRefs.push(mediaRef);
+
+        // Log activity for cross-instance sync
+        if (getActivityLogger) {
+          const logger = getActivityLogger(sdId);
+          if (logger) {
+            await logger.recordActivity('media-task', taskId, saveResult.ordinal);
+          }
+        }
+
+        console.log(`[Media] Picked and saved for task: ${mediaRef}`);
+      } catch (err) {
+        console.error(`[Media] Failed to save picked file ${filePath}:`, err);
+      }
+    }
+
+    return mediaRefs;
   };
 }

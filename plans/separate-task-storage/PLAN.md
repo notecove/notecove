@@ -563,18 +563,25 @@ This feature separates task storage from note storage to eliminate the race cond
 
 ### Phase 12: Desktop - Media Handler Updates
 
-- [ ] 🟥 **12.1: Update media handlers to use new storage**
-  - [ ] 🟥 Change media save to use ordinal-based sharded paths
-  - [ ] 🟥 Save original filename in metadata file
-  - [ ] 🟥 Change media retrieval to check ordinal paths first, fall back to hash for legacy
-  - [ ] 🟥 Update media deletion to use ordinal paths
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **12.1: Update media handlers to use new storage**
+  - [x] 🟩 Change media save to use ordinal-based sharded paths
+  - [x] 🟩 Save original filename in metadata file
+  - [x] 🟩 Change media retrieval to check ordinal paths first, fall back to hash for legacy
+  - [x] 🟩 Update media deletion to use ordinal paths
+  - [x] 🟩 Created new media-handlers.ts with IPC handlers for notes and tasks
+  - [x] 🟩 Created media-api.ts preload API
+  - [x] 🟩 Updated electron.d.ts with TypeScript types
+  - [x] 🟩 Added stubs to browser-stub.ts and web-client.ts
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **12.2: Update media references in note/task content**
-  - [ ] 🟥 New format for notes: `<img src="media:notes_{noteId}_{ordinal}">`
-  - [ ] 🟥 New format for tasks: `<img src="media:tasks_{taskId}_{ordinal}">`
-  - [ ] 🟥 Support reading legacy hash-based references: `<img src="media:{hash}">`
-  - [ ] 🟥 Update scheme handler to parse new format
+- [x] 🟩 **12.2: Update media references in note/task content**
+  - [x] 🟩 New format for notes: imageId stores `notes_{noteId}_{ordinal}` (e.g., "notes_abc123_0")
+  - [x] 🟩 New format for tasks: imageId stores `tasks_{taskId}_{ordinal}` (e.g., "tasks_abc123_0")
+  - [x] 🟩 Support reading legacy hash-based references via fallback to image.getDataUrl
+  - [x] 🟩 Updated Image.ts loadImage() to try media.getByRef first, fallback to legacy
+  - [x] 🟩 Updated useEditorImages to accept noteId and use media.saveForNote
+  - [x] 🟩 Added media.pickAndSaveForNote/pickAndSaveForTask handlers
+  - [x] 🟩 Updated tests with media.getByRef mock
   - [ ] 🟥 Update PLAN.md progress
 
 - [ ] 🟥 **12.3: Add media copying for cross-SD note moves**

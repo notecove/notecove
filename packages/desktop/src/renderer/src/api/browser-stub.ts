@@ -331,6 +331,8 @@ export const browserApiStub: typeof window.electronAPI = {
     deleteForNote: notImplemented('media.deleteForNote'),
     deleteForTask: notImplemented('media.deleteForTask'),
     getByRef: notImplemented('media.getByRef'),
+    pickAndSaveForNote: notImplemented('media.pickAndSaveForNote'),
+    pickAndSaveForTask: notImplemented('media.pickAndSaveForTask'),
   },
 
   inspector: {

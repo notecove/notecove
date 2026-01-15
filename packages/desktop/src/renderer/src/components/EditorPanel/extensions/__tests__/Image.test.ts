@@ -13,6 +13,7 @@ import { NotecoveImage, type ImageNodeAttrs } from '../Image';
 const mockGetDataUrl = jest.fn();
 const mockThumbnailGetDataUrl = jest.fn();
 const mockGetMetadata = jest.fn();
+const mockMediaGetByRef = jest.fn();
 beforeAll(() => {
   (window as unknown as { electronAPI: unknown }).electronAPI = {
     image: {
@@ -21,6 +22,10 @@ beforeAll(() => {
     },
     thumbnail: {
       getDataUrl: mockThumbnailGetDataUrl,
+    },
+    // Phase 12: New ordinal-based media API - returns null to trigger legacy fallback
+    media: {
+      getByRef: mockMediaGetByRef,
     },
   };
 });
@@ -84,6 +89,8 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   MockIntersectionObserver.reset();
+  // Phase 12: Default mock returns null to trigger legacy fallback path
+  mockMediaGetByRef.mockResolvedValue(null);
 });
 
 describe('NotecoveImage Extension', () => {

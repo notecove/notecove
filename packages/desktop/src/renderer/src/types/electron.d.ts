@@ -1257,6 +1257,10 @@ declare global {
             createdAt: number;
           } | null;
         } | null>;
+        /** Open file picker and save selected images for a note */
+        pickAndSaveForNote: (sdId: string, noteId: string) => Promise<string[]>;
+        /** Open file picker and save selected images for a task */
+        pickAndSaveForTask: (sdId: string, taskId: string) => Promise<string[]>;
       };
 
       comment: {

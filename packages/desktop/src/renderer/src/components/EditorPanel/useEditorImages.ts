@@ -54,13 +54,16 @@ function getImageMimeType(file: File): string | null {
  * - Keyboard shortcut Cmd+Shift+M / Ctrl+Shift+M for file picker
  * - Supports multiple image formats including HEIC
  * - Automatically saves images to active SD and inserts nodes
+ * - Uses ordinal-based media storage when noteId is available (Phase 12)
  *
  * @param editor - TipTap editor instance
  * @param editorContainerRef - Ref to the scrollable editor container (drop zone)
+ * @param noteId - Note ID for ordinal-based media storage (optional, falls back to legacy)
  */
 export function useEditorImages(
   editor: Editor | null,
-  editorContainerRef: RefObject<HTMLDivElement>
+  editorContainerRef: RefObject<HTMLDivElement>,
+  noteId?: string | null
 ): void {
   // DOM-level drop handler for image files
   // We handle drops at the document level because:
@@ -188,9 +191,26 @@ export function useEditorImages(
             mimeType
           );
 
-          // Save the image via IPC (returns {imageId, filename})
-          const result = await window.electronAPI.image.save(sdId, data, mimeType);
-          console.log('[useEditorImages] Dropped image saved with ID:', result.imageId);
+          // Save the image via IPC
+          // Use ordinal-based media API if noteId is available (Phase 12), otherwise legacy
+          let imageId: string;
+          if (noteId) {
+            // New ordinal-based media storage
+            const result = await window.electronAPI.media.saveForNote(
+              sdId,
+              noteId,
+              data,
+              mimeType,
+              file.name
+            );
+            imageId = result.mediaRef; // e.g., "notes_abc123_0"
+            console.log('[useEditorImages] Dropped image saved with mediaRef:', imageId);
+          } else {
+            // Legacy hash-based storage
+            const result = await window.electronAPI.image.save(sdId, data, mimeType);
+            imageId = result.imageId;
+            console.log('[useEditorImages] Dropped image saved with legacy ID:', imageId);
+          }
 
           // Insert the image node
           // TipTap 3: editor.view throws if not mounted yet (shouldn't happen in drop handler)
@@ -204,7 +224,7 @@ export function useEditorImages(
           const imageNode = state.schema.nodes['notecoveImage'];
           if (imageNode) {
             const node = imageNode.create({
-              imageId: result.imageId,
+              imageId,
               sdId,
             });
 
@@ -261,7 +281,7 @@ export function useEditorImages(
       document.removeEventListener('drop', wrappedDropHandler);
       document.removeEventListener('dragover', handleDragOver);
     };
-  }, [editor, editorContainerRef]);
+  }, [editor, editorContainerRef, noteId]);
 
   // Keyboard shortcut for inserting images via file picker (Cmd+Shift+M / Ctrl+Shift+M)
   // Note: "M" for Media - avoids conflict with Cmd+Shift+I which is Note Info
@@ -287,7 +307,17 @@ export function useEditorImages(
           }
 
           // Open file picker and save selected images
-          const imageIds = await window.electronAPI.image.pickAndSave(sdId);
+          // Use ordinal-based media API if noteId is available (Phase 12), otherwise legacy
+          let imageIds: string[];
+          if (noteId) {
+            // New ordinal-based media storage
+            imageIds = await window.electronAPI.media.pickAndSaveForNote(sdId, noteId);
+            console.log('[useEditorImages] Picked images with mediaRefs:', imageIds);
+          } else {
+            // Legacy hash-based storage
+            imageIds = await window.electronAPI.image.pickAndSave(sdId);
+            console.log('[useEditorImages] Picked images with legacy IDs:', imageIds);
+          }
 
           if (imageIds.length === 0) {
             // User canceled or no valid images selected
@@ -336,5 +366,5 @@ export function useEditorImages(
     return () => {
       editorDom.removeEventListener('keydown', wrappedHandler);
     };
-  }, [editor]);
+  }, [editor, noteId]);
 }

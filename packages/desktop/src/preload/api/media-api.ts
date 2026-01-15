@@ -219,4 +219,22 @@ export const mediaApi = {
    */
   getByRef: (sdId: string, mediaRef: string): Promise<GetMediaByRefResult | null> =>
     ipcRenderer.invoke('media:getByRef', sdId, mediaRef) as Promise<GetMediaByRefResult | null>,
+
+  /**
+   * Open file picker and save selected images for a note
+   * @param sdId Storage directory ID
+   * @param noteId Note ID
+   * @returns Array of media references (e.g., ["notes_abc123_0", "notes_abc123_1"])
+   */
+  pickAndSaveForNote: (sdId: string, noteId: string): Promise<string[]> =>
+    ipcRenderer.invoke('media:pickAndSaveForNote', sdId, noteId) as Promise<string[]>,
+
+  /**
+   * Open file picker and save selected images for a task
+   * @param sdId Storage directory ID
+   * @param taskId Task ID
+   * @returns Array of media references (e.g., ["tasks_abc123_0", "tasks_abc123_1"])
+   */
+  pickAndSaveForTask: (sdId: string, taskId: string): Promise<string[]> =>
+    ipcRenderer.invoke('media:pickAndSaveForTask', sdId, taskId) as Promise<string[]>,
 };

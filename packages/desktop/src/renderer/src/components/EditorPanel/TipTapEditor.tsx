@@ -783,7 +783,8 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   }, [pendingHeadingId, isLoading, editor]);
 
   // Handle image drag-and-drop and keyboard shortcuts
-  useEditorImages(editor, editorContainerRef);
+  // Pass noteId for ordinal-based media storage (Phase 12)
+  useEditorImages(editor, editorContainerRef, noteId);
 
   // Handle comment interactions
   const commentCallbacks: CommentCallbacks = useMemo(

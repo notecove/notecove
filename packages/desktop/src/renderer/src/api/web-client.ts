@@ -1132,6 +1132,8 @@ export const webClient: typeof window.electronAPI = {
     deleteForNote: browserNotAvailable('media.deleteForNote'),
     deleteForTask: browserNotAvailable('media.deleteForTask'),
     getByRef: browserNotAvailable('media.getByRef'),
+    pickAndSaveForNote: browserNotAvailable('media.pickAndSaveForNote'),
+    pickAndSaveForTask: browserNotAvailable('media.pickAndSaveForTask'),
   },
 
   // Inspector is not available in web mode (desktop-only feature)

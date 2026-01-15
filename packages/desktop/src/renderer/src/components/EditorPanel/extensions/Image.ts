@@ -421,6 +421,7 @@ export const NotecoveImage = Node.create<NotecoveImageOptions>({
 
       /**
        * Actually load the image (called when visible via IntersectionObserver)
+       * Supports both new ordinal-based format (notes_abc123_0) and legacy hash format
        */
       const loadImage = async (imageId: string, sdId: string): Promise<void> => {
         if (hasLoadedImage) return;
@@ -447,68 +448,101 @@ export const NotecoveImage = Node.create<NotecoveImageOptions>({
         errorPlaceholder.style.display = 'none';
         img.style.display = 'none';
 
-        debugLog('Loading thumbnail:', { imageId, sdId });
+        debugLog('Loading image:', { imageId, sdId });
 
         try {
-          // Try to get thumbnail first (preferred for display)
-          // Fetch thumbnail and metadata in parallel
-          const [thumbnailDataUrl, metadata] = await Promise.all([
-            window.electronAPI.thumbnail.getDataUrl(sdId, imageId),
-            DEBUG ? window.electronAPI.image.getMetadata(imageId) : Promise.resolve(null),
-          ]);
+          // Phase 12: Try new media API first (handles both new ordinal format and returns null for legacy)
+          const mediaResult = await window.electronAPI.media.getByRef(sdId, imageId);
 
-          if (thumbnailDataUrl) {
-            // Cache the thumbnail
-            thumbnailCache.set(cacheKey, thumbnailDataUrl);
+          if (mediaResult) {
+            // New ordinal-based format found
+            debugLog('Image loaded via media.getByRef:', {
+              imageId,
+              mimeType: mediaResult.mimeType,
+            });
 
             // Store metadata for dev tooltip
-            if (metadata) {
+            if (mediaResult.metadata) {
               imageMetadata = {
-                id: metadata.id,
-                width: metadata.width,
-                height: metadata.height,
-                size: metadata.size,
-                mimeType: metadata.mimeType,
+                id: imageId,
+                width: null, // New format doesn't track dimensions yet
+                height: null,
+                size: mediaResult.metadata.size,
+                mimeType: mediaResult.mimeType,
               };
-              debugLog('Thumbnail loaded successfully:', {
-                imageId,
-                dimensions:
-                  metadata.width && metadata.height
-                    ? `${metadata.width}x${metadata.height}`
-                    : 'unknown',
-                size: formatFileSize(metadata.size),
-                mimeType: metadata.mimeType,
-              });
             }
 
-            // Display the thumbnail
+            // Cache and display
+            imageDataCache.set(cacheKey, mediaResult.dataUrl);
             loadingPlaceholder.style.display = 'none';
-            img.src = thumbnailDataUrl;
+            img.src = mediaResult.dataUrl;
             img.style.display = '';
             img.classList.add('notecove-image--fade-in');
             hasLoadedImage = true;
           } else {
-            // Thumbnail not available, try full image as fallback
-            debugLog('Thumbnail not found, falling back to full image:', { imageId, sdId });
-            const fullDataUrl = await window.electronAPI.image.getDataUrl(sdId, imageId);
+            // Legacy format - fall back to original image loading flow
+            debugLog('Falling back to legacy image loading:', { imageId, sdId });
 
-            if (fullDataUrl) {
-              // Cache to full image cache (not thumbnail cache)
-              imageDataCache.set(cacheKey, fullDataUrl);
+            // Try to get thumbnail first (preferred for display)
+            // Fetch thumbnail and metadata in parallel
+            const [thumbnailDataUrl, metadata] = await Promise.all([
+              window.electronAPI.thumbnail.getDataUrl(sdId, imageId),
+              DEBUG ? window.electronAPI.image.getMetadata(imageId) : Promise.resolve(null),
+            ]);
+
+            if (thumbnailDataUrl) {
+              // Cache the thumbnail
+              thumbnailCache.set(cacheKey, thumbnailDataUrl);
+
+              // Store metadata for dev tooltip
+              if (metadata) {
+                imageMetadata = {
+                  id: metadata.id,
+                  width: metadata.width,
+                  height: metadata.height,
+                  size: metadata.size,
+                  mimeType: metadata.mimeType,
+                };
+                debugLog('Thumbnail loaded successfully:', {
+                  imageId,
+                  dimensions:
+                    metadata.width && metadata.height
+                      ? `${metadata.width}x${metadata.height}`
+                      : 'unknown',
+                  size: formatFileSize(metadata.size),
+                  mimeType: metadata.mimeType,
+                });
+              }
+
+              // Display the thumbnail
               loadingPlaceholder.style.display = 'none';
-              img.src = fullDataUrl;
+              img.src = thumbnailDataUrl;
               img.style.display = '';
               img.classList.add('notecove-image--fade-in');
               hasLoadedImage = true;
             } else {
-              // Image not found
-              debugLog('Image not found:', { imageId, sdId });
-              loadingPlaceholder.style.display = 'none';
-              const errorIdSpan = errorPlaceholder.querySelector('.notecove-image-error-id');
-              if (errorIdSpan) errorIdSpan.textContent = imageId;
-              errorPlaceholder.style.display = '';
-              img.style.display = 'none';
-              hasLoadedImage = true; // Don't retry
+              // Thumbnail not available, try full image as fallback
+              debugLog('Thumbnail not found, falling back to full image:', { imageId, sdId });
+              const fullDataUrl = await window.electronAPI.image.getDataUrl(sdId, imageId);
+
+              if (fullDataUrl) {
+                // Cache to full image cache (not thumbnail cache)
+                imageDataCache.set(cacheKey, fullDataUrl);
+                loadingPlaceholder.style.display = 'none';
+                img.src = fullDataUrl;
+                img.style.display = '';
+                img.classList.add('notecove-image--fade-in');
+                hasLoadedImage = true;
+              } else {
+                // Image not found
+                debugLog('Image not found:', { imageId, sdId });
+                loadingPlaceholder.style.display = 'none';
+                const errorIdSpan = errorPlaceholder.querySelector('.notecove-image-error-id');
+                if (errorIdSpan) errorIdSpan.textContent = imageId;
+                errorPlaceholder.style.display = '';
+                img.style.display = 'none';
+                hasLoadedImage = true; // Don't retry
+              }
             }
           }
         } catch (error) {
