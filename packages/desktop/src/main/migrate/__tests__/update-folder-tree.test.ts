@@ -10,7 +10,6 @@ import { FolderTreeDoc, writeLogHeader, writeLogRecord } from '@notecove/shared'
 import { updateFolderTree, verifyFolderTreeMigration } from '../update-folder-tree';
 import { createIdMapping } from '../id-mapping';
 import { MigrationLog } from '../log';
-import type { IdMigrationMap } from '../types';
 
 /**
  * Helper to write a folder tree update to a log file

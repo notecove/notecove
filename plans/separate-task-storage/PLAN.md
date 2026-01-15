@@ -1,8 +1,8 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `60%` (Phases 1-9 complete + Phase 13.1-13.3: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, and CLI migration tool framework with ID mapping & note renaming)
+**Overall Progress:** `61%` (Phases 1-9 complete + Phase 13.1-13.4: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, and CLI migration tool framework with ID mapping, note renaming, and folder tree CRDT update)
 
-**Latest Session (2026-01-15):** Phase 13.1-13.3 Complete - CLI Migration Tool Framework:
+**Latest Session (2026-01-15):** Phase 13.1-13.4 Complete - CLI Migration Tool with Base32 ID Migration:
 
 - Phase 13.1: Created migration tool architecture with safety features
   - CLI parser with dry-run, resume, verbose modes
@@ -21,6 +21,12 @@
   - Works with flat and sharded structures
   - Resume support (skips completed renames)
   - Verification (checks old IDs gone, new IDs exist)
+- Phase 13.4: Implemented folder tree CRDT update
+  - Created NodeFileSystemAdapter for Node.js fs operations
+  - Updates folder IDs to Base32 in folder tree CRDT
+  - Preserves parent-child relationships
+  - Resume support (skips if already completed)
+  - 7 tests passing for folder tree migration
 
 **Previous Session (2026-01-15):** Deferred Testing Tasks Complete:
 
@@ -668,14 +674,18 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] 🟩 10 tests passing for note renaming
   - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **13.4: Update folder tree CRDT with Base32 IDs**
-  - [ ] 🟥 Load folder tree CRDT from `{SD}/folders/logs/`
-  - [ ] 🟥 For each folder in tree:
-    - [ ] 🟥 Replace folder ID (map key) with Base32 ID
-    - [ ] 🟥 Replace parent folder ID reference with Base32 ID (if not root)
-  - [ ] 🟥 Write update to folder tree CRDT (creates new log entry)
-  - [ ] 🟥 Verify folder tree structure preserved (parent-child relationships intact)
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **13.4: Update folder tree CRDT with Base32 IDs**
+  - [x] 🟩 Created `NodeFileSystemAdapter` for Node.js fs/promises implementation
+  - [x] 🟩 Implemented `updateFolderTree()` - loads folder tree CRDT and migrates IDs
+  - [x] 🟩 Load folder tree CRDT from `{SD}/folders/logs/` using LogReader
+  - [x] 🟩 For each folder in tree:
+    - [x] 🟩 Replace folder ID (map key) with Base32 ID
+    - [x] 🟩 Replace parent folder ID reference with Base32 ID (if not root)
+  - [x] 🟩 Write update to folder tree CRDT (creates new log entry with proper binary format)
+  - [x] 🟩 Implemented `verifyFolderTreeMigration()` - verifies structure preserved
+  - [x] 🟩 Resume support: skips if already completed
+  - [x] 🟩 7 tests passing for folder tree update
+  - [x] 🟩 Update PLAN.md progress
 
 - [ ] 🟥 **13.5: Update note metadata CRDTs with Base32 folder references**
   - [ ] 🟥 For each note directory (now with Base32 ID):

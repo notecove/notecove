@@ -12,6 +12,7 @@ import { FolderTreeDoc, LogReader, writeLogHeader, writeLogRecord } from '@notec
 import type { IdMigrationMap } from './types';
 import { MigrationLog } from './log';
 import { getNewId } from './id-mapping';
+import { NodeFileSystemAdapter } from './node-fs-adapter';
 
 /**
  * Result of updating folder tree
@@ -47,7 +48,7 @@ export async function updateFolderTree(
 
   try {
     // Check if already completed (for resume)
-    if (log.isCompleted('update-folder-tree', 'folders')) {
+    if (log.isCompleted('update-folder-crdt', 'folders')) {
       return {
         totalFolders: Object.keys(idMap.folders).length,
         foldersUpdated: 0,
@@ -55,14 +56,33 @@ export async function updateFolderTree(
       };
     }
 
-    await log.logStart('update-folder-tree', 'folders', { sdPath });
+    await log.logStart('update-folder-crdt', 'folders', { sdPath });
 
     // Load existing folder tree CRDT
     const folderTreeDoc = new FolderTreeDoc(idMap.sdPath);
-    const logReader = new LogReader();
+    const fsAdapter = new NodeFileSystemAdapter();
 
     // Read all existing log files
-    const logRecords = await logReader.readAllLogs(logsPath, options.profileId || undefined);
+    const logFiles = await LogReader.listLogFiles(logsPath, fsAdapter);
+
+    const logRecords: Array<{ update: Uint8Array; timestamp: number; sequence: number }> = [];
+
+    for (const logFile of logFiles) {
+      // Filter by profile if specified
+      if (options.profileId && logFile.profileId !== options.profileId) {
+        continue;
+      }
+
+      // Parse all records from this log file
+      const records = await LogReader.readAllRecords(logFile.path, fsAdapter);
+      for (const record of records) {
+        logRecords.push({
+          update: record.data,
+          timestamp: record.timestamp,
+          sequence: record.sequence,
+        });
+      }
+    }
 
     // Apply updates to reconstruct current state
     for (const record of logRecords) {
@@ -83,7 +103,7 @@ export async function updateFolderTree(
     });
 
     if (foldersNeedingMigration.length === 0) {
-      await log.logComplete('update-folder-tree', 'folders', {
+      await log.logComplete('update-folder-crdt', 'folders', {
         message: 'No folders need migration (all already Base32)',
       });
       return {
@@ -94,7 +114,7 @@ export async function updateFolderTree(
     }
 
     if (options.dryRun) {
-      await log.logComplete('update-folder-tree', 'folders', {
+      await log.logComplete('update-folder-crdt', 'folders', {
         message: `Would update ${foldersNeedingMigration.length} folders (dry-run)`,
       });
       return {
@@ -161,7 +181,7 @@ export async function updateFolderTree(
 
     await fs.writeFile(migrationLogFile, logFile);
 
-    await log.logComplete('update-folder-tree', 'folders', {
+    await log.logComplete('update-folder-crdt', 'folders', {
       foldersUpdated: foldersNeedingMigration.length,
       totalFolders: currentFolders.length,
     });
@@ -173,7 +193,7 @@ export async function updateFolderTree(
     };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    await log.logFailed('update-folder-tree', 'folders', errorMessage);
+    await log.logFailed('update-folder-crdt', 'folders', errorMessage);
     return {
       totalFolders: 0,
       foldersUpdated: 0,
@@ -204,12 +224,22 @@ export async function verifyFolderTreeMigration(
 
     // Load folder tree
     const folderTreeDoc = new FolderTreeDoc(sdPath);
-    const logReader = new LogReader();
+    const fsAdapter = new NodeFileSystemAdapter();
 
-    const logRecords = await logReader.readAllLogs(logsPath, profileId || undefined);
+    // Read all log files
+    const logFiles = await LogReader.listLogFiles(logsPath, fsAdapter);
 
-    for (const record of logRecords) {
-      Y.applyUpdate(folderTreeDoc.doc, record.update, 'load');
+    // Apply all records to reconstruct current state
+    for (const logFile of logFiles) {
+      // Filter by profile if specified
+      if (profileId && logFile.profileId !== profileId) {
+        continue;
+      }
+
+      const records = await LogReader.readAllRecords(logFile.path, fsAdapter);
+      for (const record of records) {
+        Y.applyUpdate(folderTreeDoc.doc, record.data, 'load');
+      }
     }
 
     const folders = folderTreeDoc.getAllFolders();

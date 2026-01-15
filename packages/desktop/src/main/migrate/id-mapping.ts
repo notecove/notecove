@@ -168,19 +168,25 @@ export async function scanFolders(sdPath: string): Promise<FolderScanResult[]> {
 
   try {
     // Dynamically import to avoid build-time dependencies
-    const { FolderTreeDoc } = await import('@notecove/shared');
-    const { LogReader } = await import('@notecove/shared');
+    const shared = await import('@notecove/shared');
+    const { NodeFileSystemAdapter } = await import('./node-fs-adapter');
     const Y = await import('yjs');
+
+    const { FolderTreeDoc, LogReader } = shared;
 
     // Load folder tree CRDT
     const folderTreeDoc = new FolderTreeDoc(sdPath);
-    const logReader = new LogReader();
+    const fsAdapter = new NodeFileSystemAdapter();
 
-    const logRecords = await logReader.readAllLogs(logsPath);
+    // Read all log files
+    const logFiles = await LogReader.listLogFiles(logsPath, fsAdapter);
 
-    // Apply updates to reconstruct current state
-    for (const record of logRecords) {
-      Y.applyUpdate(folderTreeDoc.doc, record.update, 'load');
+    // Apply all records to reconstruct current state
+    for (const logFile of logFiles) {
+      const records = await LogReader.readAllRecords(logFile.path, fsAdapter);
+      for (const record of records) {
+        Y.applyUpdate(folderTreeDoc.doc, record.data, 'load');
+      }
     }
 
     // Extract all folders
