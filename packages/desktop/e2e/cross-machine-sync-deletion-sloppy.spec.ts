@@ -81,18 +81,15 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
   });
 
   /**
-   * BUG TEST: Note deletion should sync to Instance B and remove from note list.
-   *
-   * Current behavior: Deleting a note on Instance A doesn't remove it from
-   * Instance B's note list.
+   * TEST: Note deletion should sync to Instance B and remove from note list.
    *
    * Expected behavior: Note should be removed from the list (or marked deleted).
+   * This test validates that deletion sync via the deletion log works correctly.
    *
-   * FIXME: This test is skipped because deletion sync is not fully implemented.
-   * The activity log shows Instance 2 reading the log but not detecting deletion events.
-   * Need to investigate how soft-delete activity is synced between instances.
+   * Note: Soft-delete doesn't write to activity log - it writes to deletion log.
+   * Deletion sync is separate from activity sync.
    */
-  test.skip('should sync note deletion to Instance 2 note list', async () => {
+  test('should sync note deletion to Instance 2 note list', async () => {
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
     // Start file sync simulator
@@ -372,6 +369,130 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     expect(hasAllContent).toBe(true);
 
     console.log('[SloppySync] ✅ Sloppy sync test passed!');
+  });
+
+  /**
+   * TEST: Folder rename should sync to Instance B via activity log.
+   *
+   * This test validates that folder CRDT sync via activity log works:
+   * 1. Rename folder in instance A → activity log entry `folder|0|{seq}`
+   * 2. Instance B reads activity log → reloads folder CRDT
+   * 3. Renamed folder appears in Instance B's folder tree
+   */
+  test('should sync folder rename to Instance 2 folder tree', async () => {
+    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+
+    // Start file sync simulator
+    console.log('[FolderRenameSync] Starting file sync simulator...');
+    const logger = new SimulatorLogger({
+      prefix: '[FolderRenameSync]',
+    });
+    simulator = new FileSyncSimulator(sd1, sd2, {
+      syncDelayRange: [500, 1000],
+      partialSyncProbability: 0.0,
+      partialSyncRatio: [0.5, 0.9],
+      logger,
+    });
+    await simulator.start();
+
+    // Launch both instances
+    console.log('[FolderRenameSync] Launching Instance 1...');
+    instance1 = await electron.launch({
+      args: [mainPath, `--user-data-dir=${userDataDir1}`],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        TEST_STORAGE_DIR: sd1,
+        INSTANCE_ID: 'folder-instance-0001',
+      },
+      timeout: 60000,
+    });
+
+    instance1.on('console', (msg) => {
+      console.log('[Instance1]:', msg.text());
+    });
+
+    window1 = await getFirstWindow(instance1);
+    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
+    await window1.waitForTimeout(2000);
+    console.log('[FolderRenameSync] Instance 1 ready');
+
+    // Wait for initial sync
+    await window1.waitForTimeout(5000);
+
+    console.log('[FolderRenameSync] Launching Instance 2...');
+    instance2 = await electron.launch({
+      args: [mainPath, `--user-data-dir=${userDataDir2}`],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        TEST_STORAGE_DIR: sd2,
+        INSTANCE_ID: 'folder-instance-0002',
+      },
+      timeout: 60000,
+    });
+
+    instance2.on('console', (msg) => {
+      console.log('[Instance2]:', msg.text());
+    });
+
+    window2 = await getFirstWindow(instance2);
+    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
+    await window2.waitForTimeout(2000);
+    console.log('[FolderRenameSync] Instance 2 ready');
+
+    // Verify both instances have the "Work" folder
+    const workFolder1 = window1.locator('text=Work').first();
+    await expect(workFolder1).toBeVisible({ timeout: 5000 });
+    console.log('[FolderRenameSync] Instance 1 has Work folder: true');
+
+    const workFolder2 = window2.locator('text=Work').first();
+    await expect(workFolder2).toBeVisible({ timeout: 5000 });
+    console.log('[FolderRenameSync] Instance 2 has Work folder: true');
+
+    // Rename the "Work" folder to a unique name in Instance 1
+    const newFolderName = `Career ${Date.now()}`;
+    console.log(`[FolderRenameSync] Renaming Work to ${newFolderName} in Instance 1...`);
+
+    // Right-click on Work folder
+    await workFolder1.click({ button: 'right' });
+    await window1.waitForTimeout(500);
+
+    // Click Rename in context menu
+    const renameMenuItem = window1.locator('text=Rename');
+    await renameMenuItem.click();
+    await window1.waitForTimeout(500);
+
+    // Wait for rename dialog and fill in new name
+    await window1.waitForSelector('text=Rename Folder');
+    const dialog = window1.locator('div[role="dialog"]');
+    const nameInput = dialog.locator('input[type="text"]');
+    await nameInput.clear();
+    await nameInput.fill(newFolderName);
+    await window1.waitForTimeout(200);
+
+    // Click Rename button
+    const renameButton = dialog.locator('button:has-text("Rename")');
+    await renameButton.click();
+
+    // Wait for dialog to close
+    await window1.waitForSelector('text=Rename Folder', { state: 'hidden', timeout: 5000 });
+
+    // Verify folder was renamed in Instance 1
+    const renamedFolder1 = window1.locator(`text=${newFolderName}`).first();
+    await expect(renamedFolder1).toBeVisible({ timeout: 5000 });
+    console.log('[FolderRenameSync] Folder renamed in Instance 1: true');
+
+    // Wait for sync to Instance 2
+    console.log('[FolderRenameSync] Waiting for folder sync to Instance 2...');
+    await window2.waitForTimeout(15000);
+
+    // Verify the renamed folder appears in Instance 2's folder tree
+    const renamedFolder2 = window2.locator(`text=${newFolderName}`).first();
+    await expect(renamedFolder2).toBeVisible({ timeout: 30000 });
+    console.log('[FolderRenameSync] Renamed folder synced to Instance 2: true');
+
+    console.log('[FolderRenameSync] ✅ Folder rename sync test passed!');
   });
 
   /**

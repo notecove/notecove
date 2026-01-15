@@ -1,20 +1,22 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `40%` (Phases 1-7 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestone validated, Activity sync callbacks generalized)
+**Overall Progress:** `45%` (Phases 1-8 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated)
 
-**Latest Session (2026-01-15):** Phase 7 Complete - Activity Sync Generalization:
+**Latest Session (2026-01-15):** Phase 8 Complete - Integration Milestone 2:
+
+- Phase 8.1 (note sync): Validated via `cross-machine-sync-smoke.spec.ts`
+- Phase 8.2 (task sync): Deferred - awaiting CRDTManager task support
+- Phase 8.3 (folder sync): Added `should sync folder rename to Instance 2 folder tree` e2e test
+- Phase 8.4 (deletion sync): Enabled `should sync note deletion to Instance 2 note list` e2e test
+- Both new/enabled e2e tests passing
+- All 2792 unit tests passing
+
+**Previous Session (2026-01-15):** Phase 7 Complete - Activity Sync Generalization:
 
 - Updated `ActivitySync.startSyncChain` and `pollAndReload` to accept and use `itemType` parameter
-- Added `reloadItem` callback implementation in `sd-watcher-callbacks.ts`:
-  - Notes: full reload with database sync
-  - Tasks: stub (awaiting CRDTManager task support)
-  - Folders: reload via `loadFolderTree`
-  - Projects: reload via `loadProjectsDoc` + `syncProjectsToCache`
-  - Media: broadcast update event
+- Added `reloadItem` callback implementation in `sd-watcher-callbacks.ts`
 - Updated deletion sync callbacks to handle all item types
 - Exported `ActivityItemType` from shared package
-- All 28 activity-sync tests passing, all 33 deletion-sync tests passing
-- Phase 7.3: Note sync already covered by existing e2e tests; task/folder/project sync tests deferred to Phase 8
 
 **Previous Session (2026-01-13):** Fixed e2e test regressions from Phase 3.5 (Base32 IDs) and sharding changes:
 
@@ -382,7 +384,7 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] ✅ Updated `checkItemExists` to handle item types
 
 - [x] ✅ **7.3: Write integration tests for activity sync**
-  - [x] ✅ Note sync: covered by existing e2e tests (cross-machine-sync-*.spec.ts)
+  - [x] ✅ Note sync: covered by existing e2e tests (cross-machine-sync-\*.spec.ts)
   - [ ] 🟡 Task sync: deferred until CRDTManager task support complete (Phase 9+)
   - [ ] 🟡 Folder sync: validated manually, automated test in Phase 8.3
   - [ ] 🟡 Project sync: validated manually, automated test in Phase 8.3
@@ -404,17 +406,19 @@ This feature separates task storage from note storage to eliminate the race cond
   - [ ] 🟡 Instance B reads activity log → reloads task CRDT
   - [ ] 🟡 Verify task appears in instance B's task list (not notes)
 
-- [ ] 🟡 **8.3: Test folder sync via activity log** (needs dedicated test)
-  - [ ] 🟡 Modify folder tree in instance A → activity log entry `folder|0|{seq}`
-  - [ ] 🟡 Instance B reads activity log → reloads folder CRDT
-  - [ ] 🟡 Verify folder change appears in instance B
+- [x] ✅ **8.3: Test folder sync via activity log**
+  - [x] ✅ Added `should sync folder rename to Instance 2 folder tree` e2e test
+  - [x] ✅ Rename folder in instance A → activity log entry `folder|0|{seq}`
+  - [x] ✅ Instance B reads activity log → reloads folder CRDT
+  - [x] ✅ Renamed folder appears in instance B's folder tree
 
-- [ ] 🟡 **8.4: Test deletion sync** (needs dedicated test)
-  - [ ] 🟡 Delete note in instance A → deletion log entry appears
-  - [ ] 🟡 Instance B reads deletion log → processes deletion
-  - [ ] 🟡 Verify note marked deleted in instance B
+- [x] ✅ **8.4: Test deletion sync**
+  - [x] ✅ Enabled `should sync note deletion to Instance 2 note list` e2e test
+  - [x] ✅ Delete note in instance A → deletion log entry appears
+  - [x] ✅ Instance B reads deletion log → processes deletion
+  - [x] ✅ Note removed from instance B's note list
 
-**Status**: 8.1 validated ✅, 8.2 deferred (task storage pending), 8.3-8.4 need dedicated e2e tests
+**Status**: Phase 8 complete (8.1 ✅, 8.2 deferred, 8.3 ✅, 8.4 ✅)
 
 ### Phase 9: Desktop - File Watching Restructure
 
