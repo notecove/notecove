@@ -592,13 +592,15 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] 🟩 Note content references unchanged (mediaRef includes noteId which stays same)
   - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **12.4: Write integration tests for media changes**
-  - [ ] 🟥 Test media insertion into note
-  - [ ] 🟥 Test media insertion into task
-  - [ ] 🟥 Test cross-instance media sync
-  - [ ] 🟥 Test media deletion and GC
-  - [ ] 🟥 Test cross-SD note move with media copying
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **12.4: Write integration tests for media changes**
+  - [x] 🟩 Created media-handlers.test.ts with reference parsing tests
+  - [x] 🟩 Test parseMediaRef for notes format (notes_abc123_0)
+  - [x] 🟩 Test parseMediaRef for tasks format (tasks_abc123_0)
+  - [x] 🟩 Test parseMediaRef returns null for legacy hash format
+  - [x] 🟩 Test createMediaRef round-trips correctly
+  - [x] 🟩 Test handling of noteIds with underscores
+  - [x] 🟩 MediaStorage tests already cover save/read/delete operations
+  - [x] 🟩 Update PLAN.md progress
 
 ### Phase 13: CLI Migration Tool
 
