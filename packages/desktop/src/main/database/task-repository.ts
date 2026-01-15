@@ -402,6 +402,164 @@ export class TaskRepository {
   }
 
   /**
+   * Upsert a task from sync (cross-instance sync)
+   * Used when receiving task data from another instance via activity log.
+   * This handles both creation and update of tasks.
+   */
+  async upsertTaskFromSync(input: {
+    id: UUID;
+    title: string;
+    sdId: UUID;
+    folderId: UUID | null;
+    created: number;
+    modified: number;
+    deleted: boolean;
+    pinned: boolean;
+    contentPreview: string;
+    contentText: string;
+    projectId: UUID;
+    stateId: string | null;
+    priority: TaskPriority | null;
+    typeId: string | null;
+    color: TaskColor | null;
+    parentTaskId: UUID | null;
+  }): Promise<TaskCache | null> {
+    const existingTask = await this.getTask(input.id);
+
+    if (!existingTask) {
+      // Task doesn't exist - create it
+      // First check if project exists
+      const project = await this.adapter.get<{ id: string; deleted: number }>(
+        'SELECT id, deleted FROM projects WHERE id = ?',
+        [input.projectId]
+      );
+
+      if (!project) {
+        console.warn(
+          `[TaskRepository] Cannot sync task ${input.id}: project ${input.projectId} not found`
+        );
+        return null;
+      }
+
+      // Get default state if not provided
+      let stateId = input.stateId;
+      if (!stateId) {
+        const defaultState = await this.adapter.get<{ id: string }>(
+          'SELECT id FROM project_states WHERE project_id = ? AND is_terminal = 0 ORDER BY sort_order ASC LIMIT 1',
+          [input.projectId]
+        );
+        stateId = defaultState?.id ?? null;
+        if (!stateId) {
+          console.warn(
+            `[TaskRepository] Cannot sync task ${input.id}: no valid state found for project ${input.projectId}`
+          );
+          return null;
+        }
+      }
+
+      // Insert note record
+      await this.adapter.exec(
+        `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          input.id,
+          input.title,
+          input.sdId,
+          input.folderId,
+          input.created,
+          input.modified,
+          input.deleted ? 1 : 0,
+          input.pinned ? 1 : 0,
+          input.contentPreview,
+          input.contentText,
+        ]
+      );
+
+      // Insert task record
+      await this.adapter.exec(
+        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, created, modified)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          input.id,
+          input.projectId,
+          stateId,
+          input.priority ?? DEFAULT_PRIORITY,
+          input.typeId,
+          input.color,
+          input.parentTaskId,
+          null, // Position is null initially
+          input.created,
+          input.modified,
+        ]
+      );
+
+      // Insert FTS record
+      await this.adapter.exec('INSERT INTO tasks_fts(note_id, title, content) VALUES (?, ?, ?)', [
+        input.id,
+        input.title,
+        input.contentText,
+      ]);
+
+      console.log(`[TaskRepository] Created task ${input.id} from sync`);
+    } else {
+      // Task exists - update it
+      // Preserve deleted state from database if already deleted (same as notes)
+      const deletedState = existingTask.deleted ? true : input.deleted;
+
+      // Update note record
+      await this.adapter.exec(
+        `UPDATE notes SET title = ?, folder_id = ?, modified = ?, deleted = ?, pinned = ?, content_preview = ?, content_text = ?
+         WHERE id = ?`,
+        [
+          input.title,
+          input.folderId,
+          input.modified,
+          deletedState ? 1 : 0,
+          input.pinned ? 1 : 0,
+          input.contentPreview,
+          input.contentText,
+          input.id,
+        ]
+      );
+
+      // Update task record (only fields that can be synced)
+      const taskUpdates: string[] = ['modified = ?'];
+      const taskParams: unknown[] = [input.modified];
+
+      if (input.stateId !== null) {
+        taskUpdates.push('state_id = ?');
+        taskParams.push(input.stateId);
+      }
+      if (input.priority !== null) {
+        taskUpdates.push('priority = ?');
+        taskParams.push(input.priority);
+      }
+      if (input.typeId !== null) {
+        taskUpdates.push('type_id = ?');
+        taskParams.push(input.typeId);
+      }
+      if (input.color !== null) {
+        taskUpdates.push('color = ?');
+        taskParams.push(input.color);
+      }
+
+      taskParams.push(input.id);
+      await this.adapter.exec(`UPDATE tasks SET ${taskUpdates.join(', ')} WHERE note_id = ?`, taskParams);
+
+      // Update FTS record
+      await this.adapter.exec('UPDATE tasks_fts SET title = ?, content = ? WHERE note_id = ?', [
+        input.title,
+        input.contentText,
+        input.id,
+      ]);
+
+      console.log(`[TaskRepository] Updated task ${input.id} from sync`);
+    }
+
+    return await this.getTask(input.id);
+  }
+
+  /**
    * List tasks with filters
    */
   async listTasks(filter: TaskFilter = {}): Promise<TaskCache[]> {
