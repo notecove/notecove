@@ -63,6 +63,9 @@ import { SearchPanel } from './SearchPanel';
 
 // MIME type helpers are in useEditorImages.ts
 
+// Debug flag for selection/blur investigation
+const DEBUG_SELECTION = false;
+
 /**
  * User profile for comment authorship
  */
@@ -597,6 +600,43 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
         return slice;
       },
+      // Handle DOM events for debugging selection/blur behavior
+      handleDOMEvents: {
+        blur: (view) => {
+          if (DEBUG_SELECTION) {
+            const { from, to, empty } = view.state.selection;
+            console.log(
+              '[TipTapEditor] Editor blur event. Selection:',
+              `from=${from}, to=${to}, empty=${empty}`
+            );
+          }
+          return false; // Let other handlers process
+        },
+        focus: (view) => {
+          if (DEBUG_SELECTION) {
+            const { from, to, empty } = view.state.selection;
+            console.log(
+              '[TipTapEditor] Editor focus event. Selection:',
+              `from=${from}, to=${to}, empty=${empty}`
+            );
+          }
+          return false; // Let other handlers process
+        },
+        mouseup: (view, event) => {
+          if (DEBUG_SELECTION) {
+            const { from, to, empty } = view.state.selection;
+            const target = event.target as HTMLElement;
+            const isOutsideEditor = !view.dom.contains(target);
+            console.log(
+              '[TipTapEditor] mouseup event. Outside editor:',
+              isOutsideEditor,
+              'Selection:',
+              `from=${from}, to=${to}, empty=${empty}`
+            );
+          }
+          return false; // Let other handlers process
+        },
+      },
     },
     // Track content changes for title extraction
     onUpdate: ({ editor }) => {
@@ -658,7 +698,13 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     },
     // Track selection changes for enabling comment button
     onSelectionUpdate: ({ editor }) => {
-      const { empty } = editor.state.selection;
+      const { from, to, empty } = editor.state.selection;
+      if (DEBUG_SELECTION) {
+        console.log(
+          '[TipTapEditor] onSelectionUpdate. Selection:',
+          `from=${from}, to=${to}, empty=${empty}`
+        );
+      }
       setHasTextSelection(!empty);
     },
   });
@@ -1279,8 +1325,27 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
           // Don't allow focus while loading
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
           if (e.target === e.currentTarget && editor && !isLoading) {
-            // Focus the editor and move cursor to the end
-            editor.commands.focus('end');
+            const { from, to, empty } = editor.state.selection;
+            if (DEBUG_SELECTION) {
+              console.log(
+                '[TipTapEditor] Box onClick. Selection:',
+                `from=${from}, to=${to}, empty=${empty}`
+              );
+            }
+            // Only focus at end if there's no active selection
+            // This prevents clearing selection when user drags to select text and releases
+            // the mouse outside the editor (in the Box padding area)
+            if (empty) {
+              if (DEBUG_SELECTION) {
+                console.log('[TipTapEditor] No selection, focusing at end');
+              }
+              // Focus the editor and move cursor to the end
+              editor.commands.focus('end');
+            } else {
+              if (DEBUG_SELECTION) {
+                console.log('[TipTapEditor] Selection exists, not calling focus(end)');
+              }
+            }
           }
         }}
         onContextMenu={handleContextMenu}
