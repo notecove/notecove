@@ -107,8 +107,8 @@ describe('resolveLinks', () => {
     // Compact UUIDs are case-sensitive and should not be lowercased
     const compactResolver: NoteTitleResolver = async (noteId: string) => {
       const titles: Record<string, string> = {
-        'VQ6EAOI5QdSnFkRmVUQAAA': 'Compact Note One', // Compact format (22 chars)
-        'obrWaxgzRLi_TbBn9O1DxQ': 'Compact Note Two', // Another compact UUID
+        VQ6EAOI5QdSnFkRmVUQAAA: 'Compact Note One', // Compact format (22 chars)
+        obrWaxgzRLi_TbBn9O1DxQ: 'Compact Note Two', // Another compact UUID
       };
       return titles[noteId] ?? null;
     };
@@ -147,8 +147,7 @@ describe('resolveLinks', () => {
     const nullResolver: NoteTitleResolver = async () => null;
 
     // Use valid UUID formats that will be matched by LINK_PATTERN
-    const text =
-      'Link to [[550e8400-e29b-41d4-a716-446655440000]] and [[VQ6EAOI5QdSnFkRmVUQAAA]]';
+    const text = 'Link to [[550e8400-e29b-41d4-a716-446655440000]] and [[VQ6EAOI5QdSnFkRmVUQAAA]]';
     const result = await resolveLinks(text, nullResolver);
     expect(result).toBe('Link to [[deleted note]] and [[deleted note]]');
   });

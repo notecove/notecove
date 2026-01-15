@@ -299,10 +299,7 @@ describe('DeletionSync', () => {
       const profileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
       const newInstance = '1234567890abcdefghijkl'; // 22 chars
 
-      mockFs.listFiles.mockResolvedValue([
-        'old-instance.log',
-        `${profileId}_${newInstance}.log`,
-      ]);
+      mockFs.listFiles.mockResolvedValue(['old-instance.log', `${profileId}_${newInstance}.log`]);
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       await sync.syncFromOtherInstances();

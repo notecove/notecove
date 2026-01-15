@@ -339,9 +339,9 @@ describe('DocumentSnapshot', () => {
       await snapshot.recordExternalUpdate('inst-1', 1, 100, 'test.log');
 
       // Skipping sequence 2 should fail
-      await expect(
-        snapshot.recordExternalUpdate('inst-1', 3, 200, 'test.log')
-      ).rejects.toThrow('Sequence violation');
+      await expect(snapshot.recordExternalUpdate('inst-1', 3, 200, 'test.log')).rejects.toThrow(
+        'Sequence violation'
+      );
     });
 
     it('should chain operations sequentially', async () => {

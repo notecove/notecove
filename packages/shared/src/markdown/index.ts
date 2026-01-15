@@ -19,3 +19,9 @@ export {
   type ProseMirrorNode,
   type ProseMirrorMark,
 } from './prosemirror-to-yjs';
+export {
+  extractFrontmatter,
+  generateFrontmatter,
+  type FrontmatterMetadata,
+  type FrontmatterResult,
+} from './frontmatter';

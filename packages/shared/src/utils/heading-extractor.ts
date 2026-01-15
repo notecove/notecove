@@ -205,6 +205,23 @@ export function findHeadingBySlug(headings: HeadingInfo[], slug: string): Headin
 }
 
 /**
+ * Find a heading by its text content (case-insensitive exact match).
+ * Used during import to resolve wikilinks with heading references.
+ *
+ * @param headings Array of headings to search
+ * @param text The heading text to find
+ * @returns The matching HeadingInfo, or null if not found
+ */
+export function findHeadingByText(headings: HeadingInfo[], text: string): HeadingInfo | null {
+  if (!headings || !text) {
+    return null;
+  }
+
+  const normalizedText = text.trim().toLowerCase();
+  return headings.find((h) => h.text.toLowerCase() === normalizedText) ?? null;
+}
+
+/**
  * Extract headings from a Y.XmlFragment (CRDT document content).
  *
  * This is used by the main process to get headings from a note's CRDT content
@@ -268,4 +285,83 @@ function extractTextFromXmlElement(element: Y.XmlElement): string {
   });
 
   return text;
+}
+
+/**
+ * Assign a heading ID to a ProseMirror heading node if it doesn't have one.
+ * Mutates the node in place.
+ *
+ * @param node The ProseMirror heading node
+ * @returns The assigned or existing heading ID
+ */
+export function ensureHeadingId(node: {
+  type: string;
+  attrs?: { level?: number; id?: string };
+}): string | null {
+  if (!node || node.type !== 'heading') {
+    return null;
+  }
+
+  // Ensure attrs object exists
+  if (!node.attrs) {
+    node.attrs = {};
+  }
+
+  // Check if ID already exists and is valid
+  if (node.attrs.id && isValidHeadingId(node.attrs.id)) {
+    return node.attrs.id;
+  }
+
+  // Generate and assign new ID
+  const newId = generateHeadingId();
+  node.attrs.id = newId;
+  return newId;
+}
+
+/**
+ * Find a heading node in ProseMirror document by text and ensure it has an ID.
+ * Used during import to resolve heading links.
+ *
+ * @param doc The ProseMirror document JSON
+ * @param headingText The heading text to find (case-insensitive)
+ * @returns The heading ID if found (existing or newly assigned), null otherwise
+ */
+export function findAndEnsureHeadingId(
+  doc: {
+    content?: Array<{
+      type: string;
+      attrs?: { level?: number; id?: string };
+      content?: Array<{ text?: string }>;
+    }>;
+  },
+  headingText: string
+): string | null {
+  if (!doc || !doc.content || !Array.isArray(doc.content) || !headingText) {
+    return null;
+  }
+
+  const normalizedTarget = headingText.trim().toLowerCase();
+
+  // Find the heading node
+  for (const node of doc.content) {
+    if (node.type === 'heading') {
+      // Extract text content
+      let text = '';
+      if (node.content) {
+        for (const child of node.content) {
+          if (child.text) {
+            text += child.text;
+          }
+        }
+      }
+
+      // Check if text matches (case-insensitive)
+      if (text.trim().toLowerCase() === normalizedTarget) {
+        // Ensure it has an ID
+        return ensureHeadingId(node);
+      }
+    }
+  }
+
+  return null;
 }

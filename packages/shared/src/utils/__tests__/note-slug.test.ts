@@ -115,7 +115,6 @@ describe('note-slug', () => {
       expect(result2).toBeNull();
       expect(result3).toBeNull();
     });
-
   });
 
   describe('parsedNoteSlugToUuid', () => {
@@ -139,7 +138,6 @@ describe('note-slug', () => {
       const uuid = parsedNoteSlugToUuid(parsed!);
       expect(uuid).toBeNull();
     });
-
   });
 
   describe('isNoteSlugPattern', () => {

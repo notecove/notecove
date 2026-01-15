@@ -10,6 +10,9 @@ import {
   extractHeadingsFromProseMirrorDoc,
   findHeadingById,
   findHeadingBySlug,
+  findHeadingByText,
+  ensureHeadingId,
+  findAndEnsureHeadingId,
   type HeadingInfo,
 } from '../heading-extractor';
 
@@ -570,6 +573,251 @@ Even more.
       const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
 
       expect(headings).toEqual([]);
+    });
+  });
+
+  describe('findHeadingByText', () => {
+    it('should find heading by exact text (case-insensitive)', () => {
+      const headings: HeadingInfo[] = [
+        { text: 'Introduction', level: 1, id: 'h_test0001' },
+        { text: 'Getting Started', level: 2, id: 'h_test0002' },
+        { text: 'Conclusion', level: 1, id: 'h_test0003' },
+      ];
+
+      expect(findHeadingByText(headings, 'Introduction')).toEqual(headings[0]);
+      expect(findHeadingByText(headings, 'introduction')).toEqual(headings[0]);
+      expect(findHeadingByText(headings, 'INTRODUCTION')).toEqual(headings[0]);
+    });
+
+    it('should find heading by text with whitespace', () => {
+      const headings: HeadingInfo[] = [{ text: 'Getting Started', level: 1, id: 'h_test0001' }];
+
+      expect(findHeadingByText(headings, '  Getting Started  ')).toEqual(headings[0]);
+    });
+
+    it('should return null for non-existent heading', () => {
+      const headings: HeadingInfo[] = [{ text: 'Introduction', level: 1, id: 'h_test0001' }];
+
+      expect(findHeadingByText(headings, 'Not Found')).toBeNull();
+    });
+
+    it('should return null for empty array', () => {
+      expect(findHeadingByText([], 'Any Text')).toBeNull();
+    });
+
+    it('should return null for empty text', () => {
+      const headings: HeadingInfo[] = [{ text: 'Introduction', level: 1, id: 'h_test0001' }];
+
+      expect(findHeadingByText(headings, '')).toBeNull();
+    });
+
+    it('should return null for null inputs', () => {
+      expect(findHeadingByText(null as unknown as HeadingInfo[], 'text')).toBeNull();
+      expect(findHeadingByText([], null as unknown as string)).toBeNull();
+    });
+
+    it('should handle special characters in heading text', () => {
+      const headings: HeadingInfo[] = [
+        { text: "What's New?", level: 1, id: 'h_test0001' },
+        { text: 'Section #1: Overview', level: 2, id: 'h_test0002' },
+      ];
+
+      expect(findHeadingByText(headings, "What's New?")).toEqual(headings[0]);
+      expect(findHeadingByText(headings, "what's new?")).toEqual(headings[0]);
+      expect(findHeadingByText(headings, 'Section #1: Overview')).toEqual(headings[1]);
+    });
+  });
+
+  describe('ensureHeadingId', () => {
+    it('should return existing valid ID', () => {
+      const node = {
+        type: 'heading',
+        attrs: { level: 1, id: 'h_test0001' },
+      };
+
+      const id = ensureHeadingId(node);
+
+      expect(id).toBe('h_test0001');
+      expect(node.attrs.id).toBe('h_test0001');
+    });
+
+    it('should generate new ID if missing', () => {
+      const node = {
+        type: 'heading',
+        attrs: { level: 1 },
+      };
+
+      const id = ensureHeadingId(node);
+
+      expect(id).toBeTruthy();
+      expect(isValidHeadingId(id!)).toBe(true);
+      expect(node.attrs.id).toBe(id);
+    });
+
+    it('should generate new ID if invalid', () => {
+      const node = {
+        type: 'heading',
+        attrs: { level: 1, id: 'invalid-id' },
+      };
+
+      const id = ensureHeadingId(node);
+
+      expect(id).toBeTruthy();
+      expect(isValidHeadingId(id!)).toBe(true);
+      expect(node.attrs.id).toBe(id);
+      expect(node.attrs.id).not.toBe('invalid-id');
+    });
+
+    it('should create attrs object if missing', () => {
+      const node = {
+        type: 'heading',
+      };
+
+      const id = ensureHeadingId(node);
+
+      expect(id).toBeTruthy();
+      expect(isValidHeadingId(id!)).toBe(true);
+      expect(node.attrs).toBeDefined();
+      expect(node.attrs!.id).toBe(id);
+    });
+
+    it('should return null for non-heading nodes', () => {
+      const node = {
+        type: 'paragraph',
+        attrs: {},
+      };
+
+      const id = ensureHeadingId(node);
+
+      expect(id).toBeNull();
+    });
+
+    it('should return null for null input', () => {
+      const id = ensureHeadingId(null as unknown as { type: string });
+
+      expect(id).toBeNull();
+    });
+  });
+
+  describe('findAndEnsureHeadingId', () => {
+    it('should find heading by text and return existing ID', () => {
+      const doc = {
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1, id: 'h_test0001' },
+            content: [{ text: 'Introduction' }],
+          },
+          {
+            type: 'heading',
+            attrs: { level: 2, id: 'h_test0002' },
+            content: [{ text: 'Getting Started' }],
+          },
+        ],
+      };
+
+      const id = findAndEnsureHeadingId(doc, 'Introduction');
+
+      expect(id).toBe('h_test0001');
+    });
+
+    it('should find heading case-insensitively', () => {
+      const doc = {
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1, id: 'h_test0001' },
+            content: [{ text: 'Introduction' }],
+          },
+        ],
+      };
+
+      expect(findAndEnsureHeadingId(doc, 'introduction')).toBe('h_test0001');
+      expect(findAndEnsureHeadingId(doc, 'INTRODUCTION')).toBe('h_test0001');
+    });
+
+    it('should generate ID if heading has no ID', () => {
+      const doc = {
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1 },
+            content: [{ text: 'Introduction' }],
+          },
+        ],
+      };
+
+      const id = findAndEnsureHeadingId(doc, 'Introduction');
+
+      expect(id).toBeTruthy();
+      expect(isValidHeadingId(id!)).toBe(true);
+      expect(doc.content[0].attrs!.id).toBe(id);
+    });
+
+    it('should return null if heading not found', () => {
+      const doc = {
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1, id: 'h_test0001' },
+            content: [{ text: 'Introduction' }],
+          },
+        ],
+      };
+
+      const id = findAndEnsureHeadingId(doc, 'Not Found');
+
+      expect(id).toBeNull();
+    });
+
+    it('should handle empty document', () => {
+      const doc = { content: [] };
+
+      const id = findAndEnsureHeadingId(doc, 'Any Text');
+
+      expect(id).toBeNull();
+    });
+
+    it('should handle null/undefined inputs', () => {
+      expect(findAndEnsureHeadingId(null as unknown as any, 'text')).toBeNull();
+      expect(findAndEnsureHeadingId({ content: [] }, null as unknown as string)).toBeNull();
+      expect(findAndEnsureHeadingId({ content: [] }, '')).toBeNull();
+    });
+
+    it('should handle headings with whitespace', () => {
+      const doc = {
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1, id: 'h_test0001' },
+            content: [{ text: '  Introduction  ' }],
+          },
+        ],
+      };
+
+      const id = findAndEnsureHeadingId(doc, 'Introduction');
+
+      expect(id).toBe('h_test0001');
+    });
+
+    it('should skip non-heading nodes', () => {
+      const doc = {
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ text: 'Introduction' }],
+          },
+          {
+            type: 'heading',
+            attrs: { level: 1, id: 'h_test0001' },
+            content: [{ text: 'Real Heading' }],
+          },
+        ],
+      };
+
+      const id = findAndEnsureHeadingId(doc, 'Real Heading');
+
+      expect(id).toBe('h_test0001');
     });
   });
 });

@@ -11,3 +11,4 @@ export * from './heading-extractor';
 export * from './task-slug';
 export * from './note-slug';
 export * from './kanban-filter';
+export * from './wikilink-parser';

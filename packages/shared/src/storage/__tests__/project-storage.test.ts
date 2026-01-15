@@ -87,9 +87,27 @@ function createMockFs(): FileSystemAdapter & {
 
 // Mock database operations for project sync state
 function createMockDb(): ProjectSyncStateDb & {
-  states: Map<string, { projectId: string; sdId: string; vectorClock: string; documentState: Uint8Array; updatedAt: number }>;
+  states: Map<
+    string,
+    {
+      projectId: string;
+      sdId: string;
+      vectorClock: string;
+      documentState: Uint8Array;
+      updatedAt: number;
+    }
+  >;
 } {
-  const states = new Map<string, { projectId: string; sdId: string; vectorClock: string; documentState: Uint8Array; updatedAt: number }>();
+  const states = new Map<
+    string,
+    {
+      projectId: string;
+      sdId: string;
+      vectorClock: string;
+      documentState: Uint8Array;
+      updatedAt: number;
+    }
+  >();
 
   return {
     states,
@@ -107,7 +125,10 @@ function createMockDb(): ProjectSyncStateDb & {
 }
 
 // Helper to create a Yjs update for a project
-function createProjectUpdate(projectId: string, name: string): { doc: Y.Doc; update: Uint8Array; projectDoc: ProjectDoc } {
+function createProjectUpdate(
+  projectId: string,
+  name: string
+): { doc: Y.Doc; update: Uint8Array; projectDoc: ProjectDoc } {
   const projectDoc = ProjectDoc.create({
     name,
     slugPrefix: 'TEST',
@@ -188,9 +209,7 @@ describe('ProjectStorage', () => {
       const { update } = createProjectUpdate(projectId, 'Test Project');
 
       // Create log file with the update in proper format
-      const logData = createLogFile([
-        { timestamp: Date.now(), sequence: 1, data: update },
-      ]);
+      const logData = createLogFile([{ timestamp: Date.now(), sequence: 1, data: update }]);
       const logPath = `${paths.updates}/${projectId}.inst-123.log`;
       await fs.mkdir(paths.updates);
       await fs.writeFile(logPath, logData);
@@ -228,7 +247,9 @@ describe('ProjectStorage', () => {
 
       // Verify a log file was created
       const files = Array.from(fs.files.keys());
-      const logFiles = files.filter((path) => path.startsWith(paths.updates) && path.endsWith('.crdtlog'));
+      const logFiles = files.filter(
+        (path) => path.startsWith(paths.updates) && path.endsWith('.crdtlog')
+      );
       expect(logFiles.length).toBeGreaterThan(0);
     });
 
@@ -361,5 +382,4 @@ describe('ProjectStorage', () => {
       await storage.finalize();
     });
   });
-
 });

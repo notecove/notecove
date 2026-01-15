@@ -89,12 +89,24 @@ function createMockFs(): FileSystemAdapter & {
 function createMockDb(): ProjectSyncStateDb & {
   states: Map<
     string,
-    { projectId: string; sdId: string; vectorClock: string; documentState: Uint8Array; updatedAt: number }
+    {
+      projectId: string;
+      sdId: string;
+      vectorClock: string;
+      documentState: Uint8Array;
+      updatedAt: number;
+    }
   >;
 } {
   const states = new Map<
     string,
-    { projectId: string; sdId: string; vectorClock: string; documentState: Uint8Array; updatedAt: number }
+    {
+      projectId: string;
+      sdId: string;
+      vectorClock: string;
+      documentState: Uint8Array;
+      updatedAt: number;
+    }
   >();
 
   return {
@@ -152,7 +164,10 @@ describe('ProjectStorage - Comprehensive Tests', () => {
       await fs.mkdir(paths.snapshots);
 
       // Create initial project state
-      const { projectDoc: initialDoc, update: update1 } = createProjectUpdate(projectId, 'Initial Project');
+      const { projectDoc: initialDoc, update: update1 } = createProjectUpdate(
+        projectId,
+        'Initial Project'
+      );
       const snapshotState = Y.encodeStateAsUpdate(initialDoc.doc);
 
       // Create snapshot
@@ -172,7 +187,10 @@ describe('ProjectStorage - Comprehensive Tests', () => {
       // Write new update to log (must use .crdtlog extension)
       const timestamp = Date.now();
       const logData = createLogFile([{ timestamp, sequence: 2, data: update2 }]);
-      await fs.writeFile(`${paths.updates}/${profileId}.${instanceId}.${timestamp}.crdtlog`, logData);
+      await fs.writeFile(
+        `${paths.updates}/${profileId}.${instanceId}.${timestamp}.crdtlog`,
+        logData
+      );
 
       // Load project
       const storage = new ProjectStorage(fs, db, profileId, instanceId);
@@ -199,7 +217,12 @@ describe('ProjectStorage - Comprehensive Tests', () => {
       // Create snapshot with multiple instances
       const vectorClockEntries: VectorClockEntry[] = [
         { instanceId, sequence: 5, offset: 500, file: `${profileId}.${instanceId}.123.crdtlog` },
-        { instanceId: instance2Id, sequence: 3, offset: 300, file: `${profileId}.${instance2Id}.456.crdtlog` },
+        {
+          instanceId: instance2Id,
+          sequence: 3,
+          offset: 300,
+          file: `${profileId}.${instance2Id}.456.crdtlog`,
+        },
       ];
       const snapshotData = createSnapshotFile(vectorClockEntries, snapshotState, true);
       await fs.writeFile(`${paths.snapshots}/snapshot-001.bin`, snapshotData);
@@ -232,8 +255,14 @@ describe('ProjectStorage - Comprehensive Tests', () => {
       const logData1 = createLogFile([{ timestamp: timestamp1, sequence: 1, data: update1 }]);
       const logData2 = createLogFile([{ timestamp: timestamp2, sequence: 1, data: update2 }]);
 
-      await fs.writeFile(`${paths.updates}/${profileId}.${instanceId}.${timestamp1}.crdtlog`, logData1);
-      await fs.writeFile(`${paths.updates}/${profileId}.${instance2Id}.${timestamp2}.crdtlog`, logData2);
+      await fs.writeFile(
+        `${paths.updates}/${profileId}.${instanceId}.${timestamp1}.crdtlog`,
+        logData1
+      );
+      await fs.writeFile(
+        `${paths.updates}/${profileId}.${instance2Id}.${timestamp2}.crdtlog`,
+        logData2
+      );
 
       const storage = new ProjectStorage(fs, db, profileId, instanceId);
       const result = await storage.loadProject(sdId, projectId, paths);
@@ -263,9 +292,18 @@ describe('ProjectStorage - Comprehensive Tests', () => {
       const logData3 = createLogFile([{ timestamp: timestamp3, sequence: 3, data: update3 }]);
 
       // Write log files with .crdtlog extension
-      await fs.writeFile(`${paths.updates}/${profileId}.${instanceId}.${timestamp1}.crdtlog`, logData1);
-      await fs.writeFile(`${paths.updates}/${profileId}.${instanceId}.${timestamp2}.crdtlog`, logData2);
-      await fs.writeFile(`${paths.updates}/${profileId}.${instanceId}.${timestamp3}.crdtlog`, logData3);
+      await fs.writeFile(
+        `${paths.updates}/${profileId}.${instanceId}.${timestamp1}.crdtlog`,
+        logData1
+      );
+      await fs.writeFile(
+        `${paths.updates}/${profileId}.${instanceId}.${timestamp2}.crdtlog`,
+        logData2
+      );
+      await fs.writeFile(
+        `${paths.updates}/${profileId}.${instanceId}.${timestamp3}.crdtlog`,
+        logData3
+      );
 
       const storage = new ProjectStorage(fs, db, profileId, instanceId);
       const result = await storage.loadProject(sdId, projectId, paths);
@@ -324,7 +362,9 @@ describe('ProjectStorage - Comprehensive Tests', () => {
         return update;
       });
 
-      const results = await Promise.all(updates.map((u) => storage.saveUpdate(sdId, projectId, paths, u)));
+      const results = await Promise.all(
+        updates.map((u) => storage.saveUpdate(sdId, projectId, paths, u))
+      );
 
       // Sequences should be 1, 2, 3, 4, 5
       expect(results.map((r) => r.sequence)).toEqual([1, 2, 3, 4, 5]);
@@ -532,7 +572,9 @@ describe('ProjectStorage - Comprehensive Tests', () => {
       // 6. Load from cache
       const result3 = await storage.loadProjectFromCache(sdId, projectId, paths);
       expect(result3).toBeDefined();
-      expect(result3!.vectorClock[instanceId]!.sequence).toBe(result2.vectorClock[instanceId]!.sequence);
+      expect(result3!.vectorClock[instanceId]!.sequence).toBe(
+        result2.vectorClock[instanceId]!.sequence
+      );
 
       // 7. Finalize
       await storage.finalize();
