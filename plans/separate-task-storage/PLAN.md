@@ -584,11 +584,13 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] 🟩 Updated tests with media.getByRef mock
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **12.3: Add media copying for cross-SD note moves**
-  - [ ] 🟥 When moving note to different SD, copy all media files
-  - [ ] 🟥 Preserve ordinals and metadata in target SD
-  - [ ] 🟥 Update note content references if needed
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **12.3: Add media copying for cross-SD note moves**
+  - [x] 🟩 When moving note to different SD, copy all media files
+  - [x] 🟩 Updated copyNoteImages() to skip ordinal-based refs (handled separately)
+  - [x] 🟩 Added copyNoteMediaToSD() to copy ordinal-based media folder
+  - [x] 🟩 Preserve ordinals and metadata in target SD (via saveMedia with explicit ordinal)
+  - [x] 🟩 Note content references unchanged (mediaRef includes noteId which stays same)
+  - [x] 🟩 Update PLAN.md progress
 
 - [ ] 🟥 **12.4: Write integration tests for media changes**
   - [ ] 🟥 Test media insertion into note

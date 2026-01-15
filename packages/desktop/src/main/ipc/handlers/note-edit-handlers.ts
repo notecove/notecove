@@ -17,6 +17,7 @@ import {
   extractSnippet,
   resolveLinks,
   ImageStorage,
+  MediaStorage,
   generateBase32Id,
   SyncDirectoryStructure,
 } from '@notecove/shared';
@@ -380,8 +381,16 @@ async function copyNoteImages(
     `[IPC] Copying ${imageIds.length} images for note ${noteId} from SD ${sourceSdId} to ${targetSdId}`
   );
 
-  // Copy each image to the target SD
+  // Copy each legacy image to the target SD (hash-based format)
   for (const imageId of imageIds) {
+    // Skip ordinal-based media refs - they'll be handled by copyNoteMediaToSD
+    if (imageId.startsWith('notes_') || imageId.startsWith('tasks_')) {
+      console.log(
+        `[IPC] Skipping ordinal-based mediaRef ${imageId} - will be copied with media folder`
+      );
+      continue;
+    }
+
     const result = await copyImageToSD(
       database,
       sourceSdId,
@@ -405,6 +414,9 @@ async function copyNoteImages(
       console.log(`[IPC] Copied image ${imageId} to target SD ${targetSdId}`);
     }
   }
+
+  // Phase 12.3: Also copy ordinal-based media for this note
+  await copyNoteMediaToSD(noteId, sourceSdId, targetSdId, sourceSdPath, targetSdPath);
 
   // Unload the note if we loaded it
   if (!wasLoaded) {
@@ -497,6 +509,97 @@ async function copyImageToSD(
   });
 
   return { success: true };
+}
+
+/**
+ * Copy ordinal-based media for a note from source SD to target SD.
+ * Phase 12.3: This copies the entire media/notes/{first}/{second}/{noteId}/ folder.
+ *
+ * @param noteId The note ID
+ * @param sourceSdId Source storage directory ID
+ * @param targetSdId Target storage directory ID
+ * @param sourceSdPath Source storage directory path
+ * @param targetSdPath Target storage directory path
+ */
+async function copyNoteMediaToSD(
+  noteId: string,
+  sourceSdId: string,
+  targetSdId: string,
+  sourceSdPath: string,
+  targetSdPath: string
+): Promise<void> {
+  const fsAdapter = new NodeFileSystemAdapter();
+
+  // Create MediaStorage for source and target
+  const sourceSdStructure = new SyncDirectoryStructure(fsAdapter, {
+    id: sourceSdId,
+    path: sourceSdPath,
+    label: 'Source SD',
+  });
+  const sourceMediaStorage = new MediaStorage(fsAdapter, sourceSdStructure);
+
+  const targetSdStructure = new SyncDirectoryStructure(fsAdapter, {
+    id: targetSdId,
+    path: targetSdPath,
+    label: 'Target SD',
+  });
+  const targetMediaStorage = new MediaStorage(fsAdapter, targetSdStructure);
+
+  // List all media for this note in the source SD
+  const mediaList = await sourceMediaStorage.listMedia('note', noteId);
+
+  if (mediaList.length === 0) {
+    console.log(`[IPC] Note ${noteId} has no ordinal-based media to copy`);
+    return;
+  }
+
+  console.log(
+    `[IPC] Copying ${mediaList.length} ordinal-based media files for note ${noteId} from SD ${sourceSdId} to ${targetSdId}`
+  );
+
+  // Copy each media file
+  for (const media of mediaList) {
+    try {
+      // Read media data from source
+      const data = await sourceMediaStorage.readMedia(
+        'note',
+        noteId,
+        media.ordinal,
+        media.mimeType
+      );
+      if (!data) {
+        console.warn(
+          `[IPC] Could not read media ordinal=${media.ordinal} for note ${noteId}, skipping`
+        );
+        continue;
+      }
+
+      // Read metadata from source
+      const metadata = await sourceMediaStorage.readMediaMetadata('note', noteId, media.ordinal);
+      const originalFilename = metadata?.originalFilename ?? `image_${media.ordinal}`;
+
+      // Save to target with the same ordinal (preserves mediaRef)
+      await targetMediaStorage.saveMedia(
+        'note',
+        noteId,
+        data,
+        media.mimeType,
+        originalFilename,
+        media.ordinal // Preserve the original ordinal
+      );
+
+      console.log(`[IPC] Copied media ordinal=${media.ordinal} for note ${noteId}`);
+    } catch (err) {
+      console.error(`[IPC] Failed to copy media ordinal=${media.ordinal} for note ${noteId}:`, err);
+      throw new Error(
+        `Failed to copy media ordinal=${media.ordinal} for note ${noteId}: ${err instanceof Error ? err.message : 'Unknown error'}`
+      );
+    }
+  }
+
+  console.log(
+    `[IPC] Successfully copied ${mediaList.length} ordinal-based media files for note ${noteId}`
+  );
 }
 
 async function moveNoteToSD_Legacy(
