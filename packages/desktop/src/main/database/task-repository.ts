@@ -544,7 +544,10 @@ export class TaskRepository {
       }
 
       taskParams.push(input.id);
-      await this.adapter.exec(`UPDATE tasks SET ${taskUpdates.join(', ')} WHERE note_id = ?`, taskParams);
+      await this.adapter.exec(
+        `UPDATE tasks SET ${taskUpdates.join(', ')} WHERE note_id = ?`,
+        taskParams
+      );
 
       // Update FTS record
       await this.adapter.exec('UPDATE tasks_fts SET title = ?, content = ? WHERE note_id = ?', [

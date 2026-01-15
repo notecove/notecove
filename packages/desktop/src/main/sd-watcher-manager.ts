@@ -30,6 +30,7 @@ import { scanAndRegisterMedia } from './media-sync';
 import { ProfilePresenceReader } from './profile-presence-reader';
 import { reindexTagsForNotes } from './sd-watcher-helpers';
 import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from './sd-watcher-callbacks';
+import type { SqliteDatabase } from './database';
 
 /**
  * Result of setting up SD watchers
@@ -269,6 +270,10 @@ export class SDWatcherManager {
     // Get all storage directories
     const allSDs = await this.database.getAllStorageDirs();
     let totalNotesAdded = 0;
+    let totalTasksAdded = 0;
+
+    // Get task repository for task listing
+    const taskRepo = (this.database as SqliteDatabase).getTaskRepository();
 
     for (const sd of allSDs) {
       try {
@@ -278,7 +283,8 @@ export class SDWatcherManager {
 
         for (const note of activeNotes) {
           this.pollingGroup.add({
-            noteId: note.id,
+            itemId: note.id,
+            itemType: 'note',
             sdId: sd.id,
             expectedSequences: new Map(), // No specific sequences to wait for
             reason: 'full-repoll',
@@ -286,18 +292,36 @@ export class SDWatcherManager {
         }
 
         totalNotesAdded += activeNotes.length;
+
+        // Get all tasks for this SD (non-deleted only)
+        const tasks = await taskRepo.listTasks({ sdId: sd.id, deleted: false });
+
+        for (const task of tasks) {
+          this.pollingGroup.add({
+            itemId: task.id,
+            itemType: 'task',
+            sdId: sd.id,
+            expectedSequences: new Map(), // No specific sequences to wait for
+            reason: 'full-repoll',
+          });
+        }
+
+        totalTasksAdded += tasks.length;
+
         console.log(
-          `[SDWatcherManager] Added ${activeNotes.length} notes from SD ${sd.id} to full repoll`
+          `[SDWatcherManager] Added ${activeNotes.length} notes and ${tasks.length} tasks from SD ${sd.id} to full repoll`
         );
       } catch (error) {
         console.error(
-          `[SDWatcherManager] Error adding notes from SD ${sd.id} to full repoll:`,
+          `[SDWatcherManager] Error adding items from SD ${sd.id} to full repoll:`,
           error
         );
       }
     }
 
-    console.log(`[SDWatcherManager] Full repoll started with ${totalNotesAdded} total notes`);
+    console.log(
+      `[SDWatcherManager] Full repoll started with ${totalNotesAdded} notes and ${totalTasksAdded} tasks`
+    );
   }
 
   /**
@@ -354,7 +378,7 @@ export class SDWatcherManager {
    * Run one tick of the polling group
    *
    * This triggers sync for each SD that has pending entries in the polling group.
-   * The actual sync logic in ActivitySync will reload notes as needed.
+   * The actual sync logic in ActivitySync will reload items (notes, tasks, etc.) as needed.
    */
   private async runPollingGroupTick(): Promise<void> {
     if (!this.pollingGroup) return;
@@ -380,24 +404,24 @@ export class SDWatcherManager {
       if (!activitySync) continue;
 
       try {
-        // Trigger a full sync - this will reload any notes that have changes
-        const reloadedNotes = await activitySync.syncFromOtherInstances();
+        // Trigger a full sync - this will reload any items (notes, tasks) that have changes
+        const reloadedItems = await activitySync.syncFromOtherInstances();
 
         // Track active syncs for UI (only when actual changes detected)
-        if (reloadedNotes.size > 0) {
-          this.addActiveSyncs(sdId, reloadedNotes);
+        if (reloadedItems.size > 0) {
+          this.addActiveSyncs(sdId, reloadedItems);
         }
 
-        // Mark entries as polled, with hit if the note was reloaded
+        // Mark entries as polled, with hit if the item was reloaded
         for (const entry of entries) {
-          const wasHit = reloadedNotes.has(entry.noteId);
-          this.pollingGroup.markPolled(entry.noteId, entry.sdId, wasHit);
-          this.pollingGroup.checkExitCriteria(entry.noteId, entry.sdId);
+          const wasHit = reloadedItems.has(entry.itemId);
+          this.pollingGroup.markPolled(entry.itemId, entry.itemType, entry.sdId, wasHit);
+          this.pollingGroup.checkExitCriteria(entry.itemId, entry.itemType, entry.sdId);
         }
 
         // Remove from active syncs after processing
-        if (reloadedNotes.size > 0) {
-          this.removeActiveSyncs(sdId, reloadedNotes);
+        if (reloadedItems.size > 0) {
+          this.removeActiveSyncs(sdId, reloadedItems);
         }
       } catch (err) {
         console.error(`[SDWatcherManager] Failed to poll SD ${sdId}:`, err);
@@ -436,13 +460,13 @@ export class SDWatcherManager {
       noteIds.add(note.noteId);
     }
 
-    // Update polling group for each SD
+    // Update polling group for each SD (currently only tracking notes)
     for (const [sdId, noteIds] of openBySd) {
-      this.pollingGroup.setOpenNotes(sdId, noteIds);
+      this.pollingGroup.setOpenItems(sdId, 'note', noteIds);
     }
 
     for (const [sdId, noteIds] of visibleBySd) {
-      this.pollingGroup.setNotesInLists(sdId, noteIds);
+      this.pollingGroup.setItemsInLists(sdId, 'note', noteIds);
     }
   }
 
@@ -456,7 +480,8 @@ export class SDWatcherManager {
     }
 
     this.pollingGroup.add({
-      noteId,
+      itemId: noteId,
+      itemType: 'note',
       sdId,
       expectedSequences,
       reason: 'fast-path-handoff',
@@ -480,7 +505,8 @@ export class SDWatcherManager {
     }
 
     this.pollingGroup.add({
-      noteId,
+      itemId: noteId,
+      itemType: 'note',
       sdId,
       expectedSequences: new Map(), // No specific sequences to wait for
       reason: 'recent-edit',
@@ -570,11 +596,23 @@ export class SDWatcherManager {
     this.sdDeletionLoggers.set(sdId, deletionLogger);
 
     // Create ActivitySync for this SD
+    // Note: We pass callbacks to connect fast path timeout to polling group
+    const pollingGroupMaxDelay = this.pollingGroup?.getSettings().fastPathMaxDelayMs;
     const activitySyncCallbacks = createActivitySyncCallbacks({
       sdId,
       sdPath,
       crdtManager,
       database: db,
+      // Connect fast path timeout to polling group for persistent polling
+      addToPollingGroup: (
+        itemId: string,
+        itemSdId: string,
+        expectedSequences: Map<string, number>
+      ) => {
+        this.addToPollingGroup(itemId, itemSdId, expectedSequences);
+      },
+      // Use polling group settings for max delay (default 60s), if available
+      ...(pollingGroupMaxDelay !== undefined && { fastPathMaxDelayMs: pollingGroupMaxDelay }),
     });
 
     const activitySync = new ActivitySync(

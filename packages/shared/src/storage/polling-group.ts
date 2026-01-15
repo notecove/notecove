@@ -2,24 +2,30 @@
  * Polling Group
  *
  * Tier 2 of the two-tier sync polling system. Provides persistent, rate-limited
- * polling for notes that didn't sync via the fast path, plus other sources like
- * open notes, recently edited notes, and periodic full repolls.
+ * polling for items (notes, tasks) that didn't sync via the fast path, plus other
+ * sources like open items, recently edited items, and periodic full repolls.
  *
  * Key features:
- * - Priority-based polling (open notes first, then FIFO)
+ * - Priority-based polling (open items first, then FIFO)
  * - Rate limiting with hit acceleration (faster when finding data)
- * - Different exit criteria based on why the note was added
- * - Multi-window support for tracking open notes
+ * - Different exit criteria based on why the item was added
+ * - Multi-window support for tracking open items
+ * - Support for multiple item types (note, task)
  */
 
 /**
- * Reason why a note was added to the polling group
+ * Item types that can be polled (high-cardinality items with individual CRDT logs)
+ */
+export type PollingItemType = 'note' | 'task';
+
+/**
+ * Reason why an item was added to the polling group
  */
 export type PollingGroupReason =
   | 'fast-path-handoff' // Fast path timed out, handed off for persistent polling
-  | 'open-note' // Note is currently open in editor
-  | 'notes-list' // Note is visible in a notes list
-  | 'recent-edit' // Note was recently edited
+  | 'open-item' // Item is currently open in editor
+  | 'items-list' // Item is visible in a list
+  | 'recent-edit' // Item was recently edited
   | 'full-repoll'; // Added during periodic full repoll
 
 /**
@@ -31,7 +37,8 @@ export type PollingPriority = 'high' | 'normal';
  * Entry in the polling group
  */
 export interface PollingGroupEntry {
-  noteId: string;
+  itemId: string;
+  itemType: PollingItemType;
   sdId: string;
   /** Expected sequences per source instance (for fast-path-handoff) */
   expectedSequences: Map<string, number>;
@@ -49,7 +56,8 @@ export interface PollingGroupEntry {
  * Serializable entry for IPC transport (Maps/Sets converted to plain objects/arrays)
  */
 export interface PollingGroupEntrySerialized {
-  noteId: string;
+  itemId: string;
+  itemType: PollingItemType;
   sdId: string;
   /** Expected sequences as object {instanceId: sequence} */
   expectedSequences: Record<string, number>;
@@ -164,7 +172,8 @@ export function mergePollingSettings(
  * Input for adding an entry (subset of full entry)
  */
 export interface PollingGroupAddInput {
-  noteId: string;
+  itemId: string;
+  itemType: PollingItemType;
   sdId: string;
   expectedSequences: Map<string, number>;
   reason: PollingGroupReason;
@@ -186,10 +195,10 @@ export interface PollingGroupStatus {
 }
 
 /**
- * Generate a unique key for a note/SD combination
+ * Generate a unique key for an item/SD combination
  */
-function entryKey(noteId: string, sdId: string): string {
-  return `${sdId}:${noteId}`;
+function entryKey(itemId: string, itemType: PollingItemType, sdId: string): string {
+  return `${sdId}:${itemType}:${itemId}`;
 }
 
 /**
@@ -197,8 +206,8 @@ function entryKey(noteId: string, sdId: string): string {
  */
 function priorityForReason(reason: PollingGroupReason): PollingPriority {
   switch (reason) {
-    case 'open-note':
-    case 'notes-list':
+    case 'open-item':
+    case 'items-list':
     case 'recent-edit':
       return 'high';
     case 'fast-path-handoff':
@@ -214,13 +223,15 @@ export class PollingGroup {
   private entries = new Map<string, PollingGroupEntry>();
   private settings: PollingGroupSettings;
 
-  // Track open notes per SD (union of all windows)
-  private openNotes = new Map<string, Set<string>>(); // sdId -> Set<noteId>
-  private notesInLists = new Map<string, Set<string>>(); // sdId -> Set<noteId>
+  // Track open items per SD and type (union of all windows)
+  // Structure: sdId -> itemType -> Set<itemId>
+  private openItems = new Map<string, Map<PollingItemType, Set<string>>>();
+  private itemsInLists = new Map<string, Map<PollingItemType, Set<string>>>();
 
-  // Track open notes per window for multi-window support
-  private openNotesPerWindow = new Map<string, Map<string, Set<string>>>(); // windowId -> (sdId -> Set<noteId>)
-  private notesInListsPerWindow = new Map<string, Map<string, Set<string>>>(); // windowId -> (sdId -> Set<noteId>)
+  // Track open items per window for multi-window support
+  // Structure: windowId -> sdId -> itemType -> Set<itemId>
+  private openItemsPerWindow = new Map<string, Map<string, Map<PollingItemType, Set<string>>>>();
+  private itemsInListsPerWindow = new Map<string, Map<string, Map<PollingItemType, Set<string>>>>();
 
   // Rate limiting state
   private recentPolls: { timestamp: number; wasHit: boolean }[] = [];
@@ -249,10 +260,10 @@ export class PollingGroup {
   }
 
   /**
-   * Add a note to the polling group
+   * Add an item to the polling group
    */
   add(input: PollingGroupAddInput): void {
-    const key = entryKey(input.noteId, input.sdId);
+    const key = entryKey(input.itemId, input.itemType, input.sdId);
     const existing = this.entries.get(key);
 
     if (existing) {
@@ -277,10 +288,11 @@ export class PollingGroup {
     }
 
     const now = Date.now();
-    const priority = this.calculatePriority(input.noteId, input.sdId, input.reason);
+    const priority = this.calculatePriority(input.itemId, input.itemType, input.sdId, input.reason);
 
     const entry: PollingGroupEntry = {
-      noteId: input.noteId,
+      itemId: input.itemId,
+      itemType: input.itemType,
       sdId: input.sdId,
       expectedSequences: new Map(input.expectedSequences),
       caughtUpSequences: new Set(),
@@ -302,35 +314,38 @@ export class PollingGroup {
   }
 
   /**
-   * Remove a note from the polling group
+   * Remove an item from the polling group
    */
-  remove(noteId: string, sdId: string): void {
-    const key = entryKey(noteId, sdId);
+  remove(itemId: string, itemType: PollingItemType, sdId: string): void {
+    const key = entryKey(itemId, itemType, sdId);
     this.entries.delete(key);
     this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
     this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
   }
 
   /**
-   * Get an entry by noteId and sdId
+   * Get an entry by itemId, itemType, and sdId
    */
-  getEntry(noteId: string, sdId: string): PollingGroupEntry | undefined {
-    return this.entries.get(entryKey(noteId, sdId));
+  getEntry(itemId: string, itemType: PollingItemType, sdId: string): PollingGroupEntry | undefined {
+    return this.entries.get(entryKey(itemId, itemType, sdId));
   }
 
   /**
    * Calculate priority based on reason and current state
    */
   private calculatePriority(
-    noteId: string,
+    itemId: string,
+    itemType: PollingItemType,
     sdId: string,
     reason: PollingGroupReason
   ): PollingPriority {
-    // Check if note is open or in lists
-    if (this.openNotes.get(sdId)?.has(noteId)) {
+    // Check if item is open or in lists
+    const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
+    if (openItemsForSd?.has(itemId)) {
       return 'high';
     }
-    if (this.notesInLists.get(sdId)?.has(noteId)) {
+    const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
+    if (itemsInListsForSd?.has(itemId)) {
       return 'high';
     }
     return priorityForReason(reason);
@@ -458,10 +473,10 @@ export class PollingGroup {
   }
 
   /**
-   * Mark a note as polled
+   * Mark an item as polled
    */
-  markPolled(noteId: string, sdId: string, wasHit: boolean): void {
-    const key = entryKey(noteId, sdId);
+  markPolled(itemId: string, itemType: PollingItemType, sdId: string, wasHit: boolean): void {
+    const key = entryKey(itemId, itemType, sdId);
     const entry = this.entries.get(key);
 
     if (entry) {
@@ -480,13 +495,20 @@ export class PollingGroup {
    * Update the actual sequence we received for an instance.
    * If the actual sequence >= expected, marks the instance as caught up.
    *
-   * @param noteId Note ID
+   * @param itemId Item ID
+   * @param itemType Item type
    * @param sdId Storage directory ID
    * @param instanceId Source instance ID
    * @param actualSequence The sequence we actually received from CRDT log
    */
-  updateSequence(noteId: string, sdId: string, instanceId: string, actualSequence: number): void {
-    const entry = this.entries.get(entryKey(noteId, sdId));
+  updateSequence(
+    itemId: string,
+    itemType: PollingItemType,
+    sdId: string,
+    instanceId: string,
+    actualSequence: number
+  ): void {
+    const entry = this.entries.get(entryKey(itemId, itemType, sdId));
     if (entry) {
       const expectedSeq = entry.expectedSequences.get(instanceId);
       if (expectedSeq !== undefined && actualSequence >= expectedSeq) {
@@ -502,8 +524,14 @@ export class PollingGroup {
   /**
    * Add or update expected sequence for an instance
    */
-  addExpectedSequence(noteId: string, sdId: string, instanceId: string, sequence: number): void {
-    const entry = this.entries.get(entryKey(noteId, sdId));
+  addExpectedSequence(
+    itemId: string,
+    itemType: PollingItemType,
+    sdId: string,
+    instanceId: string,
+    sequence: number
+  ): void {
+    const entry = this.entries.get(entryKey(itemId, itemType, sdId));
     if (entry) {
       const existing = entry.expectedSequences.get(instanceId) ?? 0;
       if (sequence > existing) {
@@ -515,8 +543,13 @@ export class PollingGroup {
   /**
    * Mark a sequence as caught up (CRDT log has expected sequence)
    */
-  markSequenceCaughtUp(noteId: string, sdId: string, instanceId: string): void {
-    const entry = this.entries.get(entryKey(noteId, sdId));
+  markSequenceCaughtUp(
+    itemId: string,
+    itemType: PollingItemType,
+    sdId: string,
+    instanceId: string
+  ): void {
+    const entry = this.entries.get(entryKey(itemId, itemType, sdId));
     if (entry) {
       if (!entry.caughtUpSequences) {
         entry.caughtUpSequences = new Set();
@@ -526,10 +559,10 @@ export class PollingGroup {
   }
 
   /**
-   * Check if a note should exit the polling group based on its reason
+   * Check if an item should exit the polling group based on its reason
    */
-  checkExitCriteria(noteId: string, sdId: string): boolean {
-    const entry = this.entries.get(entryKey(noteId, sdId));
+  checkExitCriteria(itemId: string, itemType: PollingItemType, sdId: string): boolean {
+    const entry = this.entries.get(entryKey(itemId, itemType, sdId));
     if (!entry) {
       return true; // Not in group, consider "exited"
     }
@@ -553,14 +586,16 @@ export class PollingGroup {
         return entry.hasBeenPolled;
       }
 
-      case 'open-note': {
-        // Exit when note is no longer open
-        return !this.openNotes.get(sdId)?.has(noteId);
+      case 'open-item': {
+        // Exit when item is no longer open
+        const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
+        return !openItemsForSd?.has(itemId);
       }
 
-      case 'notes-list': {
-        // Exit when note is no longer in any list
-        return !this.notesInLists.get(sdId)?.has(noteId);
+      case 'items-list': {
+        // Exit when item is no longer in any list
+        const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
+        return !itemsInListsForSd?.has(itemId);
       }
 
       case 'recent-edit': {
@@ -572,125 +607,167 @@ export class PollingGroup {
   }
 
   /**
-   * Set open notes for an SD (union of all windows)
+   * Set open items for an SD and item type (union of all windows)
    */
-  setOpenNotes(sdId: string, noteIds: Set<string>): void {
-    this.openNotes.set(sdId, noteIds);
-    this.updatePriorities(sdId);
-  }
-
-  /**
-   * Set notes in lists for an SD (union of all windows)
-   */
-  setNotesInLists(sdId: string, noteIds: Set<string>): void {
-    this.notesInLists.set(sdId, noteIds);
-    this.updatePriorities(sdId);
-  }
-
-  /**
-   * Set open notes for a specific window
-   */
-  setOpenNotesForWindow(windowId: string, sdId: string, noteIds: Set<string>): void {
-    if (!this.openNotesPerWindow.has(windowId)) {
-      this.openNotesPerWindow.set(windowId, new Map());
+  setOpenItems(sdId: string, itemType: PollingItemType, itemIds: Set<string>): void {
+    if (!this.openItems.has(sdId)) {
+      this.openItems.set(sdId, new Map());
     }
-    this.openNotesPerWindow.get(windowId)!.set(sdId, noteIds);
-    this.rebuildOpenNotesUnion(sdId);
+    this.openItems.get(sdId)!.set(itemType, itemIds);
+    this.updatePriorities(sdId, itemType);
   }
 
   /**
-   * Set notes in lists for a specific window
+   * Set items in lists for an SD and item type (union of all windows)
    */
-  setNotesInListsForWindow(windowId: string, sdId: string, noteIds: Set<string>): void {
-    if (!this.notesInListsPerWindow.has(windowId)) {
-      this.notesInListsPerWindow.set(windowId, new Map());
+  setItemsInLists(sdId: string, itemType: PollingItemType, itemIds: Set<string>): void {
+    if (!this.itemsInLists.has(sdId)) {
+      this.itemsInLists.set(sdId, new Map());
     }
-    this.notesInListsPerWindow.get(windowId)!.set(sdId, noteIds);
-    this.rebuildNotesInListsUnion(sdId);
+    this.itemsInLists.get(sdId)!.set(itemType, itemIds);
+    this.updatePriorities(sdId, itemType);
+  }
+
+  /**
+   * Set open items for a specific window
+   */
+  setOpenItemsForWindow(
+    windowId: string,
+    sdId: string,
+    itemType: PollingItemType,
+    itemIds: Set<string>
+  ): void {
+    if (!this.openItemsPerWindow.has(windowId)) {
+      this.openItemsPerWindow.set(windowId, new Map());
+    }
+    const windowMap = this.openItemsPerWindow.get(windowId)!;
+    if (!windowMap.has(sdId)) {
+      windowMap.set(sdId, new Map());
+    }
+    windowMap.get(sdId)!.set(itemType, itemIds);
+    this.rebuildOpenItemsUnion(sdId, itemType);
+  }
+
+  /**
+   * Set items in lists for a specific window
+   */
+  setItemsInListsForWindow(
+    windowId: string,
+    sdId: string,
+    itemType: PollingItemType,
+    itemIds: Set<string>
+  ): void {
+    if (!this.itemsInListsPerWindow.has(windowId)) {
+      this.itemsInListsPerWindow.set(windowId, new Map());
+    }
+    const windowMap = this.itemsInListsPerWindow.get(windowId)!;
+    if (!windowMap.has(sdId)) {
+      windowMap.set(sdId, new Map());
+    }
+    windowMap.get(sdId)!.set(itemType, itemIds);
+    this.rebuildItemsInListsUnion(sdId, itemType);
   }
 
   /**
    * Remove a window (when it closes)
    */
   removeWindow(windowId: string): void {
-    const openNotesForWindow = this.openNotesPerWindow.get(windowId);
-    const notesInListsForWindow = this.notesInListsPerWindow.get(windowId);
+    const openItemsForWindow = this.openItemsPerWindow.get(windowId);
+    const itemsInListsForWindow = this.itemsInListsPerWindow.get(windowId);
 
-    // Track affected SDs
-    const affectedSdIds = new Set<string>();
+    // Track affected SDs and item types
+    const affectedCombinations = new Map<string, Set<PollingItemType>>();
 
-    if (openNotesForWindow) {
-      for (const sdId of openNotesForWindow.keys()) {
-        affectedSdIds.add(sdId);
+    if (openItemsForWindow) {
+      for (const [sdId, typeMap] of openItemsForWindow.entries()) {
+        if (!affectedCombinations.has(sdId)) {
+          affectedCombinations.set(sdId, new Set());
+        }
+        for (const itemType of typeMap.keys()) {
+          affectedCombinations.get(sdId)!.add(itemType);
+        }
       }
     }
 
-    if (notesInListsForWindow) {
-      for (const sdId of notesInListsForWindow.keys()) {
-        affectedSdIds.add(sdId);
+    if (itemsInListsForWindow) {
+      for (const [sdId, typeMap] of itemsInListsForWindow.entries()) {
+        if (!affectedCombinations.has(sdId)) {
+          affectedCombinations.set(sdId, new Set());
+        }
+        for (const itemType of typeMap.keys()) {
+          affectedCombinations.get(sdId)!.add(itemType);
+        }
       }
     }
 
     // Remove window
-    this.openNotesPerWindow.delete(windowId);
-    this.notesInListsPerWindow.delete(windowId);
+    this.openItemsPerWindow.delete(windowId);
+    this.itemsInListsPerWindow.delete(windowId);
 
-    // Rebuild unions for affected SDs
-    for (const sdId of affectedSdIds) {
-      this.rebuildOpenNotesUnion(sdId);
-      this.rebuildNotesInListsUnion(sdId);
+    // Rebuild unions for affected SDs and item types
+    for (const [sdId, itemTypes] of affectedCombinations.entries()) {
+      for (const itemType of itemTypes) {
+        this.rebuildOpenItemsUnion(sdId, itemType);
+        this.rebuildItemsInListsUnion(sdId, itemType);
+      }
     }
   }
 
   /**
-   * Rebuild the open notes union for an SD from all windows
+   * Rebuild the open items union for an SD and item type from all windows
    */
-  private rebuildOpenNotesUnion(sdId: string): void {
+  private rebuildOpenItemsUnion(sdId: string, itemType: PollingItemType): void {
     const union = new Set<string>();
 
-    for (const windowNotes of this.openNotesPerWindow.values()) {
-      const notesForSd = windowNotes.get(sdId);
-      if (notesForSd) {
-        for (const noteId of notesForSd) {
-          union.add(noteId);
+    for (const windowItems of this.openItemsPerWindow.values()) {
+      const itemsForSd = windowItems.get(sdId)?.get(itemType);
+      if (itemsForSd) {
+        for (const itemId of itemsForSd) {
+          union.add(itemId);
         }
       }
     }
 
-    this.openNotes.set(sdId, union);
-    this.updatePriorities(sdId);
+    if (!this.openItems.has(sdId)) {
+      this.openItems.set(sdId, new Map());
+    }
+    this.openItems.get(sdId)!.set(itemType, union);
+    this.updatePriorities(sdId, itemType);
   }
 
   /**
-   * Rebuild the notes-in-lists union for an SD from all windows
+   * Rebuild the items-in-lists union for an SD and item type from all windows
    */
-  private rebuildNotesInListsUnion(sdId: string): void {
+  private rebuildItemsInListsUnion(sdId: string, itemType: PollingItemType): void {
     const union = new Set<string>();
 
-    for (const windowNotes of this.notesInListsPerWindow.values()) {
-      const notesForSd = windowNotes.get(sdId);
-      if (notesForSd) {
-        for (const noteId of notesForSd) {
-          union.add(noteId);
+    for (const windowItems of this.itemsInListsPerWindow.values()) {
+      const itemsForSd = windowItems.get(sdId)?.get(itemType);
+      if (itemsForSd) {
+        for (const itemId of itemsForSd) {
+          union.add(itemId);
         }
       }
     }
 
-    this.notesInLists.set(sdId, union);
-    this.updatePriorities(sdId);
+    if (!this.itemsInLists.has(sdId)) {
+      this.itemsInLists.set(sdId, new Map());
+    }
+    this.itemsInLists.get(sdId)!.set(itemType, union);
+    this.updatePriorities(sdId, itemType);
   }
 
   /**
-   * Update priorities for entries in an SD based on open notes / notes-in-lists
+   * Update priorities for entries in an SD and item type based on open items / items-in-lists
    */
-  private updatePriorities(sdId: string): void {
-    const openNotesForSd = this.openNotes.get(sdId) ?? new Set();
-    const notesInListsForSd = this.notesInLists.get(sdId) ?? new Set();
+  private updatePriorities(sdId: string, itemType: PollingItemType): void {
+    const openItemsForSd = this.openItems.get(sdId)?.get(itemType) ?? new Set<string>();
+    const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType) ?? new Set<string>();
 
     for (const [key, entry] of this.entries) {
-      if (entry.sdId !== sdId) continue;
+      if (entry.sdId !== sdId || entry.itemType !== itemType) continue;
 
-      const shouldBeHigh = openNotesForSd.has(entry.noteId) || notesInListsForSd.has(entry.noteId);
+      const shouldBeHigh = openItemsForSd.has(entry.itemId) || itemsInListsForSd.has(entry.itemId);
 
       if (shouldBeHigh && entry.priority === 'normal') {
         // Upgrade to high priority
@@ -737,7 +814,8 @@ export class PollingGroup {
 
     // Convert entries to serializable form
     const serializedEntries: PollingGroupEntrySerialized[] = entries.map((entry) => ({
-      noteId: entry.noteId,
+      itemId: entry.itemId,
+      itemType: entry.itemType,
       sdId: entry.sdId,
       expectedSequences: Object.fromEntries(entry.expectedSequences),
       caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
@@ -768,9 +846,9 @@ export class PollingGroup {
     this.highPriorityQueue = [];
     this.normalPriorityQueue = [];
     this.recentPolls = [];
-    this.openNotes.clear();
-    this.notesInLists.clear();
-    this.openNotesPerWindow.clear();
-    this.notesInListsPerWindow.clear();
+    this.openItems.clear();
+    this.itemsInLists.clear();
+    this.openItemsPerWindow.clear();
+    this.itemsInListsPerWindow.clear();
   }
 }

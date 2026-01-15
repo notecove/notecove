@@ -52,9 +52,9 @@ function formatReason(reason: string): {
   switch (reason) {
     case 'fast-path-handoff':
       return { label: 'Sync Pending', color: 'warning' };
-    case 'open-note':
+    case 'open-item':
       return { label: 'Open', color: 'primary' };
-    case 'notes-list':
+    case 'items-list':
       return { label: 'Visible', color: 'info' };
     case 'recent-edit':
       return { label: 'Recently Edited', color: 'success' };
@@ -328,7 +328,8 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
               <Table size="small" stickyHeader>
                 <TableHead>
                   <TableRow>
-                    <TableCell>Note ID</TableCell>
+                    <TableCell>Item ID</TableCell>
+                    <TableCell>Type</TableCell>
                     <TableCell>SD</TableCell>
                     <TableCell>Status</TableCell>
                     <TableCell>Priority</TableCell>
@@ -340,13 +341,21 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
                   {status.entries.map((entry: PollingGroupEntrySerialized) => {
                     const reasonInfo = formatReason(entry.reason);
                     return (
-                      <TableRow key={`${entry.sdId}-${entry.noteId}`}>
+                      <TableRow key={`${entry.sdId}-${entry.itemType}-${entry.itemId}`}>
                         <TableCell>
-                          <Tooltip title={entry.noteId}>
+                          <Tooltip title={entry.itemId}>
                             <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                              {truncateId(entry.noteId)}
+                              {truncateId(entry.itemId)}
                             </Typography>
                           </Tooltip>
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            label={entry.itemType}
+                            color={entry.itemType === 'note' ? 'info' : 'secondary'}
+                            size="small"
+                            variant="outlined"
+                          />
                         </TableCell>
                         <TableCell>
                           <Tooltip title={entry.sdId}>

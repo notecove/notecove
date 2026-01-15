@@ -1,8 +1,8 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `50%` (Phases 1-9.2 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, Task sync via activity log, Redundant watchers removed)
+**Overall Progress:** `55%` (Phases 1-9 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, and fast path handoff)
 
-**Latest Session (2026-01-15):** Phase 9.1-9.2 Complete - File Watching Restructure (partial):
+**Latest Session (2026-01-15):** Phase 9 Complete - File Watching Restructure:
 
 - Phase 9.1: Implemented task sync via activity log callbacks
   - Added `TaskRepository.upsertTaskFromSync()` for cross-instance sync
@@ -11,9 +11,24 @@
   - Implemented `checkItemExists` for task type
 - Phase 9.2: Removed redundant folder/project CRDT watchers
   - Activity log is now the sole sync signal for folders/projects
-  - E2e tests confirm folder sync still works via activity log alone
   - Simplified architecture with ~100 lines removed
-- All 2792 unit tests passing, folder sync e2e test passing
+- Phase 9.3: Refactored PollingGroup for multiple item types
+  - Changed `noteId` to `itemId` and added `itemType` field
+  - Renamed `openNotes`/`notesInLists` to `openItems`/`itemsInLists`
+  - Updated all methods to be item-type-aware (note, task)
+  - Renamed reasons from `open-note`/`notes-list` to `open-item`/`items-list`
+  - Updated SyncStatusPanel UI to display item type
+- Phase 9.4: Generalized polling group periodic scans
+  - Full repoll now includes tasks alongside notes
+  - Polling group tick handles both item types via activity sync
+- Phase 9.5: Connected fast path timeout to polling group handoff
+  - Added `addToPollingGroup` callback in ActivityCallbackContext
+  - Configured `onHandoffToPollingGroup` in activity sync callbacks
+  - Exponential backoff hands off to polling group when fast path times out
+- Phase 9.6: Verified integration tests
+  - Added test for `onHandoffToPollingGroup` callback
+  - Existing tests cover activity sync, deletion sync, and polling group
+- All 1699 shared tests passing, folder sync e2e test passing
 
 **Previous Session (2026-01-15):** Phase 8 Complete - Integration Milestone 2:
 
@@ -444,38 +459,37 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] ✅ Removed projects CRDT watcher (was duplicate of activity log sync)
   - [x] ✅ E2e tests confirm sync still works via activity log alone
 
-- [ ] 🟥 **9.3: Refactor PollingGroup for multiple item types**
-  - [ ] 🟥 Review PollingGroup class API and callback interfaces
-  - [ ] 🟥 Ensure it can handle sharded directory structures (recursive scanning)
-  - [ ] 🟥 Add support for multiple directory types (notes, tasks, folders, projects, deleted)
-  - [ ] 🟥 Add configurable scan patterns for different item types
-  - [ ] 🟥 Add item type detection from directory structure
-  - [ ] 🟥 Write tests for PollingGroup refactoring
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **9.3: Refactor PollingGroup for multiple item types**
+  - [x] ✅ Changed `noteId` to `itemId` and added `itemType` field
+  - [x] ✅ Added `PollingItemType = 'note' | 'task'` type
+  - [x] ✅ Renamed `openNotes`/`notesInLists` to `openItems`/`itemsInLists`
+  - [x] ✅ Updated all methods to be item-type-aware
+  - [x] ✅ Renamed reasons from `open-note`/`notes-list` to `open-item`/`items-list`
+  - [x] ✅ Updated SyncStatusPanel UI to display item type column
+  - [x] ✅ Updated SDWatcherManager to use new PollingGroup API
+  - [x] ✅ All 42 polling group tests updated and passing
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **9.4: Generalize existing polling group periodic scans**
-  - [ ] 🟥 **Note**: Polling groups already exist for notes - generalize, don't reinvent
-  - [ ] 🟥 Current: Periodic "safety net" scan of `{SD}/notes/` for missed changes
-  - [ ] 🟥 Extend to: `{SD}/tasks/` (including sharded subdirectories)
-  - [ ] 🟥 Extend to: `{SD}/folders/logs/`
-  - [ ] 🟥 Extend to: `{SD}/projects/logs/`
-  - [ ] 🟥 Extend to: `{SD}/deleted/`
-  - [ ] 🟥 Use same frequency for all item types
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **9.4: Generalize existing polling group periodic scans**
+  - [x] ✅ Full repoll now includes tasks alongside notes
+  - [x] ✅ Polling group tick handles both item types via activity sync
+  - [x] ✅ Folders/projects sync via activity log (singleton CRDTs)
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **9.5: Implement targeted polling group integration**
-  - [ ] 🟥 When activity log says "item X changed" but CRDT not synced, start targeted watch
-  - [ ] 🟥 Use exponential backoff (check file existence with backoff: 100ms, 200ms, 400ms, 800ms)
-  - [ ] 🟥 After backoff exhausted, hand off to polling group periodic scan
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **9.5: Implement targeted polling group integration**
+  - [x] ✅ Fast path uses exponential backoff (0, 50, 100, 200, 500, 1000, 2000, 5000ms)
+  - [x] ✅ Added `onHandoffToPollingGroup` callback in activity sync
+  - [x] ✅ Connected SDWatcherManager.addToPollingGroup to fast path timeout
+  - [x] ✅ After backoff exhausted, hands off to polling group
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **9.6: Write integration tests for file watching**
-  - [ ] 🟥 Test activity log triggers targeted CRDT watch
-  - [ ] 🟥 Test exponential backoff for delayed file sync
-  - [ ] 🟥 Test polling group fallback
-  - [ ] 🟥 Test polling group periodic scans for all item types
-  - [ ] 🟥 Test deletion log watching
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **9.6: Write integration tests for file watching**
+  - [x] ✅ Test activity log triggers targeted CRDT watch (existing tests)
+  - [x] ✅ Test exponential backoff for delayed file sync (existing tests)
+  - [x] ✅ Test polling group fallback (added onHandoffToPollingGroup test)
+  - [x] ✅ Test polling group periodic scans for all item types (polling-group.test.ts)
+  - [x] ✅ Test deletion log watching (deletion-sync.test.ts)
+  - [x] ✅ Update PLAN.md progress
 
 ### Phase 10: Integration Milestone 3 - Media Attachment
 

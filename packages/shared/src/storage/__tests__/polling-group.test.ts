@@ -9,6 +9,7 @@ import {
   PollingGroupEntry,
   PollingGroupSettings,
   PollingGroupReason,
+  PollingItemType,
   DEFAULT_POLLING_GROUP_SETTINGS,
   storedToRuntimeSettings,
   mergePollingSettings,
@@ -34,7 +35,8 @@ describe('PollingGroup', () => {
   describe('add/remove entries', () => {
     it('should add an entry to the polling group', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 100]]),
         reason: 'fast-path-handoff',
@@ -43,19 +45,22 @@ describe('PollingGroup', () => {
       const status = pollingGroup.getStatus();
       expect(status.totalEntries).toBe(1);
       expect(status.entries).toHaveLength(1);
-      expect(status.entries[0].noteId).toBe('note-1');
+      expect(status.entries[0].itemId).toBe('note-1');
+      expect(status.entries[0].itemType).toBe('note');
     });
 
-    it('should not add duplicate entries for same note/sd', () => {
+    it('should not add duplicate entries for same item/type/sd', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 100]]),
         reason: 'fast-path-handoff',
       });
 
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 150]]),
         reason: 'fast-path-handoff',
@@ -67,19 +72,42 @@ describe('PollingGroup', () => {
       expect(status.entries[0].expectedSequences['instance-a']).toBe(150);
     });
 
-    it('should allow same note in different SDs', () => {
+    it('should allow same item in different SDs', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
-        reason: 'open-note',
+        reason: 'open-item',
       });
 
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-2',
         expectedSequences: new Map(),
-        reason: 'open-note',
+        reason: 'open-item',
+      });
+
+      const status = pollingGroup.getStatus();
+      expect(status.totalEntries).toBe(2);
+    });
+
+    it('should allow same id with different item types', () => {
+      pollingGroup.add({
+        itemId: 'item-1',
+        itemType: 'note',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'open-item',
+      });
+
+      pollingGroup.add({
+        itemId: 'item-1',
+        itemType: 'task',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'open-item',
       });
 
       const status = pollingGroup.getStatus();
@@ -88,13 +116,14 @@ describe('PollingGroup', () => {
 
     it('should remove an entry from the polling group', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
-        reason: 'open-note',
+        reason: 'open-item',
       });
 
-      pollingGroup.remove('note-1', 'sd-1');
+      pollingGroup.remove('note-1', 'note', 'sd-1');
 
       const status = pollingGroup.getStatus();
       expect(status.totalEntries).toBe(0);
@@ -102,7 +131,7 @@ describe('PollingGroup', () => {
 
     it('should handle removing non-existent entry gracefully', () => {
       expect(() => {
-        pollingGroup.remove('non-existent', 'sd-1');
+        pollingGroup.remove('non-existent', 'note', 'sd-1');
       }).not.toThrow();
     });
   });
@@ -111,7 +140,8 @@ describe('PollingGroup', () => {
     it('should return high-priority entries before normal-priority', () => {
       // Add normal priority first
       pollingGroup.add({
-        noteId: 'note-normal',
+        itemId: 'note-normal',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff', // normal priority
@@ -119,34 +149,38 @@ describe('PollingGroup', () => {
 
       // Add high priority second
       pollingGroup.add({
-        noteId: 'note-high',
+        itemId: 'note-high',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
-        reason: 'open-note', // high priority
+        reason: 'open-item', // high priority
       });
 
       const batch = pollingGroup.getNextBatch(1);
       expect(batch).toHaveLength(1);
-      expect(batch[0].noteId).toBe('note-high');
+      expect(batch[0].itemId).toBe('note-high');
     });
 
     it('should use FIFO within same priority level', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
       });
 
       pollingGroup.add({
-        noteId: 'note-2',
+        itemId: 'note-2',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
       });
 
       pollingGroup.add({
-        noteId: 'note-3',
+        itemId: 'note-3',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
@@ -154,25 +188,27 @@ describe('PollingGroup', () => {
 
       const batch = pollingGroup.getNextBatch(2);
       expect(batch).toHaveLength(2);
-      expect(batch[0].noteId).toBe('note-1');
-      expect(batch[1].noteId).toBe('note-2');
+      expect(batch[0].itemId).toBe('note-1');
+      expect(batch[1].itemId).toBe('note-2');
     });
 
     it('should reserve capacity for normal priority (20% default)', () => {
-      // Add 10 high-priority notes
+      // Add 10 high-priority items
       for (let i = 0; i < 10; i++) {
         pollingGroup.add({
-          noteId: `note-high-${i}`,
+          itemId: `note-high-${i}`,
+          itemType: 'note',
           sdId: 'sd-1',
           expectedSequences: new Map(),
-          reason: 'open-note',
+          reason: 'open-item',
         });
       }
 
-      // Add 5 normal-priority notes
+      // Add 5 normal-priority items
       for (let i = 0; i < 5; i++) {
         pollingGroup.add({
-          noteId: `note-normal-${i}`,
+          itemId: `note-normal-${i}`,
+          itemType: 'note',
           sdId: 'sd-1',
           expectedSequences: new Map(),
           reason: 'fast-path-handoff',
@@ -186,10 +222,11 @@ describe('PollingGroup', () => {
     });
   });
 
-  describe('setOpenNotes / setNotesInLists', () => {
-    it('should upgrade priority when note becomes open', () => {
+  describe('setOpenItems / setItemsInLists', () => {
+    it('should upgrade priority when item becomes open', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
@@ -200,49 +237,79 @@ describe('PollingGroup', () => {
       expect(status.entries[0].priority).toBe('normal');
 
       // Mark as open
-      pollingGroup.setOpenNotes('sd-1', new Set(['note-1']));
+      pollingGroup.setOpenItems('sd-1', 'note', new Set(['note-1']));
 
       // Should now be high priority
       status = pollingGroup.getStatus();
       expect(status.entries[0].priority).toBe('high');
     });
 
-    it('should downgrade priority when note closes', () => {
+    it('should downgrade priority when item closes', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
       });
 
       // Mark as open
-      pollingGroup.setOpenNotes('sd-1', new Set(['note-1']));
+      pollingGroup.setOpenItems('sd-1', 'note', new Set(['note-1']));
       expect(pollingGroup.getStatus().entries[0].priority).toBe('high');
 
-      // Close the note
-      pollingGroup.setOpenNotes('sd-1', new Set());
+      // Close the item
+      pollingGroup.setOpenItems('sd-1', 'note', new Set());
       expect(pollingGroup.getStatus().entries[0].priority).toBe('normal');
     });
 
-    it('should handle notes in lists similarly to open notes', () => {
+    it('should handle items in lists similarly to open items', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
       });
 
-      pollingGroup.setNotesInLists('sd-1', new Set(['note-1']));
+      pollingGroup.setItemsInLists('sd-1', 'note', new Set(['note-1']));
 
       const status = pollingGroup.getStatus();
       expect(status.entries[0].priority).toBe('high');
+    });
+
+    it('should track different item types separately', () => {
+      pollingGroup.add({
+        itemId: 'item-1',
+        itemType: 'note',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'fast-path-handoff',
+      });
+
+      pollingGroup.add({
+        itemId: 'item-1',
+        itemType: 'task',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'fast-path-handoff',
+      });
+
+      // Mark task as open (not note)
+      pollingGroup.setOpenItems('sd-1', 'task', new Set(['item-1']));
+
+      const status = pollingGroup.getStatus();
+      const noteEntry = status.entries.find((e) => e.itemType === 'note');
+      const taskEntry = status.entries.find((e) => e.itemType === 'task');
+      expect(noteEntry?.priority).toBe('normal');
+      expect(taskEntry?.priority).toBe('high');
     });
   });
 
   describe('exit criteria by reason', () => {
     it('fast-path-handoff: should exit when all sequences caught up', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([
           ['instance-a', 100],
@@ -252,66 +319,69 @@ describe('PollingGroup', () => {
       });
 
       // Update one sequence - not caught up yet
-      pollingGroup.updateSequence('note-1', 'sd-1', 'instance-a', 100);
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(false);
+      pollingGroup.updateSequence('note-1', 'note', 'sd-1', 'instance-a', 100);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(false);
 
       // Update second sequence - now caught up
-      pollingGroup.updateSequence('note-1', 'sd-1', 'instance-b', 50);
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(true);
+      pollingGroup.updateSequence('note-1', 'note', 'sd-1', 'instance-b', 50);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(true);
     });
 
     it('full-repoll: should exit after one poll', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'full-repoll',
       });
 
       // Before polling - should not exit
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(false);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(false);
 
       // After polling - should exit
-      pollingGroup.markPolled('note-1', 'sd-1', false);
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(true);
+      pollingGroup.markPolled('note-1', 'note', 'sd-1', false);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(true);
     });
 
-    it('open-note: should not exit while note is open', () => {
+    it('open-item: should not exit while item is open', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
-        reason: 'open-note',
+        reason: 'open-item',
       });
 
-      pollingGroup.setOpenNotes('sd-1', new Set(['note-1']));
-      pollingGroup.markPolled('note-1', 'sd-1', false);
+      pollingGroup.setOpenItems('sd-1', 'note', new Set(['note-1']));
+      pollingGroup.markPolled('note-1', 'note', 'sd-1', false);
 
       // Should not exit while open
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(false);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(false);
 
-      // Close the note
-      pollingGroup.setOpenNotes('sd-1', new Set());
+      // Close the item
+      pollingGroup.setOpenItems('sd-1', 'note', new Set());
 
       // Now should exit
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(true);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(true);
     });
 
-    it('notes-list: should not exit while note is in list', () => {
+    it('items-list: should not exit while item is in list', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
-        reason: 'notes-list',
+        reason: 'items-list',
       });
 
-      pollingGroup.setNotesInLists('sd-1', new Set(['note-1']));
-      pollingGroup.markPolled('note-1', 'sd-1', false);
+      pollingGroup.setItemsInLists('sd-1', 'note', new Set(['note-1']));
+      pollingGroup.markPolled('note-1', 'note', 'sd-1', false);
 
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(false);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(false);
 
-      pollingGroup.setNotesInLists('sd-1', new Set());
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(true);
+      pollingGroup.setItemsInLists('sd-1', 'note', new Set());
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(true);
     });
 
     it('recent-edit: should exit after window expires', () => {
@@ -320,23 +390,24 @@ describe('PollingGroup', () => {
       pollingGroup = new PollingGroup(shortWindowSettings);
 
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'recent-edit',
       });
 
       // Should not exit immediately
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(false);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(false);
 
       // Wait for window to expire - use fake timer approach
-      const entry = pollingGroup.getEntry('note-1', 'sd-1');
+      const entry = pollingGroup.getEntry('note-1', 'note', 'sd-1');
       if (entry) {
         // Manually backdate addedAt for testing
         (entry as { addedAt: number }).addedAt = Date.now() - 200;
       }
 
-      expect(pollingGroup.checkExitCriteria('note-1', 'sd-1')).toBe(true);
+      expect(pollingGroup.checkExitCriteria('note-1', 'note', 'sd-1')).toBe(true);
     });
   });
 
@@ -345,7 +416,8 @@ describe('PollingGroup', () => {
       // Add entries
       for (let i = 0; i < 10; i++) {
         pollingGroup.add({
-          noteId: `note-${i}`,
+          itemId: `note-${i}`,
+          itemType: 'note',
           sdId: 'sd-1',
           expectedSequences: new Map(),
           reason: 'fast-path-handoff',
@@ -359,14 +431,15 @@ describe('PollingGroup', () => {
 
     it('should track hits and apply multiplier', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
       });
 
       // Mark as hit
-      pollingGroup.markPolled('note-1', 'sd-1', true);
+      pollingGroup.markPolled('note-1', 'note', 'sd-1', true);
 
       const status = pollingGroup.getStatus();
       expect(status.recentHits).toBeGreaterThan(0);
@@ -376,13 +449,14 @@ describe('PollingGroup', () => {
       // Add many entries
       for (let i = 0; i < 50; i++) {
         pollingGroup.add({
-          noteId: `note-${i}`,
+          itemId: `note-${i}`,
+          itemType: 'note',
           sdId: 'sd-1',
           expectedSequences: new Map(),
           reason: 'fast-path-handoff',
         });
         // Mark them all as hits to trigger acceleration
-        pollingGroup.markPolled(`note-${i}`, 'sd-1', true);
+        pollingGroup.markPolled(`note-${i}`, 'note', 'sd-1', true);
       }
 
       // Request a large batch
@@ -395,89 +469,95 @@ describe('PollingGroup', () => {
   describe('updateSequence / addExpectedSequence', () => {
     it('should mark sequence as caught up when actual >= expected', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 100]]),
         reason: 'fast-path-handoff',
       });
 
       // Update with actual sequence that matches expected
-      pollingGroup.updateSequence('note-1', 'sd-1', 'instance-a', 100);
+      pollingGroup.updateSequence('note-1', 'note', 'sd-1', 'instance-a', 100);
 
-      const entry = pollingGroup.getEntry('note-1', 'sd-1');
+      const entry = pollingGroup.getEntry('note-1', 'note', 'sd-1');
       expect(entry?.caughtUpSequences?.has('instance-a')).toBe(true);
     });
 
     it('should mark sequence as caught up when actual > expected', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 100]]),
         reason: 'fast-path-handoff',
       });
 
       // Update with actual sequence higher than expected
-      pollingGroup.updateSequence('note-1', 'sd-1', 'instance-a', 150);
+      pollingGroup.updateSequence('note-1', 'note', 'sd-1', 'instance-a', 150);
 
-      const entry = pollingGroup.getEntry('note-1', 'sd-1');
+      const entry = pollingGroup.getEntry('note-1', 'note', 'sd-1');
       expect(entry?.caughtUpSequences?.has('instance-a')).toBe(true);
     });
 
     it('should not mark sequence as caught up when actual < expected', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 100]]),
         reason: 'fast-path-handoff',
       });
 
       // Update with actual sequence lower than expected
-      pollingGroup.updateSequence('note-1', 'sd-1', 'instance-a', 50);
+      pollingGroup.updateSequence('note-1', 'note', 'sd-1', 'instance-a', 50);
 
-      const entry = pollingGroup.getEntry('note-1', 'sd-1');
+      const entry = pollingGroup.getEntry('note-1', 'note', 'sd-1');
       expect(entry?.caughtUpSequences?.has('instance-a')).toBe(false);
     });
 
     it('should add expected sequence for new instance', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 100]]),
         reason: 'fast-path-handoff',
       });
 
-      pollingGroup.addExpectedSequence('note-1', 'sd-1', 'instance-b', 200);
+      pollingGroup.addExpectedSequence('note-1', 'note', 'sd-1', 'instance-b', 200);
 
-      const entry = pollingGroup.getEntry('note-1', 'sd-1');
+      const entry = pollingGroup.getEntry('note-1', 'note', 'sd-1');
       expect(entry?.expectedSequences.get('instance-b')).toBe(200);
       expect(entry?.expectedSequences.size).toBe(2);
     });
 
     it('should update expected sequence to higher value', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 100]]),
         reason: 'fast-path-handoff',
       });
 
-      pollingGroup.addExpectedSequence('note-1', 'sd-1', 'instance-a', 150);
+      pollingGroup.addExpectedSequence('note-1', 'note', 'sd-1', 'instance-a', 150);
 
-      const entry = pollingGroup.getEntry('note-1', 'sd-1');
+      const entry = pollingGroup.getEntry('note-1', 'note', 'sd-1');
       expect(entry?.expectedSequences.get('instance-a')).toBe(150);
     });
 
     it('should mark sequence as caught up via markSequenceCaughtUp', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map([['instance-a', 100]]),
         reason: 'fast-path-handoff',
       });
 
-      pollingGroup.markSequenceCaughtUp('note-1', 'sd-1', 'instance-a');
+      pollingGroup.markSequenceCaughtUp('note-1', 'note', 'sd-1', 'instance-a');
 
-      const entry = pollingGroup.getEntry('note-1', 'sd-1');
+      const entry = pollingGroup.getEntry('note-1', 'note', 'sd-1');
       expect(entry?.caughtUpSequences?.has('instance-a')).toBe(true);
     });
   });
@@ -485,14 +565,16 @@ describe('PollingGroup', () => {
   describe('getStatus', () => {
     it('should return comprehensive status', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
-        reason: 'open-note',
+        reason: 'open-item',
       });
 
       pollingGroup.add({
-        noteId: 'note-2',
+        itemId: 'note-2',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
@@ -510,29 +592,30 @@ describe('PollingGroup', () => {
   });
 
   describe('multi-window support', () => {
-    it('should track open notes per window', () => {
+    it('should track open items per window', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
       });
 
       // Window 1 opens note-1
-      pollingGroup.setOpenNotesForWindow('window-1', 'sd-1', new Set(['note-1']));
+      pollingGroup.setOpenItemsForWindow('window-1', 'sd-1', 'note', new Set(['note-1']));
       expect(pollingGroup.getStatus().entries[0].priority).toBe('high');
 
       // Window 2 also opens note-1
-      pollingGroup.setOpenNotesForWindow('window-2', 'sd-1', new Set(['note-1']));
+      pollingGroup.setOpenItemsForWindow('window-2', 'sd-1', 'note', new Set(['note-1']));
 
       // Window 1 closes note-1
-      pollingGroup.setOpenNotesForWindow('window-1', 'sd-1', new Set());
+      pollingGroup.setOpenItemsForWindow('window-1', 'sd-1', 'note', new Set());
 
       // Should still be high priority (window-2 has it open)
       expect(pollingGroup.getStatus().entries[0].priority).toBe('high');
 
       // Window 2 closes note-1
-      pollingGroup.setOpenNotesForWindow('window-2', 'sd-1', new Set());
+      pollingGroup.setOpenItemsForWindow('window-2', 'sd-1', 'note', new Set());
 
       // Now should be normal priority
       expect(pollingGroup.getStatus().entries[0].priority).toBe('normal');
@@ -540,19 +623,54 @@ describe('PollingGroup', () => {
 
     it('should handle window close', () => {
       pollingGroup.add({
-        noteId: 'note-1',
+        itemId: 'note-1',
+        itemType: 'note',
         sdId: 'sd-1',
         expectedSequences: new Map(),
         reason: 'fast-path-handoff',
       });
 
-      pollingGroup.setOpenNotesForWindow('window-1', 'sd-1', new Set(['note-1']));
+      pollingGroup.setOpenItemsForWindow('window-1', 'sd-1', 'note', new Set(['note-1']));
       expect(pollingGroup.getStatus().entries[0].priority).toBe('high');
 
       // Window closes entirely
       pollingGroup.removeWindow('window-1');
 
       expect(pollingGroup.getStatus().entries[0].priority).toBe('normal');
+    });
+
+    it('should handle different item types in same window', () => {
+      pollingGroup.add({
+        itemId: 'item-1',
+        itemType: 'note',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'fast-path-handoff',
+      });
+
+      pollingGroup.add({
+        itemId: 'item-1',
+        itemType: 'task',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'fast-path-handoff',
+      });
+
+      // Window 1 opens both item types
+      pollingGroup.setOpenItemsForWindow('window-1', 'sd-1', 'note', new Set(['item-1']));
+      pollingGroup.setOpenItemsForWindow('window-1', 'sd-1', 'task', new Set(['item-1']));
+
+      const status = pollingGroup.getStatus();
+      expect(status.entries.every((e) => e.priority === 'high')).toBe(true);
+
+      // Close only the note
+      pollingGroup.setOpenItemsForWindow('window-1', 'sd-1', 'note', new Set());
+
+      const status2 = pollingGroup.getStatus();
+      const noteEntry = status2.entries.find((e) => e.itemType === 'note');
+      const taskEntry = status2.entries.find((e) => e.itemType === 'task');
+      expect(noteEntry?.priority).toBe('normal');
+      expect(taskEntry?.priority).toBe('high');
     });
   });
 });

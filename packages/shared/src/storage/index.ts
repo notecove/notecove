@@ -86,4 +86,5 @@ export {
   type PollingGroupStatus,
   type PollingGroupReason,
   type PollingPriority,
+  type PollingItemType,
 } from './polling-group';

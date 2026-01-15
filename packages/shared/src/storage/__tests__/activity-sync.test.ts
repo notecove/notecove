@@ -260,6 +260,41 @@ describe('ActivitySync', () => {
       warnSpy.mockRestore();
       jest.useRealTimers();
     });
+
+    it('should call onHandoffToPollingGroup when fast path times out', async () => {
+      // Use fake timers to avoid long waits in tests
+      jest.useFakeTimers();
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|other-instance_100\n'));
+      // File never appears - reloadNote always fails with ENOENT
+      mockCallbacks.reloadNote.mockRejectedValue(new Error('ENOENT: File does not exist'));
+
+      // Add handoff callback
+      const handoffMock = jest.fn();
+      mockCallbacks.onHandoffToPollingGroup = handoffMock;
+
+      // Set short max delay to speed up test
+      mockCallbacks.fastPathMaxDelayMs = 500;
+
+      // Start sync (this will trigger background polling)
+      const syncPromise = sync.syncFromOtherInstances();
+
+      // Advance timers enough for all retry attempts
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+        jest.advanceTimersByTime(200);
+        await Promise.resolve();
+      }
+
+      // Wait for sync to complete
+      await syncPromise;
+
+      // Should have called handoff with expected sequences
+      expect(handoffMock).toHaveBeenCalledWith('note-1', 'test-sd', expect.any(Map));
+
+      jest.useRealTimers();
+    });
   });
 
   describe('cleanupOrphanedLogs', () => {

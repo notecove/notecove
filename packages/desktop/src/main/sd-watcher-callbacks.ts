@@ -27,6 +27,14 @@ export interface ActivityCallbackContext {
   sdPath: string;
   crdtManager: CRDTManager;
   database: Database;
+  /** Optional callback to hand off to polling group when fast path times out */
+  addToPollingGroup?: (
+    itemId: string,
+    sdId: string,
+    expectedSequences: Map<string, number>
+  ) => void;
+  /** Optional max delay for fast path (default 60s) */
+  fastPathMaxDelayMs?: number;
 }
 
 export interface DeletionCallbackContext {
@@ -41,7 +49,7 @@ export interface DeletionCallbackContext {
 export function createActivitySyncCallbacks(
   context: ActivityCallbackContext
 ): ActivitySyncCallbacks {
-  const { sdId, sdPath, crdtManager, database } = context;
+  const { sdId, sdPath, crdtManager, database, addToPollingGroup, fastPathMaxDelayMs } = context;
 
   return {
     reloadNote: async (noteId: string, sdIdFromSync: string) => {
@@ -620,6 +628,19 @@ export function createActivitySyncCallbacks(
       const noteDirPath = join(sdPath, 'notes', noteId);
       return Promise.resolve(existsSync(noteDirPath));
     },
+    // Hand off to polling group when fast path exponential backoff times out
+    ...(addToPollingGroup && {
+      onHandoffToPollingGroup: (
+        itemId: string,
+        _callbackSdId: string,
+        expectedSequences: Map<string, number>
+      ) => {
+        console.log(`[ActivitySync] Fast path timeout for ${itemId}, handing off to polling group`);
+        addToPollingGroup(itemId, sdId, expectedSequences);
+      },
+    }),
+    // Max delay for fast path before handing off (default 60s)
+    ...(fastPathMaxDelayMs !== undefined && { fastPathMaxDelayMs }),
     metrics: {
       recordSyncSuccess: (
         latencyMs: number,
