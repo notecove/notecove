@@ -1134,6 +1134,131 @@ declare global {
         } | null>;
       };
 
+      /**
+       * New ordinal-based media storage (Phase 12)
+       * Media is stored per-note or per-task with auto-incrementing ordinals.
+       */
+      media: {
+        /** Save media for a note */
+        saveForNote: (
+          sdId: string,
+          noteId: string,
+          data: Uint8Array,
+          mimeType: string,
+          originalFilename: string
+        ) => Promise<{
+          ordinal: number;
+          filename: string;
+          metadataFilename: string;
+          mediaRef: string; // "notes_{noteId}_{ordinal}"
+        }>;
+        /** Save media for a task */
+        saveForTask: (
+          sdId: string,
+          taskId: string,
+          data: Uint8Array,
+          mimeType: string,
+          originalFilename: string
+        ) => Promise<{
+          ordinal: number;
+          filename: string;
+          metadataFilename: string;
+          mediaRef: string; // "tasks_{taskId}_{ordinal}"
+        }>;
+        /** Get media data URL for a note */
+        getDataUrlForNote: (
+          sdId: string,
+          noteId: string,
+          ordinal: number,
+          mimeType: string
+        ) => Promise<string | null>;
+        /** Get media data URL for a task */
+        getDataUrlForTask: (
+          sdId: string,
+          taskId: string,
+          ordinal: number,
+          mimeType: string
+        ) => Promise<string | null>;
+        /** Get media file path for a note */
+        getPathForNote: (
+          sdId: string,
+          noteId: string,
+          ordinal: number,
+          mimeType: string
+        ) => Promise<string | null>;
+        /** Get media file path for a task */
+        getPathForTask: (
+          sdId: string,
+          taskId: string,
+          ordinal: number,
+          mimeType: string
+        ) => Promise<string | null>;
+        /** List all media for a note */
+        listForNote: (
+          sdId: string,
+          noteId: string
+        ) => Promise<
+          {
+            ordinal: number;
+            filename: string;
+            mimeType: string;
+            size: number;
+            metadata: {
+              originalFilename: string;
+              mimeType: string;
+              size: number;
+              createdAt: number;
+            } | null;
+          }[]
+        >;
+        /** List all media for a task */
+        listForTask: (
+          sdId: string,
+          taskId: string
+        ) => Promise<
+          {
+            ordinal: number;
+            filename: string;
+            mimeType: string;
+            size: number;
+            metadata: {
+              originalFilename: string;
+              mimeType: string;
+              size: number;
+              createdAt: number;
+            } | null;
+          }[]
+        >;
+        /** Delete media for a note */
+        deleteForNote: (
+          sdId: string,
+          noteId: string,
+          ordinal: number,
+          mimeType: string
+        ) => Promise<void>;
+        /** Delete media for a task */
+        deleteForTask: (
+          sdId: string,
+          taskId: string,
+          ordinal: number,
+          mimeType: string
+        ) => Promise<void>;
+        /** Get media by reference string (supports both new and legacy formats) */
+        getByRef: (
+          sdId: string,
+          mediaRef: string
+        ) => Promise<{
+          dataUrl: string;
+          mimeType: string;
+          metadata: {
+            originalFilename: string;
+            mimeType: string;
+            size: number;
+            createdAt: number;
+          } | null;
+        } | null>;
+      };
+
       comment: {
         /** Get all comment threads for a note */
         getThreads: (noteId: string) => Promise<

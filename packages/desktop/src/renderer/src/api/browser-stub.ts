@@ -319,6 +319,20 @@ export const browserApiStub: typeof window.electronAPI = {
     generate: notImplemented('thumbnail.generate'),
   },
 
+  media: {
+    saveForNote: notImplemented('media.saveForNote'),
+    saveForTask: notImplemented('media.saveForTask'),
+    getDataUrlForNote: notImplemented('media.getDataUrlForNote'),
+    getDataUrlForTask: notImplemented('media.getDataUrlForTask'),
+    getPathForNote: notImplemented('media.getPathForNote'),
+    getPathForTask: notImplemented('media.getPathForTask'),
+    listForNote: notImplemented('media.listForNote'),
+    listForTask: notImplemented('media.listForTask'),
+    deleteForNote: notImplemented('media.deleteForNote'),
+    deleteForTask: notImplemented('media.deleteForTask'),
+    getByRef: notImplemented('media.getByRef'),
+  },
+
   inspector: {
     listSDContents: notImplemented('inspector.listSDContents'),
     readFileInfo: notImplemented('inspector.readFileInfo'),

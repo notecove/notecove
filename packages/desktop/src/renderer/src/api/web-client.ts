@@ -1119,6 +1119,21 @@ export const webClient: typeof window.electronAPI = {
     },
   },
 
+  // Media operations (new ordinal-based storage) - not yet implemented for web mode
+  media: {
+    saveForNote: browserNotAvailable('media.saveForNote'),
+    saveForTask: browserNotAvailable('media.saveForTask'),
+    getDataUrlForNote: browserNotAvailable('media.getDataUrlForNote'),
+    getDataUrlForTask: browserNotAvailable('media.getDataUrlForTask'),
+    getPathForNote: browserNotAvailable('media.getPathForNote'),
+    getPathForTask: browserNotAvailable('media.getPathForTask'),
+    listForNote: browserNotAvailable('media.listForNote'),
+    listForTask: browserNotAvailable('media.listForTask'),
+    deleteForNote: browserNotAvailable('media.deleteForNote'),
+    deleteForTask: browserNotAvailable('media.deleteForTask'),
+    getByRef: browserNotAvailable('media.getByRef'),
+  },
+
   // Inspector is not available in web mode (desktop-only feature)
   inspector: {
     listSDContents: () => {

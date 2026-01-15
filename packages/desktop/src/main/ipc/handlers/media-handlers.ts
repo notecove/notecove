@@ -1,0 +1,487 @@
+/**
+ * Media Handlers (Phase 12)
+ *
+ * IPC handlers for new ordinal-based media storage.
+ * Media is stored per-note or per-task with auto-incrementing ordinals.
+ *
+ * Storage structure:
+ * - Notes: {SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext}
+ * - Tasks: {SD}/media/tasks/{first}/{second}/{taskId}/{ordinal}.{ext}
+ * - Metadata: {ordinal}.meta.json
+ *
+ * @see packages/shared/src/storage/media-storage.ts
+ * @see plans/separate-task-storage/PLAN.md Phase 12
+ */
+
+import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import type { HandlerContext } from './types';
+import {
+  MediaStorage,
+  isSupportedMimeType,
+  SyncDirectoryStructure,
+  type MediaInfo,
+  type MediaItemType,
+  type MediaMetadata,
+  type ActivityLogger,
+} from '@notecove/shared';
+import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+
+/**
+ * Result of saving media for a note/task
+ */
+export interface SaveMediaForItemResult {
+  ordinal: number;
+  filename: string;
+  metadataFilename: string;
+  mediaRef: string; // "notes_{noteId}_{ordinal}" or "tasks_{taskId}_{ordinal}"
+}
+
+/**
+ * Result of getting media data URL
+ */
+export interface GetMediaDataUrlResult {
+  dataUrl: string;
+  mimeType: string;
+  metadata: MediaMetadata | null;
+}
+
+/**
+ * Register all media IPC handlers
+ */
+export function registerMediaHandlers(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+): void {
+  ipcMain.handle('media:saveForNote', handleMediaSaveForNote(ctx, getActivityLogger));
+  ipcMain.handle('media:saveForTask', handleMediaSaveForTask(ctx, getActivityLogger));
+  ipcMain.handle('media:getDataUrlForNote', handleMediaGetDataUrlForNote(ctx));
+  ipcMain.handle('media:getDataUrlForTask', handleMediaGetDataUrlForTask(ctx));
+  ipcMain.handle('media:getPathForNote', handleMediaGetPathForNote(ctx));
+  ipcMain.handle('media:getPathForTask', handleMediaGetPathForTask(ctx));
+  ipcMain.handle('media:listForNote', handleMediaListForNote(ctx));
+  ipcMain.handle('media:listForTask', handleMediaListForTask(ctx));
+  ipcMain.handle('media:deleteForNote', handleMediaDeleteForNote(ctx));
+  ipcMain.handle('media:deleteForTask', handleMediaDeleteForTask(ctx));
+  ipcMain.handle('media:getByRef', handleMediaGetByRef(ctx));
+}
+
+/**
+ * Unregister all media IPC handlers
+ */
+export function unregisterMediaHandlers(): void {
+  ipcMain.removeHandler('media:saveForNote');
+  ipcMain.removeHandler('media:saveForTask');
+  ipcMain.removeHandler('media:getDataUrlForNote');
+  ipcMain.removeHandler('media:getDataUrlForTask');
+  ipcMain.removeHandler('media:getPathForNote');
+  ipcMain.removeHandler('media:getPathForTask');
+  ipcMain.removeHandler('media:listForNote');
+  ipcMain.removeHandler('media:listForTask');
+  ipcMain.removeHandler('media:deleteForNote');
+  ipcMain.removeHandler('media:deleteForTask');
+  ipcMain.removeHandler('media:getByRef');
+}
+
+/**
+ * Parse a media reference string
+ * Format: "notes_{noteId}_{ordinal}" or "tasks_{taskId}_{ordinal}"
+ */
+export function parseMediaRef(
+  mediaRef: string
+): { itemType: MediaItemType; itemId: string; ordinal: number } | null {
+  // Handle new format: notes_{noteId}_{ordinal} or tasks_{taskId}_{ordinal}
+  const notesMatch = mediaRef.match(/^notes_(.+)_(\d+)$/);
+  if (notesMatch && notesMatch[1] && notesMatch[2]) {
+    return {
+      itemType: 'note',
+      itemId: notesMatch[1],
+      ordinal: parseInt(notesMatch[2], 10),
+    };
+  }
+
+  const tasksMatch = mediaRef.match(/^tasks_(.+)_(\d+)$/);
+  if (tasksMatch && tasksMatch[1] && tasksMatch[2]) {
+    return {
+      itemType: 'task',
+      itemId: tasksMatch[1],
+      ordinal: parseInt(tasksMatch[2], 10),
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Create a media reference string
+ */
+export function createMediaRef(itemType: MediaItemType, itemId: string, ordinal: number): string {
+  const prefix = itemType === 'note' ? 'notes' : 'tasks';
+  return `${prefix}_${itemId}_${ordinal}`;
+}
+
+// =============================================================================
+// Helper Functions
+// =============================================================================
+
+async function createMediaStorage(
+  ctx: HandlerContext,
+  sdId: string
+): Promise<{ mediaStorage: MediaStorage; sdPath: string } | null> {
+  const sd = await ctx.database.getStorageDir(sdId);
+  if (!sd) {
+    return null;
+  }
+
+  const fsAdapter = new NodeFileSystemAdapter();
+  const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+    id: sdId,
+    path: sd.path,
+    label: sd.name,
+  });
+
+  return {
+    mediaStorage: new MediaStorage(fsAdapter, sdStructure),
+    sdPath: sd.path,
+  };
+}
+
+// =============================================================================
+// Save Handlers
+// =============================================================================
+
+function handleMediaSaveForNote(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    noteId: string,
+    data: Uint8Array,
+    mimeType: string,
+    originalFilename: string
+  ): Promise<SaveMediaForItemResult> => {
+    if (!isSupportedMimeType(mimeType)) {
+      throw new Error(`Unsupported media type: ${mimeType}`);
+    }
+
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    const result = await storage.mediaStorage.saveMedia(
+      'note',
+      noteId,
+      data,
+      mimeType,
+      originalFilename
+    );
+
+    const mediaRef = createMediaRef('note', noteId, result.ordinal);
+
+    // Log activity for cross-instance sync
+    if (getActivityLogger) {
+      const logger = getActivityLogger(sdId);
+      if (logger) {
+        await logger.recordActivity('media-note', noteId, result.ordinal);
+      }
+    }
+
+    console.log(`[Media] Saved media for note: ${mediaRef}`);
+
+    return {
+      ordinal: result.ordinal,
+      filename: result.filename,
+      metadataFilename: result.metadataFilename,
+      mediaRef,
+    };
+  };
+}
+
+function handleMediaSaveForTask(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    taskId: string,
+    data: Uint8Array,
+    mimeType: string,
+    originalFilename: string
+  ): Promise<SaveMediaForItemResult> => {
+    if (!isSupportedMimeType(mimeType)) {
+      throw new Error(`Unsupported media type: ${mimeType}`);
+    }
+
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    const result = await storage.mediaStorage.saveMedia(
+      'task',
+      taskId,
+      data,
+      mimeType,
+      originalFilename
+    );
+
+    const mediaRef = createMediaRef('task', taskId, result.ordinal);
+
+    // Log activity for cross-instance sync
+    if (getActivityLogger) {
+      const logger = getActivityLogger(sdId);
+      if (logger) {
+        await logger.recordActivity('media-task', taskId, result.ordinal);
+      }
+    }
+
+    console.log(`[Media] Saved media for task: ${mediaRef}`);
+
+    return {
+      ordinal: result.ordinal,
+      filename: result.filename,
+      metadataFilename: result.metadataFilename,
+      mediaRef,
+    };
+  };
+}
+
+// =============================================================================
+// Get Data URL Handlers
+// =============================================================================
+
+function handleMediaGetDataUrlForNote(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    noteId: string,
+    ordinal: number,
+    mimeType: string
+  ): Promise<string | null> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return null;
+    }
+
+    const data = await storage.mediaStorage.readMedia('note', noteId, ordinal, mimeType);
+    if (!data) {
+      return null;
+    }
+
+    const base64 = Buffer.from(data).toString('base64');
+    return `data:${mimeType};base64,${base64}`;
+  };
+}
+
+function handleMediaGetDataUrlForTask(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    taskId: string,
+    ordinal: number,
+    mimeType: string
+  ): Promise<string | null> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return null;
+    }
+
+    const data = await storage.mediaStorage.readMedia('task', taskId, ordinal, mimeType);
+    if (!data) {
+      return null;
+    }
+
+    const base64 = Buffer.from(data).toString('base64');
+    return `data:${mimeType};base64,${base64}`;
+  };
+}
+
+// =============================================================================
+// Get Path Handlers
+// =============================================================================
+
+function handleMediaGetPathForNote(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    noteId: string,
+    ordinal: number,
+    mimeType: string
+  ): Promise<string | null> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return null;
+    }
+
+    const exists = await storage.mediaStorage.mediaExists('note', noteId, ordinal, mimeType);
+    if (!exists) {
+      return null;
+    }
+
+    return storage.mediaStorage.getMediaFilePath('note', noteId, ordinal, mimeType);
+  };
+}
+
+function handleMediaGetPathForTask(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    taskId: string,
+    ordinal: number,
+    mimeType: string
+  ): Promise<string | null> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return null;
+    }
+
+    const exists = await storage.mediaStorage.mediaExists('task', taskId, ordinal, mimeType);
+    if (!exists) {
+      return null;
+    }
+
+    return storage.mediaStorage.getMediaFilePath('task', taskId, ordinal, mimeType);
+  };
+}
+
+// =============================================================================
+// List Handlers
+// =============================================================================
+
+function handleMediaListForNote(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: string, noteId: string): Promise<MediaInfo[]> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return [];
+    }
+
+    return storage.mediaStorage.listMedia('note', noteId);
+  };
+}
+
+function handleMediaListForTask(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: string, taskId: string): Promise<MediaInfo[]> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return [];
+    }
+
+    return storage.mediaStorage.listMedia('task', taskId);
+  };
+}
+
+// =============================================================================
+// Delete Handlers
+// =============================================================================
+
+function handleMediaDeleteForNote(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    noteId: string,
+    ordinal: number,
+    mimeType: string
+  ): Promise<void> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    await storage.mediaStorage.deleteMedia('note', noteId, ordinal, mimeType);
+    console.log(`[Media] Deleted media for note: notes_${noteId}_${ordinal}`);
+  };
+}
+
+function handleMediaDeleteForTask(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    taskId: string,
+    ordinal: number,
+    mimeType: string
+  ): Promise<void> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    await storage.mediaStorage.deleteMedia('task', taskId, ordinal, mimeType);
+    console.log(`[Media] Deleted media for task: tasks_${taskId}_${ordinal}`);
+  };
+}
+
+// =============================================================================
+// Get By Reference Handler (unified lookup)
+// =============================================================================
+
+/**
+ * Handle media lookup by reference string
+ * Supports both new format (notes_{noteId}_{ordinal}) and legacy format ({hash})
+ */
+function handleMediaGetByRef(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    mediaRef: string
+  ): Promise<{
+    dataUrl: string;
+    mimeType: string;
+    metadata: MediaMetadata | null;
+  } | null> => {
+    // Try to parse as new format first
+    const parsed = parseMediaRef(mediaRef);
+
+    if (parsed) {
+      // New format: notes_{noteId}_{ordinal} or tasks_{taskId}_{ordinal}
+      const storage = await createMediaStorage(ctx, sdId);
+      if (!storage) {
+        return null;
+      }
+
+      // Discover the media on disk (we don't know the mimeType)
+      const discovered = await storage.mediaStorage.discoverMediaOnDisk(
+        parsed.itemType,
+        parsed.itemId,
+        parsed.ordinal
+      );
+
+      if (!discovered) {
+        return null;
+      }
+
+      // Read the data
+      const data = await storage.mediaStorage.readMedia(
+        parsed.itemType,
+        parsed.itemId,
+        parsed.ordinal,
+        discovered.mimeType
+      );
+
+      if (!data) {
+        return null;
+      }
+
+      // Read metadata
+      const metadata = await storage.mediaStorage.readMediaMetadata(
+        parsed.itemType,
+        parsed.itemId,
+        parsed.ordinal
+      );
+
+      const base64 = Buffer.from(data).toString('base64');
+      return {
+        dataUrl: `data:${discovered.mimeType};base64,${base64}`,
+        mimeType: discovered.mimeType,
+        metadata,
+      };
+    }
+
+    // Legacy format: try hash-based lookup
+    // This will be handled by the existing image handlers for backward compatibility
+    // Return null here to signal the caller should fall back to legacy handlers
+    return null;
+  };
+}

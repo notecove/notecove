@@ -24,6 +24,7 @@ import {
 import { backupApi, diagnosticsApi } from './api/backup-api';
 import { windowStateApi, windowApi, menuApi, shutdownApi } from './api/window-api';
 import { imageApi, thumbnailApi } from './api/image-api';
+import { mediaApi } from './api/media-api';
 import { commentApi, mentionApi, userApi } from './api/comment-api';
 import {
   toolsApi,
@@ -133,6 +134,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Thumbnail operations
   thumbnail: thumbnailApi,
+
+  // Media operations (new ordinal-based storage)
+  media: mediaApi,
 
   // Comment operations
   comment: commentApi,
