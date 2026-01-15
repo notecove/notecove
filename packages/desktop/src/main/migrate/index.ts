@@ -19,6 +19,8 @@ import { MigrationLog } from './log';
 import { ProgressReporter } from './progress';
 import { createIdMapping } from './id-mapping';
 import { renameNoteDirectories, verifyNoteRenames } from './rename-notes';
+import { updateFolderTree, verifyFolderTreeMigration } from './update-folder-tree';
+import { generateBase32Id } from '@notecove/shared';
 import type { MigrationStats, IdMigrationMap } from './types';
 
 /**
@@ -160,12 +162,48 @@ async function main(): Promise<void> {
 
     // Phase 3: Update folder tree CRDT
     progress.startPhase('Phase 3: Updating folder tree CRDT');
-    if (options.dryRun) {
-      progress.info(`Would update ${preValidation.folderCount} folder IDs in folder tree CRDT`);
-    } else {
-      // TODO: Implement Phase 13.4 - updateFolderTreeCrdt()
-      progress.info('Folder tree CRDT update not yet implemented');
+
+    if (!idMap) {
+      progress.error('ID mapping not available');
+      throw new Error('ID mapping required for Phase 3');
     }
+
+    // Generate a migration instance ID
+    const migrationInstanceId = generateBase32Id();
+
+    const folderTreeResult = await updateFolderTree(options.sdPath, idMap, migrationLog, {
+      dryRun: options.dryRun,
+      verbose: options.verbose,
+      profileId: options.profileId,
+      instanceId: migrationInstanceId,
+    });
+
+    if (!folderTreeResult.success) {
+      progress.error(`Folder tree update failed: ${folderTreeResult.error}`);
+      throw new Error('Folder tree update failed');
+    }
+
+    stats.foldersMigrated = folderTreeResult.foldersUpdated;
+
+    progress.info(`Updated ${folderTreeResult.foldersUpdated} folders`);
+
+    // Verify folder tree
+    if (!options.dryRun && folderTreeResult.foldersUpdated > 0) {
+      const verification = await verifyFolderTreeMigration(
+        options.sdPath,
+        idMap,
+        options.profileId
+      );
+      if (!verification.valid) {
+        progress.error('Folder tree verification failed');
+        for (const error of verification.errors) {
+          progress.error(`  ${error}`);
+        }
+        throw new Error('Folder tree verification failed');
+      }
+      progress.success('Folder tree verification passed');
+    }
+
     progress.endPhase();
 
     // Phase 4: Update note metadata with Base32 folder references

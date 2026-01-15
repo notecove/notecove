@@ -158,15 +158,50 @@ async function analyzeNoteDirectory(
 export async function scanFolders(sdPath: string): Promise<FolderScanResult[]> {
   const results: FolderScanResult[] = [];
   const foldersPath = path.join(sdPath, 'folders');
+  const logsPath = path.join(foldersPath, 'logs');
 
   try {
-    await fs.access(foldersPath);
+    await fs.access(logsPath);
   } catch {
     return results;
   }
 
-  // Read folder tree from snapshots or logs
-  // For now, return empty - will be implemented with CRDT parsing
+  try {
+    // Dynamically import to avoid build-time dependencies
+    const { FolderTreeDoc } = await import('@notecove/shared');
+    const { LogReader } = await import('@notecove/shared');
+    const Y = await import('yjs');
+
+    // Load folder tree CRDT
+    const folderTreeDoc = new FolderTreeDoc(sdPath);
+    const logReader = new LogReader();
+
+    const logRecords = await logReader.readAllLogs(logsPath);
+
+    // Apply updates to reconstruct current state
+    for (const record of logRecords) {
+      Y.applyUpdate(folderTreeDoc.doc, record.update, 'load');
+    }
+
+    // Extract all folders
+    const folders = folderTreeDoc.getAllFolders();
+
+    for (const folder of folders) {
+      results.push({
+        folderId: folder.id,
+        name: folder.name,
+        parentId: folder.parentId,
+        isBase32: isBase32Id(folder.id),
+        isBase64: !isBase32Id(folder.id) && isBase64Id(folder.id),
+      });
+    }
+  } catch (error) {
+    // If we can't load the CRDT, return empty (no folders to migrate)
+    console.warn(
+      `Could not scan folders: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+
   return results;
 }
 
