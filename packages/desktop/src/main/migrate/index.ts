@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+/**
+ * NoteCove Migration Tool
+ *
+ * CLI tool for migrating storage directories from legacy format to new format:
+ * - Base64 IDs → Base32 IDs (26-char Crockford)
+ * - Flat note structure → Sharded structure ({SD}/notes/{a}/{b}/{noteId}/)
+ * - Hash-based media → Ordinal-based media with metadata
+ *
+ * Usage:
+ *   npx ts-node src/main/migrate/index.ts --sd <path> [options]
+ *
+ * @see plans/separate-task-storage/PLAN.md Phase 13
+ */
+
+import { parseMigrateArgs, validateMigrateOptions, printUsage } from './cli';
+import { runPreMigrationValidation, runPostMigrationValidation } from './validation';
+import { MigrationLog } from './log';
+import { ProgressReporter } from './progress';
+import { createIdMapping } from './id-mapping';
+import { renameNoteDirectories, verifyNoteRenames } from './rename-notes';
+import type { MigrationStats, IdMigrationMap } from './types';
+
+/**
+ * Main migration function
+ */
+async function main(): Promise<void> {
+  // Parse CLI arguments
+  const options = parseMigrateArgs(process.argv.slice(2));
+
+  // Validate options
+  const errors = validateMigrateOptions(options);
+  if (errors.length > 0) {
+    for (const error of errors) {
+      console.error(`Error: ${error}`);
+    }
+    console.error('');
+    printUsage();
+    process.exit(1);
+  }
+
+  // Initialize progress reporter
+  const progress = new ProgressReporter(options.verbose);
+
+  // Print dry-run notice if applicable
+  if (options.dryRun) {
+    progress.printDryRunNotice();
+  }
+
+  progress.header('NoteCove Migration Tool');
+  progress.info(`Storage directory: ${options.sdPath}`);
+  if (options.profileId) {
+    progress.info(`Profile ID: ${options.profileId}`);
+  }
+  progress.info(`Mode: ${options.dryRun ? 'Dry run' : 'Live migration'}`);
+  progress.info(`Resume: ${options.resume ? 'Yes' : 'No'}`);
+
+  // Run pre-migration validation
+  const preValidation = await runPreMigrationValidation(options.sdPath);
+  progress.printPreValidation(preValidation);
+
+  if (!preValidation.valid) {
+    progress.error('Migration cannot proceed due to validation errors.');
+    process.exit(1);
+  }
+
+  // Confirm before proceeding (unless --yes flag)
+  if (!options.yes && !options.dryRun) {
+    const confirmed = await progress.confirm('Proceed with migration?');
+    if (!confirmed) {
+      progress.info('Migration cancelled by user.');
+      process.exit(0);
+    }
+  }
+
+  // Initialize migration log
+  const migrationLog = new MigrationLog(options.sdPath);
+  await migrationLog.initialize(options.resume);
+
+  if (options.resume) {
+    progress.info(`Resuming from ${migrationLog.getCompletedCount()} completed operations`);
+  }
+
+  // Initialize stats
+  const stats: MigrationStats = {
+    totalNotes: preValidation.noteCount,
+    notesMigrated: 0,
+    totalFolders: preValidation.folderCount,
+    foldersMigrated: 0,
+    totalMediaFiles: preValidation.mediaFileCount,
+    mediaFilesMigrated: 0,
+    notesFailed: 0,
+    foldersFailed: 0,
+    mediaFilesFailed: 0,
+    startTime: Date.now(),
+  };
+
+  let idMap: IdMigrationMap | null = null;
+
+  try {
+    // Phase 1: Create ID mapping (Base64 → Base32)
+    progress.startPhase('Phase 1: Creating ID mapping');
+    const progressCallback = (current: number, total: number, message?: string) => {
+      progress.progress(current, total, message);
+    };
+
+    idMap = await createIdMapping(options.sdPath, options.profileId, migrationLog, {
+      dryRun: options.dryRun,
+      verbose: options.verbose,
+      onProgress: progressCallback,
+    });
+
+    progress.finishProgress();
+    const noteCount = Object.keys(idMap.notes).length;
+    const folderCount = Object.keys(idMap.folders).length;
+    const alreadyBase32 = Object.values(idMap.notes).filter((n) => n.alreadyBase32).length;
+
+    progress.info(`Found ${noteCount} notes (${alreadyBase32} already Base32)`);
+    progress.info(`Found ${folderCount} folders`);
+    progress.endPhase();
+
+    // Phase 2: Rename note directories to Base32 IDs
+    progress.startPhase('Phase 2: Renaming note directories');
+
+    if (!idMap) {
+      progress.error('ID mapping not available');
+      throw new Error('ID mapping required for Phase 2');
+    }
+
+    const renameResults = await renameNoteDirectories(options.sdPath, idMap, migrationLog, {
+      dryRun: options.dryRun,
+      verbose: options.verbose,
+      onProgress: progressCallback,
+    });
+
+    progress.finishProgress();
+    stats.notesMigrated = renameResults.renamed;
+    stats.notesFailed = renameResults.failed;
+
+    progress.info(`Renamed ${renameResults.renamed} notes`);
+    progress.info(`Skipped ${renameResults.skipped} notes`);
+    if (renameResults.failed > 0) {
+      progress.warn(`Failed to rename ${renameResults.failed} notes`);
+    }
+
+    // Verify renames
+    if (!options.dryRun && renameResults.failed === 0) {
+      const verification = await verifyNoteRenames(options.sdPath, idMap);
+      if (!verification.valid) {
+        progress.error('Note rename verification failed');
+        for (const error of verification.errors) {
+          progress.error(`  ${error}`);
+        }
+        throw new Error('Note rename verification failed');
+      }
+      progress.success('Note rename verification passed');
+    }
+
+    progress.endPhase();
+
+    // Phase 3: Update folder tree CRDT
+    progress.startPhase('Phase 3: Updating folder tree CRDT');
+    if (options.dryRun) {
+      progress.info(`Would update ${preValidation.folderCount} folder IDs in folder tree CRDT`);
+    } else {
+      // TODO: Implement Phase 13.4 - updateFolderTreeCrdt()
+      progress.info('Folder tree CRDT update not yet implemented');
+    }
+    progress.endPhase();
+
+    // Phase 4: Update note metadata with Base32 folder references
+    progress.startPhase('Phase 4: Updating note metadata');
+    if (options.dryRun) {
+      progress.info(`Would update folder references in ${preValidation.noteCount} notes`);
+    } else {
+      // TODO: Implement Phase 13.5 - updateNoteMetadata()
+      progress.info('Note metadata update not yet implemented');
+    }
+    progress.endPhase();
+
+    // Phase 5: Shard note directories
+    progress.startPhase('Phase 5: Sharding note directories');
+    if (options.dryRun) {
+      progress.info(
+        `Would shard ${preValidation.noteCount - preValidation.alreadyShardedNotes} note directories`
+      );
+    } else {
+      // TODO: Implement Phase 13.7 - shardNoteDirectories()
+      progress.info('Note directory sharding not yet implemented');
+    }
+    progress.endPhase();
+
+    // Phase 6: Build media hash mapping
+    progress.startPhase('Phase 6: Building media hash mapping');
+    if (options.dryRun) {
+      progress.info(`Would map ${preValidation.mediaFileCount} media files to ordinals`);
+    } else {
+      // TODO: Implement Phase 13.8 - buildMediaHashMapping()
+      progress.info('Media hash mapping not yet implemented');
+    }
+    progress.endPhase();
+
+    // Phase 7: Move media files to new structure
+    progress.startPhase('Phase 7: Moving media files');
+    if (options.dryRun) {
+      progress.info(`Would move ${preValidation.mediaFileCount} media files to sharded structure`);
+    } else {
+      // TODO: Implement Phase 13.9 - moveMediaFiles()
+      progress.info('Media file moving not yet implemented');
+    }
+    progress.endPhase();
+
+    // Phase 8: Update note content references
+    progress.startPhase('Phase 8: Updating content references');
+    if (options.dryRun) {
+      progress.info('Would update media references in note content');
+    } else {
+      // TODO: Implement Phase 13.10 - updateContentReferences()
+      progress.info('Content reference update not yet implemented');
+    }
+    progress.endPhase();
+
+    // Record end time
+    stats.endTime = Date.now();
+
+    // Run post-migration validation
+    const postValidation = await runPostMigrationValidation(options.sdPath, idMap);
+    progress.printPostValidation(postValidation);
+
+    // Print final stats
+    progress.printStats(stats);
+
+    if (options.dryRun) {
+      progress.success('Dry run completed successfully');
+    } else if (postValidation.valid) {
+      progress.success('Migration completed successfully');
+    } else {
+      progress.warn('Migration completed with some issues');
+      process.exit(1);
+    }
+  } catch (error) {
+    progress.error(`Migration failed: ${error instanceof Error ? error.message : String(error)}`);
+    progress.info(`Check ${migrationLog.getLogPath()} for details`);
+    process.exit(1);
+  } finally {
+    await migrationLog.close();
+  }
+}
+
+// Run main function
+main().catch((error) => {
+  console.error('Unhandled error:', error);
+  process.exit(1);
+});

@@ -1,0 +1,38 @@
+/**
+ * Migration Tool Exports
+ *
+ * Re-exports types and utilities for use by other modules.
+ */
+
+export * from './types';
+export { MigrationLog } from './log';
+export { ProgressReporter } from './progress';
+export { parseMigrateArgs, validateMigrateOptions, printUsage } from './cli';
+export { runPreMigrationValidation, runPostMigrationValidation } from './validation';
+export {
+  isBase32Id,
+  isBase64Id,
+  generateBase32Id,
+  getShardPath,
+  formatNumber,
+  formatDuration,
+  createProgressBar,
+  readJsonFile,
+  writeJsonFile,
+  verifyFile,
+  copyFileWithVerify,
+  moveFileWithVerify,
+  renameDirectoryAtomic,
+} from './utils';
+export {
+  createIdMapping,
+  loadIdMapping,
+  scanNotes,
+  scanFolders,
+  getNewId,
+  getOldId,
+  hasMigrationMap,
+  deleteMigrationMap,
+} from './id-mapping';
+export { renameNoteDirectories, verifyNoteRenames } from './rename-notes';
+export type { RenameNoteResult, RenameNotesOptions } from './rename-notes';
