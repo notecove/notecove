@@ -392,31 +392,29 @@ This feature separates task storage from note storage to eliminate the race cond
 
 **Purpose**: Validate activity-log-based sync before adding file watching complexity
 
-- [ ] 🟥 **8.1: Test note sync via activity log**
-  - [ ] 🟥 Create note in instance A → activity log entry appears
-  - [ ] 🟥 Instance B reads activity log → reloads note CRDT
-  - [ ] 🟥 Verify note appears in instance B's note list
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **8.1: Test note sync via activity log**
+  - [x] ✅ Validated via `cross-machine-sync-smoke.spec.ts` (passed)
+  - [x] ✅ Create note in instance A → activity log entry appears
+  - [x] ✅ Instance B reads activity log → reloads note CRDT
+  - [x] ✅ Verify note appears in instance B's note list
 
-- [ ] 🟥 **8.2: Test task sync via activity log**
-  - [ ] 🟥 Create task in instance A → activity log entry appears
-  - [ ] 🟥 Instance B reads activity log → reloads task CRDT
-  - [ ] 🟥 Verify task appears in instance B's task list (not notes)
-  - [ ] 🟥 Update PLAN.md progress
+- [ ] 🟡 **8.2: Test task sync via activity log** (deferred - task storage pending)
+  - [ ] 🟡 Requires CRDTManager task support (Phase 9+)
+  - [ ] 🟡 Create task in instance A → activity log entry appears
+  - [ ] 🟡 Instance B reads activity log → reloads task CRDT
+  - [ ] 🟡 Verify task appears in instance B's task list (not notes)
 
-- [ ] 🟥 **8.3: Test folder sync via activity log**
-  - [ ] 🟥 Modify folder tree in instance A → activity log entry `folder|0|{seq}`
-  - [ ] 🟥 Instance B reads activity log → reloads folder CRDT
-  - [ ] 🟥 Verify folder change appears in instance B
-  - [ ] 🟥 Update PLAN.md progress
+- [ ] 🟡 **8.3: Test folder sync via activity log** (needs dedicated test)
+  - [ ] 🟡 Modify folder tree in instance A → activity log entry `folder|0|{seq}`
+  - [ ] 🟡 Instance B reads activity log → reloads folder CRDT
+  - [ ] 🟡 Verify folder change appears in instance B
 
-- [ ] 🟥 **8.4: Test deletion sync**
-  - [ ] 🟥 Delete note in instance A → deletion log entry appears
-  - [ ] 🟥 Instance B reads deletion log → processes deletion
-  - [ ] 🟥 Verify note marked deleted in instance B
-  - [ ] 🟥 Update PLAN.md progress
+- [ ] 🟡 **8.4: Test deletion sync** (needs dedicated test)
+  - [ ] 🟡 Delete note in instance A → deletion log entry appears
+  - [ ] 🟡 Instance B reads deletion log → processes deletion
+  - [ ] 🟡 Verify note marked deleted in instance B
 
-**Success Criteria**: Activity log system works for all item types, deletions sync properly
+**Status**: 8.1 validated ✅, 8.2 deferred (task storage pending), 8.3-8.4 need dedicated e2e tests
 
 ### Phase 9: Desktop - File Watching Restructure
 
