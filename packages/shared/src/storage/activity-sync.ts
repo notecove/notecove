@@ -53,11 +53,30 @@ export interface SyncMetricsCallbacks {
   recordActivityLogProcessed?: (instanceId: string, sdId: string) => void;
 }
 
+/**
+ * Item types supported in activity sync
+ */
+export type ActivityItemType = 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task';
+
 export interface ActivitySyncCallbacks {
   /**
    * Reload a note from disk if it's currently loaded
+   * @deprecated Use reloadItem instead. Kept for backward compatibility.
    */
   reloadNote: (noteId: string, sdId: string) => Promise<void>;
+
+  /**
+   * Reload an item from disk based on its type.
+   * - For 'note' and 'task': reload the CRDT document using appropriate storage paths
+   * - For 'folder': reload the folder tree CRDT
+   * - For 'project': reload the projects CRDT
+   * - For 'media-note' and 'media-task': signal that media file may have been updated
+   *
+   * @param itemType - The type of item to reload
+   * @param itemId - The item ID (or '0' for singleton items like folder/project)
+   * @param sdId - The storage directory ID
+   */
+  reloadItem?: (itemType: ActivityItemType, itemId: string, sdId: string) => Promise<void>;
 
   /**
    * Get list of currently loaded note IDs
@@ -193,26 +212,27 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
  * Parsed activity log line
  */
 interface ParsedActivityLine {
-  /** Note ID (null if not a note entry) */
+  /** Note ID (null if not a note entry) - kept for backward compatibility */
   noteId: string | null;
+  /** Item ID (the actual ID for any item type) */
+  itemId: string | null;
   /** Sequence number */
   sequence: number;
   /** Profile ID and sequence in legacy format for logging */
   profileSeq: string;
   /** Item type ('note' for legacy formats, or specific type for new format) */
-  itemType: string;
+  itemType: ActivityItemType;
 }
 
 /**
- * Parse an activity log line to extract note ID and sequence.
+ * Parse an activity log line to extract item ID and sequence.
  *
  * Supports three formats:
- * - Newest: `itemtype|itemid|sequence` (Phase 1 new format)
+ * - Newest: `itemtype|itemid|sequence` (Phase 1+ new format)
  * - New: `noteId|profileId|sequence` (Phase 0 format)
  * - Old: `noteId|profileId_sequence` (legacy format)
  *
- * For Phase 1.5, only 'note' itemType entries are returned (other types return null noteId).
- * Future phases will generalize to handle task, folder, project, media-note, media-task.
+ * All item types are now supported: note, task, folder, project, media-note, media-task.
  *
  * @param line - The activity log line to parse
  * @returns Parsed line info, or null if line is malformed
@@ -238,24 +258,17 @@ function parseActivityLine(line: string): ParsedActivityLine | null {
 
     if (isNaN(sequence) || !itemId) return null;
 
-    // For Phase 1.5, only handle 'note' items
-    // Other item types will be handled in Phase 6-7 when generalizing callbacks
-    if (itemType === 'note') {
-      return {
-        noteId: itemId,
-        sequence,
-        profileSeq: `${itemId}|${sequence}`, // For logging consistency
-        itemType,
-      };
-    } else {
-      // Non-note items: skip for now (will be handled in Phase 6-7)
-      return {
-        noteId: null,
-        sequence,
-        profileSeq: `${itemType}|${itemId}|${sequence}`,
-        itemType: itemType ?? 'unknown',
-      };
-    }
+    // Return parsed entry for all item types (Phase 7 generalization)
+    // noteId field is used for backward compatibility - for notes/tasks it's the actual item ID,
+    // for other items it may be null
+    const isNoteOrTask = itemType === 'note' || itemType === 'task';
+    return {
+      noteId: isNoteOrTask ? itemId : null,
+      itemId: itemId ?? null,
+      sequence,
+      profileSeq: `${itemType}|${itemId}|${sequence}`,
+      itemType: itemType as ActivityItemType,
+    };
   } else {
     // Legacy formats (assume firstPart is noteId)
     const noteId = firstPart;
@@ -267,6 +280,7 @@ function parseActivityLine(line: string): ParsedActivityLine | null {
 
       return {
         noteId,
+        itemId: noteId,
         sequence,
         profileSeq: `${parts[1]}|${parts[2]}`,
         itemType: 'note', // Legacy formats are always notes
@@ -280,6 +294,7 @@ function parseActivityLine(line: string): ParsedActivityLine | null {
 
       return {
         noteId,
+        itemId: noteId,
         sequence,
         profileSeq,
         itemType: 'note', // Legacy formats are always notes
@@ -427,31 +442,51 @@ export class ActivitySync {
             const parsed = parseActivityLine(line);
             if (!parsed) continue; // Malformed line
 
-            // For Phase 1.5, only handle note items
-            // Other item types (task, folder, project, media-*) will be handled in Phase 6-7
-            const noteId = parsed.noteId;
-            if (!noteId) continue; // Skip non-note items for now
+            const { itemType, itemId, sequence, profileSeq } = parsed;
+            if (!itemId) continue; // Malformed entry
 
-            const sequence = parsed.sequence;
-            const profileSeq = parsed.profileSeq;
+            // Handle different item types
+            if (itemType === 'note' || itemType === 'task') {
+              // Notes and tasks use the CRDT sync chain with polling
+              affectedNotes.add(itemId);
 
-            affectedNotes.add(noteId);
+              // Track the highest sequence we need to sync to for this item
+              // IMPORTANT: Store otherInstanceId from the FILENAME, not from the log entry
+              const existing = this.highestPendingSequence.get(itemId);
+              if (!existing || sequence > existing.sequence) {
+                this.highestPendingSequence.set(itemId, {
+                  profileSeq,
+                  sequence,
+                  sourceInstanceId: otherInstanceId, // From filename parsing, NOT log entry
+                });
+              }
 
-            // Track the highest sequence we need to sync to for this note
-            // IMPORTANT: Store otherInstanceId from the FILENAME, not from the log entry
-            const existing = this.highestPendingSequence.get(noteId);
-            if (!existing || sequence > existing.sequence) {
-              this.highestPendingSequence.set(noteId, {
-                profileSeq,
-                sequence,
-                sourceInstanceId: otherInstanceId, // From filename parsing, NOT log entry
-              });
-            }
-
-            // If there's no pending sync, start one
-            // Otherwise, the pending sync will be followed by another sync for the highest sequence
-            if (!this.pendingSyncs.has(noteId)) {
-              this.startSyncChain(noteId);
+              // If there's no pending sync, start one
+              // Otherwise, the pending sync will be followed by another sync for the highest sequence
+              if (!this.pendingSyncs.has(itemId)) {
+                this.startSyncChain(itemId, itemType);
+              }
+            } else if (itemType === 'folder' || itemType === 'project') {
+              // Folders and projects are singleton CRDTs - call reloadItem directly
+              // No polling needed since they're always at a known location
+              if (this.callbacks.reloadItem) {
+                try {
+                  await this.callbacks.reloadItem(itemType, itemId, this.sdId);
+                  console.log(`[ActivitySync] Reloaded ${itemType} from activity log`);
+                } catch (error) {
+                  console.error(`[ActivitySync] Failed to reload ${itemType}:`, error);
+                }
+              }
+            } else if (itemType === 'media-note' || itemType === 'media-task') {
+              // Media items signal file availability - call reloadItem to notify
+              if (this.callbacks.reloadItem) {
+                try {
+                  await this.callbacks.reloadItem(itemType, itemId, this.sdId);
+                  console.log(`[ActivitySync] Signaled media update for ${itemType}|${itemId}`);
+                } catch (error) {
+                  console.error(`[ActivitySync] Failed to signal media update:`, error);
+                }
+              }
             }
           }
 
@@ -475,7 +510,7 @@ export class ActivitySync {
   }
 
   /**
-   * Start a sync chain for a note
+   * Start a sync chain for an item (note or task)
    *
    * The chain works as follows:
    * 1. Poll and reload for the current highest sequence
@@ -486,9 +521,12 @@ export class ActivitySync {
    * This ensures we always sync to the latest available sequence, even if
    * new sequences arrive while we're still polling for earlier ones.
    *
-   * @param noteId The note to sync
+   * @param itemId The item ID to sync
+   * @param itemType The item type ('note' or 'task')
    */
-  private startSyncChain(noteId: string): void {
+  private startSyncChain(itemId: string, itemType: ActivityItemType): void {
+    // Use itemId for internal tracking (replaces noteId variable name)
+    const noteId = itemId;
     const syncOneAndContinue = async (): Promise<void> => {
       // Get the current highest sequence we need to sync to
       const target = this.highestPendingSequence.get(noteId);
@@ -502,17 +540,22 @@ export class ActivitySync {
       this.highestPendingSequence.delete(noteId);
 
       console.log(
-        `[ActivitySync] Syncing note ${noteId} to sequence ${target.sequence} (${target.profileSeq})`
+        `[ActivitySync] Syncing ${itemType} ${noteId} to sequence ${target.sequence} (${target.profileSeq})`
       );
 
-      // Sync to this sequence - pass the CORRECT instanceId from filename
-      const success = await this.pollAndReload(target.profileSeq, noteId, target.sourceInstanceId);
+      // Sync to this sequence - pass the CORRECT instanceId from filename and itemType
+      const success = await this.pollAndReload(
+        target.profileSeq,
+        noteId,
+        target.sourceInstanceId,
+        itemType
+      );
 
       // Note: Line count watermark is already updated in syncFromOtherInstances
       // The pollAndReload handles waiting for CRDT files to arrive
       if (success) {
         console.log(
-          `[ActivitySync] Successfully synced note ${noteId} to sequence ${target.sequence}`
+          `[ActivitySync] Successfully synced ${itemType} ${noteId} to sequence ${target.sequence}`
         );
       }
 
@@ -520,7 +563,7 @@ export class ActivitySync {
       const newTarget = this.highestPendingSequence.get(noteId);
       if (newTarget && newTarget.sequence > target.sequence) {
         console.log(
-          `[ActivitySync] New sequences arrived for note ${noteId}, continuing sync chain to sequence ${newTarget.sequence}`
+          `[ActivitySync] New sequences arrived for ${itemType} ${noteId}, continuing sync chain to sequence ${newTarget.sequence}`
         );
         // Recursively continue the chain
         await syncOneAndContinue();
@@ -540,26 +583,30 @@ export class ActivitySync {
   }
 
   /**
-   * Poll for an update file and reload the note when it appears
+   * Poll for an update file and reload the item when it appears
    *
    * Uses exponential backoff to avoid hammering the filesystem.
    * Handles both missing files and incomplete files (0x00 flag byte).
    *
-   * IMPORTANT: Before calling reloadNote, we verify the CRDT log file from
+   * IMPORTANT: Before calling reloadItem/reloadNote, we verify the CRDT log file from
    * the source instance actually exists. This prevents a race condition where
-   * the activity log syncs before the CRDT log, causing reloadNote to succeed
+   * the activity log syncs before the CRDT log, causing reload to succeed
    * but not find any new content (since the CRDT log isn't there yet).
    *
    * @param profileSeq - The profileId|sequence string (for logging only)
-   * @param noteId - The note to sync
+   * @param itemId - The item to sync (noteId for notes, taskId for tasks)
    * @param sourceInstanceId - The ACTUAL instanceId from the activity log filename
+   * @param itemType - The item type ('note' or 'task')
    * @returns true if sync succeeded, false if it failed/timed out
    */
   private async pollAndReload(
     profileSeq: string,
-    noteId: string,
-    sourceInstanceId: string
+    itemId: string,
+    sourceInstanceId: string,
+    itemType: ActivityItemType
   ): Promise<boolean> {
+    // Use itemId internally (replaces noteId variable name for backward compatibility)
+    const noteId = itemId;
     // Exponential backoff delays (ms) for fast path polling
     // Optimized for fast local filesystems and quick cloud syncs
     const baseDelays = [100, 200, 500, 1000, 2000, 3000, 5000, 7000, 10000, 15000, 20000, 30000];
@@ -597,11 +644,11 @@ export class ActivitySync {
     this.trackPendingSequence(noteId, sourceInstanceId, expectedSequence);
 
     console.log(
-      `[ActivitySync] Starting pollAndReload for note ${noteId}, sequence ${profileSeq}, sourceInstance: ${sourceInstanceId}, expectedSeq: ${expectedSequence}, maxAttempts: ${delays.length}`
+      `[ActivitySync] Starting pollAndReload for ${itemType} ${noteId}, sequence ${profileSeq}, sourceInstance: ${sourceInstanceId}, expectedSeq: ${expectedSequence}, maxAttempts: ${delays.length}`
     );
 
     // NOTE: We don't check for permanent deletion upfront anymore.
-    // A note might not exist on disk yet because the CRDT files haven't synced.
+    // An item might not exist on disk yet because the CRDT files haven't synced.
     // Instead, we rely on the retry loop to wait for CRDT files.
     // The retry loop will timeout after all retries if files never appear.
 
@@ -610,7 +657,7 @@ export class ActivitySync {
     for (let attempt = 0; attempt < delays.length; attempt++) {
       const delay = delays[attempt] ?? 0;
       console.log(
-        `[ActivitySync] Attempt ${attempt + 1}/${delays.length} for note ${noteId}, sequence ${profileSeq}`
+        `[ActivitySync] Attempt ${attempt + 1}/${delays.length} for ${itemType} ${noteId}, sequence ${profileSeq}`
       );
 
       try {
@@ -635,10 +682,21 @@ export class ActivitySync {
           );
         }
 
-        // Try to reload the note - this will read all .crdtlog files
-        await this.callbacks.reloadNote(noteId, this.sdId);
+        // Try to reload the item - this will read all .crdtlog files
+        // Use reloadItem if available (generalized), otherwise fall back to reloadNote (legacy - notes only)
+        if (this.callbacks.reloadItem) {
+          await this.callbacks.reloadItem(itemType, noteId, this.sdId);
+        } else if (itemType === 'note') {
+          // Legacy fallback - only works for notes (tasks require reloadItem)
+          await this.callbacks.reloadNote(noteId, this.sdId);
+        } else {
+          // For tasks without reloadItem callback, log warning and skip
+          console.warn(
+            `[ActivitySync] Cannot reload ${itemType} ${noteId}: reloadItem callback not provided`
+          );
+        }
         console.log(
-          `[ActivitySync] SUCCESS on attempt ${attempt + 1} for note ${noteId}, sequence ${profileSeq}`
+          `[ActivitySync] SUCCESS on attempt ${attempt + 1} for ${itemType} ${noteId}, sequence ${profileSeq}`
         );
 
         // Clear pending sequence tracking for this instance (sync succeeded)
@@ -689,13 +747,14 @@ export class ActivitySync {
       }
     }
 
-    // Timeout - check if note was permanently deleted (not just slow to sync)
-    // If the note was permanently deleted, we should update watermark and skip
+    // Timeout - check if item was permanently deleted (not just slow to sync)
+    // If the item was permanently deleted, we should update watermark and skip
+    // Note: checkNoteExists works for both notes and tasks since they use same storage pattern
     if (this.callbacks.checkNoteExists) {
       const exists = await this.callbacks.checkNoteExists(noteId);
       if (!exists) {
         console.log(
-          `[ActivitySync] Note ${noteId} does not exist on disk after ${delays.length} attempts, treating as permanently deleted`
+          `[ActivitySync] ${itemType} ${noteId} does not exist on disk after ${delays.length} attempts, treating as permanently deleted`
         );
         this.clearPendingSequences(noteId);
         return true; // Update watermark and skip this entry
@@ -707,7 +766,7 @@ export class ActivitySync {
       const pendingSeqs = this.pendingSequences.get(noteId);
       if (pendingSeqs && pendingSeqs.size > 0) {
         console.log(
-          `[ActivitySync] Fast path timeout for note ${noteId}, handing off to polling group with ${pendingSeqs.size} pending sequences`
+          `[ActivitySync] Fast path timeout for ${itemType} ${noteId}, handing off to polling group with ${pendingSeqs.size} pending sequences`
         );
         this.callbacks.onHandoffToPollingGroup(noteId, this.sdId, new Map(pendingSeqs));
         // Don't clear pending sequences - polling group will track them
@@ -722,7 +781,7 @@ export class ActivitySync {
 
     // No polling group handoff available - log warning
     console.warn(
-      `[ActivitySync] Timeout after ${delays.length} attempts waiting for note ${noteId} sequence ${profileSeq}. File may sync later.`
+      `[ActivitySync] Timeout after ${delays.length} attempts waiting for ${itemType} ${noteId} sequence ${profileSeq}. File may sync later.`
     );
 
     // Record timeout metrics

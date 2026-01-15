@@ -11,6 +11,7 @@ export {
   DEFAULT_FAST_PATH_MAX_DELAY_MS,
   parseActivityFilename,
   type ActivitySyncCallbacks,
+  type ActivityItemType,
   type SyncMetricsCallbacks,
   type ParsedActivityFilename,
 } from './activity-sync';

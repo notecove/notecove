@@ -1,8 +1,21 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `30%` (Phases 1-6 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestone validated)
+**Overall Progress:** `35%` (Phases 1-7.2 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestone validated, Activity sync callbacks updated)
 
-**Latest Session (2026-01-13):** Fixed e2e test regressions from Phase 3.5 (Base32 IDs) and sharding changes:
+**Latest Session (2026-01-13):** Phase 7.1-7.2 Activity Sync Updates:
+
+- Updated `ActivitySync.startSyncChain` and `pollAndReload` to accept and use `itemType` parameter
+- Added `reloadItem` callback implementation in `sd-watcher-callbacks.ts`:
+  - Notes: full reload with database sync
+  - Tasks: stub (awaiting CRDTManager task support)
+  - Folders: reload via `loadFolderTree`
+  - Projects: reload via `loadProjectsDoc` + `syncProjectsToCache`
+  - Media: broadcast update event
+- Updated deletion sync callbacks to handle all item types
+- Exported `ActivityItemType` from shared package
+- All 28 activity-sync tests passing, all 33 deletion-sync tests passing
+
+**Previous Session (2026-01-13):** Fixed e2e test regressions from Phase 3.5 (Base32 IDs) and sharding changes:
 
 - Fixed task handlers to broadcast `task:updated` when childCount/hasUncompletedBlockers change
 - Added aria-label attributes to TaskCard for accessibility and test selectors
@@ -347,18 +360,25 @@ This feature separates task storage from note storage to eliminate the race cond
 
 ### Phase 7: Desktop - Activity Sync Updates
 
-- [ ] 🟥 **7.1: Update activity sync callbacks**
-  - [ ] 🟥 Change `reloadNote` callback to `reloadItem(itemType, itemId, sdId)`
-  - [ ] 🟥 Handle different item types in reload logic
-  - [ ] 🟥 For `note`/`task`: reload from storage using appropriate paths
-  - [ ] 🟥 For `folder`: reload folder tree CRDT
-  - [ ] 🟥 For `project`: reload projects CRDT
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **7.1: Update activity sync callbacks**
+  - [x] ✅ Change `reloadNote` callback to `reloadItem(itemType, itemId, sdId)`
+  - [x] ✅ Handle different item types in reload logic
+  - [x] ✅ For `note`: reload from storage using existing paths
+  - [x] ✅ For `task`: stub implementation (awaiting CRDTManager task support)
+  - [x] ✅ For `folder`: reload folder tree CRDT via `loadFolderTree`
+  - [x] ✅ For `project`: reload projects CRDT via `loadProjectsDoc` + sync to cache
+  - [x] ✅ For `media-*`: broadcast media update event
+  - [x] ✅ Updated `ActivityItemType` export from shared package
+  - [x] ✅ Updated `startSyncChain` and `pollAndReload` to pass item type
 
-- [ ] 🟥 **7.2: Update deletion sync callbacks**
-  - [ ] 🟥 Change `processRemoteDeletion` to handle item types
-  - [ ] 🟥 Route to appropriate deletion handler based on item type
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **7.2: Update deletion sync callbacks**
+  - [x] ✅ Change `processRemoteDeletion` to handle item types
+  - [x] ✅ Route to appropriate deletion handler based on item type
+  - [x] ✅ Note deletion: full implementation
+  - [x] ✅ Task deletion: stub implementation (awaiting task database operations)
+  - [x] ✅ Folder deletion: reload folder tree CRDT
+  - [x] ✅ Project deletion: reload projects CRDT + sync to cache
+  - [x] ✅ Updated `checkItemExists` to handle item types
 
 - [ ] 🟥 **7.3: Write integration tests for activity sync**
   - [ ] 🟥 Test cross-instance note sync

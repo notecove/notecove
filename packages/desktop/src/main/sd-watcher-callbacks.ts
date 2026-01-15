@@ -15,6 +15,7 @@ import {
   extractTextAndSnippet,
   resolveLinks,
   type ActivitySyncCallbacks,
+  type ActivityItemType,
   type DeletionSyncCallbacks,
 } from '@notecove/shared';
 import type { CRDTManager } from './crdt';
@@ -301,6 +302,171 @@ export function createActivitySyncCallbacks(
         throw error;
       }
     },
+    reloadItem: async (itemType: ActivityItemType, itemId: string, sdIdFromSync: string) => {
+      // Handle different item types
+      if (itemType === 'note') {
+        // Delegate to reloadNote for backward compatibility
+        // This is done inline to avoid circular reference with the callback object
+        // The full reloadNote logic is above
+        const existingNote = await database.getNote(itemId);
+        if (!existingNote) {
+          // Note created in another instance - load and import
+          await crdtManager.loadNote(itemId, sdIdFromSync);
+          const noteDoc = crdtManager.getNoteDoc(itemId);
+          const doc = crdtManager.getDocument(itemId);
+          if (!doc) {
+            console.error(`[ActivitySync] Failed to get document for note ${itemId}`);
+            return;
+          }
+          const crdtMetadata = noteDoc?.getMetadata();
+          const folderId = crdtMetadata?.folderId ?? null;
+          const content = doc.getXmlFragment('content');
+          if (content.length === 0) {
+            await crdtManager.unloadNote(itemId);
+            throw new Error('Note is incomplete - content is empty');
+          }
+          const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
+          let newNoteTitle = extractTitleFromDoc(doc, 'content');
+          newNoteTitle = newNoteTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
+          const linkResolver = async (linkNoteId: string) => {
+            const linkedNote = await database.getNote(linkNoteId);
+            return linkedNote?.title ?? null;
+          };
+          const resolvedTitle = await resolveLinks(newNoteTitle, linkResolver);
+          const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
+          await database.upsertNote({
+            id: itemId,
+            title: resolvedTitle,
+            sdId: sdIdFromSync,
+            folderId,
+            created: crdtMetadata?.created ?? Date.now(),
+            modified: crdtMetadata?.modified ?? Date.now(),
+            deleted: crdtMetadata?.deleted ?? false,
+            pinned: crdtMetadata?.pinned ?? false,
+            contentPreview: resolvedPreview,
+            contentText,
+          });
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send('note:created', {
+              sdId: sdIdFromSync,
+              noteId: itemId,
+              folderId,
+            });
+          }
+        } else {
+          // Note exists - reload and update
+          const wasLoaded = crdtManager.getNoteDoc(itemId) !== undefined;
+          if (wasLoaded) {
+            await crdtManager.reloadNote(itemId);
+          } else {
+            await crdtManager.loadNote(itemId, existingNote.sdId);
+          }
+          const noteDoc = crdtManager.getNoteDoc(itemId);
+          const doc = crdtManager.getDocument(itemId);
+          if (doc) {
+            const stateUpdate = Y.encodeStateAsUpdate(doc);
+            for (const window of BrowserWindow.getAllWindows()) {
+              window.webContents.send('note:updated', itemId, stateUpdate);
+            }
+            const crdtMetadata = noteDoc?.getMetadata();
+            let newTitle = extractTitleFromDoc(doc, 'content');
+            newTitle = newTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
+            const content = doc.getXmlFragment('content');
+            const extracted = extractTextAndSnippet(content, 200);
+            const linkResolver = async (linkNoteId: string) => {
+              const linkedNote = await database.getNote(linkNoteId);
+              return linkedNote?.title ?? null;
+            };
+            const resolvedTitle = await resolveLinks(newTitle, linkResolver);
+            const resolvedPreview = await resolveLinks(extracted.contentPreview, linkResolver);
+            const oldFolderId = existingNote.folderId;
+            const newFolderId = crdtMetadata?.folderId ?? existingNote.folderId;
+            const folderChanged = oldFolderId !== newFolderId;
+            const deletedState = existingNote.deleted ? true : (crdtMetadata?.deleted ?? false);
+            await database.upsertNote({
+              id: itemId,
+              title: resolvedTitle,
+              sdId: existingNote.sdId,
+              folderId: newFolderId,
+              created: existingNote.created,
+              modified: crdtMetadata?.modified ?? Date.now(),
+              deleted: deletedState,
+              pinned: crdtMetadata?.pinned ?? existingNote.pinned,
+              contentPreview: resolvedPreview,
+              contentText: extracted.contentText,
+            });
+            const syncedModified = crdtMetadata?.modified ?? Date.now();
+            for (const window of BrowserWindow.getAllWindows()) {
+              window.webContents.send('note:title-updated', {
+                noteId: itemId,
+                title: resolvedTitle,
+                modified: syncedModified,
+                contentPreview: resolvedPreview,
+              });
+            }
+            if (folderChanged) {
+              for (const window of BrowserWindow.getAllWindows()) {
+                window.webContents.send('note:moved', { noteId: itemId, oldFolderId, newFolderId });
+              }
+            }
+            if (!wasLoaded) {
+              await crdtManager.unloadNote(itemId);
+            }
+          }
+        }
+      } else if (itemType === 'task') {
+        // Task reload - TODO: Implement when CRDTManager has task support
+        // For now, just log that we received the activity but can't process it yet
+        console.log(
+          `[ActivitySync] Task reload requested for ${itemId} from SD ${sdIdFromSync} - task sync not yet implemented`
+        );
+        // Future implementation will:
+        // 1. Load task from separate task storage (sharded like notes)
+        // 2. Update task in database
+        // 3. Broadcast task:updated event
+      } else if (itemType === 'folder') {
+        // Folder reload - reload the singleton folder tree CRDT
+        console.log(`[ActivitySync] Reloading folder tree from SD ${sdIdFromSync}`);
+        try {
+          // Reload by loading the folder tree (which will merge with existing state)
+          await crdtManager.loadFolderTree(sdIdFromSync);
+          // Broadcast folder tree updated event
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send('folder:tree-updated', { sdId: sdIdFromSync });
+          }
+        } catch (error) {
+          console.error(`[ActivitySync] Error reloading folder tree:`, error);
+          throw error;
+        }
+      } else if (itemType === 'project') {
+        // Project reload - reload the singleton projects CRDT
+        console.log(`[ActivitySync] Reloading projects from SD ${sdIdFromSync}`);
+        try {
+          // Reload by loading the projects doc (which will merge with existing state)
+          await crdtManager.loadProjectsDoc(sdIdFromSync);
+          // Sync to SQLite cache
+          await crdtManager.syncProjectsToCache(sdIdFromSync);
+          // Broadcast project updated event
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send('project:updated', { sdId: sdIdFromSync });
+          }
+        } catch (error) {
+          console.error(`[ActivitySync] Error reloading projects:`, error);
+          throw error;
+        }
+      } else if (itemType === 'media-note' || itemType === 'media-task') {
+        // Media files - signal that media may have been updated
+        console.log(`[ActivitySync] Media update signaled for ${itemType} ${itemId}`);
+        // Broadcast media updated event so UI can refresh if needed
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send('media:updated', { itemType, itemId, sdId: sdIdFromSync });
+        }
+      } else {
+        // This should never happen, but log if it does
+        // Cast to string to satisfy TypeScript (itemType is 'never' here due to exhaustive check)
+        console.warn(`[ActivitySync] Unknown item type: ${itemType as string}`);
+      }
+    },
     getLoadedNotes: () => crdtManager.getLoadedNotes(),
     checkCRDTLogExists: async (noteId: string, instanceId: string, expectedSequence: number) => {
       return crdtManager.checkCRDTLogExists(noteId, sdId, instanceId, expectedSequence);
@@ -351,38 +517,95 @@ export function createDeletionSyncCallbacks(
   const { sdId, crdtManager, database } = context;
 
   return {
-    processRemoteDeletion: async (noteId: string) => {
-      console.log(`[DeletionSync] Processing remote deletion for note ${noteId}`);
+    processRemoteDeletion: async (itemType: string, itemId: string) => {
+      console.log(`[DeletionSync] Processing remote deletion for ${itemType} ${itemId}`);
 
-      // Check if note exists in database
-      const existingNote = await database.getNote(noteId);
-      if (!existingNote) {
-        console.log(`[DeletionSync] Note ${noteId} already not in database`);
+      if (itemType === 'note') {
+        // Check if note exists in database
+        const existingNote = await database.getNote(itemId);
+        if (!existingNote) {
+          console.log(`[DeletionSync] Note ${itemId} already not in database`);
+          return false;
+        }
+
+        // Delete from database
+        await database.deleteNote(itemId);
+
+        // Unload from CRDT manager if loaded
+        if (crdtManager.getNoteDoc(itemId)) {
+          await crdtManager.unloadNote(itemId);
+        }
+
+        // Broadcast to all windows
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send('note:permanentDeleted', { noteId: itemId, sdId });
+        }
+
+        console.log(`[DeletionSync] Successfully processed remote deletion for note ${itemId}`);
+        return true;
+      } else if (itemType === 'task') {
+        // Task deletion - TODO: Implement when task database operations are available
+        console.log(
+          `[DeletionSync] Task deletion for ${itemId} - task deletion sync not yet implemented`
+        );
+        // Broadcast event so UI can react if needed
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send('task:permanentDeleted', { taskId: itemId, sdId });
+        }
+        return true;
+      } else if (itemType === 'folder') {
+        // Folder deletion is handled via the folder tree CRDT
+        // The deletion is already reflected in the CRDT document
+        console.log(`[DeletionSync] Folder deletion for ${itemId} - reload folder tree`);
+        try {
+          await crdtManager.loadFolderTree(sdId);
+          // Broadcast folder tree updated event
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send('folder:tree-updated', { sdId });
+          }
+          return true;
+        } catch (error) {
+          console.error(`[DeletionSync] Error reloading folder tree:`, error);
+          return false;
+        }
+      } else if (itemType === 'project') {
+        // Project deletion - reload projects CRDT and sync to cache
+        console.log(`[DeletionSync] Project deletion for ${itemId}`);
+        try {
+          await crdtManager.loadProjectsDoc(sdId);
+          await crdtManager.syncProjectsToCache(sdId);
+          // Broadcast project deleted event
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send('project:deleted', { projectId: itemId, sdId });
+          }
+          return true;
+        } catch (error) {
+          console.error(`[DeletionSync] Error reloading projects:`, error);
+          return false;
+        }
+      } else {
+        console.warn(`[DeletionSync] Unknown item type: ${itemType}`);
         return false;
       }
-
-      // Delete from database
-      await database.deleteNote(noteId);
-
-      // Unload from CRDT manager if loaded
-      if (crdtManager.getNoteDoc(noteId)) {
-        await crdtManager.unloadNote(noteId);
-      }
-
-      // Broadcast to all windows
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send('note:permanentDeleted', { noteId, sdId });
-      }
-
-      console.log(`[DeletionSync] Successfully processed remote deletion for note ${noteId}`);
-      return true;
     },
     checkItemExists: async (itemType: string, itemId: string) => {
       if (itemType === 'note') {
         const note = await database.getNote(itemId);
         return note !== null;
+      } else if (itemType === 'task') {
+        // Task existence check - TODO: Implement when task database operations are available
+        console.log(`[DeletionSync] Task existence check for ${itemId} - not yet implemented`);
+        return false;
+      } else if (itemType === 'folder') {
+        // Check if folder exists in folder cache
+        const folder = await database.getFolder(itemId);
+        return folder !== null;
+      } else if (itemType === 'project') {
+        // Project existence check - TODO: Implement proper check
+        // For now, we can't easily check as ProjectsDoc is singleton
+        console.log(`[DeletionSync] Project existence check for ${itemId} - not yet implemented`);
+        return false;
       }
-      // Future: handle other item types (tasks, folders, projects)
       return false;
     },
   };
