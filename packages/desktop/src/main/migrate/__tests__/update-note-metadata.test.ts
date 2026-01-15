@@ -292,7 +292,13 @@ describe('Note Metadata Update', () => {
 
       // Rename note directory to Base32 ID
       const newNoteId = idMap.notes[noteId]!.newId;
-      const newNotePath = path.join(testDir, 'notes', newNoteId[0], newNoteId[1], newNoteId);
+      const newNotePath = path.join(
+        testDir,
+        'notes',
+        newNoteId.charAt(0),
+        newNoteId.charAt(1),
+        newNoteId
+      );
       await fs.mkdir(path.dirname(newNotePath), { recursive: true });
       await fs.rename(notePath, newNotePath);
 

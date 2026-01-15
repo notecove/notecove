@@ -21,6 +21,7 @@ import { createIdMapping } from './id-mapping';
 import { renameNoteDirectories, verifyNoteRenames } from './rename-notes';
 import { updateFolderTree, verifyFolderTreeMigration } from './update-folder-tree';
 import { updateNoteMetadata, verifyNoteMetadataMigration } from './update-note-metadata';
+import { verifyBase32Migration, generateMigrationReport } from './verify-base32-migration';
 import { generateBase32Id } from '@notecove/shared';
 import type { MigrationStats, IdMigrationMap } from './types';
 
@@ -250,6 +251,34 @@ async function main(): Promise<void> {
     }
 
     progress.endPhase();
+
+    // Comprehensive Base32 verification (after all ID migrations)
+    if (!options.dryRun) {
+      progress.startPhase('Verifying Base32 ID migration');
+
+      if (!idMap) {
+        progress.error('ID mapping not available');
+        throw new Error('ID mapping required for verification');
+      }
+
+      const verificationResult = await verifyBase32Migration(
+        options.sdPath,
+        idMap,
+        options.profileId
+      );
+
+      // Generate and display report
+      const report = generateMigrationReport(verificationResult, idMap);
+      console.log('\n' + report + '\n');
+
+      if (!verificationResult.valid) {
+        progress.error('Base32 ID migration verification failed');
+        throw new Error('Base32 ID migration verification failed');
+      }
+
+      progress.success('Base32 ID migration verification passed');
+      progress.endPhase();
+    }
 
     // Phase 5: Shard note directories
     progress.startPhase('Phase 5: Sharding note directories');

@@ -207,8 +207,8 @@ async function findNoteDirectory(
   fs: NodeFileSystemAdapter
 ): Promise<string | null> {
   // Try sharded path first: {SD}/notes/{a}/{b}/{noteId}/
-  const firstChar = noteId[0];
-  const secondChar = noteId[1];
+  const firstChar = noteId.charAt(0);
+  const secondChar = noteId.charAt(1);
   const shardedPath = path.join(notesPath, firstChar, secondChar, noteId);
 
   if (await fs.exists(shardedPath)) {

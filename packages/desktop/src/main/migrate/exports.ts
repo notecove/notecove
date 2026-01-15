@@ -40,3 +40,5 @@ export { updateFolderTree, verifyFolderTreeMigration } from './update-folder-tre
 export type { UpdateFolderTreeResult, UpdateFolderTreeOptions } from './update-folder-tree';
 export { updateNoteMetadata, verifyNoteMetadataMigration } from './update-note-metadata';
 export type { UpdateNoteMetadataResult, UpdateNoteMetadataOptions } from './update-note-metadata';
+export { verifyBase32Migration, generateMigrationReport } from './verify-base32-migration';
+export type { Base32MigrationVerificationResult } from './verify-base32-migration';
