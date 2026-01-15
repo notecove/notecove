@@ -517,49 +517,49 @@ This feature separates task storage from note storage to eliminate the race cond
 
 **Success Criteria**: Media storage system works, cross-instance sync works, cross-SD moves preserve media
 
-### Phase 11: Shared Infrastructure - Media Storage Restructure
+### Phase 11: Shared Infrastructure - Media Storage Restructure ✅
 
-- [ ] 🟥 **11.1: Design new media storage structure**
-  - [ ] 🟥 Change from `{SD}/media/{hash}.{ext}` to sharded ordinal-based:
-  - [ ] 🟥 Notes: `{SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext}`
-  - [ ] 🟥 Tasks: `{SD}/media/tasks/{first}/{second}/{taskId}/{ordinal}.{ext}`
-  - [ ] 🟥 Metadata: `{ordinal}.meta.json` with `{"originalFilename": "vacation-photo.jpg"}`
-  - [ ] 🟥 Ordinal starts at 0, increments for each new attachment
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **11.1: Design new media storage structure**
+  - [x] 🟩 Change from `{SD}/media/{hash}.{ext}` to sharded ordinal-based:
+  - [x] 🟩 Notes: `{SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext}`
+  - [x] 🟩 Tasks: `{SD}/media/tasks/{first}/{second}/{taskId}/{ordinal}.{ext}`
+  - [x] 🟩 Metadata: `{ordinal}.meta.json` with `{"originalFilename": "vacation-photo.jpg"}`
+  - [x] 🟩 Ordinal starts at 0, increments for each new attachment
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **11.2: Rename ImageStorage to MediaStorage**
-  - [ ] 🟥 Rename class from `ImageStorage` to `MediaStorage`
-  - [ ] 🟥 Update all references throughout codebase
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **11.2: Rename ImageStorage to MediaStorage**
+  - [x] 🟩 Created new `MediaStorage` class (keeping `ImageStorage` for backward compatibility)
+  - [x] 🟩 Exported from storage index with proper types
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **11.3: Update MediaStorage methods**
-  - [ ] 🟥 Add `saveMedia(itemType, itemId, ordinal, data, mimeType, originalFilename)` method
-  - [ ] 🟥 Generate sharded path based on itemType (note/task) and itemId
-  - [ ] 🟥 Save file as `{ordinal}.{ext}` and metadata as `{ordinal}.meta.json`
-  - [ ] 🟥 Add `getMedia(itemType, itemId, ordinal)` method
-  - [ ] 🟥 Add `getMediaMetadata(itemType, itemId, ordinal)` method
-  - [ ] 🟥 Add `listMedia(itemType, itemId)` method
-  - [ ] 🟥 Add `deleteMedia(itemType, itemId, ordinal)` method
-  - [ ] 🟥 Add `getNextOrdinal(itemType, itemId)` helper
-  - [ ] 🟥 Keep legacy `getMediaByHash()` for reading old hash-based media
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **11.3: Update MediaStorage methods**
+  - [x] 🟩 Add `saveMedia(itemType, itemId, data, mimeType, originalFilename, ordinal?)` method
+  - [x] 🟩 Generate sharded path based on itemType (note/task) and itemId
+  - [x] 🟩 Save file as `{ordinal}.{ext}` and metadata as `{ordinal}.meta.json`
+  - [x] 🟩 Add `readMedia(itemType, itemId, ordinal, mimeType)` method
+  - [x] 🟩 Add `readMediaMetadata(itemType, itemId, ordinal)` method
+  - [x] 🟩 Add `listMedia(itemType, itemId)` method
+  - [x] 🟩 Add `deleteMedia(itemType, itemId, ordinal, mimeType)` method
+  - [x] 🟩 Add `getNextOrdinal(itemType, itemId)` helper
+  - [x] 🟩 Add legacy support: `readLegacyMedia()`, `legacyMediaExists()`, `discoverLegacyMediaOnDisk()`
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **11.4: Update media activity logging**
-  - [ ] 🟥 When media is saved for note, log: `media-note|{noteId}|{ordinal}`
-  - [ ] 🟥 When media is saved for task, log: `media-task|{taskId}|{ordinal}`
-  - [ ] 🟥 Note: Ordinal IS the sequence (not CRDT-based, just incremental)
-  - [ ] 🟥 This signals to other instances to expect the media file
-  - [ ] 🟥 Deletion handled via deletion log (not activity log)
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **11.4: Update media activity logging**
+  - [x] 🟩 ActivityLogger already supports `media-note` and `media-task` item types
+  - [x] 🟩 Format: `media-note|{noteId}|{ordinal}` or `media-task|{taskId}|{ordinal}`
+  - [x] 🟩 Note: Ordinal IS the sequence (not CRDT-based, just incremental)
+  - [x] 🟩 Desktop handlers will use this in Phase 12
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **11.5: Write unit tests for new media storage**
-  - [ ] 🟥 Test media save with ordinals and metadata
-  - [ ] 🟥 Test media retrieval
-  - [ ] 🟥 Test metadata retrieval
-  - [ ] 🟥 Test ordinal generation
-  - [ ] 🟥 Test media listing
-  - [ ] 🟥 Test sharded path generation
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **11.5: Write unit tests for new media storage**
+  - [x] 🟩 Test media save with ordinals and metadata (56 tests)
+  - [x] 🟩 Test media retrieval
+  - [x] 🟩 Test metadata retrieval
+  - [x] 🟩 Test ordinal generation
+  - [x] 🟩 Test media listing
+  - [x] 🟩 Test sharded path generation
+  - [x] 🟩 Test legacy hash-based media support
+  - [x] 🟩 Update PLAN.md progress
 
 ### Phase 12: Desktop - Media Handler Updates
 

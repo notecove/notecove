@@ -20,9 +20,9 @@ export { DeletionSync, type DeletionSyncCallbacks } from './deletion-sync';
 export { SdUuidManager, type SdIdFile, type SdUuidInitResult } from './sd-uuid';
 export {
   ImageStorage,
-  getMimeTypeFromExtension,
-  isSupportedMimeType,
-  getExtensionFromMimeType,
+  getMimeTypeFromExtension as getMimeTypeFromExtensionLegacy,
+  isSupportedMimeType as isSupportedMimeTypeLegacy,
+  getExtensionFromMimeType as getExtensionFromMimeTypeLegacy,
   isValidImageId,
   hashImageContent,
   type SaveImageResult,
@@ -30,6 +30,18 @@ export {
   type ParsedImageFilename,
   type DiscoveredImage,
 } from './image-storage';
+export {
+  MediaStorage,
+  getMimeTypeFromExtension,
+  isSupportedMimeType,
+  getExtensionFromMimeType,
+  isValidLegacyMediaId,
+  type MediaItemType,
+  type MediaMetadata,
+  type SaveMediaResult,
+  type MediaInfo,
+  type DiscoveredMedia,
+} from './media-storage';
 
 // New append-only log format (Phase 1-5)
 export * from './binary-format';
