@@ -101,6 +101,8 @@ export function parseMigrateArgs(argv: string[]): MigrateCliOptions {
       case '-h':
         printUsage();
         process.exit(0);
+        // Unreachable but required for linter
+        break;
 
       default:
         // Handle --sd=<path> format

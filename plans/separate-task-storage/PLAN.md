@@ -1,8 +1,8 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `61%` (Phases 1-9 complete + Phase 13.1-13.4: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, and CLI migration tool framework with ID mapping, note renaming, and folder tree CRDT update)
+**Overall Progress:** `62%` (Phases 1-9 complete + Phase 13.1-13.5: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, and CLI migration tool framework with ID mapping, note renaming, folder tree CRDT update, and note metadata CRDT update)
 
-**Latest Session (2026-01-15):** Phase 13.1-13.4 Complete - CLI Migration Tool with Base32 ID Migration:
+**Latest Session (2026-01-15):** Phase 13.1-13.5 Complete - CLI Migration Tool with Base32 ID Migration:
 
 - Phase 13.1: Created migration tool architecture with safety features
   - CLI parser with dry-run, resume, verbose modes
@@ -27,6 +27,12 @@
   - Preserves parent-child relationships
   - Resume support (skips if already completed)
   - 7 tests passing for folder tree migration
+- Phase 13.5: Implemented note metadata CRDT update
+  - Updates folderId field in note metadata to Base32
+  - Supports both flat and sharded note structures
+  - Progress callback for large datasets (logs every 100 notes)
+  - Resume support (skips if already completed)
+  - 8 tests passing for note metadata update
 
 **Previous Session (2026-01-15):** Deferred Testing Tasks Complete:
 
@@ -687,14 +693,20 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] 🟩 7 tests passing for folder tree update
   - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **13.5: Update note metadata CRDTs with Base32 folder references**
-  - [ ] 🟥 For each note directory (now with Base32 ID):
-  - [ ] 🟥 Load note metadata CRDT
-  - [ ] 🟥 Extract `folderId` field (currently Base64)
-  - [ ] 🟥 Look up Base32 folder ID from migration map
-  - [ ] 🟥 Update `folderId` to Base32 ID
-  - [ ] 🟥 Write update to note CRDT (creates new log entry)
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **13.5: Update note metadata CRDTs with Base32 folder references**
+  - [x] 🟩 Implemented `updateNoteMetadata()` - updates folderId in note metadata CRDTs
+  - [x] 🟩 For each note directory (now with Base32 ID):
+    - [x] 🟩 Load note metadata CRDT from logs
+    - [x] 🟩 Extract `folderId` field (currently Base64)
+    - [x] 🟩 Look up Base32 folder ID from migration map
+    - [x] 🟩 Update `folderId` to Base32 ID
+    - [x] 🟩 Write update to note CRDT (creates new log entry)
+  - [x] 🟩 Implemented `verifyNoteMetadataMigration()` - verifies folder references migrated
+  - [x] 🟩 Supports both flat and sharded note structures
+  - [x] 🟩 Resume support: skips if already completed
+  - [x] 🟩 Progress callback for large datasets
+  - [x] 🟩 8 tests passing for note metadata update
+  - [x] 🟩 Update PLAN.md progress
 
 - [ ] 🟥 **13.6: Verify Base32 ID migration**
   - [ ] 🟥 Verify all note directories use 26-char Base32 IDs (no Base64 left)

@@ -20,6 +20,7 @@ import { ProgressReporter } from './progress';
 import { createIdMapping } from './id-mapping';
 import { renameNoteDirectories, verifyNoteRenames } from './rename-notes';
 import { updateFolderTree, verifyFolderTreeMigration } from './update-folder-tree';
+import { updateNoteMetadata, verifyNoteMetadataMigration } from './update-note-metadata';
 import { generateBase32Id } from '@notecove/shared';
 import type { MigrationStats, IdMigrationMap } from './types';
 
@@ -208,12 +209,46 @@ async function main(): Promise<void> {
 
     // Phase 4: Update note metadata with Base32 folder references
     progress.startPhase('Phase 4: Updating note metadata');
-    if (options.dryRun) {
-      progress.info(`Would update folder references in ${preValidation.noteCount} notes`);
-    } else {
-      // TODO: Implement Phase 13.5 - updateNoteMetadata()
-      progress.info('Note metadata update not yet implemented');
+
+    if (!idMap) {
+      progress.error('ID mapping not available');
+      throw new Error('ID mapping required for Phase 4');
     }
+
+    const noteMetadataResult = await updateNoteMetadata(options.sdPath, idMap, migrationLog, {
+      dryRun: options.dryRun,
+      verbose: options.verbose,
+      profileId: options.profileId,
+      instanceId: migrationInstanceId,
+      onProgress: progressCallback,
+    });
+
+    progress.finishProgress();
+
+    if (!noteMetadataResult.success) {
+      progress.error(`Note metadata update failed: ${noteMetadataResult.error}`);
+      throw new Error('Note metadata update failed');
+    }
+
+    progress.info(`Updated ${noteMetadataResult.notesUpdated} notes`);
+
+    // Verify note metadata
+    if (!options.dryRun && noteMetadataResult.notesUpdated > 0) {
+      const verification = await verifyNoteMetadataMigration(
+        options.sdPath,
+        idMap,
+        options.profileId
+      );
+      if (!verification.valid) {
+        progress.error('Note metadata verification failed');
+        for (const error of verification.errors) {
+          progress.error(`  ${error}`);
+        }
+        throw new Error('Note metadata verification failed');
+      }
+      progress.success('Note metadata verification passed');
+    }
+
     progress.endPhase();
 
     // Phase 5: Shard note directories

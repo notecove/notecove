@@ -38,3 +38,5 @@ export { renameNoteDirectories, verifyNoteRenames } from './rename-notes';
 export type { RenameNoteResult, RenameNotesOptions } from './rename-notes';
 export { updateFolderTree, verifyFolderTreeMigration } from './update-folder-tree';
 export type { UpdateFolderTreeResult, UpdateFolderTreeOptions } from './update-folder-tree';
+export { updateNoteMetadata, verifyNoteMetadataMigration } from './update-note-metadata';
+export type { UpdateNoteMetadataResult, UpdateNoteMetadataOptions } from './update-note-metadata';
