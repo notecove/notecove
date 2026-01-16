@@ -7,6 +7,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
+import * as Y from 'yjs';
 import type { Database } from '@notecove/shared';
 import {
   markdownToProsemirrorWithMetadata,
@@ -17,10 +18,12 @@ import {
   convertLinksToImportMarkers,
   resolveImportLinkMarkers,
   processWikilinks,
+  resolveWikilinkMarkers,
   extractTags,
   ImageStorage,
   SyncDirectoryStructure,
   type FileSystemAdapter,
+  type ProseMirrorNode,
 } from '@notecove/shared';
 import type { CRDTManager } from '../crdt';
 import type { ScanResult, ScannedFile, ImportOptions, ImportProgress, ImportResult } from './types';
@@ -195,6 +198,74 @@ export class ImportService {
             message,
           });
         }
+      }
+
+      // Phase 3c: Resolve wikilinks (second pass)
+      if (titleToNoteId.size > 0 && noteIds.length > 0) {
+        console.log(`[Import] Resolving wikilinks across ${noteIds.length} notes...`);
+        this.updateProgress({ phase: 'resolving-links' });
+
+        for (let i = 0; i < noteIds.length; i++) {
+          const noteId = noteIds[i];
+          if (!noteId) continue;
+
+          // Check cancellation
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+          if (this.cancelled) {
+            return this.cancelledResult();
+          }
+
+          try {
+            const noteDoc = this.crdtManager.getNoteDoc(noteId);
+            if (!noteDoc) continue;
+
+            // Convert CRDT content to ProseMirror JSON
+            const fragment = noteDoc.content;
+            const prosemirrorJson = this.yFragmentToProsemirrorJson(fragment);
+
+            // Check if this note has any wikilink markers to resolve
+            const contentText = this.extractPlainText(prosemirrorJson);
+            if (!contentText.includes('[[__import_title__:')) {
+              continue; // No wikilinks to resolve in this note
+            }
+
+            // Create a function to load other notes' content for heading resolution
+            const getNoteContent = (targetNoteId: string): ProseMirrorNode | null => {
+              const targetDoc = this.crdtManager.getNoteDoc(targetNoteId);
+              if (!targetDoc) return null;
+              return this.yFragmentToProsemirrorJson(targetDoc.content);
+            };
+
+            // Resolve wikilinks
+            resolveWikilinkMarkers(prosemirrorJson, titleToNoteId, getNoteContent);
+
+            // Update the CRDT with resolved content
+            fragment.delete(0, fragment.length);
+            prosemirrorJsonToYXmlFragment(prosemirrorJson, fragment);
+
+            // Update database cache with new content
+            const newContentText = this.extractPlainText(prosemirrorJson);
+            const newContentPreview = newContentText.substring(0, 200);
+
+            // Get existing note data to update it
+            const existingNote = await this.database.getNote(noteId);
+            if (existingNote) {
+              await this.database.upsertNote({
+                ...existingNote,
+                contentText: newContentText,
+                contentPreview: newContentPreview,
+                modified: Date.now(),
+              });
+            }
+
+            console.log(`[Import] Resolved wikilinks for note ${i + 1}/${noteIds.length}`);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            console.warn(`[Import] Failed to resolve wikilinks for note ${noteId}:`, message);
+          }
+        }
+
+        console.log(`[Import] Wikilink resolution complete`);
       }
 
       // Complete
@@ -661,6 +732,65 @@ export class ImportService {
     }
 
     return parentId;
+  }
+
+  /**
+   * Convert Y.XmlFragment to ProseMirror JSON
+   *
+   * This serializes the CRDT content to a format that can be processed
+   * with ProseMirror utilities.
+   */
+  private yFragmentToProsemirrorJson(fragment: Y.XmlFragment): ProseMirrorNode {
+    // Y.XmlFragment has a toJSON method that returns a string representation
+    // But we need the actual ProseMirror JSON structure
+    // We'll reconstruct it by walking the Y.Xml tree
+
+    const convertNode = (node: Y.XmlElement | Y.XmlText): unknown => {
+      if (node instanceof Y.XmlText) {
+        // Text node
+        const text = node.toString();
+        const marks: unknown[] = [];
+
+        // Extract marks from attributes
+        const attrs = node.getAttributes();
+        if (attrs['bold']) marks.push({ type: 'bold' });
+        if (attrs['italic']) marks.push({ type: 'italic' });
+        if (attrs['strike']) marks.push({ type: 'strike' });
+        if (attrs['code']) marks.push({ type: 'code' });
+        if (attrs['link']) marks.push({ type: 'link', attrs: { href: attrs['link'] } });
+
+        return marks.length > 0 ? { type: 'text', text, marks } : { type: 'text', text };
+      }
+
+      // Element node
+      const type = node.nodeName;
+      const attrs = node.getAttributes();
+      const content: unknown[] = [];
+
+      // Convert children
+      node.forEach((child) => {
+        content.push(convertNode(child as Y.XmlElement | Y.XmlText));
+      });
+
+      // Build node
+      const result: Record<string, unknown> = { type };
+      if (Object.keys(attrs).length > 0) {
+        result['attrs'] = attrs;
+      }
+      if (content.length > 0) {
+        result['content'] = content;
+      }
+
+      return result;
+    };
+
+    // Convert root content
+    const content: unknown[] = [];
+    fragment.forEach((node) => {
+      content.push(convertNode(node as Y.XmlElement | Y.XmlText));
+    });
+
+    return { type: 'doc', content } as ProseMirrorNode;
   }
 
   /**

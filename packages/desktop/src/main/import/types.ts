@@ -75,7 +75,7 @@ export interface ImportOptions {
  */
 export interface ImportProgress {
   /** Current phase */
-  phase: 'scanning' | 'folders' | 'notes' | 'complete' | 'cancelled' | 'error';
+  phase: 'scanning' | 'folders' | 'notes' | 'resolving-links' | 'complete' | 'cancelled' | 'error';
   /** Files processed */
   processedFiles: number;
   /** Total files to process */
