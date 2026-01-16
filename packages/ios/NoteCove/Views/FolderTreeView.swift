@@ -62,6 +62,7 @@ struct FolderTreeView: View {
     @State private var showingRemoveSDConfirmation = false
     @State private var sdToRemove: StorageDirectoryInfo?
     @State private var showingAddStorage = false
+    @State private var deletedNoteCount = 0
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
@@ -81,6 +82,11 @@ struct FolderTreeView: View {
                 // Show each registered SD
                 ForEach(storageManager.registeredDirectories) { sd in
                     sdSection(sd)
+                }
+
+                // Recently Deleted section (at bottom, like Apple Notes)
+                Section {
+                    recentlyDeletedRow()
                 }
             }
         }
@@ -202,6 +208,7 @@ struct FolderTreeView: View {
         }
         .onAppear {
             loadAllFolders()
+            loadDeletedNoteCount()
             // Expand all SDs by default
             for sd in storageManager.registeredDirectories {
                 expandedSDs.insert(sd.id)
@@ -219,6 +226,9 @@ struct FolderTreeView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .foldersDidChange)) { _ in
             loadAllFolders()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
+            loadDeletedNoteCount()
         }
     }
 
@@ -648,6 +658,51 @@ struct FolderTreeView: View {
                 errorMessage = "Could not load folders"
                 folders = []
                 isLoading = false
+            }
+        }
+    }
+
+    // MARK: - Recently Deleted
+
+    @ViewBuilder
+    private func recentlyDeletedRow() -> some View {
+        let bridge = SharedUtilitiesBridge.shared
+        let recentlyDeletedId = bridge.getRecentlyDeletedFolderId(sdId: nil)
+
+        HStack {
+            Label("Recently Deleted", systemImage: "trash")
+                .foregroundStyle(.secondary)
+
+            Spacer()
+
+            if deletedNoteCount > 0 {
+                Text("\(deletedNoteCount)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.2))
+                    .clipShape(Capsule())
+            }
+        }
+        .tag(FolderSelection(sdId: nil, folderId: recentlyDeletedId))
+    }
+
+    private func loadDeletedNoteCount() {
+        Task { @MainActor in
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                deletedNoteCount = 0
+                return
+            }
+
+            do {
+                // Count deleted notes across all SDs
+                let allNotes = try dbManager.getAllNotes()
+                deletedNoteCount = allNotes.filter { $0.deleted }.count
+            } catch {
+                print("[FolderTreeView] Error loading deleted note count: \(error)")
+                deletedNoteCount = 0
             }
         }
     }
