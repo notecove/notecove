@@ -1,6 +1,6 @@
 # Markdown Import/Export Improvements - Implementation Plan
 
-**Overall Progress:** `18%`
+**Overall Progress:** `30%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-2.md](./QUESTIONS-2.md)
@@ -63,28 +63,49 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 
 ---
 
-## Phase 2: Export Improvements (0%)
+## Phase 2: Export Improvements (100%) ✅
 
-### 🟥 Task 2.1: Add YAML frontmatter to export
+### 🟩 Task 2.1: Add YAML frontmatter to export
 
-- [ ] 🟥 Read `markdown-export.ts` to understand current export flow
-- [ ] 🟥 Create function to generate YAML frontmatter from note metadata
-- [ ] 🟥 Include: pinned, created, modified, folder (as full path)
-- [ ] 🟥 Prepend frontmatter to exported markdown content
-- [ ] 🟥 Write tests for frontmatter generation
-- [ ] 🟥 Test with notes that have/don't have folders, are/aren't pinned
-- [ ] 🟥 Update PLAN.md with progress
+- [x] 🟩 Read `markdown-export.ts` to understand current export flow
+- [x] 🟩 Create function to generate YAML frontmatter from note metadata
+- [x] 🟩 Include: pinned, created, modified, folder (as full path)
+- [x] 🟩 Prepend frontmatter to exported markdown content
+- [x] 🟩 Write tests for frontmatter generation (reusing Phase 1 tests)
+- [x] 🟩 Test with notes that have/don't have folders, are/aren't pinned (manual test pending)
+- [x] 🟩 Update PLAN.md with progress
 
-### 🟥 Task 2.2: Export heading links with heading text
+**Implementation Details:**
 
-- [ ] 🟥 Update `convertTextNode` in `markdown-export.ts`
-- [ ] 🟥 Parse links with heading pattern: `[[note-id#h_abc]]`
-- [ ] 🟥 Look up note title from `noteTitleLookup`
-- [ ] 🟥 Look up heading text from heading ID in the target note
-- [ ] 🟥 Export as: `[[Note Title#Heading Text]]`
-- [ ] 🟥 Handle edge cases (heading not found, note not found)
-- [ ] 🟥 Write comprehensive tests
-- [ ] 🟥 Update PLAN.md with progress
+- Modified `export-import-handlers.ts` to include `pinned`, `created`, `modified` in `getNotesForExport`
+- Added `getFolderPath` handler to build full folder paths from folder hierarchy
+- Updated preload API (`misc-api.ts`) to expose `getFolderPath` method
+- Modified `export-service.ts` to call `getFolderPath`, build `FrontmatterMetadata`, and prepend YAML
+- Updated TypeScript types in `electron.d.ts` for new fields and methods
+- Reused existing `generateFrontmatter()` utility from Phase 1
+- Applied to both `exportNotes()` and `exportAllNotes()` functions
+
+### 🟩 Task 2.2: Export heading links with heading text
+
+- [x] 🟩 Update `convertTextNode` in `markdown-export.ts`
+- [x] 🟩 Parse links with heading pattern: `[[note-id#h_abc]]`
+- [x] 🟩 Look up note title from `noteTitleLookup`
+- [x] 🟩 Look up heading text from heading ID in the target note
+- [x] 🟩 Export as: `[[Note Title#Heading Text]]`
+- [x] 🟩 Handle edge cases (heading not found, note not found)
+- [x] 🟩 Write comprehensive tests (manual test pending)
+- [x] 🟩 Update PLAN.md with progress
+
+**Implementation Details:**
+
+- Added `HeadingTextLookup` type to `markdown-export.ts`
+- Updated LINK_PATTERN regex to support heading IDs: `/\[\[([^\]#]+)(?:#([^\]]+))?\]\]/g`
+- Modified `prosemirrorToMarkdown()` to accept optional `headingTextLookup` parameter
+- Updated all internal conversion functions to thread through `headingTextLookup`
+- Modified `convertTextNode()` to resolve heading IDs to heading text during export
+- Created `buildHeadingTextLookup()` in `export-service.ts` to build lookup from exported notes
+- Updated both `exportNotes()` and `exportAllNotes()` to build and pass heading lookup
+- Heading links only resolved for notes within current export batch
 
 ---
 

@@ -224,6 +224,7 @@ export const browserApiStub: typeof window.electronAPI = {
     getNotesForExport: notImplemented('export.getNotesForExport'),
     showCompletionMessage: notImplemented('export.showCompletionMessage'),
     copyImageFile: notImplemented('export.copyImageFile'),
+    getFolderPath: notImplemented('export.getFolderPath'),
   },
 
   import: {

@@ -668,6 +668,9 @@ declare global {
             sdId: string;
             content: unknown;
             isEmpty: boolean;
+            pinned: boolean;
+            created: number;
+            modified: number;
           }[]
         >;
         showCompletionMessage: (
@@ -681,6 +684,7 @@ declare global {
           imageId: string,
           destPath: string
         ) => Promise<{ success: boolean; error?: string; extension?: string }>;
+        getFolderPath: (folderId: string | null) => Promise<string | null>;
       };
 
       import: {

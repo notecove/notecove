@@ -19,12 +19,15 @@ const mockElectronAPI = {
     copyImageFile: jest.fn(),
     createDirectory: jest.fn(),
     showCompletionMessage: jest.fn(),
+    getFolderPath: jest.fn(),
   },
 };
 
 // Set up global mock - set on existing window object, don't replace it
 beforeEach(() => {
   (window as unknown as Record<string, unknown>)['electronAPI'] = mockElectronAPI;
+  // Default mock for getFolderPath - returns null (root level)
+  mockElectronAPI.export.getFolderPath.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -212,7 +215,17 @@ describe('exportNotes', () => {
   it('should export single note successfully', async () => {
     mockElectronAPI.export.selectDirectory.mockResolvedValue('/export/path');
     mockElectronAPI.export.getNotesForExport.mockResolvedValue([
-      { id: 'note-1', title: 'Test Note', content: mockNoteContent, folderId: null },
+      {
+        id: 'note-1',
+        title: 'Test Note',
+        content: mockNoteContent,
+        folderId: null,
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
     ]);
     mockElectronAPI.export.writeFile.mockResolvedValue({ success: true });
     mockElectronAPI.export.showCompletionMessage.mockResolvedValue(undefined);
@@ -265,8 +278,28 @@ describe('exportNotes', () => {
   it('should export multiple notes', async () => {
     mockElectronAPI.export.selectDirectory.mockResolvedValue('/export/path');
     mockElectronAPI.export.getNotesForExport.mockResolvedValue([
-      { id: 'note-1', title: 'First Note', content: mockNoteContent, folderId: null },
-      { id: 'note-2', title: 'Second Note', content: mockNoteContent, folderId: null },
+      {
+        id: 'note-1',
+        title: 'First Note',
+        content: mockNoteContent,
+        folderId: null,
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
+      {
+        id: 'note-2',
+        title: 'Second Note',
+        content: mockNoteContent,
+        folderId: null,
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
     ]);
     mockElectronAPI.export.writeFile.mockResolvedValue({ success: true });
     mockElectronAPI.export.showCompletionMessage.mockResolvedValue(undefined);
@@ -286,7 +319,17 @@ describe('exportNotes', () => {
   it('should sanitize note title for filename', async () => {
     mockElectronAPI.export.selectDirectory.mockResolvedValue('/export/path');
     mockElectronAPI.export.getNotesForExport.mockResolvedValue([
-      { id: 'note-1', title: 'Note/With:Special*Chars', content: mockNoteContent, folderId: null },
+      {
+        id: 'note-1',
+        title: 'Note/With:Special*Chars',
+        content: mockNoteContent,
+        folderId: null,
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
     ]);
     mockElectronAPI.export.writeFile.mockResolvedValue({ success: true });
     mockElectronAPI.export.showCompletionMessage.mockResolvedValue(undefined);
@@ -319,8 +362,28 @@ describe('exportAllNotes', () => {
   it('should export all notes in SD', async () => {
     mockElectronAPI.export.selectDirectory.mockResolvedValue('/export/path');
     mockElectronAPI.export.getNotesForExport.mockResolvedValue([
-      { id: 'note-1', title: 'Note One', content: mockNoteContent, folderId: null },
-      { id: 'note-2', title: 'Note Two', content: mockNoteContent, folderId: 'folder-1' },
+      {
+        id: 'note-1',
+        title: 'Note One',
+        content: mockNoteContent,
+        folderId: null,
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
+      {
+        id: 'note-2',
+        title: 'Note Two',
+        content: mockNoteContent,
+        folderId: 'folder-1',
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
     ]);
     mockElectronAPI.export.createDirectory.mockResolvedValue({ success: true });
     mockElectronAPI.export.writeFile.mockResolvedValue({ success: true });
@@ -350,7 +413,17 @@ describe('exportAllNotes', () => {
   it('should filter out deleted notes', async () => {
     mockElectronAPI.export.selectDirectory.mockResolvedValue('/export/path');
     mockElectronAPI.export.getNotesForExport.mockResolvedValue([
-      { id: 'note-1', title: 'Active Note', content: mockNoteContent, folderId: null },
+      {
+        id: 'note-1',
+        title: 'Active Note',
+        content: mockNoteContent,
+        folderId: null,
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
     ]);
     mockElectronAPI.export.writeFile.mockResolvedValue({ success: true });
     mockElectronAPI.export.showCompletionMessage.mockResolvedValue(undefined);
@@ -378,7 +451,17 @@ describe('exportAllNotes', () => {
   it('should create folder structure for nested folders', async () => {
     mockElectronAPI.export.selectDirectory.mockResolvedValue('/export/path');
     mockElectronAPI.export.getNotesForExport.mockResolvedValue([
-      { id: 'note-1', title: 'Nested Note', content: mockNoteContent, folderId: 'child-folder' },
+      {
+        id: 'note-1',
+        title: 'Nested Note',
+        content: mockNoteContent,
+        folderId: 'child-folder',
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
     ]);
     mockElectronAPI.export.createDirectory.mockResolvedValue({ success: true });
     mockElectronAPI.export.writeFile.mockResolvedValue({ success: true });

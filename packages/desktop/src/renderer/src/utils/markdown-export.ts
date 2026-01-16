@@ -5,6 +5,7 @@
  * Handles standard formatting as well as custom nodes:
  * - Hashtags: #tag (these are just decorated text, so they export naturally)
  * - Inter-note links: [[note-id]] -> [[Note Title]]
+ * - Heading links: [[note-id#h_abc]] -> [[Note Title#Heading Text]]
  * - Tri-state checkboxes: [ ] / [x] / [-]
  */
 
@@ -13,15 +14,19 @@ import type { JSONContent } from '@tiptap/core';
 // Lookup function type for resolving note IDs to titles
 export type NoteTitleLookup = (noteId: string) => string | undefined;
 
-// Inter-note link pattern: [[uuid]] or [[note-id]]
-const LINK_PATTERN = /\[\[([^\]]+)\]\]/g;
+// Lookup function type for resolving heading IDs to text
+export type HeadingTextLookup = (noteId: string, headingId: string) => string | undefined;
+
+// Inter-note link pattern: [[uuid]] or [[note-id]] or [[note-id#heading-id]]
+const LINK_PATTERN = /\[\[([^\]#]+)(?:#([^\]]+))?\]\]/g;
 
 /**
  * Convert ProseMirror JSON content to Markdown string
  */
 export function prosemirrorToMarkdown(
   content: JSONContent,
-  noteTitleLookup: NoteTitleLookup
+  noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup = () => undefined
 ): string {
   if (!content.content || content.content.length === 0) {
     return '';
@@ -30,7 +35,7 @@ export function prosemirrorToMarkdown(
   const lines: string[] = [];
 
   for (const node of content.content) {
-    const line = convertNode(node, noteTitleLookup, 0);
+    const line = convertNode(node, noteTitleLookup, headingTextLookup, 0);
     if (line !== null) {
       lines.push(line);
     }
@@ -45,29 +50,30 @@ export function prosemirrorToMarkdown(
 function convertNode(
   node: JSONContent,
   noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup,
   listDepth: number
 ): string | null {
   switch (node.type) {
     case 'paragraph':
-      return convertParagraph(node, noteTitleLookup);
+      return convertParagraph(node, noteTitleLookup, headingTextLookup);
 
     case 'heading':
-      return convertHeading(node, noteTitleLookup);
+      return convertHeading(node, noteTitleLookup, headingTextLookup);
 
     case 'bulletList':
-      return convertBulletList(node, noteTitleLookup, listDepth);
+      return convertBulletList(node, noteTitleLookup, headingTextLookup, listDepth);
 
     case 'orderedList':
-      return convertOrderedList(node, noteTitleLookup, listDepth);
+      return convertOrderedList(node, noteTitleLookup, headingTextLookup, listDepth);
 
     case 'listItem':
-      return convertListItem(node, noteTitleLookup, listDepth);
+      return convertListItem(node, noteTitleLookup, headingTextLookup, listDepth);
 
     case 'taskItem':
-      return convertTaskItem(node, noteTitleLookup, listDepth);
+      return convertTaskItem(node, noteTitleLookup, headingTextLookup, listDepth);
 
     case 'blockquote':
-      return convertBlockquote(node, noteTitleLookup);
+      return convertBlockquote(node, noteTitleLookup, headingTextLookup);
 
     case 'codeBlock':
       return convertCodeBlock(node);
@@ -76,7 +82,7 @@ function convertNode(
       return '---';
 
     case 'text':
-      return convertTextNode(node, noteTitleLookup);
+      return convertTextNode(node, noteTitleLookup, headingTextLookup);
 
     // Legacy inline checkbox (may still exist in old documents)
     case 'triStateCheckbox':
@@ -94,7 +100,7 @@ function convertNode(
       // For unknown nodes, try to extract text content
       if (node.content) {
         return node.content
-          .map((n) => convertNode(n, noteTitleLookup, listDepth))
+          .map((n) => convertNode(n, noteTitleLookup, headingTextLookup, listDepth))
           .filter((s) => s !== null)
           .join('');
       }
@@ -105,13 +111,17 @@ function convertNode(
 /**
  * Convert paragraph node
  */
-function convertParagraph(node: JSONContent, noteTitleLookup: NoteTitleLookup): string {
+function convertParagraph(
+  node: JSONContent,
+  noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup
+): string {
   if (!node.content || node.content.length === 0) {
     return '';
   }
 
   return node.content
-    .map((n) => convertNode(n, noteTitleLookup, 0))
+    .map((n) => convertNode(n, noteTitleLookup, headingTextLookup, 0))
     .filter((s) => s !== null)
     .join('');
 }
@@ -119,7 +129,11 @@ function convertParagraph(node: JSONContent, noteTitleLookup: NoteTitleLookup): 
 /**
  * Convert heading node
  */
-function convertHeading(node: JSONContent, noteTitleLookup: NoteTitleLookup): string {
+function convertHeading(
+  node: JSONContent,
+  noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup
+): string {
   const level = (node.attrs?.['level'] as number) || 1;
   const prefix = '#'.repeat(level) + ' ';
 
@@ -128,7 +142,7 @@ function convertHeading(node: JSONContent, noteTitleLookup: NoteTitleLookup): st
   }
 
   const text = node.content
-    .map((n) => convertNode(n, noteTitleLookup, 0))
+    .map((n) => convertNode(n, noteTitleLookup, headingTextLookup, 0))
     .filter((s) => s !== null)
     .join('');
 
@@ -141,6 +155,7 @@ function convertHeading(node: JSONContent, noteTitleLookup: NoteTitleLookup): st
 function convertBulletList(
   node: JSONContent,
   noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup,
   listDepth: number
 ): string {
   if (!node.content) return '';
@@ -152,11 +167,16 @@ function convertBulletList(
       // Check if this is a task item
       if (item.type === 'taskItem') {
         const taskPrefix = getTaskPrefix(item);
-        const itemContent = convertTaskItem(item, noteTitleLookup, listDepth + 1);
+        const itemContent = convertTaskItem(
+          item,
+          noteTitleLookup,
+          headingTextLookup,
+          listDepth + 1
+        );
         return `${indent}- ${taskPrefix} ${itemContent}`;
       }
 
-      const itemContent = convertListItem(item, noteTitleLookup, listDepth + 1);
+      const itemContent = convertListItem(item, noteTitleLookup, headingTextLookup, listDepth + 1);
       return `${indent}- ${itemContent}`;
     })
     .join('\n');
@@ -168,6 +188,7 @@ function convertBulletList(
 function convertOrderedList(
   node: JSONContent,
   noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup,
   listDepth: number
 ): string {
   if (!node.content) return '';
@@ -179,11 +200,16 @@ function convertOrderedList(
       // Check if this is a task item
       if (item.type === 'taskItem') {
         const taskPrefix = getTaskPrefix(item);
-        const itemContent = convertTaskItem(item, noteTitleLookup, listDepth + 1);
+        const itemContent = convertTaskItem(
+          item,
+          noteTitleLookup,
+          headingTextLookup,
+          listDepth + 1
+        );
         return `${indent}${index + 1}. ${taskPrefix} ${itemContent}`;
       }
 
-      const itemContent = convertListItem(item, noteTitleLookup, listDepth + 1);
+      const itemContent = convertListItem(item, noteTitleLookup, headingTextLookup, listDepth + 1);
       return `${indent}${index + 1}. ${itemContent}`;
     })
     .join('\n');
@@ -195,6 +221,7 @@ function convertOrderedList(
 function convertListItem(
   node: JSONContent,
   noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup,
   listDepth: number
 ): string {
   if (!node.content) return '';
@@ -203,16 +230,16 @@ function convertListItem(
 
   for (const child of node.content) {
     if (child.type === 'paragraph') {
-      const text = convertParagraph(child, noteTitleLookup);
+      const text = convertParagraph(child, noteTitleLookup, headingTextLookup);
       parts.push(text);
     } else if (child.type === 'bulletList' || child.type === 'orderedList') {
       // Nested list
-      const nestedList = convertNode(child, noteTitleLookup, listDepth);
+      const nestedList = convertNode(child, noteTitleLookup, headingTextLookup, listDepth);
       if (nestedList) {
         parts.push('\n' + nestedList);
       }
     } else {
-      const text = convertNode(child, noteTitleLookup, listDepth);
+      const text = convertNode(child, noteTitleLookup, headingTextLookup, listDepth);
       if (text !== null) {
         parts.push(text);
       }
@@ -225,11 +252,15 @@ function convertListItem(
 /**
  * Convert blockquote node
  */
-function convertBlockquote(node: JSONContent, noteTitleLookup: NoteTitleLookup): string {
+function convertBlockquote(
+  node: JSONContent,
+  noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup
+): string {
   if (!node.content) return '>';
 
   const content = node.content
-    .map((n) => convertNode(n, noteTitleLookup, 0))
+    .map((n) => convertNode(n, noteTitleLookup, headingTextLookup, 0))
     .filter((s) => s !== null)
     .join('\n');
 
@@ -253,13 +284,29 @@ function convertCodeBlock(node: JSONContent): string {
 /**
  * Convert text node with marks
  */
-function convertTextNode(node: JSONContent, noteTitleLookup: NoteTitleLookup): string {
+function convertTextNode(
+  node: JSONContent,
+  noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup
+): string {
   let text = node.text ?? '';
 
-  // Replace inter-note links [[note-id]] with [[Note Title]]
-  text = text.replace(LINK_PATTERN, (_match, noteId: string) => {
+  // Replace inter-note links [[note-id]] or [[note-id#heading-id]] with [[Note Title]] or [[Note Title#Heading Text]]
+  text = text.replace(LINK_PATTERN, (_match, noteId: string, headingId?: string) => {
     const title = noteTitleLookup(noteId.toLowerCase());
-    return title ? `[[${title}]]` : `[[${noteId}]]`;
+    const noteTitle = title ?? noteId;
+
+    // If there's a heading ID, look up the heading text
+    if (headingId) {
+      const headingText = headingTextLookup(noteId.toLowerCase(), headingId);
+      if (headingText) {
+        return `[[${noteTitle}#${headingText}]]`;
+      }
+      // Heading not found, just link to note
+      return `[[${noteTitle}]]`;
+    }
+
+    return `[[${noteTitle}]]`;
   });
 
   // Apply marks
@@ -366,6 +413,7 @@ function getTaskPrefix(node: JSONContent): string {
 function convertTaskItem(
   node: JSONContent,
   noteTitleLookup: NoteTitleLookup,
+  headingTextLookup: HeadingTextLookup,
   listDepth: number
 ): string {
   if (!node.content) return '';
@@ -374,16 +422,16 @@ function convertTaskItem(
 
   for (const child of node.content) {
     if (child.type === 'paragraph') {
-      const text = convertParagraph(child, noteTitleLookup);
+      const text = convertParagraph(child, noteTitleLookup, headingTextLookup);
       parts.push(text);
     } else if (child.type === 'bulletList' || child.type === 'orderedList') {
       // Nested list
-      const nestedList = convertNode(child, noteTitleLookup, listDepth);
+      const nestedList = convertNode(child, noteTitleLookup, headingTextLookup, listDepth);
       if (nestedList) {
         parts.push('\n' + nestedList);
       }
     } else {
-      const text = convertNode(child, noteTitleLookup, listDepth);
+      const text = convertNode(child, noteTitleLookup, headingTextLookup, listDepth);
       if (text !== null) {
         parts.push(text);
       }

@@ -62,6 +62,9 @@ export const exportApi = {
       sdId: string;
       content: unknown;
       isEmpty: boolean;
+      pinned: boolean;
+      created: number;
+      modified: number;
     }[]
   > =>
     ipcRenderer.invoke('export:getNotesForExport', noteIds) as Promise<
@@ -72,6 +75,9 @@ export const exportApi = {
         sdId: string;
         content: unknown;
         isEmpty: boolean;
+        pinned: boolean;
+        created: number;
+        modified: number;
       }[]
     >,
   showCompletionMessage: (
@@ -97,6 +103,8 @@ export const exportApi = {
       error?: string;
       extension?: string;
     }>,
+  getFolderPath: (folderId: string | null): Promise<string | null> =>
+    ipcRenderer.invoke('export:getFolderPath', folderId) as Promise<string | null>,
 };
 
 export const importApi = {

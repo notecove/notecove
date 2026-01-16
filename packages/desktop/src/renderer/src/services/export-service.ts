@@ -12,9 +12,15 @@ import {
   extractImageReferences,
   replaceImagePlaceholders,
   type NoteTitleLookup,
+  type HeadingTextLookup,
   type ExportProgress,
   type ExportResult,
 } from '../utils/markdown-export';
+import {
+  generateFrontmatter,
+  type FrontmatterMetadata,
+  extractHeadingsFromProseMirrorDoc,
+} from '@notecove/shared';
 
 // Types for folder structure
 export interface FolderInfo {
@@ -30,6 +36,9 @@ export interface NoteForExport {
   sdId?: string;
   content: JSONContent;
   isEmpty: boolean;
+  pinned: boolean;
+  created: number;
+  modified: number;
 }
 
 /**
@@ -59,6 +68,9 @@ export async function exportNotes(
     };
   }
 
+  // Build heading text lookup for resolving heading links
+  const headingTextLookup = buildHeadingTextLookup(notes);
+
   const existingFilenames = new Set<string>();
   const errors: string[] = [];
   let exportedCount = 0;
@@ -82,8 +94,19 @@ export async function exportNotes(
     }
 
     try {
+      // Get folder path for frontmatter
+      const folderPath = await window.electronAPI.export.getFolderPath(note.folderId);
+
+      // Build frontmatter metadata
+      const frontmatterMetadata: FrontmatterMetadata = {
+        pinned: note.pinned,
+        created: note.created,
+        modified: note.modified,
+        folder: folderPath,
+      };
+
       // Convert to markdown (with image placeholders)
-      let markdown = prosemirrorToMarkdown(note.content, noteTitleLookup);
+      let markdown = prosemirrorToMarkdown(note.content, noteTitleLookup, headingTextLookup);
 
       // Extract image references
       const imageRefs = extractImageReferences(note.content);
@@ -122,9 +145,13 @@ export async function exportNotes(
         markdown = replaceImagePlaceholders(markdown, attachmentsFolderName, imageExtensions);
       }
 
+      // Prepend YAML frontmatter
+      const frontmatter = generateFrontmatter(frontmatterMetadata);
+      const markdownWithFrontmatter = frontmatter + markdown;
+
       // Write markdown file
       const filePath = `${destinationPath}/${filename}`;
-      const result = await window.electronAPI.export.writeFile(filePath, markdown);
+      const result = await window.electronAPI.export.writeFile(filePath, markdownWithFrontmatter);
       if (result.success) {
         exportedCount++;
       } else {
@@ -209,6 +236,9 @@ export async function exportAllNotes(
   const noteIds = notesToExport.map((n) => n.id);
   const notes = (await window.electronAPI.export.getNotesForExport(noteIds)) as NoteForExport[];
 
+  // Build heading text lookup for resolving heading links
+  const headingTextLookup = buildHeadingTextLookup(notes);
+
   // Track filenames per directory to handle collisions
   const filenamesByDir = new Map<string, Set<string>>();
 
@@ -246,8 +276,19 @@ export async function exportAllNotes(
       }
       const existingFilenames = filenamesByDir.get(targetDir) ?? new Set<string>();
 
+      // Get folder path for frontmatter
+      const folderPath = await window.electronAPI.export.getFolderPath(note.folderId);
+
+      // Build frontmatter metadata
+      const frontmatterMetadata: FrontmatterMetadata = {
+        pinned: note.pinned,
+        created: note.created,
+        modified: note.modified,
+        folder: folderPath,
+      };
+
       // Convert to markdown (with image placeholders)
-      let markdown = prosemirrorToMarkdown(note.content, noteTitleLookup);
+      let markdown = prosemirrorToMarkdown(note.content, noteTitleLookup, headingTextLookup);
 
       // Extract image references
       const imageRefs = extractImageReferences(note.content);
@@ -286,9 +327,13 @@ export async function exportAllNotes(
         markdown = replaceImagePlaceholders(markdown, attachmentsFolderName, imageExtensions);
       }
 
+      // Prepend YAML frontmatter
+      const frontmatter = generateFrontmatter(frontmatterMetadata);
+      const markdownWithFrontmatter = frontmatter + markdown;
+
       // Write markdown file
       const filePath = `${targetDir}/${filename}`;
-      const result = await window.electronAPI.export.writeFile(filePath, markdown);
+      const result = await window.electronAPI.export.writeFile(filePath, markdownWithFrontmatter);
       if (result.success) {
         exportedCount++;
       } else {
@@ -371,4 +416,35 @@ export function buildNoteTitleLookup(notes: { id: string; title: string }[]): No
   }
 
   return (noteId: string) => titleMap.get(noteId.toLowerCase());
+}
+
+/**
+ * Build a heading text lookup function from a list of notes with content
+ */
+export function buildHeadingTextLookup(
+  notes: { id: string; content: JSONContent }[]
+): HeadingTextLookup {
+  // Build a map: noteId -> (headingId -> headingText)
+  const headingsMap = new Map<string, Map<string, string>>();
+
+  for (const note of notes) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const headings = extractHeadingsFromProseMirrorDoc(note.content as any);
+    const headingTextMap = new Map<string, string>();
+
+    for (const heading of headings) {
+      if (heading.id) {
+        headingTextMap.set(heading.id, heading.text);
+      }
+    }
+
+    if (headingTextMap.size > 0) {
+      headingsMap.set(note.id.toLowerCase(), headingTextMap);
+    }
+  }
+
+  return (noteId: string, headingId: string) => {
+    const noteHeadings = headingsMap.get(noteId.toLowerCase());
+    return noteHeadings?.get(headingId);
+  };
 }

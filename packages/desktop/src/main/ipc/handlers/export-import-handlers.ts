@@ -27,6 +27,7 @@ export function registerExportImportHandlers(ctx: HandlerContext): void {
   ipcMain.handle('export:writeFile', handleWriteExportFile(ctx));
   ipcMain.handle('export:createDirectory', handleCreateExportDirectory(ctx));
   ipcMain.handle('export:getNotesForExport', handleGetNotesForExport(ctx));
+  ipcMain.handle('export:getFolderPath', handleGetFolderPath(ctx));
   ipcMain.handle('export:showCompletionMessage', handleShowExportCompletion(ctx));
   ipcMain.handle('export:copyImageFile', handleCopyImageForExport(ctx));
 
@@ -45,6 +46,7 @@ export function unregisterExportImportHandlers(): void {
   ipcMain.removeHandler('export:writeFile');
   ipcMain.removeHandler('export:createDirectory');
   ipcMain.removeHandler('export:getNotesForExport');
+  ipcMain.removeHandler('export:getFolderPath');
   ipcMain.removeHandler('export:showCompletionMessage');
   ipcMain.removeHandler('export:copyImageFile');
 
@@ -119,6 +121,9 @@ function handleGetNotesForExport(ctx: HandlerContext) {
       sdId: string;
       content: unknown;
       isEmpty: boolean;
+      pinned: boolean;
+      created: number;
+      modified: number;
     }[]
   > => {
     const { database, crdtManager } = ctx;
@@ -129,6 +134,9 @@ function handleGetNotesForExport(ctx: HandlerContext) {
       sdId: string;
       content: unknown;
       isEmpty: boolean;
+      pinned: boolean;
+      created: number;
+      modified: number;
     }[] = [];
 
     for (const noteId of noteIds) {
@@ -159,6 +167,9 @@ function handleGetNotesForExport(ctx: HandlerContext) {
           sdId: note.sdId,
           content: jsonContent,
           isEmpty,
+          pinned: note.pinned || false,
+          created: note.created || Date.now(),
+          modified: note.modified || Date.now(),
         });
       } catch (error) {
         console.error(`[Export] Failed to get note ${noteId}:`, error);
@@ -167,6 +178,35 @@ function handleGetNotesForExport(ctx: HandlerContext) {
     }
 
     return results;
+  };
+}
+
+function handleGetFolderPath(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, folderId: string | null): Promise<string | null> => {
+    const { database } = ctx;
+
+    if (!folderId) {
+      return null;
+    }
+
+    try {
+      // Build full folder path by walking up the hierarchy
+      const pathParts: string[] = [];
+      let currentFolderId: string | null = folderId;
+
+      while (currentFolderId) {
+        const folder = await database.getFolder(currentFolderId);
+        if (!folder) break;
+
+        pathParts.unshift(folder.name);
+        currentFolderId = folder.parentId;
+      }
+
+      return pathParts.length > 0 ? '/' + pathParts.join('/') : null;
+    } catch (error) {
+      console.error(`[Export] Failed to build folder path for ${folderId}:`, error);
+      return null;
+    }
   };
 }
 

@@ -820,6 +820,7 @@ export const webClient: typeof window.electronAPI = {
     getNotesForExport: browserNotAvailable('export.getNotesForExport'),
     showCompletionMessage: browserNotAvailable('export.showCompletionMessage'),
     copyImageFile: browserNotAvailable('export.copyImageFile'),
+    getFolderPath: browserNotAvailable('export.getFolderPath'),
   },
 
   import: {
