@@ -72,6 +72,8 @@ export interface MigrationStats {
   totalNotes: number;
   /** Notes migrated */
   notesMigrated: number;
+  /** Notes sharded (flat → sharded structure) */
+  notesSharded: number;
   /** Total folders to migrate */
   totalFolders: number;
   /** Folders migrated */

@@ -22,6 +22,7 @@ import { renameNoteDirectories, verifyNoteRenames } from './rename-notes';
 import { updateFolderTree, verifyFolderTreeMigration } from './update-folder-tree';
 import { updateNoteMetadata, verifyNoteMetadataMigration } from './update-note-metadata';
 import { verifyBase32Migration, generateMigrationReport } from './verify-base32-migration';
+import { shardNoteDirectories, verifyNoteSharding } from './shard-notes';
 import { generateBase32Id } from '@notecove/shared';
 import type { MigrationStats, IdMigrationMap } from './types';
 
@@ -89,6 +90,7 @@ async function main(): Promise<void> {
   const stats: MigrationStats = {
     totalNotes: preValidation.noteCount,
     notesMigrated: 0,
+    notesSharded: 0,
     totalFolders: preValidation.folderCount,
     foldersMigrated: 0,
     totalMediaFiles: preValidation.mediaFileCount,
@@ -282,14 +284,48 @@ async function main(): Promise<void> {
 
     // Phase 5: Shard note directories
     progress.startPhase('Phase 5: Sharding note directories');
-    if (options.dryRun) {
-      progress.info(
-        `Would shard ${preValidation.noteCount - preValidation.alreadyShardedNotes} note directories`
-      );
-    } else {
-      // TODO: Implement Phase 13.7 - shardNoteDirectories()
-      progress.info('Note directory sharding not yet implemented');
+
+    if (!idMap) {
+      progress.error('ID mapping not available');
+      throw new Error('ID mapping required for Phase 5');
     }
+
+    const shardResult = await shardNoteDirectories(options.sdPath, idMap, migrationLog, {
+      dryRun: options.dryRun,
+      verbose: options.verbose,
+      onProgress: progressCallback,
+    });
+
+    progress.finishProgress();
+
+    if (!shardResult.success) {
+      progress.error(`Note sharding failed: ${shardResult.error}`);
+      throw new Error('Note sharding failed');
+    }
+
+    stats.notesSharded = shardResult.notesSharded;
+
+    progress.info(`Sharded ${shardResult.notesSharded} notes`);
+    if (shardResult.notesAlreadySharded > 0) {
+      progress.info(`${shardResult.notesAlreadySharded} notes already sharded`);
+    }
+    if (shardResult.notesFailed > 0) {
+      progress.warn(`${shardResult.notesFailed} notes failed to shard`);
+    }
+
+    // Verify sharding
+    if (!options.dryRun && shardResult.notesSharded > 0) {
+      const verification = await verifyNoteSharding(options.sdPath, idMap);
+      if (!verification.valid) {
+        progress.error('Note sharding verification failed');
+        for (const error of verification.errors) {
+          progress.error(`  ${error}`);
+        }
+        throw new Error('Note sharding verification failed');
+      }
+      progress.success('Note sharding verification passed');
+    }
+
     progress.endPhase();
 
     // Phase 6: Build media hash mapping

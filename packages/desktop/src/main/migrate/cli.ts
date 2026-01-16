@@ -102,6 +102,7 @@ export function parseMigrateArgs(argv: string[]): MigrateCliOptions {
         printUsage();
         process.exit(0);
 
+      // eslint-disable-next-line no-fallthrough
       default:
         // Handle --sd=<path> format
         if (arg.startsWith('--sd=')) {
