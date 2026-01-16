@@ -1,44 +1,39 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `63%` (Phases 1-9 complete + Phase 13.1-13.6: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, and CLI migration tool framework with ID mapping, note renaming, folder tree CRDT update, note metadata CRDT update, and comprehensive Base32 verification)
+**Overall Progress:** `71%` (Phases 1-9 complete + Phase 13.1-13.10: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, CLI migration tool framework with ID mapping, note renaming, folder tree CRDT update, note metadata CRDT update, comprehensive Base32 verification, note directory sharding, media hash mapping, media file migration, and content reference updates)
 
-**Latest Session (2026-01-15):** Phase 13.1-13.6 Complete - CLI Migration Tool with Base32 ID Migration and Verification:
+**Latest Session (2026-01-15):** Phase 13.1-13.10 Complete - CLI Migration Tool with Content Reference Updates:
 
-- Phase 13.1: Created migration tool architecture with safety features
-  - CLI parser with dry-run, resume, verbose modes
-  - JSONL migration logging for resume capability
-  - Progress reporter with colored output and progress bars
-  - Pre/post migration validation (disk space, file counts, broken references)
-  - Atomic operations (copy-verify-delete, atomic renames)
-  - 64 tests passing for utilities, CLI parser, ID mapping, note renaming
-- Phase 13.2: Implemented Base64 → Base32 ID mapping
-  - Scans flat and sharded note directories
-  - Generates bidirectional ID mapping with collision avoidance
-  - Saves to `.migration-id-map.json` for rollback
-  - Resume support (reuses existing map)
-- Phase 13.3: Implemented note directory renaming
-  - Atomic rename pattern (source → temp → target)
-  - Works with flat and sharded structures
-  - Resume support (skips completed renames)
-  - Verification (checks old IDs gone, new IDs exist)
-- Phase 13.4: Implemented folder tree CRDT update
-  - Created NodeFileSystemAdapter for Node.js fs operations
-  - Updates folder IDs to Base32 in folder tree CRDT
-  - Preserves parent-child relationships
-  - Resume support (skips if already completed)
-  - 7 tests passing for folder tree migration
-- Phase 13.5: Implemented note metadata CRDT update
-  - Updates folderId field in note metadata to Base32
-  - Supports both flat and sharded note structures
-  - Progress callback for large datasets (logs every 100 notes)
-  - Resume support (skips if already completed)
-  - 8 tests passing for note metadata update
-- Phase 13.6: Implemented comprehensive Base32 ID migration verification
-  - Aggregates all component verifications (notes, folders, metadata)
-  - Scans for any remaining Base64 IDs in note directories
-  - Generates human-readable migration report with statistics
-  - Integrated into main migration flow between Phases 4 and 5
-  - 7 tests passing for comprehensive verification
+- Phase 13.1-13.6: Base32 ID Migration (see previous session notes)
+  - ID mapping, note renaming, folder tree update, note metadata update, verification
+  - 93 migration tests passing
+- Phase 13.7: Implemented note directory sharding migration
+  - Migrates notes from flat to sharded structure (`{SD}/notes/{a}/{b}/{noteId}/`)
+  - Atomic move pattern with verification
+  - Works with Base32 IDs (runs after Phase 13.3)
+  - Resume support via migration log
+  - 7 tests passing for note sharding
+- Phase 13.8: Implemented media hash mapping
+  - Scans media files and note content to build hash → (noteId, ordinal) mapping
+  - Assigns sequential ordinals (0, 1, 2...) within each note
+  - Deduplicates references within notes
+  - Saves mapping to `.media-migration-map.json`
+  - Resume support with accurate file counts
+  - 8 tests passing for media hash mapping (101 total migration tests)
+- Phase 13.9: Implemented media file migration
+  - Moves files with atomic copy-verify-delete pattern
+  - Creates metadata files with originalFilename, mimeType, size, createdAt
+  - Verifies file size after copy
+  - Idempotent (skips already-moved files)
+  - Resume support via migration log
+  - 10 tests passing for media file moves (111 total migration tests)
+- Phase 13.10: Implemented content reference updates
+  - Updates media references in note content from hash to ordinal format
+  - Finds markdown images: `![alt](hash.ext)` → `![alt](notes_noteId_ordinal)`
+  - Direct Yjs structure manipulation (preserves document structure)
+  - Verification checks for remaining hash references
+  - Resume support via migration log
+  - 8 tests passing for content updates (119 total migration tests)
 
 **Previous Session (2026-01-15):** Deferred Testing Tasks Complete:
 
@@ -729,37 +724,54 @@ This feature separates task storage from note storage to eliminate the race cond
 
 <!-- END: NEW PHASE 13 TASKS - BASE32 ID MIGRATION -->
 
-- [ ] 🟥 **13.7: Implement note directory sharding migration**
-  - [ ] 🟥 Scan `{SD}/notes/` for un-sharded note directories (now with Base32 IDs)
-  - [ ] 🟥 For each note: move from `{SD}/notes/{noteId}/` to `{SD}/notes/{a}/{b}/{noteId}/`
-  - [ ] 🟥 Preserve all log and snapshot files
-  - [ ] 🟥 Verify move succeeded before deleting source
-  - [ ] 🟥 Note: This runs AFTER Base32 migration, so all IDs are already Base32
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **13.7: Implement note directory sharding migration**
+  - [x] 🟩 Scan `{SD}/notes/` for un-sharded note directories (now with Base32 IDs)
+  - [x] 🟩 For each note: move from `{SD}/notes/{noteId}/` to `{SD}/notes/{a}/{b}/{noteId}/`
+  - [x] 🟩 Preserve all log and snapshot files
+  - [x] 🟩 Verify move succeeded before deleting source
+  - [x] 🟩 Note: This runs AFTER Base32 migration, so all IDs are already Base32
+  - [x] 🟩 Implemented in `shard-notes.ts` with atomic move pattern
+  - [x] 🟩 7 tests passing for note sharding
+  - [x] 🟩 Integrated into main migration flow as Phase 5
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **13.8: Implement media migration with hash → (noteId, ordinal) mapping**
-  - [ ] 🟥 Build hash map: Scan all notes in database for media references
-  - [ ] 🟥 Extract hash from `<img src="media:{hash}">` references
-  - [ ] 🟥 Map each hash to (noteId, list of occurrences)
-  - [ ] 🟥 Assign ordinals: First occurrence = 0, second = 1, etc.
-  - [ ] 🟥 For small datasets (<100 notes): Scan note content if DB mapping incomplete
-  - [ ] 🟥 Note: Use Base32 noteIds from migration map
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **13.8: Implement media migration with hash → (noteId, ordinal) mapping**
+  - [x] 🟩 Build hash map: Scan all notes for media references (using CRDT content parsing)
+  - [x] 🟩 Extract hash from `![alt](hash.ext)` markdown image references
+  - [x] 🟩 Map each hash to (noteId, list of occurrences)
+  - [x] 🟩 Assign ordinals: First occurrence = 0, second = 1, etc. (deduplicated within notes)
+  - [x] 🟩 Uses CRDT log files to read note content (no database dependency)
+  - [x] 🟩 Note: Uses Base32 noteIds from migration map
+  - [x] 🟩 Implemented in `map-media-hash.ts` with `buildMediaHashMapping()`
+  - [x] 🟩 Saves mapping to `.media-migration-map.json`
+  - [x] 🟩 8 tests passing for media hash mapping (101 total migration tests)
+  - [x] 🟩 Integrated into main migration flow as Phase 6
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **13.9: Move media files to new sharded structure**
-  - [ ] 🟥 For each mapped hash: Move from `{SD}/media/{hash}.{ext}` to `{SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.{ext}`
-  - [ ] 🟥 Use Base32 noteId for path generation
-  - [ ] 🟥 Create metadata file: `{ordinal}.meta.json` with `{"originalFilename": "{hash}.{ext}"}`
-  - [ ] 🟥 Verify move succeeded before deleting source
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **13.9: Move media files to new sharded structure**
+  - [x] 🟩 For each mapped hash: Move from `{SD}/media/{hash}.{ext}` to `{SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.{ext}`
+  - [x] 🟩 Use Base32 noteId for path generation
+  - [x] 🟩 Create metadata file: `{ordinal}.meta.json` with originalFilename, mimeType, size, createdAt
+  - [x] 🟩 Atomic copy-verify-delete pattern (verifies file size after copy)
+  - [x] 🟩 Idempotent: skips if target file already exists
+  - [x] 🟩 Verify move succeeded before deleting source
+  - [x] 🟩 Implemented in `move-media-files.ts` with `moveMediaFiles()`
+  - [x] 🟩 Verification function `verifyMediaFileMove()` checks all files moved correctly
+  - [x] 🟩 10 tests passing for media file moves (111 total migration tests)
+  - [x] 🟩 Integrated into main migration flow as Phase 7
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **13.10: Update note content references**
-  - [ ] 🟥 Scan all note content in database
-  - [ ] 🟥 Replace `<img src="media:{hash}">` with `<img src="media:notes_{noteId}_{ordinal}">`
-  - [ ] 🟥 Use Base32 noteId in new media references
-  - [ ] 🟥 Update note content in database
-  - [ ] 🟥 Write update to note CRDT log files
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **13.10: Update note content references**
+  - [x] 🟩 Scan all note content from CRDT files (not database)
+  - [x] 🟩 Find markdown image references: `![alt](hash.ext)`
+  - [x] 🟩 Replace with ordinal format: `![alt](notes_{noteId}_{ordinal})`
+  - [x] 🟩 Use Base32 noteId in new media references
+  - [x] 🟩 Update Yjs content structure directly (preserves document structure)
+  - [x] 🟩 Write update to note CRDT log files
+  - [x] 🟩 Implemented in `update-content-references.ts` with verification
+  - [x] 🟩 8 tests passing for content updates (119 total migration tests)
+  - [x] 🟩 Integrated into main migration flow as Phase 8
+  - [x] 🟩 Update PLAN.md progress
 
 - [ ] 🟥 **13.11: Add comprehensive migration verification**
   - [ ] 🟥 Verify all notes moved to sharded structure with Base32 IDs
