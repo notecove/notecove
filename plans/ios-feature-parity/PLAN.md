@@ -1,6 +1,6 @@
 # iOS Feature Parity - Implementation Plan
 
-**Overall Progress:** `6%`
+**Overall Progress:** `8%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md)
@@ -24,7 +24,7 @@ Plus: SwiftLint setup and test coverage gates
 
 ---
 
-## Phase 1: Foundation & Infrastructure (60%)
+## Phase 1: Foundation & Infrastructure (80%)
 
 ### 1.1: Move Shared Logic to packages/shared ✅ COMPLETE
 **IMPORTANT**: Reuse desktop logic instead of reimplementing
@@ -70,12 +70,13 @@ Plus: SwiftLint setup and test coverage gates
 - [x] 🟩 All CI checks pass: SwiftLint ✅, Tests ✅ (58 passed), Coverage ✅ (10.0%)
 - [x] 🟩 Update PLAN.md
 
-### 1.4: Swift Bridge for Shared Utilities 🟥
-- [ ] 🟥 Create Swift wrapper for shared extractTags() function
-- [ ] 🟥 Create Swift wrapper for folder path utilities
-- [ ] 🟥 Add Swift tests that call the shared utilities
-- [ ] 🟥 Run ci-local.sh
-- [ ] 🟥 Update PLAN.md
+### 1.4: Swift Bridge for Shared Utilities ✅ COMPLETE
+- [x] 🟩 Add extractTags, buildFolderPath, getFolderPathForNote to ios-bridge.ts
+- [x] 🟩 Rebuild iOS bridge bundle (343.5 KB)
+- [x] 🟩 Create SharedUtilitiesBridge.swift wrapper class
+- [x] 🟩 Add 12 comprehensive tests for all utility functions
+- [x] 🟩 Run ci-local.sh: 70 tests passed (up from 58), coverage 10.4% ✅
+- [x] 🟩 Update PLAN.md
 
 ### 1.5: Debug Utilities 🟥
 - [ ] 🟥 Add debug logging helper with log levels to iOS app

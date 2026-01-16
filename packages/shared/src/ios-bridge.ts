@@ -33,6 +33,11 @@ import {
 import { generateCompactId } from './utils/uuid-encoding';
 import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync';
 import type { CommentThread, CommentReply, CommentReaction } from './comments/types';
+import { extractTags as sharedExtractTags } from './utils/tag-extractor';
+import {
+  buildFolderPath as sharedBuildFolderPath,
+  getFolderPathForNote as sharedGetFolderPathForNote,
+} from './utils/folder-path';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {
@@ -222,6 +227,15 @@ interface NoteCoveBridge {
 
   // Parse activity filename to extract profileId and instanceId
   parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null;
+
+  // Shared utility functions
+  extractTags(text: string): string[]; // Extract tags from text content
+  buildFolderPath(folderId: string, folders: FolderInfo[]): string; // Build folder path from folder ID
+  getFolderPathForNote(
+    folderId: string | null,
+    sdName: string | undefined,
+    folders: FolderInfo[]
+  ): string | null; // Get full folder path including SD name
 
   // Snapshot caching operations (matches desktop format)
   // Load note from cached state, returns true if cache was used
@@ -1530,6 +1544,48 @@ const bridge: NoteCoveBridge = {
       profileId: parsed.profileId,
       instanceId: parsed.instanceId,
     };
+  },
+
+  // ==================== Shared Utility Functions ====================
+
+  /**
+   * Extract tags from text content.
+   * Tags are words prefixed with # (e.g., #project, #work)
+   *
+   * @param text - The text content to extract tags from
+   * @returns Array of tag strings (without the # prefix)
+   */
+  extractTags(text: string): string[] {
+    return sharedExtractTags(text);
+  },
+
+  /**
+   * Build a folder path from a folder ID and folder list.
+   * Returns the path as a string with folders separated by " / "
+   *
+   * @param folderId - The ID of the folder
+   * @param folders - Array of folder info objects
+   * @returns Folder path string (e.g., "Work / Projects / 2024")
+   */
+  buildFolderPath(folderId: string, folders: FolderInfo[]): string {
+    return sharedBuildFolderPath(folderId, folders);
+  },
+
+  /**
+   * Get the full folder path for a note, including the storage directory name.
+   * Returns null if there's no path to display.
+   *
+   * @param folderId - The folder ID for the note (or null for root)
+   * @param sdName - The storage directory name (or undefined)
+   * @param folders - Array of folder info objects
+   * @returns Full path string or null (e.g., "My Notes / Work / Projects")
+   */
+  getFolderPathForNote(
+    folderId: string | null,
+    sdName: string | undefined,
+    folders: FolderInfo[]
+  ): string | null {
+    return sharedGetFolderPathForNote(folderId, sdName, folders);
   },
 
   // ==================== Snapshot Caching Operations ====================
