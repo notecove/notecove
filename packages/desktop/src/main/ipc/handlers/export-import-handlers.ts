@@ -214,17 +214,20 @@ function handleCopyImageForExport(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     sdId: string,
-    imageId: string,
+    mediaRef: string,
     destPath: string
-  ): Promise<{ success: boolean; error?: string; extension?: string }> => {
+  ): Promise<{ success: boolean; error?: string; extension?: string; originalFilename?: string }> => {
     const { database } = ctx;
 
     try {
-      // Get image metadata from database
-      const image = await database.getImage(imageId);
-      if (!image) {
-        return { success: false, error: `Image ${imageId} not found in database` };
-      }
+      // Parse media reference to determine format
+      // New format: notes_{noteId}_{ordinal} or tasks_{taskId}_{ordinal}
+      // Legacy format: hash ID (e.g., abc123def456)
+      const ordinalMatch = mediaRef.match(/^(notes|tasks)_([a-zA-Z0-9]+)_(\d+)$/);
+
+      let sourcePath: string;
+      let extension: string;
+      let originalFilename: string | undefined;
 
       // Get SD from database
       const sd = await database.getStorageDir(sdId);
@@ -232,18 +235,82 @@ function handleCopyImageForExport(ctx: HandlerContext) {
         return { success: false, error: `Sync directory ${sdId} not found` };
       }
 
-      // Build source path
-      const sourcePath = path.join(sd.path, 'media', image.filename);
+      if (ordinalMatch) {
+        // New ordinal-based format
+        const itemTypeStr = ordinalMatch[1]; // "notes" or "tasks"
+        const itemId = ordinalMatch[2];
+        const ordinal = ordinalMatch[3];
+
+        if (!itemId || !ordinal) {
+          return { success: false, error: `Invalid media reference format: ${mediaRef}` };
+        }
+
+        // Build sharded path: {SD}/media/notes/{a}/{b}/{itemId}/{ordinal}.{ext}
+        const shard1 = itemId.charAt(0);
+        const shard2 = itemId.charAt(1);
+
+        if (!shard1 || !shard2) {
+          return { success: false, error: `Item ID too short for sharding: ${itemId}` };
+        }
+
+        const mediaDir = path.join(sd.path, 'media', itemTypeStr, shard1, shard2, itemId);
+
+        // Read metadata file to get original filename
+        const metadataPath = path.join(mediaDir, `${ordinal}.meta.json`);
+        try {
+          const metadataContent = await fs.readFile(metadataPath, 'utf-8');
+          const metadata = JSON.parse(metadataContent) as {
+            originalFilename: string;
+            mimeType: string;
+            size: number;
+            createdAt: number;
+          };
+          originalFilename = metadata.originalFilename;
+        } catch (error) {
+          console.warn(`[Export] Failed to read metadata for ${mediaRef}, using ordinal as filename`);
+          originalFilename = undefined;
+        }
+
+        // Find the media file (could have various extensions)
+        const extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'mp4', 'mov'];
+        let found = false;
+
+        for (const ext of extensions) {
+          const candidatePath = path.join(mediaDir, `${ordinal}.${ext}`);
+          try {
+            await fs.access(candidatePath);
+            sourcePath = candidatePath;
+            extension = `.${ext}`;
+            found = true;
+            break;
+          } catch {
+            // Try next extension
+          }
+        }
+
+        if (!found) {
+          return { success: false, error: `Media file not found for ${mediaRef}` };
+        }
+      } else {
+        // Legacy hash-based format
+        // Get image metadata from database
+        const image = await database.getImage(mediaRef);
+        if (!image) {
+          return { success: false, error: `Image ${mediaRef} not found in database` };
+        }
+
+        // Build source path (legacy flat structure)
+        sourcePath = path.join(sd.path, 'media', image.filename);
+        extension = path.extname(image.filename);
+        originalFilename = undefined; // Legacy format doesn't preserve original filename
+      }
 
       // Check if source exists
       try {
         await fs.access(sourcePath);
       } catch {
-        return { success: false, error: `Image file not found at ${sourcePath}` };
+        return { success: false, error: `Media file not found at ${sourcePath}` };
       }
-
-      // Get the file extension from the original filename
-      const extension = path.extname(image.filename);
 
       // Build full destination path with extension
       const fullDestPath = destPath + extension;
@@ -255,11 +322,11 @@ function handleCopyImageForExport(ctx: HandlerContext) {
       // Copy the file
       await fs.copyFile(sourcePath, fullDestPath);
 
-      console.log(`[Export] Copied image ${imageId} to ${fullDestPath}`);
-      return { success: true, extension };
+      console.log(`[Export] Copied media ${mediaRef} to ${fullDestPath}`);
+      return { success: true, extension, originalFilename };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[Export] Failed to copy image ${imageId}:`, message);
+      console.error(`[Export] Failed to copy media ${mediaRef}:`, message);
       return { success: false, error: message };
     }
   };

@@ -552,9 +552,18 @@ function escapeHtml(str: string): string {
 
 /**
  * Image reference extracted from content
+ * Supports both new ordinal-based and legacy hash-based formats
  */
 export interface ImageReference {
-  imageId: string;
+  // New ordinal-based format fields
+  itemType?: 'note' | 'task';
+  itemId?: string;
+  ordinal?: number;
+
+  // Legacy hash-based format field
+  imageId?: string;
+
+  // Common fields
   sdId: string | null;
   alt: string;
 }
@@ -570,17 +579,55 @@ export function extractImageReferences(content: JSONContent): ImageReference[] {
 }
 
 /**
+ * Parse media reference to determine format
+ * Returns parsed reference or null if invalid
+ */
+function parseMediaReference(imageId: string): {
+  itemType?: 'note' | 'task';
+  itemId?: string;
+  ordinal?: number;
+  isLegacy: boolean;
+} {
+  // New ordinal-based format: notes_{noteId}_{ordinal} or tasks_{taskId}_{ordinal}
+  const ordinalMatch = imageId.match(/^(notes|tasks)_([a-zA-Z0-9]+)_(\d+)$/);
+  if (ordinalMatch) {
+    const itemType = ordinalMatch[1] === 'notes' ? 'note' : 'task';
+    const itemId = ordinalMatch[2] ?? '';
+    const ordinal = parseInt(ordinalMatch[3] ?? '0', 10);
+    return { itemType, itemId, ordinal, isLegacy: false };
+  }
+
+  // Legacy hash-based format: any other string (hash ID)
+  return { isLegacy: true };
+}
+
+/**
  * Recursively extract images from content
+ * Supports both new ordinal-based and legacy hash-based formats
  */
 function extractImagesRecursive(node: JSONContent, images: ImageReference[]): void {
   if (node.type === 'notecoveImage' && node.attrs) {
     const imageId = node.attrs['imageId'] as string | null;
     if (imageId) {
-      images.push({
-        imageId,
-        sdId: (node.attrs['sdId'] as string | undefined) ?? null,
-        alt: (node.attrs['alt'] as string | undefined) ?? '',
-      });
+      const parsed = parseMediaReference(imageId);
+
+      if (parsed.isLegacy) {
+        // Legacy hash-based format
+        images.push({
+          imageId,
+          sdId: (node.attrs['sdId'] as string | undefined) ?? null,
+          alt: (node.attrs['alt'] as string | undefined) ?? '',
+        });
+      } else {
+        // New ordinal-based format
+        images.push({
+          itemType: parsed.itemType,
+          itemId: parsed.itemId,
+          ordinal: parsed.ordinal,
+          sdId: (node.attrs['sdId'] as string | undefined) ?? null,
+          alt: (node.attrs['alt'] as string | undefined) ?? '',
+        });
+      }
     }
   }
 

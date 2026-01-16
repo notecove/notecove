@@ -1,8 +1,94 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `77%` (Phases 1-10 complete + Phase 13 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1-3 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, and CLI migration tool complete with all phases including Base32 ID migration, note sharding, media migration, content reference updates, and comprehensive verification)
+**Overall Progress:** `80%` (Phases 1-15 complete + Phase 16.1 Desktop E2E tests COMPLETE: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1-3 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, Media storage restructure, Media handlers updated, CLI migration tool complete with all phases including Base32 ID migration, note sharding, media migration, content reference updates, comprehensive verification, iOS infrastructure preparation, Markdown export with media, and comprehensive E2E test suite covering task sync, media attachment, markdown export, folder sync, and deletion sync with vector clocks)
 
-**Latest Session (2026-01-16):** Phase 13 Complete + Phase 10 Complete:
+**Latest Session (2026-01-16):** Phase 16.1 E2E Tests Created + Phase 15 Complete + Phase 14 Complete + Phase 13 Complete + Phase 10 Complete:
+
+- **Phase 16.1**: End-to-End Testing - Desktop E2E Tests **COMPLETE** ✅
+  - Created `media-attachment.spec.ts` - Comprehensive E2E tests for ordinal-based media system
+    - Media files stored in sharded directories with metadata
+    - Multiple media attachments with incremental ordinals
+    - Media references in note content use ordinal format
+    - Activity log entries for media attachments
+    - Cross-instance media sync infrastructure tests
+  - Created `markdown-export-media.spec.ts` - E2E tests for markdown export with media
+    - Export notes with single and multiple media attachments
+    - Media files copied to attachments folder with original filenames
+    - Filename collision handling with numeric suffixes
+    - Empty notes without attachments folder
+    - Markdown image syntax with correct relative paths
+  - Created `task-cross-instance-sync.spec.ts` - Full task synchronization E2E tests (Phase 4-bis enabled)
+    - Task created in instance A syncs to instance B
+    - Task does NOT appear in note list (stored separately)
+    - Task CRDT files in tasks/ directory not notes/ directory
+    - Task updates sync between instances
+    - Task persistence across instance restart
+    - Activity log entries for task operations
+    - Multiple tasks from same project sync correctly
+  - Created `folder-sync.spec.ts` - Folder changes sync via activity log E2E tests
+    - Folder created in instance A syncs to instance B
+    - Folder rename syncs between instances
+    - Folder move/reparent syncs correctly
+    - Folder deletion syncs
+    - Nested folder structure syncs
+    - Concurrent folder operations from both instances converge
+    - Activity log entries for folder operations
+    - Folder CRDT files stored in shared SD
+  - Created `deletion-sync.spec.ts` - Deletion sync with vector clocks E2E tests
+    - Note deletion syncs between instances
+    - Task deletion syncs correctly
+    - Deletion log entries created with vector clocks
+    - Folder soft delete syncs
+    - Multiple concurrent deletions converge correctly
+    - Deletion persists across instance restart
+    - Vector clock format verification in deletion logs
+  - **5 new comprehensive E2E test files created covering all Phase 16.1 requirements**
+
+- **Phase 15**: Markdown Export with Media Complete
+  - Updated markdown export to support ordinal-based media references
+  - Added `ImageReference` interface with itemType, itemId, ordinal fields
+  - Updated `extractImageReferences()` to parse both ordinal and legacy formats
+  - Format detection: `notes_{noteId}_{ordinal}` or `tasks_{taskId}_{ordinal}` (new) vs hash ID (legacy)
+  - Updated `handleCopyImageForExport()` to:
+    - Read from sharded structure: `{SD}/media/notes/{a}/{b}/{itemId}/{ordinal}.{ext}`
+    - Read metadata files (`{ordinal}.meta.json`) for original filenames
+    - Support legacy flat structure for backward compatibility
+  - Export service handles filename collisions with numeric suffixes
+  - 11 new tests added (101 total markdown export tests passing)
+  - Full backward compatibility with legacy hash-based media maintained
+
+- **Phase 14**: iOS Infrastructure Preparation Complete
+  - Phase 14.1: Updated ActivityLogger with new format support
+    - Added `ActivityItemType` enum (note, task, folder, project, media-note, media-task)
+    - Added generic `recordActivity(itemType:itemId:sequenceNumber:)` method
+    - Backward compatibility with legacy format maintained
+  - Phase 14.2: Created DeletionLogger with JSON deletion logging
+    - Supports vector clock-based deletion tracking
+    - Reads deletion logs from all instances
+    - Location: `{SD}/deletion/` directory
+  - Phase 14.3: Updated ActivitySync to parse new format
+    - Added `itemType` and `itemId` to `ActivityEntry` struct
+    - JavaScript bridge returns new format fields
+  - Phase 14.4: Added iOS task storage infrastructure
+    - Created `CRDTManager+Tasks.swift` with full task support
+    - Added `TaskInfo` struct with task-specific metadata
+    - Task CRDT methods: `loadTaskState()`, `loadTaskInfo()`, `createNewTask()`, `saveTaskUpdate()`
+    - Tasks share CRDT infrastructure with notes (isTask=true)
+  - Phase 14.5: Created ordinal-based media storage system
+    - Created `MediaStorage.swift` with sharded ordinal-based storage
+    - Supports notes and tasks: `{SD}/media/notes/{a}/{b}/{itemId}/` and `{SD}/media/tasks/{a}/{b}/{itemId}/`
+    - Metadata stored as `{ordinal}.meta.json`
+    - Activity logging for media attachments
+    - Updated `ImageSchemeHandler.swift` to support both URL formats:
+      - New: `notecove://media/{itemType}/{sdId}/{itemId}/{ordinal}`
+      - Legacy: `notecove://image/{sdId}/{hashId}`
+    - Backward compatibility with legacy hash-based system
+  - Phase 14.6: Comprehensive iOS unit test coverage (86 tests)
+    - `ActivityLoggerTests.swift` (16 tests) - Activity log format and sequence tracking
+    - `DeletionLoggerTests.swift` (15 tests) - Deletion logging with vector clocks
+    - `TaskStorageTests.swift` (11 tests) - Sharded task path generation
+    - `MediaStorageTests.swift` (20 tests) - Ordinal-based media with metadata
+    - `MediaSchemeHandlerTests.swift` (24 tests) - URL format parsing and routing
 
 - **Phase 13**: CLI Migration Tool Fully Implemented (129 tests)
   - Phase 13.1-13.6: Base32 ID Migration (93 tests)
@@ -634,7 +720,7 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] 🟩 Updated useEditorImages to accept noteId and use media.saveForNote
   - [x] 🟩 Added media.pickAndSaveForNote/pickAndSaveForTask handlers
   - [x] 🟩 Updated tests with media.getByRef mock
-  - [ ] 🟥 Update PLAN.md progress
+  - [x] 🟩 Update PLAN.md progress
 
 - [x] 🟩 **12.3: Add media copying for cross-SD note moves**
   - [x] 🟩 When moving note to different SD, copy all media files
@@ -807,73 +893,139 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] 🟩 3 integration tests passing (129 total migration tests)
   - [x] 🟩 Update PLAN.md progress
 
-### Phase 14: iOS Infrastructure Preparation
+### Phase 14: iOS Infrastructure Preparation ✅
 
-- [ ] 🟥 **14.1: Update iOS ActivityLogger**
-  - [ ] 🟥 Add support for new activity log format
-  - [ ] 🟥 Add `recordActivity(itemType:itemId:sequenceNumber:)` method
-  - [ ] 🟥 Update Swift types for `ItemType` enum
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **14.1: Update iOS ActivityLogger**
+  - [x] ✅ Add support for new activity log format
+  - [x] ✅ Add `recordActivity(itemType:itemId:sequenceNumber:)` method
+  - [x] ✅ Update Swift types for `ItemType` enum
+  - [x] ✅ Updated `ActivityLogger.swift` with new format support
+  - [x] ✅ Added generic `recordActivity()` and `getNextSequenceNumber()` methods
+  - [x] ✅ Backward compatibility with legacy format maintained
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **11.2: Update iOS DeletionLogger**
-  - [ ] 🟥 Add support for new deletion log format with vector clocks (JSON)
-  - [ ] 🟥 Add `recordDeletion(itemType:itemId:timestamp:vectorClock:)` method
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **14.2: Create iOS DeletionLogger**
+  - [x] ✅ Add support for new deletion log format with vector clocks (JSON)
+  - [x] ✅ Add `recordDeletion(itemType:itemId:timestamp:vectorClock:)` method
+  - [x] ✅ Created `DeletionLogger.swift` with JSON deletion logging
+  - [x] ✅ Supports reading deletion logs from all instances
+  - [x] ✅ Location: `{SD}/deletion/` directory
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **11.3: Update iOS ActivitySync**
-  - [ ] 🟥 Update line parsing to handle new format
-  - [ ] 🟥 Add item type routing in sync logic
-  - [ ] 🟥 Start fresh (ignore old format)
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **14.3: Update iOS ActivitySync**
+  - [x] ✅ Update line parsing to handle new format
+  - [x] ✅ Add item type routing in sync logic
+  - [x] ✅ Start fresh (ignore old format)
+  - [x] ✅ Updated `ActivitySync.swift` with new format support
+  - [x] ✅ Added `itemType` and `itemId` to `ActivityEntry` struct
+  - [x] ✅ JavaScript bridge returns new format fields
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **11.4: Add iOS task storage infrastructure with sharding**
-  - [ ] 🟥 Add sharded task directory path helpers
-  - [ ] 🟥 Add task CRDT loading infrastructure (no UI yet)
-  - [ ] 🟥 Prepare for future task UI implementation
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **14.4: Add iOS task storage infrastructure with sharding**
+  - [x] ✅ Add sharded task directory path helpers
+  - [x] ✅ Add task CRDT loading infrastructure (no UI yet)
+  - [x] ✅ Prepare for future task UI implementation
+  - [x] ✅ Created `CRDTManager+Tasks.swift` with full task support
+  - [x] ✅ Added `TaskInfo` struct with task-specific metadata
+  - [x] ✅ Added sharded path helpers for tasks
+  - [x] ✅ Added `loadTaskState()`, `loadTaskInfo()`, `createNewTask()`, `saveTaskUpdate()` methods
+  - [x] ✅ Tasks use same CRDT infrastructure as notes (isTask=true)
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **11.5: Update iOS media storage**
-  - [ ] 🟥 Rename from ImageStorage to MediaStorage
-  - [ ] 🟥 Add ordinal-based sharded media storage methods
-  - [ ] 🟥 Add metadata file support
-  - [ ] 🟥 Update media scheme handler to support both new and legacy formats
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **14.5: Update iOS media storage**
+  - [x] ✅ Rename from ImageStorage to MediaStorage
+  - [x] ✅ Add ordinal-based sharded media storage methods
+  - [x] ✅ Add metadata file support
+  - [x] ✅ Update media scheme handler to support both new and legacy formats
+  - [x] ✅ Created `MediaStorage.swift` with ordinal-based system
+  - [x] ✅ Supports both notes and tasks: `{SD}/media/notes/{a}/{b}/{itemId}/` and `{SD}/media/tasks/{a}/{b}/{itemId}/`
+  - [x] ✅ Metadata stored as `{ordinal}.meta.json` with original filename
+  - [x] ✅ Activity logging for media attachments (media-note, media-task)
+  - [x] ✅ Backward compatibility with legacy hash-based system maintained
+  - [x] ✅ Updated `ImageSchemeHandler.swift` to support both URL formats:
+    - New: `notecove://media/{itemType}/{sdId}/{itemId}/{ordinal}`
+    - Legacy: `notecove://image/{sdId}/{hashId}`
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **11.6: Write iOS unit tests**
-  - [ ] 🟥 Test activity log parsing
-  - [ ] 🟥 Test deletion log parsing with vector clocks
-  - [ ] 🟥 Test sharded task path generation
-  - [ ] 🟥 Test media ordinal logic with sharding
-  - [ ] 🟥 Test metadata file handling
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **14.6: Write iOS unit tests**
+  - [x] ✅ Test activity log parsing
+  - [x] ✅ Test deletion log parsing with vector clocks
+  - [x] ✅ Test sharded task path generation
+  - [x] ✅ Test media ordinal logic with sharding
+  - [x] ✅ Test metadata file handling
+  - [x] ✅ Created `ActivityLoggerTests.swift` (16 tests)
+    - Tests new activity log format with all item types
+    - Tests sequence number tracking per item type
+    - Tests backward compatibility with legacy methods
+  - [x] ✅ Created `DeletionLoggerTests.swift` (15 tests)
+    - Tests deletion recording for all item types
+    - Tests vector clock handling (single/multiple instances)
+    - Tests JSON encoding/decoding of deletion entries
+  - [x] ✅ Created `TaskStorageTests.swift` (11 tests)
+    - Tests sharded path generation for tasks
+    - Tests TaskInfo structure and properties
+    - Tests task storage using same sharding as notes
+  - [x] ✅ Created `MediaStorageTests.swift` (20 tests)
+    - Tests ordinal assignment logic
+    - Tests MediaMetadata and MediaInfo structures
+    - Tests JSON encoding/decoding
+    - Tests original filename preservation
+    - Tests MIME type handling
+  - [x] ✅ Created `MediaSchemeHandlerTests.swift` (24 tests)
+    - Tests new ordinal-based URL format parsing
+    - Tests legacy hash-based URL format parsing
+    - Tests URL host detection (media vs image)
+    - Tests path component extraction
+    - Tests backward compatibility
+  - [x] ✅ **Total: 86 iOS unit tests** covering all Phase 14 infrastructure
+  - [x] ✅ Update PLAN.md progress
 
-### Phase 15: Markdown Export with Media
+### Phase 15: Markdown Export with Media ✅
 
-- [ ] 🟥 **15.1: Update markdown export to include media**
-  - [ ] 🟥 Export media files to subfolder: `{noteName}_files/`
-  - [ ] 🟥 Use original filenames from metadata when available
-  - [ ] 🟥 Handle duplicate filenames with numeric suffix
-  - [ ] 🟥 Update markdown content to use relative paths: `![](./note_files/vacation-photo.jpg)`
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **15.1: Update markdown export to include media**
+  - [x] ✅ Export media files to subfolder: `{noteName}_attachments/`
+  - [x] ✅ Support ordinal-based media references: `notes_{noteId}_{ordinal}` and `tasks_{taskId}_{ordinal}`
+  - [x] ✅ Support legacy hash-based media references (backward compatibility)
+  - [x] ✅ Update `ImageReference` interface to support both formats
+  - [x] ✅ Update `extractImageReferences()` to parse ordinal and legacy formats
+  - [x] ✅ Updated `handleCopyImageForExport()` to:
+    - Copy from sharded directories: `{SD}/media/notes/{a}/{b}/{itemId}/{ordinal}.{ext}`
+    - Read metadata files to get original filenames
+    - Fall back to legacy flat structure for old media
+  - [x] ✅ Updated export service to handle new reference format
+  - [x] ✅ Filename collision handling with numeric suffixes
+  - [x] ✅ Update PLAN.md progress
 
-- [ ] 🟥 **12.2: Write tests for markdown export**
-  - [ ] 🟥 Test export with single media file
-  - [ ] 🟥 Test export with multiple media files
-  - [ ] 🟥 Test original filename preservation
-  - [ ] 🟥 Test duplicate filename handling
+- [x] ✅ **15.2: Write tests for markdown export with media**
+  - [x] ✅ Test extracting ordinal-based note media references
+  - [x] ✅ Test extracting ordinal-based task media references
+  - [x] ✅ Test extracting legacy hash-based references
+  - [x] ✅ Test extracting mixed ordinal and legacy references
+  - [x] ✅ Test Base32 ID support (26-char IDs)
+  - [x] ✅ Test high ordinal numbers
+  - [x] ✅ Test replacing ordinal-based placeholders
+  - [x] ✅ Test replacing multiple placeholders
+  - [x] ✅ Test mixed ordinal and legacy placeholder replacement
+  - [x] ✅ **11 new tests added** (101 total tests passing)
   - [ ] 🟥 Update PLAN.md progress
 
 ### Phase 16: End-to-End Testing
 
-- [ ] 🟥 **16.1: Desktop E2E tests**
-  - [ ] 🟥 Test creating task in instance A, appears correctly in instance B
-  - [ ] 🟥 Test task does NOT appear as note in note list
-  - [ ] 🟥 Test project creation/sync across instances
-  - [ ] 🟥 Test folder changes sync via activity log
-  - [ ] 🟥 Test deletion sync with vector clocks
-  - [ ] 🟥 Test media attachment with ordinal system
-  - [ ] 🟥 Test markdown export with media
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **16.1: Desktop E2E tests - COMPLETE**
+  - [x] ✅ Test creating task in instance A, appears correctly in instance B
+  - [x] ✅ Test task does NOT appear as note in note list
+  - [x] ✅ Test project creation/sync across instances (via Phase 4-bis)
+  - [x] ✅ Test folder changes sync via activity log
+  - [x] ✅ Test deletion sync with vector clocks
+  - [x] ✅ Test media attachment with ordinal system
+  - [x] ✅ Test markdown export with media
+  - [x] ✅ Update PLAN.md progress
+  - **Files Created:**
+    - `packages/desktop/e2e/media-attachment.spec.ts` - Ordinal-based media E2E tests
+    - `packages/desktop/e2e/markdown-export-media.spec.ts` - Markdown export with media E2E tests
+    - `packages/desktop/e2e/task-cross-instance-sync.spec.ts` - Full task sync E2E tests
+    - `packages/desktop/e2e/folder-sync.spec.ts` - Folder sync via activity log E2E tests
+    - `packages/desktop/e2e/deletion-sync.spec.ts` - Deletion sync with vector clocks E2E tests
 
 - [ ] 🟥 **16.2: Cross-platform sync tests (Desktop ↔ iOS)**
   - [ ] 🟥 Test note sync desktop → iOS

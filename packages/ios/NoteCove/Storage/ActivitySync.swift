@@ -1,11 +1,14 @@
 /**
  * Activity Sync
  *
- * Reads other instances' activity logs to detect which notes have changed.
+ * Reads other instances' activity logs to detect which items have changed.
  * Uses the shared ios-bridge for watermark tracking and parsing.
  *
- * Log format: noteId|profileId|sequenceNumber
+ * New format: itemType|itemId|sequenceNumber
+ * Legacy format (ignored): noteId|profileId|sequenceNumber
  * Filename format: {profileId}.{instanceId}.log
+ *
+ * Item types: note, task, folder, project, media-note, media-task
  */
 
 import Foundation
@@ -13,7 +16,8 @@ import JavaScriptCore
 
 /// Activity entry with sync information
 struct ActivityEntry {
-    let noteId: String
+    let itemType: String
+    let itemId: String
     let profileId: String
     let sequence: Int
     let instanceId: String // Source instance from filename - for CRDT file matching
@@ -77,7 +81,8 @@ class ActivitySync {
             }
 
             for item in jsArray {
-                guard let noteId = item["noteId"] as? String,
+                guard let itemType = item["itemType"] as? String,
+                      let itemId = item["itemId"] as? String,
                       let profileId = item["profileId"] as? String,
                       let instanceId = item["instanceId"] as? String else {
                     continue
@@ -85,7 +90,8 @@ class ActivitySync {
                 let sequence = (item["sequence"] as? Int) ?? 0
 
                 entries.append(ActivityEntry(
-                    noteId: noteId,
+                    itemType: itemType,
+                    itemId: itemId,
                     profileId: profileId,
                     sequence: sequence,
                     instanceId: instanceId

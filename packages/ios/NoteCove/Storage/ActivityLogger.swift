@@ -1,13 +1,28 @@
 /**
  * Activity Logger
  *
- * Tracks note editing activity for cross-instance synchronization.
+ * Tracks item editing activity for cross-instance synchronization.
  * Each instance maintains its own log file to avoid multi-writer conflicts.
  *
- * Log format: noteId|profileId|sequenceNumber
+ * New format: itemType|itemId|sequenceNumber
+ * - itemType: note, task, folder, project, media-note, media-task
+ * - itemId: UUID of the item (or "0" for singleton items like folder/project)
+ * - sequenceNumber: Monotonically increasing per-item sequence
+ *
+ * Legacy format (ignored): noteId|profileId|sequenceNumber
  */
 
 import Foundation
+
+/// Item types that can be logged
+enum ActivityItemType: String {
+    case note = "note"
+    case task = "task"
+    case folder = "folder"
+    case project = "project"
+    case mediaNote = "media-note"
+    case mediaTask = "media-task"
+}
 
 @MainActor
 class ActivityLogger {
@@ -17,8 +32,8 @@ class ActivityLogger {
     private var instanceId: String = ""
     private var activityDir: URL?
 
-    /// Tracks the last sequence number used for each note
-    /// Key: noteId, Value: last sequence number
+    /// Tracks the last sequence number used for each item
+    /// Key: "itemType:itemId", Value: last sequence number
     private var sequenceNumbers: [String: Int] = [:]
 
     private init() {}
@@ -49,6 +64,7 @@ class ActivityLogger {
 
     /// Load sequence numbers from the existing activity log file
     /// This ensures sequences continue from where they left off after app restart
+    /// Ignores legacy format lines (old format: noteId|profileId|sequenceNumber)
     private func loadSequenceNumbers() {
         guard let activityDir = activityDir else { return }
 
@@ -65,41 +81,55 @@ class ActivityLogger {
             let lines = content.split(separator: "\n")
 
             for line in lines {
-                // Format: noteId|profileId|sequenceNumber
+                // New format: itemType|itemId|sequenceNumber
                 let parts = line.split(separator: "|")
                 guard parts.count >= 3,
                       let seq = Int(parts[2]) else { continue }
 
-                let noteId = String(parts[0])
+                let firstPart = String(parts[0])
+                let itemId = String(parts[1])
 
-                // Track the highest sequence for each note
-                let current = sequenceNumbers[noteId] ?? 0
+                // Check if this is new format (first part is a valid item type)
+                guard ActivityItemType(rawValue: firstPart) != nil else {
+                    // Legacy format - skip
+                    continue
+                }
+
+                let itemType = firstPart
+                let key = "\(itemType):\(itemId)"
+
+                // Track the highest sequence for each item
+                let current = sequenceNumbers[key] ?? 0
                 if seq > current {
-                    sequenceNumbers[noteId] = seq
+                    sequenceNumbers[key] = seq
                 }
             }
 
-            print("[ActivityLogger] Loaded sequence numbers: \(sequenceNumbers)")
+            print("[ActivityLogger] Loaded \(sequenceNumbers.count) sequence numbers from activity log")
         } catch {
             print("[ActivityLogger] Failed to load activity log: \(error)")
         }
     }
 
-    /// Get the next sequence number for a note
-    /// - Parameter noteId: The note ID
+    /// Get the next sequence number for an item
+    /// - Parameters:
+    ///   - itemType: The type of item
+    ///   - itemId: The item ID
     /// - Returns: The next sequence number to use
-    func getNextSequenceNumber(for noteId: String) -> Int {
-        let current = sequenceNumbers[noteId] ?? 0
+    func getNextSequenceNumber(itemType: ActivityItemType, itemId: String) -> Int {
+        let key = "\(itemType.rawValue):\(itemId)"
+        let current = sequenceNumbers[key] ?? 0
         let next = current + 1
-        sequenceNumbers[noteId] = next
+        sequenceNumbers[key] = next
         return next
     }
 
-    /// Record note activity to the log file
+    /// Record item activity to the log file
     /// - Parameters:
-    ///   - noteId: The note ID that was modified
+    ///   - itemType: The type of item that was modified
+    ///   - itemId: The item ID that was modified
     ///   - sequenceNumber: The sequence number of this update
-    func recordNoteActivity(noteId: String, sequenceNumber: Int) {
+    func recordActivity(itemType: ActivityItemType, itemId: String, sequenceNumber: Int) {
         guard !profileId.isEmpty, !instanceId.isEmpty else {
             print("[ActivityLogger] Not configured, skipping activity recording")
             return
@@ -114,8 +144,8 @@ class ActivityLogger {
         let filename = "\(profileId).\(instanceId).log"
         let fileURL = activityDir.appendingPathComponent(filename)
 
-        // Line format: noteId|profileId|sequenceNumber
-        let line = "\(noteId)|\(profileId)|\(sequenceNumber)\n"
+        // Line format: itemType|itemId|sequenceNumber
+        let line = "\(itemType.rawValue)|\(itemId)|\(sequenceNumber)\n"
 
         do {
             if FileManager.default.fileExists(atPath: fileURL.path) {
@@ -131,10 +161,25 @@ class ActivityLogger {
                 try line.write(to: fileURL, atomically: true, encoding: .utf8)
             }
 
-            print("[ActivityLogger] Recorded activity: noteId=\(noteId), seq=\(sequenceNumber)")
+            print("[ActivityLogger] Recorded activity: \(itemType.rawValue)|\(itemId)|\(sequenceNumber)")
         } catch {
             print("[ActivityLogger] Failed to record activity: \(error)")
         }
+    }
+
+    /// Record note activity (convenience method)
+    /// - Parameters:
+    ///   - noteId: The note ID that was modified
+    ///   - sequenceNumber: The sequence number of this update
+    func recordNoteActivity(noteId: String, sequenceNumber: Int) {
+        recordActivity(itemType: .note, itemId: noteId, sequenceNumber: sequenceNumber)
+    }
+
+    /// Get the next sequence number for a note (convenience method)
+    /// - Parameter noteId: The note ID
+    /// - Returns: The next sequence number to use
+    func getNextSequenceNumber(for noteId: String) -> Int {
+        return getNextSequenceNumber(itemType: .note, itemId: noteId)
     }
 
     /// Get the path to this instance's activity log

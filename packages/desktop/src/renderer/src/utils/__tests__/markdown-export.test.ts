@@ -1481,4 +1481,202 @@ describe('image export', () => {
       expect(result).toBe('<img src="Attachments/img-1.png" alt="Test" />');
     });
   });
+
+  describe('ordinal-based media references (Phase 15)', () => {
+    describe('extractImageReferences with ordinal format', () => {
+      it('should extract ordinal-based note media reference', () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'notes_abc123def456_0', sdId: 'sd-1', alt: 'Photo' },
+            },
+          ],
+        };
+        const refs = extractImageReferences(content);
+        expect(refs).toHaveLength(1);
+        expect(refs[0]).toEqual({
+          itemType: 'note',
+          itemId: 'abc123def456',
+          ordinal: 0,
+          sdId: 'sd-1',
+          alt: 'Photo',
+        });
+      });
+
+      it('should extract ordinal-based task media reference', () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'tasks_xyz789abc123_2', sdId: 'sd-1', alt: 'Task image' },
+            },
+          ],
+        };
+        const refs = extractImageReferences(content);
+        expect(refs).toHaveLength(1);
+        expect(refs[0]).toEqual({
+          itemType: 'task',
+          itemId: 'xyz789abc123',
+          ordinal: 2,
+          sdId: 'sd-1',
+          alt: 'Task image',
+        });
+      });
+
+      it('should handle Base32 IDs (26 chars)', () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'notecoveImage',
+              attrs: {
+                imageId: 'notes_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0',
+                sdId: 'sd-1',
+                alt: 'Photo',
+              },
+            },
+          ],
+        };
+        const refs = extractImageReferences(content);
+        expect(refs).toHaveLength(1);
+        expect(refs[0]).toEqual({
+          itemType: 'note',
+          itemId: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+          ordinal: 0,
+          sdId: 'sd-1',
+          alt: 'Photo',
+        });
+      });
+
+      it('should extract multiple ordinal-based references', () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'notes_note123_0', sdId: 'sd-1', alt: 'First' },
+            },
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'notes_note123_1', sdId: 'sd-1', alt: 'Second' },
+            },
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'tasks_task456_0', sdId: 'sd-1', alt: 'Task' },
+            },
+          ],
+        };
+        const refs = extractImageReferences(content);
+        expect(refs).toHaveLength(3);
+        expect(refs[0]?.ordinal).toBe(0);
+        expect(refs[1]?.ordinal).toBe(1);
+        expect(refs[2]?.itemType).toBe('task');
+      });
+
+      it('should handle high ordinal numbers', () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'notes_noteid_42', sdId: 'sd-1', alt: 'Image 42' },
+            },
+          ],
+        };
+        const refs = extractImageReferences(content);
+        expect(refs).toHaveLength(1);
+        expect(refs[0]?.ordinal).toBe(42);
+      });
+    });
+
+    describe('extractImageReferences with legacy hash format', () => {
+      it('should extract legacy hash-based reference', () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'abc123def456', sdId: 'sd-1', alt: 'Old photo' },
+            },
+          ],
+        };
+        const refs = extractImageReferences(content);
+        expect(refs).toHaveLength(1);
+        expect(refs[0]).toEqual({
+          imageId: 'abc123def456',
+          sdId: 'sd-1',
+          alt: 'Old photo',
+        });
+      });
+
+      it('should handle mixed ordinal and legacy references', () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'notes_note123_0', sdId: 'sd-1', alt: 'New' },
+            },
+            {
+              type: 'notecoveImage',
+              attrs: { imageId: 'abc123def456', sdId: 'sd-1', alt: 'Old' },
+            },
+          ],
+        };
+        const refs = extractImageReferences(content);
+        expect(refs).toHaveLength(2);
+
+        // First should be ordinal-based
+        expect(refs[0]?.itemType).toBe('note');
+        expect(refs[0]?.ordinal).toBe(0);
+
+        // Second should be legacy
+        expect(refs[1]?.imageId).toBe('abc123def456');
+        expect(refs[1]?.itemType).toBeUndefined();
+      });
+    });
+
+    describe('replaceImagePlaceholders with ordinal format', () => {
+      it('should replace ordinal-based placeholder', () => {
+        const markdown = '![Photo]({ATTACHMENTS}/notes_note123_0)';
+        const extensions = new Map([['notes_note123_0', '.jpg']]);
+        const result = replaceImagePlaceholders(markdown, 'Note_attachments', extensions);
+        expect(result).toBe('![Photo](Note_attachments/notes_note123_0.jpg)');
+      });
+
+      it('should replace multiple ordinal-based placeholders', () => {
+        const markdown =
+          '![First]({ATTACHMENTS}/notes_note123_0)\n\n![Second]({ATTACHMENTS}/notes_note123_1)';
+        const extensions = new Map([
+          ['notes_note123_0', '.jpg'],
+          ['notes_note123_1', '.png'],
+        ]);
+        const result = replaceImagePlaceholders(markdown, 'Note_attachments', extensions);
+        expect(result).toContain('Note_attachments/notes_note123_0.jpg');
+        expect(result).toContain('Note_attachments/notes_note123_1.png');
+      });
+
+      it('should handle task media placeholders', () => {
+        const markdown = '![Task image]({ATTACHMENTS}/tasks_task456_0)';
+        const extensions = new Map([['tasks_task456_0', '.png']]);
+        const result = replaceImagePlaceholders(markdown, 'Task_attachments', extensions);
+        expect(result).toBe('![Task image](Task_attachments/tasks_task456_0.png)');
+      });
+
+      it('should handle mixed ordinal and legacy placeholders', () => {
+        const markdown =
+          '![New]({ATTACHMENTS}/notes_note123_0)\n\n![Old]({ATTACHMENTS}/abc123def456)';
+        const extensions = new Map([
+          ['notes_note123_0', '.jpg'],
+          ['abc123def456', '.png'],
+        ]);
+        const result = replaceImagePlaceholders(markdown, 'Attachments', extensions);
+        expect(result).toContain('Attachments/notes_note123_0.jpg');
+        expect(result).toContain('Attachments/abc123def456.png');
+      });
+    });
+  });
 });

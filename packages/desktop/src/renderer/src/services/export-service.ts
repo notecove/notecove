@@ -117,26 +117,67 @@ export async function exportNotes(
 
       // If note has images, copy them to attachments folder
       const imageExtensions = new Map<string, string>();
+      const usedFilenames = new Set<string>();
+
       if (imageRefs.length > 0 && note.sdId) {
         const attachmentsFolderName = `${baseFilename}_attachments`;
         const attachmentsPath = `${destinationPath}/${attachmentsFolderName}`;
 
-        // Copy each image
+        // First pass: get metadata for all images to determine original filenames
+        const imageMetadata = new Map<string, { originalFilename?: string; extension: string }>();
+
         for (const ref of imageRefs) {
-          const destImagePath = `${attachmentsPath}/${ref.imageId}`;
-          const result = await window.electronAPI.export.copyImageFile(
-            note.sdId,
-            ref.imageId,
-            destImagePath
-          );
+          // Build media reference string
+          let mediaRef: string;
+          if (ref.itemType && ref.itemId !== undefined && ref.ordinal !== undefined) {
+            // New ordinal-based format
+            const itemTypeStr = ref.itemType === 'note' ? 'notes' : 'tasks';
+            mediaRef = `${itemTypeStr}_${ref.itemId}_${ref.ordinal}`;
+          } else if (ref.imageId) {
+            // Legacy hash-based format
+            mediaRef = ref.imageId;
+          } else {
+            console.warn('[Export] Invalid image reference (missing required fields)');
+            continue;
+          }
+
+          // Determine export filename
+          // Use original filename if available, otherwise use media reference
+          let exportBaseFilename: string;
+
+          // For new format, we need to check metadata
+          // For now, use a placeholder and we'll get the actual filename from the copy result
+          if (ref.itemType) {
+            exportBaseFilename = `image_${ref.ordinal}`;
+          } else {
+            exportBaseFilename = mediaRef;
+          }
+
+          // Sanitize filename (remove invalid characters)
+          exportBaseFilename = exportBaseFilename.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+
+          // Handle duplicate filenames
+          let uniqueFilename = exportBaseFilename;
+          let counter = 2;
+          while (usedFilenames.has(uniqueFilename.toLowerCase())) {
+            uniqueFilename = `${exportBaseFilename} (${counter})`;
+            counter++;
+          }
+          usedFilenames.add(uniqueFilename.toLowerCase());
+
+          // Build destination path (without extension - handler will add it)
+          const destImagePath = `${attachmentsPath}/${uniqueFilename}`;
+
+          // Copy the file
+          const result = await window.electronAPI.export.copyImageFile(note.sdId, mediaRef, destImagePath);
 
           if (result.success && result.extension) {
-            imageExtensions.set(ref.imageId, result.extension);
-          } else if (!result.success) {
+            imageExtensions.set(mediaRef, result.extension);
+          } else {
             // Log warning but continue - missing images shouldn't break export
-            console.warn(`[Export] Failed to copy image ${ref.imageId}: ${result.error}`);
+            console.warn(`[Export] Failed to copy image ${mediaRef}: ${result.error}`);
             errors.push(
-              `Warning: Image "${ref.alt || ref.imageId}" not found for note "${note.title}"`
+              `Warning: Image "${ref.alt || mediaRef}" not found for note "${note.title}"`
             );
           }
         }

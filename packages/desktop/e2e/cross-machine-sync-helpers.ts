@@ -193,3 +193,183 @@ export async function typeWithMultipleSyncs(window: Page, text: string): Promise
     }
   }
 }
+
+/**
+ * Get the first SD ID from the current window
+ */
+export async function getFirstSdId(window: Page): Promise<string> {
+  return window.evaluate(async () => {
+    const api = window as unknown as {
+      electronAPI: {
+        sd: { list: () => Promise<{ id: string }[]> };
+      };
+    };
+    const sds = await api.electronAPI.sd.list();
+    if (!sds[0]) throw new Error('No SD found');
+    return sds[0].id;
+  });
+}
+
+/**
+ * Create a note in the specified SD and folder
+ * Returns the note ID (not title - set content separately)
+ */
+export async function createNote(
+  window: Page,
+  sdId: string,
+  folderId: string | null = null,
+  initialContent = ''
+): Promise<{ id: string }> {
+  const id = await window.evaluate(
+    async ({ sdId, folderId, initialContent }) => {
+      const api = window as unknown as {
+        electronAPI: {
+          note: { create: (sdId: string, folderId: string | null, initialContent: string) => Promise<string> };
+        };
+      };
+      return api.electronAPI.note.create(sdId, folderId, initialContent);
+    },
+    { sdId, folderId, initialContent }
+  );
+  return { id };
+}
+
+/**
+ * List all notes (including deleted ones)
+ */
+export async function listNotes(window: Page): Promise<{ id: string; title: string; deleted: boolean }[]> {
+  return window.evaluate(async () => {
+    const api = window as unknown as {
+      electronAPI: {
+        note: { list: () => Promise<{ id: string; title: string; deleted: boolean }[]> };
+      };
+    };
+    return api.electronAPI.note.list();
+  });
+}
+
+/**
+ * Delete a note
+ */
+export async function deleteNote(window: Page, noteId: string): Promise<void> {
+  return window.evaluate(
+    async (noteId) => {
+      const api = window as unknown as {
+        electronAPI: {
+          note: { delete: (noteId: string) => Promise<void> };
+        };
+      };
+      return api.electronAPI.note.delete(noteId);
+    },
+    noteId
+  );
+}
+
+/**
+ * Create a folder in the specified SD
+ * IPC signature: (sdId, parentId, name) -> returns folderId string
+ */
+export async function createFolder(
+  window: Page,
+  sdId: string,
+  name: string,
+  parentId: string | null = null
+): Promise<{ id: string; name: string; parentId: string | null }> {
+  const id = await window.evaluate(
+    async ({ sdId, name, parentId }) => {
+      const api = window as unknown as {
+        electronAPI: {
+          folder: {
+            create: (sdId: string, parentId: string | null, name: string) => Promise<string>;
+          };
+        };
+      };
+      return api.electronAPI.folder.create(sdId, parentId, name);
+    },
+    { sdId, name, parentId }
+  );
+  return { id, name, parentId };
+}
+
+/**
+ * List folders in the specified SD
+ */
+export async function listFolders(window: Page, sdId: string): Promise<{ id: string; name: string; parentId: string | null }[]> {
+  return window.evaluate(
+    async (sdId) => {
+      const api = window as unknown as {
+        electronAPI: {
+          folder: { list: (sdId: string) => Promise<{ id: string; name: string; parentId: string | null }[]> };
+        };
+      };
+      return api.electronAPI.folder.list(sdId);
+    },
+    sdId
+  );
+}
+
+/**
+ * Create a project in the specified SD
+ */
+export async function createProject(
+  window: Page,
+  sdId: string,
+  name: string,
+  slugPrefix: string,
+  defaultFolderId?: string
+): Promise<{ id: string; name: string; slugPrefix: string }> {
+  return window.evaluate(
+    async ({ sdId, name, slugPrefix, defaultFolderId }) => {
+      const api = window as unknown as {
+        electronAPI: {
+          project: {
+            create: (input: { sdId: string; name: string; slugPrefix: string; defaultFolderId?: string }) => Promise<{ id: string; name: string; slugPrefix: string }>;
+          };
+        };
+      };
+      return api.electronAPI.project.create({ sdId, name, slugPrefix, defaultFolderId });
+    },
+    { sdId, name, slugPrefix, defaultFolderId }
+  );
+}
+
+/**
+ * Create a task in the specified project
+ */
+export async function createTask(
+  window: Page,
+  projectId: string,
+  title: string,
+  stateId?: string
+): Promise<{ id: string; title: string; projectId: string }> {
+  return window.evaluate(
+    async ({ projectId, title, stateId }) => {
+      const api = window as unknown as {
+        electronAPI: {
+          task: {
+            create: (input: { projectId: string; title: string; stateId?: string }) => Promise<{ id: string; title: string; projectId: string }>;
+          };
+        };
+      };
+      return api.electronAPI.task.create({ projectId, title, stateId });
+    },
+    { projectId, title, stateId }
+  );
+}
+
+/**
+ * List tasks for a project
+ */
+export async function listTasks(window: Page, projectId: string): Promise<{ id: string; title: string }[]> {
+  return window.evaluate(
+    async (projectId) => {
+      const api = window as unknown as {
+        electronAPI: {
+          task: { list: (projectId: string) => Promise<{ id: string; title: string }[]> };
+        };
+      };
+      return api.electronAPI.task.list(projectId);
+    },
+    projectId
+  );
+}
