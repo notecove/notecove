@@ -47,13 +47,45 @@ The import process handles a wide range of markdown content:
 
 - Local images are automatically copied to NoteCove storage
 - Relative image paths are resolved from the markdown file location
+- URL-encoded paths (e.g., `Note%20Title`) are automatically decoded
 - Alt text is preserved
 - External URLs (http/https) are skipped
 
-**Links**
+**Links and Wikilinks**
 
 - Inter-note links (links to other `.md` files) are converted to NoteCove's `[[note-id]]` format
+- Wikilinks (`[[Note Title]]`) are automatically converted to note references
+- Heading links (`[[Note Title#Heading Text]]`) link to specific sections
+- Unresolved links (missing notes) are preserved as placeholders
 - External web links are preserved
+
+**Tags**
+
+- Hashtags (`#tag`) are automatically extracted and indexed
+- Tags can contain letters, numbers, and underscores
+- Tags are searchable and appear in the tags list
+
+**YAML Frontmatter**
+
+NoteCove supports YAML frontmatter for preserving note metadata:
+
+```markdown
+---
+pinned: true
+created: 1700000000000
+modified: 1700000001000
+folder: /Projects/Work
+---
+
+# Note content here
+```
+
+- `pinned`: Pin status (true/false)
+- `created`: Creation timestamp (Unix milliseconds)
+- `modified`: Last modified timestamp (Unix milliseconds)
+- `folder`: Folder path (e.g., `/Projects/Work`)
+
+During import, this metadata is applied to the created note.
 
 ### Import Modes
 
@@ -112,17 +144,38 @@ Export your notes to markdown files, preserving folder structure and images.
 - Full markdown content with all formatting
 - Headings, lists, code blocks, tables preserved
 - File names match note titles
+- YAML frontmatter with note metadata (pinned, created, modified, folder path)
+- Inter-note links exported as wikilinks (`[[Note Title]]`)
+- Heading links preserved with heading text (`[[Note Title#Section]]`)
 
 **Folder Structure**
 
 - Folder hierarchy is recreated in the export destination
 - Empty folders are not exported
+- Folder paths included in YAML frontmatter
 
 **Images**
 
-- All embedded images are copied to the export folder
+- All embedded images are copied to a `_attachments` folder next to each note
 - Image references are updated to relative paths
 - Original quality preserved
+
+**Metadata Preservation**
+
+Each exported note includes YAML frontmatter:
+
+```markdown
+---
+pinned: true
+created: 1700000000000
+modified: 1700000001000
+folder: /Projects/Work
+---
+
+# Note content here
+```
+
+This allows round-trip import/export while preserving all note metadata.
 
 ### Export Tips
 
@@ -138,6 +191,8 @@ Export your notes to markdown files, preserving folder structure and images.
 2. Use **File > Import Markdown...** and select the vault folder
 3. Enable **Preserve Structure** to maintain your folder hierarchy
 4. Inter-note `[[wiki links]]` are converted automatically
+5. Heading links (`[[Note#Heading]]`) are preserved with full heading text
+6. Hashtags are automatically indexed for searching
 
 ### From Bear
 
