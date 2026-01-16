@@ -50,3 +50,5 @@ export {
   verifyMediaHashMapping,
 } from './map-media-hash';
 export type { MapMediaHashResult, MapMediaHashOptions } from './map-media-hash';
+export { moveMediaFiles, verifyMediaFileMove } from './move-media-files';
+export type { MoveMediaFilesResult, MoveMediaFilesOptions } from './move-media-files';

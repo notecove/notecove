@@ -24,6 +24,7 @@ import { updateNoteMetadata, verifyNoteMetadataMigration } from './update-note-m
 import { verifyBase32Migration, generateMigrationReport } from './verify-base32-migration';
 import { shardNoteDirectories, verifyNoteSharding } from './shard-notes';
 import { buildMediaHashMapping } from './map-media-hash';
+import { moveMediaFiles, verifyMediaFileMove } from './move-media-files';
 import { generateBase32Id } from '@notecove/shared';
 import type { MigrationStats, IdMigrationMap } from './types';
 
@@ -364,12 +365,45 @@ async function main(): Promise<void> {
 
     // Phase 7: Move media files to new structure
     progress.startPhase('Phase 7: Moving media files');
-    if (options.dryRun) {
-      progress.info(`Would move ${preValidation.mediaFileCount} media files to sharded structure`);
-    } else {
-      // TODO: Implement Phase 13.9 - moveMediaFiles()
-      progress.info('Media file moving not yet implemented');
+
+    const moveMediaResult = await moveMediaFiles(options.sdPath, migrationLog, {
+      dryRun: options.dryRun,
+      verbose: options.verbose,
+      onProgress: progressCallback,
+    });
+
+    progress.finishProgress();
+
+    if (!moveMediaResult.success) {
+      progress.error(`Media file moving failed: ${moveMediaResult.error}`);
+      throw new Error('Media file moving failed');
     }
+
+    stats.mediaFilesMigrated = moveMediaResult.mediaFilesMoved;
+
+    progress.info(`Moved ${moveMediaResult.mediaFilesMoved} media files`);
+    if (moveMediaResult.mediaFilesSkipped > 0) {
+      progress.info(
+        `Skipped ${moveMediaResult.mediaFilesSkipped} files (already moved or missing)`
+      );
+    }
+    if (moveMediaResult.mediaFilesFailed > 0) {
+      progress.warn(`${moveMediaResult.mediaFilesFailed} media files failed to move`);
+    }
+
+    // Verify media file moves
+    if (!options.dryRun && moveMediaResult.mediaFilesMoved > 0) {
+      const verification = await verifyMediaFileMove(options.sdPath);
+      if (!verification.valid) {
+        progress.error('Media file move verification failed');
+        for (const error of verification.errors) {
+          progress.error(`  ${error}`);
+        }
+        throw new Error('Media file move verification failed');
+      }
+      progress.success('Media file move verification passed');
+    }
+
     progress.endPhase();
 
     // Phase 8: Update note content references
