@@ -1,6 +1,6 @@
 # iOS Feature Parity - Implementation Plan
 
-**Overall Progress:** `8%`
+**Overall Progress:** `10%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md)
@@ -24,7 +24,7 @@ Plus: SwiftLint setup and test coverage gates
 
 ---
 
-## Phase 1: Foundation & Infrastructure (80%)
+## Phase 1: Foundation & Infrastructure (100%) ✅ COMPLETE
 
 ### 1.1: Move Shared Logic to packages/shared ✅ COMPLETE
 **IMPORTANT**: Reuse desktop logic instead of reimplementing
@@ -78,13 +78,17 @@ Plus: SwiftLint setup and test coverage gates
 - [x] 🟩 Run ci-local.sh: 70 tests passed (up from 58), coverage 10.4% ✅
 - [x] 🟩 Update PLAN.md
 
-### 1.5: Debug Utilities 🟥
-- [ ] 🟥 Add debug logging helper with log levels to iOS app
-- [ ] 🟥 Add PathBuilder debug printer (shows folder traversal steps)
-- [ ] 🟥 Add Note state inspector (shows deleted flag, timestamps, metadata)
-- [ ] 🟥 Add Tag extraction tester UI (paste text, see extracted tags)
-- [ ] 🟥 Document debug utilities in iOS README or DEBUGGING.md
-- [ ] 🟥 Update PLAN.md
+### 1.5: Debug Utilities ✅ COMPLETE
+- [x] 🟩 Create DebugLogger with log levels and categories (general, database, crdt, storage, sync, ui, bridge, network)
+- [x] 🟩 Add debug helper methods (logFolderPathSteps, logNoteState, logTagExtraction, logCRDTOperation, logSyncOperation)
+- [x] 🟩 Create DebugUtilitiesView with 3 tabs (Tags, Paths, Notes)
+- [x] 🟩 Implement Tag Extraction Tester with live preview and examples
+- [x] 🟩 Implement Folder Path Tester with sample hierarchy and path logging
+- [x] 🟩 Implement Note State Inspector with logging buttons
+- [x] 🟩 Add Debug Utilities to Settings (Settings > Developer, DEBUG builds only)
+- [x] 🟩 Create comprehensive DEBUGGING.md documentation
+- [x] 🟩 Run ci-local.sh: 70 tests passed, coverage 9.9% ✅
+- [x] 🟩 Update PLAN.md
 
 ---
 

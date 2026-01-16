@@ -203,6 +203,21 @@ struct SettingsView: View {
                     Text("Swipe left on a storage location to rename or remove it. The active location is used for new notes.")
                 }
 
+                #if DEBUG
+                // Debug utilities (DEBUG builds only)
+                Section {
+                    NavigationLink {
+                        DebugUtilitiesView()
+                    } label: {
+                        Label("Debug Utilities", systemImage: "hammer.fill")
+                    }
+                } header: {
+                    Text("Developer")
+                } footer: {
+                    Text("Debug utilities for testing shared utilities and inspecting app state. Only available in DEBUG builds.")
+                }
+                #endif
+
                 // About section
                 Section {
                     LabeledContent("Version") {

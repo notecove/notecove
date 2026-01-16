@@ -39,6 +39,8 @@
 		BB1C91DE9A5A251A087F15D1 /* ImageSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */; };
 		C3626DDCB1B05E5ACB08210A /* StorageDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26ADFF95122C4217035DF32A /* StorageDirectory.swift */; };
 		CAA15A2811C5888C72AFA65D /* CommentPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78983DF33EFB2BF47071F447 /* CommentPanelView.swift */; };
+		D29B825D7CD7923A7830030B /* DebugLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31165E472DE16D02F4178935 /* DebugLogger.swift */; };
+		D3517C84C47F603B160A0525 /* DebugUtilitiesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CBC856D03F2F5FC227A34F9 /* DebugUtilitiesView.swift */; };
 		D3D65EF6683FEA09DCF199D3 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 0C47157B589FE19A8E813B8E /* GRDB */; };
 		D4F2B7EE9857F6A489F8E6CA /* SampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBC635389550CEBBF70056C5 /* SampleData.swift */; };
 		DA9BFBF400ECEDECEAA10D84 /* Schema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A3CD2E8DAA5A6716F8A9CB9 /* Schema.swift */; };
@@ -88,6 +90,7 @@
 		26ADFF95122C4217035DF32A /* StorageDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageDirectory.swift; sourceTree = "<group>"; };
 		2BCAB6C69E69622ADD045FF2 /* SharedUtilitiesBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedUtilitiesBridgeTests.swift; sourceTree = "<group>"; };
 		2D0B57504566AEF4FF6CC883 /* SharedUtilitiesBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedUtilitiesBridge.swift; sourceTree = "<group>"; };
+		31165E472DE16D02F4178935 /* DebugLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLogger.swift; sourceTree = "<group>"; };
 		321AA24974669AF395C5B86A /* SyncProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncProgressView.swift; sourceTree = "<group>"; };
 		40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "ios-bridge-bundle.js"; sourceTree = "<group>"; };
 		473C9B9B7A539231CDCE76BE /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -100,6 +103,7 @@
 		78983DF33EFB2BF47071F447 /* CommentPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentPanelView.swift; sourceTree = "<group>"; };
 		79EFB73F16328FB707275919 /* ActivityLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLogger.swift; sourceTree = "<group>"; };
 		7B862C088E86BD2F092B1594 /* NoteCoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveUITests.swift; sourceTree = "<group>"; };
+		7CBC856D03F2F5FC227A34F9 /* DebugUtilitiesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugUtilitiesView.swift; sourceTree = "<group>"; };
 		8A3CD2E8DAA5A6716F8A9CB9 /* Schema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Schema.swift; sourceTree = "<group>"; };
 		8A5B02D2F68923922EC149E1 /* NoteCoveUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = NoteCoveUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8EDC6C4CECFA6222E0F669EB /* NoteCove.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = NoteCove.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -286,6 +290,7 @@
 				AD25C1F52AA9F9B3CA9B88C8 /* AddStorageView.swift */,
 				78983DF33EFB2BF47071F447 /* CommentPanelView.swift */,
 				FA3CA629A30408DFA3D3A48B /* ContentView.swift */,
+				7CBC856D03F2F5FC227A34F9 /* DebugUtilitiesView.swift */,
 				663C47D9E5EA43068BEF60EF /* DebugView.swift */,
 				9321BEDA245CC75B1AE6EF74 /* FolderTreeView.swift */,
 				A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */,
@@ -301,6 +306,7 @@
 		DFC54AF6DF542081FDEB925B /* Utilities */ = {
 			isa = PBXGroup;
 			children = (
+				31165E472DE16D02F4178935 /* DebugLogger.swift */,
 				16F5C35C1FB68795A41FFB1F /* InstanceID.swift */,
 				1A75355B0A2AC1D54908F339 /* ProfileID.swift */,
 				FBC635389550CEBBF70056C5 /* SampleData.swift */,
@@ -480,6 +486,8 @@
 				CAA15A2811C5888C72AFA65D /* CommentPanelView.swift in Sources */,
 				8A1A8F759C1EA8C6DE17C3D3 /* ContentView.swift in Sources */,
 				3BE3FAD8F20C285D45A9B3C7 /* DatabaseManager.swift in Sources */,
+				D29B825D7CD7923A7830030B /* DebugLogger.swift in Sources */,
+				D3517C84C47F603B160A0525 /* DebugUtilitiesView.swift in Sources */,
 				E988DE53E3E56C35BAF15597 /* DebugView.swift in Sources */,
 				F8F97509EBE4F8CB80BF0D90 /* Folder.swift in Sources */,
 				E4F6125ED7A38337B32D6AD1 /* FolderTreeView.swift in Sources */,
