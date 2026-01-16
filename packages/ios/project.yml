@@ -50,7 +50,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.notecove.NoteCove
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCove
         PRODUCT_NAME: NoteCove
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
@@ -68,13 +68,13 @@ targets:
       path: NoteCove/NoteCove.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.notecove.NoteCove
+          - group.io.notecove.NoteCove
         com.apple.developer.icloud-container-identifiers:
-          - iCloud.com.notecove.NoteCove
+          - iCloud.io.notecove.NoteCove
         com.apple.developer.icloud-services:
           - CloudDocuments
         com.apple.developer.ubiquity-container-identifiers:
-          - iCloud.com.notecove.NoteCove
+          - iCloud.io.notecove.NoteCove
 
   NoteCoveTests:
     type: bundle.unit-test
@@ -86,7 +86,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.notecove.NoteCoveTests
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveTests
         INFOPLIST_FILE: NoteCoveTests/Info.plist
     dependencies:
       - target: NoteCove
@@ -98,7 +98,7 @@ targets:
       - path: NoteCoveUITests
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.notecove.NoteCoveUITests
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveUITests
         INFOPLIST_FILE: NoteCoveUITests/Info.plist
     dependencies:
       - target: NoteCove
