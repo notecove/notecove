@@ -193,5 +193,47 @@ describe('NoteRepository', () => {
       expect(results).toHaveLength(1);
       expect(results[0]!.noteId).toBe(testNote1Id);
     });
+
+    it('should include metadata (folderId, created, modified, sdId) in search results', async () => {
+      // Create a folder using upsertFolder
+      const testFolderId = '550e8400-e29b-41d4-a716-446655440020';
+      await db.upsertFolder({
+        id: testFolderId,
+        name: 'Test Folder',
+        parentId: null,
+        sdId: testSdId,
+        order: 0,
+        deleted: false,
+      });
+
+      // Create a note with folder and specific timestamps
+      const testNote4Id = '550e8400-e29b-41d4-a716-446655440004';
+      const createdTime = 1700000000000; // Nov 14, 2023
+      const modifiedTime = 1700100000000; // Nov 15, 2023
+      await repository.upsertNote({
+        id: testNote4Id,
+        title: 'Note with Metadata',
+        sdId: testSdId,
+        folderId: testFolderId,
+        created: createdTime,
+        modified: modifiedTime,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'This note has folder and timestamps',
+        contentText: 'This note has folder and timestamps',
+      });
+
+      // Search for the note
+      const results = await repository.searchNotesExcludingTasks('metadata');
+
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({
+        noteId: testNote4Id,
+        folderId: testFolderId,
+        created: createdTime,
+        modified: modifiedTime,
+        sdId: testSdId,
+      });
+    });
   });
 });

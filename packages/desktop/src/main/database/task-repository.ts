@@ -744,7 +744,11 @@ export class TaskRepository {
         t.priority,
         ps.name as state_name,
         ps.color as state_color,
-        p.slug_prefix as project_slug_prefix
+        p.slug_prefix as project_slug_prefix,
+        n.folder_id,
+        n.created,
+        n.modified,
+        n.sd_id
       FROM tasks_fts
       INNER JOIN tasks t ON tasks_fts.note_id = t.note_id
       INNER JOIN notes n ON t.note_id = n.id
@@ -766,6 +770,10 @@ export class TaskRepository {
       state_name: string;
       state_color: string;
       project_slug_prefix: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      sd_id: string;
     }>(sql, [fts5Query, limit]);
 
     return rows.map(
@@ -782,6 +790,10 @@ export class TaskRepository {
         stateName: row.state_name,
         stateColor: row.state_color,
         priority: row.priority as 1 | 2 | 3 | 4 | 5,
+        folderId: row.folder_id,
+        created: row.created,
+        modified: row.modified,
+        sdId: row.sd_id,
       })
     );
   }

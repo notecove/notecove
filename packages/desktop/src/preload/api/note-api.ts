@@ -4,7 +4,7 @@
 
 import { ipcRenderer } from 'electron';
 import type { NoteMetadata } from '../../main/ipc/types';
-import type { NoteCache, HeadingInfo } from '@notecove/shared';
+import type { NoteCache, HeadingInfo, UnifiedSearchResult } from '@notecove/shared';
 
 export const noteApi = {
   load: (noteId: string): Promise<void> => ipcRenderer.invoke('note:load', noteId) as Promise<void>,
@@ -97,59 +97,8 @@ export const noteApi = {
       }[]
     >,
 
-  searchUnified: (
-    query: string,
-    limit?: number
-  ): Promise<
-    (
-      | {
-          type: 'note';
-          noteId: string;
-          title: string;
-          snippet: string;
-          rank: number;
-        }
-      | {
-          type: 'task';
-          taskId: string;
-          noteId: string;
-          title: string;
-          snippet: string;
-          rank: number;
-          projectId: string;
-          projectSlugPrefix: string;
-          stateId: string;
-          stateName: string;
-          stateColor: string;
-          priority: 1 | 2 | 3 | 4 | 5;
-        }
-    )[]
-  > =>
-    ipcRenderer.invoke('note:searchUnified', query, limit) as Promise<
-      (
-        | {
-            type: 'note';
-            noteId: string;
-            title: string;
-            snippet: string;
-            rank: number;
-          }
-        | {
-            type: 'task';
-            taskId: string;
-            noteId: string;
-            title: string;
-            snippet: string;
-            rank: number;
-            projectId: string;
-            projectSlugPrefix: string;
-            stateId: string;
-            stateName: string;
-            stateColor: string;
-            priority: 1 | 2 | 3 | 4 | 5;
-          }
-      )[]
-    >,
+  searchUnified: (query: string, limit?: number): Promise<UnifiedSearchResult[]> =>
+    ipcRenderer.invoke('note:searchUnified', query, limit) as Promise<UnifiedSearchResult[]>,
 
   getCountForFolder: (sdId: string, folderId: string | null): Promise<number> =>
     ipcRenderer.invoke('note:getCountForFolder', sdId, folderId) as Promise<number>,

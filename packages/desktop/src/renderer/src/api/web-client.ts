@@ -350,6 +350,10 @@ export const webClient: typeof window.electronAPI = {
             title: string;
             snippet: string;
             rank: number;
+            sdId?: string;
+            folderId?: string | null;
+            created?: number;
+            modified?: number;
           }[]
         >('GET', `/api/search?${params.toString()}`);
         // Convert to unified format (notes only)
@@ -359,6 +363,10 @@ export const webClient: typeof window.electronAPI = {
           title: r.title,
           snippet: r.snippet,
           rank: r.rank,
+          sdId: r.sdId ?? '',
+          folderId: r.folderId ?? null,
+          created: r.created ?? 0,
+          modified: r.modified ?? 0,
         }));
       } catch {
         return [];

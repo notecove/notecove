@@ -10,6 +10,7 @@ import type {
   PollingGroupStoredSettings,
   PollingGroupStatus,
   KanbanBoardConfig,
+  UnifiedSearchResult,
 } from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 
@@ -78,34 +79,7 @@ declare global {
             rank: number;
           }[]
         >;
-        searchUnified: (
-          query: string,
-          limit?: number
-        ) => Promise<
-          (
-            | {
-                type: 'note';
-                noteId: string;
-                title: string;
-                snippet: string;
-                rank: number;
-              }
-            | {
-                type: 'task';
-                taskId: string;
-                noteId: string;
-                title: string;
-                snippet: string;
-                rank: number;
-                projectId: string;
-                projectSlugPrefix: string;
-                stateId: string;
-                stateName: string;
-                stateColor: string;
-                priority: 1 | 2 | 3 | 4 | 5;
-              }
-          )[]
-        >;
+        searchUnified: (query: string, limit?: number) => Promise<UnifiedSearchResult[]>;
         getCountForFolder: (sdId: string, folderId: string | null) => Promise<number>;
         getAllNotesCount: (sdId: string) => Promise<number>;
         getDeletedNoteCount: (sdId: string) => Promise<number>;

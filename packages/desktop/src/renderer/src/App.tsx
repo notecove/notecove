@@ -60,8 +60,20 @@ function App(): React.ReactElement {
   const [featureFlagsOpen, setFeatureFlagsOpen] = useState(false);
   const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
+
+  // Expose setSearchPanelOpen for E2E tests
+  // Note: Always exposed for testing. In production, Electron app is packaged differently.
+  useEffect(() => {
+    (
+      window as unknown as { __test_setSearchPanelOpen: typeof setSearchPanelOpen }
+    ).__test_setSearchPanelOpen = setSearchPanelOpen;
+  }, []);
   const [commentPanelOpen, setCommentPanelOpen] = useState(false);
   const [activeSdId, setActiveSdId] = useState<string | undefined>(undefined);
+  const [activeSdName, setActiveSdName] = useState<string | undefined>(undefined);
+  // Selected note metadata for breadcrumb
+  const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
+  const [selectedNoteSdId, setSelectedNoteSdId] = useState<string | undefined>(undefined);
   // Selected folder ID - lifted from FolderPanel for window isolation
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [selectedFolderLoaded, setSelectedFolderLoaded] = useState(false);
@@ -336,17 +348,21 @@ function App(): React.ReactElement {
       return;
     }
 
-    const fetchNoteTitle = async (): Promise<void> => {
+    const fetchNoteMetadata = async (): Promise<void> => {
       try {
         const metadata = await window.electronAPI.note.getMetadata(selectedNoteId);
         setSelectedNoteTitle(metadata.title || 'Untitled');
+        setSelectedNoteFolderId(metadata.folderId);
+        setSelectedNoteSdId(metadata.sdId);
       } catch (error: unknown) {
-        console.error('[App] Failed to fetch note title:', error);
+        console.error('[App] Failed to fetch note metadata:', error);
         setSelectedNoteTitle(null);
+        setSelectedNoteFolderId(null);
+        setSelectedNoteSdId(undefined);
       }
     };
-    void fetchNoteTitle();
-  }, [selectedNoteId]);
+    void fetchNoteMetadata();
+  }, [selectedNoteId, setSelectedNoteTitle, setSelectedNoteFolderId, setSelectedNoteSdId]);
 
   // Listen for note title updates to keep titlebar in sync
   useEffect(() => {
@@ -357,11 +373,30 @@ function App(): React.ReactElement {
     });
 
     return unsubscribe;
-  }, [selectedNoteId]);
+  }, [selectedNoteId, setSelectedNoteTitle]);
 
   // Debug: Log when activeSdId changes
   useEffect(() => {
     console.log('[App] activeSdId changed to:', activeSdId);
+  }, [activeSdId]);
+
+  // Fetch SD name when activeSdId changes
+  useEffect(() => {
+    if (!activeSdId) {
+      setActiveSdName(undefined);
+      return;
+    }
+
+    void (async () => {
+      try {
+        const allSds = await window.electronAPI.sd.list();
+        const sd = allSds.find((s) => s.id === activeSdId);
+        setActiveSdName(sd?.name);
+      } catch (err) {
+        console.error('[App] Failed to fetch SD name:', err);
+        setActiveSdName(undefined);
+      }
+    })();
   }, [activeSdId]);
 
   // Close search panel when note changes
@@ -760,19 +795,31 @@ function App(): React.ReactElement {
           }
         })();
       }
-      // Check for Shift+Cmd+F (macOS) or Shift+Ctrl+F (Windows/Linux) to toggle Search
+      // Check for Shift+Cmd+F (macOS) or Shift+Ctrl+F (Windows/Linux) to focus notes search
+      // This provides an alternative to Opt+Cmd+F for focusing the search box
       // Note: When Shift is pressed, event.key is uppercase 'F', not lowercase 'f'
       if (event.key.toLowerCase() === 'f' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
+        // Focus search input in NotesListPanel (same as Opt+Cmd+F)
+        const searchInput = document.querySelector<HTMLInputElement>(
+          'input[placeholder*="Search"]'
+        );
+        searchInput?.focus();
+      }
+      // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-note search
+      // This handles the keyboard event directly (in addition to menu accelerator) for E2E tests
+      if (event.key.toLowerCase() === 'f' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
         if (selectedNoteId) {
-          setSearchPanelOpen((prev) => !prev);
+          setSearchPanelOpen(true);
         }
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
+    // Use capture phase to intercept events before they reach the editor
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
   }, [selectedNoteId]);
 
@@ -976,8 +1023,6 @@ function App(): React.ReactElement {
     const cleanupFindInNote = window.electronAPI.menu.onFindInNote(() => {
       if (selectedNoteId) {
         setSearchPanelOpen(true);
-      } else {
-        console.log('[Menu] No note selected for Find in Note');
       }
     });
 
@@ -1380,6 +1425,9 @@ function App(): React.ReactElement {
                 onCommentPanelClose={() => {
                   setCommentPanelOpen(false);
                 }}
+                noteTitle={selectedNoteTitle}
+                noteFolderId={selectedNoteFolderId}
+                noteSdId={selectedNoteSdId}
                 onCommentAdded={() => {
                   setCommentPanelOpen(true);
                 }}
@@ -1471,6 +1519,7 @@ function App(): React.ReactElement {
                             onNoteSelect={handleNoteSelect}
                             onNoteCreated={setNewlyCreatedNoteId}
                             activeSdId={activeSdId}
+                            activeSdName={activeSdName}
                             selectedFolderId={selectedFolderId}
                             tagFilters={tagFilters}
                             exportTrigger={exportTrigger}
@@ -1502,6 +1551,9 @@ function App(): React.ReactElement {
                             onCommentPanelClose={() => {
                               setCommentPanelOpen(false);
                             }}
+                            noteTitle={selectedNoteTitle}
+                            noteFolderId={selectedNoteFolderId}
+                            noteSdId={selectedNoteSdId}
                             onCommentAdded={() => {
                               setCommentPanelOpen(true);
                             }}

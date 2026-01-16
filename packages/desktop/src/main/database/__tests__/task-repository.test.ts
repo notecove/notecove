@@ -702,6 +702,31 @@ describe('TaskRepository', () => {
     });
   });
 
+  describe('searchTasksWithSnippet', () => {
+    it('should include metadata (folderId, created, modified, sdId) in search results', async () => {
+      const taskInput = createTestTaskInput({
+        title: 'Task with metadata for search',
+        content: 'This task has specific timestamps and folder',
+      });
+
+      const task = await repository.createTask(taskInput);
+
+      // Search for the task
+      const results = await repository.searchTasksWithSnippet('metadata');
+
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({
+        type: 'task',
+        taskId: task.id, // Task's noteId is the same as its id
+        folderId: testFolderId, // Tasks are created in the test folder
+        sdId: testSdId,
+      });
+      // Verify timestamps are not the old hardcoded 0 value
+      expect(results[0]!.created).toBeGreaterThan(0);
+      expect(results[0]!.modified).toBeGreaterThan(0);
+    });
+  });
+
   describe('formatSlug', () => {
     it('should format task slug correctly', async () => {
       const task = await repository.createTask(createTestTaskInput());

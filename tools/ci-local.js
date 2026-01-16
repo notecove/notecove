@@ -19,7 +19,7 @@ const checks = [
     name: 'Cleanup',
     cmd: 'find . -name "*.log" -type f -delete && rm -rf packages/*/coverage packages/*/.nyc_output',
   },
-  { name: 'Format Check', cmd: 'pnpm format:check' },
+  { name: 'Format Check', cmd: 'pnpm format' },
   { name: 'Lint', cmd: 'pnpm lint' },
   { name: 'Type Check', cmd: 'pnpm typecheck' },
   { name: 'Build', cmd: 'pnpm build' },

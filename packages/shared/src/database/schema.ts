@@ -279,6 +279,10 @@ export interface SearchResult {
   title: string;
   snippet: string; // Highlighted snippet from search
   rank: number; // FTS5 rank score
+  folderId: UUID | null;
+  created: number;
+  modified: number;
+  sdId: string;
 }
 
 /**
@@ -291,6 +295,10 @@ export type UnifiedSearchResult =
       title: string;
       snippet: string;
       rank: number;
+      folderId: UUID | null;
+      created: number;
+      modified: number;
+      sdId: string;
     }
   | {
       type: 'task';
@@ -305,6 +313,10 @@ export type UnifiedSearchResult =
       stateName: string;
       stateColor: string;
       priority: 1 | 2 | 3 | 4 | 5;
+      folderId: UUID | null;
+      created: number;
+      modified: number;
+      sdId: string;
     };
 
 /**

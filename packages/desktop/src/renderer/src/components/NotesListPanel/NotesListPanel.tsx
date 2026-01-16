@@ -104,6 +104,7 @@ interface NotesListPanelProps {
   onNoteSelect: (noteId: string | null) => void;
   onNoteCreated?: (noteId: string) => void;
   activeSdId?: string | undefined;
+  activeSdName?: string | undefined;
   /** Selected folder ID (controlled by parent for window isolation) */
   selectedFolderId: string | null;
   tagFilters?: Record<string, 'include' | 'exclude'>;
@@ -124,6 +125,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   onNoteSelect,
   onNoteCreated,
   activeSdId,
+  activeSdName,
   selectedFolderId,
   tagFilters = DEFAULT_TAG_FILTERS,
   exportTrigger,
@@ -269,75 +271,72 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   }, []);
 
   // Perform unified search (notes and tasks)
-  const performSearch = useCallback(
-    async (query: string) => {
-      setLoading(true);
-      setError(null);
-      setIsSearching(true);
+  const performSearch = useCallback(async (query: string) => {
+    setLoading(true);
+    setError(null);
+    setIsSearching(true);
 
-      try {
-        const searchResults = await window.electronAPI.note.searchUnified(query, 50);
+    try {
+      const searchResults = await window.electronAPI.note.searchUnified(query, 50);
 
-        // Separate note and task results
-        const noteResults: Note[] = [];
-        const taskResults: TaskCache[] = [];
+      // Separate note and task results
+      const noteResults: Note[] = [];
+      const taskResults: TaskCache[] = [];
 
-        for (const result of searchResults) {
-          if (result.type === 'note') {
-            noteResults.push({
-              id: result.noteId,
-              title: result.title,
-              sdId: activeSdId ?? '', // Search results are display-only
-              folderId: null, // Search results don't have folder info
-              created: 0,
-              modified: 0,
-              deleted: false,
-              pinned: false,
-              contentPreview: result.snippet,
-              contentText: result.snippet,
-            });
-          } else {
-            // Task result - convert to TaskCache format
-            taskResults.push({
-              id: result.taskId,
-              title: result.title,
-              sdId: activeSdId ?? '',
-              folderId: null,
-              created: 0,
-              modified: 0,
-              deleted: false,
-              pinned: false,
-              projectId: result.projectId,
-              stateId: result.stateId,
-              priority: result.priority,
-              typeId: null,
-              color: null,
-              parentTaskId: null,
-              contentPreview: result.snippet,
-              stateName: result.stateName,
-              stateColor: result.stateColor,
-              isTerminal: false,
-              typeName: null,
-              childCount: 0,
-              hasUncompletedBlockers: false,
-              projectSlugPrefix: result.projectSlugPrefix,
-            });
-          }
+      for (const result of searchResults) {
+        if (result.type === 'note') {
+          noteResults.push({
+            id: result.noteId,
+            title: result.title,
+            sdId: result.sdId,
+            folderId: result.folderId,
+            created: result.created,
+            modified: result.modified,
+            deleted: false,
+            pinned: false,
+            contentPreview: result.snippet,
+            contentText: result.snippet,
+          });
+        } else {
+          // Task result - convert to TaskCache format
+          taskResults.push({
+            id: result.taskId,
+            title: result.title,
+            sdId: result.sdId,
+            folderId: result.folderId,
+            created: result.created,
+            modified: result.modified,
+            deleted: false,
+            pinned: false,
+            projectId: result.projectId,
+            stateId: result.stateId,
+            priority: result.priority,
+            typeId: null,
+            color: null,
+            parentTaskId: null,
+            contentPreview: result.snippet,
+            stateName: result.stateName,
+            stateColor: result.stateColor,
+            isTerminal: false,
+            typeName: null,
+            childCount: 0,
+            hasUncompletedBlockers: false,
+            projectSlugPrefix: result.projectSlugPrefix,
+          });
         }
-
-        setNotes(noteResults);
-        setSearchTasks(taskResults);
-      } catch (err) {
-        console.error('Failed to search:', err);
-        setError(err instanceof Error ? err.message : 'Failed to search');
-        setNotes([]);
-        setSearchTasks([]);
-      } finally {
-        setLoading(false);
       }
-    },
-    [activeSdId]
-  );
+
+      setNotes(noteResults);
+      setSearchTasks(taskResults);
+    } catch (err) {
+      console.error('Failed to search:', err);
+      setError(err instanceof Error ? err.message : 'Failed to search');
+      setNotes([]);
+      setSearchTasks([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   // Note: selectedNoteId is now window-local state, not persisted globally
 
@@ -1538,11 +1537,32 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     return path.join(' / ');
   };
 
-  // Get folder path for a note (returns null for root notes)
-  const getFolderPathForNote = (folderId: string | null): string | null => {
-    if (!folderId) return null;
-    const path = buildFolderPath(folderId, folders);
-    return path || null;
+  // Get folder path for a note including SD name (returns null for root notes without SD)
+  const getFolderPathForNote = (folderId: string | null, sdId: string): string | null => {
+    const folderPath = folderId ? buildFolderPath(folderId, folders) : '';
+
+    // Determine SD name to display
+    let sdName: string | undefined;
+    if (sdId === activeSdId) {
+      // Use the cached active SD name
+      sdName = activeSdName;
+    } else {
+      // For cross-SD search results, we would need to fetch the SD name
+      // For now, we'll show the SD ID if name isn't available
+      // TODO: Consider caching SD names or fetching them
+      sdName = sdId;
+    }
+
+    // If no SD name and no folder path, return null
+    if (!sdName && !folderPath) return null;
+
+    // Build full path: "SD Name / Folder / Path"
+    if (folderPath) {
+      return sdName ? `${sdName} / ${folderPath}` : folderPath;
+    } else {
+      // Root note - just show SD name
+      return sdName || null;
+    }
   };
 
   return (
@@ -1761,7 +1781,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           }}
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
-                          folderPath={getFolderPathForNote(note.folderId)}
+                          folderPath={getFolderPathForNote(note.folderId, note.sdId)}
                         />
                       );
                     })}

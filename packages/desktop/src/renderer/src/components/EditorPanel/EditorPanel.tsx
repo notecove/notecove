@@ -16,6 +16,7 @@ import {
 import { TipTapEditor } from './TipTapEditor';
 import { HistoryPanel } from '../HistoryPanel/HistoryPanel';
 import { CommentPanel } from '../CommentPanel';
+import { NoteBreadcrumb } from './NoteBreadcrumb';
 
 const COMMENT_PANEL_STORAGE_KEY = 'notecove-comment-panel-size';
 const DEFAULT_COMMENT_PANEL_SIZE = 40; // 40% of editor width
@@ -35,6 +36,12 @@ interface EditorPanelProps {
   onCommentPanelClose?: () => void;
   /** Called when user adds a comment - parent can use to open panel */
   onCommentAdded?: () => void;
+  /** Note title for breadcrumb */
+  noteTitle?: string | null;
+  /** Note folder ID for breadcrumb */
+  noteFolderId?: string | null;
+  /** Note SD ID for breadcrumb */
+  noteSdId?: string | undefined;
 }
 
 export const EditorPanel: React.FC<EditorPanelProps> = ({
@@ -50,6 +57,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   showCommentPanel = false,
   onCommentPanelClose,
   onCommentAdded,
+  noteTitle,
+  noteFolderId,
+  noteSdId,
 }) => {
   const theme = useTheme();
   const [isNoteDeleted, setIsNoteDeleted] = useState(false);
@@ -157,6 +167,13 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
         {/* Editor Panel */}
         <Panel id="editor-panel" order={1} minSize={40}>
           <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            {/* Breadcrumb path */}
+            <NoteBreadcrumb
+              noteId={selectedNoteId}
+              noteTitle={noteTitle}
+              noteFolderId={noteFolderId}
+              noteSdId={noteSdId}
+            />
             {/* Use key to force recreation of editor when switching notes */}
             <TipTapEditor
               key={selectedNoteId}

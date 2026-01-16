@@ -290,12 +290,20 @@ export class NoteRepository {
       title: string;
       content: string;
       rank: number;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      sd_id: string;
     }>(
       `SELECT
         notes_fts.note_id,
         notes_fts.title,
         snippet(notes_fts, 2, '', '', '...', 32) as content,
-        notes_fts.rank
+        notes_fts.rank,
+        notes.folder_id,
+        notes.created,
+        notes.modified,
+        notes.sd_id
       FROM notes_fts
       INNER JOIN notes ON notes_fts.note_id = notes.id
       WHERE notes_fts MATCH ? AND notes.deleted = 0
@@ -309,6 +317,10 @@ export class NoteRepository {
       title: row.title,
       snippet: row.content,
       rank: row.rank,
+      folderId: row.folder_id,
+      created: row.created,
+      modified: row.modified,
+      sdId: row.sd_id,
     }));
   }
 
@@ -359,12 +371,20 @@ export class NoteRepository {
       title: string;
       content: string;
       rank: number;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      sd_id: string;
     }>(
       `SELECT
         notes_fts.note_id,
         notes_fts.title,
         snippet(notes_fts, 2, '', '', '...', 32) as content,
-        notes_fts.rank
+        notes_fts.rank,
+        notes.folder_id,
+        notes.created,
+        notes.modified,
+        notes.sd_id
       FROM notes_fts
       INNER JOIN notes ON notes_fts.note_id = notes.id
       LEFT JOIN tasks ON notes.id = tasks.note_id
@@ -379,6 +399,10 @@ export class NoteRepository {
       title: row.title,
       snippet: row.content,
       rank: row.rank,
+      folderId: row.folder_id,
+      created: row.created,
+      modified: row.modified,
+      sdId: row.sd_id,
     }));
   }
 
@@ -441,12 +465,12 @@ export class NoteRepository {
     // For performance, we limit to a reasonable number and filter.
 
     const baseQuery = excludeTasks
-      ? `SELECT notes.id, notes.title, notes.content_preview
+      ? `SELECT notes.id, notes.title, notes.content_preview, notes.folder_id, notes.created, notes.modified, notes.sd_id
          FROM notes
          LEFT JOIN tasks ON notes.id = tasks.note_id
          WHERE notes.deleted = 0 AND tasks.note_id IS NULL
          ORDER BY notes.modified DESC`
-      : `SELECT notes.id, notes.title, notes.content_preview
+      : `SELECT notes.id, notes.title, notes.content_preview, notes.folder_id, notes.created, notes.modified, notes.sd_id
          FROM notes
          WHERE notes.deleted = 0
          ORDER BY notes.modified DESC`;
@@ -455,6 +479,10 @@ export class NoteRepository {
       id: string;
       title: string;
       content_preview: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      sd_id: string;
     }>(baseQuery);
 
     const results: SearchResult[] = [];
@@ -471,6 +499,10 @@ export class NoteRepository {
             title: row.title,
             snippet: row.content_preview || '',
             rank: 0, // Exact match, high priority
+            folderId: row.folder_id,
+            created: row.created,
+            modified: row.modified,
+            sdId: row.sd_id,
           });
         }
       } catch {

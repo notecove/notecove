@@ -302,6 +302,7 @@ describe('Multi-SD Bugs', () => {
       };
 
       mockElectronAPI.sd.list.mockResolvedValue([sd1, sd2]);
+      mockElectronAPI.sd.getActive.mockResolvedValue('sd-1');
 
       // Mock DIFFERENT folder structures for each SD
       mockElectronAPI.folder.list.mockImplementation((sdId: string) => {
@@ -373,6 +374,7 @@ describe('Multi-SD Bugs', () => {
       };
 
       mockElectronAPI.sd.list.mockResolvedValue([sd1, sd2]);
+      mockElectronAPI.sd.getActive.mockResolvedValue('sd-1');
 
       // Initially, both SDs have no folders
       mockElectronAPI.folder.list.mockResolvedValue([]);

@@ -181,6 +181,10 @@ export class SqliteDatabase implements Database {
           title: r.title,
           snippet: r.snippet,
           rank: r.rank,
+          folderId: r.folderId,
+          created: r.created,
+          modified: r.modified,
+          sdId: r.sdId,
         })
       ),
       ...taskResults,

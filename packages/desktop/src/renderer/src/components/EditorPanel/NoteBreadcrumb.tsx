@@ -1,0 +1,158 @@
+/**
+ * Note Breadcrumb Component
+ *
+ * Displays the full path to the current note: SD Name / Folder / Path / Note Title
+ */
+
+import React, { useEffect, useState } from 'react';
+import { Box, Typography } from '@mui/material';
+import { Home as HomeIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material';
+
+interface NoteBreadcrumbProps {
+  noteId: string | null;
+  noteTitle?: string | null | undefined;
+  noteFolderId?: string | null | undefined;
+  noteSdId?: string | undefined;
+}
+
+interface FolderInfo {
+  id: string;
+  name: string;
+  parentId: string | null;
+}
+
+export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
+  noteId,
+  noteTitle,
+  noteFolderId,
+  noteSdId,
+}) => {
+  const [sdName, setSdName] = useState<string>('');
+  const [folderPath, setFolderPath] = useState<string[]>([]);
+
+  // Fetch SD name
+  useEffect(() => {
+    if (!noteSdId) {
+      setSdName('');
+      return;
+    }
+
+    void (async () => {
+      try {
+        const allSds = await window.electronAPI.sd.list();
+        const sd = allSds.find((s) => s.id === noteSdId);
+        setSdName(sd?.name || '');
+      } catch (err) {
+        console.error('[NoteBreadcrumb] Failed to fetch SD name:', err);
+        setSdName('');
+      }
+    })();
+  }, [noteSdId]);
+
+  // Build folder path
+  useEffect(() => {
+    if (!noteFolderId || !noteSdId) {
+      setFolderPath([]);
+      return;
+    }
+
+    void (async () => {
+      try {
+        // Fetch all folders for this SD
+        const folders = await window.electronAPI.folder.list(noteSdId);
+
+        // Build path from folderId up to root
+        const path: string[] = [];
+        let currentId: string | null = noteFolderId;
+
+        while (currentId) {
+          const folder = folders.find((f: FolderInfo) => f.id === currentId);
+          if (!folder) break;
+
+          path.unshift(folder.name);
+          currentId = folder.parentId;
+        }
+
+        setFolderPath(path);
+      } catch (err) {
+        console.error('[NoteBreadcrumb] Failed to build folder path:', err);
+        setFolderPath([]);
+      }
+    })();
+  }, [noteFolderId, noteSdId]);
+
+  // Don't render if no note is selected
+  if (!noteId) {
+    return null;
+  }
+
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        px: 2,
+        py: 1,
+        borderBottom: 1,
+        borderColor: 'divider',
+        backgroundColor: 'background.paper',
+        minHeight: 40,
+        flexShrink: 0,
+      }}
+    >
+      {/* SD Name */}
+      {sdName && (
+        <>
+          <HomeIcon sx={{ fontSize: 16, mr: 0.5, color: 'text.secondary' }} />
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              fontSize: '0.813rem',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {sdName}
+          </Typography>
+        </>
+      )}
+
+      {/* Folder Path */}
+      {folderPath.map((folderName, index) => (
+        <React.Fragment key={index}>
+          <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              fontSize: '0.813rem',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {folderName}
+          </Typography>
+        </React.Fragment>
+      ))}
+
+      {/* Note Title */}
+      {noteTitle && (
+        <>
+          <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.primary',
+              fontSize: '0.813rem',
+              fontWeight: 500,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {noteTitle}
+          </Typography>
+        </>
+      )}
+    </Box>
+  );
+};

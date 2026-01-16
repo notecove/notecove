@@ -601,7 +601,9 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     // Switch to Test Storage SD (the default SD created by TEST_STORAGE_DIR env var)
     console.log('[Test] Switching to Test Storage SD...');
-    const testStorageSdButton = window1.getByRole('button', { name: /Test Storage/ });
+    const testStorageSdButton = window1.locator('[data-testid^="folder-tree-node-sd:"]', {
+      hasText: 'Test Storage',
+    });
     await testStorageSdButton.click();
     await window1.waitForTimeout(1000);
 
@@ -713,7 +715,9 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     // Switch to Test Storage SD and back
     console.log('[Test] Switching to Test Storage SD in instance 2...');
-    const testStorageSdButton2 = window2.getByRole('button', { name: /Test Storage/ });
+    const testStorageSdButton2 = window2.locator('[data-testid^="folder-tree-node-sd:"]', {
+      hasText: 'Test Storage',
+    });
     await testStorageSdButton2.click();
     await window2.waitForTimeout(1000);
 
