@@ -25,6 +25,7 @@ import { verifyBase32Migration, generateMigrationReport } from './verify-base32-
 import { shardNoteDirectories, verifyNoteSharding } from './shard-notes';
 import { buildMediaHashMapping } from './map-media-hash';
 import { moveMediaFiles, verifyMediaFileMove } from './move-media-files';
+import { updateContentReferences, verifyContentReferences } from './update-content-references';
 import { generateBase32Id } from '@notecove/shared';
 import type { MigrationStats, IdMigrationMap } from './types';
 
@@ -408,12 +409,48 @@ async function main(): Promise<void> {
 
     // Phase 8: Update note content references
     progress.startPhase('Phase 8: Updating content references');
-    if (options.dryRun) {
-      progress.info('Would update media references in note content');
-    } else {
-      // TODO: Implement Phase 13.10 - updateContentReferences()
-      progress.info('Content reference update not yet implemented');
+
+    if (!idMap) {
+      progress.error('ID mapping not available');
+      throw new Error('ID mapping required for Phase 8');
     }
+
+    const updateContentResult = await updateContentReferences(
+      options.sdPath,
+      idMap,
+      migrationLog,
+      {
+        dryRun: options.dryRun,
+        verbose: options.verbose,
+        profileId: options.profileId,
+        instanceId: migrationInstanceId,
+        onProgress: progressCallback,
+      }
+    );
+
+    progress.finishProgress();
+
+    if (!updateContentResult.success) {
+      progress.error(`Content reference update failed: ${updateContentResult.error}`);
+      throw new Error('Content reference update failed');
+    }
+
+    progress.info(`Updated ${updateContentResult.notesUpdated} notes`);
+    progress.info(`Replaced ${updateContentResult.referencesUpdated} media references`);
+
+    // Verify content reference updates
+    if (!options.dryRun && updateContentResult.notesUpdated > 0) {
+      const verification = await verifyContentReferences(options.sdPath, idMap);
+      if (!verification.valid) {
+        progress.error('Content reference verification failed');
+        for (const error of verification.errors) {
+          progress.error(`  ${error}`);
+        }
+        throw new Error('Content reference verification failed');
+      }
+      progress.success('Content reference verification passed');
+    }
+
     progress.endPhase();
 
     // Record end time
