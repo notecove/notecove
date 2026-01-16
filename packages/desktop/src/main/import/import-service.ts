@@ -203,6 +203,44 @@ export class ImportService {
         console.log(`[Import] Resolving wikilinks across ${noteIds.length} notes...`);
         this.updateProgress({ phase: 'resolving-links' });
 
+        // Extract all wikilink titles from imported notes to search database for existing notes
+        const wikilinkTitles = new Set<string>();
+        const titleMarkerPattern = /\[\[__import_title__:([^\]#]+)(?:#[^\]]+)?\]\]/g;
+
+        for (const noteId of noteIds) {
+          if (!noteId) continue;
+          const noteDoc = this.crdtManager.getNoteDoc(noteId);
+          if (!noteDoc) continue;
+
+          const prosemirrorJson = this.yFragmentToProsemirrorJson(noteDoc.content);
+          const contentText = this.extractPlainText(prosemirrorJson);
+
+          // Extract all wikilink titles from this note's content
+          let match;
+          while ((match = titleMarkerPattern.exec(contentText)) !== null) {
+            const title = match[1]?.trim().toLowerCase();
+            if (title) {
+              wikilinkTitles.add(title);
+            }
+          }
+        }
+
+        // Search database for existing notes with matching titles
+        if (wikilinkTitles.size > 0) {
+          console.log(`[Import] Searching database for ${wikilinkTitles.size} wikilink targets...`);
+          const allNotes = await this.database.getNotesBySd(options.sdId);
+
+          for (const note of allNotes) {
+            const normalizedTitle = note.title?.toLowerCase();
+            if (normalizedTitle && wikilinkTitles.has(normalizedTitle)) {
+              // Don't override notes from import batch
+              if (!titleToNoteId.has(normalizedTitle)) {
+                titleToNoteId.set(normalizedTitle, note.id);
+              }
+            }
+          }
+        }
+
         for (let i = 0; i < noteIds.length; i++) {
           const noteId = noteIds[i];
           if (!noteId) continue;
