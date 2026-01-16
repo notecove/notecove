@@ -38,6 +38,10 @@ import {
   buildFolderPath as sharedBuildFolderPath,
   getFolderPathForNote as sharedGetFolderPathForNote,
 } from './utils/folder-path';
+import {
+  getRecentlyDeletedFolderId as sharedGetRecentlyDeletedFolderId,
+  isRecentlyDeletedFolder as sharedIsRecentlyDeletedFolder,
+} from './database/types';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {
@@ -236,6 +240,14 @@ interface NoteCoveBridge {
     sdName: string | undefined,
     folders: FolderInfo[]
   ): string | null; // Get full folder path including SD name
+
+  // Recently Deleted folder utilities
+  getRecentlyDeletedFolderId(sdId: string | undefined): string; // Get folder ID for Recently Deleted virtual folder
+  isRecentlyDeletedFolder(folderId: string): boolean; // Check if folder ID is a Recently Deleted folder
+
+  // Note delete/restore operations
+  markNoteDeleted(noteId: string): void; // Soft delete a note
+  markNoteRestored(noteId: string): void; // Restore a deleted note
 
   // Snapshot caching operations (matches desktop format)
   // Load note from cached state, returns true if cache was used
@@ -1586,6 +1598,60 @@ const bridge: NoteCoveBridge = {
     folders: FolderInfo[]
   ): string | null {
     return sharedGetFolderPathForNote(folderId, sdName, folders);
+  },
+
+  /**
+   * Get the folder ID for the Recently Deleted virtual folder.
+   * In single SD mode, returns "recently-deleted".
+   * In multi-SD mode, returns "recently-deleted:{sdId}".
+   *
+   * @param sdId - Optional Storage Directory ID for multi-SD mode
+   * @returns The folder ID for the Recently Deleted folder
+   */
+  getRecentlyDeletedFolderId(sdId: string | undefined): string {
+    return sharedGetRecentlyDeletedFolderId(sdId);
+  },
+
+  /**
+   * Check if a folder ID represents a Recently Deleted virtual folder.
+   *
+   * @param folderId - The folder ID to check
+   * @returns True if this is a Recently Deleted folder ID
+   */
+  isRecentlyDeletedFolder(folderId: string): boolean {
+    return sharedIsRecentlyDeletedFolder(folderId);
+  },
+
+  /**
+   * Soft delete a note by marking it as deleted in the CRDT.
+   * This sets the deleted flag to true and updates the modified timestamp.
+   *
+   * @param noteId - The ID of the note to delete
+   * @throws Error if note is not loaded
+   */
+  markNoteDeleted(noteId: string): void {
+    const noteDoc = this._openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not loaded`);
+    }
+    const note = new NoteDoc(noteDoc);
+    note.markDeleted();
+  },
+
+  /**
+   * Restore a deleted note by clearing the deleted flag in the CRDT.
+   * This sets the deleted flag to false and updates the modified timestamp.
+   *
+   * @param noteId - The ID of the note to restore
+   * @throws Error if note is not loaded
+   */
+  markNoteRestored(noteId: string): void {
+    const noteDoc = this._openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not loaded`);
+    }
+    const note = new NoteDoc(noteDoc);
+    note.markRestored();
   },
 
   // ==================== Snapshot Caching Operations ====================

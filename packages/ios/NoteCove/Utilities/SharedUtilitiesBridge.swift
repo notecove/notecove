@@ -111,6 +111,50 @@ final class SharedUtilitiesBridge {
 
         return result.toString()
     }
+
+    /// Get the folder ID for the Recently Deleted virtual folder.
+    /// In single SD mode, returns "recently-deleted".
+    /// In multi-SD mode, returns "recently-deleted:{sdId}".
+    /// - Parameter sdId: Optional Storage Directory ID for multi-SD mode
+    /// - Returns: The folder ID for the Recently Deleted folder
+    func getRecentlyDeletedFolderId(sdId: String?) -> String {
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            NSLog("[SharedUtilitiesBridge] Bridge not initialized, returning default recently deleted ID")
+            return sdId != nil ? "recently-deleted:\(sdId!)" : "recently-deleted"
+        }
+
+        let sdIdArg: Any = sdId ?? NSNull()
+
+        guard let result = bridge.invokeMethod(
+            "getRecentlyDeletedFolderId",
+            withArguments: [sdIdArg]
+        ) else {
+            NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId returned nil")
+            return sdId != nil ? "recently-deleted:\(sdId!)" : "recently-deleted"
+        }
+
+        return result.toString()
+    }
+
+    /// Check if a folder ID represents a Recently Deleted virtual folder.
+    /// - Parameter folderId: The folder ID to check
+    /// - Returns: True if this is a Recently Deleted folder ID
+    func isRecentlyDeletedFolder(folderId: String) -> Bool {
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            NSLog("[SharedUtilitiesBridge] Bridge not initialized, using fallback check")
+            return folderId == "recently-deleted" || folderId.hasPrefix("recently-deleted:")
+        }
+
+        guard let result = bridge.invokeMethod(
+            "isRecentlyDeletedFolder",
+            withArguments: [folderId]
+        ) else {
+            NSLog("[SharedUtilitiesBridge] isRecentlyDeletedFolder returned nil")
+            return folderId == "recently-deleted" || folderId.hasPrefix("recently-deleted:")
+        }
+
+        return result.toBool()
+    }
 }
 
 // MARK: - FolderInfo Conversion Extension

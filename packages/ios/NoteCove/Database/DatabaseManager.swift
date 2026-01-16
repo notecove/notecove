@@ -351,6 +351,13 @@ final class DatabaseManager {
         }
     }
 
+    /// Permanently delete a note from the database (hard delete)
+    func deleteNote(id: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM notes WHERE id = ?", arguments: [id])
+        }
+    }
+
     /// Update only the modified timestamp for a note
     /// This is a lightweight operation for local auto-saves that doesn't require
     /// loading the full CRDT state just to extract title

@@ -178,6 +178,7 @@ struct CommentReactionInput {
 }
 
 /// Manager for CRDT operations using JavaScriptCore
+// swiftlint:disable type_body_length
 @MainActor
 final class CRDTManager: ObservableObject {
     static let shared = CRDTManager()
@@ -2317,5 +2318,122 @@ final class CRDTManager: ObservableObject {
             authorName: authorName,
             created: Date(timeIntervalSince1970: created / 1000)
         )
+    }
+
+    // MARK: - Note Delete/Restore Operations
+
+    /**
+     * Soft delete a note by marking it as deleted in the CRDT.
+     * The note remains in storage and can be restored later.
+     *
+     * - Parameters:
+     *   - noteId: The ID of the note to delete
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func deleteNote(noteId: String, sdId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Load the note if not already loaded
+        _ = try loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+
+        // Mark as deleted in CRDT
+        bridge.invokeMethod("markNoteDeleted", withArguments: [noteId])
+
+        // Update database: set deleted = true, pinned = false
+        let dbManager = DatabaseManager.shared
+
+        // Fetch current note to preserve other fields
+        guard let note = try? dbManager.fetchNote(id: noteId) else {
+            throw CRDTError.fileNotFound("Note not found in database: \(noteId)")
+        }
+
+        // Update with deleted flag and unpinned
+        var updatedNote = note
+        updatedNote.deleted = true
+        updatedNote.pinned = false
+        updatedNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
+
+        try dbManager.upsertNote(updatedNote)
+
+        print("[CRDTManager] Deleted note: \(noteId)")
+    }
+
+    /**
+     * Restore a deleted note by clearing the deleted flag in the CRDT.
+     *
+     * - Parameters:
+     *   - noteId: The ID of the note to restore
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func restoreNote(noteId: String, sdId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Load the note if not already loaded
+        _ = try loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+
+        // Mark as restored in CRDT
+        bridge.invokeMethod("markNoteRestored", withArguments: [noteId])
+
+        // Update database: set deleted = false
+        let dbManager = DatabaseManager.shared
+
+        // Fetch current note to preserve other fields
+        guard let note = try? dbManager.fetchNote(id: noteId) else {
+            throw CRDTError.fileNotFound("Note not found in database: \(noteId)")
+        }
+
+        // Update with restored flag
+        var updatedNote = note
+        updatedNote.deleted = false
+        updatedNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
+
+        try dbManager.upsertNote(updatedNote)
+
+        print("[CRDTManager] Restored note: \(noteId)")
+    }
+
+    /**
+     * Permanently delete a note from storage and database.
+     * This operation cannot be undone.
+     *
+     * - Parameters:
+     *   - noteId: The ID of the note to permanently delete
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func permanentlyDeleteNote(noteId: String, sdId: String) throws {
+        guard isInitialized else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Look up the SD
+        guard let sd = storageManager.getDirectory(id: sdId),
+              let sdURL = sd.url else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
+        }
+
+        // Delete note directory from disk
+        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        if FileManager.default.fileExists(atPath: notesDir.path) {
+            try FileManager.default.removeItem(at: notesDir)
+        }
+
+        // Delete from database
+        let dbManager = DatabaseManager.shared
+        try dbManager.deleteNote(id: noteId)
+
+        // Delete sync state
+        try? dbManager.deleteNoteSyncState(noteId: noteId, sdId: sdId)
+
+        // Close the note if it's open
+        bridge?.invokeMethod("closeNote", withArguments: [noteId])
+
+        print("[CRDTManager] Permanently deleted note: \(noteId)")
     }
 }
