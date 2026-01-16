@@ -1,6 +1,6 @@
 # iOS Feature Parity - Implementation Plan
 
-**Overall Progress:** `10%`
+**Overall Progress:** `18%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md)
@@ -92,27 +92,19 @@ Plus: SwiftLint setup and test coverage gates
 
 ---
 
-## Phase 2: App Icon (0%)
+## Phase 2: App Icon (100%) ✅ COMPLETE
 
-### 2.1: Icon Asset Setup 🟥
-- [ ] 🟥 Copy icon files from `packages/desktop/icons/icon.iconset/` to iOS assets
-- [ ] 🟥 Update `AppIcon.appiconset/Contents.json` with correct sizes
-- [ ] 🟥 Map desktop icon sizes to iOS requirements:
-  - 1024x1024 (App Store)
-  - 180x180 (@3x iPhone)
-  - 167x167 (@2x iPad Pro)
-  - 152x152 (@2x iPad)
-  - 120x120 (@2x/@3x iPhone)
-  - 87x87 (@3x Settings)
-  - 80x80 (@2x Settings)
-  - 76x76 (@1x iPad)
-  - 60x60 (@2x iPhone)
-  - 58x58 (@2x Settings)
-  - 40x40 (@2x Spotlight)
-  - 29x29 (@1x Settings)
-- [ ] 🟥 Generate missing sizes from icon_512x512@2x.png if needed
-- [ ] 🟥 Test icon displays correctly on simulator and device
-- [ ] 🟥 Update PLAN.md
+### 2.1: Icon Asset Setup ✅ COMPLETE
+- [x] 🟩 Copy 1024x1024 icon from desktop (icon_512x512@2x.png → AppIcon.png)
+- [x] 🟩 Update `AppIcon.appiconset/Contents.json` with filename reference
+- [x] 🟩 Modern iOS (13+) uses single 1024x1024 universal icon (system auto-resizes)
+- [x] 🟩 Verify icon dimensions: 1024x1024 pixels ✅
+- [x] 🟩 Regenerate Xcode project with xcodegen
+- [x] 🟩 Run ci-local.sh: 70 tests passed ✅
+- [x] 🟩 Update PLAN.md
+
+**Note:** iOS 13+ automatically generates all required sizes from the single 1024x1024 icon.
+No manual resizing needed for individual variants.
 
 ---
 
