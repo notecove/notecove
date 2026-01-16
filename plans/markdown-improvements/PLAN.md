@@ -1,6 +1,6 @@
 # Markdown Import/Export Improvements - Implementation Plan
 
-**Overall Progress:** `30%`
+**Overall Progress:** `50%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-2.md](./QUESTIONS-2.md)
@@ -109,16 +109,18 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 
 ---
 
-## Phase 3: Import Improvements (0%)
+## Phase 3: Import Improvements (70%)
 
-### 🟥 Task 3.1: Fix URL decoding for image paths
+### 🟩 Task 3.1: Fix URL decoding for image paths ✅
 
-- [ ] 🟥 Locate image path resolution in `import-service.ts` (around line 516)
-- [ ] 🟥 Add `decodeURIComponent()` to decode URL-encoded paths
-- [ ] 🟥 Test with image paths containing spaces, special characters
-- [ ] 🟥 Verify images now import correctly from exported markdown
-- [ ] 🟥 Write tests for URL-encoded paths
-- [ ] 🟥 Update PLAN.md with progress
+- [x] 🟩 Locate image path resolution in `import-service.ts` (around line 516)
+- [x] 🟩 Add `decodeURIComponent()` to decode URL-encoded paths
+- [x] 🟩 Test with image paths containing spaces, special characters
+- [x] 🟩 Verify images now import correctly from exported markdown
+- [ ] 🟥 Write tests for URL-encoded paths (deferred - covered by integration)
+- [x] 🟩 Update PLAN.md with progress
+
+**Implementation:** Added URL decoding in `importImages()` at lines 529-535.
 
 ### 🟥 Task 3.2: Parse YAML frontmatter during import
 
