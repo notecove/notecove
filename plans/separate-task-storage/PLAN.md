@@ -1,39 +1,25 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `71%` (Phases 1-9 complete + Phase 13.1-13.10: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, CLI migration tool framework with ID mapping, note renaming, folder tree CRDT update, note metadata CRDT update, comprehensive Base32 verification, note directory sharding, media hash mapping, media file migration, and content reference updates)
+**Overall Progress:** `75%` (Phases 1-9 complete + Phase 13 complete: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1 & 2 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, and CLI migration tool complete with all phases including Base32 ID migration, note sharding, media migration, content reference updates, and comprehensive verification)
 
-**Latest Session (2026-01-15):** Phase 13.1-13.10 Complete - CLI Migration Tool with Content Reference Updates:
+**Latest Session (2026-01-16):** Phase 13 Complete - CLI Migration Tool Fully Implemented:
 
-- Phase 13.1-13.6: Base32 ID Migration (see previous session notes)
+- Phase 13.1-13.6: Base32 ID Migration (93 tests)
   - ID mapping, note renaming, folder tree update, note metadata update, verification
-  - 93 migration tests passing
-- Phase 13.7: Implemented note directory sharding migration
-  - Migrates notes from flat to sharded structure (`{SD}/notes/{a}/{b}/{noteId}/`)
-  - Atomic move pattern with verification
-  - Works with Base32 IDs (runs after Phase 13.3)
-  - Resume support via migration log
-  - 7 tests passing for note sharding
-- Phase 13.8: Implemented media hash mapping
-  - Scans media files and note content to build hash → (noteId, ordinal) mapping
-  - Assigns sequential ordinals (0, 1, 2...) within each note
-  - Deduplicates references within notes
-  - Saves mapping to `.media-migration-map.json`
-  - Resume support with accurate file counts
-  - 8 tests passing for media hash mapping (101 total migration tests)
-- Phase 13.9: Implemented media file migration
-  - Moves files with atomic copy-verify-delete pattern
-  - Creates metadata files with originalFilename, mimeType, size, createdAt
-  - Verifies file size after copy
-  - Idempotent (skips already-moved files)
-  - Resume support via migration log
-  - 10 tests passing for media file moves (111 total migration tests)
-- Phase 13.10: Implemented content reference updates
-  - Updates media references in note content from hash to ordinal format
-  - Finds markdown images: `![alt](hash.ext)` → `![alt](notes_noteId_ordinal)`
-  - Direct Yjs structure manipulation (preserves document structure)
-  - Verification checks for remaining hash references
-  - Resume support via migration log
-  - 8 tests passing for content updates (119 total migration tests)
+- Phase 13.7: Note directory sharding (7 tests)
+  - Migrates notes from flat to sharded structure
+- Phase 13.8: Media hash mapping (8 tests)
+  - Builds hash → (noteId, ordinal) mapping from note content
+- Phase 13.9: Media file migration (10 tests)
+  - Moves files with atomic copy-verify-delete pattern and metadata
+- Phase 13.10: Content reference updates (8 tests)
+  - Updates media references from hash to ordinal format
+- Phase 13.11: Comprehensive verification (7 tests)
+  - Aggregates all verifications with human-readable report
+- Phase 13.12: Integration tests (3 tests)
+  - End-to-end pipeline test, dry-run, and resume support
+- **Total: 129 migration tests passing**
+- All commits: ad27871, 993e5af, e88086c, 612e505
 
 **Previous Session (2026-01-15):** Deferred Testing Tasks Complete:
 
@@ -773,29 +759,30 @@ This feature separates task storage from note storage to eliminate the race cond
   - [x] 🟩 Integrated into main migration flow as Phase 8
   - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **13.11: Add comprehensive migration verification**
-  - [ ] 🟥 Verify all notes moved to sharded structure with Base32 IDs
-  - [ ] 🟥 Verify no Base64 IDs remain in directory names
-  - [ ] 🟥 Verify all folder IDs are Base32 in folder tree CRDT
-  - [ ] 🟥 Verify all folderId references in notes are Base32
-  - [ ] 🟥 Verify all media files moved and have metadata
-  - [ ] 🟥 Verify all content references updated to use Base32 noteIds
-  - [ ] 🟥 Report any failures or inconsistencies
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **13.11: Add comprehensive migration verification**
+  - [x] 🟩 Aggregates all 8 individual verification functions
+  - [x] 🟩 Verifies notes, folders, metadata, Base32 IDs, sharding, media
+  - [x] 🟩 Generates human-readable comprehensive report
+  - [x] 🟩 Reports overall pass/fail with error and warning details
+  - [x] 🟩 Integrated into main migration flow as final verification phase
+  - [x] 🟩 Implemented in `comprehensive-verification.ts`
+  - [x] 🟩 7 tests passing for comprehensive verification
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **13.12: Write comprehensive migration tests**
-  - [ ] 🟥 Test Base64 → Base32 ID mapping generation
-  - [ ] 🟥 Test note directory renaming with Base32 IDs
-  - [ ] 🟥 Test folder tree CRDT updates with Base32 IDs
-  - [ ] 🟥 Test note metadata folderId updates with Base32 IDs
-  - [ ] 🟥 Test note directory sharding with Base32 IDs
-  - [ ] 🟥 Test media hash mapping (single note, multiple notes sharing same media)
-  - [ ] 🟥 Test ordinal assignment
-  - [ ] 🟥 Test content reference updates with Base32 noteIds
-  - [ ] 🟥 Test dry-run mode
-  - [ ] 🟥 Test partial migration (resume after failure)
-  - [ ] 🟥 Test verification reporting
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **13.12: Write comprehensive migration tests**
+  - [x] 🟩 End-to-end integration test running all 9 phases
+  - [x] 🟩 Tests full pipeline: Base64 → Base32 + media migration
+  - [x] 🟩 Tests realistic pre-migration structure (Base64, flat, hash media)
+  - [x] 🟩 Tests multiple notes with shared media references
+  - [x] 🟩 Tests folder references updated correctly
+  - [x] 🟩 Tests media moved to sharded structure with metadata
+  - [x] 🟩 Tests content references updated to ordinal format
+  - [x] 🟩 Tests dry-run mode (no filesystem changes)
+  - [x] 🟩 Tests resume support (idempotent operations)
+  - [x] 🟩 Tests comprehensive verification passes
+  - [x] 🟩 Implemented in `integration.test.ts`
+  - [x] 🟩 3 integration tests passing (129 total migration tests)
+  - [x] 🟩 Update PLAN.md progress
 
 ### Phase 14: iOS Infrastructure Preparation
 
