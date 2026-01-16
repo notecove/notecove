@@ -57,3 +57,8 @@ export type {
   UpdateContentReferencesResult,
   UpdateContentReferencesOptions,
 } from './update-content-references';
+export {
+  runComprehensiveMigrationVerification,
+  generateComprehensiveVerificationReport,
+} from './comprehensive-verification';
+export type { ComprehensiveVerificationResult } from './comprehensive-verification';

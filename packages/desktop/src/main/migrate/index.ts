@@ -26,6 +26,10 @@ import { shardNoteDirectories, verifyNoteSharding } from './shard-notes';
 import { buildMediaHashMapping } from './map-media-hash';
 import { moveMediaFiles, verifyMediaFileMove } from './move-media-files';
 import { updateContentReferences, verifyContentReferences } from './update-content-references';
+import {
+  runComprehensiveMigrationVerification,
+  generateComprehensiveVerificationReport,
+} from './comprehensive-verification';
 import { generateBase32Id } from '@notecove/shared';
 import type { MigrationStats, IdMigrationMap } from './types';
 
@@ -455,6 +459,37 @@ async function main(): Promise<void> {
 
     // Record end time
     stats.endTime = Date.now();
+
+    // Comprehensive verification (runs all individual verifications)
+    if (!options.dryRun) {
+      progress.startPhase('Final Verification: Comprehensive migration check');
+
+      if (!idMap) {
+        progress.error('ID mapping not available');
+        throw new Error('ID mapping required for comprehensive verification');
+      }
+
+      const comprehensiveResult = await runComprehensiveMigrationVerification(
+        options.sdPath,
+        idMap,
+        options.profileId
+      );
+
+      // Generate and display comprehensive report
+      const comprehensiveReport = generateComprehensiveVerificationReport(
+        comprehensiveResult,
+        idMap
+      );
+      console.log('\n' + comprehensiveReport + '\n');
+
+      if (!comprehensiveResult.valid) {
+        progress.error('Comprehensive verification failed');
+        throw new Error('Comprehensive verification failed');
+      }
+
+      progress.success('Comprehensive verification passed');
+      progress.endPhase();
+    }
 
     // Run post-migration validation
     const postValidation = await runPostMigrationValidation(options.sdPath, idMap);
