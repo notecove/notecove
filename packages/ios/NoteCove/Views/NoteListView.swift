@@ -29,6 +29,10 @@ struct NoteListView: View {
     @State private var noteForInfo: Note?
     @State private var showingNoteInfo = false
 
+    // Folder path display
+    @State private var allFolderInfos: [FolderInfo] = []
+    @State private var storageDirectoryNames: [String: String] = [:]  // sdId -> name
+
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @ObservedObject private var syncMonitor = SyncMonitor.shared
 
@@ -85,9 +89,14 @@ struct NoteListView: View {
                         .listRowBackground(Color.clear)
                     } else {
                         ForEach(displayedNotes) { note in
-                            NoteRowView(note: note, isSearchResult: isInSearchMode)
-                                .tag(note)
-                                .contextMenu {
+                            NoteRowView(
+                                note: note,
+                                isSearchResult: isInSearchMode,
+                                folderInfos: allFolderInfos,
+                                sdNames: storageDirectoryNames
+                            )
+                            .tag(note)
+                            .contextMenu {
                                     Button {
                                         noteToMove = note
                                         loadAvailableFolders()
@@ -151,6 +160,7 @@ struct NoteListView: View {
         }
         .onAppear {
             startObservingNotes()
+            loadFolderData()
         }
         .onDisappear {
             observationCancellable?.cancel()
@@ -551,6 +561,39 @@ struct NoteListView: View {
             }
         }
     }
+
+    // MARK: - Folder Path Display
+
+    private func loadFolderData() {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Get all storage directories from StorageDirectoryManager
+                let storageDirs = storageManager.registeredDirectories
+                storageDirectoryNames = Dictionary(uniqueKeysWithValues: storageDirs.map { ($0.id, $0.name) })
+
+                // Load folders from all SDs
+                var allFolders: [FolderInfo] = []
+                for sd in storageDirs {
+                    _ = try crdtManager.loadFolderTreeState(sdId: sd.id)
+                    let folders = try crdtManager.getVisibleFolders(sdId: sd.id)
+                    allFolders.append(contentsOf: folders)
+                    crdtManager.closeFolderTree(sdId: sd.id)
+                }
+
+                allFolderInfos = allFolders
+
+                print("[NoteListView] Loaded \(storageDirs.count) storage directories and \(allFolders.count) folders for path display")
+            } catch {
+                print("[NoteListView] Error loading folder data: \(error)")
+            }
+        }
+    }
 }
 
 /// Folder picker for move-to-folder feature
@@ -637,6 +680,8 @@ struct FolderPickerView: View {
 struct NoteRowView: View {
     let note: Note
     var isSearchResult: Bool = false
+    var folderInfos: [FolderInfo] = []
+    var sdNames: [String: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -649,6 +694,14 @@ struct NoteRowView: View {
 
                 Text(note.title)
                     .font(.headline)
+                    .lineLimit(1)
+            }
+
+            // Show folder path if available
+            if let folderPath = getFolderPath() {
+                Text(folderPath)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
 
@@ -672,6 +725,16 @@ struct NoteRowView: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
+    }
+
+    private func getFolderPath() -> String? {
+        let bridge = SharedUtilitiesBridge.shared
+        let sdName = sdNames[note.sdId]
+        return bridge.getFolderPathForNote(
+            folderId: note.folderId,
+            sdName: sdName,
+            folders: folderInfos
+        )
     }
 }
 
