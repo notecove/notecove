@@ -576,4 +576,192 @@ See [[Requirements Doc]] and [[Design Doc#Architecture]] for context.
       expect(text).toContain('[[__unresolved__:Missing Note]]');
     });
   });
+
+  describe('Edge Cases', () => {
+    it('should handle malformed YAML frontmatter gracefully', () => {
+      const markdown = `---
+pinned: [unclosed bracket
+created: not-a-number
+---
+
+Content here.`;
+
+      const { metadata, content } = extractFrontmatter(markdown);
+
+      // Malformed YAML should return null metadata but preserve content
+      expect(metadata).toBeNull();
+      expect(content).toContain('Content here.');
+    });
+
+    it('should handle empty document', () => {
+      const markdown = '';
+      const doc = markdownToProsemirror(markdown);
+
+      expect(doc.type).toBe('doc');
+      expect(doc.content).toHaveLength(0);
+    });
+
+    it('should handle document with only frontmatter', () => {
+      const markdown = `---
+pinned: true
+---
+`;
+
+      const { doc, metadata } = markdownToProsemirrorWithMetadata(markdown);
+
+      expect(metadata?.pinned).toBe(true);
+      expect(doc.content).toHaveLength(0);
+    });
+
+    it('should handle wikilinks with special characters', () => {
+      const markdown = 'See [[Note: Version 2.0 (Final)]] here.';
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const text = doc.content![0].content![0].text;
+      expect(text).toContain('__import_title__:Note: Version 2.0 (Final)');
+    });
+
+    it('should handle wikilinks with brackets in title', () => {
+      const markdown = 'See [[Note [Draft]]] here.';
+      const doc = markdownToProsemirror(markdown);
+
+      // Wikilinks only match up to the first closing bracket
+      // So [[Note [Draft]]] will match as [[Note [Draft]]
+      processWikilinks(doc);
+
+      const text = doc.content![0].content![0].text;
+      // The wikilink pattern matches [[...]] so it should work
+      expect(text).toContain('__import_title__');
+    });
+
+    it('should handle very long note titles', () => {
+      const longTitle = 'A'.repeat(200);
+      const markdown = `See [[${longTitle}]] here.`;
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const titleToNoteId = new Map([[longTitle.toLowerCase(), 'note-123']]);
+      resolveWikilinkMarkers(doc, titleToNoteId);
+
+      const text = doc.content![0].content![0].text;
+      expect(text).toContain('[[note-123]]');
+    });
+
+    it('should handle circular wikilink references', () => {
+      // Note A links to Note B, Note B links to Note A
+      // This is allowed and should resolve correctly
+      const markdownA = 'A links to [[Note B]].';
+      const markdownB = 'B links to [[Note A]].';
+
+      const docA = markdownToProsemirror(markdownA);
+      const docB = markdownToProsemirror(markdownB);
+
+      processWikilinks(docA);
+      processWikilinks(docB);
+
+      const titleToNoteId = new Map([
+        ['note a', 'note-aaa'],
+        ['note b', 'note-bbb'],
+      ]);
+
+      resolveWikilinkMarkers(docA, titleToNoteId);
+      resolveWikilinkMarkers(docB, titleToNoteId);
+
+      expect(docA.content![0].content![0].text).toContain('[[note-bbb]]');
+      expect(docB.content![0].content![0].text).toContain('[[note-aaa]]');
+    });
+
+    it('should handle duplicate wikilinks in same note', () => {
+      const markdown = 'See [[Note A]], [[Note A]], and [[Note A]] again.';
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const titleToNoteId = new Map([['note a', 'note-123']]);
+      resolveWikilinkMarkers(doc, titleToNoteId);
+
+      const text = doc.content![0].content![0].text;
+      // All three should resolve to the same note ID
+      const matches = text.match(/\[\[note-123\]\]/g);
+      expect(matches).toHaveLength(3);
+    });
+
+    it('should handle wikilinks with Unicode characters', () => {
+      const markdown = 'See [[日本語ノート]] and [[Note with émojis 🎉]] here.';
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const text = doc.content![0].content![0].text;
+      expect(text).toContain('__import_title__:日本語ノート');
+      expect(text).toContain('__import_title__:Note with émojis 🎉');
+    });
+
+    it('should handle tags with maximum length', () => {
+      const longTag = 'a'.repeat(60); // Exceeds MAX_TAG_LENGTH (50)
+      const text = `This has #${longTag}`;
+      const tags = extractTags(text);
+
+      // Tag should be truncated to 50 characters
+      expect(tags).toHaveLength(1);
+      expect(tags[0].length).toBe(50);
+    });
+
+    it('should handle frontmatter with very large timestamps', () => {
+      const futureTimestamp = 9999999999999; // Far future date
+      const markdown = `---
+created: ${futureTimestamp}
+modified: ${futureTimestamp}
+---
+
+Content`;
+
+      const { metadata } = extractFrontmatter(markdown);
+
+      expect(metadata?.created).toBe(futureTimestamp);
+      expect(metadata?.modified).toBe(futureTimestamp);
+    });
+
+    it('should handle deeply nested folder paths', () => {
+      const deepPath = '/Level1/Level2/Level3/Level4/Level5/Level6';
+      const markdown = `---
+folder: ${deepPath}
+---
+
+Content`;
+
+      const { metadata } = extractFrontmatter(markdown);
+
+      expect(metadata?.folder).toBe(deepPath);
+    });
+
+    it('should handle folder paths with special characters', () => {
+      const specialPath = '/Projects/Client (Active)/Version 2.0 [Draft]';
+      const markdown = `---
+folder: ${specialPath}
+---
+
+Content`;
+
+      const { metadata } = extractFrontmatter(markdown);
+
+      expect(metadata?.folder).toBe(specialPath);
+    });
+
+    it('should handle mixed wikilink formats in same text', () => {
+      const markdown = 'See [[Note 1]], [[Note 2#Section]], [[Note 3]], and [[Note 4#Heading]].';
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const text = doc.content![0].content![0].text;
+      expect(text).toContain('__import_title__:Note 1]]');
+      expect(text).toContain('__import_title__:Note 2#Section]]');
+      expect(text).toContain('__import_title__:Note 3]]');
+      expect(text).toContain('__import_title__:Note 4#Heading]]');
+    });
+  });
 });
