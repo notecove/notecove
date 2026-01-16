@@ -419,18 +419,13 @@ async function main(): Promise<void> {
       throw new Error('ID mapping required for Phase 8');
     }
 
-    const updateContentResult = await updateContentReferences(
-      options.sdPath,
-      idMap,
-      migrationLog,
-      {
-        dryRun: options.dryRun,
-        verbose: options.verbose,
-        profileId: options.profileId,
-        instanceId: migrationInstanceId,
-        onProgress: progressCallback,
-      }
-    );
+    const updateContentResult = await updateContentReferences(options.sdPath, idMap, migrationLog, {
+      dryRun: options.dryRun,
+      verbose: options.verbose,
+      profileId: options.profileId,
+      instanceId: migrationInstanceId,
+      onProgress: progressCallback,
+    });
 
     progress.finishProgress();
 

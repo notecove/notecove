@@ -16,7 +16,7 @@ import type { IdMigrationMap } from './types';
 import { verifyNoteRenames } from './rename-notes';
 import { verifyFolderTreeMigration } from './update-folder-tree';
 import { verifyNoteMetadataMigration } from './update-note-metadata';
-import { verifyBase32Migration, generateMigrationReport } from './verify-base32-migration';
+import { verifyBase32Migration } from './verify-base32-migration';
 import { verifyNoteSharding } from './shard-notes';
 import { verifyMediaHashMapping } from './map-media-hash';
 import { verifyMediaFileMove } from './move-media-files';
@@ -99,7 +99,7 @@ export async function runComprehensiveMigrationVerification(
   warnings.push(...noteSharding.warnings.map((w) => `  - ${w}`));
 
   // 6. Verify media hash mapping
-  const mediaHashMapping = await verifyMediaHashMapping(sdPath, idMap);
+  const mediaHashMapping = await verifyMediaHashMapping(sdPath);
   if (!mediaHashMapping.valid) {
     errors.push('Media hash mapping verification failed');
     errors.push(...mediaHashMapping.errors.map((e) => `  - ${e}`));

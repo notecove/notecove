@@ -21,12 +21,15 @@ import { moveMediaFiles } from '../move-media-files';
 import { updateContentReferences } from '../update-content-references';
 import { runComprehensiveMigrationVerification } from '../comprehensive-verification';
 import { MigrationLog } from '../log';
-import { generateBase32Id } from '@notecove/shared';
 
 /**
  * Helper to write a CRDT log file
  */
-async function writeLog(logsPath: string, update: Uint8Array, profileId = 'test-profile'): Promise<void> {
+async function writeLog(
+  logsPath: string,
+  update: Uint8Array,
+  profileId = 'test-profile'
+): Promise<void> {
   const timestamp = Date.now();
   const logFile = path.join(logsPath, `${profileId}.test-instance.${timestamp}.crdtlog`);
 
@@ -134,15 +137,14 @@ describe('Migration Integration Tests', () => {
     await writeLog(noteLogsPath2, Y.encodeStateAsUpdate(noteDoc2.doc), profileId);
 
     // Create folder tree with Base64 IDs
-    const folderTreeDoc = new FolderTreeDoc(testDir, profileId);
+    const folderTreeDoc = new FolderTreeDoc(testDir);
     folderTreeDoc.createFolder({
       id: oldFolderId,
       name: 'Test Folder',
       parentId: null,
-      created: Date.now(),
-      modified: Date.now(),
+      sdId: testDir,
+      order: 0,
       deleted: false,
-      expanded: true,
     });
 
     const foldersDir = path.join(testDir, 'folders');

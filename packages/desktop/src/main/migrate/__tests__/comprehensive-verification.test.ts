@@ -36,11 +36,7 @@ describe('Comprehensive Verification', () => {
         base32ToBase64: {},
       };
 
-      const result = await runComprehensiveMigrationVerification(
-        testDir,
-        idMap,
-        'test-profile'
-      );
+      const result = await runComprehensiveMigrationVerification(testDir, idMap, 'test-profile');
 
       // With nothing to migrate, all verifications should pass
       expect(result.valid).toBe(true);
@@ -60,11 +56,7 @@ describe('Comprehensive Verification', () => {
         base32ToBase64: {},
       };
 
-      const result = await runComprehensiveMigrationVerification(
-        testDir,
-        idMap,
-        'test-profile'
-      );
+      const result = await runComprehensiveMigrationVerification(testDir, idMap, 'test-profile');
 
       // Should be valid (no errors) because there's nothing to verify
       expect(result.valid).toBe(true);
@@ -83,11 +75,7 @@ describe('Comprehensive Verification', () => {
         base32ToBase64: {},
       };
 
-      const result = await runComprehensiveMigrationVerification(
-        testDir,
-        idMap,
-        'test-profile'
-      );
+      const result = await runComprehensiveMigrationVerification(testDir, idMap, 'test-profile');
 
       expect(result.details).toBeDefined();
       expect(result.details.noteRenames).toBeDefined();

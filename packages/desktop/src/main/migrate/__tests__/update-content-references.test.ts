@@ -7,10 +7,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as Y from 'yjs';
 import { NoteDoc, writeLogHeader, writeLogRecord, LogReader } from '@notecove/shared';
-import {
-  updateContentReferences,
-  verifyContentReferences,
-} from '../update-content-references';
+import { updateContentReferences, verifyContentReferences } from '../update-content-references';
 import { saveMediaHashMapping } from '../test-helpers';
 import { MigrationLog } from '../log';
 import { NodeFileSystemAdapter } from '../node-fs-adapter';

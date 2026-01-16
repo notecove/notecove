@@ -20,7 +20,7 @@ import { NoteDoc, LogReader, writeLogHeader, writeLogRecord } from '@notecove/sh
 import { MigrationLog } from './log';
 import { loadMediaHashMapping } from './map-media-hash';
 import { NodeFileSystemAdapter } from './node-fs-adapter';
-import type { IdMigrationMap, MediaHashMapping } from './types';
+import type { IdMigrationMap } from './types';
 import * as Y from 'yjs';
 
 /**
@@ -224,11 +224,14 @@ export async function updateContentReferences(
 
               // For each text node, apply replacements
               for (const textNode of textNodes) {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
                 let textContent = textNode.toString();
                 let modified = false;
 
                 for (const { original, replacement } of replacements) {
+                  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
                   if (textContent.includes(original)) {
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
                     textContent = textContent.replace(original, replacement);
                     modified = true;
                   }
@@ -238,6 +241,7 @@ export async function updateContentReferences(
                   // Replace the entire text node content
                   const length = textNode.length;
                   textNode.delete(0, length);
+                  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
                   textNode.insert(0, textContent);
                 }
               }
@@ -395,9 +399,7 @@ export async function verifyContentReferences(
           // Check if this is still a hash-based reference
           const hashMatch = /^([a-f0-9]+)\.([a-z0-9]+)$/i.exec(ref);
           if (hashMatch && hashSet.has(ref.toLowerCase())) {
-            errors.push(
-              `Note ${noteId} still contains hash-based media reference: ${ref}`
-            );
+            errors.push(`Note ${noteId} still contains hash-based media reference: ${ref}`);
           }
         }
 
