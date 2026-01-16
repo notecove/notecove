@@ -23,6 +23,7 @@ import { updateFolderTree, verifyFolderTreeMigration } from './update-folder-tre
 import { updateNoteMetadata, verifyNoteMetadataMigration } from './update-note-metadata';
 import { verifyBase32Migration, generateMigrationReport } from './verify-base32-migration';
 import { shardNoteDirectories, verifyNoteSharding } from './shard-notes';
+import { buildMediaHashMapping } from './map-media-hash';
 import { generateBase32Id } from '@notecove/shared';
 import type { MigrationStats, IdMigrationMap } from './types';
 
@@ -330,12 +331,35 @@ async function main(): Promise<void> {
 
     // Phase 6: Build media hash mapping
     progress.startPhase('Phase 6: Building media hash mapping');
-    if (options.dryRun) {
-      progress.info(`Would map ${preValidation.mediaFileCount} media files to ordinals`);
-    } else {
-      // TODO: Implement Phase 13.8 - buildMediaHashMapping()
-      progress.info('Media hash mapping not yet implemented');
+
+    if (!idMap) {
+      progress.error('ID mapping not available');
+      throw new Error('ID mapping required for Phase 6');
     }
+
+    const mediaHashResult = await buildMediaHashMapping(options.sdPath, idMap, migrationLog, {
+      dryRun: options.dryRun,
+      verbose: options.verbose,
+      profileId: options.profileId,
+      onProgress: progressCallback,
+    });
+
+    progress.finishProgress();
+
+    if (!mediaHashResult.success) {
+      progress.error(`Media hash mapping failed: ${mediaHashResult.error}`);
+      throw new Error('Media hash mapping failed');
+    }
+
+    stats.totalMediaFiles = mediaHashResult.totalMediaFiles;
+
+    progress.info(`Mapped ${mediaHashResult.mediaFilesMapped} media files`);
+    if (mediaHashResult.orphanedMediaFiles > 0) {
+      progress.warn(
+        `Found ${mediaHashResult.orphanedMediaFiles} orphaned media files (not referenced in any note)`
+      );
+    }
+
     progress.endPhase();
 
     // Phase 7: Move media files to new structure

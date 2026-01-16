@@ -44,3 +44,9 @@ export { verifyBase32Migration, generateMigrationReport } from './verify-base32-
 export type { Base32MigrationVerificationResult } from './verify-base32-migration';
 export { shardNoteDirectories, verifyNoteSharding } from './shard-notes';
 export type { ShardNotesResult, ShardNotesOptions } from './shard-notes';
+export {
+  buildMediaHashMapping,
+  loadMediaHashMapping,
+  verifyMediaHashMapping,
+} from './map-media-hash';
+export type { MapMediaHashResult, MapMediaHashOptions } from './map-media-hash';
