@@ -145,21 +145,21 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     });
   }
 
-  async function getProject(window: Page, projectId: string): Promise<{ id: string; name: string } | null> {
-    return window.evaluate(
-      async (projectId) => {
-        return (
-          window as unknown as {
-            electronAPI: {
-              project: {
-                get: (projectId: string) => Promise<{ id: string; name: string }>;
-              };
+  async function getProject(
+    window: Page,
+    projectId: string
+  ): Promise<{ id: string; name: string } | null> {
+    return window.evaluate(async (projectId) => {
+      return (
+        window as unknown as {
+          electronAPI: {
+            project: {
+              get: (projectId: string) => Promise<{ id: string; name: string }>;
             };
-          }
-        ).electronAPI.project.get(projectId);
-      },
-      projectId
-    );
+          };
+        }
+      ).electronAPI.project.get(projectId);
+    }, projectId);
   }
 
   test('task created in instance 1 syncs to instance 2', async () => {
@@ -215,7 +215,10 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     // Get note list from instance 1
     const notes1 = await listNotes(window1);
-    console.log('[Task Full Sync Test] Notes in instance 1:', notes1.map((n) => n.title));
+    console.log(
+      '[Task Full Sync Test] Notes in instance 1:',
+      notes1.map((n) => n.title)
+    );
 
     // Task should NOT be in notes list
     const taskInNotes = notes1.find((n) => n.id === task.id);
@@ -226,7 +229,10 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     // Get note list from instance 2
     const notes2 = await listNotes(window2);
-    console.log('[Task Full Sync Test] Notes in instance 2:', notes2.map((n) => n.title));
+    console.log(
+      '[Task Full Sync Test] Notes in instance 2:',
+      notes2.map((n) => n.title)
+    );
 
     // Task should NOT be in notes list on instance 2 either
     const taskInNotes2 = notes2.find((n) => n.id === task.id);

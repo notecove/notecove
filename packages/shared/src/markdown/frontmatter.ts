@@ -77,7 +77,8 @@ export function extractFrontmatter(markdown: string): FrontmatterResult {
     const parsed =
       yamlContent.trim() === ''
         ? {}
-        : ((yaml.load(yamlContent) as Record<string, unknown> | null) ?? {});
+        : // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+          ((yaml.load(yamlContent) as Record<string, unknown> | null) ?? {});
 
     // Extract and validate known fields
     const metadata: FrontmatterMetadata = {};
@@ -155,6 +156,7 @@ export function generateFrontmatter(metadata: FrontmatterMetadata): string {
   }
 
   try {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
     const yamlContent = yaml.dump(yamlObj, {
       indent: 2,
       lineWidth: -1, // Don't wrap long lines

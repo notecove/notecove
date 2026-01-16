@@ -216,7 +216,12 @@ function handleCopyImageForExport(ctx: HandlerContext) {
     sdId: string,
     mediaRef: string,
     destPath: string
-  ): Promise<{ success: boolean; error?: string; extension?: string; originalFilename?: string }> => {
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    extension?: string;
+    originalFilename?: string;
+  }> => {
     const { database } = ctx;
 
     try {
@@ -225,8 +230,8 @@ function handleCopyImageForExport(ctx: HandlerContext) {
       // Legacy format: hash ID (e.g., abc123def456)
       const ordinalMatch = mediaRef.match(/^(notes|tasks)_([a-zA-Z0-9]+)_(\d+)$/);
 
-      let sourcePath: string;
-      let extension: string;
+      let sourcePath = '';
+      let extension = '';
       let originalFilename: string | undefined;
 
       // Get SD from database
@@ -241,7 +246,7 @@ function handleCopyImageForExport(ctx: HandlerContext) {
         const itemId = ordinalMatch[2];
         const ordinal = ordinalMatch[3];
 
-        if (!itemId || !ordinal) {
+        if (!itemTypeStr || !itemId || !ordinal) {
           return { success: false, error: `Invalid media reference format: ${mediaRef}` };
         }
 
@@ -266,8 +271,10 @@ function handleCopyImageForExport(ctx: HandlerContext) {
             createdAt: number;
           };
           originalFilename = metadata.originalFilename;
-        } catch (error) {
-          console.warn(`[Export] Failed to read metadata for ${mediaRef}, using ordinal as filename`);
+        } catch {
+          console.warn(
+            `[Export] Failed to read metadata for ${mediaRef}, using ordinal as filename`
+          );
           originalFilename = undefined;
         }
 
@@ -323,7 +330,11 @@ function handleCopyImageForExport(ctx: HandlerContext) {
       await fs.copyFile(sourcePath, fullDestPath);
 
       console.log(`[Export] Copied media ${mediaRef} to ${fullDestPath}`);
-      return { success: true, extension, originalFilename };
+      return {
+        success: true,
+        extension,
+        ...(originalFilename !== undefined && { originalFilename }),
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`[Export] Failed to copy media ${mediaRef}:`, message);

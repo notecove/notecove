@@ -104,15 +104,73 @@ test.describe.serial('media attachment - ordinal-based system', () => {
     // This is a valid PNG file (1x1 pixel, transparent)
     // We ignore width/height params since we just need any valid PNG for tests
     const png = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, // PNG signature
-      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, // IHDR chunk
-      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, // 1x1 dimensions
-      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, // RGBA, CRC
-      0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, // IDAT chunk
-      0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, // Compressed data
-      0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, // CRC
-      0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, // IEND chunk
-      0x42, 0x60, 0x82 // CRC
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a, // PNG signature
+      0x00,
+      0x00,
+      0x00,
+      0x0d,
+      0x49,
+      0x48,
+      0x44,
+      0x52, // IHDR chunk
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x00,
+      0x00,
+      0x00,
+      0x01, // 1x1 dimensions
+      0x08,
+      0x06,
+      0x00,
+      0x00,
+      0x00,
+      0x1f,
+      0x15,
+      0xc4, // RGBA, CRC
+      0x89,
+      0x00,
+      0x00,
+      0x00,
+      0x0a,
+      0x49,
+      0x44,
+      0x41, // IDAT chunk
+      0x54,
+      0x78,
+      0x9c,
+      0x63,
+      0x00,
+      0x01,
+      0x00,
+      0x00, // Compressed data
+      0x05,
+      0x00,
+      0x01,
+      0x0d,
+      0x0a,
+      0x2d,
+      0xb4,
+      0x00, // CRC
+      0x00,
+      0x00,
+      0x00,
+      0x49,
+      0x45,
+      0x4e,
+      0x44,
+      0xae, // IEND chunk
+      0x42,
+      0x60,
+      0x82, // CRC
     ]);
     return png;
   }
@@ -142,7 +200,12 @@ test.describe.serial('media attachment - ordinal-based system', () => {
                 data: Uint8Array,
                 mimeType: string,
                 originalFilename: string
-              ) => Promise<{ ordinal: number; filename: string; metadataFilename: string; mediaRef: string }>;
+              ) => Promise<{
+                ordinal: number;
+                filename: string;
+                metadataFilename: string;
+                mediaRef: string;
+              }>;
             };
           };
         };
@@ -150,13 +213,7 @@ test.describe.serial('media attachment - ordinal-based system', () => {
         // Convert buffer to Uint8Array for IPC
         const uint8Array = new Uint8Array(imageData);
 
-        return api.electronAPI.media.saveForNote(
-          sdId,
-          noteId,
-          uint8Array,
-          'image/png',
-          filename
-        );
+        return api.electronAPI.media.saveForNote(sdId, noteId, uint8Array, 'image/png', filename);
       },
       { sdId, noteId: note.id, imageData: Array.from(testImageBuffer), filename: 'test-image.png' }
     );
@@ -230,7 +287,12 @@ test.describe.serial('media attachment - ordinal-based system', () => {
                   data: Uint8Array,
                   mimeType: string,
                   originalFilename: string
-                ) => Promise<{ ordinal: number; filename: string; metadataFilename: string; mediaRef: string }>;
+                ) => Promise<{
+                  ordinal: number;
+                  filename: string;
+                  metadataFilename: string;
+                  mediaRef: string;
+                }>;
               };
             };
           };
@@ -293,7 +355,12 @@ test.describe.serial('media attachment - ordinal-based system', () => {
                 data: Uint8Array,
                 mimeType: string,
                 originalFilename: string
-              ) => Promise<{ ordinal: number; filename: string; metadataFilename: string; mediaRef: string }>;
+              ) => Promise<{
+                ordinal: number;
+                filename: string;
+                metadataFilename: string;
+                mediaRef: string;
+              }>;
             };
           };
         };
@@ -332,7 +399,12 @@ test.describe.serial('media attachment - ordinal-based system', () => {
                 data: Uint8Array,
                 mimeType: string,
                 originalFilename: string
-              ) => Promise<{ ordinal: number; filename: string; metadataFilename: string; mediaRef: string }>;
+              ) => Promise<{
+                ordinal: number;
+                filename: string;
+                metadataFilename: string;
+                mediaRef: string;
+              }>;
             };
           };
         };
@@ -505,6 +577,8 @@ test.describe.serial('media attachment - cross-instance sync', () => {
     // proper activity log sync and file watching to be fully implemented.
     // Will be enabled when cross-instance sync is complete.
 
-    console.log('[Media Sync Test] ⚠️  Cross-instance media sync test skipped (pending full sync implementation)');
+    console.log(
+      '[Media Sync Test] ⚠️  Cross-instance media sync test skipped (pending full sync implementation)'
+    );
   });
 });

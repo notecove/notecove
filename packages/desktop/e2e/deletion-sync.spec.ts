@@ -138,37 +138,31 @@ test.describe.serial('deletion sync - vector clocks', () => {
 
   // Helper functions
   async function deleteTask(window: Page, taskId: string): Promise<void> {
-    return window.evaluate(
-      async (taskId) => {
-        return (
-          window as unknown as {
-            electronAPI: {
-              task: {
-                delete: (taskId: string) => Promise<void>;
-              };
+    return window.evaluate(async (taskId) => {
+      return (
+        window as unknown as {
+          electronAPI: {
+            task: {
+              delete: (taskId: string) => Promise<void>;
             };
-          }
-        ).electronAPI.task.delete(taskId);
-      },
-      taskId
-    );
+          };
+        }
+      ).electronAPI.task.delete(taskId);
+    }, taskId);
   }
 
   async function deleteFolder(window: Page, folderId: string): Promise<void> {
-    return window.evaluate(
-      async (folderId) => {
-        return (
-          window as unknown as {
-            electronAPI: {
-              folder: {
-                delete: (folderId: string) => Promise<void>;
-              };
+    return window.evaluate(async (folderId) => {
+      return (
+        window as unknown as {
+          electronAPI: {
+            folder: {
+              delete: (folderId: string) => Promise<void>;
             };
-          }
-        ).electronAPI.folder.delete(folderId);
-      },
-      folderId
-    );
+          };
+        }
+      ).electronAPI.folder.delete(folderId);
+    }, folderId);
   }
 
   test('note deletion in instance 1 syncs to instance 2', async () => {
@@ -304,7 +298,9 @@ test.describe.serial('deletion sync - vector clocks', () => {
           // Vector clock should be an object/map
           expect(typeof entry.vectorClock).toBe('object');
 
-          console.log('[Deletion Sync Test] ✅ Deletion log entry has correct format with vector clock');
+          console.log(
+            '[Deletion Sync Test] ✅ Deletion log entry has correct format with vector clock'
+          );
         }
       }
     } catch (error) {

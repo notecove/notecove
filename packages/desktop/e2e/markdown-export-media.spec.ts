@@ -82,15 +82,73 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     // This is a valid PNG file (1x1 pixel, transparent)
     // We ignore width/height params since we just need any valid PNG for tests
     const png = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, // PNG signature
-      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, // IHDR chunk
-      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, // 1x1 dimensions
-      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, // RGBA, CRC
-      0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, // IDAT chunk
-      0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, // Compressed data
-      0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, // CRC
-      0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, // IEND chunk
-      0x42, 0x60, 0x82 // CRC
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a, // PNG signature
+      0x00,
+      0x00,
+      0x00,
+      0x0d,
+      0x49,
+      0x48,
+      0x44,
+      0x52, // IHDR chunk
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x00,
+      0x00,
+      0x00,
+      0x01, // 1x1 dimensions
+      0x08,
+      0x06,
+      0x00,
+      0x00,
+      0x00,
+      0x1f,
+      0x15,
+      0xc4, // RGBA, CRC
+      0x89,
+      0x00,
+      0x00,
+      0x00,
+      0x0a,
+      0x49,
+      0x44,
+      0x41, // IDAT chunk
+      0x54,
+      0x78,
+      0x9c,
+      0x63,
+      0x00,
+      0x01,
+      0x00,
+      0x00, // Compressed data
+      0x05,
+      0x00,
+      0x01,
+      0x0d,
+      0x0a,
+      0x2d,
+      0xb4,
+      0x00, // CRC
+      0x00,
+      0x00,
+      0x00,
+      0x49,
+      0x45,
+      0x4e,
+      0x44,
+      0xae, // IEND chunk
+      0x42,
+      0x60,
+      0x82, // CRC
     ]);
     return png;
   }
@@ -125,7 +183,10 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       const api = window as unknown as {
         electronAPI: {
           note: {
-            list: (sdId: string, folderId?: string | null) => Promise<{ id: string; title: string; sdId: string }[]>;
+            list: (
+              sdId: string,
+              folderId?: string | null
+            ) => Promise<{ id: string; title: string; sdId: string }[]>;
           };
           sd: {
             list: () => Promise<{ id: string }[]>;
@@ -154,7 +215,12 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
                 data: Uint8Array,
                 mimeType: string,
                 originalFilename: string
-              ) => Promise<{ ordinal: number; filename: string; metadataFilename: string; mediaRef: string }>;
+              ) => Promise<{
+                ordinal: number;
+                filename: string;
+                metadataFilename: string;
+                mediaRef: string;
+              }>;
             };
           };
         };
@@ -305,7 +371,12 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       { data: image3, filename: 'screenshot.png', alt: 'Screenshot' },
     ];
 
-    const mediaResults: Array<{ ordinal: number; filename: string; metadataFilename: string; mediaRef: string }> = [];
+    const mediaResults: Array<{
+      ordinal: number;
+      filename: string;
+      metadataFilename: string;
+      mediaRef: string;
+    }> = [];
 
     for (const image of images) {
       const result = await page.evaluate(
@@ -319,7 +390,12 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
                   data: Uint8Array,
                   mimeType: string,
                   originalFilename: string
-                ) => Promise<{ ordinal: number; filename: string; metadataFilename: string; mediaRef: string }>;
+                ) => Promise<{
+                  ordinal: number;
+                  filename: string;
+                  metadataFilename: string;
+                  mediaRef: string;
+                }>;
               };
             };
           };
@@ -447,7 +523,10 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       const api = window as unknown as {
         electronAPI: {
           note: {
-            list: (sdId: string, folderId?: string | null) => Promise<{ id: string; title: string }[]>;
+            list: (
+              sdId: string,
+              folderId?: string | null
+            ) => Promise<{ id: string; title: string }[]>;
           };
           sd: {
             list: () => Promise<{ id: string }[]>;
@@ -474,7 +553,12 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
                   data: Uint8Array,
                   mimeType: string,
                   originalFilename: string
-                ) => Promise<{ ordinal: number; filename: string; metadataFilename: string; mediaRef: string }>;
+                ) => Promise<{
+                  ordinal: number;
+                  filename: string;
+                  metadataFilename: string;
+                  mediaRef: string;
+                }>;
               };
             };
           };

@@ -187,9 +187,13 @@ export class SqliteDatabase implements Database {
           title: r.title,
           snippet: r.snippet,
           rank: r.rank,
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           folderId: r.folderId,
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           created: r.created,
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           modified: r.modified,
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           sdId: r.sdId,
         })
       ),

@@ -123,9 +123,6 @@ export async function exportNotes(
         const attachmentsFolderName = `${baseFilename}_attachments`;
         const attachmentsPath = `${destinationPath}/${attachmentsFolderName}`;
 
-        // First pass: get metadata for all images to determine original filenames
-        const imageMetadata = new Map<string, { originalFilename?: string; extension: string }>();
-
         for (const ref of imageRefs) {
           // Build media reference string
           let mediaRef: string;
@@ -154,6 +151,7 @@ export async function exportNotes(
           }
 
           // Sanitize filename (remove invalid characters)
+          // eslint-disable-next-line no-control-regex
           exportBaseFilename = exportBaseFilename.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
 
           // Handle duplicate filenames
@@ -169,7 +167,11 @@ export async function exportNotes(
           const destImagePath = `${attachmentsPath}/${uniqueFilename}`;
 
           // Copy the file
-          const result = await window.electronAPI.export.copyImageFile(note.sdId, mediaRef, destImagePath);
+          const result = await window.electronAPI.export.copyImageFile(
+            note.sdId,
+            mediaRef,
+            destImagePath
+          );
 
           if (result.success && result.extension) {
             imageExtensions.set(mediaRef, result.extension);
@@ -346,6 +348,11 @@ export async function exportAllNotes(
 
         // Copy each image
         for (const ref of imageRefs) {
+          if (!ref.imageId) {
+            console.warn(`[Export] Skipping image reference without imageId`);
+            continue;
+          }
+
           const destImagePath = `${attachmentsPath}/${ref.imageId}`;
           const result = await window.electronAPI.export.copyImageFile(
             note.sdId,

@@ -152,20 +152,17 @@ test.describe.serial('folder sync - cross-instance', () => {
   }
 
   async function deleteFolder(window: Page, folderId: string): Promise<void> {
-    return window.evaluate(
-      async (folderId) => {
-        return (
-          window as unknown as {
-            electronAPI: {
-              folder: {
-                delete: (folderId: string) => Promise<void>;
-              };
+    return window.evaluate(async (folderId) => {
+      return (
+        window as unknown as {
+          electronAPI: {
+            folder: {
+              delete: (folderId: string) => Promise<void>;
             };
-          }
-        ).electronAPI.folder.delete(folderId);
-      },
-      folderId
-    );
+          };
+        }
+      ).electronAPI.folder.delete(folderId);
+    }, folderId);
   }
 
   test('folder created in instance 1 syncs to instance 2', async () => {
@@ -187,7 +184,10 @@ test.describe.serial('folder sync - cross-instance', () => {
 
     // Verify folder appears in instance 2
     const foldersAfter = await listFolders(window2, sdId);
-    console.log('[Folder Sync Test] Folders in instance 2:', foldersAfter.map((f) => f.name));
+    console.log(
+      '[Folder Sync Test] Folders in instance 2:',
+      foldersAfter.map((f) => f.name)
+    );
 
     const syncedFolder = foldersAfter.find((f) => f.id === folder.id);
     expect(syncedFolder).toBeTruthy();
@@ -394,9 +394,7 @@ test.describe.serial('folder sync - cross-instance', () => {
     expect(folder1In2).toBeTruthy();
     expect(folder2In2).toBeTruthy();
 
-    console.log(
-      '[Folder Sync Test] ✅ Concurrent folder operations from both instances converged'
-    );
+    console.log('[Folder Sync Test] ✅ Concurrent folder operations from both instances converged');
   });
 
   test('folder CRDT files stored in shared SD', async () => {
