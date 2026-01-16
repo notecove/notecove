@@ -484,17 +484,14 @@ export class ImportService {
     }
 
     // Apply frontmatter metadata if present
-    // Folder: if specified in frontmatter, find or create the folder path
+    // Folder: if specified in frontmatter with an actual path, use it
+    // Otherwise, use the import target folder selected by the user
     let finalFolderId = folderId;
-    if (metadata?.folder !== undefined) {
-      if (metadata.folder === null) {
-        // Explicitly set to root
-        finalFolderId = null;
-      } else if (metadata.folder) {
-        // Find or create folder path
-        finalFolderId = await this.resolveFolderPath(metadata.folder, options.sdId);
-      }
+    if (metadata?.folder && metadata.folder !== null) {
+      // Find or create folder path from frontmatter
+      finalFolderId = await this.resolveFolderPath(metadata.folder, options.sdId);
     }
+    // If frontmatter.folder is null or undefined, use the provided folderId (user's selection)
 
     // Initialize metadata
     noteDoc.initializeNote({

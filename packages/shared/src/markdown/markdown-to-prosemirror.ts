@@ -14,7 +14,7 @@ import { extractFrontmatter, type FrontmatterMetadata } from './frontmatter';
 
 // Create markdown-it instance with GFM features
 const md = new MarkdownIt({
-  html: false,
+  html: true, // Enable HTML parsing to support <img> tags from export
   linkify: true,
   typographer: false,
 }).enable(['strikethrough', 'table']);
@@ -528,6 +528,30 @@ function convertHtmlBlock(token: Token): ProseMirrorNode | null {
     return null;
   }
 
+  // Check if this is an <img> tag (from export with alignment/width/caption)
+  const imgMatch = token.content.match(/<img\s+([^>]+)>/i);
+  if (imgMatch) {
+    // Extract src and alt attributes from the img tag
+    const attrs = imgMatch[1] ?? '';
+    const srcMatch = attrs.match(/src=["']([^"']+)["']/i);
+    const altMatch = attrs.match(/alt=["']([^"']*)["']/i);
+
+    if (srcMatch) {
+      const src = srcMatch[1] ?? '';
+      const alt = altMatch ? (altMatch[1] ?? '') : '';
+
+      // Return an importImage node (will be converted to notecoveImage during import)
+      return {
+        type: 'importImage',
+        attrs: {
+          src,
+          alt,
+        },
+      };
+    }
+  }
+
+  // For other HTML blocks, return as text
   return {
     type: 'paragraph',
     content: [{ type: 'text', text: token.content }],

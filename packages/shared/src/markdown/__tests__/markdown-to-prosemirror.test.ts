@@ -249,6 +249,46 @@ describe('markdownToProsemirror', () => {
       expect(para.type).toBe('paragraph');
       // Check that image info is preserved in some form
     });
+
+    it('should convert HTML img tags to importImage nodes', () => {
+      const markdown = '<img src="Note%20in%20projects_attachments/image.png" alt="My Image" />';
+      const result = markdownToProsemirror(markdown);
+
+      expect(result.content).toHaveLength(1);
+      const node = result.content![0];
+      expect(node.type).toBe('importImage');
+      expect(node.attrs).toEqual({
+        src: 'Note%20in%20projects_attachments/image.png',
+        alt: 'My Image',
+      });
+    });
+
+    it('should convert HTML img tags with style attributes', () => {
+      const markdown =
+        '<img src="path/image.png" alt="" style="display: block; margin-left: auto; margin-right: auto" />';
+      const result = markdownToProsemirror(markdown);
+
+      expect(result.content).toHaveLength(1);
+      const node = result.content![0];
+      expect(node.type).toBe('importImage');
+      expect(node.attrs).toEqual({
+        src: 'path/image.png',
+        alt: '',
+      });
+    });
+
+    it('should handle HTML img tags without alt attribute', () => {
+      const markdown = '<img src="image.png" />';
+      const result = markdownToProsemirror(markdown);
+
+      expect(result.content).toHaveLength(1);
+      const node = result.content![0];
+      expect(node.type).toBe('importImage');
+      expect(node.attrs).toEqual({
+        src: 'image.png',
+        alt: '',
+      });
+    });
   });
 
   describe('tables', () => {
