@@ -163,7 +163,6 @@ export class ImportService {
 
       for (const file of scanResult.files) {
         // Check cancellation (can be set asynchronously via cancel() method)
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (this.cancelled) {
           return this.cancelledResult();
         }
@@ -172,7 +171,6 @@ export class ImportService {
           this.updateProgress({ currentFile: file.name });
 
           // Get the pre-assigned note ID
-          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- noteId was pre-assigned in the first pass
           const noteId = pathToNoteId.get(file.relativePath)!;
           const result = await this.createNote(file, options, pathToFolderId, pathToNoteId, noteId);
 
@@ -748,7 +746,7 @@ export class ImportService {
     const convertNode = (node: Y.XmlElement | Y.XmlText): unknown => {
       if (node instanceof Y.XmlText) {
         // Text node
-        const text = node.toString();
+        const text = node.toString() as string;
         const marks: unknown[] = [];
 
         // Extract marks from attributes
@@ -757,7 +755,10 @@ export class ImportService {
         if (attrs['italic']) marks.push({ type: 'italic' });
         if (attrs['strike']) marks.push({ type: 'strike' });
         if (attrs['code']) marks.push({ type: 'code' });
-        if (attrs['link']) marks.push({ type: 'link', attrs: { href: attrs['link'] } });
+        if (attrs['link']) {
+          const href = attrs['link'] as string;
+          marks.push({ type: 'link', attrs: { href } });
+        }
 
         return marks.length > 0 ? { type: 'text', text, marks } : { type: 'text', text };
       }
@@ -769,7 +770,7 @@ export class ImportService {
 
       // Convert children
       node.forEach((child) => {
-        content.push(convertNode(child as Y.XmlElement | Y.XmlText));
+        content.push(convertNode(child));
       });
 
       // Build node
@@ -787,7 +788,7 @@ export class ImportService {
     // Convert root content
     const content: unknown[] = [];
     fragment.forEach((node) => {
-      content.push(convertNode(node as Y.XmlElement | Y.XmlText));
+      content.push(convertNode(node));
     });
 
     return { type: 'doc', content } as ProseMirrorNode;
