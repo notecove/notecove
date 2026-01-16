@@ -10,6 +10,7 @@
 import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import type { ProseMirrorNode, ProseMirrorMark } from './prosemirror-to-yjs';
+import { extractFrontmatter, type FrontmatterMetadata } from './frontmatter';
 
 // Create markdown-it instance with GFM features
 const md = new MarkdownIt({
@@ -27,6 +28,16 @@ export interface MarkdownToProsemirrorOptions {
    * Used for paranoid mode profiles to prevent network requests from previews.
    */
   secureMode?: boolean;
+}
+
+/**
+ * Result of converting markdown to ProseMirror with metadata extraction
+ */
+export interface MarkdownToProsemirrorResult {
+  /** The ProseMirror JSON document */
+  doc: ProseMirrorNode;
+  /** The extracted frontmatter metadata (null if none found) */
+  metadata: FrontmatterMetadata | null;
 }
 
 // Module-level flag for secure mode (set by markdownToProsemirror, read by processLinkDisplayModeAttributes)
@@ -65,6 +76,40 @@ export function markdownToProsemirror(
   currentSecureMode = false;
 
   return doc;
+}
+
+/**
+ * Convert markdown string to ProseMirror JSON document with frontmatter extraction
+ *
+ * Extracts YAML frontmatter (if present) and returns both the parsed document
+ * and the metadata separately. This is useful for imports where metadata needs
+ * to be applied to the note.
+ *
+ * @param markdown The markdown string to convert (may include frontmatter)
+ * @param options Conversion options
+ * @returns Object containing the ProseMirror document and extracted metadata
+ */
+export function markdownToProsemirrorWithMetadata(
+  markdown: string,
+  options?: MarkdownToProsemirrorOptions
+): MarkdownToProsemirrorResult {
+  if (!markdown || markdown.trim() === '') {
+    return {
+      doc: { type: 'doc', content: [] },
+      metadata: null,
+    };
+  }
+
+  // Extract frontmatter first
+  const { metadata, content } = extractFrontmatter(markdown);
+
+  // Parse the content (without frontmatter) to ProseMirror JSON
+  const doc = markdownToProsemirror(content, options);
+
+  return {
+    doc,
+    metadata,
+  };
 }
 
 /**
@@ -911,6 +956,46 @@ export function resolveImportImages(
 }
 
 /**
+ * Process wikilinks in text nodes
+ *
+ * Converts `[[Note Title]]` and `[[Note Title#Heading Text]]` to intermediate markers
+ * that can be resolved to actual note IDs during import.
+ *
+ * Format: [[__import_title__:Note Title]] or [[__import_title__:Note Title#Heading Text]]
+ *
+ * This modifies the document in place.
+ *
+ * @param doc The ProseMirror JSON document
+ */
+export function processWikilinks(doc: ProseMirrorNode): void {
+  // Pattern to match [[Note Title]] or [[Note Title#Heading Text]]
+  // Captures: note title, optional heading text
+  const wikilinkPattern = /\[\[([^\]#]+)(?:#([^\]]+))?\]\]/g;
+
+  function processNode(node: ProseMirrorNode): void {
+    if (node.type === 'text' && node.text) {
+      // Replace wikilinks with import title markers
+      node.text = node.text.replace(wikilinkPattern, (_match, title: string, heading?: string) => {
+        const trimmedTitle = title.trim();
+        if (heading) {
+          const trimmedHeading = heading.trim();
+          return `[[__import_title__:${trimmedTitle}#${trimmedHeading}]]`;
+        }
+        return `[[__import_title__:${trimmedTitle}]]`;
+      });
+    }
+
+    if (node.content) {
+      for (const child of node.content) {
+        processNode(child);
+      }
+    }
+  }
+
+  processNode(doc);
+}
+
+/**
  * Link reference found in markdown pointing to another .md file
  */
 export interface LinkReference {
@@ -1023,6 +1108,120 @@ export function resolveImportLinkMarkers(
   }
 
   processNode(doc);
+}
+
+/**
+ * Resolve [[__import_title__:Note Title]] and [[__import_title__:Note Title#Heading Text]] markers
+ * to actual [[noteId]] or [[noteId#headingId]] inter-note links
+ *
+ * @param doc The ProseMirror JSON document
+ * @param titleToNoteId Map from note titles (lowercase) to note IDs
+ * @param getNoteContent Function to load note content by ID (for heading resolution)
+ */
+export function resolveWikilinkMarkers(
+  doc: ProseMirrorNode,
+  titleToNoteId: Map<string, string>,
+  getNoteContent?: (noteId: string) => ProseMirrorNode | null
+): void {
+  // Pattern to match [[__import_title__:Title]] or [[__import_title__:Title#Heading]]
+  const titleMarkerPattern = /\[\[__import_title__:([^\]#]+)(?:#([^\]]+))?\]\]/g;
+
+  function processNode(node: ProseMirrorNode): void {
+    if (node.type === 'text' && node.text) {
+      // Replace title markers with actual note links
+      node.text = node.text.replace(
+        titleMarkerPattern,
+        (_match, title: string, heading?: string) => {
+          const normalizedTitle = title.trim().toLowerCase();
+
+          // Look up the note ID by title
+          const noteId = titleToNoteId.get(normalizedTitle);
+
+          if (!noteId) {
+            // Note not found - create unresolved placeholder
+            if (heading) {
+              return `[[__unresolved__:${title.trim()}#${heading.trim()}]]`;
+            }
+            return `[[__unresolved__:${title.trim()}]]`;
+          }
+
+          // Note found - handle heading if present
+          if (heading && getNoteContent) {
+            const targetContent = getNoteContent(noteId);
+            if (targetContent) {
+              // Find heading in target note
+              const headingId = findHeadingIdByText(targetContent, heading.trim());
+              if (headingId) {
+                return `[[${noteId}#${headingId}]]`;
+              }
+            }
+            // Heading not found - link to note only
+            return `[[${noteId}]]`;
+          }
+
+          // Simple link without heading
+          return `[[${noteId}]]`;
+        }
+      );
+    }
+
+    if (node.content) {
+      for (const child of node.content) {
+        processNode(child);
+      }
+    }
+  }
+
+  processNode(doc);
+}
+
+/**
+ * Find a heading ID by text in a ProseMirror document
+ * Searches case-insensitively
+ *
+ * @param doc The ProseMirror JSON document to search
+ * @param headingText The heading text to find
+ * @returns The heading ID if found, null otherwise
+ */
+function findHeadingIdByText(doc: ProseMirrorNode, headingText: string): string | null {
+  const normalizedText = headingText.toLowerCase().trim();
+
+  function search(node: ProseMirrorNode): string | null {
+    if (node.type === 'heading') {
+      // Extract text from heading content
+      const text = extractTextFromNode(node).toLowerCase().trim();
+      if (text === normalizedText) {
+        // Found matching heading - return its ID
+        return (node.attrs as { id?: string })?.id ?? null;
+      }
+    }
+
+    if (node.content) {
+      for (const child of node.content) {
+        const result = search(child);
+        if (result) return result;
+      }
+    }
+
+    return null;
+  }
+
+  return search(doc);
+}
+
+/**
+ * Extract all text content from a ProseMirror node
+ */
+function extractTextFromNode(node: ProseMirrorNode): string {
+  if (node.type === 'text') {
+    return node.text ?? '';
+  }
+
+  if (node.content) {
+    return node.content.map(extractTextFromNode).join('');
+  }
+
+  return '';
 }
 
 /**

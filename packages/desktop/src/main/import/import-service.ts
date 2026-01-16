@@ -9,13 +9,14 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import type { Database } from '@notecove/shared';
 import {
-  markdownToProsemirror,
+  markdownToProsemirrorWithMetadata,
   prosemirrorJsonToYXmlFragment,
   extractImageReferences,
   resolveImportImages,
   liftImagesToBlockLevel,
   convertLinksToImportMarkers,
   resolveImportLinkMarkers,
+  processWikilinks,
   ImageStorage,
   SyncDirectoryStructure,
   type FileSystemAdapter,
@@ -154,6 +155,7 @@ export class ImportService {
       // Phase 3b: Create notes with resolved links
       this.updateProgress({ phase: 'notes' });
       const noteIds: string[] = [];
+      const titleToNoteId = new Map<string, string>();
 
       for (const file of scanResult.files) {
         // Check cancellation (can be set asynchronously via cancel() method)
@@ -168,17 +170,15 @@ export class ImportService {
           // Get the pre-assigned note ID
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- noteId was pre-assigned in the first pass
           const noteId = pathToNoteId.get(file.relativePath)!;
-          const created = await this.createNote(
-            file,
-            options,
-            pathToFolderId,
-            pathToNoteId,
-            noteId
-          );
+          const result = await this.createNote(file, options, pathToFolderId, pathToNoteId, noteId);
 
-          if (created) {
+          if (result.created) {
             noteIds.push(noteId);
             this.progress.notesCreated++;
+            // Build title to note ID map for wikilink resolution
+            if (result.title) {
+              titleToNoteId.set(result.title.toLowerCase(), noteId);
+            }
           } else {
             this.progress.notesSkipped++;
           }
@@ -336,7 +336,7 @@ export class ImportService {
     pathToFolderId: Map<string, string>,
     pathToNoteId: Map<string, string>,
     noteId: string
-  ): Promise<boolean> {
+  ): Promise<{ created: boolean; title: string }> {
     // Determine target folder
     let folderId: string | null = options.targetFolderId;
 
@@ -350,14 +350,14 @@ export class ImportService {
 
     // Check for duplicates by title
     const markdown = await fs.readFile(file.absolutePath, 'utf-8');
-    const prosemirrorJson = markdownToProsemirror(markdown);
+    const { doc: prosemirrorJson, metadata } = markdownToProsemirrorWithMetadata(markdown);
 
     // Extract title from first heading or use filename
     let title = file.name;
     if (prosemirrorJson.content && prosemirrorJson.content.length > 0) {
       const firstNode = prosemirrorJson.content[0];
       if (firstNode?.type === 'heading' && firstNode.content && firstNode.content.length > 0) {
-        const textContent = firstNode.content.map((n) => n.text ?? '').join('');
+        const textContent = firstNode.content.map((n: { text?: string }) => n.text ?? '').join('');
         if (textContent.trim()) {
           title = textContent.trim();
         }
@@ -370,7 +370,7 @@ export class ImportService {
       const existingTitles = new Set(existingNotes.map((n) => n.title.toLowerCase()));
       if (existingTitles.has(title.toLowerCase())) {
         console.log(`[Import] Skipping duplicate: ${title}`);
-        return false;
+        return { created: false, title };
       }
     }
 
@@ -385,6 +385,9 @@ export class ImportService {
       }
       title = uniqueTitle;
     }
+
+    // Process wikilinks: convert [[Note Title]] to [[__import_title__:Note Title]]
+    processWikilinks(prosemirrorJson);
 
     // Process images in the markdown
     const imageMap = await this.importImages(prosemirrorJson, file.absolutePath, options.sdId);
@@ -410,15 +413,28 @@ export class ImportService {
       throw new Error(`Failed to create NoteDoc for ${noteId}`);
     }
 
+    // Apply frontmatter metadata if present
+    // Folder: if specified in frontmatter, find or create the folder path
+    let finalFolderId = folderId;
+    if (metadata?.folder !== undefined) {
+      if (metadata.folder === null) {
+        // Explicitly set to root
+        finalFolderId = null;
+      } else if (metadata.folder) {
+        // Find or create folder path
+        finalFolderId = await this.resolveFolderPath(metadata.folder, options.sdId);
+      }
+    }
+
     // Initialize metadata
     noteDoc.initializeNote({
       id: noteId,
-      created: file.modifiedAt || now,
-      modified: now,
+      created: metadata?.created ?? file.modifiedAt ?? now,
+      modified: metadata?.modified ?? now,
       sdId: options.sdId,
-      folderId,
+      folderId: finalFolderId,
       deleted: false,
-      pinned: false,
+      pinned: metadata?.pinned ?? false,
       // Task fields (not a task by default)
       isTask: false,
       projectId: null,
@@ -458,7 +474,7 @@ export class ImportService {
     }
 
     console.log(`[Import] Created note: ${title} (${noteId}) with ${imageMap.size} images`);
-    return true;
+    return { created: true, title };
   }
 
   /**
@@ -512,8 +528,13 @@ export class ImportService {
           continue;
         }
 
+        // Decode URL-encoded paths (e.g., "Note%20Title" -> "Note Title")
+        const decodedSrc = decodeURIComponent(ref.src);
+
         // Resolve relative path to absolute path
-        const imagePath = path.isAbsolute(ref.src) ? ref.src : path.resolve(markdownDir, ref.src);
+        const imagePath = path.isAbsolute(decodedSrc)
+          ? decodedSrc
+          : path.resolve(markdownDir, decodedSrc);
 
         // Check if file exists
         try {
@@ -561,6 +582,64 @@ export class ImportService {
     }
 
     return imageMap;
+  }
+
+  /**
+   * Resolve a folder path from frontmatter to a folder ID
+   * Creates folders as needed to match the path
+   *
+   * @param folderPath Full folder path like "/Work/Projects/NoteCove"
+   * @param sdId Storage directory ID
+   * @returns Folder ID of the final folder in the path
+   */
+  private async resolveFolderPath(folderPath: string, sdId: string): Promise<string | null> {
+    if (!folderPath || folderPath === '/') {
+      return null; // Root level
+    }
+
+    // Parse the path - split by / and filter out empty parts
+    const parts = folderPath.split('/').filter((p) => p.length > 0);
+
+    if (parts.length === 0) {
+      return null;
+    }
+
+    // Walk the path, creating folders as needed
+    let parentId: string | null = null;
+
+    for (const folderName of parts) {
+      // Try to find existing folder
+      const allFolders = await this.database.getFoldersBySd(sdId);
+      const existingFolder = allFolders.find(
+        (f: { name: string; parentId: string | null; deleted: boolean }) =>
+          f.name === folderName && f.parentId === parentId && !f.deleted
+      );
+
+      if (existingFolder) {
+        parentId = existingFolder.id;
+      } else {
+        // Create new folder
+        const newFolderId = randomUUID();
+        // Get order for new folder - add at end of siblings
+        const siblings = allFolders.filter(
+          (f: { parentId: string | null }) => f.parentId === parentId
+        );
+        const order = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) + 1 : 0;
+
+        await this.database.upsertFolder({
+          id: newFolderId,
+          sdId,
+          name: folderName,
+          parentId,
+          deleted: false,
+          order,
+        });
+        parentId = newFolderId;
+        console.log(`[Import] Created folder: ${folderName} (${newFolderId})`);
+      }
+    }
+
+    return parentId;
   }
 
   /**

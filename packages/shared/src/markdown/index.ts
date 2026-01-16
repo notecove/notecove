@@ -4,15 +4,19 @@
 
 export {
   markdownToProsemirror,
+  markdownToProsemirrorWithMetadata,
   extractImageReferences,
   resolveImportImages,
   liftImagesToBlockLevel,
   extractLinkReferences,
   convertLinksToImportMarkers,
   resolveImportLinkMarkers,
+  processWikilinks,
+  resolveWikilinkMarkers,
   type ImageReference,
   type LinkReference,
   type MarkdownToProsemirrorOptions,
+  type MarkdownToProsemirrorResult,
 } from './markdown-to-prosemirror';
 export {
   prosemirrorJsonToYXmlFragment,
