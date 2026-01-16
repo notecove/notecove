@@ -11,7 +11,7 @@
 
 name: NoteCove
 options:
-  bundleIdPrefix: com.notecove
+  bundleIdPrefix: io.notecove
   deploymentTarget:
     iOS: "17.0"
   xcodeVersion: "26.2"
@@ -117,6 +117,9 @@ schemes:
       targets:
         - NoteCoveTests
         - NoteCoveUITests
+      coverageTargets:
+        - NoteCove
+      gatherCoverageData: true
     profile:
       config: Release
     analyze:

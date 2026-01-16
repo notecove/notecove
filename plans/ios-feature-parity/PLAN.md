@@ -1,6 +1,6 @@
 # iOS Feature Parity - Implementation Plan
 
-**Overall Progress:** `4%`
+**Overall Progress:** `6%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md)
@@ -24,7 +24,7 @@ Plus: SwiftLint setup and test coverage gates
 
 ---
 
-## Phase 1: Foundation & Infrastructure (40%)
+## Phase 1: Foundation & Infrastructure (60%)
 
 ### 1.1: Move Shared Logic to packages/shared ✅ COMPLETE
 **IMPORTANT**: Reuse desktop logic instead of reimplementing
@@ -61,13 +61,14 @@ Plus: SwiftLint setup and test coverage gates
 - [x] 🟩 Final result: 0 errors, 47 warnings (acceptable for initial setup)
 - [x] 🟩 Update PLAN.md
 
-### 1.3: Test Coverage Infrastructure 🟥
-- [ ] 🟥 Enable code coverage in Xcode scheme settings
-- [ ] 🟥 Create coverage report script
-- [ ] 🟥 Add coverage gates configuration (minimum thresholds)
-- [ ] 🟥 Update `ci-local.sh` to generate and check coverage
-- [ ] 🟥 Document coverage requirements in README or docs
-- [ ] 🟥 Update PLAN.md
+### 1.3: Test Coverage Infrastructure ✅ COMPLETE
+- [x] 🟩 Enable code coverage in Xcode scheme settings (via project.yml)
+- [x] 🟩 Create coverage report script (ci-local.sh with xccov integration)
+- [x] 🟩 Add coverage gates configuration (MIN_COVERAGE=8%, baseline 10%)
+- [x] 🟩 Create `ci-local.sh` to run SwiftLint + tests + coverage checks
+- [x] 🟩 Document coverage requirements in TESTING.md
+- [x] 🟩 All CI checks pass: SwiftLint ✅, Tests ✅ (58 passed), Coverage ✅ (10.0%)
+- [x] 🟩 Update PLAN.md
 
 ### 1.4: Swift Bridge for Shared Utilities 🟥
 - [ ] 🟥 Create Swift wrapper for shared extractTags() function
