@@ -29,6 +29,13 @@ struct NoteListView: View {
     @State private var noteForInfo: Note?
     @State private var showingNoteInfo = false
 
+    // Delete state
+    @State private var noteToDelete: Note?
+    @State private var showingDeleteConfirmation = false
+    @State private var noteToRestore: Note?
+    @State private var noteToPermanentlyDelete: Note?
+    @State private var showingPermanentDeleteConfirmation = false
+
     // Folder path display
     @State private var allFolderInfos: [FolderInfo] = []
     @State private var storageDirectoryNames: [String: String] = [:]  // sdId -> name
@@ -39,6 +46,13 @@ struct NoteListView: View {
     /// Whether we're currently in search mode (searchText is not empty)
     private var isInSearchMode: Bool {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Whether we're viewing the Recently Deleted folder
+    private var isViewingRecentlyDeleted: Bool {
+        guard let folder = folder else { return false }
+        let bridge = SharedUtilitiesBridge.shared
+        return bridge.isRecentlyDeletedFolder(folderId: folder.id)
     }
 
     init(folder: Folder?, sdId: String? = nil, selectedNote: Binding<Note?>, newlyCreatedNoteId: Binding<String?> = .constant(nil)) {
@@ -97,6 +111,23 @@ struct NoteListView: View {
                             )
                             .tag(note)
                             .contextMenu {
+                                if isViewingRecentlyDeleted {
+                                    // Recently Deleted context menu
+                                    Button {
+                                        noteToRestore = note
+                                        restoreNote(note)
+                                    } label: {
+                                        Label("Restore", systemImage: "arrow.uturn.backward")
+                                    }
+
+                                    Button(role: .destructive) {
+                                        noteToPermanentlyDelete = note
+                                        showingPermanentDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete Permanently", systemImage: "trash")
+                                    }
+                                } else {
+                                    // Normal context menu
                                     Button {
                                         noteToMove = note
                                         loadAvailableFolders()
@@ -113,7 +144,44 @@ struct NoteListView: View {
                                     } label: {
                                         Label("Note Info", systemImage: "info.circle")
                                     }
+
+                                    Divider()
+
+                                    Button(role: .destructive) {
+                                        noteToDelete = note
+                                        showingDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
                                 }
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                if isViewingRecentlyDeleted {
+                                    Button {
+                                        noteToRestore = note
+                                        restoreNote(note)
+                                    } label: {
+                                        Label("Restore", systemImage: "arrow.uturn.backward")
+                                    }
+                                    .tint(.blue)
+
+                                    Button(role: .destructive) {
+                                        noteToPermanentlyDelete = note
+                                        showingPermanentDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete Permanently", systemImage: "trash")
+                                    }
+                                    .tint(.red)
+                                } else {
+                                    Button(role: .destructive) {
+                                        noteToDelete = note
+                                        showingDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                    .tint(.red)
+                                }
+                            }
                         }
                     }
                 }
@@ -148,6 +216,28 @@ struct NoteListView: View {
                         NoteInfoView(noteId: note.id)
                             .presentationDetents([.large])
                     }
+                }
+                .confirmationDialog(
+                    "Move note to Recently Deleted?",
+                    isPresented: $showingDeleteConfirmation,
+                    titleVisibility: .visible,
+                    presenting: noteToDelete
+                ) { note in
+                    Button("Delete", role: .destructive) {
+                        deleteNote(note)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
+                .confirmationDialog(
+                    "Permanently delete this note? This cannot be undone.",
+                    isPresented: $showingPermanentDeleteConfirmation,
+                    titleVisibility: .visible,
+                    presenting: noteToPermanentlyDelete
+                ) { note in
+                    Button("Delete Permanently", role: .destructive) {
+                        permanentlyDeleteNote(note)
+                    }
+                    Button("Cancel", role: .cancel) {}
                 }
                 .searchable(text: $searchText, isPresented: $isSearchFocused, prompt: "Search notes")
                 .onChange(of: searchText) { _, newValue in
@@ -558,6 +648,87 @@ struct NoteListView: View {
             } catch {
                 print("[NoteListView] Error moving note: \(error)")
                 errorMessage = "Could not move note"
+            }
+        }
+    }
+
+    // MARK: - Delete/Restore Operations
+
+    private func deleteNote(_ note: Note) {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Soft delete the note
+                try crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteListView] Deleted note \(note.id)")
+
+                // Clear selection if this was the selected note
+                if selectedNote?.id == note.id {
+                    selectedNote = nil
+                }
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error deleting note: \(error)")
+                errorMessage = "Could not delete note"
+            }
+        }
+    }
+
+    private func restoreNote(_ note: Note) {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Restore the note
+                try crdtManager.restoreNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteListView] Restored note \(note.id)")
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error restoring note: \(error)")
+                errorMessage = "Could not restore note"
+            }
+        }
+    }
+
+    private func permanentlyDeleteNote(_ note: Note) {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Permanently delete the note
+                try crdtManager.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteListView] Permanently deleted note \(note.id)")
+
+                // Clear selection if this was the selected note
+                if selectedNote?.id == note.id {
+                    selectedNote = nil
+                }
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error permanently deleting note: \(error)")
+                errorMessage = "Could not permanently delete note"
             }
         }
     }

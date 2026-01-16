@@ -24,6 +24,8 @@ struct NoteEditorView: View {
     @State private var showCommentInput = false
     @State private var pendingCommentSelection: (from: Int, to: Int, text: String)?
     @State private var commentInputText = ""
+    @State private var showingDeleteConfirmation = false
+    @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
@@ -153,7 +155,9 @@ struct NoteEditorView: View {
                         Label("Print", systemImage: "printer")
                     }
                     Divider()
-                    Button(role: .destructive, action: {}) {
+                    Button(role: .destructive, action: {
+                        showingDeleteConfirmation = true
+                    }) {
                         Label("Delete", systemImage: "trash")
                     }
                 } label: {
@@ -221,6 +225,16 @@ struct NoteEditorView: View {
                     commentInputText = ""
                 }
             )
+        }
+        .confirmationDialog(
+            "Move note to Recently Deleted?",
+            isPresented: $showingDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                deleteNote()
+            }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -321,6 +335,32 @@ struct NoteEditorView: View {
                 print("[NoteEditorView] Print error: \(error)")
             } else if completed {
                 print("[NoteEditorView] Print completed")
+            }
+        }
+    }
+
+    private func deleteNote() {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Soft delete the note
+                try crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteEditorView] Deleted note \(note.id)")
+
+                // Notify that notes have changed
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                // Dismiss the editor and navigate away
+                dismiss()
+            } catch {
+                print("[NoteEditorView] Error deleting note: \(error)")
+                errorMessage = "Could not delete note"
             }
         }
     }
