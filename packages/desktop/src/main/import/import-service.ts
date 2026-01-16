@@ -17,6 +17,7 @@ import {
   convertLinksToImportMarkers,
   resolveImportLinkMarkers,
   processWikilinks,
+  extractTags,
   ImageStorage,
   SyncDirectoryStructure,
   type FileSystemAdapter,
@@ -467,6 +468,26 @@ export class ImportService {
       contentPreview,
       contentText,
     });
+
+    // Extract and index tags
+    try {
+      const tags = extractTags(contentText);
+      if (tags.length > 0) {
+        console.log(`[Import] Extracted ${tags.length} tags from note ${noteId}:`, tags);
+
+        for (const tagName of tags) {
+          let tag = await this.database.getTagByName(tagName);
+          if (!tag) {
+            console.log(`[Import] Creating new tag: ${tagName}`);
+            tag = await this.database.createTag(tagName);
+          }
+          await this.database.addTagToNote(noteId, tag.id);
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[Import] Failed to index tags for note ${noteId}:`, message);
+    }
 
     // Broadcast note creation
     if (this.broadcastCallback) {
