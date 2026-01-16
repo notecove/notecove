@@ -338,10 +338,10 @@ actor OEmbedService {
             type: "link",
             title: title,
             description: description,
-            thumbnail_url: thumbnailUrl,
-            provider_name: providerName ?? extractDomain(from: url),
-            provider_url: nil,
-            author_name: nil,
+            thumbnailUrl: thumbnailUrl,
+            providerName: providerName ?? extractDomain(from: url),
+            providerUrl: nil,
+            authorName: nil,
             html: nil,
             width: nil,
             height: nil
@@ -440,10 +440,10 @@ struct OEmbedData: Codable {
     let type: String
     var title: String?
     var description: String?
-    var thumbnail_url: String?
-    var provider_name: String?
-    var provider_url: String?
-    var author_name: String?
+    var thumbnailUrl: String?
+    var providerName: String?
+    var providerUrl: String?
+    var authorName: String?
     var html: String?
     var width: Int?
     var height: Int?
@@ -453,10 +453,10 @@ struct OEmbedData: Codable {
         case type
         case title
         case description
-        case thumbnail_url
-        case provider_name
-        case provider_url
-        case author_name
+        case thumbnailUrl = "thumbnail_url"
+        case providerName = "provider_name"
+        case providerUrl = "provider_url"
+        case authorName = "author_name"
         case html
         case width
         case height
@@ -490,10 +490,10 @@ struct OEmbedResult {
             var dataDict: [String: Any] = ["type": data.type]
             if let title = data.title { dataDict["title"] = title }
             if let description = data.description { dataDict["description"] = description }
-            if let thumbnailUrl = data.thumbnail_url { dataDict["thumbnail_url"] = thumbnailUrl }
-            if let providerName = data.provider_name { dataDict["provider_name"] = providerName }
-            if let providerUrl = data.provider_url { dataDict["provider_url"] = providerUrl }
-            if let authorName = data.author_name { dataDict["author_name"] = authorName }
+            if let thumbnailUrl = data.thumbnailUrl { dataDict["thumbnail_url"] = thumbnailUrl }
+            if let providerName = data.providerName { dataDict["provider_name"] = providerName }
+            if let providerUrl = data.providerUrl { dataDict["provider_url"] = providerUrl }
+            if let authorName = data.authorName { dataDict["author_name"] = authorName }
             if let html = data.html { dataDict["html"] = html }
             if let width = data.width { dataDict["width"] = width }
             if let height = data.height { dataDict["height"] = height }
