@@ -472,6 +472,18 @@ export class ActivitySync {
               // Folders and projects are singleton CRDTs
               // In cross-machine sync scenarios, the CRDT log file may not have synced yet
               // even though the activity log has. Poll for the CRDT log like we do for notes.
+
+              // Track the highest sequence we need to sync to for this item (same as notes/tasks)
+              const existing = this.highestPendingSequence.get(itemId);
+              if (!existing || sequence > existing.sequence) {
+                this.highestPendingSequence.set(itemId, {
+                  profileSeq,
+                  sequence,
+                  sourceInstanceId: otherInstanceId, // From filename parsing, NOT log entry
+                });
+              }
+
+              // If there's no pending sync, start one
               if (!this.pendingSyncs.has(itemId)) {
                 this.startSyncChain(itemId, itemType);
               }
