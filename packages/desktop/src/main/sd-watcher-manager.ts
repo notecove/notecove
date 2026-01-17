@@ -1030,6 +1030,23 @@ export class SDWatcherManager {
           }
         }
 
+        // Do an immediate sync to catch any changes that were ignored during the grace period
+        // This is necessary because file watcher events during the grace period are dropped,
+        // and we need to check for changes that might have happened during that time
+        try {
+          console.log(`[Init] Post-grace-period sync for SD: ${sdId}`);
+          const postGraceAffectedNotes = await activitySync.syncFromOtherInstances();
+          if (postGraceAffectedNotes.size > 0) {
+            this.addActiveSyncs(sdId, postGraceAffectedNotes);
+            console.log(
+              `[Init] Post-grace-period sync found changes:`,
+              Array.from(postGraceAffectedNotes)
+            );
+          }
+        } catch (error) {
+          console.error(`[Init] Post-grace-period sync failed for SD: ${sdId}:`, error);
+        }
+
         // Set up polling backup for activity sync AFTER initial sync completes
         // Chokidar may miss/coalesce rapid file changes, so poll every 3 seconds as backup
         let pollCount = 0;
