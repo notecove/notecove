@@ -84,18 +84,20 @@ export interface ActivitySyncCallbacks {
   getLoadedNotes: () => string[];
 
   /**
-   * Check if a CRDT log file exists for a given note and instance with expected sequence.
+   * Check if a CRDT log file exists for a given item and instance with expected sequence.
    * Used to verify the CRDT log has synced before triggering reload.
    * Returns true if a .crdtlog file exists with at least the expected sequence number.
    *
-   * @param noteId - The note ID
+   * @param itemId - The item ID (note ID or task ID)
    * @param instanceId - The instance ID to check
    * @param expectedSequence - The sequence number we're syncing to (from activity log)
+   * @param itemType - The item type ('note' or 'task')
    */
   checkCRDTLogExists?: (
-    noteId: string,
+    itemId: string,
     instanceId: string,
-    expectedSequence: number
+    expectedSequence: number,
+    itemType: ActivityItemType
   ) => Promise<boolean>;
 
   /**
@@ -668,7 +670,8 @@ export class ActivitySync {
           const hasExpectedSeq = await this.callbacks.checkCRDTLogExists(
             noteId,
             sourceInstanceId,
-            expectedSequence
+            expectedSequence,
+            itemType
           );
           if (!hasExpectedSeq) {
             console.log(

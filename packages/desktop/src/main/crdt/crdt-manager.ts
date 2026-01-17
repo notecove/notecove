@@ -11,6 +11,7 @@ import { NoteDoc, FolderTreeDoc, ProjectsDoc } from '@shared/crdt';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
 import type { UUID, FolderData } from '@shared/types';
+import type { ActivityItemType } from '@shared/storage';
 import { getCRDTMetrics } from '../telemetry/crdt-metrics';
 import { CRDTCommentObserver } from './crdt-comment-observer';
 import { generateBase32Id } from '@shared/utils';
@@ -550,35 +551,40 @@ export class CRDTManagerImpl implements CRDTManager {
   }
 
   /**
-   * Check if a CRDT log file exists for a given note and instance with expected sequence.
+   * Check if a CRDT log file exists for a given item and instance with expected sequence.
    * Used by ActivitySync to verify the CRDT log has synced before triggering reload.
    *
-   * @param noteId Note ID
+   * @param itemId Item ID (note ID or task ID)
    * @param sdId Storage directory ID
    * @param instanceId Instance ID to check for
    * @param expectedSequence The sequence number from the activity log
+   * @param itemType Item type ('note' or 'task')
    * @returns true if a .crdtlog file exists with at least the expected sequence
    */
   async checkCRDTLogExists(
-    noteId: string,
+    itemId: string,
     sdId: string,
     instanceId: string,
-    expectedSequence: number
+    expectedSequence: number,
+    itemType: ActivityItemType = 'note'
   ): Promise<boolean> {
     const { LogReader } = await import('@shared/storage');
     const { getShardedPath } = await import('@shared/utils/sharding');
     const { NodeFileSystemAdapter } = await import('../storage/node-fs-adapter');
     const fsAdapter = new NodeFileSystemAdapter();
 
+    // Determine base directory based on item type
+    const baseDir = itemType === 'task' ? 'tasks' : 'notes';
+
     // Construct the logs path using sharding with fallback to legacy
     const sdPath = this.storageManager.getSDPath(sdId);
-    const shardedRelativePath = getShardedPath('notes', noteId);
+    const shardedRelativePath = getShardedPath(baseDir, itemId);
     let logsPath = fsAdapter.joinPath(sdPath, shardedRelativePath, 'logs');
 
     // Check if sharded location exists, otherwise try legacy location
     const shardedExists = await fsAdapter.exists(logsPath);
     if (!shardedExists) {
-      const legacyLogsPath = fsAdapter.joinPath(sdPath, 'notes', noteId, 'logs');
+      const legacyLogsPath = fsAdapter.joinPath(sdPath, baseDir, itemId, 'logs');
       const legacyExists = await fsAdapter.exists(legacyLogsPath);
       if (legacyExists) {
         logsPath = legacyLogsPath;
@@ -592,7 +598,7 @@ export class CRDTManagerImpl implements CRDTManager {
       const matchingFiles = logFiles.filter((f) => f.instanceId === instanceId);
       if (matchingFiles.length === 0) {
         console.log(
-          `[CRDT Manager] checkCRDTLogExists(${noteId}, ${instanceId}, seq=${expectedSequence}): no log files found`
+          `[CRDT Manager] checkCRDTLogExists(${itemId}, ${instanceId}, seq=${expectedSequence}): no log files found`
         );
         return false;
       }
@@ -631,7 +637,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
       const hasExpectedSeq = highestSeq >= expectedSequence;
       console.log(
-        `[CRDT Manager] checkCRDTLogExists(${noteId}, ${instanceId}, expected=${expectedSequence}): ` +
+        `[CRDT Manager] checkCRDTLogExists(${itemId}, ${instanceId}, expected=${expectedSequence}): ` +
           `checked ${matchingFiles.length} files, highestSeq=${highestSeq}, ready=${hasExpectedSeq}` +
           (hasIncompleteFile ? ' (some files incomplete)' : '')
       );

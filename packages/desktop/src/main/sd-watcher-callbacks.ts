@@ -619,8 +619,8 @@ export function createActivitySyncCallbacks(
       }
     },
     getLoadedNotes: () => crdtManager.getLoadedNotes(),
-    checkCRDTLogExists: async (noteId: string, instanceId: string, expectedSequence: number) => {
-      return crdtManager.checkCRDTLogExists(noteId, sdId, instanceId, expectedSequence);
+    checkCRDTLogExists: async (itemId: string, instanceId: string, expectedSequence: number, itemType: ActivityItemType) => {
+      return crdtManager.checkCRDTLogExists(itemId, sdId, instanceId, expectedSequence, itemType);
     },
     checkNoteExists: (noteId: string) => {
       // Check if the note directory exists on disk
