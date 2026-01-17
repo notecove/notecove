@@ -135,31 +135,33 @@ describe('MediaStorage', () => {
   });
 
   describe('getItemMediaPath', () => {
+    // Phase 19.5: Media is now co-located with items at {SD}/notes/{shard}/{id}/attachments/
     it('should return sharded path for note media', () => {
       const path = mediaStorage.getItemMediaPath('note', 'abc123-def456');
-      expect(path).toBe('/test/sd/media/notes/a/b/abc123-def456');
+      expect(path).toBe('/test/sd/notes/a/b/abc123-def456/attachments');
     });
 
     it('should return sharded path for task media', () => {
       const path = mediaStorage.getItemMediaPath('task', 'xyz789-uvw012');
-      expect(path).toBe('/test/sd/media/tasks/x/y/xyz789-uvw012');
+      expect(path).toBe('/test/sd/tasks/x/y/xyz789-uvw012/attachments');
     });
 
     it('should lowercase first two chars for sharding', () => {
       const path = mediaStorage.getItemMediaPath('note', 'AB123');
-      expect(path).toBe('/test/sd/media/notes/a/b/AB123');
+      expect(path).toBe('/test/sd/notes/a/b/AB123/attachments');
     });
   });
 
   describe('getMediaFilePath', () => {
+    // Phase 19.5: Media files at {SD}/notes/{shard}/{id}/attachments/{ordinal}.{ext}
     it('should return correct file path for note media', () => {
       const path = mediaStorage.getMediaFilePath('note', 'abc123', 0, 'image/png');
-      expect(path).toBe('/test/sd/media/notes/a/b/abc123/0.png');
+      expect(path).toBe('/test/sd/notes/a/b/abc123/attachments/0.png');
     });
 
     it('should return correct file path for task media', () => {
       const path = mediaStorage.getMediaFilePath('task', 'xyz789', 5, 'image/jpeg');
-      expect(path).toBe('/test/sd/media/tasks/x/y/xyz789/5.jpg');
+      expect(path).toBe('/test/sd/tasks/x/y/xyz789/attachments/5.jpg');
     });
 
     it('should throw for unsupported MIME type', () => {
@@ -170,9 +172,10 @@ describe('MediaStorage', () => {
   });
 
   describe('getMediaMetadataPath', () => {
+    // Phase 19.5: Metadata at {SD}/notes/{shard}/{id}/attachments/{ordinal}.meta.json
     it('should return correct metadata path', () => {
       const path = mediaStorage.getMediaMetadataPath('note', 'abc123', 2);
-      expect(path).toBe('/test/sd/media/notes/a/b/abc123/2.meta.json');
+      expect(path).toBe('/test/sd/notes/a/b/abc123/attachments/2.meta.json');
     });
   });
 
@@ -249,16 +252,18 @@ describe('MediaStorage', () => {
       expect(metadataData).toBeDefined();
 
       const metadata = JSON.parse(new TextDecoder().decode(metadataData!));
-      expect(metadata.originalFilename).toBe('my-photo.png');
+      // Phase 19.5: Changed from originalFilename/createdAt to filename/created
+      expect(metadata.filename).toBe('my-photo.png');
       expect(metadata.mimeType).toBe('image/png');
       expect(metadata.size).toBe(testImageData.length);
-      expect(typeof metadata.createdAt).toBe('number');
+      expect(typeof metadata.created).toBe('number');
     });
 
     it('should create sharded directory structure', async () => {
       await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'photo.png');
 
-      expect(fs.getDir('/test/sd/media/notes/a/b/abc123')).toBe(true);
+      // Phase 19.5: Co-located at {SD}/notes/{shard}/{id}/attachments/
+      expect(fs.getDir('/test/sd/notes/a/b/abc123/attachments')).toBe(true);
     });
 
     it('should reject unsupported MIME types', async () => {
@@ -311,7 +316,8 @@ describe('MediaStorage', () => {
       );
 
       expect(result.ordinal).toBe(0);
-      expect(fs.getDir('/test/sd/media/tasks/t/a/task-xyz')).toBe(true);
+      // Phase 19.5: Co-located at {SD}/tasks/{shard}/{id}/attachments/
+      expect(fs.getDir('/test/sd/tasks/t/a/task-xyz/attachments')).toBe(true);
     });
   });
 
@@ -353,7 +359,8 @@ describe('MediaStorage', () => {
       const metadata = await mediaStorage.readMediaMetadata('note', 'abc123', 0);
 
       expect(metadata).not.toBeNull();
-      expect(metadata!.originalFilename).toBe('my-photo.png');
+      // Phase 19.5: Changed from originalFilename to filename
+      expect(metadata!.filename).toBe('my-photo.png');
       expect(metadata!.mimeType).toBe('image/png');
       expect(metadata!.size).toBe(3);
     });
@@ -424,12 +431,13 @@ describe('MediaStorage', () => {
       expect(list[0].ordinal).toBe(0);
       expect(list[0].filename).toBe('0.png');
       expect(list[0].mimeType).toBe('image/png');
-      expect(list[0].metadata?.originalFilename).toBe('first.png');
+      // Phase 19.5: Changed from originalFilename to filename
+      expect(list[0].metadata?.filename).toBe('first.png');
 
       expect(list[1].ordinal).toBe(1);
       expect(list[1].filename).toBe('1.jpg');
       expect(list[1].mimeType).toBe('image/jpeg');
-      expect(list[1].metadata?.originalFilename).toBe('second.jpg');
+      expect(list[1].metadata?.filename).toBe('second.jpg');
     });
 
     it('should sort by ordinal', async () => {

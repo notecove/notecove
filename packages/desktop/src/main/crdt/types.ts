@@ -113,6 +113,13 @@ export interface CRDTManager {
   getFolderTree(sdId: string): import('@shared/crdt').FolderTreeDoc | undefined;
 
   /**
+   * Reload a folder tree from disk, merging with existing in-memory state
+   * Used for cross-instance sync when another instance updates the folder tree
+   * @param sdId Sync Directory ID
+   */
+  reloadFolderTree(sdId: string): Promise<void>;
+
+  /**
    * Load a projects document for an SD
    * @param sdId Sync Directory ID
    * @returns Promise resolving to the ProjectsDoc instance
@@ -163,19 +170,21 @@ export interface CRDTManager {
   getLoadedNotes(): string[];
 
   /**
-   * Check if a CRDT log file exists for a given note and instance with expected sequence.
+   * Check if a CRDT log file exists for a given item and instance with expected sequence.
    * Used by ActivitySync to verify the CRDT log has synced before triggering reload.
-   * @param noteId Note ID
+   * @param itemId Item ID (note, task, folder, or project)
    * @param sdId Storage Directory ID
    * @param instanceId Instance ID to check for
    * @param expectedSequence The sequence number from the activity log
+   * @param itemType Type of item ('note', 'task', 'folder', 'project')
    * @returns true if a .crdtlog file exists with at least the expected sequence
    */
   checkCRDTLogExists(
-    noteId: string,
+    itemId: string,
     sdId: string,
     instanceId: string,
-    expectedSequence: number
+    expectedSequence: number,
+    itemType?: import('@shared/storage').ActivityItemType
   ): Promise<boolean>;
 
   /**

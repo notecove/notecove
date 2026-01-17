@@ -156,7 +156,8 @@ describe('Media Attachment Integration (Phase 10)', () => {
       );
 
       // Assert - Verify sharded path structure
-      const expectedMediaDir = join(sdPath1, 'media', 'notes', firstChar, secondChar, noteId);
+      // Phase 19.5: Co-located at {SD}/notes/{shard}/{id}/attachments/
+      const expectedMediaDir = join(sdPath1, 'notes', firstChar, secondChar, noteId, 'attachments');
       const expectedMediaFile = join(expectedMediaDir, '0.png');
       const expectedMetadataFile = join(expectedMediaDir, '0.meta.json');
 
@@ -167,10 +168,11 @@ describe('Media Attachment Integration (Phase 10)', () => {
       await expect(access(expectedMetadataFile)).resolves.toBeUndefined();
       const metadataContent = await readFile(expectedMetadataFile, 'utf-8');
       const metadata = JSON.parse(metadataContent);
-      expect(metadata.originalFilename).toBe(originalFilename);
+      // Phase 19.5: Changed from originalFilename/createdAt to filename/created
+      expect(metadata.filename).toBe(originalFilename);
       expect(metadata.mimeType).toBe('image/png');
       expect(metadata.size).toBe(sampleImageData.length);
-      expect(metadata.createdAt).toBeDefined();
+      expect(metadata.created).toBeDefined();
 
       // Check media file content
       const savedMediaData = await readFile(expectedMediaFile);
@@ -233,7 +235,8 @@ describe('Media Attachment Integration (Phase 10)', () => {
       // Assert - Verify all files exist
       const firstChar = noteId[0]!;
       const secondChar = noteId[1]!;
-      const expectedMediaDir = join(sdPath1, 'media', 'notes', firstChar, secondChar, noteId);
+      // Phase 19.5: Co-located at {SD}/notes/{shard}/{id}/attachments/
+      const expectedMediaDir = join(sdPath1, 'notes', firstChar, secondChar, noteId, 'attachments');
 
       await expect(access(join(expectedMediaDir, '0.png'))).resolves.toBeUndefined();
       await expect(access(join(expectedMediaDir, '0.meta.json'))).resolves.toBeUndefined();
@@ -242,14 +245,15 @@ describe('Media Attachment Integration (Phase 10)', () => {
       await expect(access(join(expectedMediaDir, '2.png'))).resolves.toBeUndefined();
       await expect(access(join(expectedMediaDir, '2.meta.json'))).resolves.toBeUndefined();
 
-      // Verify metadata has correct original filenames
+      // Verify metadata has correct filenames
       const metadata0 = JSON.parse(await readFile(join(expectedMediaDir, '0.meta.json'), 'utf-8'));
       const metadata1 = JSON.parse(await readFile(join(expectedMediaDir, '1.meta.json'), 'utf-8'));
       const metadata2 = JSON.parse(await readFile(join(expectedMediaDir, '2.meta.json'), 'utf-8'));
 
-      expect(metadata0.originalFilename).toBe('photo1.jpg');
-      expect(metadata1.originalFilename).toBe('photo2.jpg');
-      expect(metadata2.originalFilename).toBe('photo3.jpg');
+      // Phase 19.5: Changed from originalFilename to filename
+      expect(metadata0.filename).toBe('photo1.jpg');
+      expect(metadata1.filename).toBe('photo2.jpg');
+      expect(metadata2.filename).toBe('photo3.jpg');
     });
 
     it('should list all media attachments for a note', async () => {
@@ -274,16 +278,17 @@ describe('Media Attachment Integration (Phase 10)', () => {
 
       // Assert
       expect(mediaList).toHaveLength(2);
+      // Phase 19.5: Changed from originalFilename/createdAt to filename/created
       expect(mediaList).toContainEqual({
         ordinal: 0,
         filename: '0.png',
         mimeType: 'image/png',
         size: sampleImageData.length,
         metadata: {
-          originalFilename: 'photo1.jpg',
+          filename: 'photo1.jpg',
           mimeType: 'image/png',
           size: sampleImageData.length,
-          createdAt: expect.any(Number),
+          created: expect.any(Number),
         },
       });
       expect(mediaList).toContainEqual({
@@ -292,10 +297,10 @@ describe('Media Attachment Integration (Phase 10)', () => {
         mimeType: 'image/jpeg',
         size: sampleImageData.length,
         metadata: {
-          originalFilename: 'photo2.jpg',
+          filename: 'photo2.jpg',
           mimeType: 'image/jpeg',
           size: sampleImageData.length,
-          createdAt: expect.any(Number),
+          created: expect.any(Number),
         },
       });
     });
@@ -327,8 +332,9 @@ describe('Media Attachment Integration (Phase 10)', () => {
       await writeFile(activityLogPath1, `media-note|${noteId}|0\n`);
 
       // Act - Simulate cloud sync by copying files from instance 1 to instance 2
-      const mediaSourceDir = join(sdPath1, 'media', 'notes', firstChar, secondChar, noteId);
-      const mediaTargetDir = join(sdPath2, 'media', 'notes', firstChar, secondChar, noteId);
+      // Phase 19.5: Co-located at {SD}/notes/{shard}/{id}/attachments/
+      const mediaSourceDir = join(sdPath1, 'notes', firstChar, secondChar, noteId, 'attachments');
+      const mediaTargetDir = join(sdPath2, 'notes', firstChar, secondChar, noteId, 'attachments');
       await mkdir(mediaTargetDir, { recursive: true });
       await copyFile(join(mediaSourceDir, '0.png'), join(mediaTargetDir, '0.png'));
       await copyFile(join(mediaSourceDir, '0.meta.json'), join(mediaTargetDir, '0.meta.json'));
@@ -354,7 +360,7 @@ describe('Media Attachment Integration (Phase 10)', () => {
       // Verify metadata
       const metadata = await mediaStorage2.readMediaMetadata('note', noteId, 0);
       expect(metadata).not.toBeNull();
-      expect(metadata!.originalFilename).toBe('photo.jpg');
+      expect(metadata!.filename).toBe('photo.jpg');
       expect(metadata!.mimeType).toBe('image/png');
 
       // Verify activity log
@@ -393,8 +399,9 @@ describe('Media Attachment Integration (Phase 10)', () => {
       await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/jpeg', 'photo2.jpg', 1);
 
       // Act - Move note to SD2 (copy media files)
-      const sourceMediaDir = join(sdPath1, 'media', 'notes', firstChar, secondChar, noteId);
-      const targetMediaDir = join(sdPath2, 'media', 'notes', firstChar, secondChar, noteId);
+      // Phase 19.5: Co-located at {SD}/notes/{shard}/{id}/attachments/
+      const sourceMediaDir = join(sdPath1, 'notes', firstChar, secondChar, noteId, 'attachments');
+      const targetMediaDir = join(sdPath2, 'notes', firstChar, secondChar, noteId, 'attachments');
       await mkdir(targetMediaDir, { recursive: true });
 
       // Copy all media files and metadata
@@ -428,8 +435,8 @@ describe('Media Attachment Integration (Phase 10)', () => {
       const metadata1 = await mediaStorage2.readMediaMetadata('note', noteId, 1);
       expect(metadata0).not.toBeNull();
       expect(metadata1).not.toBeNull();
-      expect(metadata0!.originalFilename).toBe('photo1.jpg');
-      expect(metadata1!.originalFilename).toBe('photo2.jpg');
+      expect(metadata0!.filename).toBe('photo1.jpg');
+      expect(metadata1!.filename).toBe('photo2.jpg');
     });
 
     it('should preserve ordinals when copying media', async () => {
@@ -460,8 +467,9 @@ describe('Media Attachment Integration (Phase 10)', () => {
       // Act - Copy to SD2
       const firstChar = noteId[0]!;
       const secondChar = noteId[1]!;
-      const sourceMediaDir = join(sdPath1, 'media', 'notes', firstChar, secondChar, noteId);
-      const targetMediaDir = join(sdPath2, 'media', 'notes', firstChar, secondChar, noteId);
+      // Phase 19.5: Co-located at {SD}/notes/{shard}/{id}/attachments/
+      const sourceMediaDir = join(sdPath1, 'notes', firstChar, secondChar, noteId, 'attachments');
+      const targetMediaDir = join(sdPath2, 'notes', firstChar, secondChar, noteId, 'attachments');
       await mkdir(targetMediaDir, { recursive: true });
 
       const files = await readdir(sourceMediaDir);

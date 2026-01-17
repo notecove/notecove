@@ -857,9 +857,13 @@ export class CRDTManagerImpl implements CRDTManager {
     // Serialize reloads for this SD - wait for any in-progress reload to complete first
     const existingReload = this.folderReloadQueues.get(sdId);
     if (existingReload) {
-      console.log(`[CRDT Manager] reloadFolderTree called for ${sdId} - waiting for in-progress reload`);
+      console.log(
+        `[CRDT Manager] reloadFolderTree called for ${sdId} - waiting for in-progress reload`
+      );
       await existingReload;
-      console.log(`[CRDT Manager] reloadFolderTree for ${sdId} - previous reload completed, skipping duplicate`);
+      console.log(
+        `[CRDT Manager] reloadFolderTree for ${sdId} - previous reload completed, skipping duplicate`
+      );
       return;
     }
 

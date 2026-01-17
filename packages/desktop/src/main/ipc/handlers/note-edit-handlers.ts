@@ -576,7 +576,7 @@ async function copyNoteMediaToSD(
 
       // Read metadata from source
       const metadata = await sourceMediaStorage.readMediaMetadata('note', noteId, media.ordinal);
-      const originalFilename = metadata?.originalFilename ?? `image_${media.ordinal}`;
+      const originalFilename = metadata?.filename ?? `image_${media.ordinal}`;
 
       // Save to target with the same ordinal (preserves mediaRef)
       await targetMediaStorage.saveMedia(

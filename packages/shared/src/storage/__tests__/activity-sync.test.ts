@@ -420,7 +420,8 @@ describe('ActivitySync', () => {
       expect(mockCallbacks.checkCRDTLogExists).toHaveBeenCalledWith(
         'note-1',
         instanceIdFromFilename, // Should be 'instance-xyz789', NOT 'profile-abc123'
-        100
+        100,
+        'note'
       );
 
       // Also verify reloadNote was called
@@ -445,7 +446,8 @@ describe('ActivitySync', () => {
       expect(mockCallbacks.checkCRDTLogExists).toHaveBeenCalledWith(
         'note-1',
         instanceIdFromFilename,
-        5
+        5,
+        'note'
       );
     });
   });

@@ -423,7 +423,11 @@ void app.whenReady().then(async () => {
           console.log(`[Storage] Using explicit test SD ID: ${testSdId}`);
         } else {
           // Use path hash for deterministic ID
-          const pathHash = crypto.createHash('md5').update(testStorageDir).digest('hex').slice(0, 8);
+          const pathHash = crypto
+            .createHash('md5')
+            .update(testStorageDir)
+            .digest('hex')
+            .slice(0, 8);
           testSdId = 'test-sd-' + pathHash;
         }
         await database.createStorageDir(testSdId, 'Test Storage', testStorageDir);

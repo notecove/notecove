@@ -583,7 +583,11 @@ export function createActivitySyncCallbacks(
           await crdtManager.reloadFolderTree(sdIdFromSync);
           // Broadcast folder tree updated event
           for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('folder:updated', { sdId: sdIdFromSync, operation: 'sync', folderId: '0' });
+            window.webContents.send('folder:updated', {
+              sdId: sdIdFromSync,
+              operation: 'sync',
+              folderId: '0',
+            });
           }
         } catch (error) {
           console.error(`[ActivitySync] Error reloading folder tree:`, error);
@@ -619,7 +623,12 @@ export function createActivitySyncCallbacks(
       }
     },
     getLoadedNotes: () => crdtManager.getLoadedNotes(),
-    checkCRDTLogExists: async (itemId: string, instanceId: string, expectedSequence: number, itemType: ActivityItemType) => {
+    checkCRDTLogExists: async (
+      itemId: string,
+      instanceId: string,
+      expectedSequence: number,
+      itemType: ActivityItemType
+    ) => {
       return crdtManager.checkCRDTLogExists(itemId, sdId, instanceId, expectedSequence, itemType);
     },
     checkNoteExists: (noteId: string) => {
