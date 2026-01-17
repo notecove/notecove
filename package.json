@@ -23,6 +23,7 @@
     "test:e2e": "turbo run test:e2e",
     "test:coverage": "turbo run test:coverage",
     "ci-local": "node tools/ci-local.js",
+    "ci-local-fast": "node tools/ci-local-fast.js",
     "clean": "turbo run clean && rm -rf node_modules .turbo",
     "read-crdt-update": "node tools/read-crdt-update.js",
     "version:sync": "node tools/version-sync.js",
