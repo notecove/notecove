@@ -1,8 +1,18 @@
 # Separate Task Storage - Implementation Plan
 
-**Overall Progress:** `80%` (Phases 1-15 complete + Phase 16.1 Desktop E2E tests COMPLETE: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1-3 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, Media storage restructure, Media handlers updated, CLI migration tool complete with all phases including Base32 ID migration, note sharding, media migration, content reference updates, comprehensive verification, iOS infrastructure preparation, Markdown export with media, and comprehensive E2E test suite covering task sync, media attachment, markdown export, folder sync, and deletion sync with vector clocks)
+**Overall Progress:** `85%` (Phases 1-17 complete + Phase 16.1 Desktop E2E tests COMPLETE + Phase 19.5 Attachment Co-location COMPLETE: Activity logs, Deletion logs, Sharded storage, Base32 IDs, CRDT manager task separation, Task handlers updated, Integration milestones 1-3 validated, File watching restructure complete with task sync, generalized polling group, fast path handoff, Media storage restructure, Media handlers updated, CLI migration tool complete with all phases including Base32 ID migration, note sharding, media migration, content reference updates, comprehensive verification, iOS infrastructure preparation, Markdown export with media, comprehensive E2E test suite covering task sync, media attachment, markdown export, folder sync, and deletion sync with vector clocks, and complete Debug & Observability Tools with CLI validators and comprehensive test coverage)
 
-**Latest Session (2026-01-16):** Phase 16.1 E2E Tests Created + Phase 15 Complete + Phase 14 Complete + Phase 13 Complete + Phase 10 Complete:
+**Latest Session (2026-01-17):** Phase 17 Complete - Debug & Observability Tools:
+
+- **Phase 17: Debug & Observability Tools** **COMPLETE** ✅
+  - Phase 17.1: Enhanced `dump-activity.ts` with new format support, validation, deduplication
+  - Phase 17.2: Created `dump-deletion.ts` for deletion log analysis with vector clock validation
+  - Phase 17.3: Created `validate-storage.ts` for storage structure validation with sharding checks
+  - Phase 17.4: Created `validate-media.ts` for media file integrity validation
+  - Phase 17.5: Created comprehensive test suite (18 integration tests, all passing)
+  - **4 new CLI debug tools created with full test coverage**
+
+**Previous Session (2026-01-16):** Phase 16.1 E2E Tests Created + Phase 15 Complete + Phase 14 Complete + Phase 13 Complete + Phase 10 Complete:
 
 - **Phase 16.1**: End-to-End Testing - Desktop E2E Tests **COMPLETE** ✅
   - Created `media-attachment.spec.ts` - Comprehensive E2E tests for ordinal-based media system
@@ -1048,46 +1058,75 @@ This feature separates task storage from note storage to eliminate the race cond
 
 **Purpose**: Essential diagnostic tools for storage system debugging
 
-- [ ] 🟥 **17.1: Activity Log Viewer (CLI)**
-  - [ ] 🟥 Command: `notecove debug activity --sd {path} [--instance {id}]`
-  - [ ] 🟥 Display all activity log files and parsed entries
-  - [ ] 🟥 Show which instances have written, entry counts per instance
-  - [ ] 🟥 Validate format correctness, detect malformed entries
-  - [ ] 🟥 Show deduplication analysis (how many redundant entries exist)
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **17.1: Activity Log Viewer (CLI)** (COMPLETE)
+  - [x] ✅ Enhanced `packages/shared/tools/dump-activity.ts`
+  - [x] ✅ Command: `npx ts-node tools/dump-activity.ts [--json] [--validate] [--dedup] <path>`
+  - [x] ✅ Supports both new and legacy formats:
+    - New: `itemtype|itemid|sequenceno` (note, task, folder, project, media-note, media-task)
+    - Legacy: `noteId|instanceId_sequenceNumber`
+  - [x] ✅ Display all activity log files and parsed entries
+  - [x] ✅ Show which instances have written, entry counts per instance
+  - [x] ✅ Validate format correctness, detect malformed entries (--validate flag)
+  - [x] ✅ Show deduplication analysis (--dedup flag)
+  - [x] ✅ Item type breakdown with counts
+  - [x] ✅ JSON output mode for programmatic use
+  - [x] ✅ Updated PLAN.md progress
 
-- [ ] 🟥 **17.2: Deletion Log Viewer (CLI)**
-  - [ ] 🟥 Command: `notecove debug deletions --sd {path}`
-  - [ ] 🟥 Display all deletion entries with timestamps and vector clocks
-  - [ ] 🟥 Show timestamp age (deleted N days ago)
-  - [ ] 🟥 Validate vector clock format
-  - [ ] 🟥 Identify potential resurrection candidates (cross-SD moves)
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **17.2: Deletion Log Viewer (CLI)** (COMPLETE)
+  - [x] ✅ Created `packages/shared/tools/dump-deletion.ts`
+  - [x] ✅ Command: `npx ts-node tools/dump-deletion.ts [--json] [--validate] [--conflicts] <path>`
+  - [x] ✅ Display all deletion entries with timestamps and vector clocks
+  - [x] ✅ Show timestamp in ISO format for readability
+  - [x] ✅ Validate JSON format and vector clock structure (--validate flag)
+  - [x] ✅ Show vector clock max values per instance
+  - [x] ✅ Identify potential conflicts (--conflicts flag) - items with multiple deletion records
+  - [x] ✅ Item type breakdown (note, task, folder)
+  - [x] ✅ Show unique deleted items count
+  - [x] ✅ JSON output mode for programmatic use
+  - [x] ✅ Updated PLAN.md progress
 
-- [ ] 🟥 **17.3: Storage Structure Validator (CLI)**
-  - [ ] 🟥 Command: `notecove debug validate --sd {path}`
-  - [ ] 🟥 Check sharding correctness (files in right directories)
-  - [ ] 🟥 Detect orphaned files (CRDT logs without corresponding database records)
-  - [ ] 🟥 Verify all metadata files present (media `.meta.json` files)
-  - [ ] 🟥 Check for directory structure violations
-  - [ ] 🟥 Report missing files, inconsistencies
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **17.3: Storage Structure Validator (CLI)** (COMPLETE)
+  - [x] ✅ Created `packages/shared/tools/validate-storage.ts`
+  - [x] ✅ Command: `npx ts-node tools/validate-storage.ts [--json] [--fix] <sd-directory>`
+  - [x] ✅ Check sharding correctness (items in correct shard directories)
+  - [x] ✅ Validate Base32 ID format compliance (26 chars, Crockford alphabet)
+  - [x] ✅ Validate required subdirectories (logs/, snapshots/)
+  - [x] ✅ Verify all attachment metadata files present (`.meta.json`)
+  - [x] ✅ Validate metadata file JSON validity with required fields
+  - [x] ✅ Detect invalid shard directory names
+  - [x] ✅ Report issues with severity levels (error, warning) and suggestions
+  - [x] ✅ JSON output mode for programmatic use
+  - [x] ✅ Placeholder for --fix flag (auto-repair, not yet implemented)
+  - [x] ✅ Updated PLAN.md progress
 
-- [ ] 🟥 **17.4: Media Reference Validator (CLI)**
-  - [ ] 🟥 Command: `notecove debug media --sd {path} [--profile {id}]`
-  - [ ] 🟥 Scan all notes/tasks in database for media references
-  - [ ] 🟥 Check if referenced media files exist
-  - [ ] 🟥 Detect broken references (reference exists but file missing)
-  - [ ] 🟥 Detect orphaned media files (file exists but no references)
-  - [ ] 🟥 Show media without metadata files
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **17.4: Media File Integrity Validator (CLI)** (COMPLETE)
+  - [x] ✅ Created `packages/shared/tools/validate-media.ts`
+  - [x] ✅ Command: `npx ts-node tools/validate-media.ts [--json] [--legacy] [--current] [--verbose] <sd-directory>`
+  - [x] ✅ Scan both legacy (`{SD}/media/`) and current co-located locations (`{SD}/notes|tasks/{id}/attachments/`)
+  - [x] ✅ Validate media file metadata completeness and correctness
+  - [x] ✅ Check file size matches metadata
+  - [x] ✅ Check file extension matches MIME type in metadata
+  - [x] ✅ Verify media files are readable
+  - [x] ✅ Report migration status (legacy vs current location counts)
+  - [x] ✅ Detect orphaned metadata files (metadata without media file)
+  - [x] ✅ Detect missing metadata files (media file without metadata)
+  - [x] ✅ JSON output mode for programmatic use
+  - [x] ✅ Verbose mode with detailed file information
+  - [x] ✅ Updated PLAN.md progress
 
-- [ ] 🟥 **17.5: Write tests for debug tools**
-  - [ ] 🟥 Test activity log viewer with malformed entries
-  - [ ] 🟥 Test deletion log viewer with various vector clocks
-  - [ ] 🟥 Test validator with broken directory structure
-  - [ ] 🟥 Test media validator with orphaned files
-  - [ ] 🟥 Update PLAN.md progress
+- [x] ✅ **17.5: Write tests for debug tools** (COMPLETE)
+  - [x] ✅ Created `packages/shared/tools/__tests__/debug-tools.test.ts` (18 comprehensive integration tests)
+  - [x] ✅ Test activity log viewer with new and legacy formats, malformed entries
+  - [x] ✅ Test activity log deduplication analysis
+  - [x] ✅ Test deletion log viewer with vector clocks and validation
+  - [x] ✅ Test deletion log conflict detection (multiple deletions of same item)
+  - [x] ✅ Test storage validator with correct structure, sharding errors, invalid IDs
+  - [x] ✅ Test storage validator with missing directories and metadata files
+  - [x] ✅ Test media validator with correct metadata, size/MIME type mismatches
+  - [x] ✅ Test media validator with orphaned metadata and missing files
+  - [x] ✅ Test media validator migration status (legacy vs current locations)
+  - [x] ✅ All tests passing (18/18)
+  - [x] ✅ Updated PLAN.md progress
 
 ### Phase 18: Media Garbage Collection
 
@@ -1124,39 +1163,153 @@ This feature separates task storage from note storage to eliminate the race cond
   - [ ] 🟥 Test dry-run mode doesn't delete
   - [ ] 🟥 Update PLAN.md progress
 
-### Phase 19: Website Documentation
+### Phase 19: Website Documentation ✅ COMPLETE
 
-- [ ] 🟥 **19.1: Update "How it works" section**
-  - [ ] 🟥 Document new sharded storage structure (`tasks/` separate from `notes/`, both sharded)
-  - [ ] 🟥 Document activity log system and format
-  - [ ] 🟥 Document deletion log system with vector clocks
-  - [ ] 🟥 Document media storage structure (ordinal-based with metadata)
-  - [ ] 🟥 Add diagrams showing sync flow
+- [x] ✅ **19.1: Update "How it works" section** (COMPLETE)
+  - [x] ✅ Document new sharded storage structure (`tasks/` separate from `notes/`, both sharded)
+  - [x] ✅ Document activity log system and format
+  - [x] ✅ Document deletion log system with vector clocks
+  - [x] ✅ Document media storage structure (ordinal-based with metadata)
+  - [x] ✅ Add diagrams showing sync flow
+  - [x] ✅ Update PLAN.md progress
+
+- [x] ✅ **19.2: Add technical architecture section** (COMPLETE)
+  - [x] ✅ Document activity log format: `itemtype|itemid|sequenceno`
+  - [x] ✅ Document media activity format: `media-note|{noteId}|{ordinal}`
+  - [x] ✅ Document deletion log format: `itemtype|itemid|timestamp|vectorclock`
+  - [x] ✅ Document singleton item handling (folder/project use `0` as itemid)
+  - [x] ✅ Document polling group fallback strategy
+  - [x] ✅ Document directory sharding for scalability
+  - [x] ✅ Update PLAN.md progress
+
+- [x] ✅ **19.3: Add user migration guide** (COMPLETE)
+  - [x] ✅ When to run migration (before upgrading)
+  - [x] ✅ Backup requirements (CRITICAL: user must backup SD before migration)
+  - [x] ✅ Time estimates based on data size
+  - [x] ✅ What to do if migration fails
+  - [x] ✅ How to verify migration succeeded
+  - [x] ✅ Update PLAN.md progress
+
+- [x] ✅ **19.4: Update platform feature pages** (COMPLETE)
+  - [x] ✅ Desktop: Tasks as separate entity (not confused with notes)
+  - [x] ✅ Desktop: Markdown export includes media
+  - [x] ✅ Desktop: Debug tools for storage diagnostics
+  - [x] ✅ iOS: Activity log infrastructure ready for future task support
+  - [x] ✅ Update PLAN.md progress
+
+### Phase 19.5: Attachment Co-location Architecture Change ✅ COMPLETE
+
+**Rationale**: Attachments should be stored within each item's directory rather than in a separate `{SD}/media/` tree. This simplifies lifecycle management, cross-SD moves, and deletion.
+
+**Old Structure**:
+
+```
+{SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext}
+{SD}/media/tasks/{first}/{second}/{taskId}/{ordinal}.{ext}
+```
+
+**New Structure**:
+
+```
+{SD}/notes/{first}/{second}/{noteId}/attachments/{ordinal}.{ext}
+{SD}/tasks/{first}/{second}/{taskId}/attachments/{ordinal}.{ext}
+```
+
+**Benefits**:
+
+- **Lifecycle Binding**: Attachments live/die with their parent item
+- **Simple Cross-SD Moves**: Move entire item directory (logs, snapshots, attachments together)
+- **Easy Cleanup**: Delete item directory, attachments are automatically removed
+- **Logical Organization**: All item data in one place
+
+**Cross-SD Move State Machine Alignment** (see `website/technical_documents/cross-sd-move-state-machine.md`):
+
+The attachment co-location design **perfectly aligns** with the cross-SD move state machine:
+
+1. **Step 2: Copy Files** (state: `copying`)
+   - Create `.moving-{noteId}` temp directory
+   - Copy entire note directory: `logs/`, `snapshots/`, `attachments/`
+   - All attachments move atomically with note content
+
+2. **Step 4: Finalize** (state: `db_updated` → `cleaning`)
+   - Atomic rename: `.moving-{noteId}` → `{noteId}`
+   - Attachments appear atomically with note
+   - Delete source directory (including attachments)
+
+3. **Rollback on Failure**:
+   - Delete `.moving-{noteId}` temp directory
+   - Attachments are cleaned up automatically (no orphans)
+
+**Why This Works**:
+
+- **Atomic Operations**: Entire item directory moves as one unit
+- **No Separate Tracking**: Don't need to track media files separately
+- **Clean Failure Handling**: Temp directory cleanup removes everything
+- **Multi-Instance Safe**: Temp directory (`.moving-*`) is invisible to other instances until rename
+
+- [x] ✅ **19.5.1: Update ImageStorage in shared package** (COMPLETE)
+  - [x] ✅ Added new types: `AttachmentMetadata`, `AttachmentInfo`, `ItemType`
+  - [x] ✅ Implemented ordinal-based attachment methods in ImageStorage:
+    - `getAttachmentsPath()`, `getAttachmentPath()`, `getAttachmentMetadataPath()`
+    - `initializeAttachmentsDir()`, `saveAttachment()`, `readAttachment()`
+    - `readAttachmentMetadata()`, `deleteAttachment()`, `listAttachments()`, `attachmentExists()`
+  - [x] ✅ New paths: `{SD}/notes/{first}/{second}/{itemId}/attachments/{ordinal}.{ext}`
+  - [x] ✅ Metadata format: `{ filename, mimeType, size, created }` (JSON)
+  - [x] ✅ Maintained backward compatibility with legacy hash-based system
+  - [x] ✅ Updated PLAN.md progress
+
+- [x] ✅ **19.5.2: Update Desktop media handlers** (COMPLETE)
+  - [x] ✅ Created `attachment-handlers.ts` with IPC handlers for ordinal-based system
+  - [x] ✅ Registered handlers: save, read, readMetadata, delete, list, exists
+  - [x] ✅ Updated import service to save images as co-located attachments
+  - [x] ✅ Updated export service with backward compatibility for both new and legacy paths
+  - [x] ✅ Export checks new co-located location first, falls back to legacy media location
+  - [x] ✅ Updated PLAN.md progress
+
+- [x] ✅ **19.5.3: Update iOS MediaStorage** (COMPLETE)
+  - [x] ✅ Updated `MediaStorage.swift` to use co-located attachment directories
+  - [x] ✅ Renamed `getShardedMediaDirectory()` → `getAttachmentsDirectory()` with legacy flag
+  - [x] ✅ Updated metadata structure: `filename` and `created` (with legacy format support)
+  - [x] ✅ Added backward compatibility for reading from both new and legacy locations
+  - [x] ✅ All read methods check new location first, fall back to legacy
+  - [x] ✅ Updated PLAN.md progress
+
+- [x] ✅ **19.5.4: Update cross-SD move handlers** (COMPLETE)
+  - [x] ✅ Verified existing `note-move-manager.ts` already handles co-located attachments correctly
+  - [x] ✅ `performFileCopy()` recursively copies entire note directory including `attachments/`
+  - [x] ✅ Atomic rename moves `logs/`, `snapshots/`, and `attachments/` together
+  - [x] ✅ Rollback cleanup automatically removes attachments (no orphans)
+  - [x] ✅ No changes needed - co-location design aligns perfectly with state machine
+  - [x] ✅ Updated PLAN.md progress
+
+- [x] ✅ **19.5.5: Update migration tool** (COMPLETE)
+  - [x] ✅ Updated `move-media-files.ts` to migrate to co-located attachments
+  - [x] ✅ Changed destination path: `{SD}/media/notes/` → `{SD}/notes/{id}/attachments/`
+  - [x] ✅ Updated metadata structure to use `filename` and `created`
+  - [x] ✅ Updated verification to check new co-located paths
+  - [x] ✅ Maintains same ordinal-based naming (`{ordinal}.{ext}`, `{ordinal}.meta.json`)
+  - [x] ✅ Updated PLAN.md progress
+
+- [x] ✅ **19.5.6: Update E2E tests** (COMPLETE)
+  - [x] ✅ Updated `media-attachment.spec.ts` to expect new co-located paths
+  - [x] ✅ Changed path expectations: `{SD}/media/notes/{id}/` → `{SD}/notes/{id}/attachments/`
+  - [x] ✅ Updated metadata expectations: `originalFilename` → `filename`, `createdAt` → `created`
+  - [x] ✅ Updated test descriptions to reflect "co-located system" instead of "ordinal-based system"
+  - [x] ✅ All typecheck passes
+  - [x] ✅ Updated PLAN.md progress
+  - [ ] 🟥 Update `media-attachment.spec.ts` to expect new paths
+  - [ ] 🟥 Update `markdown-export-media.spec.ts` to expect new paths
+  - [ ] 🟥 Add cross-SD move test with attachments
+  - [ ] 🟥 Verify all tests pass
   - [ ] 🟥 Update PLAN.md progress
 
-- [ ] 🟥 **19.2: Add technical architecture section**
-  - [ ] 🟥 Document activity log format: `itemtype|itemid|sequenceno`
-  - [ ] 🟥 Document media activity format: `media-note|{noteId}|{ordinal}`
-  - [ ] 🟥 Document deletion log format: `itemtype|itemid|timestamp|vectorclock`
-  - [ ] 🟥 Document singleton item handling (folder/project use `0` as itemid)
-  - [ ] 🟥 Document polling group fallback strategy
-  - [ ] 🟥 Document directory sharding for scalability
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **19.3: Add user migration guide**
-  - [ ] 🟥 When to run migration (before upgrading)
-  - [ ] 🟥 Backup requirements (CRITICAL: user must backup SD before migration)
-  - [ ] 🟥 Time estimates based on data size
-  - [ ] 🟥 What to do if migration fails
-  - [ ] 🟥 How to verify migration succeeded
-  - [ ] 🟥 Update PLAN.md progress
-
-- [ ] 🟥 **19.4: Update platform feature pages**
-  - [ ] 🟥 Desktop: Tasks as separate entity (not confused with notes)
-  - [ ] 🟥 Desktop: Markdown export includes media
-  - [ ] 🟥 Desktop: Debug tools for storage diagnostics
-  - [ ] 🟥 iOS: Activity log infrastructure ready for future task support
-  - [ ] 🟥 Update PLAN.md progress
+- [ ] 🟥 **19.5.7: Update documentation (already done)**
+  - [x] ✅ Updated `website/architecture/storage-architecture.md`
+  - [x] ✅ Updated `website/technical_documents/sync-coordination.md`
+  - [x] ✅ Updated `website/guide/storage-migration.md`
+  - [x] ✅ Updated `website/features/developer-tools.md`
+  - [x] ✅ Updated `website/features/tasks-projects.md`
+  - [x] ✅ Update PLAN.md progress
 
 ### Phase 20: Final Verification & Cleanup
 

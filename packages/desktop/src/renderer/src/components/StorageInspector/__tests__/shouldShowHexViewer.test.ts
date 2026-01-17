@@ -51,16 +51,16 @@ describe('shouldShowHexViewer', () => {
 });
 
 describe('extractNoteIdFromPath', () => {
-  it('extracts noteId from CRDT log path', () => {
-    expect(extractNoteIdFromPath('notes/abc123/logs/file.crdtlog')).toBe('abc123');
+  it('extracts noteId from sharded CRDT log path', () => {
+    expect(extractNoteIdFromPath('notes/a/b/abc123/logs/file.crdtlog')).toBe('abc123');
   });
 
-  it('extracts noteId from snapshot path', () => {
-    expect(extractNoteIdFromPath('notes/xyz789/snapshots/snap.snapshot')).toBe('xyz789');
+  it('extracts noteId from sharded snapshot path', () => {
+    expect(extractNoteIdFromPath('notes/x/y/xyz789/snapshots/snap.snapshot')).toBe('xyz789');
   });
 
-  it('extracts noteId from note directory', () => {
-    expect(extractNoteIdFromPath('notes/note-id-here')).toBe('note-id-here');
+  it('extracts noteId from sharded note directory', () => {
+    expect(extractNoteIdFromPath('notes/n/o/note-id-here')).toBe('note-id-here');
   });
 
   it('returns null for non-note paths', () => {
@@ -74,7 +74,7 @@ describe('extractNoteIdFromPath', () => {
   });
 
   it('handles noteId with special characters', () => {
-    expect(extractNoteIdFromPath('notes/note_with-dashes.123/logs/file.crdtlog')).toBe(
+    expect(extractNoteIdFromPath('notes/n/o/note_with-dashes.123/logs/file.crdtlog')).toBe(
       'note_with-dashes.123'
     );
   });

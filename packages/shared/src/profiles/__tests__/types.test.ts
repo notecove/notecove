@@ -115,7 +115,7 @@ describe('Profile Types', () => {
 
       expect(profile.name).toBe('Development');
       expect(profile.isDev).toBe(true);
-      expect(profile.id).toMatch(/^[A-Za-z0-9_-]{22}$/); // Compact UUID format (base64url)
+      expect(profile.id).toMatch(/^[0-9a-hjkmnp-tv-z]{26}$/); // Base32 format (Crockford alphabet, 26 chars)
       expect(profile.created).toBeGreaterThanOrEqual(before);
       expect(profile.created).toBeLessThanOrEqual(after);
       expect(profile.lastUsed).toBe(profile.created);

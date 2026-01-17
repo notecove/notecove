@@ -64,15 +64,15 @@ describe('Move Media Files', () => {
       expect(result.mediaFilesMoved).toBe(2);
       expect(result.mediaFilesFailed).toBe(0);
 
-      // Verify files in new location
+      // Verify files in new co-located location
       const noteId = 'abc123def456ghi789jklm01';
       const newDir = path.join(
         testDir,
-        'media',
         'notes',
         noteId.charAt(0),
         noteId.charAt(1),
-        noteId
+        noteId,
+        'attachments'
       );
 
       const file1 = await fs.readFile(path.join(newDir, '0.png'), 'utf8');
@@ -88,9 +88,9 @@ describe('Move Media Files', () => {
       const metadata1 = JSON.parse(meta1);
       const metadata2 = JSON.parse(meta2);
 
-      expect(metadata1.originalFilename).toBe('hash1.png');
+      expect(metadata1.filename).toBe('hash1.png');
       expect(metadata1.mimeType).toBe('image/png');
-      expect(metadata2.originalFilename).toBe('hash2.jpg');
+      expect(metadata2.filename).toBe('hash2.jpg');
       expect(metadata2.mimeType).toBe('image/jpeg');
 
       // Verify legacy files deleted
@@ -116,11 +116,11 @@ describe('Move Media Files', () => {
       const noteId = 'abc123def456ghi789jklm01';
       const newDir = path.join(
         testDir,
-        'media',
         'notes',
         noteId.charAt(0),
         noteId.charAt(1),
-        noteId
+        noteId,
+        'attachments'
       );
       await fs.mkdir(newDir, { recursive: true });
       await fs.writeFile(path.join(newDir, '0.png'), 'fake image data');
@@ -327,11 +327,11 @@ describe('Move Media Files', () => {
       const noteId = 'abc123def456ghi789jklm01';
       const newDir = path.join(
         testDir,
-        'media',
         'notes',
         noteId.charAt(0),
         noteId.charAt(1),
-        noteId
+        noteId,
+        'attachments'
       );
       const newFile = await fs.readFile(path.join(newDir, '0.png'));
 
@@ -342,25 +342,25 @@ describe('Move Media Files', () => {
 
   describe('verifyMediaFileMove', () => {
     it('should pass when all files moved correctly', async () => {
-      // Create media files in new location
+      // Create media files in new co-located location
       const noteId = 'abc123def456ghi789jklm01';
       const newDir = path.join(
         testDir,
-        'media',
         'notes',
         noteId.charAt(0),
         noteId.charAt(1),
-        noteId
+        noteId,
+        'attachments'
       );
       await fs.mkdir(newDir, { recursive: true });
       await fs.writeFile(path.join(newDir, '0.png'), 'fake image data');
       await fs.writeFile(
         path.join(newDir, '0.meta.json'),
         JSON.stringify({
-          originalFilename: 'hash1.png',
+          filename: 'hash1.png',
           mimeType: 'image/png',
           size: 16,
-          createdAt: Date.now(),
+          created: Date.now(),
         })
       );
 
@@ -409,11 +409,11 @@ describe('Move Media Files', () => {
       const noteId = 'abc123def456ghi789jklm01';
       const newDir = path.join(
         testDir,
-        'media',
         'notes',
         noteId.charAt(0),
         noteId.charAt(1),
-        noteId
+        noteId,
+        'attachments'
       );
       await fs.mkdir(newDir, { recursive: true });
       await fs.writeFile(path.join(newDir, '0.png'), 'fake image data');

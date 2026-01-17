@@ -312,15 +312,15 @@ describe('Migration Integration Tests', () => {
     expect(moveMediaResult.success).toBe(true);
     expect(moveMediaResult.mediaFilesMoved).toBe(1);
 
-    // Verify media in new location (should be in first note that referenced it)
+    // Verify media in new co-located location (should be in first note that referenced it)
     if (newNoteId1) {
       const newMediaDir = path.join(
         testDir,
-        'media',
         'notes',
         newNoteId1.charAt(0),
         newNoteId1.charAt(1),
-        newNoteId1
+        newNoteId1,
+        'attachments'
       );
       const newMediaFile = path.join(newMediaDir, '0.png');
       const newMetadataFile = path.join(newMediaDir, '0.meta.json');
