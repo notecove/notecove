@@ -88,6 +88,9 @@ test.describe('cross-machine sync - new note creation', () => {
   test('should sync newly created note when Instance 2 launches after sync', async () => {
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
+    // Use a shared SD ID for both instances so they recognize each other's files
+    const sharedSdId = 'test-sd-newnote-shared';
+
     // Start file sync simulator FIRST (so SD2 gets files as they're created)
     console.log('[NewNoteSync] Starting file sync simulator...');
     const logger = new SimulatorLogger({
@@ -110,6 +113,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
+        TEST_SD_ID: sharedSdId,
         INSTANCE_ID: 'newnote-instance-00001',
       },
       timeout: 60000,
@@ -206,6 +210,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
+        TEST_SD_ID: sharedSdId,
         INSTANCE_ID: 'newnote-instance-00002',
       },
       timeout: 60000,
@@ -249,6 +254,9 @@ test.describe('cross-machine sync - new note creation', () => {
   test('should sync newly created note to RUNNING Instance 2 via activity watcher', async () => {
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
+    // Use a shared SD ID for both instances so they recognize each other's files
+    const sharedSdId = 'test-sd-livenew-shared';
+
     // Start file sync simulator
     console.log('[LiveNewNote] Starting file sync simulator...');
     const logger = new SimulatorLogger({
@@ -270,6 +278,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
+        TEST_SD_ID: sharedSdId,
         INSTANCE_ID: 'livenew-instance-00001',
       },
       timeout: 60000,
@@ -296,6 +305,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
+        TEST_SD_ID: sharedSdId,
         INSTANCE_ID: 'livenew-instance-00002',
       },
       timeout: 60000,
@@ -378,6 +388,9 @@ test.describe('cross-machine sync - new note creation', () => {
   test('should sync note folder move to RUNNING Instance 2 via activity watcher', async () => {
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
+    // Use a shared SD ID for both instances so they recognize each other's files
+    const sharedSdId = 'test-sd-livemove-shared';
+
     // Start file sync simulator with fast sync
     console.log('[LiveFolderMove] Starting file sync simulator...');
     const logger = new SimulatorLogger({
@@ -399,6 +412,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd1,
+        TEST_SD_ID: sharedSdId,
         INSTANCE_ID: 'livemove-instance-0001',
       },
       timeout: 60000,
@@ -425,6 +439,7 @@ test.describe('cross-machine sync - new note creation', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sd2,
+        TEST_SD_ID: sharedSdId,
         INSTANCE_ID: 'livemove-instance-0002',
       },
       timeout: 60000,

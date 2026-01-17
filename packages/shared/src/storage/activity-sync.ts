@@ -469,15 +469,11 @@ export class ActivitySync {
                 this.startSyncChain(itemId, itemType);
               }
             } else if (itemType === 'folder' || itemType === 'project') {
-              // Folders and projects are singleton CRDTs - call reloadItem directly
-              // No polling needed since they're always at a known location
-              if (this.callbacks.reloadItem) {
-                try {
-                  await this.callbacks.reloadItem(itemType, itemId, this.sdId);
-                  console.log(`[ActivitySync] Reloaded ${itemType} from activity log`);
-                } catch (error) {
-                  console.error(`[ActivitySync] Failed to reload ${itemType}:`, error);
-                }
+              // Folders and projects are singleton CRDTs
+              // In cross-machine sync scenarios, the CRDT log file may not have synced yet
+              // even though the activity log has. Poll for the CRDT log like we do for notes.
+              if (!this.pendingSyncs.has(itemId)) {
+                this.startSyncChain(itemId, itemType);
               }
             } else if (itemType === 'media-note' || itemType === 'media-task') {
               // Media items signal file availability - call reloadItem to notify

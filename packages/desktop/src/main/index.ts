@@ -414,9 +414,18 @@ void app.whenReady().then(async () => {
         // Unit tests with explicit storage dir
         // Use deterministic ID based on path hash so multiple instances sharing
         // the same storage dir will use the same SD ID
+        // TEST_SD_ID can override the hash for cross-machine sync tests
         const testStorageDir = process.env['TEST_STORAGE_DIR'];
-        const pathHash = crypto.createHash('md5').update(testStorageDir).digest('hex').slice(0, 8);
-        const testSdId = 'test-sd-' + pathHash;
+        let testSdId: string;
+        if (process.env['TEST_SD_ID']) {
+          // Use explicit SD ID for cross-machine sync tests
+          testSdId = process.env['TEST_SD_ID'];
+          console.log(`[Storage] Using explicit test SD ID: ${testSdId}`);
+        } else {
+          // Use path hash for deterministic ID
+          const pathHash = crypto.createHash('md5').update(testStorageDir).digest('hex').slice(0, 8);
+          testSdId = 'test-sd-' + pathHash;
+        }
         await database.createStorageDir(testSdId, 'Test Storage', testStorageDir);
         console.log(`[Storage] Created test SD: ${testSdId} at ${testStorageDir}`);
       } else if (process.env['NODE_ENV'] === 'test') {

@@ -576,21 +576,30 @@ export class CRDTManagerImpl implements CRDTManager {
     const { NodeFileSystemAdapter } = await import('../storage/node-fs-adapter');
     const fsAdapter = new NodeFileSystemAdapter();
 
-    // Determine base directory based on item type
-    const baseDir = itemType === 'task' ? 'tasks' : 'notes';
-
-    // Construct the logs path using sharding with fallback to legacy
+    // Determine logs path based on item type
     const sdPath = this.storageManager.getSDPath(sdId);
-    const shardedRelativePath = getShardedPath(baseDir, itemId);
-    let logsPath = fsAdapter.joinPath(sdPath, shardedRelativePath, 'logs');
+    let logsPath: string;
 
-    // Check if sharded location exists, otherwise try legacy location
-    const shardedExists = await fsAdapter.exists(logsPath);
-    if (!shardedExists) {
-      const legacyLogsPath = fsAdapter.joinPath(sdPath, baseDir, itemId, 'logs');
-      const legacyExists = await fsAdapter.exists(legacyLogsPath);
-      if (legacyExists) {
-        logsPath = legacyLogsPath;
+    if (itemType === 'folder') {
+      // Folders are singleton CRDTs per SD at {SD}/folders/logs/
+      logsPath = fsAdapter.joinPath(sdPath, 'folders', 'logs');
+    } else if (itemType === 'project') {
+      // Projects are singleton CRDTs per SD at {SD}/folders/projects/logs/
+      logsPath = fsAdapter.joinPath(sdPath, 'folders', 'projects', 'logs');
+    } else {
+      // Notes and tasks use sharded storage
+      const baseDir = itemType === 'task' ? 'tasks' : 'notes';
+      const shardedRelativePath = getShardedPath(baseDir, itemId);
+      logsPath = fsAdapter.joinPath(sdPath, shardedRelativePath, 'logs');
+
+      // Check if sharded location exists, otherwise try legacy location
+      const shardedExists = await fsAdapter.exists(logsPath);
+      if (!shardedExists) {
+        const legacyLogsPath = fsAdapter.joinPath(sdPath, baseDir, itemId, 'logs');
+        const legacyExists = await fsAdapter.exists(legacyLogsPath);
+        if (legacyExists) {
+          logsPath = legacyLogsPath;
+        }
       }
     }
 
