@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var needsInitialSync = true
     @State private var showingSyncProgress = false
     @State private var pendingHeadingId: String?  // Heading to scroll to after navigation
+    @State private var tagFilters: [String: TagFilterState] = [:]  // Tag filtering state
 
     var body: some View {
         Group {
@@ -85,7 +86,11 @@ struct ContentView: View {
     private var mainNavigationView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             // Sidebar: Folder tree
-            FolderTreeView(selectedFolder: $selectedFolder, selectedSdId: $selectedSdId) {
+            FolderTreeView(
+                selectedFolder: $selectedFolder,
+                selectedSdId: $selectedSdId,
+                tagFilters: $tagFilters
+            ) {
                 // On iPhone only, programmatically navigate to content column when folder selected
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     columnVisibility = .doubleColumn
@@ -116,7 +121,8 @@ struct ContentView: View {
                 folder: selectedFolder,
                 sdId: selectedSdId,
                 selectedNote: $selectedNote,
-                newlyCreatedNoteId: $newlyCreatedNoteId
+                newlyCreatedNoteId: $newlyCreatedNoteId,
+                tagFilters: $tagFilters
             )
             .navigationTitle(navigationTitle)
         } detail: {

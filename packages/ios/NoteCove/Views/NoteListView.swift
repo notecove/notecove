@@ -8,6 +8,7 @@ struct NoteListView: View {
     let sdId: String?  // nil = All SDs
     @Binding var selectedNote: Note?
     @Binding var newlyCreatedNoteId: String?
+    @Binding var tagFilters: [String: TagFilterState]
     @State private var notes: [Note] = []
     @State private var searchText = ""
     @State private var searchResults: [Note] = []  // FTS5 search results
@@ -37,6 +38,9 @@ struct NoteListView: View {
     @State private var showingPermanentDeleteConfirmation = false
     @State private var showingEmptyTrashConfirmation = false
 
+    // Tags filtering
+    @State private var showingTagsSheet = false
+
     // Folder path display
     @State private var allFolderInfos: [FolderInfo] = []
     @State private var storageDirectoryNames: [String: String] = [:]  // sdId -> name
@@ -61,11 +65,18 @@ struct NoteListView: View {
         return isDeleted
     }
 
-    init(folder: Folder?, sdId: String? = nil, selectedNote: Binding<Note?>, newlyCreatedNoteId: Binding<String?> = .constant(nil)) {
+    init(
+        folder: Folder?,
+        sdId: String? = nil,
+        selectedNote: Binding<Note?>,
+        newlyCreatedNoteId: Binding<String?> = .constant(nil),
+        tagFilters: Binding<[String: TagFilterState]> = .constant([:])
+    ) {
         self.folder = folder
         self.sdId = sdId
         self._selectedNote = selectedNote
         self._newlyCreatedNoteId = newlyCreatedNoteId
+        self._tagFilters = tagFilters
     }
 
     var body: some View {
@@ -225,6 +236,9 @@ struct NoteListView: View {
                             .presentationDetents([.large])
                     }
                 }
+                .sheet(isPresented: $showingTagsSheet) {
+                    TagsSheetView(notes: displayedNotes, tagFilters: $tagFilters)
+                }
                 .confirmationDialog(
                     "Move note to Recently Deleted?",
                     isPresented: $showingDeleteConfirmation,
@@ -363,6 +377,14 @@ struct NoteListView: View {
             if let folder = folder, !isViewingRecentlyDeleted {
                 result = result.filter { $0.folderId == folder.id }
                 print("[NoteListView] displayedNotes: after folder filter (\(folder.id)): \(result.count) notes")
+            }
+
+            // Filter by tags if active filters exist
+            if !tagFilters.isEmpty {
+                let includedTags = Set(tagFilters.filter { $0.value == .include }.keys)
+                let excludedTags = Set(tagFilters.filter { $0.value == .exclude }.keys)
+                result = TagFilterer.filterNotes(result, includedTags: includedTags, excludedTags: excludedTags)
+                print("[NoteListView] displayedNotes: after tag filter (include: \(includedTags), exclude: \(excludedTags)): \(result.count) notes")
             }
 
             // Sort: pinned first, then by modified date

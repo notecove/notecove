@@ -36,6 +36,7 @@ struct FolderSelection: Hashable {
 struct FolderTreeView: View {
     @Binding var selectedFolder: Folder?
     @Binding var selectedSdId: String?
+    @Binding var tagFilters: [String: TagFilterState]
     var onSelect: (() -> Void)?  // Called when user selects any item (for navigation)
 
     @State private var folders: [Folder] = []
@@ -63,6 +64,7 @@ struct FolderTreeView: View {
     @State private var sdToRemove: StorageDirectoryInfo?
     @State private var showingAddStorage = false
     @State private var deletedNoteCount = 0
+    @State private var allNotes: [Note] = []  // For tags panel
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
@@ -83,6 +85,9 @@ struct FolderTreeView: View {
                 ForEach(storageManager.registeredDirectories) { sd in
                     sdSection(sd)
                 }
+
+                // Tags section at bottom
+                TagsListSection(notes: allNotes, tagFilters: $tagFilters)
             }
         }
         .listStyle(.sidebar)
@@ -194,6 +199,7 @@ struct FolderTreeView: View {
         .onAppear {
             loadAllFolders()
             loadDeletedNoteCount()
+            loadAllNotes()
             // Expand all SDs by default
             for sd in storageManager.registeredDirectories {
                 expandedSDs.insert(sd.id)
@@ -214,6 +220,7 @@ struct FolderTreeView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             loadDeletedNoteCount()
+            loadAllNotes()
         }
     }
 
@@ -743,6 +750,25 @@ struct FolderTreeView: View {
             }
         }
     }
+
+    private func loadAllNotes() {
+        Task { @MainActor in
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                allNotes = []
+                return
+            }
+
+            do {
+                // Load all notes for tags panel
+                let notes = try dbManager.fetchNotes()
+                allNotes = notes.map { Note(from: $0) }
+            } catch {
+                print("[FolderTreeView] Error loading notes for tags: \(error)")
+                allNotes = []
+            }
+        }
+    }
 }
 
 /// Item for flattened folder list
@@ -847,7 +873,11 @@ struct MoveFolderPickerView: View {
 
 #Preview {
     NavigationSplitView {
-        FolderTreeView(selectedFolder: .constant(nil), selectedSdId: .constant(nil))
+        FolderTreeView(
+            selectedFolder: .constant(nil),
+            selectedSdId: .constant(nil),
+            tagFilters: .constant([:])
+        )
     } detail: {
         Text("Detail")
     }

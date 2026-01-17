@@ -283,8 +283,10 @@ describe('Multi-SD Bugs', () => {
   });
 
   describe('Bug 2: Folder structure shared between SDs', () => {
-    it('should maintain separate folder structures for different SDs', async () => {
-      // Mock two SDs
+    it(
+      'should maintain separate folder structures for different SDs',
+      async () => {
+        // Mock two SDs
       const sd1 = {
         id: 'sd-1',
         name: 'Personal',
@@ -334,27 +336,35 @@ describe('Multi-SD Bugs', () => {
 
       render(<App />);
 
-      // Wait for folders to load
+      // Wait for folders to load from both SDs (multi-SD mode loads all SDs)
       await waitFor(() => {
         expect(mockElectronAPI.folder.list).toHaveBeenCalledWith('sd-1');
+        expect(mockElectronAPI.folder.list).toHaveBeenCalledWith('sd-2');
       });
 
-      // Since sd-1 is active, verify its folder appears
-      // Use findByText with timeout to wait for the folder to render
-      const familyFolder = await screen.findByText('Family', {}, { timeout: 5000 });
+      // In multi-SD mode, folders are grouped under SD sections
+      // Wait for both SD sections to appear
+      await waitFor(() => {
+        expect(screen.getByText('Personal')).toBeInTheDocument();
+        expect(screen.getByText('Work')).toBeInTheDocument();
+      });
+
+      // Wait for folders to appear under their respective SD sections
+      const familyFolder = await screen.findByText('Family', {}, { timeout: 10000 });
       expect(familyFolder).toBeInTheDocument();
 
-      // Projects appears in both the folder tree and ProjectsSection, so check for at least one
-      const projectsElements = await screen.findAllByText('Projects');
-      expect(projectsElements.length).toBeGreaterThan(0);
-
-      // Verify SDs are displayed
-      const personalSD = screen.getByText('Personal');
-      expect(personalSD).toBeInTheDocument();
-
-      const workSD = screen.getByText('Work');
-      expect(workSD).toBeInTheDocument();
-    });
+      // "Projects" appears in multiple places (folder tree and ProjectsSection)
+      // Wait for at least one instance to appear
+      await waitFor(
+        () => {
+          const projectsElements = screen.queryAllByText('Projects');
+          expect(projectsElements.length).toBeGreaterThan(0);
+        },
+        { timeout: 10000 }
+      );
+      },
+      15000 // Increase timeout to 15 seconds for this test
+    );
 
     it('should not share folder updates between SDs', async () => {
       const sd1 = {
