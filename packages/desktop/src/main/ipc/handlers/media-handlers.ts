@@ -1,16 +1,16 @@
 /**
- * Media Handlers (Phase 12)
+ * Media Handlers (Phase 12, updated Phase 19.5)
  *
  * IPC handlers for new ordinal-based media storage.
  * Media is stored per-note or per-task with auto-incrementing ordinals.
  *
- * Storage structure:
- * - Notes: {SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext}
- * - Tasks: {SD}/media/tasks/{first}/{second}/{taskId}/{ordinal}.{ext}
+ * Storage structure (Phase 19.5: Co-located with items):
+ * - Notes: {SD}/notes/{first}/{second}/{noteId}/attachments/{ordinal}.{ext}
+ * - Tasks: {SD}/tasks/{first}/{second}/{taskId}/attachments/{ordinal}.{ext}
  * - Metadata: {ordinal}.meta.json
  *
  * @see packages/shared/src/storage/media-storage.ts
- * @see plans/separate-task-storage/PLAN.md Phase 12
+ * @see plans/separate-task-storage/PLAN.md Phase 19.5
  */
 
 import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';

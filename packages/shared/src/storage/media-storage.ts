@@ -2,15 +2,17 @@
  * Media storage layer
  * Handles file operations for media stored in sync directories
  *
- * Storage structure:
- * - Notes: {SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext}
- * - Tasks: {SD}/media/tasks/{first}/{second}/{taskId}/{ordinal}.{ext}
- * - Metadata: {ordinal}.meta.json with {"originalFilename": "photo.jpg"}
+ * Storage structure (Phase 19.5: Co-located with items):
+ * - Notes: {SD}/notes/{first}/{second}/{noteId}/attachments/{ordinal}.{ext}
+ * - Tasks: {SD}/tasks/{first}/{second}/{taskId}/attachments/{ordinal}.{ext}
+ * - Metadata: {ordinal}.meta.json with {"filename": "photo.jpg"}
  *
  * Legacy format (read-only support):
- * - {SD}/media/{hash}.{ext} (content-addressable by SHA-256 hash)
+ * - {SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext} (pre-Phase 19.5)
+ * - {SD}/media/tasks/{first}/{second}/{taskId}/{ordinal}.{ext} (pre-Phase 19.5)
+ * - {SD}/media/{hash}.{ext} (content-addressable by SHA-256 hash, oldest format)
  *
- * @see plans/separate-task-storage/PLAN.md Phase 11
+ * @see plans/separate-task-storage/PLAN.md Phase 19.5
  */
 
 import type { FileSystemAdapter } from './types';
@@ -53,10 +55,10 @@ const SUPPORTED_EXTENSIONS = Object.keys(EXTENSION_TO_MIME);
  * Media metadata stored in .meta.json files
  */
 export interface MediaMetadata {
-  originalFilename: string;
+  filename: string; // Changed from originalFilename in Phase 19.5
   mimeType: string;
   size: number;
-  createdAt: number;
+  created: number; // Changed from createdAt in Phase 19.5
 }
 
 /**
@@ -146,15 +148,17 @@ export class MediaStorage {
    * Get the sharded media directory path for an item
    * @param itemType 'note' or 'task'
    * @param itemId The note or task ID
-   * @returns Path like {SD}/media/notes/a/b/abc123/
+   * @returns Path like {SD}/notes/a/b/abc123/attachments/ (co-located with item)
    */
   getItemMediaPath(itemType: MediaItemType, itemId: string): string {
-    const baseDir = `media/${itemType}s`; // 'media/notes' or 'media/tasks'
+    // Phase 19.5: Co-located attachments within item directory
+    const baseDir = `${itemType}s`; // 'notes' or 'tasks'
     const shardedRelative = getShardedPath(baseDir, itemId);
-    // getShardedPath returns 'media/notes/a/b/abc123/'
-    // We need to join with SD root
+    // getShardedPath returns 'notes/a/b/abc123/'
+    // Append 'attachments' subdirectory for co-location
     const sdRoot = this.sdStructure.getPaths().root;
-    return this.fs.joinPath(sdRoot, shardedRelative.slice(0, -1)); // Remove trailing slash
+    const itemDir = this.fs.joinPath(sdRoot, shardedRelative.slice(0, -1));
+    return this.fs.joinPath(itemDir, 'attachments');
   }
 
   /**
@@ -295,10 +299,10 @@ export class MediaStorage {
 
     // Write metadata file
     const metadata: MediaMetadata = {
-      originalFilename,
+      filename: originalFilename,
       mimeType,
       size: data.length,
-      createdAt: Date.now(),
+      created: Date.now(),
     };
     const metadataJson = JSON.stringify(metadata, null, 2);
     await this.fs.writeFile(metadataPath, new TextEncoder().encode(metadataJson));

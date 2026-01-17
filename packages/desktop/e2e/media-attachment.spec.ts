@@ -375,7 +375,7 @@ test.describe.serial('media attachment - co-located system', () => {
 
     // Verify the mediaRef is in the expected ordinal format
     expect(mediaResult.mediaRef).toBe(`notes_${note.id}_${mediaResult.ordinal}`);
-    expect(mediaResult.ordinal).toBeGreaterThan(0);
+    expect(mediaResult.ordinal).toBeGreaterThanOrEqual(0); // Ordinal 0 is valid for first attachment
     expect(mediaResult.filename).toMatch(/^\d+\.png$/);
     expect(mediaResult.metadataFilename).toMatch(/^\d+\.meta\.json$/);
 
