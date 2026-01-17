@@ -142,10 +142,16 @@ struct NoteEditorView: View {
                         .lineLimit(1)
 
                     if !breadcrumbPath.isEmpty {
-                        Text(breadcrumbPath)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            Image(systemName: "house.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+
+                            Text(breadcrumbPath)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
                     }
                 }
             }
@@ -484,8 +490,8 @@ struct NoteEditorView: View {
 
             var components: [String] = []
 
-            // Add SD name with home icon
-            components.append("🏠 \(sd.name)")
+            // Add SD name (icon will be added in UI)
+            components.append(sd.name)
 
             // Add folder path if note is in a folder
             if let folderId = note.folderId {
@@ -495,30 +501,18 @@ struct NoteEditorView: View {
                     return
                 }
 
-                do {
-                    // Fetch all folders to build the path
-                    let folderRecords = try dbManager.fetchFolders(sdId: note.sdId)
+                // Walk up the folder tree to build the path
+                var path: [String] = []
+                var currentId: String? = folderId
 
-                    // Convert to FolderInfo for bridge
-                    let folders = folderRecords.map {
-                        FolderInfo(
-                            id: $0.id,
-                            name: $0.name,
-                            parentId: $0.parentId,
-                            sdId: $0.sdId,
-                            order: $0.order,
-                            deleted: $0.deleted
-                        )
-                    }
+                while let id = currentId {
+                    guard let folder = try? dbManager.fetchFolder(id: id) else { break }
+                    path.insert(folder.name, at: 0)
+                    currentId = folder.parentId
+                }
 
-                    // Build folder path using shared utility
-                    let bridge = SharedUtilitiesBridge.shared
-                    let path = bridge.buildFolderPath(folderId: folderId, folders: folders)
-                    if !path.isEmpty {
-                        components.append(path)
-                    }
-                } catch {
-                    print("[NoteEditorView] Error building breadcrumb path: \(error)")
+                if !path.isEmpty {
+                    components.append(path.joined(separator: " › "))
                 }
             }
 

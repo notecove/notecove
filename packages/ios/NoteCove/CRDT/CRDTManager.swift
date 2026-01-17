@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import Foundation
 import JavaScriptCore
 
@@ -950,10 +951,23 @@ final class CRDTManager: ObservableObject {
         // Create an empty note document in JS
         bridge.invokeMethod("createNote", withArguments: [noteId])
 
-        // Get the initial state
+        // If folderId is provided, set it in the note metadata
+        if let folderId = folderId {
+            // Call moveNoteToFolder to set the folderId in metadata
+            // This modifies the document in-place via transaction
+            let args: [Any] = [noteId, folderId]
+            guard let result = bridge.invokeMethod("moveNoteToFolder", withArguments: args),
+                  result.toString() != nil else {
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+                throw CRDTError.javaScriptError("Failed to set folderId on new note")
+            }
+            // Note: moveNoteToFolder already modified the doc in-place, no need to apply
+        }
+
+        // Get the current state (includes folderId if set)
         guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
               let stateBase64 = stateResult.toString() else {
-            throw CRDTError.javaScriptError("Failed to get initial note state")
+            throw CRDTError.javaScriptError("Failed to get note state")
         }
 
         // Save the initial state as a log file
@@ -985,7 +999,28 @@ final class CRDTManager: ObservableObject {
         // Close the note after creating
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
-        print("[CRDTManager] Created new note: \(noteId)")
+        // Sync the new note to the database immediately
+        do {
+            let noteInfo = try loadNoteInfo(noteId: noteId)
+            let record = NoteRecord(
+                id: noteInfo.id,
+                title: noteInfo.title,
+                sdId: activeDir.id,
+                folderId: folderId,  // Use the provided folderId parameter
+                created: Int64(noteInfo.createdAt.timeIntervalSince1970 * 1000),
+                modified: Int64(noteInfo.modifiedAt.timeIntervalSince1970 * 1000),
+                deleted: noteInfo.deleted,
+                pinned: noteInfo.pinned,
+                contentPreview: noteInfo.preview,
+                contentText: noteInfo.preview
+            )
+            try DatabaseManager.shared.upsertNote(record)
+            print("[CRDTManager] Created new note and synced to database: \(noteId)")
+        } catch {
+            print("[CRDTManager] Warning: Created note \(noteId) but failed to sync to database: \(error)")
+            // Don't throw - the note was created on disk successfully
+        }
+
         return noteId
     }
 

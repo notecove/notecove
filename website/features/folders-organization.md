@@ -44,7 +44,8 @@ Nest folders by:
 
 - Right-click → "Delete"
 - Or press `Delete`
-- Notes inside are moved to a default folder (not deleted)
+- The folder is moved to Recently Deleted (see below)
+- Notes inside move with the folder
 
 **Move:**
 
@@ -64,6 +65,56 @@ Nest folders by:
 - Assign colors to folders
 - Visual organization in sidebar
 - Color-coded note badges
+
+### Recently Deleted
+
+NoteCove provides a safety net for deleted notes and folders.
+
+**How it works:**
+
+- Deleted notes and folders appear in the "Recently Deleted" folder
+- Items remain in Recently Deleted for 30 days
+- After 30 days, items are permanently deleted
+- You can restore items anytime before permanent deletion
+
+**Restoring items:**
+
+- Open the Recently Deleted folder
+- Right-click the note or folder → "Restore"
+- The item returns to its original location
+- Folder structure is preserved when restoring
+
+**Permanently deleting:**
+
+- Right-click an item in Recently Deleted → "Delete Permanently"
+- Or wait 30 days for automatic permanent deletion
+- **Warning:** This action cannot be undone
+
+**Platform availability:**
+
+- ✅ Desktop (macOS, Windows, Linux)
+- ✅ iOS (iPhone, iPad)
+
+### Folder Paths
+
+NoteCove displays the folder path for each note to help you understand context at a glance.
+
+**In note list:**
+
+- Each note shows its folder path below the title
+- Nested folders display as: `Folder › Subfolder › Sub-subfolder`
+- Multiple storage directories show: `Storage Name › Folder › Subfolder`
+
+**In editor (iOS):**
+
+- Breadcrumb path appears in the editor header
+- Shows storage directory and full folder hierarchy
+- Click to navigate (coming soon)
+
+**Platform availability:**
+
+- ✅ Desktop (macOS, Windows, Linux) - in note list
+- ✅ iOS (iPhone, iPad) - in note list and editor breadcrumb
 
 ## Notes
 
@@ -114,23 +165,53 @@ Add tags directly in your note content using hashtag syntax:
 
 ### Tag Panel
 
-View and filter by tags in the Tag Panel:
+View and filter by tags in the Tag Panel (iOS: bottom of sidebar, Desktop: right panel):
+
+**Features:**
 
 - Shows all tags used across your notes
-- Click a tag to filter notes
-- Toggle between include/exclude filtering modes
+- Displays count of notes for each tag
+- Search tags by name to find specific tags quickly
+- Visual pills for active filters
+
+**Filtering:**
+
+- Click a tag to start filtering
+- Select multiple tags to combine filters
+- Clear all filters with one tap/click
 
 ### Tag Filtering Modes
 
-**Include Mode:**
+The tag panel supports tri-state filtering for maximum flexibility:
+
+**None (gray pill):**
+
+- Tag is not being used for filtering
+- Click once to activate include mode
+
+**Include (blue pill with +):**
 
 - Shows notes that contain the selected tags
-- Select multiple tags to narrow results
+- Multiple include tags use AND logic: notes must have ALL selected tags
+- Click again to switch to exclude mode
 
-**Exclude Mode:**
+**Exclude (red pill with -):**
 
 - Hides notes that contain the selected tags
 - Useful for filtering out specific categories
+- Multiple exclude tags: notes must have NONE of the excluded tags
+- Click again to clear the filter (back to none)
+
+**Combining filters:**
+
+- Mix include and exclude filters
+- Example: Include `#work` AND `#urgent`, Exclude `#completed`
+- Shows only urgent work items that aren't completed
+
+**Platform availability:**
+
+- ✅ Desktop (macOS, Windows, Linux) - right panel
+- ✅ iOS (iPhone, iPad) - bottom of sidebar, collapsible
 
 ## Search & Filtering
 
@@ -188,6 +269,51 @@ See which notes link to the current note:
 - Backlinks panel shows all incoming links
 - Navigate backwards through your knowledge graph
 - Find related content automatically
+
+## iOS-Specific Features
+
+### Maximize Editor
+
+On iOS (iPhone and iPad), you can maximize the editor for distraction-free writing:
+
+**How to maximize:**
+
+- Tap the maximize icon in the editor toolbar
+- The editor expands to full screen
+- Sidebar and note list are hidden
+
+**While maximized:**
+
+- Full-screen writing experience
+- Editor takes up entire screen
+- Tap the minimize icon to restore the three-column view
+
+**Behavior:**
+
+- Maximize state does NOT persist across app launches
+- Each session starts with the normal three-column layout
+- Perfect for focused writing sessions
+
+**Platform availability:**
+
+- ✅ iOS (iPhone, iPad)
+- ❌ Desktop (uses resizable panes instead)
+
+### Create Note in Current Folder
+
+On iOS, new notes are automatically created in the currently selected folder:
+
+**How it works:**
+
+- Select a folder in the sidebar
+- Tap the "+" button to create a note
+- The new note is created in the selected folder
+- If no folder is selected, the note is created at the root level
+
+**Platform availability:**
+
+- ✅ iOS (iPhone, iPad)
+- ✅ Desktop (macOS, Windows, Linux)
 
 ## Pinned Notes
 

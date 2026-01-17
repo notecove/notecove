@@ -17,7 +17,7 @@ struct ContentView: View {
     @State private var showingSyncProgress = false
     @State private var pendingHeadingId: String?  // Heading to scroll to after navigation
     @State private var tagFilters: [String: TagFilterState] = [:]  // Tag filtering state
-    @AppStorage("editorMaximized") private var isEditorMaximized = false  // Maximize editor state
+    @State private var isEditorMaximized = false  // Maximize editor state (not persisted)
 
     var body: some View {
         Group {

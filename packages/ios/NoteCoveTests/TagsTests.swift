@@ -6,6 +6,7 @@ final class TagsTests: XCTestCase {
 
     // MARK: - Tag Extraction Tests
 
+    @MainActor
     func testExtractTagsFromNoteContent() {
         // extractTags is already tested in SharedUtilitiesBridgeTests
         // This test verifies integration with note content
@@ -19,6 +20,7 @@ final class TagsTests: XCTestCase {
         XCTAssertTrue(tags.contains("personal"))
     }
 
+    @MainActor
     func testExtractTagsFromEmptyContent() {
         let bridge = SharedUtilitiesBridge.shared
 

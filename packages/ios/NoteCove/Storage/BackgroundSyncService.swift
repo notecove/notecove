@@ -94,6 +94,14 @@ final class BackgroundSyncService: ObservableObject {
             try crdtManager.initialize()
         }
 
+        // Sync folders first
+        do {
+            try await syncFolders(sdId: sdId)
+        } catch {
+            print("[BackgroundSyncService] Error syncing folders: \(error)")
+            // Continue with notes even if folders fail
+        }
+
         // Get list of all note IDs
         let noteIds = try listNoteIds(in: sdURL)
         let totalNotes = noteIds.count
@@ -144,6 +152,36 @@ final class BackgroundSyncService: ObservableObject {
 
         print("[BackgroundSyncService] Full sync complete: \(syncedCount)/\(totalNotes) synced, \(pendingDownloadCount) pending")
         return syncedCount
+    }
+
+    /// Sync folders from disk to the database
+    /// - Parameter sdId: The storage directory ID
+    private func syncFolders(sdId: String) async throws {
+        print("[BackgroundSyncService] Syncing folders for SD: \(sdId)")
+
+        // Load folder tree from disk
+        _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+
+        // Get all visible folders
+        let folderInfos = try crdtManager.getVisibleFolders(sdId: sdId)
+
+        // Convert to database records and upsert
+        for folderInfo in folderInfos {
+            let record = FolderRecord(
+                id: folderInfo.id,
+                name: folderInfo.name,
+                parentId: folderInfo.parentId,
+                sdId: folderInfo.sdId,
+                order: folderInfo.order,
+                deleted: folderInfo.deleted
+            )
+            try dbManager.upsertFolder(record)
+        }
+
+        // Close folder tree to free memory
+        crdtManager.closeFolderTree(sdId: sdId)
+
+        print("[BackgroundSyncService] Synced \(folderInfos.count) folders for SD \(sdId)")
     }
 
     /// Sync a single note to the database
