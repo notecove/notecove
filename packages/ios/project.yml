@@ -28,6 +28,36 @@ targets:
     platform: iOS
     preBuildScripts:
       - script: |
+          # Build iOS bridge JavaScript bundle
+          echo "Building iOS bridge bundle..."
+
+          # Add common pnpm paths to PATH for Xcode environment
+          export PATH="/usr/local/bin:$HOME/.local/share/pnpm:$PATH"
+
+          cd "${PROJECT_DIR}/../shared"
+
+          # Try to find pnpm
+          PNPM_CMD=""
+          if command -v pnpm >/dev/null 2>&1; then
+            PNPM_CMD="pnpm"
+          elif [ -f "$HOME/.local/share/pnpm/pnpm" ]; then
+            PNPM_CMD="$HOME/.local/share/pnpm/pnpm"
+          elif [ -f "/usr/local/bin/pnpm" ]; then
+            PNPM_CMD="/usr/local/bin/pnpm"
+          else
+            echo "error: pnpm not found. Please install pnpm: npm install -g pnpm"
+            exit 1
+          fi
+
+          echo "Using pnpm at: $PNPM_CMD"
+          $PNPM_CMD build:ios
+
+          # Copy bundle to NoteCove/CRDT/Resources
+          cp -f dist/ios/ios-bridge-bundle.js "${PROJECT_DIR}/NoteCove/CRDT/Resources/ios-bridge-bundle.js"
+          echo "Copied bundle to NoteCove/CRDT/Resources"
+        name: Build iOS Bridge
+        basedOnDependencyAnalysis: false
+      - script: |
           if which swiftlint >/dev/null; then
             swiftlint
           else

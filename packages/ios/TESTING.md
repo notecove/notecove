@@ -3,11 +3,13 @@
 ## Running Tests
 
 ### Via Xcode
+
 1. Open `NoteCove.xcodeproj`
 2. Press `Cmd+U` to run all tests
 3. Or use the Test Navigator (`Cmd+6`) to run individual tests
 
 ### Via Command Line
+
 ```bash
 # Run all tests
 xcodebuild test \
@@ -33,6 +35,7 @@ The `ci-local.sh` script runs all pre-commit checks:
 ```
 
 ### What it checks:
+
 1. **SwiftLint** - Code style and quality
 2. **Unit Tests** - All test suites must pass
 3. **Code Coverage** - Must meet minimum threshold
@@ -40,6 +43,7 @@ The `ci-local.sh` script runs all pre-commit checks:
 ## Code Coverage
 
 ### Current Status
+
 - **Baseline:** 10.0%
 - **Minimum Threshold:** 8% (allows for variance)
 - **Goal:** Gradually increase to 80%+
@@ -47,6 +51,7 @@ The `ci-local.sh` script runs all pre-commit checks:
 ### Coverage Requirements
 
 The project uses code coverage gates to prevent regressions:
+
 - All new features should include tests
 - Coverage should not decrease with new commits
 - Gradually increase `MIN_COVERAGE` in `ci-local.sh`
@@ -54,12 +59,14 @@ The project uses code coverage gates to prevent regressions:
 ### Viewing Coverage
 
 #### Via Xcode:
+
 1. Run tests with coverage: `Cmd+U`
 2. Open coverage report: `Cmd+9` (Report Navigator)
 3. Click the latest test result
 4. Select "Coverage" tab
 
 #### Via Command Line:
+
 ```bash
 # Generate coverage report
 xcodebuild test \
@@ -90,6 +97,7 @@ NoteCoveTests/
 ## Writing Tests
 
 ### Unit Test Template
+
 ```swift
 import XCTest
 @testable import NoteCove
@@ -119,6 +127,7 @@ class MyFeatureTests: XCTestCase {
 ```
 
 ### Integration Test Template
+
 ```swift
 func testIntegrationFeature() {
     // Mark as integration test
@@ -134,6 +143,7 @@ func testIntegrationFeature() {
 ## Continuous Integration
 
 The CI system runs the same checks as `ci-local.sh`:
+
 1. Format check
 2. SwiftLint
 3. Tests with coverage
@@ -144,16 +154,19 @@ The CI system runs the same checks as `ci-local.sh`:
 ## Troubleshooting
 
 ### "No coverage data in result bundle"
+
 - Make sure `gatherCoverageData: true` is set in `project.yml`
 - Regenerate project: `xcodegen generate`
 - Clean build folder: `Cmd+Shift+K`
 
 ### Tests fail on CI but pass locally
+
 - Run `./ci-local.sh` to simulate CI environment
 - Check if tests depend on local state (files, databases)
 - Ensure tests clean up after themselves
 
 ### Coverage decreases unexpectedly
+
 - New code was added without tests
 - Old tests were removed
 - Feature code moved to different files (not counted)

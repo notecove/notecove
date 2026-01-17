@@ -5,6 +5,7 @@
 You didn't answer where the tags panel should appear on iOS. Here are the options again:
 
 **Options:**
+
 1. **Fourth column** (iPad only - would be: Sidebar | Note List | Editor | Tags)
    - Pros: Similar to desktop, always visible on iPad
    - Cons: Not available on iPhone, takes screen space
@@ -25,8 +26,7 @@ You didn't answer where the tags panel should appear on iOS. Here are the option
 
 **Your preference?**
 
-In the same panel the folder lives in, but at the bottom -- like Apple notes does.
----
+## In the same panel the folder lives in, but at the bottom -- like Apple notes does.
 
 ## Question 6: iOS Breadcrumb Conventions
 
@@ -65,6 +65,7 @@ agree option 1
 ## iOS CI/Testing Clarification
 
 **What I found:**
+
 - iOS has `packages/ios/scripts/ci-local.sh` which runs:
   1. `xcodegen generate` (regenerate Xcode project)
   2. `xcodebuild` for iOS Simulator (Debug build)
@@ -72,6 +73,7 @@ agree option 1
   4. `xcodebuild` for Release (generic iOS)
 
 **iOS CI equivalent to pnpm commands:**
+
 ```bash
 # Desktop CI:
 pnpm format:check
@@ -84,6 +86,7 @@ pnpm test
 ```
 
 **My plan:**
+
 - Run `./packages/ios/scripts/ci-local.sh` before committing (includes build + test)
 - Test on both iPad and iPhone simulators as you requested
 - SwiftLint may provide linting (I'll check if it's configured)
@@ -91,4 +94,3 @@ pnpm test
 **Does this sound right?**
 yes - if swiftlint is not configured, set it up
 ios tests are a little light. and we don't have coverage nor coverage gates set up. Please add those
-

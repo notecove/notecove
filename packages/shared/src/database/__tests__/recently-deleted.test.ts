@@ -37,9 +37,7 @@ describe('Recently Deleted Folder Utilities', () => {
     });
 
     it('should handle different sdId formats', () => {
-      expect(getRecentlyDeletedFolderId('abc-def-ghi')).toBe(
-        'recently-deleted:abc-def-ghi'
-      );
+      expect(getRecentlyDeletedFolderId('abc-def-ghi')).toBe('recently-deleted:abc-def-ghi');
       expect(getRecentlyDeletedFolderId('12345')).toBe('recently-deleted:12345');
       expect(getRecentlyDeletedFolderId('SD_NAME')).toBe('recently-deleted:SD_NAME');
     });

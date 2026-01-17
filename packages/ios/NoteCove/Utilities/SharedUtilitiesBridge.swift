@@ -124,6 +124,7 @@ final class SharedUtilitiesBridge {
         }
 
         let sdIdArg: Any = sdId ?? NSNull()
+        NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId calling JS with sdIdArg: \(sdIdArg)")
 
         guard let result = bridge.invokeMethod(
             "getRecentlyDeletedFolderId",
@@ -133,7 +134,17 @@ final class SharedUtilitiesBridge {
             return sdId != nil ? "recently-deleted:\(sdId!)" : "recently-deleted"
         }
 
-        return result.toString()
+        NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId JS result: \(result), isUndefined: \(result.isUndefined), isNull: \(result.isNull)")
+
+        // Check if result is null/undefined
+        if result.isNull || result.isUndefined {
+            NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId result is null/undefined, using fallback")
+            return sdId != nil ? "recently-deleted:\(sdId!)" : "recently-deleted"
+        }
+
+        let folderId = result.toString() ?? "recently-deleted"
+        NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId returning: \(folderId)")
+        return folderId
     }
 
     /// Check if a folder ID represents a Recently Deleted virtual folder.

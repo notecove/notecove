@@ -164,12 +164,24 @@ struct ContentView: View {
 
     /// Navigation title based on current selection
     private var navigationTitle: String {
+        print("[ContentView] Computing navigationTitle: selectedFolder=\(selectedFolder?.name ?? "nil"), selectedFolder.id=\(selectedFolder?.id ?? "nil"), selectedSdId=\(selectedSdId ?? "nil")")
+
         if let folder = selectedFolder {
+            // Check if this is the Recently Deleted folder
+            let bridge = SharedUtilitiesBridge.shared
+            let isRecentlyDeleted = bridge.isRecentlyDeletedFolder(folderId: folder.id)
+            print("[ContentView] selectedFolder exists: id=\(folder.id), name=\(folder.name), isRecentlyDeleted=\(isRecentlyDeleted)")
+
+            if isRecentlyDeleted {
+                return "Recently Deleted"
+            }
             return folder.name
         } else if let sdId = selectedSdId,
                   let sd = storageManager.getDirectory(id: sdId) {
+            print("[ContentView] No folder, using SD: \(sd.name)")
             return sd.name
         } else {
+            print("[ContentView] No folder and no SD, using 'All Notes'")
             return "All Notes"
         }
     }

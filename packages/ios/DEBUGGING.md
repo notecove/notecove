@@ -18,17 +18,20 @@ The iOS app includes built-in debug utilities for testing shared functionality a
 Test the tag extraction functionality that's shared between iOS and Desktop.
 
 **Features:**
+
 - Type or paste text with #tags
 - See extracted tags in real-time
 - Test with example text (Simple, Multiple, Mixed Content)
 - Logs extraction results to console
 
 **Use Cases:**
+
 - Verify tag extraction works correctly
 - Test edge cases (special characters, numbers, duplicates)
 - Compare iOS and Desktop tag extraction behavior
 
 **Example:**
+
 ```
 Input: "Meeting notes #Q1-planning with #budget review"
 Output: ["Q1-planning", "budget"]
@@ -39,12 +42,14 @@ Output: ["Q1-planning", "budget"]
 Test folder path building with a sample folder hierarchy.
 
 **Features:**
+
 - Select folders from sample hierarchy
 - Toggle storage directory (SD) name inclusion
 - View folder path and note path results
 - Log detailed path-building steps to console
 
 **Sample Hierarchy:**
+
 ```
 Work
   └─ Projects
@@ -54,12 +59,14 @@ Personal
 ```
 
 **Use Cases:**
+
 - Verify folder path formatting
 - Test nested folder navigation
 - Debug path building issues
 - Compare iOS and Desktop path display
 
 **Example:**
+
 ```
 Folder: "2024" (under Work/Projects)
 SD Name: "My Notes"
@@ -73,11 +80,13 @@ Note Path: "My Notes / Work / Projects / 2024"
 Inspect internal note state from the database.
 
 **Features:**
+
 - Log database state
 - Log active storage directories
 - View note metadata (coming soon)
 
 **Use Cases:**
+
 - Debug database queries
 - Verify storage directory setup
 - Inspect note flags (deleted, pinned, etc.)
@@ -122,11 +131,13 @@ DebugLogger.logSyncOperation(operation: "upload", sdId: id, fileCount: count)
 #### Viewing Logs
 
 **In Xcode Console:**
+
 - Run app from Xcode
 - View logs in the console pane (Cmd+Shift+Y)
 - Filter by category name (e.g., "CRDT", "Database")
 
 **Using Console.app:**
+
 1. Open Console.app (Applications > Utilities)
 2. Select your device or simulator
 3. Filter by process: "NoteCove"
@@ -134,6 +145,7 @@ DebugLogger.logSyncOperation(operation: "upload", sdId: id, fileCount: count)
 5. Filter by category: "CRDT", "Database", etc.
 
 **Using `log` command:**
+
 ```bash
 # Stream logs from simulator
 xcrun simctl spawn booted log stream --predicate 'subsystem == "com.notecove.NoteCove"'
@@ -188,6 +200,7 @@ DebugLogger.logSyncOperation(
 ### Breakpoints
 
 Set breakpoints in Swift code:
+
 - Click line number gutter in Xcode
 - Conditional breakpoints: Right-click breakpoint > Edit Breakpoint
 - Log message without stopping: Add action "Log Message"
@@ -195,6 +208,7 @@ Set breakpoints in Swift code:
 ### View Debugging
 
 Inspect the view hierarchy:
+
 1. Run app in simulator/device
 2. Click "Debug View Hierarchy" button in Xcode (or Debug > View Debugging > Capture View Hierarchy)
 3. Explore 3D view hierarchy
@@ -202,6 +216,7 @@ Inspect the view hierarchy:
 ### Memory Graph
 
 Check for memory leaks:
+
 1. Run app
 2. Click "Debug Memory Graph" button in Xcode
 3. Look for retain cycles (purple ! icons)
@@ -209,6 +224,7 @@ Check for memory leaks:
 ### Instruments
 
 Profile performance:
+
 1. Product > Profile (Cmd+I)
 2. Choose template:
    - **Time Profiler** - CPU performance
@@ -235,11 +251,13 @@ xcodebuild test \
 ## Release Builds
 
 Debug utilities are **automatically excluded** from release builds:
+
 - `#if DEBUG` conditional compilation
 - No performance impact in production
 - Smaller binary size
 
 To verify:
+
 ```swift
 #if DEBUG
 print("This only runs in debug builds")

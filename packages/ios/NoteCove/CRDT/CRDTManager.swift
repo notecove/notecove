@@ -178,8 +178,8 @@ struct CommentReactionInput {
 }
 
 /// Manager for CRDT operations using JavaScriptCore
-// swiftlint:disable type_body_length
 @MainActor
+// swiftlint:disable:next type_body_length
 final class CRDTManager: ObservableObject {
     static let shared = CRDTManager()
 
@@ -710,7 +710,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Try to load from DB cache first
-        var cachedVectorClock: String? = nil
+        var cachedVectorClock: String?
         let dbManager = DatabaseManager.shared
         if dbManager.isInitialized,
            let cachedState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: sdId) {
@@ -856,7 +856,7 @@ final class CRDTManager: ObservableObject {
     ///   - updateBase64: The Yjs update as base64 string
     /// - Throws: CRDTError if save fails
     func saveNoteUpdate(noteId: String, updateBase64: String) throws {
-        guard isInitialized, let bridge = bridge else {
+        guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
 
@@ -1617,7 +1617,7 @@ final class CRDTManager: ObservableObject {
     /// If an appendable log file exists for this profile+instance, appends to it.
     /// Otherwise creates a new log file.
     private func writeFolderLogFile(sdURL: URL, updateBase64: String) throws {
-        guard isInitialized, let bridge = bridge else {
+        guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
 
@@ -2339,8 +2339,13 @@ final class CRDTManager: ObservableObject {
         // Load the note if not already loaded
         _ = try loadNoteStateForEditor(noteId: noteId, sdId: sdId)
 
-        // Mark as deleted in CRDT
-        bridge.invokeMethod("markNoteDeleted", withArguments: [noteId])
+        // Mark as deleted in CRDT and get the update
+        guard let updateBase64 = bridge.invokeMethod("markNoteDeleted", withArguments: [noteId])?.toString() else {
+            throw CRDTError.javaScriptError("Failed to get update from markNoteDeleted")
+        }
+
+        // Save the CRDT update to disk so it can sync
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
 
         // Update database: set deleted = true, pinned = false
         let dbManager = DatabaseManager.shared
@@ -2358,7 +2363,7 @@ final class CRDTManager: ObservableObject {
 
         try dbManager.upsertNote(updatedNote)
 
-        print("[CRDTManager] Deleted note: \(noteId)")
+        print("[CRDTManager] Deleted note: \(noteId), saved update to disk")
     }
 
     /**
@@ -2377,8 +2382,13 @@ final class CRDTManager: ObservableObject {
         // Load the note if not already loaded
         _ = try loadNoteStateForEditor(noteId: noteId, sdId: sdId)
 
-        // Mark as restored in CRDT
-        bridge.invokeMethod("markNoteRestored", withArguments: [noteId])
+        // Mark as restored in CRDT and get the update
+        guard let updateBase64 = bridge.invokeMethod("markNoteRestored", withArguments: [noteId])?.toString() else {
+            throw CRDTError.javaScriptError("Failed to get update from markNoteRestored")
+        }
+
+        // Save the CRDT update to disk so it can sync
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
 
         // Update database: set deleted = false
         let dbManager = DatabaseManager.shared
@@ -2395,7 +2405,7 @@ final class CRDTManager: ObservableObject {
 
         try dbManager.upsertNote(updatedNote)
 
-        print("[CRDTManager] Restored note: \(noteId)")
+        print("[CRDTManager] Restored note: \(noteId), saved update to disk")
     }
 
     /**
@@ -2418,6 +2428,11 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
+        // IMPORTANT: Record deletion BEFORE deleting files
+        // This ensures other instances can discover the deletion via sync
+        let deletionDir = sdURL.appendingPathComponent("deleted")
+        try recordDeletion(noteId: noteId, deletionDir: deletionDir)
+
         // Delete note directory from disk
         let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
         if FileManager.default.fileExists(atPath: notesDir.path) {
@@ -2435,5 +2450,47 @@ final class CRDTManager: ObservableObject {
         bridge?.invokeMethod("closeNote", withArguments: [noteId])
 
         print("[CRDTManager] Permanently deleted note: \(noteId)")
+    }
+
+    /**
+     * Record a permanent deletion in the deletion log.
+     * Format: {noteId}|{timestamp}\n
+     * This allows other instances to discover and replicate the deletion.
+     */
+    private func recordDeletion(noteId: String, deletionDir: URL) throws {
+        // Create deletion directory if it doesn't exist
+        try FileManager.default.createDirectory(at: deletionDir, withIntermediateDirectories: true)
+
+        // Get IDs
+        let profileId = ProfileID.shared.id
+        let instanceId = InstanceID.shared.id
+
+        // Deletion log file path: {profileId}.{instanceId}.log
+        let logFile = deletionDir.appendingPathComponent("\(profileId).\(instanceId).log")
+
+        // Create deletion entry: {noteId}|{timestamp}
+        let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
+        let entry = "\(noteId)|\(timestamp)\n"
+
+        // Append to log file
+        if let entryData = entry.data(using: .utf8) {
+            if FileManager.default.fileExists(atPath: logFile.path) {
+                // Append to existing file
+                if let fileHandle = try? FileHandle(forWritingTo: logFile) {
+                    defer { try? fileHandle.close() }
+                    fileHandle.seekToEndOfFile()
+                    fileHandle.write(entryData)
+                } else {
+                    throw CRDTError.javaScriptError("Failed to open deletion log for writing")
+                }
+            } else {
+                // Create new file
+                try entryData.write(to: logFile, options: .atomic)
+            }
+
+            print("[CRDTManager] Recorded deletion of \(noteId) in deletion log")
+        } else {
+            throw CRDTError.javaScriptError("Failed to encode deletion entry")
+        }
     }
 }

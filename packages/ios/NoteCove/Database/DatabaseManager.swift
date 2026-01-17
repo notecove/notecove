@@ -525,7 +525,7 @@ final class DatabaseManager {
 
     /// Search notes using FTS5 and return full note records with snippets
     /// Returns notes with searchSnippet and searchRank populated
-    func searchNotesFullRecords(query: String, folderId: String? = nil, limit: Int = 50) throws -> [NoteWithSearchInfo] {
+    func searchNotesFullRecords(query: String, folderId: String? = nil, searchDeleted: Bool = false, limit: Int = 50) throws -> [NoteWithSearchInfo] {
         try pool.read { db in
             // Escape FTS5 query for safety - wrap in quotes for phrase search
             let escapedQuery = query.replacingOccurrences(of: "\"", with: "\"\"")
@@ -538,10 +538,10 @@ final class DatabaseManager {
                 FROM notes_fts
                 JOIN notes ON notes.id = notes_fts.note_id
                 WHERE notes_fts MATCH ?
-                  AND notes.deleted = 0
+                  AND notes.deleted = ?
             """
 
-            var arguments: [any DatabaseValueConvertible] = ["\"\(escapedQuery)\"*"]
+            var arguments: [any DatabaseValueConvertible] = ["\"\(escapedQuery)\"*", searchDeleted ? 1 : 0]
 
             // Optionally filter by folder
             if let folderId {
@@ -692,6 +692,16 @@ final class DatabaseManager {
             try NoteRecord
                 .filter(NoteRecord.Columns.deleted == false)
                 .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Observe deleted notes (Recently Deleted folder)
+    func observeDeletedNotes() -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+        ValueObservation.tracking { db in
+            try NoteRecord
+                .filter(NoteRecord.Columns.deleted == true)
+                .order(NoteRecord.Columns.modified.desc)
                 .fetchAll(db)
         }
     }

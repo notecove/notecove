@@ -21,10 +21,7 @@ export interface FolderInfo {
  * @param folders - Array of all folders to search through
  * @returns The folder path as a string, separated by " / ", or empty string if folder not found
  */
-export function buildFolderPath(
-  folderId: string,
-  folders: FolderInfo[]
-): string {
+export function buildFolderPath(folderId: string, folders: FolderInfo[]): string {
   const folder = folders.find((f) => f.id === folderId);
   if (!folder) return '';
 

@@ -9982,6 +9982,16 @@ ${err.toString()}`);
     }
   }
 
+  // src/database/types.ts
+  var RECENTLY_DELETED_FOLDER_ID = "recently-deleted";
+  var RECENTLY_DELETED_FOLDER_PREFIX = "recently-deleted:";
+  function getRecentlyDeletedFolderId(sdId) {
+    return sdId ? `${RECENTLY_DELETED_FOLDER_PREFIX}${sdId}` : RECENTLY_DELETED_FOLDER_ID;
+  }
+  function isRecentlyDeletedFolder(folderId) {
+    return folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX);
+  }
+
   // src/ios-bridge.ts
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
@@ -10129,6 +10139,11 @@ ${err.toString()}`);
   function createDirectory(path) {
     return _swiftCreateDirectory(path);
   }
+  var _getRecentlyDeletedFolderId = getRecentlyDeletedFolderId;
+  var _isRecentlyDeletedFolder = isRecentlyDeletedFolder;
+  var _buildFolderPath = buildFolderPath;
+  var _getFolderPathForNote = getFolderPathForNote;
+  var _extractTags = extractTags;
   var bridge = {
     // ==================== Note Operations ====================
     createNote(noteId) {
@@ -10922,7 +10937,7 @@ ${err.toString()}`);
      * @returns Array of tag strings (without the # prefix)
      */
     extractTags(text2) {
-      return extractTags(text2);
+      return _extractTags(text2);
     },
     /**
      * Build a folder path from a folder ID and folder list.
@@ -10933,7 +10948,7 @@ ${err.toString()}`);
      * @returns Folder path string (e.g., "Work / Projects / 2024")
      */
     buildFolderPath(folderId, folders) {
-      return buildFolderPath(folderId, folders);
+      return _buildFolderPath(folderId, folders);
     },
     /**
      * Get the full folder path for a note, including the storage directory name.
@@ -10945,7 +10960,66 @@ ${err.toString()}`);
      * @returns Full path string or null (e.g., "My Notes / Work / Projects")
      */
     getFolderPathForNote(folderId, sdName, folders) {
-      return getFolderPathForNote(folderId, sdName, folders);
+      return _getFolderPathForNote(folderId, sdName, folders);
+    },
+    /**
+     * Get the folder ID for the Recently Deleted virtual folder.
+     * In single SD mode, returns "recently-deleted".
+     * In multi-SD mode, returns "recently-deleted:{sdId}".
+     *
+     * @param sdId - Optional Storage Directory ID for multi-SD mode
+     * @returns The folder ID for the Recently Deleted folder
+     */
+    getRecentlyDeletedFolderId(sdId) {
+      console.log("[ios-bridge] getRecentlyDeletedFolderId called with sdId:", sdId);
+      const result = _getRecentlyDeletedFolderId(sdId);
+      console.log("[ios-bridge] getRecentlyDeletedFolderId returning:", result);
+      return result;
+    },
+    /**
+     * Check if a folder ID represents a Recently Deleted virtual folder.
+     *
+     * @param folderId - The folder ID to check
+     * @returns True if this is a Recently Deleted folder ID
+     */
+    isRecentlyDeletedFolder(folderId) {
+      return _isRecentlyDeletedFolder(folderId);
+    },
+    /**
+     * Soft delete a note by marking it as deleted in the CRDT.
+     * This sets the deleted flag to true and updates the modified timestamp.
+     *
+     * @param noteId - The ID of the note to delete
+     * @returns Base64-encoded CRDT update to save to disk
+     * @throws Error if note is not loaded
+     */
+    markNoteDeleted(noteId) {
+      const noteDoc = this._openNotes.get(noteId);
+      if (!noteDoc) {
+        throw new Error(`Note ${noteId} is not loaded`);
+      }
+      const note = new NoteDoc(noteId, noteDoc);
+      note.markDeleted();
+      const stateBytes = encodeStateAsUpdate(noteDoc);
+      return uint8ArrayToBase64(stateBytes);
+    },
+    /**
+     * Restore a deleted note by clearing the deleted flag in the CRDT.
+     * This sets the deleted flag to false and updates the modified timestamp.
+     *
+     * @param noteId - The ID of the note to restore
+     * @returns Base64-encoded CRDT update to save to disk
+     * @throws Error if note is not loaded
+     */
+    markNoteRestored(noteId) {
+      const noteDoc = this._openNotes.get(noteId);
+      if (!noteDoc) {
+        throw new Error(`Note ${noteId} is not loaded`);
+      }
+      const note = new NoteDoc(noteId, noteDoc);
+      note.markRestored();
+      const stateBytes = encodeStateAsUpdate(noteDoc);
+      return uint8ArrayToBase64(stateBytes);
     },
     // ==================== Snapshot Caching Operations ====================
     // These match desktop's implementation in note-storage-manager.ts

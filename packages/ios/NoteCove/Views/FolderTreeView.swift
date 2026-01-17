@@ -83,11 +83,6 @@ struct FolderTreeView: View {
                 ForEach(storageManager.registeredDirectories) { sd in
                     sdSection(sd)
                 }
-
-                // Recently Deleted section (at bottom, like Apple Notes)
-                Section {
-                    recentlyDeletedRow()
-                }
             }
         }
         .listStyle(.sidebar)
@@ -188,17 +183,7 @@ struct FolderTreeView: View {
             }
         }
         .onChange(of: selection) { _, newValue in
-            // Sync selection back to selectedFolder and selectedSdId bindings
-            if let sel = newValue {
-                selectedSdId = sel.sdId
-                if let folderId = sel.folderId {
-                    selectedFolder = folders.first { $0.id == folderId }
-                } else {
-                    selectedFolder = nil
-                }
-                // Notify parent that selection was made (for iPhone navigation)
-                onSelect?()
-            }
+            updateBindingsForSelection(newValue)
         }
         .onChange(of: selectedFolder) { _, newFolder in
             // Sync selectedFolder to selection
@@ -230,6 +215,49 @@ struct FolderTreeView: View {
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             loadDeletedNoteCount()
         }
+    }
+
+    // MARK: - Selection Handling
+
+    /// Update selectedFolder and selectedSdId bindings based on selection
+    private func updateBindingsForSelection(_ newValue: FolderSelection?) {
+        guard let sel = newValue else {
+            print("[FolderTreeView] Selection cleared")
+            return
+        }
+
+        print("[FolderTreeView] Selection changed: sdId=\(sel.sdId ?? "nil"), folderId=\(sel.folderId ?? "nil")")
+        selectedSdId = sel.sdId
+
+        if let folderId = sel.folderId {
+            // Check if this is the Recently Deleted folder (synthetic folder)
+            let bridge = SharedUtilitiesBridge.shared
+            let isRecentlyDeleted = bridge.isRecentlyDeletedFolder(folderId: folderId)
+            print("[FolderTreeView] Folder selected: \(folderId), isRecentlyDeleted: \(isRecentlyDeleted)")
+
+            if isRecentlyDeleted {
+                // Create a synthetic folder for Recently Deleted
+                let folder = Folder(
+                    id: folderId,
+                    sdId: sel.sdId ?? "",
+                    name: "Recently Deleted",
+                    parentId: nil,
+                    order: 0
+                )
+                selectedFolder = folder
+                print("[FolderTreeView] Created synthetic Recently Deleted folder: \(folder)")
+            } else {
+                // Regular folder from database
+                selectedFolder = folders.first { $0.id == folderId }
+                print("[FolderTreeView] Set selectedFolder from database: \(selectedFolder?.name ?? "nil")")
+            }
+        } else {
+            selectedFolder = nil
+            print("[FolderTreeView] Set selectedFolder to nil (SD or All Notes selected)")
+        }
+
+        // Notify parent that selection was made (for iPhone navigation)
+        onSelect?()
     }
 
     // MARK: - SD Section
@@ -290,6 +318,9 @@ struct FolderTreeView: View {
             ForEach(visibleFolders(for: sdFolders), id: \.folder.id) { item in
                 folderRow(item, in: sd)
             }
+
+            // Recently Deleted for this SD (always last)
+            recentlyDeletedRow(for: sd)
         }
     }
 
@@ -665,13 +696,19 @@ struct FolderTreeView: View {
     // MARK: - Recently Deleted
 
     @ViewBuilder
-    private func recentlyDeletedRow() -> some View {
+    private func recentlyDeletedRow(for sd: StorageDirectoryInfo) -> some View {
         let bridge = SharedUtilitiesBridge.shared
-        let recentlyDeletedId = bridge.getRecentlyDeletedFolderId(sdId: nil)
+        let recentlyDeletedId = bridge.getRecentlyDeletedFolderId(sdId: sd.id)
 
-        HStack {
+        HStack(spacing: 4) {
+            // Indent (20 for being inside SD)
+            Spacer()
+                .frame(width: 20)
+
+            // No chevron for Recently Deleted (not expandable)
+            Spacer().frame(width: 20)
+
             Label("Recently Deleted", systemImage: "trash")
-                .foregroundStyle(.secondary)
 
             Spacer()
 
@@ -685,7 +722,7 @@ struct FolderTreeView: View {
                     .clipShape(Capsule())
             }
         }
-        .tag(FolderSelection(sdId: nil, folderId: recentlyDeletedId))
+        .tag(FolderSelection(sdId: sd.id, folderId: recentlyDeletedId))
     }
 
     private func loadDeletedNoteCount() {

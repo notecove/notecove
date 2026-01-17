@@ -50,9 +50,7 @@ export const RECENTLY_DELETED_FOLDER_PREFIX = 'recently-deleted:';
  * @returns The folder ID for the Recently Deleted folder
  */
 export function getRecentlyDeletedFolderId(sdId?: string): string {
-  return sdId
-    ? `${RECENTLY_DELETED_FOLDER_PREFIX}${sdId}`
-    : RECENTLY_DELETED_FOLDER_ID;
+  return sdId ? `${RECENTLY_DELETED_FOLDER_PREFIX}${sdId}` : RECENTLY_DELETED_FOLDER_ID;
 }
 
 /**
@@ -63,8 +61,7 @@ export function getRecentlyDeletedFolderId(sdId?: string): string {
  */
 export function isRecentlyDeletedFolder(folderId: string): boolean {
   return (
-    folderId === RECENTLY_DELETED_FOLDER_ID ||
-    folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX)
+    folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX)
   );
 }
 
