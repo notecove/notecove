@@ -583,7 +583,7 @@ export function createActivitySyncCallbacks(
           await crdtManager.reloadFolderTree(sdIdFromSync);
           // Broadcast folder tree updated event
           for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('folder:tree-updated', { sdId: sdIdFromSync });
+            window.webContents.send('folder:updated', { sdId: sdIdFromSync, operation: 'sync', folderId: '0' });
           }
         } catch (error) {
           console.error(`[ActivitySync] Error reloading folder tree:`, error);
