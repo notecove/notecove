@@ -496,12 +496,14 @@ export const FolderTree: FC<FolderTreeProps> = ({
   });
 
   useEffect(() => {
+    console.log('[FolderTree] useEffect triggered, refreshTrigger:', refreshTrigger, 'sdId:', sdId);
     const loadData = async (): Promise<void> => {
       try {
         setLoading(true);
         setError(null);
 
         if (isMultiSDMode) {
+          console.log('[FolderTree] Loading folders in multi-SD mode');
           // Multi-SD mode: load all SDs and folders for each SD
           const [sdList, savedOrderJson] = await Promise.all([
             window.electronAPI.sd.list(),
@@ -520,6 +522,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
           await Promise.all(
             sortedSdList.map(async (sd) => {
               const folderList = await window.electronAPI.folder.list(sd.id);
+              console.log(`[FolderTree] Loaded ${folderList.length} folders for SD ${sd.id}:`, folderList.map(f => f.name));
               folderMap.set(sd.id, folderList);
             })
           );
@@ -552,7 +555,9 @@ export const FolderTree: FC<FolderTreeProps> = ({
           }
         } else {
           // Single SD mode: original behavior
+          console.log('[FolderTree] Loading folders in single-SD mode for SD:', sdId);
           const folderList = await window.electronAPI.folder.list(sdId);
+          console.log(`[FolderTree] Loaded ${folderList.length} folders:`, folderList.map(f => f.name));
           setFolders(folderList);
           setTreeData(buildTreeNodes(folderList));
 

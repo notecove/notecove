@@ -39,6 +39,9 @@ export class CRDTManagerImpl implements CRDTManager {
   // Operation queues for serializing applyUpdate() calls per note
   // This prevents race conditions where concurrent IPC calls could cause sequence violations
   private applyUpdateQueues = new Map<string, Promise<void>>();
+  // Operation queues for serializing folder tree reloads per SD
+  // Prevents concurrent reloads from interfering with each other
+  private folderReloadQueues = new Map<string, Promise<void>>();
 
   constructor(
     private storageManager: AppendLogManager,
@@ -842,25 +845,56 @@ export class CRDTManagerImpl implements CRDTManager {
    * from other instances.
    */
   async reloadFolderTree(sdId: string): Promise<void> {
+    // Serialize reloads for this SD - wait for any in-progress reload to complete first
+    const existingReload = this.folderReloadQueues.get(sdId);
+    if (existingReload) {
+      console.log(`[CRDT Manager] reloadFolderTree called for ${sdId} - waiting for in-progress reload`);
+      await existingReload;
+      console.log(`[CRDT Manager] reloadFolderTree for ${sdId} - previous reload completed, skipping duplicate`);
+      return;
+    }
+
     console.log(`[CRDT Manager] reloadFolderTree called for ${sdId}`);
 
-    // Ensure folder tree exists in memory
-    const folderTree = await this.loadFolderTree(sdId);
+    // Create a promise for this reload operation
+    const reloadPromise = (async () => {
+      try {
+        // Ensure folder tree exists in memory
+        const folderTree = await this.loadFolderTree(sdId);
+        const foldersBeforeReload = folderTree.getAllFolders().length;
+        console.log(`[CRDT Manager] Folder tree has ${foldersBeforeReload} folders before reload`);
 
-    try {
-      // Load latest state from disk
-      const loadResult = await this.storageManager.loadFolderTree(sdId);
+        // Load latest state from disk
+        const loadResult = await this.storageManager.loadFolderTree(sdId);
 
-      // Merge with existing state using Y.applyUpdate with 'load' origin
-      // This will merge any new folders/changes from other instances
-      Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
-      loadResult.doc.destroy();
+        // Create a temporary FolderTreeDoc to inspect what's on disk
+        const tempDoc = FolderTreeDoc.fromUpdate(sdId, Y.encodeStateAsUpdate(loadResult.doc));
+        const foldersOnDisk = tempDoc.getAllFolders().length;
+        console.log(`[CRDT Manager] Loaded ${foldersOnDisk} folders from disk`);
+        tempDoc.destroy();
 
-      console.log(`[CRDT Manager] Successfully reloaded folder tree for ${sdId}`);
-    } catch (error) {
-      console.error(`[CRDT Manager] Failed to reload folder tree for ${sdId}:`, error);
-      throw error;
-    }
+        // Merge with existing state using Y.applyUpdate with 'load' origin
+        // This will merge any new folders/changes from other instances
+        Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
+        loadResult.doc.destroy();
+
+        const foldersAfterReload = folderTree.getAllFolders().length;
+        console.log(`[CRDT Manager] Folder tree has ${foldersAfterReload} folders after reload`);
+        console.log(`[CRDT Manager] Successfully reloaded folder tree for ${sdId}`);
+      } catch (error) {
+        console.error(`[CRDT Manager] Failed to reload folder tree for ${sdId}:`, error);
+        throw error;
+      } finally {
+        // Remove from queue when done
+        this.folderReloadQueues.delete(sdId);
+      }
+    })();
+
+    // Store the promise
+    this.folderReloadQueues.set(sdId, reloadPromise);
+
+    // Wait for completion
+    await reloadPromise;
   }
 
   /**
