@@ -207,7 +207,7 @@ export function useEditorComments(
 
     const handleKeyDown = async (event: KeyboardEvent) => {
       // Check for Cmd+Alt+M (Mac) or Ctrl+Alt+M (Windows/Linux)
-      // eslint-disable-next-line @typescript-eslint/prefer-includes, @typescript-eslint/no-deprecated
+
       const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
       const modifier = isMac ? event.metaKey : event.ctrlKey;
 

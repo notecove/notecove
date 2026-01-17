@@ -15,7 +15,7 @@ const CodeBlockLowlight = CodeBlock.extend({
 
   addOptions(): CodeBlockOptions & { lowlight: null; defaultLanguage: null } {
     // Use non-null assertion since parent exists at runtime
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
     const parentOptions = this.parent!();
     return {
       ...parentOptions,

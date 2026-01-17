@@ -20,7 +20,7 @@ interface LinkDisplayPreferenceContextValue {
 
 const LinkDisplayPreferenceContext = createContext<LinkDisplayPreferenceContextValue>({
   preference: 'unfurl',
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
+
   setPreference: async () => {},
   isLoading: true,
 });

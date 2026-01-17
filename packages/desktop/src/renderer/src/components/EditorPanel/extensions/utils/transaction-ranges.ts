@@ -48,11 +48,10 @@ export function mergeOverlappingRanges(ranges: ChangedRange[]): ChangedRange[] {
   const sorted = [...ranges].sort((a, b) => a.from - b.from);
 
   const merged: ChangedRange[] = [];
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
   let current = sorted[0]!;
 
   for (let i = 1; i < sorted.length; i++) {
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const next = sorted[i]!;
 
     // If ranges overlap or are adjacent, merge them
@@ -113,14 +112,14 @@ export function expandRanges(
  */
 export function isFullDocumentReload(transaction: Transaction): boolean {
   // Check for y-sync metadata that indicates full reload
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
   const ySyncOrigin = transaction.getMeta('y-sync$');
   if (ySyncOrigin === 'remote' || ySyncOrigin === 'load') {
     return true;
   }
 
   // Check for other reload indicators
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
   const isReload = transaction.getMeta('reload');
   if (isReload) {
     return true;

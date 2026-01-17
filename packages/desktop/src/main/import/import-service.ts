@@ -4,12 +4,6 @@
  * Orchestrates the import of markdown files and folders into NoteCove.
  */
 
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
-/* eslint-disable @typescript-eslint/no-unsafe-call */
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
-/* eslint-disable @typescript-eslint/no-redundant-type-constituents */
-
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
@@ -253,7 +247,7 @@ export class ImportService {
           if (!noteId) continue;
 
           // Check cancellation
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+
           if (this.cancelled) {
             return this.cancelledResult();
           }

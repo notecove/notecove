@@ -5,8 +5,6 @@
  * Syncs with main process CRDT via IPC.
  */
 
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
-
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import {
@@ -561,7 +559,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             });
 
             // Only create new node if children changed
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- mutated in forEach
+
             if (hasChanges) {
               // Use ProseMirror's Fragment.from to create a new fragment
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -587,14 +585,14 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         });
 
         // Return transformed slice if there were changes
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- mutated in forEach
+
         if (hasChanges) {
           // Use ProseMirror's Fragment.from to create a new fragment
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const Fragment = (slice.content as any).constructor;
 
           const newFragment = Fragment.fromArray(newContent) as typeof slice.content;
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           return new (slice.constructor as any)(newFragment, slice.openStart, slice.openEnd);
         }
 
@@ -691,7 +689,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
           console.log(
             `[TipTapEditor] Sending title update for note ${capturedNoteId}: "${titleText || 'Untitled'}"`
           );
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+
           onTitleChange?.(capturedNoteId, titleText || 'Untitled', text.trim());
         }, 300);
       }
@@ -748,7 +746,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
   // Scroll to heading when pendingHeadingId is set and note has finished loading
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- pendingHeadingId can be undefined
     if (!pendingHeadingId || isLoading || !editor || !editorContainerRef.current) {
       return;
     }
@@ -818,7 +815,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   // Handle expand chip to unfurl card event
   useEffect(() => {
     const handleExpandToCard = (event: Event): void => {
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       if (!editor) return;
 
       const customEvent = event as CustomEvent<ChipExpandToCardEventDetail>;
@@ -874,7 +870,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
   // Handle chip convert to plain link event
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (!editor) return;
 
     const handleConvertToPlainLink = (e: Event): void => {
@@ -912,7 +907,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   // 1. The UndoManager may lose itself from trackedOrigins
   // 2. The UndoManager's afterTransactionHandler may be unregistered from the Y.Doc
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in some circumstances
     if (editor) {
       const undoPluginState = yUndoPluginKey.getState(editor.state);
       if (undoPluginState?.undoManager) {
@@ -934,7 +928,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         const hasUmHandler = observers?.has(umAny.afterTransactionHandler) ?? false;
 
         if (!hasUmHandler && umAny.afterTransactionHandler) {
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
           yDoc.on('afterTransaction', umAny.afterTransactionHandler);
         }
       }
@@ -972,7 +965,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     if (previousNoteId !== noteId) {
       // If we're deselecting a note (changing from a valid ID to null or different ID),
       // immediately save the current editor content
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
+
       if (previousNoteId && editor && onTitleChange) {
         // Don't save if the note is still loading
         if (isLoadingRef.current) {
@@ -1016,7 +1009,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     return () => {
       // Save current editor content before unmounting
       // IMPORTANT: Only save if note was fully loaded to prevent data corruption
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
+
       if (noteId && editor && onTitleChange && !isLoadingRef.current) {
         const firstLine = editor.state.doc.firstChild;
         if (firstLine) {
@@ -1045,7 +1038,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       if (titleUpdateTimerRef.current) {
         clearTimeout(titleUpdateTimerRef.current);
       }
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
+
       editor?.destroy();
       yDoc.destroy();
     };
@@ -1061,7 +1054,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   // by the browser for paragraph navigation before TipTap's keyboard shortcuts fire.
   // Using event.code instead of event.key ensures reliable detection on Mac.
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
     if (!editor) return;
 
     const handleMoveBlockKeyDown = (event: KeyboardEvent) => {
@@ -1101,7 +1093,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
   // Listen for View Note JSON menu event
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
     if (!editor || !noteId) return;
 
     const cleanup = window.electronAPI.menu.onViewItemJSON(() => {
@@ -1151,7 +1142,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
    * Opens file picker and inserts selected images
    */
   const handleImageButtonClick = async () => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
     if (!editor) return;
 
     try {
@@ -1208,7 +1198,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
    * Inserts a table with the selected dimensions
    */
   const handleTableSizeSelect = (rows: number, cols: number) => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
     if (!editor) return;
 
     console.log('[TipTapEditor] Inserting table with dimensions:', rows, 'x', cols);
@@ -1220,7 +1209,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
    * Replaces the date text at the stored position
    */
   const handleDateSelect = (newDate: string) => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
     if (!editor) return;
 
     const { from, to } = datePickerState;
@@ -1350,7 +1338,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         onClick={(e) => {
           // Only handle clicks on the Box itself (empty space), not on the editor content
           // Don't allow focus while loading
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
+
           if (e.target === e.currentTarget && editor && !isLoading) {
             const { from, to, empty } = editor.state.selection;
             if (DEBUG_SELECTION) {

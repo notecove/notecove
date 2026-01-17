@@ -579,7 +579,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
   // Auto-refresh note counts when notes change
   useEffect(() => {
     // Guard against tests where electronAPI might not be available
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+
     if (!window.electronAPI?.note) {
       return;
     }
@@ -614,7 +614,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
   useEffect(() => {
     const loadNoteCounts = async (): Promise<void> => {
       // Guard against tests where electronAPI might not be available
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+
       if (!window.electronAPI?.note) {
         return;
       }

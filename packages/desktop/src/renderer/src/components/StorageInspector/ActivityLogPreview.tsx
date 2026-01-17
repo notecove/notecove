@@ -127,7 +127,6 @@ export function parseActivityLog(content: string): ParseResult {
  * Returns null if filename doesn't match expected patterns.
  */
 export function parseActivityLogFilename(filename: string): FilenameMetadata | null {
-  // eslint-disable-next-line @typescript-eslint/prefer-optional-chain -- filename is always string, but we check for empty
   if (!filename || !filename.endsWith('.log')) {
     return null;
   }

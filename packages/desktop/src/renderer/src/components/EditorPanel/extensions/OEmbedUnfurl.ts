@@ -453,7 +453,7 @@ export const OEmbedUnfurl = Node.create<OEmbedUnfurlOptions>({
                 let tr = editor.state.tr;
 
                 // Update only the specific link if found
-                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- values set in callback
+
                 if (linkFrom !== null && linkTo !== null && linkMark !== null) {
                   // Cast is safe - we just checked linkMark !== null, but TypeScript
                   // can't narrow through closure assignments
@@ -515,7 +515,7 @@ export const OEmbedUnfurl = Node.create<OEmbedUnfurlOptions>({
                 let tr = editor.state.tr;
 
                 // Update only the specific link if found
-                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- values set in callback
+
                 if (linkFrom !== null && linkTo !== null && linkMark !== null) {
                   // Cast is safe - we just checked linkMark !== null, but TypeScript
                   // can't narrow through closure assignments
@@ -704,7 +704,7 @@ export const OEmbedUnfurl = Node.create<OEmbedUnfurlOptions>({
         let tr = editor.state.tr;
 
         // Update the link to plain link mode
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- values set in callback
+
         if (linkFrom !== null && linkTo !== null && linkMark !== null) {
           const mark = linkMark as Mark;
           const newMark = mark.type.create({

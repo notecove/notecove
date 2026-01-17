@@ -38,7 +38,7 @@ interface SearchAndReplaceStorage {
 // Helper to get searchAndReplace storage with proper typing
 // TipTap 3 has stricter Storage types, so we need this helper
 function getSearchStorage(editor: Editor): SearchAndReplaceStorage | undefined {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/dot-notation
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (editor.storage as any)['searchAndReplace'] as SearchAndReplaceStorage | undefined;
 }
 

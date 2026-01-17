@@ -338,7 +338,6 @@ export const CollapsibleHeading = Heading.extend<CollapsibleHeadingOptions>({
             return true; // Continue traversal
           });
 
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- modified is set in callback
           return modified ? tr : null;
         },
       }),

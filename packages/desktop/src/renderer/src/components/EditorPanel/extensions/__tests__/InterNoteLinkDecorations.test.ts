@@ -27,7 +27,6 @@ const mockElectronAPI = {
   },
 };
 
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 if (!global.window) {
   // @ts-expect-error - mocking global
   global.window = {};
@@ -44,7 +43,6 @@ describe('InterNoteLink Decoration Management', () => {
   });
 
   afterEach(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (editor) {
       editor.destroy();
     }

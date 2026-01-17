@@ -1119,11 +1119,11 @@ async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): P
     // Trigger editor update to re-render with new title
     // Use metadata flag to force decoration regeneration
     if (editorView) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tr = (editorView.state as any).tr;
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+
       tr.setMeta('forceDecoration', true);
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
       editorView.dispatch(tr);
     }
   } catch (error) {
@@ -1133,11 +1133,11 @@ async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): P
 
     // Still trigger re-render to show error message
     if (editorView) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tr = (editorView.state as any).tr;
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+
       tr.setMeta('forceDecoration', true);
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
       editorView.dispatch(tr);
     }
   }
@@ -1173,11 +1173,11 @@ async function fetchHeadingText(
 
     // Trigger editor update to re-render with heading text
     if (editorView) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tr = (editorView.state as any).tr;
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+
       tr.setMeta('forceDecoration', true);
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
       editorView.dispatch(tr);
     }
   } catch (error) {

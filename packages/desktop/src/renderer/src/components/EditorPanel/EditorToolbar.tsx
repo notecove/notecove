@@ -131,7 +131,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       if (!e) return null;
 
       // Check if editor state is available (for tests with mock editors)
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- needed for mock editors in tests
+
       const hasState = Boolean(e.state?.selection);
 
       return {

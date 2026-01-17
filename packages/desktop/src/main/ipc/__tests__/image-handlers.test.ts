@@ -70,7 +70,7 @@ jest.mock('@notecove/shared', () => {
       static parseImageFilename = actual.ImageStorage.parseImageFilename;
 
       // Mock constructor - parameters intentionally unused in test mock
-      // eslint-disable-next-line @typescript-eslint/no-empty-function, @typescript-eslint/no-useless-constructor
+
       constructor(_fs: unknown, _sdStructure: unknown) {}
 
       getMediaPath(): string {
@@ -82,7 +82,6 @@ jest.mock('@notecove/shared', () => {
         return `/test/sd/media/${imageId}.${ext}`;
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-empty-function
       async initializeMediaDir(): Promise<void> {}
 
       async saveImage(
@@ -100,7 +99,6 @@ jest.mock('@notecove/shared', () => {
         return null;
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-empty-function
       async deleteImage(): Promise<void> {}
 
       async imageExists(): Promise<boolean> {

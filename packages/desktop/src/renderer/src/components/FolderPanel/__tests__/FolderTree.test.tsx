@@ -40,7 +40,6 @@ describe('FolderTree', () => {
   });
 
   it('should render loading state initially', () => {
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
     mockFolderList.mockImplementation(() => new Promise(() => {})); // Never resolves
 
     render(<FolderTree sdId="default" />);

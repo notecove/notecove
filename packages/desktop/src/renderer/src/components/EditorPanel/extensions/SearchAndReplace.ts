@@ -255,7 +255,6 @@ export interface SearchAndReplaceStorage {
 // Helper to get typed storage from editor
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getStorage(editor: any): SearchAndReplaceStorage {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
   return editor.storage.searchAndReplace as SearchAndReplaceStorage;
 }
 

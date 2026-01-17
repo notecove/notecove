@@ -98,9 +98,7 @@ describe('TaskCommentsSection', () => {
 
   it('shows loading state initially', () => {
     // Make getThreads never resolve to keep loading
-    mockGetThreads.mockImplementation(
-      () => new Promise((_resolve) => {}) // eslint-disable-line @typescript-eslint/no-empty-function
-    );
+    mockGetThreads.mockImplementation(() => new Promise((_resolve) => {}));
 
     render(<TaskCommentsSection taskId="task-1" />);
 

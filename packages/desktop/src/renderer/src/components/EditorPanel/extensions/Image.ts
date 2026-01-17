@@ -31,7 +31,7 @@ const MARKDOWN_IMAGE_REGEX = /!\[([^[\]]*)\]\((https?:\/\/[^\s<>)]+|file:\/\/[^\
 // Check for Vite's import.meta.env or fallback to process.env for Jest
 const DEBUG: boolean =
   typeof window !== 'undefined' &&
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (window as any).__NOTECOVE_DEV_MODE__ === true;
 
 /**
@@ -978,7 +978,7 @@ export const NotecoveImage = Node.create<NotecoveImageOptions>({
       // Subscribe to image availability events (for when synced images arrive)
       // Note: Defensive check even though types say it's always present - could be browser mode
       let cleanupImageAvailable: (() => void) | null = null;
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+
       if (window.electronAPI?.image.onAvailable) {
         cleanupImageAvailable = window.electronAPI.image.onAvailable((event) => {
           // Get fresh node attrs (they may have changed)

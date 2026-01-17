@@ -19,7 +19,7 @@ import '@testing-library/jest-dom';
 import App from '../App';
 
 // Mock window.electronAPI
-/* eslint-disable @typescript-eslint/no-empty-function */
+
 const mockElectronAPI = {
   platform: 'darwin',
   note: {
@@ -244,7 +244,6 @@ const mockElectronAPI = {
     onChange: jest.fn(() => () => {}),
   },
 };
-/* eslint-enable @typescript-eslint/no-empty-function */
 
 Object.defineProperty(window, 'electronAPI', {
   value: mockElectronAPI,

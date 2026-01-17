@@ -26,7 +26,7 @@ import { getCurrentLinkDisplayPreference } from '../../../contexts/LinkDisplayPr
 // Check for Vite's import.meta.env or fallback to process.env for Jest
 const DEBUG: boolean =
   typeof window !== 'undefined' &&
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (window as any).__NOTECOVE_DEV_MODE__ === true;
 
 /**

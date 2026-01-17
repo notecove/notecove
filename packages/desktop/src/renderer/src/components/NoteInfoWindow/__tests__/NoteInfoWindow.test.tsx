@@ -187,7 +187,6 @@ describe('NoteInfoWindow', () => {
 
   it('should show loading state while fetching data', () => {
     mockGetInfo.mockImplementation(
-      // eslint-disable-next-line @typescript-eslint/no-empty-function
       () => new Promise(() => {}) // Never resolves
     );
 

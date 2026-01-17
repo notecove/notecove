@@ -15,7 +15,7 @@ import '@testing-library/jest-dom';
 import App from '../App';
 
 // No-op function for mock return values
-// eslint-disable-next-line @typescript-eslint/no-empty-function
+
 const noop = () => {};
 
 // Mock window.electronAPI

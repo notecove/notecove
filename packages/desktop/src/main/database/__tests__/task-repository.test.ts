@@ -168,7 +168,7 @@ describe('TaskRepository', () => {
 
     it('should throw error for deleted project', async () => {
       // Mark project as deleted
-      // eslint-disable-next-line @typescript-eslint/dot-notation
+
       const adapter = db['adapter'] as BetterSqliteAdapter;
       await adapter.exec('UPDATE projects SET deleted = 1 WHERE id = ?', [testProjectId]);
 
@@ -212,7 +212,7 @@ describe('TaskRepository', () => {
     it('should throw error for parent task in different project', async () => {
       // Create another project
       const otherProjectId = 'project-other' as UUID;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
+
       const adapter = db['adapter'] as BetterSqliteAdapter;
       await adapter.exec(
         `INSERT INTO projects (id, name, slug_prefix, sd_id, default_folder_id, created, modified, deleted)

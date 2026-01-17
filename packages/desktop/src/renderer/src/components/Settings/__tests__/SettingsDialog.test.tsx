@@ -10,7 +10,7 @@ import { FeatureFlagsProvider } from '../../../contexts/FeatureFlagsContext';
 import { CheckboxSettingsProvider } from '../../../contexts/CheckboxSettingsContext';
 
 // No-op function for mock return values
-// eslint-disable-next-line @typescript-eslint/no-empty-function
+
 const noop = () => {};
 
 // Mock window.electronAPI

@@ -134,7 +134,6 @@ export const CommentMark = Mark.create<CommentMarkOptions>({
             }
           });
 
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
           if (modified && dispatch) {
             dispatch(tr);
           }

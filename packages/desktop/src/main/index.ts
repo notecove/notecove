@@ -868,7 +868,7 @@ void app.whenReady().then(async () => {
         const perSd: SyncStatus['perSd'] = [];
         let totalPending = 0;
 
-        /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/restrict-plus-operands */
+        /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
         for (const [sdId, activitySync] of (
           sdWatcherManager?.getActivitySyncs() ?? new Map()
         ).entries()) {
@@ -884,7 +884,7 @@ void app.whenReady().then(async () => {
             pendingNoteIds: noteIds,
           });
         }
-        /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/restrict-plus-operands */
+        /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
 
         return {
           pendingCount: totalPending,
@@ -978,7 +978,7 @@ void app.whenReady().then(async () => {
 
     // Set up watchers for all SDs AFTER ensureDefaultNote
     // This ensures the welcome note is created before activity sync runs
-    /* eslint-disable-next-line @typescript-eslint/no-unnecessary-condition */
+
     if (!sdWatcherManager) {
       throw new Error('SD Watcher Manager not initialized');
     }

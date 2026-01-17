@@ -26,11 +26,11 @@ const CheckboxSettingsContext = createContext<CheckboxSettingsContextValue>({
   strikethrough: true,
   autoReorder: true,
   nopeEnabled: true,
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
+
   setStrikethrough: async () => {},
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
+
   setAutoReorder: async () => {},
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
+
   setNopeEnabled: async () => {},
   isLoading: true,
 });

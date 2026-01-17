@@ -10,7 +10,7 @@ import { NotesListPanel } from '../NotesListPanel';
 jest.mock('../../../i18n', () => ({}));
 
 // No-op function for mock return values
-// eslint-disable-next-line @typescript-eslint/no-empty-function
+
 const noop = () => {};
 
 // Store for folder.onSelected callbacks so tests can trigger them

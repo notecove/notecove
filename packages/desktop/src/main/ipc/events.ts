@@ -7,7 +7,6 @@
 import { BrowserWindow } from 'electron';
 import type { SyncProgress } from './types';
 
-/* eslint-disable @typescript-eslint/no-extraneous-class */
 export class IPCEvents {
   /**
    * Send note updated event to all renderer windows

@@ -53,7 +53,7 @@ function ensureUint8Array(data: unknown): Uint8Array {
     // Check if it's a cross-realm Uint8Array (from preload context)
     // These have the right constructor name but fail instanceof
     const obj = data as Record<string, unknown>;
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+
     if (obj.constructor?.name === 'Uint8Array' && typeof obj['length'] === 'number') {
       // It's a Uint8Array from another realm - copy byte by byte
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion

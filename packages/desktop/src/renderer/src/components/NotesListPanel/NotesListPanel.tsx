@@ -737,7 +737,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         if (noteIndex !== -1) {
           const updatedNotes = [...prevNotes];
           updatedNotes[noteIndex] = {
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
             ...updatedNotes[noteIndex]!,
             title: data.title,
             modified: data.modified,
@@ -775,7 +774,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         if (noteIndex !== -1) {
           const updatedNotes = [...prevNotes];
           updatedNotes[noteIndex] = {
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
             ...updatedNotes[noteIndex]!,
             modified: data.modified,
           };

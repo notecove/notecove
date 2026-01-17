@@ -74,12 +74,11 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
     // If params are provided, use prepare/run for single statement
     // If no params, use exec() which supports multiple statements
     if (params.length > 0) {
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       const stmt = this.db!.prepare(sql);
       stmt.run(...params);
     } else {
       // exec() supports multiple statements and doesn't return results
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
       this.db!.exec(sql);
     }
   }
@@ -87,7 +86,7 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
   // eslint-disable-next-line @typescript-eslint/require-await
   async run(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
     this.ensureInitialized();
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
     const stmt = this.db!.prepare(sql);
     const result = stmt.run(...params);
     return { changes: result.changes };
@@ -96,7 +95,7 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
   // eslint-disable-next-line @typescript-eslint/require-await
   async get<T>(sql: string, params: unknown[] = []): Promise<T | null> {
     this.ensureInitialized();
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
     const stmt = this.db!.prepare(sql);
     const result = stmt.get(...params);
     return (result as T) ?? null;
@@ -105,7 +104,7 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
   // eslint-disable-next-line @typescript-eslint/require-await
   async all<T>(sql: string, params: unknown[] = []): Promise<T[]> {
     this.ensureInitialized();
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
     const stmt = this.db!.prepare(sql);
     const results = stmt.all(...params);
     return results as T[];
@@ -114,21 +113,21 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
   // eslint-disable-next-line @typescript-eslint/require-await
   async beginTransaction(): Promise<void> {
     this.ensureInitialized();
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
     this.db!.exec('BEGIN TRANSACTION');
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
   async commit(): Promise<void> {
     this.ensureInitialized();
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
     this.db!.exec('COMMIT');
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
   async rollback(): Promise<void> {
     this.ensureInitialized();
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+
     this.db!.exec('ROLLBACK');
   }
 
