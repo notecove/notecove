@@ -133,6 +133,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Modified `markdownToProseMirror()` to extract and parse YAML frontmatter
 - Added `FrontmatterMetadata` return type with parsed metadata
 - Updated `importMarkdownFile()` to apply frontmatter to note metadata
@@ -149,6 +150,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Added wikilink preprocessing in markdown parser
 - Implemented marker format `[[__wikilink__:Note Title]]` and `[[__wikilink__:Note Title#Heading]]`
 - Preserved heading text through intermediate format for second-pass resolution
@@ -167,6 +169,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Implemented two-pass import: first pass creates all notes, second pass resolves links
 - Built title-to-noteId map using case-insensitive title matching
 - Added `resolveWikilinks()` function to replace title markers with note IDs
@@ -185,6 +188,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Implemented `resolveHeadingLinks()` for second-pass heading resolution
 - Loads target note's Y.js document and extracts headings
 - Finds headings by text (case-insensitive) and assigns IDs if missing
@@ -202,6 +206,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Extended `InterNoteLink.ts` to parse and render `[[__unresolved__:Title]]` format
 - Applied gray text styling to visually distinguish unresolved links
 - Stored unresolved title in node attributes for potential future resolution
@@ -218,6 +223,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Added tag extraction step in `importMarkdownFile()` after note creation
 - Extracted plain text from ProseMirror JSON using `extractPlainText()`
 - Called `extractTags()` to find all hashtags in content
@@ -248,6 +254,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Created comprehensive round-trip test suite in `markdown-import-export.test.ts`
 - Tests export-then-import of notes with all feature combinations
 - Verifies metadata preservation: pinned status, timestamps, folder paths
@@ -270,6 +277,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Added edge case tests for malformed/missing frontmatter (graceful degradation)
 - Tested circular wikilinks (both resolve correctly)
 - Tested duplicate titles (first match wins, case-insensitive)
@@ -280,6 +288,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - All edge case tests passing
 
 **Documented Limitations:**
+
 - Duplicate note titles in same import batch: first match is used
 - Unresolved wikilinks display as gray text but don't auto-resolve when target created later
 - Manual heading ID assignment may change if heading text matches multiple headings
@@ -298,6 +307,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Updated `website/features/import-export.md` with comprehensive documentation
 - Documented YAML frontmatter format with all supported fields
 - Documented wikilink syntax: `[[Note Title]]` and `[[Note Title#Heading]]`
@@ -315,6 +325,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md with progress
 
 **Implementation:**
+
 - Reviewed all modified files for code quality and consistency
 - Verified error handling: graceful degradation for malformed frontmatter
 - Added JSDoc comments to public utility functions
@@ -333,6 +344,7 @@ Phase 1 (Core Infrastructure) is complete and tested. Committing this foundation
 - [x] 🟩 Update PLAN.md to 100% complete
 
 **Implementation:**
+
 - Ran full CI suite successfully:
   - ✓ `pnpm format:check` - passed
   - ✓ `pnpm lint` - passed (0 errors, 99 warnings)
@@ -442,6 +454,7 @@ const imagePath = path.resolve(markdownDir, decodedSrc);
 **Status:** COMPLETE - All phases finished and committed to `markdown-improvements` branch
 
 **Total Test Coverage:**
+
 - 22 tests in `frontmatter.test.ts` (YAML parsing)
 - 33 tests in `wikilink-parser.test.ts` (wikilink syntax)
 - 72 tests in `heading-extractor.test.ts` (heading lookup and ID assignment)
@@ -449,6 +462,7 @@ const imagePath = path.resolve(markdownDir, decodedSrc);
 - 150+ total tests across all modified files
 
 **Key Deliverables:**
+
 1. ✅ YAML frontmatter export/import (pinned, timestamps, folders)
 2. ✅ Wikilink syntax support `[[Note Title]]` and `[[Note Title#Heading]]`
 3. ✅ Image path URL decoding fix
@@ -459,6 +473,7 @@ const imagePath = path.resolve(markdownDir, decodedSrc);
 8. ✅ Website documentation updates
 
 **Files Modified:**
+
 - `packages/shared/src/markdown/frontmatter.ts` (new)
 - `packages/shared/src/markdown/wikilink-parser.ts` (new)
 - `packages/shared/src/markdown/heading-extractor.ts` (extended)
@@ -470,6 +485,7 @@ const imagePath = path.resolve(markdownDir, decodedSrc);
 - `website/features/import-export.md` (documentation)
 
 **Ready for:**
+
 - User acceptance testing
 - Merge to main branch
 - Release in next version
