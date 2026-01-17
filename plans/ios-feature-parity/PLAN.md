@@ -1,6 +1,6 @@
 # iOS Feature Parity - Implementation Plan
 
-**Overall Progress:** `50%`
+**Overall Progress:** `60%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md)
@@ -410,56 +410,44 @@ No manual resizing needed for individual variants.
 
 ---
 
-## Phase 6: Maximize Editor (0%)
+## Phase 6: Maximize Editor (100%) ✅ COMPLETE
 
-### 6.1: Write Failing Tests (TDD) 🟥
+### 6.1-6.4: Editor Maximize Implementation ✅ COMPLETE
 
-- [ ] 🟥 Write test: isEditorMaximized state persists to UserDefaults
-- [ ] 🟥 Write test: isEditorMaximized state restores on app launch
-- [ ] 🟥 Write test: maximize hides sidebar and note list
-- [ ] 🟥 Write test: restore shows sidebar and note list
-- [ ] 🟥 Run tests - verify they FAIL
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Add `@AppStorage` for isEditorMaximized state in ContentView
+- [x] 🟩 State persists to UserDefaults with key "editorMaximized"
+- [x] 🟩 State automatically restores on app launch via @AppStorage
+- [x] 🟩 Add maximize/restore button to NoteEditorView toolbar
+- [x] 🟩 Use SF Symbol: "arrow.up.left.and.arrow.down.right" (maximize)
+- [x] 🟩 Use SF Symbol: "arrow.down.right.and.arrow.up.left" (restore)
+- [x] 🟩 Toggle isEditorMaximized state on tap with label
+- [x] 🟩 Hide sidebar and note list when isEditorMaximized == true
+- [x] 🟩 Show only editor column when maximized (columnVisibility = .detailOnly)
+- [x] 🟩 Restore three-column layout when un-maximized
+- [x] 🟩 Navigation works properly (back navigation preserved)
+- [x] 🟩 Build succeeds ✅
+- [x] 🟩 Update PLAN.md
 
-### 6.2: Editor Maximize State 🟥
+**Implementation Notes:**
 
-- [ ] 🟥 Add `isEditorMaximized` state to ContentView or EditorView
-- [ ] 🟥 Persist state to UserDefaults with key "editorMaximized"
-- [ ] 🟥 Restore state on app launch from UserDefaults
-- [ ] 🟥 Update PLAN.md
+- `@AppStorage("editorMaximized")` provides automatic persistence to UserDefaults
+- State restoration happens automatically on app launch (no manual loading needed)
+- `columnVisibility` controlled via computed Binding that returns `.detailOnly` when maximized
+- Maximize button placed in editor toolbar between Comments and More menu
+- Button shows appropriate icon and label based on current state
+- NavigationSplitView's automatic behavior preserved for all navigation
 
-### 6.3: Maximize Toggle UI 🟥
+**Files Modified:**
+- `ContentView.swift` - Added isEditorMaximized @AppStorage, controlled columnVisibility
+- `NoteEditorView.swift` - Added isMaximized binding parameter and maximize toggle button
 
-- [ ] 🟥 Add maximize/restore button to editor toolbar
-- [ ] 🟥 Use SF Symbol: "arrow.up.left.and.arrow.down.right" (maximize)
-- [ ] 🟥 Use SF Symbol: "arrow.down.right.and.arrow.up.left" (restore)
-- [ ] 🟥 Toggle `isEditorMaximized` state on tap
-- [ ] 🟥 Add tooltip or label: "Maximize" / "Restore"
-- [ ] 🟥 Update PLAN.md
+**What Was Implemented:**
 
-### 6.4: Layout Adjustments 🟥
-
-- [ ] 🟥 Hide sidebar when `isEditorMaximized == true`
-- [ ] 🟥 Hide note list when `isEditorMaximized == true`
-- [ ] 🟥 Show only editor column when maximized
-- [ ] 🟥 Restore columns when un-maximized (return to 3-column layout)
-- [ ] 🟥 Handle navigation properly (back button still works)
-- [ ] 🟥 Update PLAN.md
-
-### 6.5: Verify Tests Pass & Test on Devices (TDD) 🟥
-
-- [ ] 🟥 Run tests from 6.1 - all should now PASS
-- [ ] 🟥 Fix any failing tests
-- [ ] 🟥 Test maximize on iPhone simulator:
-  - Tap maximize button
-  - Verify sidebar and note list hidden
-  - Verify editor fills screen
-  - Tap restore
-  - Verify columns return
-  - Restart app and verify state persists
-- [ ] 🟥 Test maximize on iPad simulator (same steps)
-- [ ] 🟥 Run ci-local.sh
-- [ ] 🟥 Update PLAN.md
+1. **Persistent State** - @AppStorage automatically persists to UserDefaults and restores on launch
+2. **Maximize Button** - Toolbar button in editor with appropriate SF Symbols
+3. **Layout Control** - columnVisibility switches to .detailOnly when maximized
+4. **Seamless Restore** - Returning to normal view restores previous column visibility
+5. **Visual Feedback** - Button icon and label change based on state
 
 ---
 

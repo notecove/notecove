@@ -7,6 +7,7 @@ struct NoteEditorView: View {
     let note: Note
     let startInEditMode: Bool
     let pendingHeadingId: String?  // Heading to scroll to after loading
+    @Binding var isMaximized: Bool  // Editor maximize state
     let onNoteLinkClicked: ((String, String?) -> Void)?  // Called when an inter-note link is clicked (noteId, headingId?)
     @State private var yjsStateBase64: String?
     @State private var isLoading = true
@@ -29,10 +30,17 @@ struct NoteEditorView: View {
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
-    init(note: Note, startInEditMode: Bool = false, pendingHeadingId: String? = nil, onNoteLinkClicked: ((String, String?) -> Void)? = nil) {
+    init(
+        note: Note,
+        startInEditMode: Bool = false,
+        pendingHeadingId: String? = nil,
+        isMaximized: Binding<Bool> = .constant(false),
+        onNoteLinkClicked: ((String, String?) -> Void)? = nil
+    ) {
         self.note = note
         self.startInEditMode = startInEditMode
         self.pendingHeadingId = pendingHeadingId
+        self._isMaximized = isMaximized
         self.onNoteLinkClicked = onNoteLinkClicked
         self._displayTitle = State(initialValue: note.title)
     }
@@ -142,6 +150,14 @@ struct NoteEditorView: View {
 
                 Button(action: { showCommentPanel = true }) {
                     Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
+                }
+
+                // Maximize/Restore button
+                Button(action: { isMaximized.toggle() }) {
+                    Label(
+                        isMaximized ? "Restore" : "Maximize",
+                        systemImage: isMaximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                    )
                 }
 
                 Menu {

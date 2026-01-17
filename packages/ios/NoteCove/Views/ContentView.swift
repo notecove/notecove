@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var showingSyncProgress = false
     @State private var pendingHeadingId: String?  // Heading to scroll to after navigation
     @State private var tagFilters: [String: TagFilterState] = [:]  // Tag filtering state
+    @AppStorage("editorMaximized") private var isEditorMaximized = false  // Maximize editor state
 
     var body: some View {
         Group {
@@ -84,7 +85,15 @@ struct ContentView: View {
     // MARK: - Main Navigation View
 
     private var mainNavigationView: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(columnVisibility: Binding(
+            get: { isEditorMaximized ? .detailOnly : columnVisibility },
+            set: { newValue in
+                // Only update columnVisibility if not maximized
+                if !isEditorMaximized {
+                    columnVisibility = newValue
+                }
+            }
+        )) {
             // Sidebar: Folder tree
             FolderTreeView(
                 selectedFolder: $selectedFolder,
@@ -132,6 +141,7 @@ struct ContentView: View {
                     note: note,
                     startInEditMode: note.id == newlyCreatedNoteId,
                     pendingHeadingId: pendingHeadingId,
+                    isMaximized: $isEditorMaximized,
                     onNoteLinkClicked: { linkedNoteId, headingId in
                         navigateToNote(id: linkedNoteId, headingId: headingId)
                     }
