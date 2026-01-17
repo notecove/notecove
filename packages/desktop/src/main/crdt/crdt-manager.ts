@@ -829,6 +829,35 @@ export class CRDTManagerImpl implements CRDTManager {
   }
 
   /**
+   * Reload folder tree from disk (for cross-instance sync)
+   *
+   * Unlike loadFolderTree(), this forces a reload even if the folder tree
+   * is already loaded in memory. Used by activity sync to merge updates
+   * from other instances.
+   */
+  async reloadFolderTree(sdId: string): Promise<void> {
+    console.log(`[CRDT Manager] reloadFolderTree called for ${sdId}`);
+
+    // Ensure folder tree exists in memory
+    const folderTree = await this.loadFolderTree(sdId);
+
+    try {
+      // Load latest state from disk
+      const loadResult = await this.storageManager.loadFolderTree(sdId);
+
+      // Merge with existing state using Y.applyUpdate with 'load' origin
+      // This will merge any new folders/changes from other instances
+      Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
+      loadResult.doc.destroy();
+
+      console.log(`[CRDT Manager] Successfully reloaded folder tree for ${sdId}`);
+    } catch (error) {
+      console.error(`[CRDT Manager] Failed to reload folder tree for ${sdId}:`, error);
+      throw error;
+    }
+  }
+
+  /**
    * Load folder tree updates from disk
    */
   private async loadFolderTreeUpdates(sdId: string, folderTree: FolderTreeDoc): Promise<void> {

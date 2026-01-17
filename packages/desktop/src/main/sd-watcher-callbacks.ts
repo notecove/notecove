@@ -579,8 +579,8 @@ export function createActivitySyncCallbacks(
         // Folder reload - reload the singleton folder tree CRDT
         console.log(`[ActivitySync] Reloading folder tree from SD ${sdIdFromSync}`);
         try {
-          // Reload by loading the folder tree (which will merge with existing state)
-          await crdtManager.loadFolderTree(sdIdFromSync);
+          // Reload folder tree from disk, merging with existing in-memory state
+          await crdtManager.reloadFolderTree(sdIdFromSync);
           // Broadcast folder tree updated event
           for (const window of BrowserWindow.getAllWindows()) {
             window.webContents.send('folder:tree-updated', { sdId: sdIdFromSync });
