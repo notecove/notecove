@@ -8,6 +8,7 @@ struct NoteListView: View {
     let sdId: String?  // nil = All SDs
     @Binding var selectedNote: Note?
     @Binding var newlyCreatedNoteId: String?
+    @Binding var tagFilters: [String: TagFilterState]
     @State private var notes: [Note] = []
     @State private var searchText = ""
     @State private var searchResults: [Note] = []  // FTS5 search results
@@ -29,6 +30,21 @@ struct NoteListView: View {
     @State private var noteForInfo: Note?
     @State private var showingNoteInfo = false
 
+    // Delete state
+    @State private var noteToDelete: Note?
+    @State private var showingDeleteConfirmation = false
+    @State private var noteToRestore: Note?
+    @State private var noteToPermanentlyDelete: Note?
+    @State private var showingPermanentDeleteConfirmation = false
+    @State private var showingEmptyTrashConfirmation = false
+
+    // Tags filtering
+    @State private var showingTagsSheet = false
+
+    // Folder path display
+    @State private var allFolderInfos: [FolderInfo] = []
+    @State private var storageDirectoryNames: [String: String] = [:]  // sdId -> name
+
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @ObservedObject private var syncMonitor = SyncMonitor.shared
 
@@ -37,14 +53,35 @@ struct NoteListView: View {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    init(folder: Folder?, sdId: String? = nil, selectedNote: Binding<Note?>, newlyCreatedNoteId: Binding<String?> = .constant(nil)) {
+    /// Whether we're viewing the Recently Deleted folder
+    private var isViewingRecentlyDeleted: Bool {
+        guard let folder = folder else {
+            print("[NoteListView] isViewingRecentlyDeleted: false (no folder)")
+            return false
+        }
+        let bridge = SharedUtilitiesBridge.shared
+        let isDeleted = bridge.isRecentlyDeletedFolder(folderId: folder.id)
+        print("[NoteListView] isViewingRecentlyDeleted: \(isDeleted) (folder.id=\(folder.id), folder.name=\(folder.name))")
+        return isDeleted
+    }
+
+    init(
+        folder: Folder?,
+        sdId: String? = nil,
+        selectedNote: Binding<Note?>,
+        newlyCreatedNoteId: Binding<String?> = .constant(nil),
+        tagFilters: Binding<[String: TagFilterState]> = .constant([:])
+    ) {
         self.folder = folder
         self.sdId = sdId
         self._selectedNote = selectedNote
         self._newlyCreatedNoteId = newlyCreatedNoteId
+        self._tagFilters = tagFilters
     }
 
     var body: some View {
+        let _ = print("[NoteListView] body: isLoading=\(isLoading), errorMessage=\(errorMessage != nil), isInSearchMode=\(isInSearchMode), isSearching=\(isSearching), displayedNotes.count=\(displayedNotes.count)")
+
         Group {
             if isLoading {
                 ProgressView("Loading notes...")
@@ -85,9 +122,31 @@ struct NoteListView: View {
                         .listRowBackground(Color.clear)
                     } else {
                         ForEach(displayedNotes) { note in
-                            NoteRowView(note: note, isSearchResult: isInSearchMode)
-                                .tag(note)
-                                .contextMenu {
+                            NoteRowView(
+                                note: note,
+                                isSearchResult: isInSearchMode,
+                                folderInfos: allFolderInfos,
+                                sdNames: storageDirectoryNames
+                            )
+                            .tag(note)
+                            .contextMenu {
+                                if isViewingRecentlyDeleted {
+                                    // Recently Deleted context menu
+                                    Button {
+                                        noteToRestore = note
+                                        restoreNote(note)
+                                    } label: {
+                                        Label("Restore", systemImage: "arrow.uturn.backward")
+                                    }
+
+                                    Button(role: .destructive) {
+                                        noteToPermanentlyDelete = note
+                                        showingPermanentDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete Permanently", systemImage: "trash")
+                                    }
+                                } else {
+                                    // Normal context menu
                                     Button {
                                         noteToMove = note
                                         loadAvailableFolders()
@@ -104,7 +163,44 @@ struct NoteListView: View {
                                     } label: {
                                         Label("Note Info", systemImage: "info.circle")
                                     }
+
+                                    Divider()
+
+                                    Button(role: .destructive) {
+                                        noteToDelete = note
+                                        showingDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
                                 }
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                if isViewingRecentlyDeleted {
+                                    Button {
+                                        noteToRestore = note
+                                        restoreNote(note)
+                                    } label: {
+                                        Label("Restore", systemImage: "arrow.uturn.backward")
+                                    }
+                                    .tint(.blue)
+
+                                    Button(role: .destructive) {
+                                        noteToPermanentlyDelete = note
+                                        showingPermanentDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete Permanently", systemImage: "trash")
+                                    }
+                                    .tint(.red)
+                                } else {
+                                    Button(role: .destructive) {
+                                        noteToDelete = note
+                                        showingDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                    .tint(.red)
+                                }
+                            }
                         }
                     }
                 }
@@ -140,6 +236,41 @@ struct NoteListView: View {
                             .presentationDetents([.large])
                     }
                 }
+                .sheet(isPresented: $showingTagsSheet) {
+                    TagsSheetView(notes: displayedNotes, tagFilters: $tagFilters)
+                }
+                .confirmationDialog(
+                    "Move note to Recently Deleted?",
+                    isPresented: $showingDeleteConfirmation,
+                    titleVisibility: .visible,
+                    presenting: noteToDelete
+                ) { note in
+                    Button("Delete", role: .destructive) {
+                        deleteNote(note)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
+                .confirmationDialog(
+                    "Permanently delete this note? This cannot be undone.",
+                    isPresented: $showingPermanentDeleteConfirmation,
+                    titleVisibility: .visible,
+                    presenting: noteToPermanentlyDelete
+                ) { note in
+                    Button("Delete Permanently", role: .destructive) {
+                        permanentlyDeleteNote(note)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
+                .confirmationDialog(
+                    "Empty Trash? This will permanently delete all \(displayedNotes.count) notes. This cannot be undone.",
+                    isPresented: $showingEmptyTrashConfirmation,
+                    titleVisibility: .visible
+                ) {
+                    Button("Empty Trash", role: .destructive) {
+                        emptyTrash()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
                 .searchable(text: $searchText, isPresented: $isSearchFocused, prompt: "Search notes")
                 .onChange(of: searchText) { _, newValue in
                     performSearch(query: newValue)
@@ -151,6 +282,7 @@ struct NoteListView: View {
         }
         .onAppear {
             startObservingNotes()
+            loadFolderData()
         }
         .onDisappear {
             observationCancellable?.cancel()
@@ -195,10 +327,23 @@ struct NoteListView: View {
                         .help("Last synced: \(lastSync.formatted(.relative(presentation: .numeric)))")
                     }
 
-                    Button(action: createNewNote) {
-                        Label("New Note", systemImage: "square.and.pencil")
+                    // Empty Trash button (only in Recently Deleted view)
+                    if isViewingRecentlyDeleted {
+                        Button(action: {
+                            showingEmptyTrashConfirmation = true
+                        }) {
+                            Label("Empty Trash", systemImage: "trash.slash")
+                        }
+                        .disabled(displayedNotes.isEmpty)
                     }
-                    .keyboardShortcut("n", modifiers: .command)
+
+                    // New Note button (hidden in Recently Deleted)
+                    if !isViewingRecentlyDeleted {
+                        Button(action: createNewNote) {
+                            Label("New Note", systemImage: "square.and.pencil")
+                        }
+                        .keyboardShortcut("n", modifiers: .command)
+                    }
                 }
             }
         }
@@ -206,6 +351,8 @@ struct NoteListView: View {
 
     /// Notes to display - either search results or filtered notes
     private var displayedNotes: [Note] {
+        print("[NoteListView] displayedNotes computed: isInSearchMode=\(isInSearchMode), notes.count=\(notes.count), isViewingRecentlyDeleted=\(isViewingRecentlyDeleted)")
+
         if isInSearchMode {
             // In search mode, return FTS5 search results (already sorted by relevance)
             // Filter by SD if specified
@@ -213,28 +360,42 @@ struct NoteListView: View {
             if let sdId = sdId {
                 results = results.filter { $0.sdId == sdId }
             }
+            print("[NoteListView] displayedNotes returning \(results.count) search results")
             return results
         } else {
             // Normal mode: filter by folder and/or SD, then sort by pinned/modified
             var result = notes
+            print("[NoteListView] displayedNotes: starting with \(result.count) notes")
 
             // Filter by SD if selected (nil = All Notes from all SDs)
-            if let sdId = sdId {
+            if let sdId = sdId, !sdId.isEmpty {
                 result = result.filter { $0.sdId == sdId }
+                print("[NoteListView] displayedNotes: after SD filter (\(sdId)): \(result.count) notes")
             }
 
-            // Filter by folder if selected
-            if let folder = folder {
+            // Filter by folder if selected (but not for Recently Deleted - already filtered by DB query)
+            if let folder = folder, !isViewingRecentlyDeleted {
                 result = result.filter { $0.folderId == folder.id }
+                print("[NoteListView] displayedNotes: after folder filter (\(folder.id)): \(result.count) notes")
+            }
+
+            // Filter by tags if active filters exist
+            if !tagFilters.isEmpty {
+                let includedTags = Set(tagFilters.filter { $0.value == .include }.keys)
+                let excludedTags = Set(tagFilters.filter { $0.value == .exclude }.keys)
+                result = TagFilterer.filterNotes(result, includedTags: includedTags, excludedTags: excludedTags)
+                print("[NoteListView] displayedNotes: after tag filter (include: \(includedTags), exclude: \(excludedTags)): \(result.count) notes")
             }
 
             // Sort: pinned first, then by modified date
-            return result.sorted { lhs, rhs in
+            let sorted = result.sorted { lhs, rhs in
                 if lhs.isPinned != rhs.isPinned {
                     return lhs.isPinned
                 }
                 return lhs.modifiedAt > rhs.modifiedAt
             }
+            print("[NoteListView] displayedNotes returning \(sorted.count) notes")
+            return sorted
         }
     }
 
@@ -272,7 +433,8 @@ struct NoteListView: View {
             do {
                 let results = try dbManager.searchNotesFullRecords(
                     query: trimmedQuery,
-                    folderId: folder?.id
+                    folderId: folder?.id,
+                    searchDeleted: isViewingRecentlyDeleted
                 )
 
                 // Check if cancelled again after database query
@@ -316,20 +478,25 @@ struct NoteListView: View {
         errorMessage = nil
 
         // Create observation for notes matching desktop logic:
-        // - Folder selected → filter by folderId only
-        // - SD selected (no folder) → filter by sdId only
-        // - Neither (All Notes) → all notes
+        // - Recently Deleted folder → deleted notes only
+        // - Folder selected → filter by folderId only (non-deleted)
+        // - SD selected (no folder) → filter by sdId only (non-deleted)
+        // - Neither (All Notes) → all notes (non-deleted)
         let observation: ValueObservation<ValueReducers.Fetch<[NoteRecord]>>
-        if let folderId = folder?.id {
-            // Folder selected: get notes in that folder
+        if isViewingRecentlyDeleted {
+            // Recently Deleted folder: get all deleted notes
+            print("[NoteListView] Observing deleted notes (Recently Deleted)")
+            observation = dbManager.observeDeletedNotes()
+        } else if let folderId = folder?.id {
+            // Folder selected: get notes in that folder (non-deleted)
             print("[NoteListView] Observing notes by folder: \(folderId)")
             observation = dbManager.observeNotesByFolder(folderId: folderId)
         } else if let sdId = sdId {
-            // SD selected but no folder: get all notes in that SD
+            // SD selected but no folder: get all notes in that SD (non-deleted)
             print("[NoteListView] Observing notes by SD: \(sdId)")
             observation = dbManager.observeNotesBySd(sdId: sdId)
         } else {
-            // Neither: get all notes across all SDs
+            // Neither: get all notes across all SDs (non-deleted)
             print("[NoteListView] Observing all notes")
             observation = dbManager.observeAllNotes()
         }
@@ -351,6 +518,7 @@ struct NoteListView: View {
                         print("[NoteListView] GRDB first note title: '\(first.title)'")
                     }
                     notes = newNotes
+                    print("[NoteListView] Set notes state variable to \(newNotes.count) notes")
 
                     // Update selectedNote if it exists in the new data
                     // This ensures title/preview updates propagate to the editor
@@ -364,6 +532,7 @@ struct NoteListView: View {
                     }
 
                     isLoading = false
+                    print("[NoteListView] Set isLoading = false")
                 }
             }
         )
@@ -551,6 +720,153 @@ struct NoteListView: View {
             }
         }
     }
+
+    // MARK: - Delete/Restore Operations
+
+    private func deleteNote(_ note: Note) {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Soft delete the note
+                try crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteListView] Deleted note \(note.id)")
+
+                // Clear selection if this was the selected note
+                if selectedNote?.id == note.id {
+                    selectedNote = nil
+                }
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error deleting note: \(error)")
+                errorMessage = "Could not delete note"
+            }
+        }
+    }
+
+    private func restoreNote(_ note: Note) {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Restore the note
+                try crdtManager.restoreNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteListView] Restored note \(note.id)")
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error restoring note: \(error)")
+                errorMessage = "Could not restore note"
+            }
+        }
+    }
+
+    private func permanentlyDeleteNote(_ note: Note) {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Permanently delete the note
+                try crdtManager.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteListView] Permanently deleted note \(note.id)")
+
+                // Clear selection if this was the selected note
+                if selectedNote?.id == note.id {
+                    selectedNote = nil
+                }
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error permanently deleting note: \(error)")
+                errorMessage = "Could not permanently delete note"
+            }
+        }
+    }
+
+    private func emptyTrash() {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Get all currently displayed notes (all deleted notes in this view)
+                let notesToDelete = displayedNotes
+
+                print("[NoteListView] Empty Trash: permanently deleting \(notesToDelete.count) notes")
+
+                // Permanently delete each note
+                for note in notesToDelete {
+                    try crdtManager.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+                }
+
+                print("[NoteListView] Empty Trash: successfully deleted \(notesToDelete.count) notes")
+
+                // Clear selection
+                selectedNote = nil
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error emptying trash: \(error)")
+                errorMessage = "Could not empty trash"
+            }
+        }
+    }
+
+    // MARK: - Folder Path Display
+
+    private func loadFolderData() {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Get all storage directories from StorageDirectoryManager
+                let storageDirs = storageManager.registeredDirectories
+                storageDirectoryNames = Dictionary(uniqueKeysWithValues: storageDirs.map { ($0.id, $0.name) })
+
+                // Load folders from all SDs
+                var allFolders: [FolderInfo] = []
+                for sd in storageDirs {
+                    _ = try crdtManager.loadFolderTreeState(sdId: sd.id)
+                    let folders = try crdtManager.getVisibleFolders(sdId: sd.id)
+                    allFolders.append(contentsOf: folders)
+                    crdtManager.closeFolderTree(sdId: sd.id)
+                }
+
+                allFolderInfos = allFolders
+
+                print("[NoteListView] Loaded \(storageDirs.count) storage directories and \(allFolders.count) folders for path display")
+            } catch {
+                print("[NoteListView] Error loading folder data: \(error)")
+            }
+        }
+    }
 }
 
 /// Folder picker for move-to-folder feature
@@ -637,6 +953,8 @@ struct FolderPickerView: View {
 struct NoteRowView: View {
     let note: Note
     var isSearchResult: Bool = false
+    var folderInfos: [FolderInfo] = []
+    var sdNames: [String: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -649,6 +967,14 @@ struct NoteRowView: View {
 
                 Text(note.title)
                     .font(.headline)
+                    .lineLimit(1)
+            }
+
+            // Show folder path if available
+            if let folderPath = getFolderPath() {
+                Text(folderPath)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
 
@@ -672,6 +998,16 @@ struct NoteRowView: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
+    }
+
+    private func getFolderPath() -> String? {
+        let bridge = SharedUtilitiesBridge.shared
+        let sdName = sdNames[note.sdId]
+        return bridge.getFolderPathForNote(
+            folderId: note.folderId,
+            sdName: sdName,
+            folders: folderInfos
+        )
     }
 }
 

@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import Foundation
 import JavaScriptCore
 
@@ -179,6 +180,7 @@ struct CommentReactionInput {
 
 /// Manager for CRDT operations using JavaScriptCore
 @MainActor
+// swiftlint:disable:next type_body_length
 final class CRDTManager: ObservableObject {
     static let shared = CRDTManager()
 
@@ -709,7 +711,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Try to load from DB cache first
-        var cachedVectorClock: String? = nil
+        var cachedVectorClock: String?
         let dbManager = DatabaseManager.shared
         if dbManager.isInitialized,
            let cachedState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: sdId) {
@@ -855,7 +857,7 @@ final class CRDTManager: ObservableObject {
     ///   - updateBase64: The Yjs update as base64 string
     /// - Throws: CRDTError if save fails
     func saveNoteUpdate(noteId: String, updateBase64: String) throws {
-        guard isInitialized, let bridge = bridge else {
+        guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
 
@@ -949,10 +951,23 @@ final class CRDTManager: ObservableObject {
         // Create an empty note document in JS
         bridge.invokeMethod("createNote", withArguments: [noteId])
 
-        // Get the initial state
+        // If folderId is provided, set it in the note metadata
+        if let folderId = folderId {
+            // Call moveNoteToFolder to set the folderId in metadata
+            // This modifies the document in-place via transaction
+            let args: [Any] = [noteId, folderId]
+            guard let result = bridge.invokeMethod("moveNoteToFolder", withArguments: args),
+                  result.toString() != nil else {
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+                throw CRDTError.javaScriptError("Failed to set folderId on new note")
+            }
+            // Note: moveNoteToFolder already modified the doc in-place, no need to apply
+        }
+
+        // Get the current state (includes folderId if set)
         guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
               let stateBase64 = stateResult.toString() else {
-            throw CRDTError.javaScriptError("Failed to get initial note state")
+            throw CRDTError.javaScriptError("Failed to get note state")
         }
 
         // Save the initial state as a log file
@@ -984,7 +999,28 @@ final class CRDTManager: ObservableObject {
         // Close the note after creating
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
-        print("[CRDTManager] Created new note: \(noteId)")
+        // Sync the new note to the database immediately
+        do {
+            let noteInfo = try loadNoteInfo(noteId: noteId)
+            let record = NoteRecord(
+                id: noteInfo.id,
+                title: noteInfo.title,
+                sdId: activeDir.id,
+                folderId: folderId,  // Use the provided folderId parameter
+                created: Int64(noteInfo.createdAt.timeIntervalSince1970 * 1000),
+                modified: Int64(noteInfo.modifiedAt.timeIntervalSince1970 * 1000),
+                deleted: noteInfo.deleted,
+                pinned: noteInfo.pinned,
+                contentPreview: noteInfo.preview,
+                contentText: noteInfo.preview
+            )
+            try DatabaseManager.shared.upsertNote(record)
+            print("[CRDTManager] Created new note and synced to database: \(noteId)")
+        } catch {
+            print("[CRDTManager] Warning: Created note \(noteId) but failed to sync to database: \(error)")
+            // Don't throw - the note was created on disk successfully
+        }
+
         return noteId
     }
 
@@ -1616,7 +1652,7 @@ final class CRDTManager: ObservableObject {
     /// If an appendable log file exists for this profile+instance, appends to it.
     /// Otherwise creates a new log file.
     private func writeFolderLogFile(sdURL: URL, updateBase64: String) throws {
-        guard isInitialized, let bridge = bridge else {
+        guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
 
@@ -2317,5 +2353,179 @@ final class CRDTManager: ObservableObject {
             authorName: authorName,
             created: Date(timeIntervalSince1970: created / 1000)
         )
+    }
+
+    // MARK: - Note Delete/Restore Operations
+
+    /**
+     * Soft delete a note by marking it as deleted in the CRDT.
+     * The note remains in storage and can be restored later.
+     *
+     * - Parameters:
+     *   - noteId: The ID of the note to delete
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func deleteNote(noteId: String, sdId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Load the note if not already loaded
+        _ = try loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+
+        // Mark as deleted in CRDT and get the update
+        guard let updateBase64 = bridge.invokeMethod("markNoteDeleted", withArguments: [noteId])?.toString() else {
+            throw CRDTError.javaScriptError("Failed to get update from markNoteDeleted")
+        }
+
+        // Save the CRDT update to disk so it can sync
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+
+        // Update database: set deleted = true, pinned = false
+        let dbManager = DatabaseManager.shared
+
+        // Fetch current note to preserve other fields
+        guard let note = try? dbManager.fetchNote(id: noteId) else {
+            throw CRDTError.fileNotFound("Note not found in database: \(noteId)")
+        }
+
+        // Update with deleted flag and unpinned
+        var updatedNote = note
+        updatedNote.deleted = true
+        updatedNote.pinned = false
+        updatedNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
+
+        try dbManager.upsertNote(updatedNote)
+
+        print("[CRDTManager] Deleted note: \(noteId), saved update to disk")
+    }
+
+    /**
+     * Restore a deleted note by clearing the deleted flag in the CRDT.
+     *
+     * - Parameters:
+     *   - noteId: The ID of the note to restore
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func restoreNote(noteId: String, sdId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Load the note if not already loaded
+        _ = try loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+
+        // Mark as restored in CRDT and get the update
+        guard let updateBase64 = bridge.invokeMethod("markNoteRestored", withArguments: [noteId])?.toString() else {
+            throw CRDTError.javaScriptError("Failed to get update from markNoteRestored")
+        }
+
+        // Save the CRDT update to disk so it can sync
+        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+
+        // Update database: set deleted = false
+        let dbManager = DatabaseManager.shared
+
+        // Fetch current note to preserve other fields
+        guard let note = try? dbManager.fetchNote(id: noteId) else {
+            throw CRDTError.fileNotFound("Note not found in database: \(noteId)")
+        }
+
+        // Update with restored flag
+        var updatedNote = note
+        updatedNote.deleted = false
+        updatedNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
+
+        try dbManager.upsertNote(updatedNote)
+
+        print("[CRDTManager] Restored note: \(noteId), saved update to disk")
+    }
+
+    /**
+     * Permanently delete a note from storage and database.
+     * This operation cannot be undone.
+     *
+     * - Parameters:
+     *   - noteId: The ID of the note to permanently delete
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func permanentlyDeleteNote(noteId: String, sdId: String) throws {
+        guard isInitialized else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Look up the SD
+        guard let sd = storageManager.getDirectory(id: sdId),
+              let sdURL = sd.url else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
+        }
+
+        // IMPORTANT: Record deletion BEFORE deleting files
+        // This ensures other instances can discover the deletion via sync
+        let deletionDir = sdURL.appendingPathComponent("deleted")
+        try recordDeletion(noteId: noteId, deletionDir: deletionDir)
+
+        // Delete note directory from disk
+        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        if FileManager.default.fileExists(atPath: notesDir.path) {
+            try FileManager.default.removeItem(at: notesDir)
+        }
+
+        // Delete from database
+        let dbManager = DatabaseManager.shared
+        try dbManager.deleteNote(id: noteId)
+
+        // Delete sync state
+        try? dbManager.deleteNoteSyncState(noteId: noteId, sdId: sdId)
+
+        // Close the note if it's open
+        bridge?.invokeMethod("closeNote", withArguments: [noteId])
+
+        print("[CRDTManager] Permanently deleted note: \(noteId)")
+    }
+
+    /**
+     * Record a permanent deletion in the deletion log.
+     * Format: {noteId}|{timestamp}\n
+     * This allows other instances to discover and replicate the deletion.
+     */
+    private func recordDeletion(noteId: String, deletionDir: URL) throws {
+        // Create deletion directory if it doesn't exist
+        try FileManager.default.createDirectory(at: deletionDir, withIntermediateDirectories: true)
+
+        // Get IDs
+        let profileId = ProfileID.shared.id
+        let instanceId = InstanceID.shared.id
+
+        // Deletion log file path: {profileId}.{instanceId}.log
+        let logFile = deletionDir.appendingPathComponent("\(profileId).\(instanceId).log")
+
+        // Create deletion entry: {noteId}|{timestamp}
+        let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
+        let entry = "\(noteId)|\(timestamp)\n"
+
+        // Append to log file
+        if let entryData = entry.data(using: .utf8) {
+            if FileManager.default.fileExists(atPath: logFile.path) {
+                // Append to existing file
+                if let fileHandle = try? FileHandle(forWritingTo: logFile) {
+                    defer { try? fileHandle.close() }
+                    fileHandle.seekToEndOfFile()
+                    fileHandle.write(entryData)
+                } else {
+                    throw CRDTError.javaScriptError("Failed to open deletion log for writing")
+                }
+            } else {
+                // Create new file
+                try entryData.write(to: logFile, options: .atomic)
+            }
+
+            print("[CRDTManager] Recorded deletion of \(noteId) in deletion log")
+        } else {
+            throw CRDTError.javaScriptError("Failed to encode deletion entry")
+        }
     }
 }

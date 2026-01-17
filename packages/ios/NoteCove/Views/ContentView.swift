@@ -16,6 +16,8 @@ struct ContentView: View {
     @State private var needsInitialSync = true
     @State private var showingSyncProgress = false
     @State private var pendingHeadingId: String?  // Heading to scroll to after navigation
+    @State private var tagFilters: [String: TagFilterState] = [:]  // Tag filtering state
+    @State private var isEditorMaximized = false  // Maximize editor state (not persisted)
 
     var body: some View {
         Group {
@@ -83,9 +85,21 @@ struct ContentView: View {
     // MARK: - Main Navigation View
 
     private var mainNavigationView: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(columnVisibility: Binding(
+            get: { isEditorMaximized ? .detailOnly : columnVisibility },
+            set: { newValue in
+                // Only update columnVisibility if not maximized
+                if !isEditorMaximized {
+                    columnVisibility = newValue
+                }
+            }
+        )) {
             // Sidebar: Folder tree
-            FolderTreeView(selectedFolder: $selectedFolder, selectedSdId: $selectedSdId) {
+            FolderTreeView(
+                selectedFolder: $selectedFolder,
+                selectedSdId: $selectedSdId,
+                tagFilters: $tagFilters
+            ) {
                 // On iPhone only, programmatically navigate to content column when folder selected
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     columnVisibility = .doubleColumn
@@ -116,7 +130,8 @@ struct ContentView: View {
                 folder: selectedFolder,
                 sdId: selectedSdId,
                 selectedNote: $selectedNote,
-                newlyCreatedNoteId: $newlyCreatedNoteId
+                newlyCreatedNoteId: $newlyCreatedNoteId,
+                tagFilters: $tagFilters
             )
             .navigationTitle(navigationTitle)
         } detail: {
@@ -126,6 +141,7 @@ struct ContentView: View {
                     note: note,
                     startInEditMode: note.id == newlyCreatedNoteId,
                     pendingHeadingId: pendingHeadingId,
+                    isMaximized: $isEditorMaximized,
                     onNoteLinkClicked: { linkedNoteId, headingId in
                         navigateToNote(id: linkedNoteId, headingId: headingId)
                     }
@@ -164,12 +180,24 @@ struct ContentView: View {
 
     /// Navigation title based on current selection
     private var navigationTitle: String {
+        print("[ContentView] Computing navigationTitle: selectedFolder=\(selectedFolder?.name ?? "nil"), selectedFolder.id=\(selectedFolder?.id ?? "nil"), selectedSdId=\(selectedSdId ?? "nil")")
+
         if let folder = selectedFolder {
+            // Check if this is the Recently Deleted folder
+            let bridge = SharedUtilitiesBridge.shared
+            let isRecentlyDeleted = bridge.isRecentlyDeletedFolder(folderId: folder.id)
+            print("[ContentView] selectedFolder exists: id=\(folder.id), name=\(folder.name), isRecentlyDeleted=\(isRecentlyDeleted)")
+
+            if isRecentlyDeleted {
+                return "Recently Deleted"
+            }
             return folder.name
         } else if let sdId = selectedSdId,
                   let sd = storageManager.getDirectory(id: sdId) {
+            print("[ContentView] No folder, using SD: \(sd.name)")
             return sd.name
         } else {
+            print("[ContentView] No folder and no SD, using 'All Notes'")
             return "All Notes"
         }
     }

@@ -27,6 +27,45 @@ import type {
 import type { UUID } from '../types';
 
 /**
+ * Constants for special virtual folders
+ */
+
+/**
+ * Folder ID for the "Recently Deleted" virtual folder (single SD mode)
+ */
+export const RECENTLY_DELETED_FOLDER_ID = 'recently-deleted';
+
+/**
+ * Prefix for "Recently Deleted" folder IDs in multi-SD mode
+ * Format: "recently-deleted:{sdId}"
+ */
+export const RECENTLY_DELETED_FOLDER_PREFIX = 'recently-deleted:';
+
+/**
+ * Get the folder ID for the Recently Deleted virtual folder.
+ * In single SD mode, returns "recently-deleted".
+ * In multi-SD mode, returns "recently-deleted:{sdId}".
+ *
+ * @param sdId - Optional Storage Directory ID for multi-SD mode
+ * @returns The folder ID for the Recently Deleted folder
+ */
+export function getRecentlyDeletedFolderId(sdId?: string): string {
+  return sdId ? `${RECENTLY_DELETED_FOLDER_PREFIX}${sdId}` : RECENTLY_DELETED_FOLDER_ID;
+}
+
+/**
+ * Check if a folder ID represents a Recently Deleted virtual folder.
+ *
+ * @param folderId - The folder ID to check
+ * @returns True if this is a Recently Deleted folder ID
+ */
+export function isRecentlyDeletedFolder(folderId: string): boolean {
+  return (
+    folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX)
+  );
+}
+
+/**
  * Database adapter interface
  * Abstracts SQLite operations for platform independence
  */

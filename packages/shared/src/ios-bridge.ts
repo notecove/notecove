@@ -33,6 +33,15 @@ import {
 import { generateCompactId } from './utils/uuid-encoding';
 import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync';
 import type { CommentThread, CommentReply, CommentReaction } from './comments/types';
+import { extractTags as sharedExtractTags } from './utils/tag-extractor';
+import {
+  buildFolderPath as sharedBuildFolderPath,
+  getFolderPathForNote as sharedGetFolderPathForNote,
+} from './utils/folder-path';
+import {
+  getRecentlyDeletedFolderId as sharedGetRecentlyDeletedFolderId,
+  isRecentlyDeletedFolder as sharedIsRecentlyDeletedFolder,
+} from './database/types';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {
@@ -222,6 +231,23 @@ interface NoteCoveBridge {
 
   // Parse activity filename to extract profileId and instanceId
   parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null;
+
+  // Shared utility functions
+  extractTags(text: string): string[]; // Extract tags from text content
+  buildFolderPath(folderId: string, folders: FolderInfo[]): string; // Build folder path from folder ID
+  getFolderPathForNote(
+    folderId: string | null,
+    sdName: string | undefined,
+    folders: FolderInfo[]
+  ): string | null; // Get full folder path including SD name
+
+  // Recently Deleted folder utilities
+  getRecentlyDeletedFolderId(sdId: string | undefined): string; // Get folder ID for Recently Deleted virtual folder
+  isRecentlyDeletedFolder(folderId: string): boolean; // Check if folder ID is a Recently Deleted folder
+
+  // Note delete/restore operations
+  markNoteDeleted(noteId: string): string; // Soft delete a note, returns update as base64
+  markNoteRestored(noteId: string): string; // Restore a deleted note, returns update as base64
 
   // Snapshot caching operations (matches desktop format)
   // Load note from cached state, returns true if cache was used
@@ -512,6 +538,13 @@ export function fileExists(path: string): boolean {
 export function createDirectory(path: string): boolean {
   return _swiftCreateDirectory(path);
 }
+
+// Store references to imported utility functions to avoid name collisions in bridge object
+const _getRecentlyDeletedFolderId = sharedGetRecentlyDeletedFolderId;
+const _isRecentlyDeletedFolder = sharedIsRecentlyDeletedFolder;
+const _buildFolderPath = sharedBuildFolderPath;
+const _getFolderPathForNote = sharedGetFolderPathForNote;
+const _extractTags = sharedExtractTags;
 
 // Create the bridge object
 const bridge: NoteCoveBridge = {
@@ -1530,6 +1563,115 @@ const bridge: NoteCoveBridge = {
       profileId: parsed.profileId,
       instanceId: parsed.instanceId,
     };
+  },
+
+  // ==================== Shared Utility Functions ====================
+
+  /**
+   * Extract tags from text content.
+   * Tags are words prefixed with # (e.g., #project, #work)
+   *
+   * @param text - The text content to extract tags from
+   * @returns Array of tag strings (without the # prefix)
+   */
+  extractTags(text: string): string[] {
+    return _extractTags(text);
+  },
+
+  /**
+   * Build a folder path from a folder ID and folder list.
+   * Returns the path as a string with folders separated by " / "
+   *
+   * @param folderId - The ID of the folder
+   * @param folders - Array of folder info objects
+   * @returns Folder path string (e.g., "Work / Projects / 2024")
+   */
+  buildFolderPath(folderId: string, folders: FolderInfo[]): string {
+    return _buildFolderPath(folderId, folders);
+  },
+
+  /**
+   * Get the full folder path for a note, including the storage directory name.
+   * Returns null if there's no path to display.
+   *
+   * @param folderId - The folder ID for the note (or null for root)
+   * @param sdName - The storage directory name (or undefined)
+   * @param folders - Array of folder info objects
+   * @returns Full path string or null (e.g., "My Notes / Work / Projects")
+   */
+  getFolderPathForNote(
+    folderId: string | null,
+    sdName: string | undefined,
+    folders: FolderInfo[]
+  ): string | null {
+    return _getFolderPathForNote(folderId, sdName, folders);
+  },
+
+  /**
+   * Get the folder ID for the Recently Deleted virtual folder.
+   * In single SD mode, returns "recently-deleted".
+   * In multi-SD mode, returns "recently-deleted:{sdId}".
+   *
+   * @param sdId - Optional Storage Directory ID for multi-SD mode
+   * @returns The folder ID for the Recently Deleted folder
+   */
+  getRecentlyDeletedFolderId(sdId: string | undefined): string {
+    console.log('[ios-bridge] getRecentlyDeletedFolderId called with sdId:', sdId);
+    const result = _getRecentlyDeletedFolderId(sdId);
+    console.log('[ios-bridge] getRecentlyDeletedFolderId returning:', result);
+    return result;
+  },
+
+  /**
+   * Check if a folder ID represents a Recently Deleted virtual folder.
+   *
+   * @param folderId - The folder ID to check
+   * @returns True if this is a Recently Deleted folder ID
+   */
+  isRecentlyDeletedFolder(folderId: string): boolean {
+    return _isRecentlyDeletedFolder(folderId);
+  },
+
+  /**
+   * Soft delete a note by marking it as deleted in the CRDT.
+   * This sets the deleted flag to true and updates the modified timestamp.
+   *
+   * @param noteId - The ID of the note to delete
+   * @returns Base64-encoded CRDT update to save to disk
+   * @throws Error if note is not loaded
+   */
+  markNoteDeleted(noteId: string): string {
+    const noteDoc = this._openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not loaded`);
+    }
+    const note = new NoteDoc(noteId, noteDoc);
+    note.markDeleted();
+
+    // Return the update as base64 so Swift can save it
+    const stateBytes = Y.encodeStateAsUpdate(noteDoc);
+    return uint8ArrayToBase64(stateBytes);
+  },
+
+  /**
+   * Restore a deleted note by clearing the deleted flag in the CRDT.
+   * This sets the deleted flag to false and updates the modified timestamp.
+   *
+   * @param noteId - The ID of the note to restore
+   * @returns Base64-encoded CRDT update to save to disk
+   * @throws Error if note is not loaded
+   */
+  markNoteRestored(noteId: string): string {
+    const noteDoc = this._openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not loaded`);
+    }
+    const note = new NoteDoc(noteId, noteDoc);
+    note.markRestored();
+
+    // Return the update as base64 so Swift can save it
+    const stateBytes = Y.encodeStateAsUpdate(noteDoc);
+    return uint8ArrayToBase64(stateBytes);
   },
 
   // ==================== Snapshot Caching Operations ====================

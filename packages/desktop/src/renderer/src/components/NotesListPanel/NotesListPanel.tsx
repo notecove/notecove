@@ -42,7 +42,7 @@ import {
 } from '@mui/icons-material';
 import { DraggableNoteItem } from './DraggableNoteItem';
 import { CrossSDConflictDialog } from './CrossSDConflictDialog';
-import { extractTags } from '@notecove/shared';
+import { extractTags, buildFolderPath, getFolderPathForNote } from '@notecove/shared';
 import { ExportProgressDialog } from '../ExportProgressDialog/ExportProgressDialog';
 import {
   exportNotes,
@@ -1516,31 +1516,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     return text.substring(0, maxLength) + '...';
   };
 
-  // Build folder hierarchy path for display
-  const buildFolderPath = (
-    folderId: string,
-    folderList: { id: string; name: string; parentId: string | null }[]
-  ): string => {
-    const folder = folderList.find((f) => f.id === folderId);
-    if (!folder) return '';
-
-    const path: string[] = [folder.name];
-    let currentFolder = folder;
-
-    while (currentFolder.parentId) {
-      const parent = folderList.find((f) => f.id === currentFolder.parentId);
-      if (!parent) break;
-      path.unshift(parent.name);
-      currentFolder = parent;
-    }
-
-    return path.join(' / ');
-  };
-
-  // Get folder path for a note including SD name (returns null for root notes without SD)
-  const getFolderPathForNote = (folderId: string | null, sdId: string): string | null => {
-    const folderPath = folderId ? buildFolderPath(folderId, folders) : '';
-
+  // Helper to get folder path for a note including SD name
+  // Now uses shared utility from @notecove/shared
+  const getNoteFolderPath = (folderId: string | null, sdId: string): string | null => {
     // Determine SD name to display
     let sdName: string | undefined;
     if (sdId === activeSdId) {
@@ -1553,16 +1531,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       sdName = sdId;
     }
 
-    // If no SD name and no folder path, return null
-    if (!sdName && !folderPath) return null;
-
-    // Build full path: "SD Name / Folder / Path"
-    if (folderPath) {
-      return sdName ? `${sdName} / ${folderPath}` : folderPath;
-    } else {
-      // Root note - just show SD name
-      return sdName || null;
-    }
+    return getFolderPathForNote(folderId, sdName, folders);
   };
 
   return (
@@ -1781,7 +1750,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           }}
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
-                          folderPath={getFolderPathForNote(note.folderId, note.sdId)}
+                          folderPath={getNoteFolderPath(note.folderId, note.sdId)}
                         />
                       );
                     })}

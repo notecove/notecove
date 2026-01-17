@@ -630,4 +630,109 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(stats.folderCount, 1)
         XCTAssertEqual(stats.sdCount, 1)
     }
+
+    // MARK: - Recently Deleted Tests
+
+    func testObserveDeletedNotesReturnsOnlyDeletedNotes() throws {
+        // Create one active and one deleted note
+        let activeNote = NoteRecord(
+            id: "note-active",
+            title: "Active Note",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: false,
+            contentPreview: "Active",
+            contentText: "This note is active"
+        )
+
+        let deletedNote = NoteRecord(
+            id: "note-deleted",
+            title: "Deleted Note",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: true,
+            pinned: false,
+            contentPreview: "Deleted",
+            contentText: "This note is deleted"
+        )
+
+        try DatabaseManager.shared.upsertNote(activeNote)
+        try DatabaseManager.shared.upsertNote(deletedNote)
+
+        // Observe deleted notes
+        let observation = DatabaseManager.shared.observeDeletedNotes()
+
+        let expectation = XCTestExpectation(description: "Deleted notes observation")
+        var receivedNotes: [NoteRecord] = []
+
+        let cancellable = observation.start(
+            in: DatabaseManager.shared.pool,
+            onError: { _ in },
+            onChange: { notes in
+                receivedNotes = notes
+                expectation.fulfill()
+            }
+        )
+
+        wait(for: [expectation], timeout: 2.0)
+        cancellable.cancel()
+
+        // Should only return the deleted note
+        XCTAssertEqual(receivedNotes.count, 1, "Should return exactly 1 deleted note")
+        XCTAssertEqual(receivedNotes.first?.id, "note-deleted", "Should return the deleted note")
+        XCTAssertEqual(receivedNotes.first?.deleted, true, "Note should have deleted flag set")
+    }
+
+    func testSearchNotesFullRecordsWithDeletedFlag() throws {
+        // Create one active and one deleted note, both with searchable content
+        let activeNote = NoteRecord(
+            id: "note-active-search",
+            title: "Active SearchableNote",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: false,
+            contentPreview: "Active",
+            contentText: "This is a searchable active note"
+        )
+
+        let deletedNote = NoteRecord(
+            id: "note-deleted-search",
+            title: "Deleted SearchableNote",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: true,
+            pinned: false,
+            contentPreview: "Deleted",
+            contentText: "This is a searchable deleted note"
+        )
+
+        try DatabaseManager.shared.upsertNote(activeNote)
+        try DatabaseManager.shared.upsertNote(deletedNote)
+
+        // Search with searchDeleted = false (default)
+        let activeResults = try DatabaseManager.shared.searchNotesFullRecords(
+            query: "searchable",
+            searchDeleted: false
+        )
+        XCTAssertEqual(activeResults.count, 1, "Should find only the active note")
+        XCTAssertEqual(activeResults.first?.id, "note-active-search", "Should return the active note")
+
+        // Search with searchDeleted = true
+        let deletedResults = try DatabaseManager.shared.searchNotesFullRecords(
+            query: "searchable",
+            searchDeleted: true
+        )
+        XCTAssertEqual(deletedResults.count, 1, "Should find only the deleted note")
+        XCTAssertEqual(deletedResults.first?.id, "note-deleted-search", "Should return the deleted note")
+    }
 }

@@ -36,6 +36,7 @@ struct FolderSelection: Hashable {
 struct FolderTreeView: View {
     @Binding var selectedFolder: Folder?
     @Binding var selectedSdId: String?
+    @Binding var tagFilters: [String: TagFilterState]
     var onSelect: (() -> Void)?  // Called when user selects any item (for navigation)
 
     @State private var folders: [Folder] = []
@@ -62,6 +63,8 @@ struct FolderTreeView: View {
     @State private var showingRemoveSDConfirmation = false
     @State private var sdToRemove: StorageDirectoryInfo?
     @State private var showingAddStorage = false
+    @State private var deletedNoteCount = 0
+    @State private var allNotes: [Note] = []  // For tags panel
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
@@ -82,6 +85,9 @@ struct FolderTreeView: View {
                 ForEach(storageManager.registeredDirectories) { sd in
                     sdSection(sd)
                 }
+
+                // Tags section at bottom
+                TagsListSection(notes: allNotes, tagFilters: $tagFilters)
             }
         }
         .listStyle(.sidebar)
@@ -182,17 +188,7 @@ struct FolderTreeView: View {
             }
         }
         .onChange(of: selection) { _, newValue in
-            // Sync selection back to selectedFolder and selectedSdId bindings
-            if let sel = newValue {
-                selectedSdId = sel.sdId
-                if let folderId = sel.folderId {
-                    selectedFolder = folders.first { $0.id == folderId }
-                } else {
-                    selectedFolder = nil
-                }
-                // Notify parent that selection was made (for iPhone navigation)
-                onSelect?()
-            }
+            updateBindingsForSelection(newValue)
         }
         .onChange(of: selectedFolder) { _, newFolder in
             // Sync selectedFolder to selection
@@ -202,6 +198,8 @@ struct FolderTreeView: View {
         }
         .onAppear {
             loadAllFolders()
+            loadDeletedNoteCount()
+            loadAllNotes()
             // Expand all SDs by default
             for sd in storageManager.registeredDirectories {
                 expandedSDs.insert(sd.id)
@@ -220,6 +218,53 @@ struct FolderTreeView: View {
         .onReceive(NotificationCenter.default.publisher(for: .foldersDidChange)) { _ in
             loadAllFolders()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
+            loadDeletedNoteCount()
+            loadAllNotes()
+        }
+    }
+
+    // MARK: - Selection Handling
+
+    /// Update selectedFolder and selectedSdId bindings based on selection
+    private func updateBindingsForSelection(_ newValue: FolderSelection?) {
+        guard let sel = newValue else {
+            print("[FolderTreeView] Selection cleared")
+            return
+        }
+
+        print("[FolderTreeView] Selection changed: sdId=\(sel.sdId ?? "nil"), folderId=\(sel.folderId ?? "nil")")
+        selectedSdId = sel.sdId
+
+        if let folderId = sel.folderId {
+            // Check if this is the Recently Deleted folder (synthetic folder)
+            let bridge = SharedUtilitiesBridge.shared
+            let isRecentlyDeleted = bridge.isRecentlyDeletedFolder(folderId: folderId)
+            print("[FolderTreeView] Folder selected: \(folderId), isRecentlyDeleted: \(isRecentlyDeleted)")
+
+            if isRecentlyDeleted {
+                // Create a synthetic folder for Recently Deleted
+                let folder = Folder(
+                    id: folderId,
+                    sdId: sel.sdId ?? "",
+                    name: "Recently Deleted",
+                    parentId: nil,
+                    order: 0
+                )
+                selectedFolder = folder
+                print("[FolderTreeView] Created synthetic Recently Deleted folder: \(folder)")
+            } else {
+                // Regular folder from database
+                selectedFolder = folders.first { $0.id == folderId }
+                print("[FolderTreeView] Set selectedFolder from database: \(selectedFolder?.name ?? "nil")")
+            }
+        } else {
+            selectedFolder = nil
+            print("[FolderTreeView] Set selectedFolder to nil (SD or All Notes selected)")
+        }
+
+        // Notify parent that selection was made (for iPhone navigation)
+        onSelect?()
     }
 
     // MARK: - SD Section
@@ -280,6 +325,9 @@ struct FolderTreeView: View {
             ForEach(visibleFolders(for: sdFolders), id: \.folder.id) { item in
                 folderRow(item, in: sd)
             }
+
+            // Recently Deleted for this SD (always last)
+            recentlyDeletedRow(for: sd)
         }
     }
 
@@ -651,6 +699,76 @@ struct FolderTreeView: View {
             }
         }
     }
+
+    // MARK: - Recently Deleted
+
+    @ViewBuilder
+    private func recentlyDeletedRow(for sd: StorageDirectoryInfo) -> some View {
+        let bridge = SharedUtilitiesBridge.shared
+        let recentlyDeletedId = bridge.getRecentlyDeletedFolderId(sdId: sd.id)
+
+        HStack(spacing: 4) {
+            // Indent (20 for being inside SD)
+            Spacer()
+                .frame(width: 20)
+
+            // No chevron for Recently Deleted (not expandable)
+            Spacer().frame(width: 20)
+
+            Label("Recently Deleted", systemImage: "trash")
+
+            Spacer()
+
+            if deletedNoteCount > 0 {
+                Text("\(deletedNoteCount)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.2))
+                    .clipShape(Capsule())
+            }
+        }
+        .tag(FolderSelection(sdId: sd.id, folderId: recentlyDeletedId))
+    }
+
+    private func loadDeletedNoteCount() {
+        Task { @MainActor in
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                deletedNoteCount = 0
+                return
+            }
+
+            do {
+                // Count deleted notes across all SDs
+                let allNotes = try dbManager.getAllNotes()
+                deletedNoteCount = allNotes.filter { $0.deleted }.count
+            } catch {
+                print("[FolderTreeView] Error loading deleted note count: \(error)")
+                deletedNoteCount = 0
+            }
+        }
+    }
+
+    private func loadAllNotes() {
+        Task { @MainActor in
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                allNotes = []
+                return
+            }
+
+            do {
+                // Load all notes for tags panel
+                let notes = try dbManager.fetchNotes()
+                allNotes = notes.map { Note(from: $0) }
+            } catch {
+                print("[FolderTreeView] Error loading notes for tags: \(error)")
+                allNotes = []
+            }
+        }
+    }
 }
 
 /// Item for flattened folder list
@@ -755,7 +873,11 @@ struct MoveFolderPickerView: View {
 
 #Preview {
     NavigationSplitView {
-        FolderTreeView(selectedFolder: .constant(nil), selectedSdId: .constant(nil))
+        FolderTreeView(
+            selectedFolder: .constant(nil),
+            selectedSdId: .constant(nil),
+            tagFilters: .constant([:])
+        )
     } detail: {
         Text("Detail")
     }

@@ -7,6 +7,7 @@ struct NoteEditorView: View {
     let note: Note
     let startInEditMode: Bool
     let pendingHeadingId: String?  // Heading to scroll to after loading
+    @Binding var isMaximized: Bool  // Editor maximize state
     let onNoteLinkClicked: ((String, String?) -> Void)?  // Called when an inter-note link is clicked (noteId, headingId?)
     @State private var yjsStateBase64: String?
     @State private var isLoading = true
@@ -24,13 +25,23 @@ struct NoteEditorView: View {
     @State private var showCommentInput = false
     @State private var pendingCommentSelection: (from: Int, to: Int, text: String)?
     @State private var commentInputText = ""
+    @State private var showingDeleteConfirmation = false
+    @State private var breadcrumbPath: String = ""  // Breadcrumb path for navigation
+    @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
-    init(note: Note, startInEditMode: Bool = false, pendingHeadingId: String? = nil, onNoteLinkClicked: ((String, String?) -> Void)? = nil) {
+    init(
+        note: Note,
+        startInEditMode: Bool = false,
+        pendingHeadingId: String? = nil,
+        isMaximized: Binding<Bool> = .constant(false),
+        onNoteLinkClicked: ((String, String?) -> Void)? = nil
+    ) {
         self.note = note
         self.startInEditMode = startInEditMode
         self.pendingHeadingId = pendingHeadingId
+        self._isMaximized = isMaximized
         self.onNoteLinkClicked = onNoteLinkClicked
         self._displayTitle = State(initialValue: note.title)
     }
@@ -123,6 +134,28 @@ struct NoteEditorView: View {
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Custom title with breadcrumb subtitle
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 2) {
+                    Text(displayTitle)
+                        .font(.headline)
+                        .lineLimit(1)
+
+                    if !breadcrumbPath.isEmpty {
+                        HStack(spacing: 4) {
+                            Image(systemName: "house.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+
+                            Text(breadcrumbPath)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                    }
+                }
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 // Edit/Done toggle
                 if storageManager.activeDirectory != nil && yjsStateBase64 != nil {
@@ -142,6 +175,14 @@ struct NoteEditorView: View {
                     Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
                 }
 
+                // Maximize/Restore button
+                Button(action: { isMaximized.toggle() }) {
+                    Label(
+                        isMaximized ? "Restore" : "Maximize",
+                        systemImage: isMaximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                    )
+                }
+
                 Menu {
                     Button(action: {}) {
                         Label("Move to Folder", systemImage: "folder")
@@ -153,7 +194,9 @@ struct NoteEditorView: View {
                         Label("Print", systemImage: "printer")
                     }
                     Divider()
-                    Button(role: .destructive, action: {}) {
+                    Button(role: .destructive, action: {
+                        showingDeleteConfirmation = true
+                    }) {
                         Label("Delete", systemImage: "trash")
                     }
                 } label: {
@@ -221,6 +264,16 @@ struct NoteEditorView: View {
                     commentInputText = ""
                 }
             )
+        }
+        .confirmationDialog(
+            "Move note to Recently Deleted?",
+            isPresented: $showingDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                deleteNote()
+            }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -325,6 +378,32 @@ struct NoteEditorView: View {
         }
     }
 
+    private func deleteNote() {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Soft delete the note
+                try crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteEditorView] Deleted note \(note.id)")
+
+                // Notify that notes have changed
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                // Dismiss the editor and navigate away
+                dismiss()
+            } catch {
+                print("[NoteEditorView] Error deleting note: \(error)")
+                errorMessage = "Could not delete note"
+            }
+        }
+    }
+
     /// Load the note (Yjs state) for viewing or editing
     private func loadNote() {
         guard storageManager.activeDirectory != nil else {
@@ -353,6 +432,9 @@ struct NoteEditorView: View {
                 let state = try crdtManager.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
                 yjsStateBase64 = state
                 isLoading = false
+
+                // Build breadcrumb path
+                buildBreadcrumbPath()
             } catch {
                 print("[NoteEditorView] Error loading note: \(error)")
                 errorMessage = "Could not load note"
@@ -394,6 +476,47 @@ struct NoteEditorView: View {
             }
         } catch {
             print("[NoteEditorView] Error refreshing display title: \(error)")
+        }
+    }
+
+    /// Build breadcrumb path showing SD name and folder hierarchy
+    private func buildBreadcrumbPath() {
+        Task { @MainActor in
+            // Get SD name
+            guard let sd = storageManager.getDirectory(id: note.sdId) else {
+                breadcrumbPath = ""
+                return
+            }
+
+            var components: [String] = []
+
+            // Add SD name (icon will be added in UI)
+            components.append(sd.name)
+
+            // Add folder path if note is in a folder
+            if let folderId = note.folderId {
+                let dbManager = DatabaseManager.shared
+                guard dbManager.isInitialized else {
+                    breadcrumbPath = components.joined(separator: " › ")
+                    return
+                }
+
+                // Walk up the folder tree to build the path
+                var path: [String] = []
+                var currentId: String? = folderId
+
+                while let id = currentId {
+                    guard let folder = try? dbManager.fetchFolder(id: id) else { break }
+                    path.insert(folder.name, at: 0)
+                    currentId = folder.parentId
+                }
+
+                if !path.isEmpty {
+                    components.append(path.joined(separator: " › "))
+                }
+            }
+
+            breadcrumbPath = components.joined(separator: " › ")
         }
     }
 

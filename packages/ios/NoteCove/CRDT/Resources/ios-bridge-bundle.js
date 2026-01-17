@@ -8642,6 +8642,14 @@ ${err.toString()}`);
         this.metadata.set("folderId", meta.folderId);
         this.metadata.set("deleted", meta.deleted);
         this.metadata.set("pinned", meta.pinned);
+        this.metadata.set("isTask", meta.isTask);
+        this.metadata.set("projectId", meta.projectId);
+        this.metadata.set("stateId", meta.stateId);
+        this.metadata.set("priority", meta.priority);
+        this.metadata.set("typeId", meta.typeId);
+        this.metadata.set("color", meta.color);
+        this.metadata.set("parentTaskId", meta.parentTaskId);
+        this.metadata.set("boardPositions", meta.boardPositions);
         if (this.content.length === 0) {
           const paragraph = new YXmlElement("paragraph");
           this.content.insert(0, [paragraph]);
@@ -8670,7 +8678,16 @@ ${err.toString()}`);
         // Fallback to false if deleted is undefined (common during cross-instance sync)
         deleted: this.metadata.get("deleted") ?? false,
         // Fallback to false if pinned is undefined (common during cross-instance sync)
-        pinned: this.metadata.get("pinned") ?? false
+        pinned: this.metadata.get("pinned") ?? false,
+        // Task-specific fields with defaults for backward compatibility
+        isTask: this.metadata.get("isTask") ?? false,
+        projectId: this.metadata.get("projectId") ?? null,
+        stateId: this.metadata.get("stateId") ?? null,
+        priority: this.metadata.get("priority") ?? null,
+        typeId: this.metadata.get("typeId") ?? null,
+        color: this.metadata.get("color") ?? null,
+        parentTaskId: this.metadata.get("parentTaskId") ?? null,
+        boardPositions: this.metadata.get("boardPositions") ?? null
       };
     }
     /**
@@ -8702,7 +8719,49 @@ ${err.toString()}`);
         if (updates.pinned !== void 0) {
           this.metadata.set("pinned", updates.pinned);
         }
+        if (updates.isTask !== void 0) {
+          this.metadata.set("isTask", updates.isTask);
+        }
+        if (updates.projectId !== void 0) {
+          this.metadata.set("projectId", updates.projectId);
+        }
+        if (updates.stateId !== void 0) {
+          this.metadata.set("stateId", updates.stateId);
+        }
+        if (updates.priority !== void 0) {
+          this.metadata.set("priority", updates.priority);
+        }
+        if (updates.typeId !== void 0) {
+          this.metadata.set("typeId", updates.typeId);
+        }
+        if (updates.color !== void 0) {
+          this.metadata.set("color", updates.color);
+        }
+        if (updates.parentTaskId !== void 0) {
+          this.metadata.set("parentTaskId", updates.parentTaskId);
+        }
+        if (updates.boardPositions !== void 0) {
+          this.metadata.set("boardPositions", updates.boardPositions);
+        }
       }, origin);
+    }
+    /**
+     * Update a single board position for this task
+     * @param boardId The board ID
+     * @param position The column and position, or null to remove
+     */
+    updateBoardPosition(boardId, position) {
+      const currentPositions = this.metadata.get("boardPositions") ?? {};
+      const newPositions = { ...currentPositions };
+      if (position === null) {
+        delete newPositions[boardId];
+      } else {
+        newPositions[boardId] = position;
+      }
+      this.updateMetadata({
+        boardPositions: Object.keys(newPositions).length > 0 ? newPositions : null,
+        modified: Date.now()
+      });
     }
     /**
      * Mark note as deleted (soft delete)
@@ -9824,6 +9883,115 @@ ${err.toString()}`);
     };
   }
 
+  // src/utils/web-link-utils.ts
+  var WEB_LINK_PATTERN = /https?:\/\/[^\s<>]+/gi;
+  function balanceUrlParentheses(url) {
+    let openCount = 0;
+    let closeCount = 0;
+    for (const char of url) {
+      if (char === "(") openCount++;
+      else if (char === ")") closeCount++;
+    }
+    while (closeCount > openCount && url.endsWith(")")) {
+      url = url.slice(0, -1);
+      closeCount--;
+    }
+    return url;
+  }
+  function getUrlRanges(text2) {
+    if (text2 === null || text2 === void 0 || typeof text2 !== "string") {
+      return [];
+    }
+    if (text2.length === 0) {
+      return [];
+    }
+    const ranges = [];
+    const regex = new RegExp(WEB_LINK_PATTERN.source, WEB_LINK_PATTERN.flags);
+    let match2;
+    while ((match2 = regex.exec(text2)) !== null) {
+      const start = match2.index;
+      let url = match2[0];
+      url = url.replace(/[.,;:!?'")\]}>]+$/, "");
+      url = balanceUrlParentheses(url);
+      const end = start + url.length;
+      if (url.length > 0) {
+        ranges.push({ start, end });
+      }
+    }
+    return ranges;
+  }
+
+  // src/utils/tag-extractor.ts
+  var MAX_TAG_LENGTH = 50;
+  var HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_]*/g;
+  function isPositionInUrl(position, urlRanges) {
+    for (const range of urlRanges) {
+      if (position >= range.start && position < range.end) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function extractTags(text2) {
+    if (text2 === null || text2 === void 0 || typeof text2 !== "string") {
+      return [];
+    }
+    const urlRanges = getUrlRanges(text2);
+    const tags = /* @__PURE__ */ new Set();
+    const regex = new RegExp(HASHTAG_PATTERN.source, HASHTAG_PATTERN.flags);
+    let match2;
+    while ((match2 = regex.exec(text2)) !== null) {
+      const matchPosition = match2.index;
+      if (isPositionInUrl(matchPosition, urlRanges)) {
+        continue;
+      }
+      const tagWithoutHash = match2[0].slice(1);
+      if (isValidHeadingId(tagWithoutHash)) {
+        continue;
+      }
+      let tag = tagWithoutHash.toLowerCase();
+      if (tag.length > MAX_TAG_LENGTH) {
+        tag = tag.slice(0, MAX_TAG_LENGTH);
+      }
+      tags.add(tag);
+    }
+    return Array.from(tags);
+  }
+
+  // src/utils/folder-path.ts
+  function buildFolderPath(folderId, folders) {
+    const folder = folders.find((f) => f.id === folderId);
+    if (!folder) return "";
+    const path = [folder.name];
+    let currentFolder = folder;
+    while (currentFolder.parentId) {
+      const parent = folders.find((f) => f.id === currentFolder.parentId);
+      if (!parent) break;
+      path.unshift(parent.name);
+      currentFolder = parent;
+    }
+    return path.join(" / ");
+  }
+  function getFolderPathForNote(folderId, sdName, folders) {
+    const folderPath = folderId ? buildFolderPath(folderId, folders) : "";
+    if (!sdName && !folderPath) return null;
+    if (folderPath) {
+      return sdName ? `${sdName} / ${folderPath}` : folderPath;
+    } else {
+      return sdName || null;
+    }
+  }
+
+  // src/database/types.ts
+  var RECENTLY_DELETED_FOLDER_ID = "recently-deleted";
+  var RECENTLY_DELETED_FOLDER_PREFIX = "recently-deleted:";
+  function getRecentlyDeletedFolderId(sdId) {
+    return sdId ? `${RECENTLY_DELETED_FOLDER_PREFIX}${sdId}` : RECENTLY_DELETED_FOLDER_ID;
+  }
+  function isRecentlyDeletedFolder(folderId) {
+    return folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX);
+  }
+
   // src/ios-bridge.ts
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
@@ -9971,6 +10139,11 @@ ${err.toString()}`);
   function createDirectory(path) {
     return _swiftCreateDirectory(path);
   }
+  var _getRecentlyDeletedFolderId = getRecentlyDeletedFolderId;
+  var _isRecentlyDeletedFolder = isRecentlyDeletedFolder;
+  var _buildFolderPath = buildFolderPath;
+  var _getFolderPathForNote = getFolderPathForNote;
+  var _extractTags = extractTags;
   var bridge = {
     // ==================== Note Operations ====================
     createNote(noteId) {
@@ -10754,6 +10927,99 @@ ${err.toString()}`);
         profileId: parsed.profileId,
         instanceId: parsed.instanceId
       };
+    },
+    // ==================== Shared Utility Functions ====================
+    /**
+     * Extract tags from text content.
+     * Tags are words prefixed with # (e.g., #project, #work)
+     *
+     * @param text - The text content to extract tags from
+     * @returns Array of tag strings (without the # prefix)
+     */
+    extractTags(text2) {
+      return _extractTags(text2);
+    },
+    /**
+     * Build a folder path from a folder ID and folder list.
+     * Returns the path as a string with folders separated by " / "
+     *
+     * @param folderId - The ID of the folder
+     * @param folders - Array of folder info objects
+     * @returns Folder path string (e.g., "Work / Projects / 2024")
+     */
+    buildFolderPath(folderId, folders) {
+      return _buildFolderPath(folderId, folders);
+    },
+    /**
+     * Get the full folder path for a note, including the storage directory name.
+     * Returns null if there's no path to display.
+     *
+     * @param folderId - The folder ID for the note (or null for root)
+     * @param sdName - The storage directory name (or undefined)
+     * @param folders - Array of folder info objects
+     * @returns Full path string or null (e.g., "My Notes / Work / Projects")
+     */
+    getFolderPathForNote(folderId, sdName, folders) {
+      return _getFolderPathForNote(folderId, sdName, folders);
+    },
+    /**
+     * Get the folder ID for the Recently Deleted virtual folder.
+     * In single SD mode, returns "recently-deleted".
+     * In multi-SD mode, returns "recently-deleted:{sdId}".
+     *
+     * @param sdId - Optional Storage Directory ID for multi-SD mode
+     * @returns The folder ID for the Recently Deleted folder
+     */
+    getRecentlyDeletedFolderId(sdId) {
+      console.log("[ios-bridge] getRecentlyDeletedFolderId called with sdId:", sdId);
+      const result = _getRecentlyDeletedFolderId(sdId);
+      console.log("[ios-bridge] getRecentlyDeletedFolderId returning:", result);
+      return result;
+    },
+    /**
+     * Check if a folder ID represents a Recently Deleted virtual folder.
+     *
+     * @param folderId - The folder ID to check
+     * @returns True if this is a Recently Deleted folder ID
+     */
+    isRecentlyDeletedFolder(folderId) {
+      return _isRecentlyDeletedFolder(folderId);
+    },
+    /**
+     * Soft delete a note by marking it as deleted in the CRDT.
+     * This sets the deleted flag to true and updates the modified timestamp.
+     *
+     * @param noteId - The ID of the note to delete
+     * @returns Base64-encoded CRDT update to save to disk
+     * @throws Error if note is not loaded
+     */
+    markNoteDeleted(noteId) {
+      const noteDoc = this._openNotes.get(noteId);
+      if (!noteDoc) {
+        throw new Error(`Note ${noteId} is not loaded`);
+      }
+      const note = new NoteDoc(noteId, noteDoc);
+      note.markDeleted();
+      const stateBytes = encodeStateAsUpdate(noteDoc);
+      return uint8ArrayToBase64(stateBytes);
+    },
+    /**
+     * Restore a deleted note by clearing the deleted flag in the CRDT.
+     * This sets the deleted flag to false and updates the modified timestamp.
+     *
+     * @param noteId - The ID of the note to restore
+     * @returns Base64-encoded CRDT update to save to disk
+     * @throws Error if note is not loaded
+     */
+    markNoteRestored(noteId) {
+      const noteDoc = this._openNotes.get(noteId);
+      if (!noteDoc) {
+        throw new Error(`Note ${noteId} is not loaded`);
+      }
+      const note = new NoteDoc(noteId, noteDoc);
+      note.markRestored();
+      const stateBytes = encodeStateAsUpdate(noteDoc);
+      return uint8ArrayToBase64(stateBytes);
     },
     // ==================== Snapshot Caching Operations ====================
     // These match desktop's implementation in note-storage-manager.ts
