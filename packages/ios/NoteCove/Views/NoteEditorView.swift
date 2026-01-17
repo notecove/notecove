@@ -26,6 +26,7 @@ struct NoteEditorView: View {
     @State private var pendingCommentSelection: (from: Int, to: Int, text: String)?
     @State private var commentInputText = ""
     @State private var showingDeleteConfirmation = false
+    @State private var breadcrumbPath: String = ""  // Breadcrumb path for navigation
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -133,6 +134,22 @@ struct NoteEditorView: View {
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Custom title with breadcrumb subtitle
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 2) {
+                    Text(displayTitle)
+                        .font(.headline)
+                        .lineLimit(1)
+
+                    if !breadcrumbPath.isEmpty {
+                        Text(breadcrumbPath)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 // Edit/Done toggle
                 if storageManager.activeDirectory != nil && yjsStateBase64 != nil {
@@ -409,6 +426,9 @@ struct NoteEditorView: View {
                 let state = try crdtManager.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
                 yjsStateBase64 = state
                 isLoading = false
+
+                // Build breadcrumb path
+                buildBreadcrumbPath()
             } catch {
                 print("[NoteEditorView] Error loading note: \(error)")
                 errorMessage = "Could not load note"
@@ -450,6 +470,59 @@ struct NoteEditorView: View {
             }
         } catch {
             print("[NoteEditorView] Error refreshing display title: \(error)")
+        }
+    }
+
+    /// Build breadcrumb path showing SD name and folder hierarchy
+    private func buildBreadcrumbPath() {
+        Task { @MainActor in
+            // Get SD name
+            guard let sd = storageManager.getDirectory(id: note.sdId) else {
+                breadcrumbPath = ""
+                return
+            }
+
+            var components: [String] = []
+
+            // Add SD name with home icon
+            components.append("🏠 \(sd.name)")
+
+            // Add folder path if note is in a folder
+            if let folderId = note.folderId {
+                let dbManager = DatabaseManager.shared
+                guard dbManager.isInitialized else {
+                    breadcrumbPath = components.joined(separator: " › ")
+                    return
+                }
+
+                do {
+                    // Fetch all folders to build the path
+                    let folderRecords = try dbManager.fetchFolders(sdId: note.sdId)
+
+                    // Convert to FolderInfo for bridge
+                    let folders = folderRecords.map {
+                        FolderInfo(
+                            id: $0.id,
+                            name: $0.name,
+                            parentId: $0.parentId,
+                            sdId: $0.sdId,
+                            order: $0.order,
+                            deleted: $0.deleted
+                        )
+                    }
+
+                    // Build folder path using shared utility
+                    let bridge = SharedUtilitiesBridge.shared
+                    let path = bridge.buildFolderPath(folderId: folderId, folders: folders)
+                    if !path.isEmpty {
+                        components.append(path)
+                    }
+                } catch {
+                    print("[NoteEditorView] Error building breadcrumb path: \(error)")
+                }
+            }
+
+            breadcrumbPath = components.joined(separator: " › ")
         }
     }
 
