@@ -403,7 +403,7 @@ End of note.
     const figureElement = editor.locator('figure.notecove-image');
     const imageId = await figureElement.getAttribute('data-image-id');
     expect(imageId).toBeTruthy();
-    expect(imageId).toMatch(/^[0-9a-f-]+$/); // UUID format
+    expect(imageId).toMatch(/^(notes|tasks)_[0-9a-z]+_\d+$/); // New ordinal format: notes_{noteId}_{ordinal}
   });
 
   test('should resolve inter-note links when importing', async () => {
