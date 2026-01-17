@@ -94,6 +94,29 @@ export interface DiscoveredImage {
 }
 
 /**
+ * Attachment metadata stored alongside attachment files
+ */
+export interface AttachmentMetadata {
+  filename: string; // Original filename (e.g., "screenshot.png")
+  mimeType: string; // MIME type
+  size: number; // File size in bytes
+  created: number; // Creation timestamp (Unix milliseconds)
+}
+
+/**
+ * Attachment information (metadata + ordinal)
+ */
+export interface AttachmentInfo extends AttachmentMetadata {
+  ordinal: number; // Ordinal number (0, 1, 2, ...)
+  extension: string; // File extension (e.g., "png")
+}
+
+/**
+ * Item type for attachments
+ */
+export type ItemType = 'note' | 'task';
+
+/**
  * Parsed image filename
  */
 export interface ParsedImageFilename {
@@ -419,5 +442,260 @@ export class ImageStorage {
     }
 
     return null;
+  }
+
+  // ============================================================================
+  // Ordinal-Based Attachment Methods (New Storage Format v2)
+  // ============================================================================
+
+  /**
+   * Get the attachments directory path for an item
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID (note ID or task ID)
+   * @returns Path to attachments directory
+   */
+  getAttachmentsPath(itemType: ItemType, itemId: string): string {
+    if (itemType === 'note') {
+      const notePaths = this.sdStructure.getNotePaths(itemId);
+      return this.fs.joinPath(notePaths.root, 'attachments');
+    } else {
+      const taskPaths = this.sdStructure.getTaskPaths(itemId);
+      return this.fs.joinPath(taskPaths.root, 'attachments');
+    }
+  }
+
+  /**
+   * Get the file path for an attachment
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   * @param ordinal The attachment ordinal (0, 1, 2, ...)
+   * @param extension File extension (without dot)
+   * @returns Path to attachment file
+   */
+  getAttachmentPath(
+    itemType: ItemType,
+    itemId: string,
+    ordinal: number,
+    extension: string
+  ): string {
+    const attachmentsDir = this.getAttachmentsPath(itemType, itemId);
+    return this.fs.joinPath(attachmentsDir, `${ordinal}.${extension}`);
+  }
+
+  /**
+   * Get the file path for an attachment metadata file
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   * @param ordinal The attachment ordinal (0, 1, 2, ...)
+   * @returns Path to metadata file
+   */
+  getAttachmentMetadataPath(itemType: ItemType, itemId: string, ordinal: number): string {
+    const attachmentsDir = this.getAttachmentsPath(itemType, itemId);
+    return this.fs.joinPath(attachmentsDir, `${ordinal}.meta.json`);
+  }
+
+  /**
+   * Initialize the attachments directory for an item
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   */
+  async initializeAttachmentsDir(itemType: ItemType, itemId: string): Promise<void> {
+    const attachmentsDir = this.getAttachmentsPath(itemType, itemId);
+    await this.fs.mkdir(attachmentsDir);
+  }
+
+  /**
+   * Save an attachment with ordinal-based naming
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   * @param ordinal The attachment ordinal (0, 1, 2, ...)
+   * @param data Binary data
+   * @param metadata Attachment metadata
+   * @throws Error if MIME type is not supported or data is empty
+   */
+  async saveAttachment(
+    itemType: ItemType,
+    itemId: string,
+    ordinal: number,
+    data: Uint8Array,
+    metadata: AttachmentMetadata
+  ): Promise<void> {
+    if (!ImageStorage.isSupportedMimeType(metadata.mimeType)) {
+      throw new Error(`Unsupported MIME type: ${metadata.mimeType}`);
+    }
+
+    if (data.length === 0) {
+      throw new Error('Cannot save empty attachment data');
+    }
+
+    const extension = ImageStorage.getExtensionFromMimeType(metadata.mimeType)!;
+
+    // Ensure attachments directory exists
+    await this.initializeAttachmentsDir(itemType, itemId);
+
+    // Write attachment file
+    const filePath = this.getAttachmentPath(itemType, itemId, ordinal, extension);
+    await this.fs.writeFile(filePath, data);
+
+    // Write metadata file
+    const metadataPath = this.getAttachmentMetadataPath(itemType, itemId, ordinal);
+    const metadataJson = JSON.stringify(metadata, null, 2);
+    await this.fs.writeFile(metadataPath, new TextEncoder().encode(metadataJson));
+  }
+
+  /**
+   * Read an attachment
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   * @param ordinal The attachment ordinal
+   * @param extension File extension (without dot)
+   * @returns Binary data or null if not found
+   */
+  async readAttachment(
+    itemType: ItemType,
+    itemId: string,
+    ordinal: number,
+    extension: string
+  ): Promise<Uint8Array | null> {
+    try {
+      const filePath = this.getAttachmentPath(itemType, itemId, ordinal, extension);
+      return await this.fs.readFile(filePath);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Read attachment metadata
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   * @param ordinal The attachment ordinal
+   * @returns Metadata or null if not found
+   */
+  async readAttachmentMetadata(
+    itemType: ItemType,
+    itemId: string,
+    ordinal: number
+  ): Promise<AttachmentMetadata | null> {
+    try {
+      const metadataPath = this.getAttachmentMetadataPath(itemType, itemId, ordinal);
+      const data = await this.fs.readFile(metadataPath);
+      const json = new TextDecoder().decode(data);
+      return JSON.parse(json) as AttachmentMetadata;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Delete an attachment and its metadata
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   * @param ordinal The attachment ordinal
+   * @param extension File extension (without dot)
+   */
+  async deleteAttachment(
+    itemType: ItemType,
+    itemId: string,
+    ordinal: number,
+    extension: string
+  ): Promise<void> {
+    try {
+      const filePath = this.getAttachmentPath(itemType, itemId, ordinal, extension);
+      await this.fs.deleteFile(filePath);
+    } catch {
+      // Ignore errors if file doesn't exist
+    }
+
+    try {
+      const metadataPath = this.getAttachmentMetadataPath(itemType, itemId, ordinal);
+      await this.fs.deleteFile(metadataPath);
+    } catch {
+      // Ignore errors if file doesn't exist
+    }
+  }
+
+  /**
+   * List all attachments for an item
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   * @returns Array of attachment info
+   */
+  async listAttachments(itemType: ItemType, itemId: string): Promise<AttachmentInfo[]> {
+    const attachmentsDir = this.getAttachmentsPath(itemType, itemId);
+    const exists = await this.fs.exists(attachmentsDir);
+    if (!exists) {
+      return [];
+    }
+
+    const files = await this.fs.listFiles(attachmentsDir);
+    const attachments: AttachmentInfo[] = [];
+
+    // Group files by ordinal
+    const ordinalMap = new Map<number, { file?: string; meta?: AttachmentMetadata }>();
+
+    for (const file of files) {
+      if (file.endsWith('.meta.json')) {
+        // Metadata file
+        const ordinal = parseInt(file.replace('.meta.json', ''), 10);
+        if (isNaN(ordinal)) continue;
+
+        const metadata = await this.readAttachmentMetadata(itemType, itemId, ordinal);
+        if (!metadata) continue;
+
+        const entry = ordinalMap.get(ordinal) || {};
+        entry.meta = metadata;
+        ordinalMap.set(ordinal, entry);
+      } else {
+        // Attachment file
+        const parsed = ImageStorage.parseImageFilename(file);
+        if (!parsed) continue;
+
+        const ordinal = parseInt(parsed.imageId, 10);
+        if (isNaN(ordinal)) continue;
+
+        const entry = ordinalMap.get(ordinal) || {};
+        entry.file = file;
+        ordinalMap.set(ordinal, entry);
+      }
+    }
+
+    // Build attachment info list
+    for (const [ordinal, entry] of ordinalMap.entries()) {
+      if (!entry.meta || !entry.file) {
+        // Skip incomplete entries (missing metadata or file)
+        continue;
+      }
+
+      const extension = entry.file.split('.').pop()!;
+      attachments.push({
+        ordinal,
+        extension,
+        ...entry.meta,
+      });
+    }
+
+    // Sort by ordinal
+    attachments.sort((a, b) => a.ordinal - b.ordinal);
+
+    return attachments;
+  }
+
+  /**
+   * Check if an attachment exists
+   * @param itemType The item type ('note' or 'task')
+   * @param itemId The item ID
+   * @param ordinal The attachment ordinal
+   * @param extension File extension (without dot)
+   * @returns True if attachment exists
+   */
+  async attachmentExists(
+    itemType: ItemType,
+    itemId: string,
+    ordinal: number,
+    extension: string
+  ): Promise<boolean> {
+    const filePath = this.getAttachmentPath(itemType, itemId, ordinal, extension);
+    return this.fs.exists(filePath);
   }
 }

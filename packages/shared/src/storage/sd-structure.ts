@@ -121,10 +121,8 @@ export class SyncDirectoryStructure {
     await this.fs.mkdir(paths.media);
     await this.fs.mkdir(paths.projects);
 
-    // Create folder structure
-    const folderPaths = this.getFolderPaths();
-    await this.fs.mkdir(folderPaths.updates);
-    await this.fs.mkdir(folderPaths.meta);
+    // Note: folders/ directory is created but subdirectories (folder-tree/, projects/)
+    // are created on-demand when first used
   }
 
   /**

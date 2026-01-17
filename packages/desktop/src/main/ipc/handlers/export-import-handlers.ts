@@ -250,7 +250,7 @@ function handleCopyImageForExport(ctx: HandlerContext) {
           return { success: false, error: `Invalid media reference format: ${mediaRef}` };
         }
 
-        // Build sharded path: {SD}/media/notes/{a}/{b}/{itemId}/{ordinal}.{ext}
+        // Build sharded path
         const shard1 = itemId.charAt(0);
         const shard2 = itemId.charAt(1);
 
@@ -258,32 +258,56 @@ function handleCopyImageForExport(ctx: HandlerContext) {
           return { success: false, error: `Item ID too short for sharding: ${itemId}` };
         }
 
-        const mediaDir = path.join(sd.path, 'media', itemTypeStr, shard1, shard2, itemId);
+        // Try new co-located path first: {SD}/notes/{a}/{b}/{itemId}/attachments/
+        // Then fall back to legacy media path: {SD}/media/notes/{a}/{b}/{itemId}/
+        const newAttachmentsDir = path.join(
+          sd.path,
+          itemTypeStr,
+          shard1,
+          shard2,
+          itemId,
+          'attachments'
+        );
+        const legacyMediaDir = path.join(sd.path, 'media', itemTypeStr, shard1, shard2, itemId);
 
-        // Read metadata file to get original filename
-        const metadataPath = path.join(mediaDir, `${ordinal}.meta.json`);
+        // Try reading metadata from new location first, then legacy
+        const newMetadataPath = path.join(newAttachmentsDir, `${ordinal}.meta.json`);
+        const legacyMetadataPath = path.join(legacyMediaDir, `${ordinal}.meta.json`);
+
         try {
-          const metadataContent = await fs.readFile(metadataPath, 'utf-8');
+          const metadataContent = await fs.readFile(newMetadataPath, 'utf-8');
           const metadata = JSON.parse(metadataContent) as {
-            originalFilename: string;
+            filename: string;
             mimeType: string;
             size: number;
-            createdAt: number;
+            created: number;
           };
-          originalFilename = metadata.originalFilename;
+          originalFilename = metadata.filename;
         } catch {
-          console.warn(
-            `[Export] Failed to read metadata for ${mediaRef}, using ordinal as filename`
-          );
-          originalFilename = undefined;
+          try {
+            const metadataContent = await fs.readFile(legacyMetadataPath, 'utf-8');
+            const metadata = JSON.parse(metadataContent) as {
+              originalFilename: string;
+              mimeType: string;
+              size: number;
+              createdAt: number;
+            };
+            originalFilename = metadata.originalFilename;
+          } catch {
+            console.warn(
+              `[Export] Failed to read metadata for ${mediaRef}, using ordinal as filename`
+            );
+            originalFilename = undefined;
+          }
         }
 
         // Find the media file (could have various extensions)
         const extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'mp4', 'mov'];
         let found = false;
 
+        // Try new co-located location first
         for (const ext of extensions) {
-          const candidatePath = path.join(mediaDir, `${ordinal}.${ext}`);
+          const candidatePath = path.join(newAttachmentsDir, `${ordinal}.${ext}`);
           try {
             await fs.access(candidatePath);
             sourcePath = candidatePath;
@@ -292,6 +316,22 @@ function handleCopyImageForExport(ctx: HandlerContext) {
             break;
           } catch {
             // Try next extension
+          }
+        }
+
+        // Fall back to legacy media location if not found
+        if (!found) {
+          for (const ext of extensions) {
+            const candidatePath = path.join(legacyMediaDir, `${ordinal}.${ext}`);
+            try {
+              await fs.access(candidatePath);
+              sourcePath = candidatePath;
+              extension = `.${ext}`;
+              found = true;
+              break;
+            } catch {
+              // Try next extension
+            }
           }
         }
 

@@ -139,7 +139,9 @@ export class StorageInspectorService {
       // Read top-level directories and files
       const topLevelItems = [
         'notes',
+        'tasks',
         'folders',
+        'projects',
         'activity',
         'profiles',
         'media',

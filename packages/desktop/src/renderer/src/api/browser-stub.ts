@@ -198,7 +198,7 @@ export const browserApiStub: typeof window.electronAPI = {
     onToggleNotesListPanel: stubEventSubscription,
     onCreateSnapshot: stubEventSubscription,
     onViewHistory: stubEventSubscription,
-    onNoteInfo: stubEventSubscription,
+    onItemInfo: stubEventSubscription,
     onExportSelectedNotes: stubEventSubscription,
     onExportAllNotes: stubEventSubscription,
     onImportMarkdown: stubEventSubscription,
@@ -207,7 +207,7 @@ export const browserApiStub: typeof window.electronAPI = {
     onStorageInspector: stubEventSubscription,
     onFeatureFlags: stubEventSubscription,
     onPrint: stubEventSubscription,
-    onViewNoteJSON: stubEventSubscription,
+    onViewItemJSON: stubEventSubscription,
   },
 
   tools: {

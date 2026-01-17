@@ -19,7 +19,7 @@ import {
   type FeatureFlagConfig,
   isFullUuid,
   uuidToCompact,
-  generateCompactId,
+  generateBase32Id,
 } from '@notecove/shared';
 import { IPCHandlers } from './ipc';
 import type { SyncStatus } from './ipc/types';
@@ -462,7 +462,7 @@ void app.whenReady().then(async () => {
           console.log(`[InstanceId] Loaded existing instanceId: ${instanceId}`);
         }
       } else {
-        instanceId = generateCompactId();
+        instanceId = generateBase32Id();
         await database.setState(AppStateKey.InstanceId, instanceId);
         console.log(`[InstanceId] Generated new instanceId: ${instanceId}`);
       }

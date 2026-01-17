@@ -802,7 +802,7 @@ export const webClient: typeof window.electronAPI = {
     onToggleNotesListPanel: noopSubscription,
     onCreateSnapshot: noopSubscription,
     onViewHistory: noopSubscription,
-    onNoteInfo: noopSubscription,
+    onItemInfo: noopSubscription,
     onExportSelectedNotes: noopSubscription,
     onExportAllNotes: noopSubscription,
     onImportMarkdown: noopSubscription,
@@ -811,7 +811,7 @@ export const webClient: typeof window.electronAPI = {
     onStorageInspector: noopSubscription,
     onFeatureFlags: noopSubscription,
     onPrint: noopSubscription,
-    onViewNoteJSON: noopSubscription,
+    onViewItemJSON: noopSubscription,
   },
 
   tools: {

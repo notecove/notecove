@@ -11,7 +11,13 @@ import { join } from 'path';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import { is } from '@electron-toolkit/utils';
-import { ProfileStorage, type Profile, type ProfileMode, getProfileMode } from '@notecove/shared';
+import {
+  ProfileStorage,
+  type Profile,
+  type ProfileMode,
+  getProfileMode,
+  generateBase32Id,
+} from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
 import { initializeProfileDatabase } from '../profile-database-init';
 
@@ -356,14 +362,10 @@ function unregisterIPCHandlers(): void {
 }
 
 /**
- * Generate a unique profile ID (UUID v4)
+ * Generate a unique profile ID in Crockford Base32 format (26-char lowercase)
  */
 function generateProfileId(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+  return generateBase32Id();
 }
 
 /**

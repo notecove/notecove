@@ -1,0 +1,298 @@
+# Tasks & Project Management
+
+NoteCove includes a powerful task management system with Kanban boards, custom workflows, and project organization.
+
+## Tasks as First-Class Entities
+
+Unlike many note-taking apps where tasks are just checkboxes in notes, NoteCove treats tasks as **independent entities** with their own storage, metadata, and capabilities.
+
+### Key Differences from Notes
+
+| Feature           | Notes                    | Tasks                                |
+| ----------------- | ------------------------ | ------------------------------------ |
+| **Storage**       | `{SD}/notes/` directory  | `{SD}/tasks/` directory (separate)   |
+| **Sync**          | Independent sync streams | Independent sync streams             |
+| **Metadata**      | Title, folder, pinned    | Title, folder, state, priority, type |
+| **Organization**  | Folders only             | Folders, projects, states, types     |
+| **Views**         | List, search             | Kanban boards, filters, list, search |
+| **Relationships** | Links to other notes     | Parent tasks, blockers, discovered   |
+
+### Why Separate?
+
+Storing tasks separately from notes provides:
+
+- **Better Performance**: Sync only what changed (notes vs. tasks)
+- **Specialized Features**: Task-specific metadata (state, priority) without bloating note schema
+- **Scalability**: Handle thousands of tasks without impacting note performance
+- **Future Flexibility**: Easy to add new entity types (whiteboards, calendars, etc.)
+
+## Creating Tasks
+
+### Quick Task Creation
+
+1. **From Menu**: File > New Task (or `Cmd/Ctrl+Shift+T`)
+2. **Enter title** and press Enter
+3. **Task created** in the default project
+
+### Task Properties
+
+Each task has rich metadata:
+
+**Basic Properties**:
+
+- **Title**: Brief description of the task
+- **Description**: Rich text content (same editor as notes)
+- **Folder**: Organize tasks in folders (optional)
+
+**Project Management**:
+
+- **Project**: Which project this task belongs to
+- **State**: Current status (e.g., Backlog, In Progress, Done)
+- **Priority**: P0 (Critical) to P4 (Low)
+- **Type**: Task category (e.g., Bug, Feature, Chore)
+
+**Relationships**:
+
+- **Parent Task**: Subtask relationships
+- **Blockers**: Tasks blocking this one
+- **Discovered From**: Source task that led to creating this one
+
+## Projects and Workflows
+
+### Custom Projects
+
+Create projects with:
+
+- **Unique Slug Prefix**: Short identifier for tasks (e.g., `PROJ`)
+- **Custom States**: Define your workflow (e.g., Backlog → In Progress → Review → Done)
+- **Custom Types**: Categorize tasks (e.g., Bug, Feature, Research, Chore)
+- **Multiple Boards**: Different Kanban views for different purposes
+
+### State Configuration
+
+Each state can have:
+
+- **Name**: Display name (e.g., "In Progress")
+- **Color**: Visual indicator
+- **Terminal Flag**: Is this a final state?
+- **Order**: Position in workflow
+
+### Type Configuration
+
+Task types enable filtering and organization:
+
+- **Name**: Type name (e.g., "Bug")
+- **Color**: Visual indicator
+- **Order**: Sort order in type list
+
+## Kanban Boards
+
+### Built-in Boards
+
+NoteCove provides default boards:
+
+- **All Tasks**: All tasks across all projects
+- **Project Board**: Tasks filtered by project
+- **Folder Board**: Tasks in current folder
+
+### Custom Boards
+
+Create custom boards with:
+
+- **State Filters**: Show only specific states
+- **Type Filters**: Show only specific types
+- **Project Filter**: Focus on one project
+- **Folder Filter**: Tasks in a folder tree
+
+### Board Features
+
+- **Drag & Drop**: Move tasks between states
+- **Visual Indicators**: Priority badges, task types, blockers
+- **Quick Actions**: Edit, delete, view details
+- **Persistent Positions**: Task order saved per board
+- **Live Updates**: Boards update in real-time across instances
+
+## Task Relationships
+
+### Parent-Child Tasks
+
+Break down large tasks:
+
+1. Create a parent task: "Implement user authentication"
+2. Create child tasks: "Design login UI", "Add password hashing", "Write tests"
+3. Parent shows child count
+4. Navigate between parent and children
+
+### Blockers
+
+Track dependencies:
+
+- **Add Blocker**: Task A blocks Task B
+- **Visual Indicators**: Tasks with blockers show warning badge
+- **Ready View**: Shows tasks with no unblocked dependencies
+- **Auto-Update**: Completing blocker updates blocked task
+
+### Discovered From
+
+Track task origins:
+
+- **Working on Task A**: Discover need for Task B
+- **Mark Task B as "Discovered From Task A"**
+- **Trace Origins**: Understand why tasks were created
+- **Context Preservation**: Link back to source discussions
+
+## Task Slugs
+
+Each task gets a unique slug in the format `{PROJECT_PREFIX}-{NUMBER}`:
+
+**Examples**:
+
+- `NOTECOVE-123`: Task 123 in the NoteCove project
+- `BLOG-5`: Task 5 in the Blog project
+
+**Slug Features**:
+
+- **Unique per project**: Numbers auto-increment
+- **Quick search**: Type slug to find task instantly
+- **Copy slug**: Share task references easily
+- **Link from notes**: Reference tasks in note content
+
+## Desktop-Specific Features
+
+### Storage Inspector
+
+Debug task storage with the built-in Storage Inspector:
+
+1. **Open**: Tools > Advanced > Storage Inspector
+2. **Navigate**: Browse `tasks/` directory
+3. **View Files**: Inspect CRDT logs, snapshots, activity logs
+4. **Hex Viewer**: Low-level binary format inspection
+
+### Item Info
+
+Get detailed storage information for any task:
+
+1. **Select Task**: Open in editor
+2. **Open**: Tools > Advanced > Item Info
+3. **View**:
+   - Storage directory path
+   - File sizes (logs, snapshots)
+   - Vector clock status
+   - Activity log entries
+   - Total disk usage
+
+### Task JSON Export
+
+Export raw task data for debugging:
+
+1. **Select Task**: Open in editor
+2. **Open**: Tools > Advanced > View Item JSON
+3. **See**: Full task metadata + editor content
+4. **Copy**: Use for debugging or analysis
+
+## Cross-Instance Sync
+
+Tasks sync independently of notes:
+
+### Activity Logs
+
+When you edit a task:
+
+1. CRDT update written to `.crdtlog` file
+2. Activity log entry: `task|{taskId}|{sequence}`
+3. Cloud storage syncs file
+4. Other instances poll activity log
+5. Load and apply task update
+
+### Deletion Sync
+
+When you delete a task:
+
+1. Deletion log entry with vector clock
+2. Syncs to other instances
+3. Vector clock resolves conflicts
+4. Task removed from all instances
+
+### Sharded Storage
+
+Tasks use sharded directory structure for performance:
+
+```
+{SD}/tasks/
+├── a/
+│   └── 1/
+│       └── a1b2c3.../
+│           ├── logs/
+│           ├── snapshots/
+│           └── attachments/  # Media files for this task
+└── b/
+    └── 2/
+        └── b2c3d4.../
+            ├── logs/
+            ├── snapshots/
+            └── attachments/
+```
+
+**Benefits**:
+
+- Fast filesystem operations (no huge directories)
+- Better cloud sync performance
+- Scalable to 10,000+ tasks
+- Attachments bound to task lifetime (delete task, attachments go with it)
+- Simple cross-SD moves (move entire task directory)
+
+## iOS Support
+
+::: info Coming Soon
+iOS task support is planned for a future release. The infrastructure is in place:
+
+- Activity log system works on iOS
+- Deletion sync supported
+- Sharded storage path helpers ready
+- Task CRDT storage compatible
+
+Full iOS task UI and project management features will be added in a future update.
+:::
+
+## Performance
+
+NoteCove's task system is built for scale:
+
+- **10,000+ tasks**: Handles large task databases
+- **Fast search**: Full-text search across all task content
+- **Quick filters**: Instant filtering by state, type, priority
+- **Efficient sync**: Only sync tasks that changed
+- **Low memory**: Tasks loaded on-demand, not all in memory
+
+## Best Practices
+
+### Project Organization
+
+- **One project per major effort**: Don't create too many projects
+- **Clear state names**: Use workflow-specific terms your team understands
+- **Consistent types**: Standardize task categorization across projects
+
+### Task Hierarchy
+
+- **Limit depth**: 2-3 levels max (parent → child → grandchild)
+- **Right-size tasks**: Tasks should be completable in days, not months
+- **Use types over hierarchy**: Prefer flat structures with good type classification
+
+### Workflow Design
+
+- **Keep it simple**: 3-5 states is usually enough
+- **Terminal states**: Mark completion states as terminal
+- **Consistent colors**: Use color coding systematically
+
+## Related Features
+
+- [Import & Export](/features/import-export) - Export tasks with markdown export
+- [Folders & Organization](/features/folders-organization) - Organize tasks in folders
+- [Search](/features/search) - Full-text search across tasks
+- [Offline Sync](/features/offline-sync) - Task sync mechanism
+
+## Technical Details
+
+- [Storage Architecture](/architecture/storage-architecture) - How tasks are stored
+- [Sync Coordination](/technical_documents/sync-coordination) - Activity and deletion logs
+- [Storage Migration Guide](/guide/storage-migration) - Migrating to new task storage format

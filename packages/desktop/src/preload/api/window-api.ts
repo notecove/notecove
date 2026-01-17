@@ -208,13 +208,13 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:viewHistory', listener);
     };
   },
-  onNoteInfo: (callback: () => void): (() => void) => {
+  onItemInfo: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
     };
-    ipcRenderer.on('menu:noteInfo', listener);
+    ipcRenderer.on('menu:itemInfo', listener);
     return () => {
-      ipcRenderer.removeListener('menu:noteInfo', listener);
+      ipcRenderer.removeListener('menu:itemInfo', listener);
     };
   },
   onExportSelectedNotes: (callback: () => void): (() => void) => {
@@ -289,13 +289,13 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:print', listener);
     };
   },
-  onViewNoteJSON: (callback: () => void): (() => void) => {
+  onViewItemJSON: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
     };
-    ipcRenderer.on('menu:viewNoteJSON', listener);
+    ipcRenderer.on('menu:viewItemJSON', listener);
     return () => {
-      ipcRenderer.removeListener('menu:viewNoteJSON', listener);
+      ipcRenderer.removeListener('menu:viewItemJSON', listener);
     };
   },
 };

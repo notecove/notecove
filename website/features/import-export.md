@@ -154,11 +154,15 @@ Export your notes to markdown files, preserving folder structure and images.
 - Empty folders are not exported
 - Folder paths included in YAML frontmatter
 
-**Images**
+**Images and Media**
 
-- All embedded images are copied to a `_attachments` folder next to each note
-- Image references are updated to relative paths
+- All embedded images and attachments are copied to an `_attachments` folder next to each note
+- Original filenames are preserved (stored in metadata for ordinal-based system)
+- Image references are updated to relative paths (e.g., `_attachments/screenshot.png`)
+- Multiple attachments per note are exported with their original names
+- Filename collisions are handled with numeric suffixes (e.g., `image.png`, `image (2).png`)
 - Original quality preserved
+- Works with both notes and tasks
 
 **Metadata Preservation**
 

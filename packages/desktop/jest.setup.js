@@ -95,3 +95,58 @@ jest.mock('@mui/x-tree-view/TreeItem', () => {
 jest.mock('@mui/x-tree-view/models', () => ({
   // Export types as empty objects for Jest
 }));
+
+// Mock @minoru/react-dnd-treeview
+jest.mock('@minoru/react-dnd-treeview', () => {
+  const React = require('react');
+  return {
+    Tree: ({ tree, rootId, render, initialOpen, ...props }) => {
+      const openIds = initialOpen || [];
+
+      const renderNode = (node) => {
+        // Create the render context that FolderTree expects
+        const renderContext = {
+          depth: 0, // Simplified - real depth calculation would be recursive
+          isOpen: openIds.includes(node.id),
+          onToggle: () => {},
+          handleRef: React.createRef(),
+          isDropTarget: false,
+        };
+
+        // Call the custom render function if provided
+        const nodeElement = render
+          ? render(node, renderContext)
+          : React.createElement('div', {}, node.text);
+
+        // Find children of this node
+        const children = (tree || []).filter((n) => n.parent === node.id);
+        const isOpen = openIds.includes(node.id);
+
+        return React.createElement('div', { key: node.id, 'data-testid': `tree-node-${node.id}` }, [
+          nodeElement,
+          isOpen && children.length > 0
+            ? React.createElement('div', { key: `children-${node.id}` }, children.map(renderNode))
+            : null,
+        ]);
+      };
+
+      // Render root nodes (nodes with parent === rootId, default 0)
+      const root = rootId !== undefined ? rootId : 0;
+      const rootNodes = (tree || []).filter((node) => node.parent === root);
+
+      return React.createElement('div', { 'data-testid': 'dnd-tree' }, rootNodes.map(renderNode));
+    },
+    getDescendants: jest.fn((tree, id) => {
+      const descendants = [];
+      const findChildren = (parentId) => {
+        const children = tree.filter((node) => node.parent === parentId);
+        children.forEach((child) => {
+          descendants.push(child);
+          findChildren(child.id);
+        });
+      };
+      findChildren(id);
+      return descendants;
+    }),
+  };
+});

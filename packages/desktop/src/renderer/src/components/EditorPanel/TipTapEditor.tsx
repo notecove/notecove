@@ -1104,14 +1104,40 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
     if (!editor || !noteId) return;
 
-    const cleanup = window.electronAPI.menu.onViewNoteJSON(() => {
-      const json = editor.getJSON();
-      // Get the note title from first heading or use noteId as fallback
-      const firstHeading = json.content.find((node: { type?: string }) => node.type === 'heading');
-      const noteTitle =
-        (firstHeading?.content?.[0] as { text?: string } | undefined)?.text ?? noteId;
+    const cleanup = window.electronAPI.menu.onViewItemJSON(() => {
+      // Get the full item data from the database (not just editor content)
+      void (async () => {
+        try {
+          // First try to get as a note
+          let itemData = await window.electronAPI.note.getInfo(noteId);
+          let itemType = 'Note';
 
-      void window.electronAPI.window.openJSONViewer(json, noteTitle);
+          // If not found as a note, try as a task
+          if (!itemData) {
+            itemData = await window.electronAPI.task.get(noteId);
+            itemType = 'Task';
+          }
+
+          if (itemData) {
+            // Include the editor content JSON as well
+            const editorJSON = editor.getJSON();
+            const fullItemData = {
+              ...itemData,
+              editorContent: editorJSON,
+            };
+
+            const itemTitle = itemData.title || noteId;
+            void window.electronAPI.window.openJSONViewer(
+              fullItemData,
+              `${itemType}: ${itemTitle}`
+            );
+          } else {
+            console.error('[ViewItemJSON] Item not found:', noteId);
+          }
+        } catch (error) {
+          console.error('[ViewItemJSON] Error loading item data:', error);
+        }
+      })();
     });
 
     return cleanup;

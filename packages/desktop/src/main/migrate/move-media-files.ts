@@ -1,15 +1,15 @@
 /**
  * Move Media Files
  *
- * Moves legacy hash-based media files to new ordinal-based sharded structure.
+ * Moves legacy hash-based media files to new co-located attachment structure.
  * Legacy: {SD}/media/{hash}.{ext}
- * New:    {SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.{ext}
- *         {SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.meta.json
+ * New:    {SD}/notes/{a}/{b}/{noteId}/attachments/{ordinal}.{ext}
+ *         {SD}/notes/{a}/{b}/{noteId}/attachments/{ordinal}.meta.json
  *
  * This phase:
  * 1. Loads media hash mapping from .media-migration-map.json
  * 2. For each mapped media file:
- *    - Copies file to new sharded location
+ *    - Copies file to new co-located attachment directory
  *    - Creates metadata file with original filename
  *    - Verifies copy was successful
  *    - Deletes original file
@@ -48,10 +48,10 @@ export interface MoveMediaFilesOptions {
  * Media metadata stored in .meta.json files
  */
 interface MediaMetadata {
-  originalFilename: string;
+  filename: string; // Original filename
   mimeType: string;
   size: number;
-  createdAt: number;
+  created: number; // Unix timestamp in milliseconds
 }
 
 /**
@@ -138,9 +138,10 @@ export async function moveMediaFiles(
         continue;
       }
 
-      // Construct new sharded path
-      const itemPath = getShardedPath(`media/notes`, entry.noteId);
-      const newDir = path.join(sdPath, itemPath.slice(0, -1)); // Remove trailing slash
+      // Construct new co-located attachment path
+      const itemPath = getShardedPath(`notes`, entry.noteId);
+      const itemDir = path.join(sdPath, itemPath.slice(0, -1)); // Remove trailing slash
+      const newDir = path.join(itemDir, 'attachments'); // Co-located attachments directory
       const newFilePath = path.join(newDir, `${entry.ordinal}.${entry.ext}`);
       const metadataPath = path.join(newDir, `${entry.ordinal}.meta.json`);
 
@@ -184,10 +185,10 @@ export async function moveMediaFiles(
 
         // Create metadata file
         const metadata: MediaMetadata = {
-          originalFilename: entry.originalFilename || `${entry.hash}.${entry.ext}`,
+          filename: entry.originalFilename || `${entry.hash}.${entry.ext}`,
           mimeType: EXTENSION_TO_MIME[entry.ext] || 'application/octet-stream',
           size: stats.size,
-          createdAt: stats.ctimeMs,
+          created: Math.floor(stats.ctimeMs),
         };
 
         await fs.writeFile(metadataPath, JSON.stringify(metadata, null, 2), 'utf8');
@@ -268,8 +269,9 @@ export async function verifyMediaFileMove(sdPath: string): Promise<{
     // Check that all mapped files exist in new location
     let checkedCount = 0;
     for (const entry of mapping) {
-      const itemPath = getShardedPath(`media/notes`, entry.noteId);
-      const newDir = path.join(sdPath, itemPath.slice(0, -1));
+      const itemPath = getShardedPath(`notes`, entry.noteId);
+      const itemDir = path.join(sdPath, itemPath.slice(0, -1));
+      const newDir = path.join(itemDir, 'attachments');
       const newFilePath = path.join(newDir, `${entry.ordinal}.${entry.ext}`);
       const metadataPath = path.join(newDir, `${entry.ordinal}.meta.json`);
 

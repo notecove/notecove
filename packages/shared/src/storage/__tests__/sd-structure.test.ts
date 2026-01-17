@@ -179,12 +179,11 @@ describe('SyncDirectoryStructure', () => {
       expect(fs.getDir('/test/sd/notes')).toBe(true);
       expect(fs.getDir('/test/sd/tasks')).toBe(true);
       expect(fs.getDir('/test/sd/folders')).toBe(true);
-      expect(fs.getDir('/test/sd/folders/updates')).toBe(true);
-      expect(fs.getDir('/test/sd/folders/meta')).toBe(true);
       expect(fs.getDir('/test/sd/activity')).toBe(true);
       expect(fs.getDir('/test/sd/profiles')).toBe(true);
       expect(fs.getDir('/test/sd/media')).toBe(true);
       expect(fs.getDir('/test/sd/projects')).toBe(true);
+      // Note: folders/ subdirectories (folder-tree/, projects/) are created on-demand
     });
   });
 

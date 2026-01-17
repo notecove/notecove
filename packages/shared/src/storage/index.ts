@@ -29,6 +29,9 @@ export {
   type ImageInfo,
   type ParsedImageFilename,
   type DiscoveredImage,
+  type AttachmentMetadata,
+  type AttachmentInfo,
+  type ItemType as AttachmentItemType,
 } from './image-storage';
 export {
   MediaStorage,

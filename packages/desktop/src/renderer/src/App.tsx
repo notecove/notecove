@@ -1083,18 +1083,18 @@ function App(): React.ReactElement {
       }
     });
 
-    // Note Info - opens a new window instead of a dialog
+    // Item Info - opens a new window instead of a dialog
     // Works for both notes and tasks (tasks share the same ID as their underlying note)
-    const cleanupNoteInfo = window.electronAPI.menu.onNoteInfo(() => {
+    const cleanupItemInfo = window.electronAPI.menu.onItemInfo(() => {
       const targetId = selectedNoteId ?? selectedTaskId;
       if (targetId) {
         void window.electronAPI.window.openNoteInfo(targetId).then((result) => {
           if (!result.success) {
-            console.error('[Menu] Failed to open Note Info window:', result.error);
+            console.error('[Menu] Failed to open Item Info window:', result.error);
           }
         });
       } else {
-        console.log('[Menu] No note or task selected for Note Info');
+        console.log('[Menu] No note or task selected for Item Info');
       }
     });
 
@@ -1203,7 +1203,7 @@ function App(): React.ReactElement {
       cleanupToggleTagsPanel();
       cleanupToggleNotesListPanel();
       cleanupCreateSnapshot();
-      cleanupNoteInfo();
+      cleanupItemInfo();
       cleanupViewHistory();
       cleanupExportSelected();
       cleanupExportAll();

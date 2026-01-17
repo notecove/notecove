@@ -505,7 +505,12 @@ export class ImportService {
     processWikilinks(prosemirrorJson);
 
     // Process images in the markdown
-    const imageMap = await this.importImages(prosemirrorJson, file.absolutePath, options.sdId);
+    const imageMap = await this.importImages(
+      prosemirrorJson,
+      file.absolutePath,
+      options.sdId,
+      noteId
+    );
 
     // Resolve import images to notecoveImage nodes (or text placeholders)
     resolveImportImages(prosemirrorJson, imageMap);
@@ -612,11 +617,13 @@ export class ImportService {
   /**
    * Import images referenced in the markdown content
    * Returns a map from original src to { imageId, sdId }
+   * Note: imageId format is now "notes_{noteId}_{ordinal}" for co-located attachments
    */
   private async importImages(
     prosemirrorJson: { type: string; content?: unknown[] },
     markdownFilePath: string,
-    sdId: string
+    sdId: string,
+    noteId: string
   ): Promise<Map<string, { imageId: string; sdId: string }>> {
     const imageMap = new Map<string, { imageId: string; sdId: string }>();
 
@@ -647,6 +654,8 @@ export class ImportService {
 
     // Get the directory containing the markdown file
     const markdownDir = path.dirname(markdownFilePath);
+
+    let ordinal = 0;
 
     for (const ref of imageRefs) {
       try {
@@ -688,25 +697,25 @@ export class ImportService {
           continue;
         }
 
-        // Save to NoteCove storage
-        const result = await imageStorage.saveImage(new Uint8Array(imageData), mimeType);
+        const originalFilename = path.basename(imagePath);
 
-        // Add to database cache
-        await this.database.upsertImage({
-          id: result.imageId,
-          sdId,
-          filename: result.filename,
+        // Save as attachment (co-located with note)
+        await imageStorage.saveAttachment('note', noteId, ordinal, new Uint8Array(imageData), {
+          filename: originalFilename,
           mimeType,
-          width: null,
-          height: null,
           size: imageData.length,
           created: Date.now(),
         });
 
-        // Track the mapping
-        imageMap.set(ref.src, { imageId: result.imageId, sdId });
+        // Create reference ID in new format: notes_{noteId}_{ordinal}
+        const imageId = `notes_${noteId}_${ordinal}`;
 
-        console.log(`[Import] Imported image: ${path.basename(imagePath)} -> ${result.imageId}`);
+        // Track the mapping
+        imageMap.set(ref.src, { imageId, sdId });
+
+        console.log(`[Import] Imported image: ${originalFilename} -> ${imageId}`);
+
+        ordinal++;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[Import] Failed to import image ${ref.src}:`, message);

@@ -8,7 +8,7 @@
  * @see PLAN-profiles.md for full requirements
  */
 
-import { generateCompactId } from '../utils/uuid-encoding';
+import { generateBase32Id } from '../utils/id-generation';
 
 /**
  * Profile mode determines storage location, privacy settings, and available features.
@@ -123,10 +123,10 @@ export function createProfile(name: string, isDev: boolean, mode?: ProfileMode):
 }
 
 /**
- * Generate a unique profile ID in compact format (22-char base64url)
+ * Generate a unique profile ID in Crockford Base32 format (26-char lowercase)
  */
 function generateProfileId(): string {
-  return generateCompactId();
+  return generateBase32Id();
 }
 
 /**

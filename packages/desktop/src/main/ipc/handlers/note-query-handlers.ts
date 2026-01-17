@@ -13,6 +13,8 @@ import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { NoteMetadata } from '../types';
 import type { NoteCache } from '@notecove/shared';
+import { getShardedPath } from '@notecove/shared';
+import type { SqliteDatabase } from '../../database';
 
 /**
  * Register all note query IPC handlers
@@ -244,11 +246,35 @@ function handleGetNoteInfo(ctx: HandlerContext) {
   } | null> => {
     const { crdtManager, database, storageManager } = ctx;
 
-    const note = await database.getNote(noteId);
-    if (!note) {
-      return null;
+    // Try to get as a note first, then as a task
+    let noteData = await database.getNote(noteId);
+    let itemBaseDir: 'notes' | 'tasks' = 'notes';
+
+    if (!noteData) {
+      // Try as a task
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const task = await taskRepo.getTask(noteId);
+      if (!task) {
+        return null;
+      }
+      // Convert task to note-like object for processing
+      noteData = {
+        id: task.id,
+        title: task.title,
+        sdId: task.sdId,
+        folderId: task.folderId,
+        created: task.created,
+        modified: task.modified,
+        deleted: task.deleted,
+        pinned: task.pinned,
+        contentPreview: task.contentPreview,
+        contentText: '', // Tasks don't store full content text in cache
+      };
+      itemBaseDir = 'tasks';
     }
 
+    // At this point noteData is guaranteed to be non-null
+    const note = noteData;
     const sd = await database.getStorageDir(note.sdId);
     if (!sd) {
       return null;
@@ -422,8 +448,10 @@ function handleGetNoteInfo(ctx: HandlerContext) {
       }
     }
 
-    // Use database path (authoritative) - after prevention fix, storageManager uses this too
-    const noteDir = path.join(sd.path, 'notes', noteId);
+    // Use sharded path structure: {SD}/{notes|tasks}/{first}/{second}/{id}/
+    const shardedRelativePath = getShardedPath(itemBaseDir, noteId);
+    // Remove trailing slash for joining with subdirectories
+    const noteDir = path.join(sd.path, shardedRelativePath.slice(0, -1));
     const noteDirPath = noteDir;
     const logsDir = path.join(noteDir, 'logs');
     const snapshotsDir = path.join(noteDir, 'snapshots');

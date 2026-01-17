@@ -239,7 +239,7 @@ const mockElectronAPI = {
     onUpdated: jest.fn(() => () => {}),
   },
   profileMode: {
-    get: jest.fn().mockResolvedValue(null),
+    get: jest.fn().mockResolvedValue('local'),
     onChange: jest.fn(() => () => {}),
   },
 };
@@ -332,7 +332,7 @@ describe('Multi-SD Bugs', () => {
         return Promise.resolve([]);
       });
 
-      render(<App />);
+      const { container } = render(<App />);
 
       // Wait for folders to load from both SDs (multi-SD mode loads all SDs)
       await waitFor(() => {

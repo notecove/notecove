@@ -22,10 +22,10 @@ User reported: "create note A with content 'A', create SD, move note A to second
 
 1. Insert note into target SD database
 2. Delete note from source SD database
-3. Copy CRDT files to target SD
-4. Delete CRDT files from source SD
+3. Copy note files (CRDT logs, snapshots, attachments) to target SD
+4. Delete note files from source SD
 
-If the app crashed between steps 1-2, the note existed in **both** databases. When `getNote(noteId)` was called (which doesn't filter by SD), it returned an arbitrary row. The CRDT files were only copied, not deleted, so the source SD could "resurrect" the note on restart.
+If the app crashed between steps 1-2, the note existed in **both** databases. When `getNote(noteId)` was called (which doesn't filter by SD), it returned an arbitrary row. The note files were only copied, not deleted, so the source SD could "resurrect" the note on restart.
 
 ## Requirements
 
@@ -166,7 +166,10 @@ Files are copied to a temporary directory (`.moving-{noteId}`) that's invisible 
 
 2. **Copy Files** (state: `copying`)
    - Create `.moving-{noteId}` directory in target SD
-   - Copy all CRDT files from source to temp directory
+   - Copy entire note directory from source to temp directory:
+     - `logs/` - CRDT update files
+     - `snapshots/` - CRDT snapshot files
+     - `attachments/` - Media files attached to this note
    - Update state to `files_copied`
 
 3. **Database Transaction** (state: `files_copied` → `db_updated`)
@@ -178,8 +181,8 @@ Files are copied to a temporary directory (`.moving-{noteId}`) that's invisible 
    - On error: rollback transaction, mark as `rolled_back`
 
 4. **Finalize Files** (state: `db_updated` → `cleaning`)
-   - Atomic rename: `.moving-{noteId}` → `{noteId}`
-   - Delete source CRDT files
+   - Atomic rename: `.moving-{noteId}` → `{noteId}` (makes all files visible atomically)
+   - Delete source note directory (including logs, snapshots, attachments)
    - Update state to `cleaning`
 
 5. **Complete** (state: `cleaning` → `completed`)
@@ -287,6 +290,41 @@ If recovery fails:
 - Store error message in `error` column
 - Log detailed information for debugging
 - Move will appear in Recovery Panel for manual intervention
+
+### Attachment Handling
+
+**Attachment Storage Location:**
+
+Since v2 of the storage format, attachments are stored within each note/task directory:
+
+```
+{SD}/notes/{first}/{second}/{noteId}/
+├── logs/
+├── snapshots/
+└── attachments/
+    ├── 0.png
+    ├── 0.meta.json
+    ├── 1.jpg
+    └── 1.meta.json
+```
+
+**Why This Matters for Moves:**
+
+Co-locating attachments with note files makes cross-SD moves **dramatically simpler**:
+
+1. **Single Directory Copy**: Copy the entire note directory (`logs/`, `snapshots/`, `attachments/`) as one unit
+2. **Atomic Visibility**: Attachments appear/disappear atomically with note content (no race conditions)
+3. **No Orphan Tracking**: Attachments can't be orphaned - they're always with their parent note
+4. **Clean Rollback**: Delete temp directory, attachments are automatically cleaned up
+5. **No Separate Delete**: When deleting source, one recursive delete removes everything
+
+**Legacy Compatibility:**
+
+Old storage format (v1) stored media in `{SD}/media/{hash}.{ext}`. Move operations must:
+
+- Check for both old and new attachment locations
+- Handle mixed scenarios (note moved before format upgrade)
+- Preserve backward compatibility for reading old media structure
 
 ### Activity Sync Coordination
 
@@ -636,10 +674,12 @@ CREATE INDEX IF NOT EXISTS idx_note_moves_state ON note_moves(state);
 
 - Conflict check: ~10ms (database query)
 - Create move record: ~5ms (database insert)
-- Copy CRDT files: ~100-200ms (depends on note size and disk speed)
+- Copy note directory: ~100-300ms (depends on note size, attachments, disk speed)
+  - CRDT logs and snapshots: ~100-200ms
+  - Attachments (if any): variable (0-100ms+ depending on count/size)
 - Database transaction: ~20ms (insert + delete + commit)
 - File rename: ~10ms (atomic operation)
-- Delete source files: ~50ms (recursive delete)
+- Delete source directory: ~50ms (recursive delete of logs, snapshots, attachments)
 
 **Total**: ~200-300ms typical, well under 500ms target
 

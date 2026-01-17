@@ -353,27 +353,27 @@ export function createMenu(deps: MenuDependencies): void {
           label: 'Advanced',
           submenu: [
             {
-              label: 'Note Info',
+              label: 'Item Info',
               // No accelerator - conflicts with Import Markdown (Cmd+Shift+I)
               click: () => {
-                // Send to focused window, not mainWindow, so the correct note context is used
+                // Send to focused window, not mainWindow, so the correct note/task context is used
                 const focusedWindow = BrowserWindow.getFocusedWindow();
                 if (focusedWindow) {
-                  focusedWindow.webContents.send('menu:noteInfo');
+                  focusedWindow.webContents.send('menu:itemInfo');
                 } else if (mainWindow) {
                   // Fallback to mainWindow if no focused window
-                  mainWindow.webContents.send('menu:noteInfo');
+                  mainWindow.webContents.send('menu:itemInfo');
                 }
               },
             },
             {
-              label: 'View Note JSON',
+              label: 'View Item JSON',
               click: () => {
                 const focusedWindow = BrowserWindow.getFocusedWindow();
                 if (focusedWindow) {
-                  focusedWindow.webContents.send('menu:viewNoteJSON');
+                  focusedWindow.webContents.send('menu:viewItemJSON');
                 } else if (mainWindow) {
-                  mainWindow.webContents.send('menu:viewNoteJSON');
+                  mainWindow.webContents.send('menu:viewItemJSON');
                 }
               },
             },

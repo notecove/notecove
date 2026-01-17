@@ -606,7 +606,7 @@ declare global {
         onToggleNotesListPanel: (callback: () => void) => () => void;
         onCreateSnapshot: (callback: () => void) => () => void;
         onViewHistory: (callback: () => void) => () => void;
-        onNoteInfo: (callback: () => void) => () => void;
+        onItemInfo: (callback: () => void) => () => void;
         onExportSelectedNotes: (callback: () => void) => () => void;
         onExportAllNotes: (callback: () => void) => () => void;
         onImportMarkdown: (callback: () => void) => () => void;
@@ -615,7 +615,7 @@ declare global {
         onStorageInspector: (callback: () => void) => () => void;
         onFeatureFlags: (callback: () => void) => () => void;
         onPrint: (callback: () => void) => () => void;
-        onViewNoteJSON: (callback: () => void) => () => void;
+        onViewItemJSON: (callback: () => void) => () => void;
       };
 
       tools: {

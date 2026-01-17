@@ -1,15 +1,15 @@
 /**
  * Media Attachment E2E Tests
  *
- * Phase 16.1: Test ordinal-based media system end-to-end
+ * Phase 19.5: Test co-located attachment system end-to-end
  *
  * Tests:
- * - Media files stored in sharded directories
+ * - Attachments stored in item directories ({SD}/notes/{id}/attachments/)
  * - Metadata files created with original filenames
  * - Activity log entries for media attachments
  * - Cross-instance media sync
  * - Media listing and retrieval
- * - Backward compatibility with legacy hash-based media
+ * - Backward compatibility with legacy media paths
  */
 
 import { test, expect, _electron as electron } from '@playwright/test';
@@ -19,7 +19,7 @@ import { mkdtemp, rm, readdir, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createNote } from './cross-machine-sync-helpers';
 
-test.describe.serial('media attachment - ordinal-based system', () => {
+test.describe.serial('media attachment - co-located system', () => {
   test.setTimeout(300000); // 5 minutes for media tests with Electron
 
   let instance1: ElectronApplication;
@@ -223,11 +223,11 @@ test.describe.serial('media attachment - ordinal-based system', () => {
     // Wait for files to be written
     await window1.waitForTimeout(2000);
 
-    // Verify sharded directory structure
-    // Media should be in: {SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.png
+    // Verify co-located attachment directory structure
+    // Attachments should be in: {SD}/notes/{a}/{b}/{noteId}/attachments/{ordinal}.png
     const shard1 = note.id.charAt(0);
     const shard2 = note.id.charAt(1);
-    const mediaPath = join(sharedStorageDir, 'media', 'notes', shard1, shard2, note.id);
+    const mediaPath = join(sharedStorageDir, 'notes', shard1, shard2, note.id, 'attachments');
 
     console.log('[Media Test] Looking for media in:', mediaPath);
 
@@ -246,10 +246,10 @@ test.describe.serial('media attachment - ordinal-based system', () => {
 
       console.log('[Media Test] Metadata:', metadata);
 
-      expect(metadata.originalFilename).toBe('test-image.png');
+      expect(metadata.filename).toBe('test-image.png');
       expect(metadata.mimeType).toBeDefined();
       expect(metadata.size).toBeGreaterThan(0);
-      expect(metadata.createdAt).toBeGreaterThan(0);
+      expect(metadata.created).toBeGreaterThan(0);
 
       console.log('[Media Test] ✅ Media files and metadata created correctly');
     } catch (error) {
@@ -316,7 +316,7 @@ test.describe.serial('media attachment - ordinal-based system', () => {
     // Verify all files exist
     const shard1 = note.id.charAt(0);
     const shard2 = note.id.charAt(1);
-    const mediaPath = join(sharedStorageDir, 'media', 'notes', shard1, shard2, note.id);
+    const mediaPath = join(sharedStorageDir, 'notes', shard1, shard2, note.id, 'attachments');
 
     const mediaContents = await readdir(mediaPath);
     console.log('[Media Test] Media directory contents:', mediaContents);
@@ -332,7 +332,7 @@ test.describe.serial('media attachment - ordinal-based system', () => {
     for (let i = 0; i < 3; i++) {
       const metadataPath = join(mediaPath, `${i}.meta.json`);
       const metadata = JSON.parse(await readFile(metadataPath, 'utf-8'));
-      expect(metadata.originalFilename).toBe(images[i]!.filename);
+      expect(metadata.filename).toBe(images[i]!.filename);
     }
 
     console.log('[Media Test] ✅ Multiple media attachments with incremental ordinals');

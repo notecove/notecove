@@ -6,19 +6,65 @@ import CryptoKit
  * Media Storage
  *
  * Handles media file storage in the sync directory with both:
- * - New ordinal-based system: {SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.{ext}
+ * - New co-located attachment system: {SD}/notes/{a}/{b}/{noteId}/attachments/{ordinal}.{ext}
+ * - Legacy media system: {SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.{ext} (backward compatible)
  * - Legacy hash-based system: {SD}/media/{hash}.{ext} (backward compatible)
  *
- * The new system uses ordinals (0, 1, 2, ...) with metadata files for each attachment.
- * This enables proper media management and cross-instance synchronization.
+ * The new system co-locates attachments with their parent items for simpler lifecycle management.
+ * Ordinals (0, 1, 2, ...) are used with metadata files for each attachment.
  */
 
 /// Media metadata stored alongside each file
 struct MediaMetadata: Codable {
-    let originalFilename: String
+    let filename: String // Original filename
     let mimeType: String
     let size: Int
-    let createdAt: Int64 // Unix timestamp in milliseconds
+    let created: Int64 // Unix timestamp in milliseconds (renamed from createdAt for consistency)
+
+    enum CodingKeys: String, CodingKey {
+        case filename
+        case mimeType
+        case size
+        case created
+    }
+
+    // Support legacy format during transition
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        // Try new format first
+        if let filename = try? container.decode(String.self, forKey: .filename) {
+            self.filename = filename
+        } else {
+            // Fall back to legacy format
+            let legacyContainer = try decoder.container(keyedBy: LegacyCodingKeys.self)
+            self.filename = try legacyContainer.decode(String.self, forKey: .originalFilename)
+        }
+
+        self.mimeType = try container.decode(String.self, forKey: .mimeType)
+        self.size = try container.decode(Int.self, forKey: .size)
+
+        // Try new format first
+        if let created = try? container.decode(Int64.self, forKey: .created) {
+            self.created = created
+        } else {
+            // Fall back to legacy format
+            let legacyContainer = try decoder.container(keyedBy: LegacyCodingKeys.self)
+            self.created = try legacyContainer.decode(Int64.self, forKey: .createdAt)
+        }
+    }
+
+    init(filename: String, mimeType: String, size: Int, created: Int64) {
+        self.filename = filename
+        self.mimeType = mimeType
+        self.size = size
+        self.created = created
+    }
+
+    private enum LegacyCodingKeys: String, CodingKey {
+        case originalFilename
+        case createdAt
+    }
 }
 
 /// Media information including metadata
@@ -41,31 +87,49 @@ final class MediaStorage: Sendable {
 
     // MARK: - New Ordinal-Based Media Storage
 
-    /// Get the sharded media directory for a note or task
-    /// Path: {SD}/media/notes/{a}/{b}/{itemId}/
+    /// Get the attachment directory for a note or task (co-located with item)
+    /// New path: {SD}/notes/{a}/{b}/{itemId}/attachments/
+    /// Legacy path: {SD}/media/notes/{a}/{b}/{itemId}/
     /// - Parameters:
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
     ///   - sdURL: The storage directory URL
-    /// - Returns: The sharded media directory path
-    private func getShardedMediaDirectory(itemType: String, itemId: String, sdURL: URL) -> URL {
+    ///   - legacy: If true, use legacy media path (default: false)
+    /// - Returns: The attachment directory path
+    private func getAttachmentsDirectory(itemType: String, itemId: String, sdURL: URL, legacy: Bool = false) -> URL {
         guard itemId.count >= 2 else {
             // Fallback for IDs shorter than 2 chars (shouldn't happen with Base32 IDs)
-            return sdURL
-                .appendingPathComponent("media")
-                .appendingPathComponent(itemType + "s") // "notes" or "tasks"
-                .appendingPathComponent(itemId)
+            if legacy {
+                return sdURL
+                    .appendingPathComponent("media")
+                    .appendingPathComponent(itemType + "s") // "notes" or "tasks"
+                    .appendingPathComponent(itemId)
+            } else {
+                return sdURL
+                    .appendingPathComponent(itemType + "s") // "notes" or "tasks"
+                    .appendingPathComponent(itemId)
+                    .appendingPathComponent("attachments")
+            }
         }
 
         let shard1 = String(itemId.prefix(1))
         let shard2 = String(itemId.dropFirst().prefix(1))
 
-        return sdURL
-            .appendingPathComponent("media")
-            .appendingPathComponent(itemType + "s") // "notes" or "tasks"
-            .appendingPathComponent(shard1)
-            .appendingPathComponent(shard2)
-            .appendingPathComponent(itemId)
+        if legacy {
+            return sdURL
+                .appendingPathComponent("media")
+                .appendingPathComponent(itemType + "s") // "notes" or "tasks"
+                .appendingPathComponent(shard1)
+                .appendingPathComponent(shard2)
+                .appendingPathComponent(itemId)
+        } else {
+            return sdURL
+                .appendingPathComponent(itemType + "s") // "notes" or "tasks"
+                .appendingPathComponent(shard1)
+                .appendingPathComponent(shard2)
+                .appendingPathComponent(itemId)
+                .appendingPathComponent("attachments")
+        }
     }
 
     /// Save media with ordinal-based reference
@@ -120,8 +184,8 @@ final class MediaStorage: Sendable {
             fileExtension = "jpg"
         }
 
-        // Get sharded media directory
-        let mediaDir = getShardedMediaDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
+        // Get co-located attachments directory
+        let mediaDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
         try fileManager.createDirectory(at: mediaDir, withIntermediateDirectories: true)
 
         // Find next available ordinal
@@ -133,10 +197,10 @@ final class MediaStorage: Sendable {
 
         // Save metadata file
         let metadata = MediaMetadata(
-            originalFilename: originalFilename,
+            filename: originalFilename,
             mimeType: mimeType,
             size: imageData.count,
-            createdAt: Int64(Date().timeIntervalSince1970 * 1000)
+            created: Int64(Date().timeIntervalSince1970 * 1000)
         )
         try saveMetadata(metadata, ordinal: nextOrdinal, in: mediaDir)
 
@@ -183,8 +247,8 @@ final class MediaStorage: Sendable {
             fileExtension = "jpg"
         }
 
-        // Get sharded media directory
-        let mediaDir = getShardedMediaDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
+        // Get co-located attachments directory
+        let mediaDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
         try fileManager.createDirectory(at: mediaDir, withIntermediateDirectories: true)
 
         // Find next available ordinal
@@ -214,6 +278,7 @@ final class MediaStorage: Sendable {
     }
 
     /// Get media file URL by ordinal
+    /// Checks new co-located location first, then falls back to legacy media location
     /// - Parameters:
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
@@ -225,11 +290,19 @@ final class MediaStorage: Sendable {
             return nil
         }
 
-        let mediaDir = getShardedMediaDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
-
-        // Check for common extensions
+        // Try new co-located location first
+        let newDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
         for ext in ["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov", "mp3", "wav"] {
-            let mediaURL = mediaDir.appendingPathComponent("\(ordinal).\(ext)")
+            let mediaURL = newDir.appendingPathComponent("\(ordinal).\(ext)")
+            if fileManager.fileExists(atPath: mediaURL.path) {
+                return mediaURL
+            }
+        }
+
+        // Fall back to legacy media location
+        let legacyDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL, legacy: true)
+        for ext in ["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov", "mp3", "wav"] {
+            let mediaURL = legacyDir.appendingPathComponent("\(ordinal).\(ext)")
             if fileManager.fileExists(atPath: mediaURL.path) {
                 return mediaURL
             }
@@ -239,6 +312,7 @@ final class MediaStorage: Sendable {
     }
 
     /// Read media metadata
+    /// Checks new co-located location first, then falls back to legacy media location
     /// - Parameters:
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
@@ -250,11 +324,22 @@ final class MediaStorage: Sendable {
             return nil
         }
 
-        let mediaDir = getShardedMediaDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
-        let metadataFile = mediaDir.appendingPathComponent("\(ordinal).meta.json")
+        // Try new co-located location first
+        let newDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
+        let newMetadataFile = newDir.appendingPathComponent("\(ordinal).meta.json")
 
-        guard fileManager.fileExists(atPath: metadataFile.path),
-              let data = try? Data(contentsOf: metadataFile),
+        if fileManager.fileExists(atPath: newMetadataFile.path),
+           let data = try? Data(contentsOf: newMetadataFile),
+           let metadata = try? JSONDecoder().decode(MediaMetadata.self, from: data) {
+            return metadata
+        }
+
+        // Fall back to legacy media location
+        let legacyDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL, legacy: true)
+        let legacyMetadataFile = legacyDir.appendingPathComponent("\(ordinal).meta.json")
+
+        guard fileManager.fileExists(atPath: legacyMetadataFile.path),
+              let data = try? Data(contentsOf: legacyMetadataFile),
               let metadata = try? JSONDecoder().decode(MediaMetadata.self, from: data) else {
             return nil
         }
@@ -263,6 +348,7 @@ final class MediaStorage: Sendable {
     }
 
     /// List all media attachments for an item
+    /// Checks both new co-located and legacy media locations
     /// - Parameters:
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
@@ -273,17 +359,27 @@ final class MediaStorage: Sendable {
             return []
         }
 
-        let mediaDir = getShardedMediaDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
+        var allMediaFiles: [URL] = []
 
-        guard fileManager.fileExists(atPath: mediaDir.path),
-              let files = try? fileManager.contentsOfDirectory(at: mediaDir, includingPropertiesForKeys: nil) else {
-            return []
+        // Check new co-located location
+        let newDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
+        if fileManager.fileExists(atPath: newDir.path),
+           let files = try? fileManager.contentsOfDirectory(at: newDir, includingPropertiesForKeys: nil) {
+            allMediaFiles.append(contentsOf: files)
+        }
+
+        // Check legacy media location
+        let legacyDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL, legacy: true)
+        if fileManager.fileExists(atPath: legacyDir.path),
+           let files = try? fileManager.contentsOfDirectory(at: legacyDir, includingPropertiesForKeys: nil) {
+            allMediaFiles.append(contentsOf: files)
         }
 
         var mediaList: [MediaInfo] = []
+        var seenOrdinals = Set<Int>()
 
         // Find all media files (not .meta.json)
-        let mediaFiles = files.filter { !$0.lastPathComponent.hasSuffix(".meta.json") }
+        let mediaFiles = allMediaFiles.filter { !$0.lastPathComponent.hasSuffix(".meta.json") }
 
         for file in mediaFiles {
             let filename = file.lastPathComponent
@@ -293,6 +389,12 @@ final class MediaStorage: Sendable {
                   let ordinal = Int(components[0]) else {
                 continue
             }
+
+            // Skip if we already processed this ordinal (prefer new location over legacy)
+            if seenOrdinals.contains(ordinal) {
+                continue
+            }
+            seenOrdinals.insert(ordinal)
 
             // Read metadata
             guard let metadata = readMediaMetadata(itemType: itemType, itemId: itemId, ordinal: ordinal) else {

@@ -105,12 +105,23 @@ export function shouldShowHexViewer(fileType: string): boolean {
 }
 
 /**
- * Extract noteId from a file path if it's under notes/{noteId}/...
+ * Extract noteId from a file path if it's under notes/{first}/{second}/{noteId}/...
  * Returns null if not a note path.
  */
 export function extractNoteIdFromPath(relativePath: string): string | null {
-  // Match paths like: notes/{noteId}/... or notes/{noteId}
-  const regex = /^notes\/([^/]+)/;
+  // Match sharded paths: notes/{first}/{second}/{noteId}/... or notes/{first}/{second}/{noteId}
+  const regex = /^notes\/[^/]+\/[^/]+\/([^/]+)/;
+  const match = regex.exec(relativePath);
+  return match?.[1] ?? null;
+}
+
+/**
+ * Extract taskId from a file path if it's under tasks/{first}/{second}/{taskId}/...
+ * Returns null if not a task path.
+ */
+export function extractTaskIdFromPath(relativePath: string): string | null {
+  // Match sharded paths: tasks/{first}/{second}/{taskId}/... or tasks/{first}/{second}/{taskId}
+  const regex = /^tasks\/[^/]+\/[^/]+\/([^/]+)/;
   const match = regex.exec(relativePath);
   return match?.[1] ?? null;
 }
@@ -144,6 +155,8 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
   const [highlightRange, setHighlightRange] = useState<{ start: number; end: number } | null>(null);
   const [noteExists, setNoteExists] = useState<boolean>(true);
   const [noteTitle, setNoteTitle] = useState<string | null>(null);
+  const [taskExists, setTaskExists] = useState<boolean>(true);
+  const [taskTitle, setTaskTitle] = useState<string | null>(null);
   const [copiedPath, setCopiedPath] = useState<boolean>(false);
 
   // Load SD contents
@@ -184,6 +197,8 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
       setHighlightRange(null);
       setNoteExists(true); // Reset note existence
       setNoteTitle(null); // Reset note title
+      setTaskExists(true); // Reset task existence
+      setTaskTitle(null); // Reset task title
 
       // Check if this is a note path and verify note exists
       const noteId = extractNoteIdFromPath(node.path);
@@ -195,6 +210,19 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
         } catch {
           setNoteExists(false);
           setNoteTitle(null);
+        }
+      }
+
+      // Check if this is a task path and verify task exists
+      const taskId = extractTaskIdFromPath(node.path);
+      if (taskId) {
+        try {
+          const taskInfo = await window.electronAPI.task.get(taskId);
+          setTaskExists(taskInfo !== null);
+          setTaskTitle(taskInfo?.title ?? null);
+        } catch {
+          setTaskExists(false);
+          setTaskTitle(null);
         }
       }
 
@@ -376,8 +404,9 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
     [sdPath]
   );
 
-  // Get noteId from current path
+  // Get noteId and taskId from current path
   const currentNoteId = selectedNode ? extractNoteIdFromPath(selectedNode.path) : null;
+  const currentTaskId = selectedNode ? extractTaskIdFromPath(selectedNode.path) : null;
 
   // Find a node in the tree by path
   const findNodeByPath = useCallback(
@@ -676,6 +705,23 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
                       </span>
                     </Tooltip>
                   )}
+                  {/* Open Task button */}
+                  {currentTaskId && (
+                    <Tooltip title={taskExists ? 'Open task in new window' : 'Task not found'}>
+                      <span>
+                        <IconButton
+                          size="small"
+                          onClick={() => {
+                            void window.electronAPI.testing.createWindow({ noteId: currentTaskId });
+                          }}
+                          disabled={!taskExists}
+                          sx={{ p: 0.25 }}
+                        >
+                          <OpenInNewIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  )}
                 </Box>
                 <Typography variant="caption" color="text.secondary" component="div">
                   Type: {fileData.type} | Size: {formatBytes(fileData.size)} | Modified:{' '}
@@ -747,6 +793,74 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
                         sx={{ color: 'grey.500', fontFamily: 'monospace' }}
                       >
                         notes/<span style={{ color: '#4A90D9' }}>{currentNoteId}</span>
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        component="div"
+                        sx={{ color: 'grey.500', fontFamily: 'monospace', pl: 2 }}
+                      >
+                        └─ logs/
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        component="div"
+                        sx={{ color: 'grey.400', fontFamily: 'monospace', pl: 4 }}
+                      >
+                        └─ <span style={{ color: '#50C878' }}>{selectedNode.name}</span>
+                      </Typography>
+                    </Box>
+                  </Box>
+                )}
+
+                {/* Task context for CRDT log files */}
+                {currentTaskId && fileData.type === 'crdtlog' && (
+                  <Box
+                    sx={{
+                      mt: 1.5,
+                      p: 1.5,
+                      bgcolor: 'grey.900',
+                      borderRadius: 1,
+                      border: '1px solid',
+                      borderColor: 'grey.700',
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      sx={{ color: 'grey.400', display: 'block', mb: 0.5 }}
+                    >
+                      Task Context
+                    </Typography>
+                    {taskTitle && (
+                      <Typography
+                        variant="body2"
+                        sx={{ color: 'primary.main', fontWeight: 500, mb: 1 }}
+                      >
+                        {taskTitle}
+                      </Typography>
+                    )}
+                    {!taskTitle && taskExists && (
+                      <Typography
+                        variant="body2"
+                        sx={{ color: 'grey.500', fontStyle: 'italic', mb: 1 }}
+                      >
+                        (untitled task)
+                      </Typography>
+                    )}
+                    {!taskExists && (
+                      <Typography
+                        variant="body2"
+                        sx={{ color: 'warning.main', fontStyle: 'italic', mb: 1 }}
+                      >
+                        (task not found in database)
+                      </Typography>
+                    )}
+                    <Box sx={{ fontFamily: 'monospace', fontSize: '11px' }}>
+                      <Typography
+                        variant="caption"
+                        component="div"
+                        sx={{ color: 'grey.500', fontFamily: 'monospace' }}
+                      >
+                        tasks/<span style={{ color: '#4A90D9' }}>{currentTaskId}</span>
                       </Typography>
                       <Typography
                         variant="caption"

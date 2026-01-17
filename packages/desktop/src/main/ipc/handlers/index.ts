@@ -75,6 +75,7 @@ import { registerOEmbedHandlers, unregisterOEmbedHandlers } from './oembed-handl
 import { registerTaskHandlers, unregisterTaskHandlers } from './task-handlers';
 import { registerProjectHandlers, unregisterProjectHandlers } from './project-handlers';
 import { registerMediaHandlers, unregisterMediaHandlers } from './media-handlers';
+import { registerAttachmentHandlers, unregisterAttachmentHandlers } from './attachment-handlers';
 import { OEmbedService } from '../../oembed';
 import { OEmbedRepository } from '../../database/oembed-repository';
 
@@ -306,6 +307,7 @@ export class IPCHandlers {
     registerTaskHandlers(this.ctx);
     registerProjectHandlers(this.ctx);
     registerMediaHandlers(this.ctx);
+    registerAttachmentHandlers(this.ctx);
     registerMiscHandlers(this.ctx);
   }
 
@@ -332,6 +334,7 @@ export class IPCHandlers {
     unregisterTaskHandlers();
     unregisterProjectHandlers();
     unregisterMediaHandlers();
+    unregisterAttachmentHandlers();
     unregisterMiscHandlers();
   }
 }
