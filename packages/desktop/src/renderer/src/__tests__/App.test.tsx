@@ -133,6 +133,9 @@ const mockElectronAPI = {
     onNoteInfo: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onItemInfo: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onViewHistory: jest.fn(() => () => {
       /* unsubscribe */
     }),
