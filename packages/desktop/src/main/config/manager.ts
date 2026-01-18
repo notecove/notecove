@@ -32,6 +32,7 @@ export interface AppConfig {
   databasePath?: string;
   webServer?: WebServerConfig;
   featureFlags?: Partial<FeatureFlagConfig>;
+  acceptedTermsVersion?: string; // Version of legal terms user has accepted (e.g., "1.0.0")
 }
 
 export class ConfigManager {

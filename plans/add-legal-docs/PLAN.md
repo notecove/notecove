@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Add Legal Documents
 
-**Overall Progress:** `25%`
+**Overall Progress:** `35%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -78,15 +78,18 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
 
 ---
 
-### 🟥 Phase 3: Desktop App Legal Acceptance Dialog
+### 🟨 Phase 3: Desktop App Legal Acceptance Dialog
 
-**Status:** To Do
+**Status:** In Progress
 
-- [ ] 🟥 **3.1: Setup desktop configuration**
-  - [ ] 🟥 Add AppStateKey for `acceptedTermsVersion` in desktop package
-  - [ ] 🟥 Add environment-aware URL configuration (production: https://notecove.io, development: http://localhost:5173)
-  - [ ] 🟥 Add debug logging utility for legal acceptance flow
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **3.1: Setup desktop configuration**
+  - [x] 🟩 Add AppStateKey for `acceptedTermsVersion` (completed in Phase 2)
+  - [x] 🟩 Add `acceptedTermsVersion` to ConfigManager AppConfig interface
+  - [x] 🟩 Create environment-aware URL configuration (`legal-config.ts`)
+  - [x] 🟩 Add debug logging utility (`logLegal` function)
+  - [x] 🟩 Create legal acceptance handler (`legal-acceptance.ts`)
+  - [x] 🟩 Create tests for legal configuration (all passing)
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **3.2: Create FirstLaunchDialog component**
   - [ ] 🟥 Write test for FirstLaunchDialog component (should render summary text, have Accept/Decline buttons, include links to website)
