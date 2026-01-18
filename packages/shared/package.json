@@ -36,6 +36,11 @@
       "types": "./dist/esm/comments/index.d.ts",
       "require": "./dist/cjs/comments/index.js",
       "import": "./dist/esm/comments/index.js"
+    },
+    "./constants/legal": {
+      "types": "./dist/esm/constants/legal.d.ts",
+      "require": "./dist/cjs/constants/legal.js",
+      "import": "./dist/esm/constants/legal.js"
     }
   },
   "scripts": {
