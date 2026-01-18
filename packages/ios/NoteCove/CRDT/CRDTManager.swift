@@ -1162,8 +1162,10 @@ final class CRDTManager: ObservableObject {
     ///   - saveSnapshot: If true, saves a snapshot to the database before closing (skipped if note is open in editor)
     /// - Returns: NoteInfo with title, preview, folder, dates, etc.
     func loadNoteInfo(noteId: String, sdURL: URL, sdId: String, saveSnapshot: Bool) throws -> NoteInfo {
+        NSLog("🔍 [CRDTManager] loadNoteInfo(%@): starting...", noteId)
         print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): starting...")
         guard isInitialized, let bridge = bridge else {
+            NSLog("❌ [CRDTManager] loadNoteInfo(%@): bridge not initialized!", noteId)
             throw CRDTError.bridgeNotInitialized
         }
 

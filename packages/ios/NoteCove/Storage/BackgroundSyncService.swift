@@ -93,15 +93,19 @@ final class BackgroundSyncService: ObservableObject {
     /// - Returns: Number of notes successfully synced
     @discardableResult
     func fullSync() async throws -> Int {
+        NSLog("🔄 [BackgroundSyncService] fullSync starting...")
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
+            NSLog("❌ [BackgroundSyncService] No active storage directory!")
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
         let sdId = activeDir.id
+        NSLog("📁 [BackgroundSyncService] Active SD: %@ at %@", sdId, sdURL.path)
 
         // Initialize CRDT manager if needed
         if !crdtManager.isInitialized {
+            NSLog("⚙️ [BackgroundSyncService] Initializing CRDT manager...")
             try crdtManager.initialize()
         }
 
@@ -109,6 +113,7 @@ final class BackgroundSyncService: ObservableObject {
         do {
             try await syncFolders(sdId: sdId)
         } catch {
+            NSLog("⚠️ [BackgroundSyncService] Error syncing folders: %@", error.localizedDescription)
             print("[BackgroundSyncService] Error syncing folders: \(error)")
             // Continue with notes even if folders fail
         }
@@ -116,6 +121,7 @@ final class BackgroundSyncService: ObservableObject {
         // Get list of all note IDs
         let noteIds = try listNoteIds(in: sdURL)
         let totalNotes = noteIds.count
+        NSLog("📝 [BackgroundSyncService] Found %d notes to sync", totalNotes)
 
         var syncedCount = 0
         var pendingDownloadCount = 0

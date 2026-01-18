@@ -53,32 +53,40 @@ struct ContentView: View {
     }
 
     private func startInitialSync() {
+        NSLog("🚀 [ContentView] startInitialSync called")
         needsInitialSync = false
 
         // Check if database has notes already (from previous session)
         // Note: Database is initialized early in NoteCoveApp.init()
         let dbManager = DatabaseManager.shared
         let existingNotes = (try? dbManager.fetchNotes()) ?? []
+        NSLog("💾 [ContentView] Database has %d existing notes", existingNotes.count)
         if existingNotes.isEmpty {
             // Database is empty - show sync progress
+            NSLog("📊 [ContentView] Showing sync progress UI")
             showingSyncProgress = true
             Task {
                 do {
-                    _ = try await syncService.fullSync()
+                    let synced = try await syncService.fullSync()
+                    NSLog("✅ [ContentView] Initial sync complete: %d notes", synced)
                     // Auto-dismiss if sync completed quickly
                     if case .complete = syncService.syncState {
                         showingSyncProgress = false
                     }
                 } catch {
+                    NSLog("❌ [ContentView] Initial sync failed: %@", error.localizedDescription)
                     print("[ContentView] Initial sync failed: \(error)")
                 }
             }
         } else {
             // Database has notes - do background sync without showing progress
+            NSLog("🔄 [ContentView] Starting background sync")
             Task {
                 do {
-                    _ = try await syncService.fullSync()
+                    let synced = try await syncService.fullSync()
+                    NSLog("✅ [ContentView] Background sync complete: %d notes", synced)
                 } catch {
+                    NSLog("❌ [ContentView] Background sync failed: %@", error.localizedDescription)
                     print("[ContentView] Background sync failed: \(error)")
                 }
             }
