@@ -60,7 +60,7 @@ class NoteEditorBridge: ObservableObject {
 
         let js = "NoteCoveEditor.applyRemoteUpdate('\(noteId)', '\(escapedBase64)')"
 
-        webView.evaluateJavaScript(js) { result, error in
+        webView.evaluateJavaScript(js) { _, error in
             if let error = error {
                 print("[NoteEditorBridge] Failed to push update: \(error)")
             } else {

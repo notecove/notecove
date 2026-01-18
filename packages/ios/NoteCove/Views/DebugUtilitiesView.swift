@@ -305,7 +305,7 @@ struct NoteStateInspector: View {
     }
 
     private func logStorageDirectories() {
-        let manager = StorageDirectoryManager.shared
+        _ = StorageDirectoryManager.shared
         DebugLogger.info("Logging active storage directories...", category: .storage)
         // Storage directories are managed internally
         DebugLogger.debug("Storage manager active", category: .storage)

@@ -58,7 +58,7 @@ actor OEmbedService {
             name: "Giphy",
             schemes: ["https://giphy.com/gifs/*", "https://media.giphy.com/media/*"],
             endpoint: "https://giphy.com/services/oembed"
-        ),
+        )
     ]
 
     private init() {}

@@ -303,7 +303,7 @@ extension CRDTManager {
     ///   - updateBase64: The Yjs update as base64 string
     /// - Throws: CRDTError if save fails
     func saveTaskUpdate(taskId: String, updateBase64: String) throws {
-        guard isInitialized, let bridge = bridge else {
+        guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
 
