@@ -62,6 +62,9 @@ packages/desktop/.electron-vite/
 packages/desktop/dist-electron/
 packages/desktop/release/
 
+# Xcode
+xcuserdata/
+*.xcuserstate
 *.pbxuser
 *.mode1v3
 *.mode2v3
@@ -71,6 +74,8 @@ packages/desktop/release/
 *.ipa
 *.dSYM.zip
 *.dSYM
+DerivedData/
+*.xcworkspace/xcuserdata/
 
 # Local database
 *.db
