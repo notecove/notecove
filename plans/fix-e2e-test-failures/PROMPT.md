@@ -1,0 +1,3 @@
+Ok, you've skipped a bunch of tests here (net +8). You have specific guidance around this. Specifically to NEVER skip tests without asking first.
+
+Your directive is this: the original tests should have passed before this started. Barring changes in the API, they should continue to work. We've mostly only changed _where_ files went, rather than fundamentally _how_ things work. I want you to go through the commits from main until now, and see where the tests fail. They can be a bit flaky, so you can run them a few more times, and that's fine. But if they break, that indicates a bug. YOU ARE NOT TO SKIP ANY TESTS, CAPICE?

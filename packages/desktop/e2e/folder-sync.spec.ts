@@ -129,40 +129,64 @@ test.describe.serial('folder sync - cross-instance', () => {
   // Helper functions
   async function updateFolder(
     window: Page,
+    sdId: string,
     folderId: string,
     updates: { name?: string; parentId?: string | null }
-  ): Promise<{ id: string; name: string; parentId: string | null }> {
+  ): Promise<void> {
+    // Use folder.rename for name changes, folder.move for parent changes
+    if (updates.name !== undefined) {
+      await window.evaluate(
+        async ({ sdId, folderId, newName }) => {
+          return (
+            window as unknown as {
+              electronAPI: {
+                folder: {
+                  rename: (sdId: string, folderId: string, newName: string) => Promise<void>;
+                };
+              };
+            }
+          ).electronAPI.folder.rename(sdId, folderId, newName);
+        },
+        { sdId, folderId, newName: updates.name }
+      );
+    }
+    if (updates.parentId !== undefined) {
+      await window.evaluate(
+        async ({ sdId, folderId, newParentId }) => {
+          return (
+            window as unknown as {
+              electronAPI: {
+                folder: {
+                  move: (
+                    sdId: string,
+                    folderId: string,
+                    newParentId: string | null
+                  ) => Promise<void>;
+                };
+              };
+            }
+          ).electronAPI.folder.move(sdId, folderId, newParentId);
+        },
+        { sdId, folderId, newParentId: updates.parentId }
+      );
+    }
+  }
+
+  async function deleteFolder(window: Page, sdId: string, folderId: string): Promise<void> {
     return window.evaluate(
-      async ({ folderId, updates }) => {
+      async ({ sdId, folderId }) => {
         return (
           window as unknown as {
             electronAPI: {
               folder: {
-                update: (
-                  folderId: string,
-                  updates: { name?: string; parentId?: string | null }
-                ) => Promise<{ id: string; name: string; parentId: string | null }>;
+                delete: (sdId: string, folderId: string) => Promise<void>;
               };
             };
           }
-        ).electronAPI.folder.update(folderId, updates);
+        ).electronAPI.folder.delete(sdId, folderId);
       },
-      { folderId, updates }
+      { sdId, folderId }
     );
-  }
-
-  async function deleteFolder(window: Page, folderId: string): Promise<void> {
-    return window.evaluate(async (folderId) => {
-      return (
-        window as unknown as {
-          electronAPI: {
-            folder: {
-              delete: (folderId: string) => Promise<void>;
-            };
-          };
-        }
-      ).electronAPI.folder.delete(folderId);
-    }, folderId);
   }
 
   test('folder created in instance 1 syncs to instance 2', async () => {
@@ -214,7 +238,7 @@ test.describe.serial('folder sync - cross-instance', () => {
     expect(initialFolder?.name).toBe('Original Name');
 
     // Rename folder in instance 1
-    await updateFolder(window1, folder.id, { name: 'Renamed Folder' });
+    await updateFolder(window1, sdId, folder.id, { name: 'Renamed Folder' });
     console.log('[Folder Sync Test] Folder renamed in instance 1');
 
     // Wait for rename to sync
@@ -252,7 +276,7 @@ test.describe.serial('folder sync - cross-instance', () => {
     expect(initialChild?.parentId).toBeNull();
 
     // Move child folder under parent in instance 1
-    await updateFolder(window1, childFolder.id, { parentId: parentFolder.id });
+    await updateFolder(window1, sdId, childFolder.id, { parentId: parentFolder.id });
     console.log('[Folder Sync Test] Child folder moved under parent in instance 1');
 
     // Wait for move to sync
@@ -286,7 +310,7 @@ test.describe.serial('folder sync - cross-instance', () => {
     expect(existingFolder).toBeTruthy();
 
     // Delete folder in instance 1
-    await deleteFolder(window1, folder.id);
+    await deleteFolder(window1, sdId, folder.id);
     console.log('[Folder Sync Test] Folder deleted in instance 1');
 
     // Wait for deletion to sync

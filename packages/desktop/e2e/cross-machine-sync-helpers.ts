@@ -241,19 +241,22 @@ export async function createNote(
 }
 
 /**
- * List all notes (including deleted ones)
+ * List all notes (including deleted ones) for the specified SD
  */
 export async function listNotes(
-  window: Page
+  window: Page,
+  sdId: string
 ): Promise<{ id: string; title: string; deleted: boolean }[]> {
-  return window.evaluate(async () => {
+  return window.evaluate(async (sdId) => {
     const api = window as unknown as {
       electronAPI: {
-        note: { list: () => Promise<{ id: string; title: string; deleted: boolean }[]> };
+        note: {
+          list: (sdId: string) => Promise<{ id: string; title: string; deleted: boolean }[]>;
+        };
       };
     };
-    return api.electronAPI.note.list();
-  });
+    return api.electronAPI.note.list(sdId);
+  }, sdId);
 }
 
 /**

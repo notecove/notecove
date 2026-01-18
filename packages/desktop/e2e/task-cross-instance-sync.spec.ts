@@ -131,18 +131,18 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
   });
 
   // Helper functions
-  async function listNotes(window: Page): Promise<{ id: string; title: string }[]> {
-    return window.evaluate(async () => {
+  async function listNotes(window: Page, sdId: string): Promise<{ id: string; title: string }[]> {
+    return window.evaluate(async (sdId) => {
       return (
         window as unknown as {
           electronAPI: {
             note: {
-              list: () => Promise<{ id: string; title: string }[]>;
+              list: (sdId: string) => Promise<{ id: string; title: string }[]>;
             };
           };
         }
-      ).electronAPI.note.list();
-    });
+      ).electronAPI.note.list(sdId);
+    }, sdId);
   }
 
   async function getProject(
@@ -214,7 +214,7 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     await window1.waitForTimeout(2000);
 
     // Get note list from instance 1
-    const notes1 = await listNotes(window1);
+    const notes1 = await listNotes(window1, sdId);
     console.log(
       '[Task Full Sync Test] Notes in instance 1:',
       notes1.map((n) => n.title)
@@ -228,7 +228,7 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     await window2.waitForTimeout(5000);
 
     // Get note list from instance 2
-    const notes2 = await listNotes(window2);
+    const notes2 = await listNotes(window2, sdId);
     console.log(
       '[Task Full Sync Test] Notes in instance 2:',
       notes2.map((n) => n.title)

@@ -177,7 +177,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
     await window2.waitForTimeout(12000);
 
     // Verify note exists in instance 2
-    const notesBefore = await listNotes(window2);
+    const notesBefore = await listNotes(window2, sdId);
     const noteInInstance2 = notesBefore.find((n) => n.id === note.id);
     expect(noteInInstance2).toBeTruthy();
     expect(noteInInstance2?.deleted).toBe(false);
@@ -191,7 +191,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
     await window2.waitForTimeout(15000);
 
     // Verify note is marked deleted in instance 2
-    const notesAfter = await listNotes(window2);
+    const notesAfter = await listNotes(window2, sdId);
     const deletedNote = notesAfter.find((n) => n.id === note.id);
 
     console.log('[Deletion Sync Test] Note in instance 2 after deletion:', deletedNote);
@@ -252,6 +252,8 @@ test.describe.serial('deletion sync - vector clocks', () => {
   });
 
   test('deletion log entries created with vector clocks', async () => {
+    const sdId = await getFirstSdId(window1);
+
     // Create and delete a note
     const note = await createNote(window1, sdId, null, 'Vector Clock Test Note');
     console.log('[Deletion Sync Test] Note created:', note.id);
@@ -350,6 +352,8 @@ test.describe.serial('deletion sync - vector clocks', () => {
   });
 
   test('multiple concurrent deletions converge correctly', async () => {
+    const sdId = await getFirstSdId(window1);
+
     // Create notes in instance 1
     const note1 = await createNote(window1, sdId, null, 'Concurrent Delete 1');
     const note2 = await createNote(window1, sdId, null, 'Concurrent Delete 2');
@@ -361,7 +365,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
     await window2.waitForTimeout(12000);
 
     // Verify both notes exist in instance 2
-    const notesBefore = await listNotes(window2);
+    const notesBefore = await listNotes(window2, sdId);
     expect(notesBefore.find((n) => n.id === note1.id)).toBeTruthy();
     expect(notesBefore.find((n) => n.id === note2.id)).toBeTruthy();
 
@@ -378,8 +382,8 @@ test.describe.serial('deletion sync - vector clocks', () => {
     await window2.waitForTimeout(10000);
 
     // Both instances should see both deletions
-    const notesInInstance1 = await listNotes(window1);
-    const notesInInstance2 = await listNotes(window2);
+    const notesInInstance1 = await listNotes(window1, sdId);
+    const notesInInstance2 = await listNotes(window2, sdId);
 
     console.log('[Deletion Sync Test] Notes in instance 1:', notesInInstance1.length);
     console.log('[Deletion Sync Test] Notes in instance 2:', notesInInstance2.length);
@@ -411,7 +415,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
     await window2.waitForTimeout(12000);
 
     // Verify note exists in instance 2
-    const notesBefore = await listNotes(window2);
+    const notesBefore = await listNotes(window2, sdId);
     expect(notesBefore.find((n) => n.id === note.id)).toBeTruthy();
 
     // Delete note in instance 1
@@ -423,7 +427,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
     await window2.waitForTimeout(8000);
 
     // Verify deletion in instance 2
-    const notesAfterDelete = await listNotes(window2);
+    const notesAfterDelete = await listNotes(window2, sdId);
     const deletedNote = notesAfterDelete.find((n) => n.id === note.id);
     if (deletedNote) {
       expect(deletedNote.deleted).toBe(true);
@@ -471,7 +475,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
     console.log('[Deletion Sync Test] Instance 2 restarted');
 
     // Verify deletion persisted
-    const notesAfterRestart = await listNotes(window2);
+    const notesAfterRestart = await listNotes(window2, sdId);
     const deletedNoteAfterRestart = notesAfterRestart.find((n) => n.id === note.id);
 
     if (deletedNoteAfterRestart) {
