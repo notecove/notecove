@@ -238,7 +238,7 @@ struct OnboardingView: View {
         LegalAcceptanceView(
             onAccept: {
                 logLegal("User accepted legal terms")
-                LegalAcceptanceManager.shared.storeAcceptance()
+                appState.completeLegalAcceptance()
                 currentStep = .welcome
             },
             onDecline: {

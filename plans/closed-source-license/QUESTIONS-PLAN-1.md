@@ -20,8 +20,7 @@ C) **Keep it as-is for now** - If you're still distributing alpha builds to test
 
 Which approach?
 
-A -- though put it in the top-level readme for future me when I set it up on another machine
----
+## A -- though put it in the top-level readme for future me when I set it up on another machine
 
 ## Minor Items (No Action Needed Unless You Disagree)
 

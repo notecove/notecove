@@ -44,17 +44,20 @@ I've identified the following locations that reference Apache 2.0 licensing or o
 For closed-source alpha software, common approaches include:
 
 **Option A - "Proprietary"**:
+
 ```
 Proprietary Software
 © 2025 Drew Csillag. All rights reserved.
 ```
 
 **Option B - "All Rights Reserved" (simpler)**:
+
 ```
 © 2025 Drew Csillag. All rights reserved.
 ```
 
 **Option C - "Pre-Release / Alpha Notice"**:
+
 ```
 © 2025 Drew Csillag. All rights reserved.
 This is pre-release software. Commercial license terms pending.
@@ -63,15 +66,18 @@ This is pre-release software. Commercial license terms pending.
 Which approach do you prefer for the About dialog and website footer?
 
 B and it should be 2026 (it's january 18,2026 today)
+
 ### 2. GitHub Links
 
 The website has several references to GitHub:
+
 - "View on GitHub" hero button
 - "Contribute to NoteCove" link in features
 - GitHub link in installation guide
 - Commented GitHub social link in nav
 
 Should these:
+
 - A) Be removed entirely (since it's now closed source)?
 - B) Be kept as-is (if the repo will remain public but read-only)?
 - C) Be replaced with something else (e.g., a contact link)?
@@ -90,6 +96,7 @@ A
 ### 4. LICENSE File
 
 You mentioned deleting the LICENSE file. Should I:
+
 - A) Create a simple proprietary notice file in its place
 - B) Leave no LICENSE file (typical for closed-source)
 - C) Create a COPYRIGHT file instead
@@ -99,6 +106,7 @@ C
 ### 5. README.md License Section
 
 The README currently says "Apache License 2.0 - See LICENSE for details." Should this:
+
 - A) Be removed entirely
 - B) Be replaced with a copyright/proprietary notice
 

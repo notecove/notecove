@@ -11,6 +11,33 @@ import type { ConfigManager } from './config/manager';
 import { logLegal } from './legal-config';
 import { join } from 'path';
 
+/**
+ * Check if app is running from dist-electron/main
+ */
+function isAppPathInDistElectronMain(): boolean {
+  return app.getAppPath().includes('dist-electron/main');
+}
+
+/**
+ * Get the path to the legal dialog HTML file
+ */
+function getLegalDialogRendererPath(): string {
+  if (isAppPathInDistElectronMain()) {
+    return join(app.getAppPath(), '..', 'renderer/legal-dialog/index.html');
+  }
+  return join(app.getAppPath(), 'dist-electron/renderer/legal-dialog/index.html');
+}
+
+/**
+ * Get the path to the legal dialog preload script
+ */
+function getLegalDialogPreloadPath(): string {
+  if (isAppPathInDistElectronMain()) {
+    return join(app.getAppPath(), '..', 'preload/legal-dialog.js');
+  }
+  return join(app.getAppPath(), 'dist-electron/preload/legal-dialog.js');
+}
+
 export interface LegalAcceptanceResult {
   accepted: boolean;
   version: string;
@@ -82,14 +109,14 @@ export async function showLegalDialog(version: string): Promise<boolean> {
 
     const window = new BrowserWindow({
       width: 600,
-      height: 500,
+      height: 650,
       resizable: false,
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
       title: 'Terms and Privacy Notice',
       webPreferences: {
-        preload: join(__dirname, '../preload/legal-dialog.js'),
+        preload: getLegalDialogPreloadPath(),
         contextIsolation: true,
         nodeIntegration: false,
       },
@@ -97,12 +124,10 @@ export async function showLegalDialog(version: string): Promise<boolean> {
 
     // Load the legal dialog HTML
     const isDev = !app.isPackaged;
-    if (isDev) {
-      // In development, serve from file system
-      void window.loadFile(join(__dirname, '../../src/renderer/legal-dialog/index.html'));
+    if (process.env['NODE_ENV'] === 'test' || !isDev || !process.env['ELECTRON_RENDERER_URL']) {
+      void window.loadFile(getLegalDialogRendererPath());
     } else {
-      // In production, serve from packaged app
-      void window.loadFile(join(__dirname, '../renderer/legal-dialog/index.html'));
+      void window.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/legal-dialog/index.html`);
     }
 
     // Handle user response

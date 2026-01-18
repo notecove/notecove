@@ -21,7 +21,10 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if !appState.hasCompletedOnboarding {
+            if appState.needsLegalAcceptance {
+                // Show standalone legal acceptance screen
+                StandaloneLegalAcceptanceView()
+            } else if !appState.hasCompletedOnboarding {
                 OnboardingView()
             } else if !storageManager.hasAccess {
                 // Storage directory not accessible - show appropriate UI

@@ -7,11 +7,13 @@ This document explains the manual steps needed to complete the iOS legal accepta
 The following Swift files have been created and need to be added to the Xcode project:
 
 ### 1. Legal Configuration
+
 - **Location**: `packages/ios/NoteCove/Constants/LegalConfig.swift`
 - **Purpose**: Provides UserDefaults keys, production URLs to legal documents, debug logging, and LegalAcceptanceManager
 - **Add to target**: NoteCove
 
 ### 2. Legal Acceptance View
+
 - **Location**: `packages/ios/NoteCove/Views/LegalAcceptanceView.swift`
 - **Purpose**: SwiftUI view for displaying legal terms and collecting user acceptance
 - **Add to target**: NoteCove

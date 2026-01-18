@@ -247,9 +247,9 @@
       document.querySelectorAll('.link-button').forEach((link) => {
         link.addEventListener('click', (e) => {
           e.preventDefault();
-          const url = e.target.href;
-          if (url && url !== '#' && ipcRenderer) {
-            ipcRenderer.send('open-external', url);
+          const href = e.target.getAttribute('href');
+          if (href && href !== '#' && ipcRenderer) {
+            ipcRenderer.send('open-external', href);
           }
         });
       });

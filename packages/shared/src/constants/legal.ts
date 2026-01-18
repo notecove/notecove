@@ -32,9 +32,10 @@ export interface LegalVersionConfig {
 export function getLegalVersion(): LegalVersionConfig {
   try {
     // Path to legal-version.json relative to this file
-    // This file is at: packages/shared/src/constants/legal.ts
-    // legal-version.json is at: legal-version.json
-    const configPath = join(__dirname, '../../../../legal-version.json');
+    // After compilation, this file is at: packages/shared/dist/cjs/constants/legal.js
+    // legal-version.json is at: legal-version.json (repo root)
+    // Need to go up 6 levels: constants -> cjs -> dist -> shared -> packages -> root
+    const configPath = join(__dirname, '../../../../../legal-version.json');
     const configContent = readFileSync(configPath, 'utf-8');
     return JSON.parse(configContent) as LegalVersionConfig;
   } catch (error) {

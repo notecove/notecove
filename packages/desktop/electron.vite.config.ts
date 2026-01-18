@@ -31,6 +31,8 @@ export default defineConfig({
           index: resolve(__dirname, 'src/preload/index.ts'),
           // Profile picker preload
           'profile-picker': resolve(__dirname, 'src/preload/profile-picker.ts'),
+          // Legal dialog preload
+          'legal-dialog': resolve(__dirname, 'src/preload/legal-dialog.ts'),
         },
       },
     },
@@ -44,6 +46,8 @@ export default defineConfig({
           index: resolve(__dirname, 'src/renderer/index.html'),
           // Profile picker window (separate entry point)
           'profile-picker': resolve(__dirname, 'src/renderer/profile-picker/index.html'),
+          // Legal dialog window (separate entry point)
+          'legal-dialog': resolve(__dirname, 'src/renderer/legal-dialog/index.html'),
         },
       },
     },

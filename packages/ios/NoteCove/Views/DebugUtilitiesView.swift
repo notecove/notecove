@@ -34,6 +34,12 @@ struct DebugUtilitiesView: View {
                         Label("Notes", systemImage: "doc.text")
                     }
                     .tag(2)
+
+                AppStateDebugger()
+                    .tabItem {
+                        Label("App State", systemImage: "gearshape.2")
+                    }
+                    .tag(3)
             }
             .navigationTitle("Debug Utilities")
             .navigationBarTitleDisplayMode(.inline)
@@ -313,6 +319,135 @@ struct NoteStateInspector: View {
             let openDocs = bridge.invokeMethod("getOpenDocumentCount", withArguments: [])
             DebugLogger.debug("  Open documents: \(openDocs?.toInt32() ?? 0)", category: .crdt)
         }
+    }
+}
+
+// MARK: - App State Debugger
+
+struct AppStateDebugger: View {
+    @State private var acceptedVersion: String = ""
+    @State private var currentVersion: String = ""
+    @State private var hasCompletedOnboarding: Bool = false
+    @State private var showSetVersionSheet: Bool = false
+    @State private var newVersionInput: String = ""
+
+    var body: some View {
+        List {
+            Section("Legal Acceptance Status") {
+                LabeledContent("Current Version") {
+                    Text(currentVersion.isEmpty ? "Loading..." : currentVersion)
+                        .foregroundStyle(.secondary)
+                }
+
+                LabeledContent("Accepted Version") {
+                    Text(acceptedVersion.isEmpty ? "Not accepted" : acceptedVersion)
+                        .foregroundStyle(acceptedVersion.isEmpty ? .red : .green)
+                }
+
+                LabeledContent("Status") {
+                    Text(acceptedVersion == currentVersion ? "Up to date" : "Needs acceptance")
+                        .foregroundStyle(acceptedVersion == currentVersion ? .green : .orange)
+                }
+            }
+
+            Section("Onboarding Status") {
+                LabeledContent("Completed") {
+                    Text(hasCompletedOnboarding ? "Yes" : "No")
+                        .foregroundStyle(hasCompletedOnboarding ? .green : .orange)
+                }
+            }
+
+            Section("Test Actions") {
+                Button("Set Accepted Version...") {
+                    newVersionInput = acceptedVersion
+                    showSetVersionSheet = true
+                }
+
+                Button("Reset Legal Acceptance", role: .destructive) {
+                    resetLegalAcceptance()
+                }
+            }
+
+            Section("Quick Tests") {
+                Button("Simulate Upgrade (set to 1.0.0)") {
+                    setAcceptedVersion("1.0.0")
+                }
+                .disabled(currentVersion == "1.0.0")
+
+                Button("Set to Current Version") {
+                    setAcceptedVersion(currentVersion)
+                }
+                .disabled(acceptedVersion == currentVersion)
+            }
+
+            Section {
+                Text("Tip: After changing the accepted version, kill and restart the app to see the legal acceptance screen.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear {
+            loadState()
+        }
+        .sheet(isPresented: $showSetVersionSheet) {
+            NavigationView {
+                Form {
+                    Section {
+                        TextField("Version", text: $newVersionInput)
+                            .autocapitalization(.none)
+                    } header: {
+                        Text("Accepted Version")
+                    } footer: {
+                        Text("Enter any version string (e.g., 1.0.0, 1.0.1, 2.0.0)")
+                    }
+
+                    Section("Examples") {
+                        Button("1.0.0") { newVersionInput = "1.0.0" }
+                        Button("1.0.1") { newVersionInput = "1.0.1" }
+                        Button("2.0.0") { newVersionInput = "2.0.0" }
+                    }
+                }
+                .navigationTitle("Set Accepted Version")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            showSetVersionSheet = false
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Set") {
+                            setAcceptedVersion(newVersionInput)
+                            showSetVersionSheet = false
+                        }
+                        .disabled(newVersionInput.isEmpty)
+                    }
+                }
+            }
+        }
+    }
+
+    private func loadState() {
+        currentVersion = LegalVersionManager.shared.getCurrentLegalVersion()
+        acceptedVersion = UserDefaults.standard.string(forKey: "acceptedTermsVersion") ?? ""
+        hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+    }
+
+    private func setAcceptedVersion(_ version: String) {
+        if version.isEmpty {
+            UserDefaults.standard.removeObject(forKey: "acceptedTermsVersion")
+            print("[AppStateDebugger] Legal acceptance cleared")
+        } else {
+            UserDefaults.standard.set(version, forKey: "acceptedTermsVersion")
+            print("[AppStateDebugger] Legal acceptance set to: \(version)")
+        }
+        loadState()
+    }
+
+    private func resetLegalAcceptance() {
+        LegalAcceptanceManager.shared.resetAcceptance()
+        print("[AppStateDebugger] Legal acceptance reset")
+        loadState()
     }
 }
 

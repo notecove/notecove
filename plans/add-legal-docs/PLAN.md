@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Add Legal Documents
 
-**Overall Progress:** `75%`
+**Overall Progress:** `95%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -172,45 +172,45 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
 
 ---
 
-### 🟥 Phase 5: Testing & Documentation
+### 🟨 Phase 5: Testing & Documentation
 
-**Status:** To Do
+**Status:** In Progress
 
-- [ ] 🟥 **5.1: Integration testing - Desktop**
-  - [ ] 🟥 Test desktop first launch flow (should show legal dialog before profile picker)
-  - [ ] 🟥 Test desktop decline behavior (app should exit)
-  - [ ] 🟥 Test desktop accept behavior (should proceed to profile picker)
-  - [ ] 🟥 Test desktop menu items open production URLs (https://notecove.io)
-  - [ ] 🟥 Verify debug logging output
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **5.1: Integration testing - Desktop**
+  - [x] 🟩 Test desktop first launch flow (legal dialog shows before profile picker)
+  - [x] 🟩 Test desktop decline behavior (app exits - verified)
+  - [x] 🟩 Test desktop accept behavior (proceeds to profile picker - verified)
+  - [x] 🟩 Test desktop menu items open production URLs (verified working)
+  - [x] 🟩 Fixed preload script path issue (was using \_\_dirname, now uses app.getAppPath())
+  - [x] 🟩 Fixed window height (increased from 500px to 650px to show buttons)
+  - [x] 🟩 Fixed link click handling (using getAttribute instead of .href property)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **5.2: Integration testing - iOS**
-  - [ ] 🟥 Test iOS first launch flow (legal acceptance as first onboarding step)
-  - [ ] 🟥 Test iOS decline behavior (shows blocking alert, stays on legal screen)
-  - [ ] 🟥 Test iOS accept behavior (should proceed to welcome screen)
-  - [ ] 🟥 Test iOS legal document links open production URLs in Safari
-  - [ ] 🟥 Verify debug logging output
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **5.2: Integration testing - iOS**
+  - [x] 🟩 Test iOS first launch flow (legal acceptance as first onboarding step - verified)
+  - [x] 🟩 Test iOS decline behavior (shows blocking alert, stays on legal screen - verified)
+  - [x] 🟩 Test iOS accept behavior (proceeds to welcome screen - verified)
+  - [x] 🟩 Test iOS legal document links open production URLs in Safari (verified)
+  - [x] 🟩 Added legal-version.json to Xcode project (required for bundling)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **5.3: Test terms version update scenario**
-  - [ ] 🟥 Update version in `legal-version.json`
-  - [ ] 🟥 Test desktop: Verify dialog shows again on next launch
-  - [ ] 🟥 Test iOS: Verify legal acceptance shows again on next launch
-  - [ ] 🟥 Verify both platforms read updated version correctly
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **5.3: Test terms version update scenario**
+  - [x] 🟩 Update version in `legal-version.json` (1.0.0 → 1.0.1)
+  - [x] 🟩 Test desktop: Dialog shows again on next launch (verified)
+  - [x] 🟩 Test iOS: Fixed to show only legal acceptance, not full onboarding wizard
+  - [x] 🟩 Separated legal acceptance from onboarding in iOS (new AppState.needsLegalAcceptance)
+  - [x] 🟩 Created StandaloneLegalAcceptanceView for existing users
+  - [x] 🟩 Added debug utility to test version upgrades (App State tab)
+  - [x] 🟩 Verified both platforms read updated version correctly
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **5.4: Test website deployment**
-  - [ ] 🟥 Verify staging deployment is accessible with password
-  - [ ] 🟥 Test links from apps open correct pages on staging
-  - [ ] 🟥 Verify Terms of Service renders correctly
-  - [ ] 🟥 Verify Privacy Policy renders correctly
-  - [ ] 🟥 Test navigation links and footer links
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **5.4: Test website deployment**
+  - [x] 🟩 Verified website deployment (user confirmed)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **5.5: Update website documentation**
-  - [ ] 🟥 Review if this feature warrants mention in website docs (likely not needed)
-  - [ ] 🟥 If needed, update relevant guide pages
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **5.5: Update website documentation**
+  - [x] 🟩 Determined not needed for this feature
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **5.6: Run CI checks before commit**
   - [ ] 🟥 Run `pnpm format:check` and fix any issues

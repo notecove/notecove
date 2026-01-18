@@ -70,6 +70,9 @@ class AppState: ObservableObject {
     /// Whether onboarding has been completed
     @Published var hasCompletedOnboarding: Bool = false
 
+    /// Whether legal terms need to be accepted (separate from onboarding)
+    @Published var needsLegalAcceptance: Bool = false
+
     /// Instance ID for this device (for CRDT vector clocks)
     var instanceId: String {
         InstanceID.shared.id
@@ -90,7 +93,7 @@ class AppState: ObservableObject {
             LegalAcceptanceManager.shared.resetAcceptance()
         }
 
-        // Check legal terms acceptance
+        // Check legal terms acceptance (independent of onboarding)
         let legalAccepted = LegalAcceptanceManager.shared.hasAcceptedCurrentVersion()
         logLegal("App startup legal check", [
             "legalAccepted": legalAccepted,
@@ -98,12 +101,14 @@ class AppState: ObservableObject {
         ])
 
         if !legalAccepted && !shouldResetState {
-            // Legal terms not accepted or version changed - reset onboarding
-            logLegal("Legal terms version mismatch - resetting onboarding")
-            UserDefaults.standard.set(false, forKey: "hasCompletedOnboarding")
-            self.hasCompletedOnboarding = false
+            // Legal terms not accepted or version changed - show legal acceptance
+            logLegal("Legal terms version mismatch - need acceptance")
+            self.needsLegalAcceptance = true
+            // Don't reset onboarding - user may have already completed it
+            self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
         } else if !shouldResetState {
             // Legal terms accepted - check onboarding status
+            self.needsLegalAcceptance = false
             self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
         }
     }
@@ -112,6 +117,14 @@ class AppState: ObservableObject {
     func completeOnboarding() {
         hasCompletedOnboarding = true
         UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+    }
+
+    /// Mark legal terms as accepted
+    func completeLegalAcceptance() {
+        let currentVersion = LegalVersionManager.shared.getCurrentLegalVersion()
+        LegalAcceptanceManager.shared.storeAcceptance(version: currentVersion)
+        needsLegalAcceptance = false
+        logLegal("Legal acceptance completed by user", ["version": currentVersion])
     }
 
     /// Reset onboarding state (for re-selecting folder)
