@@ -293,21 +293,24 @@ final class BackgroundSyncService: ObservableObject {
 
         let sdId = activeDir.id
 
-        // Group entries by noteId, keeping highest sequence per instance
-        var noteEntries: [String: ActivityEntry] = [:]
+        // Group entries by itemId, keeping highest sequence per instance
+        var itemEntries: [String: ActivityEntry] = [:]
         for entry in entries {
-            let existing = noteEntries[entry.noteId]
+            let existing = itemEntries[entry.itemId]
             if existing == nil || entry.sequence > existing!.sequence {
-                noteEntries[entry.noteId] = entry
+                itemEntries[entry.itemId] = entry
             }
         }
 
-        print("[BackgroundSyncService] syncFromActivity: \(noteEntries.count) notes to sync")
+        print("[BackgroundSyncService] syncFromActivity: \(itemEntries.count) items to sync")
 
         var syncedAny = false
         let now = Date()
 
-        for (noteId, entry) in noteEntries {
+        for (itemId, entry) in itemEntries {
+            // For now, only sync notes (itemType == "note")
+            guard entry.itemType == "note" else { continue }
+            let noteId = itemId
             // Sync immediately with whatever CRDT files are available
             do {
                 _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)

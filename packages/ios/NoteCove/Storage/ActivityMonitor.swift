@@ -114,8 +114,8 @@ class ActivityMonitor: ObservableObject {
         let entries = activitySync.syncFromOtherInstances()
 
         if !entries.isEmpty {
-            let noteIds = Set(entries.map { $0.noteId })
-            print("[ActivityMonitor] Detected changes in \(noteIds.count) notes from \(entries.count) entries")
+            let itemIds = Set(entries.map { $0.itemId })
+            print("[ActivityMonitor] Detected changes in \(itemIds.count) items from \(entries.count) entries")
             onActivityDetected?(entries)
         }
     }
