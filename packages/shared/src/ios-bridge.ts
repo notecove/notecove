@@ -127,6 +127,7 @@ interface NoteCoveBridge {
   closeNote(noteId: string): void;
   isNoteOpen(noteId: string): boolean; // Check if a note is currently open
   moveNoteToFolder(noteId: string, folderId: string | null): string; // Move note to folder, returns update base64
+  setPinned(noteId: string, pinned: boolean): string; // Set pinned state, returns update base64
 
   // Comment operations
   getCommentThreads(noteId: string): SerializedCommentThread[];
@@ -1052,6 +1053,24 @@ const bridge: NoteCoveBridge = {
     const metadata = doc.getMap('metadata');
     doc.transact(() => {
       metadata.set('folderId', folderId);
+      metadata.set('modified', Date.now());
+    });
+
+    // Return the update as base64 so Swift can save it
+    const stateBytes = Y.encodeStateAsUpdate(doc);
+    return uint8ArrayToBase64(stateBytes);
+  },
+
+  setPinned(noteId: string, pinned: boolean): string {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    // Update the note's pinned metadata
+    const metadata = doc.getMap('metadata');
+    doc.transact(() => {
+      metadata.set('pinned', pinned);
       metadata.set('modified', Date.now());
     });
 

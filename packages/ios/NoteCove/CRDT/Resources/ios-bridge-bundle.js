@@ -10558,6 +10558,19 @@ ${err.toString()}`);
       const stateBytes = encodeStateAsUpdate(doc2);
       return uint8ArrayToBase64(stateBytes);
     },
+    setPinned(noteId, pinned) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        throw new Error(`Note ${noteId} is not open`);
+      }
+      const metadata = doc2.getMap("metadata");
+      doc2.transact(() => {
+        metadata.set("pinned", pinned);
+        metadata.set("modified", Date.now());
+      });
+      const stateBytes = encodeStateAsUpdate(doc2);
+      return uint8ArrayToBase64(stateBytes);
+    },
     // ==================== Folder Tree Operations ====================
     createFolderTree(sdId) {
       if (openFolderTrees.has(sdId)) {

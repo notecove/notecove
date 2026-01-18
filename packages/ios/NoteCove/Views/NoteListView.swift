@@ -148,6 +148,12 @@ struct NoteListView: View {
                                 } else {
                                     // Normal context menu
                                     Button {
+                                        togglePinNote(note)
+                                    } label: {
+                                        Label(note.isPinned ? "Unpin" : "Pin", systemImage: note.isPinned ? "pin.slash" : "pin")
+                                    }
+
+                                    Button {
                                         noteToMove = note
                                         loadAvailableFolders()
                                         showingMoveSheet = true
@@ -717,6 +723,27 @@ struct NoteListView: View {
             } catch {
                 print("[NoteListView] Error moving note: \(error)")
                 errorMessage = "Could not move note"
+            }
+        }
+    }
+
+    // MARK: - Pin Operation
+
+    private func togglePinNote(_ note: Note) {
+        Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try await crdtManager.togglePinNote(noteId: note.id, sdId: note.sdId)
+
+                print("[NoteListView] Toggled pin for note \(note.id)")
+            } catch {
+                print("[NoteListView] Error toggling pin: \(error)")
+                errorMessage = "Could not toggle pin"
             }
         }
     }

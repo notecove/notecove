@@ -283,10 +283,8 @@ describe('Multi-SD Bugs', () => {
   });
 
   describe('Bug 2: Folder structure shared between SDs', () => {
-    it(
-      'should maintain separate folder structures for different SDs',
-      async () => {
-        // Mock two SDs
+    it('should maintain separate folder structures for different SDs', async () => {
+      // Mock two SDs
       const sd1 = {
         id: 'sd-1',
         name: 'Personal',
@@ -362,9 +360,7 @@ describe('Multi-SD Bugs', () => {
         },
         { timeout: 10000 }
       );
-      },
-      15000 // Increase timeout to 15 seconds for this test
-    );
+    }, 15000); // Increase timeout to 15 seconds for this test
 
     it('should not share folder updates between SDs', async () => {
       const sd1 = {

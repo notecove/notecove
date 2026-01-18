@@ -27,6 +27,7 @@ struct NoteEditorView: View {
     @State private var commentInputText = ""
     @State private var showingDeleteConfirmation = false
     @State private var breadcrumbPath: String = ""  // Breadcrumb path for navigation
+    @State private var displayIsPinned: Bool  // Reactive pin state for optimistic UI
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -44,6 +45,7 @@ struct NoteEditorView: View {
         self._isMaximized = isMaximized
         self.onNoteLinkClicked = onNoteLinkClicked
         self._displayTitle = State(initialValue: note.title)
+        self._displayIsPinned = State(initialValue: note.isPinned)
     }
 
     var body: some View {
@@ -167,8 +169,8 @@ struct NoteEditorView: View {
                     }
                 }
 
-                Button(action: {}) {
-                    Label("Pin", systemImage: note.isPinned ? "pin.fill" : "pin")
+                Button(action: { togglePin() }) {
+                    Label(displayIsPinned ? "Unpin" : "Pin", systemImage: displayIsPinned ? "pin.fill" : "pin")
                 }
 
                 Button(action: { showCommentPanel = true }) {
@@ -243,6 +245,7 @@ struct NoteEditorView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             refreshDisplayTitle()
+            refreshDisplayIsPinned()
         }
         .photosPicker(isPresented: $showingImagePicker, selection: $selectedPhoto, matching: .images)
         .onChange(of: selectedPhoto) { _, newValue in
@@ -476,6 +479,43 @@ struct NoteEditorView: View {
             }
         } catch {
             print("[NoteEditorView] Error refreshing display title: \(error)")
+        }
+    }
+
+    /// Refresh the display pinned state from the database
+    /// Called when .notesDidChange notification is received
+    private func refreshDisplayIsPinned() {
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        do {
+            if let updatedRecord = try dbManager.fetchNote(id: note.id) {
+                if updatedRecord.pinned != displayIsPinned {
+                    print("[NoteEditorView] Updating displayIsPinned: \(displayIsPinned) -> \(updatedRecord.pinned)")
+                    displayIsPinned = updatedRecord.pinned
+                }
+            }
+        } catch {
+            print("[NoteEditorView] Error refreshing display pinned state: \(error)")
+        }
+    }
+
+    /// Toggle the pinned state of the current note
+    private func togglePin() {
+        // Optimistic UI update
+        displayIsPinned.toggle()
+
+        Task {
+            do {
+                try await CRDTManager.shared.togglePinNote(noteId: note.id, sdId: note.sdId)
+                print("[NoteEditorView] Pin toggled for note \(note.id)")
+            } catch {
+                // Revert optimistic update on failure
+                await MainActor.run {
+                    displayIsPinned.toggle()
+                }
+                print("[NoteEditorView] Error toggling pin: \(error)")
+            }
         }
     }
 

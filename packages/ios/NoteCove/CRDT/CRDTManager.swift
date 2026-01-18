@@ -1262,6 +1262,151 @@ final class CRDTManager: ObservableObject {
         print("[CRDTManager] Moved note \(noteId) to folder: \(folderId ?? "All Notes")")
     }
 
+    /// Toggle the pinned state of a note
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdId: The storage directory ID
+    /// - Throws: CRDTError if the operation fails
+    @MainActor
+    func togglePinNote(noteId: String, sdId: String) async throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Get current pinned state from database
+        let dbManager = DatabaseManager.shared
+        guard let note = try dbManager.fetchNote(id: noteId) else {
+            throw CRDTError.fileNotFound("Note \(noteId) not found in database")
+        }
+
+        let newPinned = !note.pinned
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+
+        // Get SD URL
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        guard FileManager.default.fileExists(atPath: notesDir.path) else {
+            throw CRDTError.fileNotFound(notesDir.path)
+        }
+
+        let logsDir = notesDir.appendingPathComponent("logs")
+
+        // Check if note is already open, otherwise load it
+        let wasOpen = isNoteOpen(noteId: noteId)
+
+        if !wasOpen {
+            // Load the note from disk
+            bridge.invokeMethod("createNote", withArguments: [noteId])
+
+            if FileManager.default.fileExists(atPath: logsDir.path) {
+                let files = try FileManager.default.contentsOfDirectory(
+                    at: logsDir,
+                    includingPropertiesForKeys: nil
+                )
+
+                let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+                for file in sortedFiles {
+                    let filename = file.lastPathComponent
+                    guard filename.hasSuffix(".crdtlog") else { continue }
+
+                    let data = try Data(contentsOf: file)
+                    let base64 = data.base64EncodedString()
+                    bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
+
+                    if let exception = jsContext?.exception {
+                        print("[CRDTManager] Error applying log file \(filename): \(exception)")
+                        jsContext?.exception = nil
+                    }
+                }
+            }
+        }
+
+        // Set the pinned state
+        guard let result = bridge.invokeMethod("setPinned", withArguments: [noteId, newPinned]),
+              let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            if !wasOpen {
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+            }
+            throw CRDTError.javaScriptError("Failed to set pinned state")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen {
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+            }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        let profileId = ProfileID.shared.id
+        let instanceId = InstanceID.shared.id
+        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+
+        // Get sequence number
+        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
+
+        guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
+              let filename = filenameResult.toString() else {
+            if !wasOpen {
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+            }
+            throw CRDTError.javaScriptError("Failed to generate log filename")
+        }
+
+        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [updateBase64, timestamp, sequenceNumber]),
+              let logDataBase64 = logDataResult.toString() else {
+            if !wasOpen {
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+            }
+            throw CRDTError.javaScriptError("Failed to create log file")
+        }
+
+        guard let logData = Data(base64Encoded: logDataBase64) else {
+            if !wasOpen {
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+            }
+            throw CRDTError.invalidBase64
+        }
+
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let fileURL = logsDir.appendingPathComponent(filename)
+        try logData.write(to: fileURL)
+
+        // Record activity
+        ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
+
+        // Close the note if we opened it
+        if !wasOpen {
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+        }
+
+        // Update database
+        try dbManager.upsertNote(NoteRecord(
+            id: note.id,
+            title: note.title,
+            sdId: note.sdId,
+            folderId: note.folderId,
+            created: note.created,
+            modified: now,
+            deleted: note.deleted,
+            pinned: newPinned,
+            contentPreview: note.contentPreview,
+            contentText: note.contentText
+        ))
+
+        // Post notification for UI update
+        NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+        print("[CRDTManager] Toggled pin for note \(noteId): \(newPinned)")
+    }
+
     /// Extract headings from a note for link autocomplete
     /// Note: Loads and closes the note if not already open
     /// - Parameter noteId: The note ID

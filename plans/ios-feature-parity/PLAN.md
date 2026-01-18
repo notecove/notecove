@@ -348,6 +348,7 @@ No manual resizing needed for individual variants.
 - [x] 🟩 Update PLAN.md
 
 **Implementation Notes:**
+
 - TagFilterer implements AND logic matching desktop behavior
 - TagCounter sorts tags by count descending, then alphabetically
 - Filtering applies reactively when tagFilters state changes
@@ -367,6 +368,7 @@ No manual resizing needed for individual variants.
 - [x] 🟩 Update PLAN.md
 
 **Implementation Notes:**
+
 - Tags panel placed at bottom of sidebar using Section in List
 - Pills wrap naturally using custom FlowLayout protocol
 - Search filters tags with case-insensitive substring matching
@@ -395,6 +397,7 @@ No manual resizing needed for individual variants.
 6. **Tag Filtering Logic** - AND logic (notes must have ALL included tags, NONE of excluded)
 
 **Files Created:**
+
 - `packages/ios/NoteCoveTests/TagsTests.swift` - Comprehensive tag filtering tests
 - `packages/ios/NoteCove/Utilities/TagFilterer.swift` - Tag filtering logic with AND semantics
 - `packages/ios/NoteCove/Utilities/TagCounter.swift` - Tag counting and sorting utilities
@@ -403,6 +406,7 @@ No manual resizing needed for individual variants.
 - `packages/ios/NoteCove/Views/TagsSheetView.swift` - Modal sheet version (fallback)
 
 **Files Modified:**
+
 - `packages/ios/NoteCove/Views/ContentView.swift` - Added tagFilters state binding
 - `packages/ios/NoteCove/Views/FolderTreeView.swift` - Embedded tags panel, added loadAllNotes()
 - `packages/ios/NoteCove/Views/NoteListView.swift` - Added tag filtering to displayedNotes
@@ -438,6 +442,7 @@ No manual resizing needed for individual variants.
 - NavigationSplitView's automatic behavior preserved for all navigation
 
 **Files Modified:**
+
 - `ContentView.swift` - Added isEditorMaximized @AppStorage, controlled columnVisibility
 - `NoteEditorView.swift` - Added isMaximized binding parameter and maximize toggle button
 
@@ -483,6 +488,7 @@ No manual resizing needed for individual variants.
 - Automatically updates when switching between notes
 
 **Files Modified:**
+
 - `NoteEditorView.swift` - Added breadcrumbPath state, buildBreadcrumbPath() method, custom toolbar title with subtitle
 
 **What Was Implemented:**
@@ -513,21 +519,25 @@ No manual resizing needed for individual variants.
 The implementation is already correct and doesn't need any changes:
 
 **NoteListView.createNewNote() (line 558):**
+
 ```swift
 let noteId = try crdtManager.createNewNote(folderId: folder?.id)
 let newNote = Note(..., folderId: folder?.id, ...)
 ```
 
 **ContentView (line 130):**
+
 ```swift
 NoteListView(folder: selectedFolder, ...)
 ```
 
 **FolderTreeView selection logic:**
+
 - When "All Notes" or SD selected: `selectedFolder = nil` (line 262)
 - When folder selected: `selectedFolder = folders.first { $0.id == folderId }` (line 258)
 
 **Expected Behavior:**
+
 - ✅ Creating note in "All Notes" view → `folderId = nil` (root note)
 - ✅ Creating note in folder view → `folderId = folder.id`
 - ✅ Creating note in SD view (no folder) → `folderId = nil` (root note in that SD)
@@ -537,11 +547,13 @@ NoteListView(folder: selectedFolder, ...)
 Initial analysis showed implementation was correct, but runtime testing revealed critical issues:
 
 **Issues Found:**
+
 1. **Breadcrumb missing folder path** - Only showed SD name, not folder hierarchy
 2. **Notes lost folderId after sync** - Note created in folder would move to root after background sync
 3. **Editor maximized on app launch** - @AppStorage persisted state across sessions
 
 **Root Causes:**
+
 1. **Folders not in database** - BackgroundSyncService only synced notes, not folders
 2. **FolderId not in CRDT** - Note creation didn't set folderId in CRDT metadata, only in DB
 3. **Persistent maximize state** - @AppStorage made maximize state permanent
@@ -559,6 +571,7 @@ Initial analysis showed implementation was correct, but runtime testing revealed
 - [x] 🟩 Update PLAN.md
 
 **What Now Works:**
+
 - ✅ Folders synced to database on initial sync
 - ✅ Notes created with folderId persisted in CRDT metadata
 - ✅ Breadcrumb shows full path: "SD Name › Folder › Subfolder"

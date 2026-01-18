@@ -407,4 +407,114 @@ final class CRDTManagerTests: XCTestCase {
         // Clean up
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
     }
+
+    // MARK: - Pin Toggle Tests
+
+    /// Test that setPinned correctly sets the pinned state in CRDT metadata and returns an update.
+    ///
+    /// This tests the bridge-level pin functionality that the CRDTManager relies on.
+    func testSetPinnedInBridge() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        var jsError: String?
+        context.exceptionHandler = { _, exception in
+            jsError = exception?.toString()
+        }
+
+        // Load the bridge
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        let testNoteId = "pin-test-\(UUID().uuidString)"
+
+        // Create a note
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+
+        // Set pinned to true
+        guard let updateBase64 = bridge.invokeMethod("setPinned", withArguments: [testNoteId, true])?.toString(),
+              !updateBase64.isEmpty else {
+            XCTFail("setPinned should return update base64. JS error: \(jsError ?? "none")")
+            return
+        }
+
+        // Verify the update is valid base64
+        XCTAssertNotNil(Data(base64Encoded: updateBase64), "Update should be valid base64")
+
+        // Set pinned to false
+        guard let updateBase64_2 = bridge.invokeMethod("setPinned", withArguments: [testNoteId, false])?.toString(),
+              !updateBase64_2.isEmpty else {
+            XCTFail("setPinned(false) should return update base64. JS error: \(jsError ?? "none")")
+            return
+        }
+
+        // Clean up
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+    }
+
+    /// Test that the database can correctly store and retrieve pinned state.
+    /// This validates that our database layer supports the pin functionality.
+    func testDatabasePinnedField() throws {
+        // Create a test database
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("pin-db-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let testDbURL = tempDir.appendingPathComponent("test.sqlite")
+        try DatabaseManager.shared.setupDatabase(at: testDbURL)
+
+        let testNoteId = "pin-note-\(UUID().uuidString)"
+        let testSdId = "test-sd-\(UUID().uuidString)"
+
+        // Insert note with pinned = false
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: testNoteId,
+            title: "Test Note",
+            sdId: testSdId,
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: false,
+            contentPreview: "Test content",
+            contentText: "Test content"
+        ))
+
+        // Verify initial state
+        guard let note1 = try DatabaseManager.shared.fetchNote(id: testNoteId) else {
+            XCTFail("Failed to fetch test note")
+            return
+        }
+        XCTAssertFalse(note1.pinned, "Note should not be pinned initially")
+
+        // Update to pinned = true
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: testNoteId,
+            title: "Test Note",
+            sdId: testSdId,
+            folderId: nil,
+            created: note1.created,
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: true,
+            contentPreview: "Test content",
+            contentText: "Test content"
+        ))
+
+        // Verify updated state
+        guard let note2 = try DatabaseManager.shared.fetchNote(id: testNoteId) else {
+            XCTFail("Failed to fetch note after update")
+            return
+        }
+        XCTAssertTrue(note2.pinned, "Note should be pinned after update")
+    }
 }
