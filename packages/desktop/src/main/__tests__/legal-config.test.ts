@@ -14,7 +14,8 @@ jest.mock('electron', () => ({
 
 describe('getLegalUrls', () => {
   it('should return localhost URLs in development mode', () => {
-    (app.isPackaged as boolean) = false;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (app as any).isPackaged = false;
 
     const urls = getLegalUrls();
 
@@ -23,7 +24,8 @@ describe('getLegalUrls', () => {
   });
 
   it('should return production URLs when packaged', () => {
-    (app.isPackaged as boolean) = true;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (app as any).isPackaged = true;
 
     const urls = getLegalUrls();
 
@@ -54,10 +56,7 @@ describe('logLegal', () => {
     const testData = { version: '1.0.0' };
     logLegal('Test message with data', testData);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[Legal'),
-      testData
-    );
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('[Legal'), testData);
     expect(consoleLogSpy).toHaveBeenCalledWith(
       expect.stringContaining('] Test message with data'),
       testData
@@ -68,9 +67,11 @@ describe('logLegal', () => {
     logLegal('Timestamped message');
 
     const callArgs = consoleLogSpy.mock.calls[0];
-    const logMessage = callArgs[0] as string;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const logMessage = callArgs[0];
 
     // Check for ISO timestamp pattern
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     expect(logMessage).toMatch(/\[Legal \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   });
 });

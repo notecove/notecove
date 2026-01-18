@@ -57,5 +57,6 @@ export * from './profiles';
 export * from './markdown';
 export * from './feature-flags';
 export * from './oembed';
+export * from './constants/legal';
 // Note: editor module is excluded from typecheck (browser-only code)
 // Import directly from '@notecove/shared/src/editor' when needed

@@ -39,6 +39,8 @@ import { WebServerManager } from './web-server/manager';
 import { selectProfile } from './app-profile';
 // Note: initializeDefaultSD and loadAndRegisterSDs removed - SD initialization now inline
 import { registerBasicIPCHandlers } from './app-ipc-setup';
+import { ensureLegalAcceptance } from './legal-acceptance';
+import { registerLegalHandlers } from './ipc/handlers/legal-handlers';
 import { ProfilePresenceManager } from './profile-presence-manager';
 import { ProfilePresenceReader } from './profile-presence-reader';
 import { WindowStateManager } from './window-state-manager';
@@ -265,7 +267,7 @@ void app.whenReady().then(async () => {
       console.log(JSON.stringify(config, null, 2));
     }
 
-    // Initialize config manager early (needed for feature flag check)
+    // Initialize config manager early (needed for feature flag check and legal acceptance)
     // This is also initialized in initializeDatabase, but we need it here first
     if (!configManager) {
       const configPath = process.env['TEST_CONFIG_PATH'] ?? undefined;
@@ -300,12 +302,25 @@ void app.whenReady().then(async () => {
       }
     }
 
+    // Register legal IPC handlers (needed for legal dialog)
+    registerLegalHandlers();
+
     // Profile selection - skip if in test mode
     // Test mode is indicated by TEST_STORAGE_DIR, TEST_DB_PATH, or NODE_ENV=test
     const isTestMode =
       !!process.env['TEST_STORAGE_DIR'] ||
       !!process.env['TEST_DB_PATH'] ||
       process.env['NODE_ENV'] === 'test';
+
+    // Check legal acceptance before profile selection (skip in test mode)
+    if (!isTestMode) {
+      const legalAccepted = await ensureLegalAcceptance(configManager);
+      if (!legalAccepted) {
+        console.log('[Legal] User declined legal terms - exiting application');
+        app.quit();
+        return;
+      }
+    }
 
     // Track initialization data from wizard (username/handle only)
     // Note: initialStoragePath removed - SD is created during profile creation

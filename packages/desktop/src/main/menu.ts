@@ -12,6 +12,7 @@ import type { IPCHandlers } from './ipc';
 import type { WebServerManager } from './web-server/manager';
 import type { WindowStateManager } from './window-state-manager';
 import { showProfilePicker } from './profile-picker';
+import { getLegalUrls } from './legal-config';
 
 /**
  * Dependencies required by the menu system
@@ -649,6 +650,21 @@ export function createMenu(deps: MenuDependencies): void {
           label: 'Report Issue',
           click: () => {
             void shell.openExternal('https://github.com/drewcsillag/notecove/issues/new');
+          },
+        },
+        { type: 'separator' as const },
+        {
+          label: 'Terms of Service',
+          click: () => {
+            const urls = getLegalUrls();
+            void shell.openExternal(urls.termsOfService);
+          },
+        },
+        {
+          label: 'Privacy Policy',
+          click: () => {
+            const urls = getLegalUrls();
+            void shell.openExternal(urls.privacyPolicy);
           },
         },
         ...(!isMac
