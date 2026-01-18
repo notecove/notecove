@@ -12,14 +12,14 @@ import Foundation
  */
 
 /// Legal version configuration from legal-version.json
-struct LegalVersionConfig: Codable {
+struct LegalVersionConfig: Codable, Sendable {
     let version: String
     let lastUpdated: String
     let description: String
 }
 
 /// Legal version manager for reading and validating legal terms version
-class LegalVersionManager {
+final class LegalVersionManager: Sendable {
     /// Shared singleton instance
     static let shared = LegalVersionManager()
 

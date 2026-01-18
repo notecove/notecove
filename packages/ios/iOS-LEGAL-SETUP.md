@@ -8,7 +8,7 @@ The following Swift files have been created and need to be added to the Xcode pr
 
 ### 1. Legal Configuration
 - **Location**: `packages/ios/NoteCove/Constants/LegalConfig.swift`
-- **Purpose**: Provides UserDefaults keys, environment-aware URLs, debug logging, and LegalAcceptanceManager
+- **Purpose**: Provides UserDefaults keys, production URLs to legal documents, debug logging, and LegalAcceptanceManager
 - **Add to target**: NoteCove
 
 ### 2. Legal Acceptance View

@@ -13,20 +13,7 @@ jest.mock('electron', () => ({
 }));
 
 describe('getLegalUrls', () => {
-  it('should return localhost URLs in development mode', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (app as any).isPackaged = false;
-
-    const urls = getLegalUrls();
-
-    expect(urls.termsOfService).toBe('http://localhost:5173/termsofservice.html');
-    expect(urls.privacyPolicy).toBe('http://localhost:5173/privacypolicy.html');
-  });
-
-  it('should return production URLs when packaged', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (app as any).isPackaged = true;
-
+  it('should always return production URLs', () => {
     const urls = getLegalUrls();
 
     expect(urls.termsOfService).toBe('https://notecove.io/termsofservice.html');

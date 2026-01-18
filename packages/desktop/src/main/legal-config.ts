@@ -12,21 +12,12 @@ export interface LegalUrls {
 }
 
 /**
- * Get legal document URLs based on environment
+ * Get legal document URLs
  *
- * - Production: https://notecove.io
- * - Development: http://localhost:5173 (VitePress dev server)
+ * Always returns production URLs to the authoritative legal documents
+ * at https://notecove.io
  */
 export function getLegalUrls(): LegalUrls {
-  const isDev = !app.isPackaged;
-
-  if (isDev) {
-    return {
-      termsOfService: 'http://localhost:5173/termsofservice.html',
-      privacyPolicy: 'http://localhost:5173/privacypolicy.html',
-    };
-  }
-
   return {
     termsOfService: 'https://notecove.io/termsofservice.html',
     privacyPolicy: 'https://notecove.io/privacypolicy.html',

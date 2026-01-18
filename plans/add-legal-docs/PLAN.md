@@ -20,9 +20,9 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
 - Desktop: Show legal acceptance dialog before profile picker on first launch
 - iOS: Integrate legal acceptance as first step in existing onboarding flow
 - Version tracking: Single source of truth, re-show dialog when terms version changes
-- Decline behavior: Exit app (research iOS guidelines first)
+- Decline behavior: Exit app on desktop, blocking view on iOS (per App Store guidelines)
 - Menu access: Add menu items to access terms from both desktop and iOS apps
-- Development mode: Support localhost URLs for testing before deployment
+- Production URLs: Always link to authoritative documents at notecove.io
 - Debug logging: Log terms acceptance flow for debugging
 
 ---
@@ -178,17 +178,15 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
   - [ ] 🟥 Test desktop first launch flow (should show legal dialog before profile picker)
   - [ ] 🟥 Test desktop decline behavior (app should exit)
   - [ ] 🟥 Test desktop accept behavior (should proceed to profile picker)
-  - [ ] 🟥 Test desktop menu items open correct URLs
-  - [ ] 🟥 Test desktop development mode (localhost URLs)
+  - [ ] 🟥 Test desktop menu items open production URLs (https://notecove.io)
   - [ ] 🟥 Verify debug logging output
   - [ ] 🟥 Update PLAN.md
 
 - [ ] 🟥 **5.2: Integration testing - iOS**
   - [ ] 🟥 Test iOS first launch flow (legal acceptance as first onboarding step)
-  - [ ] 🟥 Test iOS decline behavior (per guidelines from task 4.1)
+  - [ ] 🟥 Test iOS decline behavior (shows blocking alert, stays on legal screen)
   - [ ] 🟥 Test iOS accept behavior (should proceed to welcome screen)
-  - [ ] 🟥 Test iOS Settings entries open correct URLs
-  - [ ] 🟥 Test iOS development mode (localhost URLs)
+  - [ ] 🟥 Test iOS legal document links open production URLs in Safari
   - [ ] 🟥 Verify debug logging output
   - [ ] 🟥 Update PLAN.md
 
@@ -239,12 +237,11 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
 - Both platforms store acceptance app-wide (not per-profile)
 - iOS exit behavior depends on App Store guidelines research (task 4.1)
 
-### Environment-Aware URL Configuration
+### Legal Document URL Configuration
 
-- **Production**: `https://notecove.io/termsofservice.html` and `https://notecove.io/privacypolicy.html`
-- **Development**: `http://localhost:5173/termsofservice.html` and `http://localhost:5173/privacypolicy.html`
-- Both desktop and iOS apps detect environment and use appropriate URLs
-- Development mode allows testing before website deployment
+- **URLs**: `https://notecove.io/termsofservice.html` and `https://notecove.io/privacypolicy.html`
+- Both desktop and iOS apps always link to production URLs
+- Production URLs ensure users always see the authoritative legal documents
 
 ### Website Deployment
 
