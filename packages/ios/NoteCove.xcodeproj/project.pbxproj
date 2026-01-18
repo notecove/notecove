@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 63;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -31,7 +31,6 @@
 		49414E4346EC0788FBE58C30 /* TagsSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3798D154BAC71E1CEF16849 /* TagsSheetView.swift */; };
 		4FA884E032E2B234AD77FF2A /* TagFilterer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4830235D307FF70C8E51FAD6 /* TagFilterer.swift */; };
 		506097A920F8B9AFDD3C2173 /* ios-editor-bundle.js in Resources */ = {isa = PBXBuildFile; fileRef = F68B5A42A22C91E69C3AFBA5 /* ios-editor-bundle.js */; };
-		54A8D36CD16CA6E8523DFD49 /* StandaloneLegalAcceptanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E50743B09FF7C20B5BB6803 /* StandaloneLegalAcceptanceView.swift */; };
 		5607C2CC43061D971E50383A /* CRDTManager+Tasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461CE4129B0FD80DE1B4868D /* CRDTManager+Tasks.swift */; };
 		58AFEE6E58D154A144DE5E4F /* TaskStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AF9E5075BF6E1CD05CFE504 /* TaskStorageTests.swift */; };
 		58C15EE097677690580191B7 /* SharedUtilitiesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0B57504566AEF4FF6CC883 /* SharedUtilitiesBridge.swift */; };
@@ -149,7 +148,6 @@
 		908880A716BD8039A5B7AB30 /* ActivityMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityMonitor.swift; sourceTree = "<group>"; };
 		9321BEDA245CC75B1AE6EF74 /* FolderTreeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderTreeView.swift; sourceTree = "<group>"; };
 		9764E24E7D5F2C7D7F556884 /* Folder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Folder.swift; sourceTree = "<group>"; };
-		9E50743B09FF7C20B5BB6803 /* StandaloneLegalAcceptanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandaloneLegalAcceptanceView.swift; sourceTree = "<group>"; };
 		A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditorView.swift; sourceTree = "<group>"; };
 		A3798D154BAC71E1CEF16849 /* TagsSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagsSheetView.swift; sourceTree = "<group>"; };
 		A8504B1BF2CFCDD9DFA7A139 /* LegalConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalConfig.swift; sourceTree = "<group>"; };
@@ -309,7 +307,6 @@
 				CB0D032179A2E5AB04CDAE8A /* Assets.xcassets */,
 				FAE371D9267609B12C06B891 /* Info.plist */,
 				28CEAE8EFEC3858B16D601FF /* legal-version.json */,
-				9E50743B09FF7C20B5BB6803 /* StandaloneLegalAcceptanceView.swift */,
 				0179812EE027B6739326B8E4 /* App */,
 				FA01D44DF6E199E05554E5BC /* Constants */,
 				2775B8CBB2DF72981F2AAF65 /* CRDT */,
@@ -490,9 +487,8 @@
 			mainGroup = BBE40DBD94520B0CD736B8DA;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+				78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB" */,
 			);
-			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -608,7 +604,6 @@
 				DA9BFBF400ECEDECEAA10D84 /* Schema.swift in Sources */,
 				2326D0CE8F3FA19B29BAB31D /* SettingsView.swift in Sources */,
 				58C15EE097677690580191B7 /* SharedUtilitiesBridge.swift in Sources */,
-				54A8D36CD16CA6E8523DFD49 /* StandaloneLegalAcceptanceView.swift in Sources */,
 				3E343150EFE2C941340F9337 /* StandaloneLegalAcceptanceView.swift in Sources */,
 				C3626DDCB1B05E5ACB08210A /* StorageDirectory.swift in Sources */,
 				E876014E0A8B668DCE00DCB2 /* StorageDirectoryManager.swift in Sources */,
@@ -951,7 +946,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */ = {
+		78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/groue/GRDB.swift";
 			requirement = {
@@ -964,7 +959,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		0C47157B589FE19A8E813B8E /* GRDB */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
+			package = 78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB" */;
 			productName = GRDB;
 		};
 /* End XCSwiftPackageProductDependency section */
