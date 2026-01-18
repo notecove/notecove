@@ -17,15 +17,16 @@ The E2E tests (`deletion-sync.spec.ts`, `folder-sync.spec.ts`, `task-cross-insta
 
 ### Results After Fixes
 
-| Test Category        | Status            | Notes                                           |
-| -------------------- | ----------------- | ----------------------------------------------- |
-| Note deletion sync   | ✅ PASS           | API signature fixed                             |
-| Folder creation sync | ✅ PASS           | Already worked                                  |
-| Folder rename sync   | ✅ PASS           | Fixed updateFolder helper                       |
-| Folder move sync     | ✅ PASS           | Fixed updateFolder helper                       |
-| Folder deletion sync | ✅ PASS           | Fixed deleteFolder helper                       |
-| Task deletion sync   | ❌ FAIL (correct) | Fails because projects don't sync (Phase 4-bis) |
-| Task creation sync   | ❌ FAIL (correct) | Fails because projects don't sync (Phase 4-bis) |
+| Test Category        | Status            | Notes                                            |
+| -------------------- | ----------------- | ------------------------------------------------ |
+| Note deletion sync   | ✅ PASS           | API signature fixed                              |
+| Folder creation sync | ✅ PASS           | Already worked                                   |
+| Folder rename sync   | ✅ PASS           | Fixed updateFolder helper                        |
+| Folder move sync     | ✅ PASS           | Fixed updateFolder helper                        |
+| Folder deletion sync | ✅ PASS           | Fixed deleteFolder helper                        |
+| Task deletion sync   | ❌ FAIL (correct) | Fails because projects don't sync (Phase 4-bis)  |
+| Task creation sync   | ❌ FAIL (correct) | Fails because projects don't sync (Phase 4-bis)  |
+| Filename collisions  | ✅ PASS           | Rewrote test to properly insert images via paste |
 
 The task tests fail for the **correct reason** now - projects are stored in SQLite per-instance and don't sync via CRDT yet. This is documented in the Phase 4-bis plan and will be addressed there.
 
@@ -59,12 +60,18 @@ The task tests fail for the **correct reason** now - projects are stored in SQLi
   - [x] 🟩 9 tests pass (note/folder sync)
   - [x] 🟩 Task tests fail for correct reason (projects don't sync)
 
+- [x] 🟩 **Step 7: Fix markdown-export-media filename collisions test**
+  - [x] 🟩 Original test used `media.saveForNote()` which only saves files, doesn't insert into note content
+  - [x] 🟩 Rewrote test to use clipboard + paste approach (same as `image-paste.spec.ts`)
+  - [x] 🟩 Test now properly inserts images via TipTap's `handlePaste` handler
+
 ## Files Modified
 
 1. `packages/desktop/e2e/cross-machine-sync-helpers.ts` - Fixed `listNotes` helper
 2. `packages/desktop/e2e/deletion-sync.spec.ts` - Fixed `listNotes` calls, added missing `sdId` definitions
 3. `packages/desktop/e2e/folder-sync.spec.ts` - Fixed `updateFolder` and `deleteFolder` helpers and call sites
 4. `packages/desktop/e2e/task-cross-instance-sync.spec.ts` - Fixed local `listNotes` helper and call sites
+5. `packages/desktop/e2e/markdown-export-media.spec.ts` - Rewrote filename collisions test to use clipboard paste
 
 ## Questions Answered
 
@@ -73,5 +80,5 @@ See [QUESTIONS-1.md](./QUESTIONS-1.md) and [QUESTIONS-2.md](./QUESTIONS-2.md) fo
 Key decisions:
 
 - **Task tests**: Fix API signatures so they fail for the right reason (A)
-- **markdown-export test**: Leave as-is, original already had similar skips (C)
+- **markdown-export test**: Initially left as-is (C), later rewrote to properly insert images via clipboard paste
 - **Git bisect**: Confirmed tests never passed - broken from day 1

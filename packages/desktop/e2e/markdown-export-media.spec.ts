@@ -491,8 +491,70 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
   });
 
   test('should handle filename collisions with numeric suffixes', async () => {
-    // Create two notes with the same title
+    // Create two notes with the same title, each with an embedded image.
+    // We use the clipboard + paste approach (same as image-paste.spec.ts) to properly
+    // insert images into the note content via TipTap's handlePaste.
     const createButton = page.locator('#middle-panel button[title="Create note"]');
+
+    // Helper to write a test image to clipboard using Electron's native API
+    async function writeTestImageToClipboard(): Promise<void> {
+      await electronApp.evaluate(async ({ clipboard, nativeImage }) => {
+        // Create a small 10x10 colored bitmap
+        const width = 10;
+        const height = 10;
+        const bytesPerPixel = 4; // RGBA
+        const buffer = Buffer.alloc(width * height * bytesPerPixel);
+
+        // Fill with colored pixels
+        for (let i = 0; i < width * height; i++) {
+          buffer[i * bytesPerPixel] = 255; // R
+          buffer[i * bytesPerPixel + 1] = 0; // G
+          buffer[i * bytesPerPixel + 2] = 0; // B
+          buffer[i * bytesPerPixel + 3] = 255; // A
+        }
+
+        const image = nativeImage.createFromBitmap(buffer, { width, height });
+        clipboard.writeImage(image);
+      });
+    }
+
+    // Helper to paste image from clipboard into the editor
+    async function pasteImageToEditor(): Promise<void> {
+      // Get the PNG data from clipboard
+      const pngBase64 = await electronApp.evaluate(async ({ clipboard }) => {
+        const image = clipboard.readImage();
+        const png = image.toPNG();
+        return png.toString('base64');
+      });
+
+      // Dispatch paste event with image data
+      await page.evaluate((base64Data) => {
+        const binaryString = atob(base64Data);
+        const bytes = new Uint8Array(binaryString.length);
+        for (let i = 0; i < binaryString.length; i++) {
+          bytes[i] = binaryString.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: 'image/png' });
+        const file = new File([blob], 'pasted-image.png', { type: 'image/png' });
+
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(file);
+
+        const pasteEvent = new ClipboardEvent('paste', {
+          clipboardData: dataTransfer,
+          bubbles: true,
+          cancelable: true,
+        });
+
+        const editor = document.querySelector('.ProseMirror');
+        if (editor) {
+          editor.dispatchEvent(pasteEvent);
+        }
+      }, pngBase64);
+
+      // Wait for the image to be processed and inserted
+      await page.waitForTimeout(2000);
+    }
 
     // Note 1
     await createButton.click();
@@ -503,6 +565,16 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await editor.type('Duplicate Title');
     await editor.press('Enter');
     await editor.type('First note content.');
+    await editor.press('Enter');
+
+    // Insert image into note 1 via clipboard paste
+    await writeTestImageToClipboard();
+    await pasteImageToEditor();
+
+    // Verify image was inserted
+    const imageNode1 = page.locator('.ProseMirror .notecove-image');
+    await expect(imageNode1).toBeVisible({ timeout: 5000 });
+    console.log('[E2E Media Export] Image inserted into note 1');
 
     await page.waitForTimeout(2000);
 
@@ -515,60 +587,16 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await editor.type('Duplicate Title');
     await editor.press('Enter');
     await editor.type('Second note content.');
+    await editor.press('Enter');
 
-    await page.waitForTimeout(2000);
+    // Insert image into note 2 via clipboard paste
+    await writeTestImageToClipboard();
+    await pasteImageToEditor();
 
-    // Add same-named media to both notes
-    const { noteIds, sdId } = await page.evaluate(async () => {
-      const api = window as unknown as {
-        electronAPI: {
-          note: {
-            list: (
-              sdId: string,
-              folderId?: string | null
-            ) => Promise<{ id: string; title: string }[]>;
-          };
-          sd: {
-            list: () => Promise<{ id: string }[]>;
-          };
-        };
-      };
-      const sds = await api.electronAPI.sd.list();
-      const sdId = sds[0]?.id;
-      if (!sdId) throw new Error('No SD found');
-      const notes = await api.electronAPI.note.list(sdId);
-      return { noteIds: notes.slice(0, 2).map((n) => n.id), sdId };
-    });
-
-    for (const noteId of noteIds) {
-      const testImage = await createTestImage(100, 100);
-      await page.evaluate(
-        async ({ sdId, noteId, imageData, filename }) => {
-          const api = window as unknown as {
-            electronAPI: {
-              media: {
-                saveForNote: (
-                  sdId: string,
-                  noteId: string,
-                  data: Uint8Array,
-                  mimeType: string,
-                  originalFilename: string
-                ) => Promise<{
-                  ordinal: number;
-                  filename: string;
-                  metadataFilename: string;
-                  mediaRef: string;
-                }>;
-              };
-            };
-          };
-
-          const uint8Array = new Uint8Array(imageData);
-          return api.electronAPI.media.saveForNote(sdId, noteId, uint8Array, 'image/png', filename);
-        },
-        { sdId, noteId, imageData: Array.from(testImage), filename: 'same-name.png' }
-      );
-    }
+    // Verify image was inserted
+    const imageNode2 = page.locator('.ProseMirror .notecove-image');
+    await expect(imageNode2).toBeVisible({ timeout: 5000 });
+    console.log('[E2E Media Export] Image inserted into note 2');
 
     await page.waitForTimeout(2000);
 
