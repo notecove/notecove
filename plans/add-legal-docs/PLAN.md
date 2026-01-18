@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Add Legal Documents
 
-**Overall Progress:** `95%`
+**Overall Progress:** `100%` ✅ **COMPLETE**
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -172,9 +172,9 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
 
 ---
 
-### 🟨 Phase 5: Testing & Documentation
+### 🟩 Phase 5: Testing & Documentation
 
-**Status:** In Progress
+**Status:** Complete
 
 - [x] 🟩 **5.1: Integration testing - Desktop**
   - [x] 🟩 Test desktop first launch flow (legal dialog shows before profile picker)
@@ -212,12 +212,13 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
   - [x] 🟩 Determined not needed for this feature
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **5.6: Run CI checks before commit**
-  - [ ] 🟥 Run `pnpm format:check` and fix any issues
-  - [ ] 🟥 Run `pnpm lint` and fix any issues
-  - [ ] 🟥 Run `pnpm typecheck` and fix any issues
-  - [ ] 🟥 Run `pnpm test` and fix any failures
-  - [ ] 🟥 Update PLAN.md with final status
+- [x] 🟩 **5.6: Run CI checks before commit**
+  - [x] 🟩 Run `pnpm format:check` - passed (fixed PLAN.md formatting)
+  - [x] 🟩 Run `pnpm lint` - passed (0 errors, only pre-existing warnings)
+  - [x] 🟩 Run `pnpm typecheck` - passed
+  - [x] 🟩 Run `pnpm test` - passed (all 2781 tests)
+  - [x] 🟩 Created commit: "fix: complete legal acceptance implementation and testing"
+  - [x] 🟩 Update PLAN.md with final status
 
 ---
 
