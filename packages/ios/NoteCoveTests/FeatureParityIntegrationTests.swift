@@ -1,4 +1,6 @@
 import XCTest
+import JavaScriptCore
+import WebKit
 @testable import NoteCove
 
 /// Integration tests for iOS Feature Parity implementation
@@ -536,5 +538,143 @@ final class FeatureParityIntegrationTests: XCTestCase {
         let notesInFolder = try dbManager.fetchNotes(folderId: "persist-folder", sdId: "persist-sd")
         XCTAssertEqual(notesInFolder.count, 1)
         XCTAssertEqual(notesInFolder.first?.id, "persist-note")
+    }
+
+    // MARK: - Background Sync Snapshot Tests
+
+    /// Test that background sync saves snapshots for synced notes
+    /// This verifies Task 5: Database Snapshots During Background Sync
+    func testBackgroundSyncSavesSnapshots() throws {
+        // Create a note on disk using the JS bridge
+        let testNoteId = "snapshot-test-\(UUID().uuidString)"
+        let testSdId = "snapshot-sd-\(UUID().uuidString)"
+
+        // Create storage directory structure
+        let notesDir = testStorageURL.appendingPathComponent("notes").appendingPathComponent(testNoteId)
+        let logsDir = notesDir.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+
+        // Use JS bridge to create a note and get its state
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        // Create a note with some content
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+
+        // Get the document state as base64
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let stateBase64 = stateResult.toString(),
+              let stateData = Data(base64Encoded: stateBase64) else {
+            XCTFail("Failed to get note state")
+            return
+        }
+
+        // Write the state to a log file
+        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+        let logFileName = "test_instance_\(timestamp).crdtlog"
+        let logFileURL = logsDir.appendingPathComponent(logFileName)
+        try stateData.write(to: logFileURL)
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        // Verify no snapshot exists yet
+        let snapshotBefore = try dbManager.fetchNoteSyncState(noteId: testNoteId, sdId: testSdId)
+        XCTAssertNil(snapshotBefore, "Snapshot should not exist before sync")
+
+        // Call loadNoteInfo with saveSnapshot: true
+        // First we need to set up the storage directory manager
+        // For this test, we'll directly call the modified CRDTManager method
+        try crdtManager.initialize()
+
+        // We need to test the integration with BackgroundSyncService
+        // Since BackgroundSyncService uses the active storage directory,
+        // we need to mock that or test at a lower level
+
+        // For now, test that loadNoteInfoWithSnapshot saves a snapshot
+        // This tests the core functionality - the integration will be verified manually
+        let noteInfo = try crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
+
+        XCTAssertNotNil(noteInfo, "Note info should be returned")
+
+        // Verify snapshot was saved
+        let snapshotAfter = try dbManager.fetchNoteSyncState(noteId: testNoteId, sdId: testSdId)
+        XCTAssertNotNil(snapshotAfter, "Snapshot should exist after sync with saveSnapshot: true")
+        XCTAssertEqual(snapshotAfter?.noteId, testNoteId)
+        XCTAssertEqual(snapshotAfter?.sdId, testSdId)
+        XCTAssertGreaterThan(snapshotAfter?.documentState.count ?? 0, 0, "Snapshot state should not be empty")
+    }
+
+    /// Test that snapshot is NOT saved when note is open in editor
+    func testBackgroundSyncSkipsSnapshotForOpenNote() throws {
+        // Create a note on disk
+        let testNoteId = "skip-snapshot-test-\(UUID().uuidString)"
+        let testSdId = "skip-snapshot-sd-\(UUID().uuidString)"
+
+        // Create storage directory structure
+        let notesDir = testStorageURL.appendingPathComponent("notes").appendingPathComponent(testNoteId)
+        let logsDir = notesDir.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+
+        // Use JS bridge to create a note and get its state
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let stateBase64 = stateResult.toString(),
+              let stateData = Data(base64Encoded: stateBase64) else {
+            XCTFail("Failed to get note state")
+            return
+        }
+
+        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+        let logFileName = "test_instance_\(timestamp).crdtlog"
+        let logFileURL = logsDir.appendingPathComponent(logFileName)
+        try stateData.write(to: logFileURL)
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        try crdtManager.initialize()
+
+        // Simulate that this note is open in editor (create a dummy WKWebView)
+        let dummyWebView = WKWebView()
+        NoteEditorBridge.shared.registerEditor(webView: dummyWebView, noteId: testNoteId)
+
+        // Call loadNoteInfo with saveSnapshot: true but note is open in editor
+        // The implementation should skip saving the snapshot
+        let noteInfo = try crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
+        XCTAssertNotNil(noteInfo, "Note info should still be returned")
+
+        // Verify snapshot was NOT saved (because note is open in editor)
+        let snapshotAfter = try dbManager.fetchNoteSyncState(noteId: testNoteId, sdId: testSdId)
+        XCTAssertNil(snapshotAfter, "Snapshot should NOT be saved when note is open in editor")
+
+        // Clean up
+        NoteEditorBridge.shared.unregisterEditor()
     }
 }

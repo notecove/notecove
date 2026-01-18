@@ -1,6 +1,17 @@
 import Foundation
 import Combine
 
+/// Helper for timestamped logging during performance debugging
+private let logDateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "HH:mm:ss.SSS"
+    return formatter
+}()
+
+private func logTimestamp() -> String {
+    return logDateFormatter.string(from: Date())
+}
+
 /// Sync state for tracking progress
 enum SyncState: Equatable {
     case notStarted
@@ -205,9 +216,11 @@ final class BackgroundSyncService: ObservableObject {
             }
         }
 
-        // Load note info via CRDT manager
-        let noteInfo = try crdtManager.loadNoteInfo(noteId: noteId)
-        print("[BackgroundSyncService] syncNote \(noteId): extracted title='\(noteInfo.title)', preview='\(noteInfo.preview.prefix(50))'")
+        // Load note info via CRDT manager and save snapshot (for faster future loads)
+        // Skip snapshot if note is currently open in editor (the overload handles this check)
+        print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): calling loadNoteInfo...")
+        let noteInfo = try crdtManager.loadNoteInfo(noteId: noteId, sdURL: sdURL, sdId: sdId, saveSnapshot: true)
+        print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): extracted title='\(noteInfo.title)', preview='\(noteInfo.preview.prefix(50))'")
 
         // Convert to database record
         let record = NoteRecord(
@@ -224,14 +237,15 @@ final class BackgroundSyncService: ObservableObject {
         )
 
         // Upsert to database
+        print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): calling upsertNote...")
         try dbManager.upsertNote(record)
-        print("[BackgroundSyncService] syncNote \(noteId): upserted to database")
+        print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): upserted to database")
 
         // Remove from pending/failed sets
         pendingNotes.remove(noteId)
         failedNotes.remove(noteId)
 
-        print("[BackgroundSyncService] Synced note \(noteId): \(noteInfo.title)")
+        print("[\(logTimestamp())] [BackgroundSyncService] Synced note \(noteId): \(noteInfo.title)")
         return true
     }
 
@@ -461,7 +475,7 @@ final class BackgroundSyncService: ObservableObject {
     func syncChangedNotes(_ noteIds: [String], fromOtherInstance: Bool = false, fromLocalAutoSave: Bool = false) async {
         // Log the caller for debugging
         let caller = fromOtherInstance ? "ActivityMonitor" : (fromLocalAutoSave ? "LocalAutoSave" : "SyncMonitor")
-        print("[BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
+        print("[\(logTimestamp())] [BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
 
         // For local auto-saves, only update the modified timestamp - skip full title extraction
         // This is a performance optimization to avoid loading all CRDT files on every keystroke

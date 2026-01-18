@@ -2,6 +2,17 @@
 import Foundation
 import JavaScriptCore
 
+/// Helper for timestamped logging during performance debugging
+private let logDateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "HH:mm:ss.SSS"
+    return formatter
+}()
+
+private func logTimestamp() -> String {
+    return logDateFormatter.string(from: Date())
+}
+
 /// Errors that can occur during CRDT operations
 enum CRDTError: Error, LocalizedError {
     case bridgeNotInitialized
@@ -723,14 +734,14 @@ final class CRDTManager: ObservableObject {
 
             if let successValue = success?.toBool(), successValue {
                 cachedVectorClock = cachedState.vectorClock
-                print("[CRDTManager] Loaded note \(noteId) from DB cache")
+                print("[\(logTimestamp())] [CRDTManager] Loaded note \(noteId) from DB cache")
             }
         }
 
         // If no cache, create a fresh note
         if cachedVectorClock == nil {
             bridge.invokeMethod("createNote", withArguments: [noteId])
-            print("[CRDTManager] No cache for note \(noteId), loading from scratch")
+            print("[\(logTimestamp())] [CRDTManager] No cache for note \(noteId), loading from scratch")
         }
 
         // Look for log files and apply only new ones (matches desktop's applyLogRecords logic)
@@ -778,9 +789,9 @@ final class CRDTManager: ObservableObject {
 
         let totalFiles = filesProcessed + filesSkipped
         if cachedVectorClock != nil {
-            print("[CRDTManager] Note \(noteId): \(newRecordsApplied) new records from \(filesProcessed) files, skipped \(filesSkipped) already-processed files (\(totalFiles) total)")
+            print("[\(logTimestamp())] [CRDTManager] Note \(noteId): \(newRecordsApplied) new records from \(filesProcessed) files, skipped \(filesSkipped) already-processed files (\(totalFiles) total)")
         } else {
-            print("[CRDTManager] Note \(noteId): loaded \(newRecordsApplied) records from \(totalFiles) files (no cache)")
+            print("[\(logTimestamp())] [CRDTManager] Note \(noteId): loaded \(newRecordsApplied) records from \(totalFiles) files (no cache)")
         }
 
         // Get the document state as base64
@@ -848,6 +859,91 @@ final class CRDTManager: ObservableObject {
             print("[CRDTManager] Saved snapshot for note \(noteId), state size: \(stateData.count) bytes")
         } catch {
             print("[CRDTManager] Failed to save snapshot for \(noteId): \(error)")
+        }
+    }
+
+    /// Save a snapshot AND update note metadata in one operation while note is still open
+    /// This avoids the expensive reload that syncChangedNotes would require
+    /// - Parameter noteId: The note ID
+    /// - Parameter sdId: The storage directory ID
+    func saveSnapshotAndUpdateMetadata(noteId: String, sdId: String) {
+        guard isInitialized, let bridge = bridge else { return }
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        // Get current document state
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
+              let stateBase64 = stateResult.toString(),
+              !stateBase64.isEmpty,
+              stateBase64 != "undefined" else {
+            print("[CRDTManager] saveSnapshotAndUpdateMetadata: note \(noteId) not open or no state")
+            return
+        }
+
+        // Get current vector clock
+        guard let clockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+              let vectorClock = clockResult.toString() else {
+            print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to get vector clock for \(noteId)")
+            return
+        }
+
+        // Extract metadata while note is still open
+        guard let metaResult = bridge.invokeMethod("extractNoteMetadata", withArguments: [noteId]),
+              let dict = metaResult.toDictionary() as? [String: Any],
+              let title = dict["title"] as? String,
+              let preview = dict["preview"] as? String,
+              let created = dict["created"] as? Double,
+              let modified = dict["modified"] as? Double,
+              let deleted = dict["deleted"] as? Bool,
+              let pinned = dict["pinned"] as? Bool else {
+            print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to extract metadata for \(noteId)")
+            return
+        }
+
+        let folderId = dict["folderId"] as? String
+
+        // Decode state to Data
+        guard let stateData = Data(base64Encoded: stateBase64) else {
+            print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to decode state for \(noteId)")
+            return
+        }
+
+        // Save sync state (snapshot)
+        let syncRecord = NoteSyncStateRecord(
+            noteId: noteId,
+            sdId: sdId,
+            vectorClock: vectorClock,
+            documentState: stateData,
+            updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+
+        do {
+            try dbManager.saveNoteSyncState(syncRecord)
+        } catch {
+            print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to save sync state for \(noteId): \(error)")
+        }
+
+        // Update note metadata
+        let noteRecord = NoteRecord(
+            id: noteId,
+            title: title,
+            sdId: sdId,
+            folderId: folderId,
+            created: Int64(created),
+            modified: Int64(modified),
+            deleted: deleted,
+            pinned: pinned,
+            contentPreview: preview,
+            contentText: preview
+        )
+
+        do {
+            try dbManager.upsertNote(noteRecord)
+            print("[CRDTManager] Saved snapshot and metadata for note \(noteId): '\(title)'")
+            NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        } catch {
+            print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to update note for \(noteId): \(error)")
         }
     }
 
@@ -1051,13 +1147,24 @@ final class CRDTManager: ObservableObject {
     /// - Parameter noteId: The note ID
     /// - Returns: NoteInfo with title, preview, folder, dates, etc.
     func loadNoteInfo(noteId: String) throws -> NoteInfo {
-        guard isInitialized, let bridge = bridge else {
-            throw CRDTError.bridgeNotInitialized
-        }
-
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
+        }
+        return try loadNoteInfo(noteId: noteId, sdURL: sdURL, sdId: activeDir.id, saveSnapshot: false)
+    }
+
+    /// Load a note and extract its metadata with optional snapshot saving
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdURL: The storage directory URL
+    ///   - sdId: The storage directory ID
+    ///   - saveSnapshot: If true, saves a snapshot to the database before closing (skipped if note is open in editor)
+    /// - Returns: NoteInfo with title, preview, folder, dates, etc.
+    func loadNoteInfo(noteId: String, sdURL: URL, sdId: String, saveSnapshot: Bool) throws -> NoteInfo {
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): starting...")
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
         }
 
         let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
@@ -1067,10 +1174,12 @@ final class CRDTManager: ObservableObject {
         }
 
         // Create the note in JS
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): creating note in JS...")
         bridge.invokeMethod("createNote", withArguments: [noteId])
 
         // Look for log files in the logs subdirectory
         let logsDir = notesDir.appendingPathComponent("logs")
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): loading log files...")
         if FileManager.default.fileExists(atPath: logsDir.path) {
             let files = try FileManager.default.contentsOfDirectory(
                 at: logsDir,
@@ -1089,7 +1198,9 @@ final class CRDTManager: ObservableObject {
                 let data = try Data(contentsOf: file)
                 let base64 = data.base64EncodedString()
 
-                bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
+                // Use applyLogFileWithTracking to populate the vector clock
+                // This is needed so that saved snapshots have accurate vector clocks
+                bridge.invokeMethod("applyLogFileWithTracking", withArguments: [noteId, base64, filename])
 
                 if let exception = jsContext?.exception {
                     print("[CRDTManager] Error applying log file \(filename): \(exception)")
@@ -1097,6 +1208,7 @@ final class CRDTManager: ObservableObject {
                 }
             }
         }
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): extracting metadata...")
 
         // Extract metadata using the bridge
         guard let result = bridge.invokeMethod("extractNoteMetadata", withArguments: [noteId]) else {
@@ -1123,9 +1235,17 @@ final class CRDTManager: ObservableObject {
         }
 
         let folderId = dict["folderId"] as? String
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): metadata extracted, title='\(title)'")
+
+        // Save snapshot before closing if requested (and note is not open in editor)
+        if saveSnapshot && NoteEditorBridge.shared.currentNoteId != noteId {
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): saving snapshot...")
+            saveSnapshotForNote(noteId: noteId, sdId: sdId, bridge: bridge)
+        }
 
         // Close the note to free memory
         bridge.invokeMethod("closeNote", withArguments: [noteId])
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): complete")
 
         return NoteInfo(
             id: id,
@@ -1137,6 +1257,57 @@ final class CRDTManager: ObservableObject {
             deleted: deleted,
             pinned: pinned
         )
+    }
+
+    /// Save a snapshot for a note that is currently open in the bridge
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdId: The storage directory ID
+    ///   - bridge: The JS bridge with the note open
+    private func saveSnapshotForNote(noteId: String, sdId: String, bridge: JSValue) {
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else {
+            print("[CRDTManager] saveSnapshotForNote: database not initialized")
+            return
+        }
+
+        // Get current document state
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
+              let stateBase64 = stateResult.toString(),
+              !stateBase64.isEmpty,
+              stateBase64 != "undefined" else {
+            print("[CRDTManager] saveSnapshotForNote: note \(noteId) not open or no state")
+            return
+        }
+
+        // Get current vector clock
+        guard let clockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+              let vectorClock = clockResult.toString() else {
+            print("[CRDTManager] saveSnapshotForNote: failed to get vector clock for \(noteId)")
+            return
+        }
+
+        // Decode state to Data
+        guard let stateData = Data(base64Encoded: stateBase64) else {
+            print("[CRDTManager] saveSnapshotForNote: failed to decode state for \(noteId)")
+            return
+        }
+
+        // Save to database
+        let record = NoteSyncStateRecord(
+            noteId: noteId,
+            sdId: sdId,
+            vectorClock: vectorClock,
+            documentState: stateData,
+            updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+
+        do {
+            try dbManager.saveNoteSyncState(record)
+            print("[CRDTManager] Saved snapshot for note \(noteId) during sync, state size: \(stateData.count) bytes")
+        } catch {
+            print("[CRDTManager] Failed to save snapshot for \(noteId) during sync: \(error)")
+        }
     }
 
     /// Load all notes and return their metadata

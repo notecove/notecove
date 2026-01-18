@@ -2492,10 +2492,13 @@ const NoteCoveEditor = {
       },
       onBlur: () => {
         postToSwift('blurred');
-        // Save immediately on blur - this ensures changes are persisted
-        // when user navigates away (before onDisappear can call flushPendingChanges)
-        cancelAutoSave();
-        performAutoSave();
+        // Save immediately on blur if there are pending changes
+        // This ensures changes are persisted when user navigates away
+        // Only save if there's actually a pending auto-save timer (unsaved changes)
+        if (autoSaveTimer) {
+          cancelAutoSave();
+          performAutoSave();
+        }
       },
     });
 
@@ -3088,9 +3091,12 @@ const NoteCoveEditor = {
    * the auto-save flow which sends the update via postToSwift('autoSave').
    */
   flushPendingChanges() {
-    // Cancel debounce timer and save immediately
-    cancelAutoSave();
-    performAutoSave();
+    // Only save if there are pending changes (autoSaveTimer is set)
+    // This prevents spurious writes when just viewing a note without editing
+    if (autoSaveTimer) {
+      cancelAutoSave();
+      performAutoSave();
+    }
   },
 
   destroy() {

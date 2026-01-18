@@ -231,17 +231,12 @@ struct NoteEditorView: View {
                 webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
             }
 
-            // Save snapshot for fast loading next time (before closing)
-            CRDTManager.shared.saveNoteSnapshot(noteId: note.id)
+            // Save snapshot AND extract metadata while note is still open in JS
+            // This avoids the expensive reload that syncChangedNotes would require
+            CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
 
             CRDTManager.shared.closeNote(noteId: note.id)
             NoteEditorBridge.shared.unregisterEditor()
-
-            // Extract title now that user is navigating away
-            // This is deferred from auto-saves to avoid CRDT loading during editing
-            Task {
-                await BackgroundSyncService.shared.syncChangedNotes([note.id])
-            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .noteDidSyncFromOtherInstance)) { notification in
             handleSyncNotification(notification)
@@ -346,11 +341,8 @@ struct NoteEditorView: View {
             }
             isEditing = false
 
-            // Extract title now that user finished editing
-            // This is deferred from auto-saves to avoid CRDT loading during editing
-            Task {
-                await BackgroundSyncService.shared.syncChangedNotes([note.id])
-            }
+            // Update metadata now that user finished editing (note is still in JS memory, so this is fast)
+            CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
         } else {
             // Entering edit mode
             isEditing = true
@@ -1134,6 +1126,15 @@ struct TipTapWebView: UIViewRepresentable {
                 let errorMessage = body["message"] as? String ?? "Unknown error"
                 print("[TipTapWebView] Error: \(errorMessage)")
                 parent.onError?(errorMessage)
+
+            case "debug":
+                // Debug messages from JS - useful for diagnosing Scribble input issues
+                let message = body["message"] as? String ?? "unknown"
+                print("[TipTapWebView] DEBUG: \(message)")
+                // Print all other fields for debugging
+                for (key, value) in body where key != "action" && key != "message" {
+                    print("  \(key): \(value)")
+                }
 
             case "imagePasted":
                 guard let base64 = body["base64"] as? String,
