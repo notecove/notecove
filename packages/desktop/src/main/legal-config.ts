@@ -1,10 +1,8 @@
 /**
  * Legal documents configuration
  *
- * Provides environment-aware URLs for Terms of Service and Privacy Policy
+ * Provides URLs for Terms of Service and Privacy Policy
  */
-
-import { app } from 'electron';
 
 export interface LegalUrls {
   termsOfService: string;

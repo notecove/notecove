@@ -6,7 +6,7 @@
  */
 
 import { BrowserWindow, app } from 'electron';
-import { getCurrentLegalVersion } from '@notecove/shared';
+import { getCurrentLegalVersion } from '@notecove/shared/src/constants/legal';
 import type { ConfigManager } from './config/manager';
 import { logLegal } from './legal-config';
 import { join } from 'path';

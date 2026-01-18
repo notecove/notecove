@@ -57,6 +57,7 @@ export * from './profiles';
 export * from './markdown';
 export * from './feature-flags';
 export * from './oembed';
-export * from './constants/legal';
+// Note: legal constants use Node.js APIs (fs/path) and should only be imported
+// by main process code. Import directly from '@notecove/shared/src/constants/legal'
 // Note: editor module is excluded from typecheck (browser-only code)
 // Import directly from '@notecove/shared/src/editor' when needed

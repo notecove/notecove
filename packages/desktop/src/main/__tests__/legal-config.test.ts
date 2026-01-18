@@ -2,15 +2,7 @@
  * Tests for legal configuration
  */
 
-import { app } from 'electron';
 import { getLegalUrls, logLegal } from '../legal-config';
-
-// Mock Electron app
-jest.mock('electron', () => ({
-  app: {
-    isPackaged: false,
-  },
-}));
 
 describe('getLegalUrls', () => {
   it('should always return production URLs', () => {

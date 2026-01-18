@@ -118,9 +118,9 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
 
 ---
 
-### 🟨 Phase 4: iOS App Legal Acceptance Integration
+### 🟩 Phase 4: iOS App Legal Acceptance Integration
 
-**Status:** In Progress
+**Status:** Complete
 
 - [x] 🟩 **4.1: Research iOS exit guidelines**
   - [x] 🟩 Researched iOS App Store guidelines for programmatic app exit
@@ -163,10 +163,12 @@ This feature adds legal documentation (Terms of Service, Privacy Policy) to the 
   - [x] 🟩 If version mismatch: resets `hasCompletedOnboarding` to show legal acceptance again
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **4.6: Add Settings entries for terms access**
-  - [ ] 🟥 NOTE: This task deferred - Settings UI not yet implemented in iOS app
-  - [ ] 🟥 When Settings is added, include links to terms and privacy using LegalURLs.current()
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **4.6: Add Settings entries for terms access**
+  - [x] 🟩 Added "Legal" section to SettingsView.swift
+  - [x] 🟩 Added "Terms of Service" Link with doc.text icon
+  - [x] 🟩 Added "Privacy Policy" Link with hand.raised icon
+  - [x] 🟩 Links use LegalURLs.current() for production URLs
+  - [x] 🟩 Update PLAN.md
 
 ---
 

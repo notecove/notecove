@@ -218,6 +218,23 @@ struct SettingsView: View {
                 }
                 #endif
 
+                // Legal section
+                Section {
+                    let urls = LegalURLs.current()
+
+                    Link(destination: urls.termsOfService) {
+                        Label("Terms of Service", systemImage: "doc.text")
+                    }
+
+                    Link(destination: urls.privacyPolicy) {
+                        Label("Privacy Policy", systemImage: "hand.raised")
+                    }
+                } header: {
+                    Text("Legal")
+                } footer: {
+                    Text("Review the Terms of Service and Privacy Policy.")
+                }
+
                 // About section
                 Section {
                     LabeledContent("Version") {
