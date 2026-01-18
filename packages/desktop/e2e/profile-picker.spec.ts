@@ -34,6 +34,7 @@ async function launchAppWithProfilePicker(args: string[] = []): Promise<void> {
       NODE_ENV: undefined, // Explicitly unset
       E2E_FAST_SHUTDOWN: '1', // Enable fast shutdown for E2E tests
       E2E_HEADLESS: '1', // Don't show windows during E2E tests
+      E2E_SKIP_LEGAL: '1', // Skip legal acceptance dialog in E2E tests
     },
     timeout: 60000,
   });
@@ -214,6 +215,7 @@ test.describe('Profile Picker', () => {
         ...process.env,
         NODE_ENV: undefined,
         E2E_HEADLESS: '1', // Don't show windows during E2E tests
+        E2E_SKIP_LEGAL: '1', // Skip legal acceptance dialog in E2E tests
       },
       timeout: 60000,
     });
@@ -244,6 +246,7 @@ test.describe('Profile Picker', () => {
         ...process.env,
         NODE_ENV: undefined,
         E2E_HEADLESS: '1', // Don't show windows during E2E tests
+        E2E_SKIP_LEGAL: '1', // Skip legal acceptance dialog in E2E tests
       },
       timeout: 60000,
     });

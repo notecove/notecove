@@ -311,8 +311,9 @@ void app.whenReady().then(async () => {
       !!process.env['TEST_DB_PATH'] ||
       process.env['NODE_ENV'] === 'test';
 
-    // Check legal acceptance before profile selection (skip in test mode)
-    if (!isTestMode) {
+    // Check legal acceptance before profile selection (skip in test mode or E2E tests)
+    const skipLegal = isTestMode || !!process.env['E2E_SKIP_LEGAL'];
+    if (!skipLegal) {
       const legalAccepted = await ensureLegalAcceptance(configManager);
       if (!legalAccepted) {
         console.log('[Legal] User declined legal terms - exiting application');
