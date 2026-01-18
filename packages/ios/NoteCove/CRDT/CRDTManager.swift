@@ -1212,14 +1212,24 @@ final class CRDTManager: ObservableObject {
 
         // Extract metadata using the bridge
         guard let result = bridge.invokeMethod("extractNoteMetadata", withArguments: [noteId]) else {
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): extractNoteMetadata returned nil!")
             throw CRDTError.noteNotOpen(noteId)
         }
 
         if let exception = jsContext?.exception {
             let message = exception.toString() ?? "Unknown error"
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): JS exception: \(message)")
             jsContext?.exception = nil
             bridge.invokeMethod("closeNote", withArguments: [noteId])
             throw CRDTError.javaScriptError(message)
+        }
+
+        // Debug: Print what we got from JS
+        if let dict = result.toDictionary() {
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): metadata dict keys: \(dict.keys)")
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): title=\(dict["title"] ?? "nil"), preview=\(dict["preview"] ?? "nil")")
+        } else {
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): result.toDictionary() returned nil!")
         }
 
         guard let dict = result.toDictionary() as? [String: Any],
@@ -1231,6 +1241,7 @@ final class CRDTManager: ObservableObject {
               let deleted = dict["deleted"] as? Bool,
               let pinned = dict["pinned"] as? Bool else {
             bridge.invokeMethod("closeNote", withArguments: [noteId])
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): Failed to extract required metadata fields")
             throw CRDTError.javaScriptError("Failed to extract note metadata")
         }
 
