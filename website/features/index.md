@@ -109,7 +109,6 @@ Your data, your rules:
 - No third-party servers
 - No telemetry or tracking
 - Sync via your own cloud storage (Dropbox, Google Drive, iCloud)
-- Open source (Apache 2.0 license)
 
 ### 👤 Profiles & Privacy Modes
 
@@ -217,11 +216,9 @@ Native mobile experience:
 | Comments         | ✅       | ❌             | ✅     | ❌       |
 | Link Unfurling   | ✅       | ❌             | ✅     | Plugin   |
 | Privacy Modes    | ✅       | ❌             | ❌     | ❌       |
-| Open Source      | ✅       | ❌             | ❌     | ❌       |
 | File-Based Sync  | ✅       | ❌             | ❌     | ✅       |
 
 ## Next Steps
 
 - [Get started with NoteCove](/guide/getting-started)
 - [Learn about the architecture](/architecture/)
-- [Contribute to NoteCove](https://github.com/notecove/notecove)

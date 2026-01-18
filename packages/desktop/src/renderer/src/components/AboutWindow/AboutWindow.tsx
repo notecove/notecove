@@ -9,11 +9,10 @@
  * - Profile name and ID (compact format)
  * - Instance ID (compact format)
  * - Copyright notice
- * - License information with link
  */
 
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Link, CircularProgress } from '@mui/material';
+import { Box, Typography, CircularProgress } from '@mui/material';
 import { normalizeUuid, isFullUuid, isCompactUuid } from '@notecove/shared';
 
 interface AppInfo {
@@ -54,10 +53,6 @@ export const AboutWindow: React.FC = () => {
 
     void loadAppInfo();
   }, []);
-
-  const handleLicenseClick = (): void => {
-    void window.electronAPI.shell.openExternal('https://www.apache.org/licenses/LICENSE-2.0');
-  };
 
   if (loading) {
     return (
@@ -132,18 +127,7 @@ export const AboutWindow: React.FC = () => {
 
       <Box sx={{ mt: 3 }}>
         <Typography variant="body2" color="text.secondary">
-          © 2025 Drew Csillag
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Licensed under{' '}
-          <Link
-            component="button"
-            variant="body2"
-            onClick={handleLicenseClick}
-            sx={{ cursor: 'pointer' }}
-          >
-            Apache 2.0
-          </Link>
+          © 2026 Drew Csillag. All rights reserved.
         </Typography>
       </Box>
     </Box>

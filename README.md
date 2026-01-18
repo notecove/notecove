@@ -71,9 +71,9 @@ pnpm ci-local
 2. Run `pnpm ci-local` before merging to main
 3. Merge only after CI passes and code review
 
-## License
+## Copyright
 
-Apache License 2.0 - See [LICENSE](./LICENSE) for details.
+© 2026 Drew Csillag. All rights reserved.
 
 ## Current Status
 

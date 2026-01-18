@@ -9,9 +9,6 @@ hero:
     - theme: brand
       text: Get Started
       link: /guide/getting-started
-    - theme: alt
-      text: View on GitHub
-      link: https://github.com/notecove/notecove
 
 features:
   - icon: 🔄
@@ -47,7 +44,6 @@ NoteCove combines the simplicity of Apple Notes with the power and flexibility d
 - **No Vendor Lock-In**: Your notes are stored in open formats on your own storage
 - **Privacy First**: No third-party servers, no analytics, no tracking
 - **Multi-Device**: Seamless single-user multi-device experience with robust CRDT-based sync
-- **Open Source**: Apache 2.0 licensed, community-driven development
 
 ## Quick Start
 
@@ -86,6 +82,6 @@ pnpm --filter @notecove/desktop dev
 
 📱 iOS app implementation
 
-## License
+## Copyright
 
-Apache License 2.0 - See [LICENSE](https://github.com/notecove/notecove/blob/main/LICENSE) for details.
+© 2026 Drew Csillag. All rights reserved.

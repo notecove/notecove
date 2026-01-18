@@ -95,14 +95,11 @@ export default defineConfig({
       ],
     },
 
-    socialLinks: [
-      // Add GitHub link when available
-      // { icon: 'github', link: 'https://github.com/notecove/notecove' }
-    ],
+    socialLinks: [],
 
     footer: {
-      message: 'Released under the Apache 2.0 License.',
-      copyright: 'Copyright © 2025 NoteCove Contributors',
+      message: '© 2026 Drew Csillag. All rights reserved.',
+      copyright: '',
     },
   },
 });

@@ -5,7 +5,7 @@
  * application information in its own window.
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { AboutWindow } from '../AboutWindow';
 
@@ -99,31 +99,8 @@ describe('AboutWindow', () => {
     render(<AboutWindow />);
 
     await waitFor(() => {
-      expect(screen.getByText(/© 2025 Drew Csillag/)).toBeInTheDocument();
+      expect(screen.getByText(/© 2026 Drew Csillag\. All rights reserved\./)).toBeInTheDocument();
     });
-  });
-
-  it('should display license link', async () => {
-    render(<AboutWindow />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/Apache 2\.0/)).toBeInTheDocument();
-    });
-  });
-
-  it('should open license URL when license link is clicked', async () => {
-    render(<AboutWindow />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/Apache 2\.0/)).toBeInTheDocument();
-    });
-
-    const licenseLink = screen.getByText(/Apache 2\.0/);
-    fireEvent.click(licenseLink);
-
-    expect(mockElectronAPI.shell.openExternal).toHaveBeenCalledWith(
-      'https://www.apache.org/licenses/LICENSE-2.0'
-    );
   });
 
   it('should show loading state while fetching data', () => {

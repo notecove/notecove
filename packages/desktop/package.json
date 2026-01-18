@@ -4,7 +4,7 @@
   "description": "NoteCove Desktop App (Electron)",
   "main": "dist-electron/main/index.js",
   "author": "NoteCove Contributors",
-  "license": "Apache-2.0",
+  "license": "UNLICENSED",
   "private": true,
   "scripts": {
     "dev": "electron-vite dev",
