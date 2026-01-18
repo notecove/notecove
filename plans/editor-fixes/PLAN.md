@@ -1,6 +1,6 @@
 # iOS Editor Fixes - Implementation Plan
 
-**Overall Progress:** `20%`
+**Overall Progress:** `40%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -47,33 +47,54 @@
 
 ---
 
-### 2. 🟥 New Note Focus + Heading 1
+### 2. 🟩 New Note Focus + Heading 1 + Live Title
 
-**Goal:** When creating a note, focus editor with cursor in a Heading 1 block
+**Goal:** When creating a note, focus editor with cursor in a Heading 1 block, and update title as user types
 
-- [ ] 🟥 **2.1 Write failing UI test for new note behavior**
-  - Create new note
-  - Verify editor receives focus
-  - (H1 verification may require manual check)
-
-- [ ] 🟥 **2.2 Modify `newDocument` in ios-editor.ts**
-  - Insert H1 block as first element instead of empty paragraph
+- [x] 🟩 **2.1 Modify `loadFromYjs` in ios-editor.ts for H1 insertion**
+  - Added `isNewNote` parameter to `loadFromYjs()`
+  - Insert H1 block when `isNewNote` or document is empty
   - Position cursor at end of H1 block
-  - Rebuild ios-editor-bundle.js
+  - Trigger immediate auto-save to sync H1 insertion
+  - **Note:** `newDocument()` wasn't used - new notes go through `loadFromYjs`
 
-- [ ] 🟥 **2.3 Add focus call after new note loads**
-  - In `TipTapWebView.Coordinator.loadContent()`, call `NoteCoveEditor.focus()` for new documents
-  - Ensure keyboard appears automatically
+- [x] 🟩 **2.2 Pass `isNewNote` flag from Swift to JS**
+  - Added `isNewNote: Bool` parameter to `TipTapWebView` struct
+  - Set `isNewNote = startInEditMode` when creating TipTapWebView
+  - Pass flag to JS via `loadFromYjs()` call
 
-- [ ] 🟥 **2.4 Manual verification**
-  - Create new note, verify H1 is first line
-  - Verify cursor is positioned in H1
-  - Verify keyboard appears
-  - Verify title stays "Untitled" until user types
+- [x] 🟩 **2.3 Auto-enter edit mode for new notes**
+  - Fixed Coordinator's `parent` reference not updating (changed `let` to `var`)
+  - Added `context.coordinator.parent = self` in `updateUIView`
+  - In "loaded" handler, call `setEditable(true)` before focus for new notes
+  - Call `becomeFirstResponder()` and `NoteCoveEditor.focus()` to show keyboard
 
-- [ ] 🟥 **2.5 Update PLAN.md with completion status**
+- [x] 🟩 **2.4 Live title updates during editing**
+  - Import `extractTitleFromDoc` from shared title-extractor
+  - Extract title in `performAutoSave()` using shared function
+  - Send title with autoSave message: `{ noteId, updateBase64, title }`
+  - Swift `handleAutoSave` updates database title directly
+  - Posts `.notesDidChange` notification for UI refresh
 
-**Commit after user confirmation**
+- [x] 🟩 **2.5 Fix view identity for @State preservation**
+  - Added `.id(note.id)` to NoteEditorView to reset @State when note changes
+  - Fixed `onChange(of: note.id)` to not clear `newlyCreatedNoteId` for the new note
+  - Increased delay for focus to 0.3s for first note creation
+
+- [x] 🟩 **2.6 Skip "Untitled" title updates**
+  - Modified handleAutoSave to skip title updates when title is "Untitled"
+  - Prevents overwriting real titles with placeholder
+
+- [x] 🟩 **2.7 Manual verification**
+  - Create new note, verify H1 is first line ✓
+  - Verify editor enters edit mode automatically ✓
+  - Verify keyboard appears ✓
+  - Verify title updates live as user types ✓
+  - Verify content syncs to desktop ✓
+
+- [x] 🟩 **2.8 Update PLAN.md with completion status**
+
+**Ready for commit**
 
 ---
 

@@ -51,6 +51,7 @@ targets:
 
           echo "Using pnpm at: $PNPM_CMD"
           $PNPM_CMD build:ios
+          $PNPM_CMD build:ios-editor
 
           # Copy bundle to NoteCove/CRDT/Resources
           cp -f dist/ios/ios-bridge-bundle.js "${PROJECT_DIR}/NoteCove/CRDT/Resources/ios-bridge-bundle.js"

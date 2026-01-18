@@ -146,9 +146,11 @@ struct ContentView: View {
                         navigateToNote(id: linkedNoteId, headingId: headingId)
                     }
                 )
-                .onChange(of: note.id) { _, _ in
-                    // Clear newlyCreatedNoteId when note changes
-                    if newlyCreatedNoteId != nil {
+                .id(note.id)  // Force SwiftUI to reset @State when note changes
+                .onChange(of: note.id) { _, newNoteId in
+                    // Clear newlyCreatedNoteId when navigating to a DIFFERENT note
+                    // Don't clear if we're navigating TO the newly created note
+                    if newlyCreatedNoteId != nil && newlyCreatedNoteId != newNoteId {
                         newlyCreatedNoteId = nil
                     }
                     // Clear pendingHeadingId after note changes
@@ -158,9 +160,10 @@ struct ContentView: View {
                     }
                 }
                 .onAppear {
-                    // Clear newlyCreatedNoteId after editor starts
+                    // Clear newlyCreatedNoteId after editor has had time to load and activate
+                    // 2 seconds is enough for the editor to initialize and enter edit mode
                     if newlyCreatedNoteId != nil {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                             newlyCreatedNoteId = nil
                         }
                     }

@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 63;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -440,9 +440,8 @@
 			mainGroup = BBE40DBD94520B0CD736B8DA;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+				78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB" */,
 			);
-			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -493,7 +492,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Build iOS bridge JavaScript bundle\necho \"Building iOS bridge bundle...\"\n\n# Add common pnpm paths to PATH for Xcode environment\nexport PATH=\"/usr/local/bin:$HOME/.local/share/pnpm:$PATH\"\n\ncd \"${PROJECT_DIR}/../shared\"\n\n# Try to find pnpm\nPNPM_CMD=\"\"\nif command -v pnpm >/dev/null 2>&1; then\n  PNPM_CMD=\"pnpm\"\nelif [ -f \"$HOME/.local/share/pnpm/pnpm\" ]; then\n  PNPM_CMD=\"$HOME/.local/share/pnpm/pnpm\"\nelif [ -f \"/usr/local/bin/pnpm\" ]; then\n  PNPM_CMD=\"/usr/local/bin/pnpm\"\nelse\n  echo \"error: pnpm not found. Please install pnpm: npm install -g pnpm\"\n  exit 1\nfi\n\necho \"Using pnpm at: $PNPM_CMD\"\n$PNPM_CMD build:ios\n\n# Copy bundle to NoteCove/CRDT/Resources\ncp -f dist/ios/ios-bridge-bundle.js \"${PROJECT_DIR}/NoteCove/CRDT/Resources/ios-bridge-bundle.js\"\necho \"Copied bundle to NoteCove/CRDT/Resources\"\n";
+			shellScript = "# Build iOS bridge JavaScript bundle\necho \"Building iOS bridge bundle...\"\n\n# Add common pnpm paths to PATH for Xcode environment\nexport PATH=\"/usr/local/bin:$HOME/.local/share/pnpm:$PATH\"\n\ncd \"${PROJECT_DIR}/../shared\"\n\n# Try to find pnpm\nPNPM_CMD=\"\"\nif command -v pnpm >/dev/null 2>&1; then\n  PNPM_CMD=\"pnpm\"\nelif [ -f \"$HOME/.local/share/pnpm/pnpm\" ]; then\n  PNPM_CMD=\"$HOME/.local/share/pnpm/pnpm\"\nelif [ -f \"/usr/local/bin/pnpm\" ]; then\n  PNPM_CMD=\"/usr/local/bin/pnpm\"\nelse\n  echo \"error: pnpm not found. Please install pnpm: npm install -g pnpm\"\n  exit 1\nfi\n\necho \"Using pnpm at: $PNPM_CMD\"\n$PNPM_CMD build:ios\n$PNPM_CMD build:ios-editor\n\n# Copy bundle to NoteCove/CRDT/Resources\ncp -f dist/ios/ios-bridge-bundle.js \"${PROJECT_DIR}/NoteCove/CRDT/Resources/ios-bridge-bundle.js\"\necho \"Copied bundle to NoteCove/CRDT/Resources\"\n";
 		};
 		F4F92EB874E6A6BDB9FF87DA /* SwiftLint */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -885,7 +884,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */ = {
+		78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/groue/GRDB.swift";
 			requirement = {
@@ -898,7 +897,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		0C47157B589FE19A8E813B8E /* GRDB */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
+			package = 78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB" */;
 			productName = GRDB;
 		};
 /* End XCSwiftPackageProductDependency section */

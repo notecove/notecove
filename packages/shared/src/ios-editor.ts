@@ -21,6 +21,7 @@ import { Collaboration } from '@tiptap/extension-collaboration';
 import Suggestion from '@tiptap/suggestion';
 import type { SuggestionOptions, SuggestionProps } from '@tiptap/suggestion';
 import * as Y from 'yjs';
+import { extractTitleFromDoc } from './crdt/title-extractor.js';
 
 /**
  * Inter-Note Link Extension for iOS
@@ -1641,6 +1642,15 @@ function cancelAutoSave() {
 }
 
 /**
+ * Extract the title from the Y.Doc using the shared title extractor.
+ * Returns "Untitled" if the document is empty.
+ */
+function extractEditorTitle(): string {
+  if (!ydoc) return 'Untitled';
+  return extractTitleFromDoc(ydoc, 'default');
+}
+
+/**
  * Perform an auto-save: encode Y.Doc delta and send to Swift
  *
  * With the Collaboration extension, the Y.Doc is automatically kept in sync
@@ -1677,8 +1687,11 @@ function performAutoSave() {
     originalStateVector = Y.encodeStateVector(ydoc);
     perfLog('performAutoSave.encodeStateVector', t3);
 
+    // Extract the current title for live UI updates
+    const title = extractEditorTitle();
+
     // Send to Swift for persistence
-    postToSwift('autoSave', { noteId: currentNoteId, updateBase64 });
+    postToSwift('autoSave', { noteId: currentNoteId, updateBase64, title });
     perfLog('performAutoSave.total', t0);
   } catch (error) {
     console.error('[ios-editor] Auto-save error:', error);
@@ -2496,7 +2509,7 @@ const NoteCoveEditor = {
    * With the Collaboration extension, we just apply the update to the Y.Doc
    * and the editor content syncs automatically.
    */
-  loadFromYjs(noteId: string, stateBase64: string) {
+  loadFromYjs(noteId: string, stateBase64: string, isNewNote: boolean = false) {
     if (!editor || !ydoc) {
       postToSwift('error', { message: 'Editor not initialized' });
       return false;
@@ -2515,11 +2528,27 @@ const NoteCoveEditor = {
       // Apply to Y.Doc - Collaboration extension automatically syncs to editor
       Y.applyUpdate(ydoc, bytes, 'load');
 
-      // Capture the state vector AFTER loading - this is our baseline for delta encoding
+      // Capture the state vector BEFORE any modifications - this is our baseline for delta encoding
       originalStateVector = Y.encodeStateVector(ydoc);
 
-      // Allow auto-saves now that loading is complete
-      isLoadingNote = false;
+      // For new notes (or if document is empty), insert an H1 heading and focus
+      const isEmpty = editor.isEmpty;
+      if (isNewNote || isEmpty) {
+        // Allow saves now so the H1 insertion is captured
+        isLoadingNote = false;
+
+        editor
+          .chain()
+          .setContent([{ type: 'heading', attrs: { level: 1 }, content: [] }])
+          .focus('end')
+          .run();
+
+        // Trigger an immediate save to persist the H1
+        scheduleAutoSave();
+      } else {
+        // Allow auto-saves now that loading is complete
+        isLoadingNote = false;
+      }
 
       postToSwift('loaded', { noteId });
       return true;
@@ -2552,6 +2581,7 @@ const NoteCoveEditor = {
    *
    * The Y.Doc was already created during init() and is empty.
    * We just need to set the noteId and capture the state vector.
+   * For new notes, we insert an H1 heading and focus the editor.
    */
   newDocument(noteId: string) {
     if (!editor || !ydoc) {
@@ -2564,7 +2594,16 @@ const NoteCoveEditor = {
     isLoadingNote = true;
 
     currentNoteId = noteId;
-    // For new documents, the original state is the current (empty) state
+
+    // Insert an H1 heading as the first block for new notes
+    // This gives users a clear starting point for their note title
+    editor
+      .chain()
+      .setContent([{ type: 'heading', attrs: { level: 1 }, content: [] }])
+      .focus('end')
+      .run();
+
+    // For new documents, capture the state AFTER inserting the H1
     originalStateVector = Y.encodeStateVector(ydoc);
 
     // Allow auto-saves now

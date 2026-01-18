@@ -28,6 +28,7 @@ struct NoteEditorView: View {
     @State private var showingDeleteConfirmation = false
     @State private var breadcrumbPath: String = ""  // Breadcrumb path for navigation
     @State private var displayIsPinned: Bool  // Reactive pin state for optimistic UI
+    @State private var isNewNoteMode: Bool  // Tracks if this was a newly created note (persists across re-renders)
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -46,6 +47,7 @@ struct NoteEditorView: View {
         self.onNoteLinkClicked = onNoteLinkClicked
         self._displayTitle = State(initialValue: note.title)
         self._displayIsPinned = State(initialValue: note.isPinned)
+        self._isNewNoteMode = State(initialValue: startInEditMode)
     }
 
     var body: some View {
@@ -79,6 +81,7 @@ struct NoteEditorView: View {
                             noteId: note.id,
                             yjsStateBase64: yjsStateBase64,
                             htmlContent: nil,
+                            isNewNote: isNewNoteMode,
                             webViewBinding: $editorWebView,
                             onContentChanged: { noteId, json in
                                 if isEditing {
@@ -938,6 +941,7 @@ struct TipTapWebView: UIViewRepresentable {
     let noteId: String
     let yjsStateBase64: String?
     let htmlContent: String?
+    let isNewNote: Bool  // Whether this is a newly created note (triggers H1 insertion)
     @Binding var webViewBinding: WKWebView?
     let onContentChanged: ((String, Any) -> Void)?
     let onReady: (() -> Void)?
@@ -950,6 +954,7 @@ struct TipTapWebView: UIViewRepresentable {
         noteId: String,
         yjsStateBase64: String? = nil,
         htmlContent: String? = nil,
+        isNewNote: Bool = false,
         webViewBinding: Binding<WKWebView?> = .constant(nil),
         onContentChanged: ((String, Any) -> Void)? = nil,
         onReady: (() -> Void)? = nil,
@@ -961,6 +966,7 @@ struct TipTapWebView: UIViewRepresentable {
         self.noteId = noteId
         self.yjsStateBase64 = yjsStateBase64
         self.htmlContent = htmlContent
+        self.isNewNote = isNewNote
         self._webViewBinding = webViewBinding
         self.onContentChanged = onContentChanged
         self.onReady = onReady
@@ -1040,6 +1046,8 @@ struct TipTapWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        // Update coordinator's parent reference to get latest closure/state values
+        context.coordinator.parent = self
         // Content is loaded when editor signals ready
     }
 
@@ -1048,7 +1056,7 @@ struct TipTapWebView: UIViewRepresentable {
     }
 
     class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
-        let parent: TipTapWebView
+        var parent: TipTapWebView
         weak var webView: WKWebView?
         private var hasLoadedContent = false
 
@@ -1079,6 +1087,19 @@ struct TipTapWebView: UIViewRepresentable {
             case "loaded":
                 print("[TipTapWebView] Note loaded: \(body["noteId"] ?? "unknown")")
                 hasLoadedContent = true
+
+                // For new notes, enable editing and focus the editor to show keyboard
+                if parent.isNewNote {
+                    // Enable editing mode immediately
+                    self.callJS("NoteCoveEditor.setEditable(true)")
+
+                    // Focus with a delay to ensure view hierarchy is ready
+                    // The first note creation needs more time for the view to be fully laid out
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                        self?.webView?.becomeFirstResponder()
+                        self?.callJS("NoteCoveEditor.focus()")
+                    }
+                }
 
                 // Check if we need to scroll to a specific heading
                 if let headingId = parent.pendingHeadingId {
@@ -1134,7 +1155,9 @@ struct TipTapWebView: UIViewRepresentable {
                     print("[TipTapWebView] autoSave: missing noteId or updateBase64")
                     return
                 }
-                handleAutoSave(noteId: noteId, updateBase64: updateBase64)
+                // Title is optional - may be provided for live title updates
+                let title = body["title"] as? String
+                handleAutoSave(noteId: noteId, updateBase64: updateBase64, title: title)
 
             case "noteLink":
                 // Handle inter-note link click
@@ -1263,7 +1286,7 @@ struct TipTapWebView: UIViewRepresentable {
 
             // Prefer Yjs state if available, otherwise use HTML
             if let yjsState = parent.yjsStateBase64, !yjsState.isEmpty {
-                callJS("NoteCoveEditor.loadFromYjs('\(parent.noteId)', '\(yjsState)')")
+                callJS("NoteCoveEditor.loadFromYjs('\(parent.noteId)', '\(yjsState)', \(parent.isNewNote))")
             } else if let html = parent.htmlContent {
                 // Escape the HTML for JavaScript
                 let escapedHTML = html
@@ -1576,7 +1599,7 @@ struct TipTapWebView: UIViewRepresentable {
             print("[TipTapWebView] Scrolling to heading: \(headingId)")
         }
 
-        private func handleAutoSave(noteId: String, updateBase64: String) {
+        private func handleAutoSave(noteId: String, updateBase64: String, title: String? = nil) {
             // Save CRDT to disk asynchronously to avoid blocking the main thread
             // during Scribble input. The debounced auto-save doesn't need to be synchronous.
             // Note: When navigating away, NoteEditorView.saveCurrentNote() does a synchronous
@@ -1589,10 +1612,33 @@ struct TipTapWebView: UIViewRepresentable {
                     print("[TipTapWebView] Auto-save CRDT failed for note \(noteId): \(error)")
                 }
 
-                // Sync to database - this is for UI list update
-                // Use fromLocalAutoSave: true so we don't skip due to race condition protection
-                await BackgroundSyncService.shared.syncChangedNotes([noteId], fromLocalAutoSave: true)
-                print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
+                // If title is provided and not "Untitled", update database directly
+                // Skip "Untitled" to avoid overwriting real titles with the default placeholder
+                if let title = title, title != "Untitled" {
+                    let dbManager = DatabaseManager.shared
+                    if dbManager.isInitialized {
+                        do {
+                            if var record = try dbManager.fetchNote(id: noteId) {
+                                // Only update if title actually changed
+                                if record.title != title {
+                                    record.title = title
+                                    record.modified = Int64(Date().timeIntervalSince1970 * 1000)
+                                    try dbManager.upsertNote(record)
+                                    print("[TipTapWebView] Updated title for note \(noteId): '\(title)'")
+                                    // Notify UI to update
+                                    NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                                }
+                            }
+                        } catch {
+                            print("[TipTapWebView] Error updating title: \(error)")
+                        }
+                    }
+                } else if title == nil {
+                    // Sync to database - this is for UI list update
+                    // Use fromLocalAutoSave: true so we don't skip due to race condition protection
+                    await BackgroundSyncService.shared.syncChangedNotes([noteId], fromLocalAutoSave: true)
+                    print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
+                }
             }
         }
 
