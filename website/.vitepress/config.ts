@@ -12,6 +12,8 @@ export default defineConfig({
       { text: 'Features', link: '/features/' },
       { text: 'Architecture', link: '/architecture/' },
       { text: 'Technical Docs', link: '/technical_documents/' },
+      { text: 'Terms of Service', link: '/termsofservice' },
+      { text: 'Privacy Policy', link: '/privacypolicy' },
     ],
 
     sidebar: {
@@ -98,7 +100,8 @@ export default defineConfig({
     socialLinks: [],
 
     footer: {
-      message: '© 2026 Drew Csillag. All rights reserved.',
+      message:
+        '© 2026 Drew Csillag. All rights reserved. | <a href="/termsofservice">Terms of Service</a> | <a href="/privacypolicy">Privacy Policy</a>',
       copyright: '',
     },
   },

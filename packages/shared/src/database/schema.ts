@@ -186,6 +186,9 @@ export enum AppStateKey {
   FullRepollIntervalMinutes = 'fullRepollIntervalMinutes', // Full repoll interval (default 30, 0=disabled)
   FastPathMaxDelaySeconds = 'fastPathMaxDelaySeconds', // Fast path handoff threshold (default 60)
   // Per-SD overrides stored as: pollingSettings:{sdId} -> JSON object of partial settings
+
+  // Legal terms acceptance
+  AcceptedTermsVersion = 'acceptedTermsVersion', // Version of legal terms user has accepted (e.g., "1.0.0")
 }
 
 /**

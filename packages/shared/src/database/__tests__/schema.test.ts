@@ -119,6 +119,10 @@ describe('Database Schema', () => {
     it('should have WindowStates key for window state retention', () => {
       expect(AppStateKey.WindowStates).toBe('windowStates');
     });
+
+    it('should have AcceptedTermsVersion key for legal terms acceptance tracking', () => {
+      expect(AppStateKey.AcceptedTermsVersion).toBe('acceptedTermsVersion');
+    });
   });
 
   describe('Type Definitions', () => {
