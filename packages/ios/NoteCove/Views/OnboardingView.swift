@@ -64,6 +64,7 @@ enum OnboardingAction: String, CaseIterable {
 
 /// Onboarding step
 enum OnboardingStep {
+    case legalAcceptance
     case welcome
     case locationChoice
     case actionChoice
@@ -194,13 +195,15 @@ struct OnboardingView: View {
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var storageManager: StorageDirectoryManager
     @StateObject private var pickerHandler = FolderPickerHandler.shared
-    @State private var currentStep: OnboardingStep = .welcome
+    @State private var currentStep: OnboardingStep = .legalAcceptance
     @State private var selectedLocation: StorageLocation = .cloud
     @State private var selectedAction: OnboardingAction = .createNew
 
     var body: some View {
         VStack(spacing: 0) {
             switch currentStep {
+            case .legalAcceptance:
+                legalAcceptanceView
             case .welcome:
                 welcomeView
             case .locationChoice:
@@ -227,6 +230,23 @@ struct OnboardingView: View {
                 currentStep = .actionChoice
             }
         }
+    }
+
+    // MARK: - Legal Acceptance View
+
+    private var legalAcceptanceView: some View {
+        LegalAcceptanceView(
+            onAccept: {
+                logLegal("User accepted legal terms")
+                LegalAcceptanceManager.shared.storeAcceptance()
+                currentStep = .welcome
+            },
+            onDecline: {
+                logLegal("User declined legal terms - staying on legal screen")
+                // Don't change step - keep showing legal acceptance
+                // User must accept or manually close app (per iOS guidelines)
+            }
+        )
     }
 
     // MARK: - Welcome View

@@ -87,10 +87,23 @@ class AppState: ObservableObject {
             InstanceID.shared.reset()
             UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
             UserDefaults.standard.removeObject(forKey: "activeStorageDirectoryId")
+            LegalAcceptanceManager.shared.resetAcceptance()
         }
 
-        // Check if onboarding completed
-        if !shouldResetState {
+        // Check legal terms acceptance
+        let legalAccepted = LegalAcceptanceManager.shared.hasAcceptedCurrentVersion()
+        logLegal("App startup legal check", [
+            "legalAccepted": legalAccepted,
+            "shouldResetState": shouldResetState
+        ])
+
+        if !legalAccepted && !shouldResetState {
+            // Legal terms not accepted or version changed - reset onboarding
+            logLegal("Legal terms version mismatch - resetting onboarding")
+            UserDefaults.standard.set(false, forKey: "hasCompletedOnboarding")
+            self.hasCompletedOnboarding = false
+        } else if !shouldResetState {
+            // Legal terms accepted - check onboarding status
             self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
         }
     }
