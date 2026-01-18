@@ -260,10 +260,10 @@ final class MediaStorage: Sendable {
 
         // Save metadata file
         let metadata = MediaMetadata(
-            originalFilename: originalFilename,
+            filename: originalFilename,
             mimeType: mimeType,
             size: data.count,
-            createdAt: Int64(Date().timeIntervalSince1970 * 1000)
+            created: Int64(Date().timeIntervalSince1970 * 1000)
         )
         try saveMetadata(metadata, ordinal: nextOrdinal, in: mediaDir)
 

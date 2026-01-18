@@ -63,10 +63,10 @@ final class MediaStorageTests: XCTestCase {
         // We can't directly test this without mocking storage directory manager
         // But we can verify the ordinal logic through the metadata structure
         let metadata = MediaMetadata(
-            originalFilename: "first-image.jpg",
+            filename: "first-image.jpg",
             mimeType: "image/jpeg",
             size: 1024,
-            createdAt: Int64(Date().timeIntervalSince1970 * 1000)
+            created: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
         XCTAssertEqual(metadata.originalFilename, "first-image.jpg")
@@ -78,10 +78,10 @@ final class MediaStorageTests: XCTestCase {
 
     func testMediaMetadataStructure() {
         let metadata = MediaMetadata(
-            originalFilename: "vacation-photo.jpg",
+            filename: "vacation-photo.jpg",
             mimeType: "image/jpeg",
             size: 2048,
-            createdAt: 1234567890000
+            created: 1234567890000
         )
 
         XCTAssertEqual(metadata.originalFilename, "vacation-photo.jpg")
@@ -92,10 +92,10 @@ final class MediaStorageTests: XCTestCase {
 
     func testMediaMetadataEncoding() throws {
         let metadata = MediaMetadata(
-            originalFilename: "test.png",
+            filename: "test.png",
             mimeType: "image/png",
             size: 512,
-            createdAt: 1234567890000
+            created: 1234567890000
         )
 
         let encoder = JSONEncoder()
@@ -133,10 +133,10 @@ final class MediaStorageTests: XCTestCase {
 
     func testMediaInfoStructure() {
         let metadata = MediaMetadata(
-            originalFilename: "photo.jpg",
+            filename: "photo.jpg",
             mimeType: "image/jpeg",
             size: 1024,
-            createdAt: 1234567890000
+            created: 1234567890000
         )
 
         let mediaInfo = MediaInfo(
@@ -156,17 +156,17 @@ final class MediaStorageTests: XCTestCase {
 
     func testMediaInfoWithDifferentOrdinals() {
         let metadata1 = MediaMetadata(
-            originalFilename: "first.jpg",
+            filename: "first.jpg",
             mimeType: "image/jpeg",
             size: 100,
-            createdAt: 1000
+            created: 1000
         )
 
         let metadata2 = MediaMetadata(
-            originalFilename: "second.png",
+            filename: "second.png",
             mimeType: "image/png",
             size: 200,
-            createdAt: 2000
+            created: 2000
         )
 
         let media1 = MediaInfo(ordinal: 0, filename: "0.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata1)
@@ -182,11 +182,11 @@ final class MediaStorageTests: XCTestCase {
 
     func testMimeTypeToExtensionMapping() {
         // Test MIME type handling through metadata
-        let jpegMetadata = MediaMetadata(originalFilename: "test.jpg", mimeType: "image/jpeg", size: 100, createdAt: 1000)
-        let pngMetadata = MediaMetadata(originalFilename: "test.png", mimeType: "image/png", size: 100, createdAt: 1000)
-        let gifMetadata = MediaMetadata(originalFilename: "test.gif", mimeType: "image/gif", size: 100, createdAt: 1000)
-        let webpMetadata = MediaMetadata(originalFilename: "test.webp", mimeType: "image/webp", size: 100, createdAt: 1000)
-        let heicMetadata = MediaMetadata(originalFilename: "test.heic", mimeType: "image/heic", size: 100, createdAt: 1000)
+        let jpegMetadata = MediaMetadata(filename: "test.jpg", mimeType: "image/jpeg", size: 100, created: 1000)
+        let pngMetadata = MediaMetadata(filename: "test.png", mimeType: "image/png", size: 100, created: 1000)
+        let gifMetadata = MediaMetadata(filename: "test.gif", mimeType: "image/gif", size: 100, created: 1000)
+        let webpMetadata = MediaMetadata(filename: "test.webp", mimeType: "image/webp", size: 100, created: 1000)
+        let heicMetadata = MediaMetadata(filename: "test.heic", mimeType: "image/heic", size: 100, created: 1000)
 
         XCTAssertEqual(jpegMetadata.mimeType, "image/jpeg")
         XCTAssertEqual(pngMetadata.mimeType, "image/png")
@@ -215,7 +215,7 @@ final class MediaStorageTests: XCTestCase {
 
     func testMediaListSorting() {
         // MediaInfo should be sortable by ordinal
-        let metadata = MediaMetadata(originalFilename: "test.jpg", mimeType: "image/jpeg", size: 100, createdAt: 1000)
+        let metadata = MediaMetadata(filename: "test.jpg", mimeType: "image/jpeg", size: 100, created: 1000)
 
         let media1 = MediaInfo(ordinal: 2, filename: "2.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata)
         let media2 = MediaInfo(ordinal: 0, filename: "0.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata)
@@ -245,10 +245,10 @@ final class MediaStorageTests: XCTestCase {
     func testOriginalFilenamePreserved() {
         let originalFilename = "My Vacation Photo 2024.jpg"
         let metadata = MediaMetadata(
-            originalFilename: originalFilename,
+            filename: originalFilename,
             mimeType: "image/jpeg",
             size: 2048,
-            createdAt: Int64(Date().timeIntervalSince1970 * 1000)
+            created: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
         XCTAssertEqual(metadata.originalFilename, originalFilename)
@@ -266,10 +266,10 @@ final class MediaStorageTests: XCTestCase {
 
         for filename in specialFilenames {
             let metadata = MediaMetadata(
-                originalFilename: filename,
+                filename: filename,
                 mimeType: "image/jpeg",
                 size: 100,
-                createdAt: 1000
+                created: 1000
             )
 
             XCTAssertEqual(metadata.originalFilename, filename)
