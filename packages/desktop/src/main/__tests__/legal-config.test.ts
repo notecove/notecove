@@ -46,11 +46,9 @@ describe('logLegal', () => {
     logLegal('Timestamped message');
 
     const callArgs = consoleLogSpy.mock.calls[0];
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const logMessage = callArgs[0];
 
     // Check for ISO timestamp pattern
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     expect(logMessage).toMatch(/\[Legal \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   });
 });

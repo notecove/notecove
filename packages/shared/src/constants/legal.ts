@@ -38,7 +38,7 @@ export function getLegalVersion(): LegalVersionConfig {
     const configPath = join(__dirname, '../../../../../legal-version.json');
     const configContent = readFileSync(configPath, 'utf-8');
     return JSON.parse(configContent) as LegalVersionConfig;
-  } catch (error) {
+  } catch (error: unknown) {
     // Fallback to a default version if file can't be read
     console.error('Failed to read legal-version.json:', error);
     return {

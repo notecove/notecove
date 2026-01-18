@@ -332,7 +332,7 @@ describe('Multi-SD Bugs', () => {
         return Promise.resolve([]);
       });
 
-      const { container } = render(<App />);
+      render(<App />);
 
       // Wait for folders to load from both SDs (multi-SD mode loads all SDs)
       await waitFor(() => {

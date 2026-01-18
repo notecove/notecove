@@ -20,7 +20,6 @@ contextBridge.exposeInMainWorld('electron', {
       // Whitelist allowed channels
       const validChannels = ['get-legal-urls'];
       if (validChannels.includes(channel)) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-return
         return await ipcRenderer.invoke(channel, ...args);
       }
       return null;
