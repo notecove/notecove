@@ -195,8 +195,8 @@ struct CommentReactionInput {
 final class CRDTManager: ObservableObject {
     static let shared = CRDTManager()
 
-    private var jsContext: JSContext?
-    private var bridge: JSValue?
+    internal var jsContext: JSContext?
+    internal var bridge: JSValue?
 
     /// Counter for ensuring unique log filenames within the same millisecond
     private var logFileCounter: UInt32 = 0
@@ -211,7 +211,7 @@ final class CRDTManager: ObservableObject {
     @Published private(set) var isInitialized = false
 
     /// The storage directory manager for file operations
-    private var storageManager: StorageDirectoryManager { StorageDirectoryManager.shared }
+    internal var storageManager: StorageDirectoryManager { StorageDirectoryManager.shared }
 
     private init() {}
 
@@ -2004,7 +2004,7 @@ final class CRDTManager: ObservableObject {
 
     /// Find the most recent appendable log file for the given profile and instance
     /// Returns nil if no appendable file exists
-    private func findAppendableLogFile(in logsDir: URL, profileId: String, instanceId: String) throws -> URL? {
+    internal func findAppendableLogFile(in logsDir: URL, profileId: String, instanceId: String) throws -> URL? {
         let fm = FileManager.default
         guard fm.fileExists(atPath: logsDir.path) else { return nil }
 
@@ -2113,7 +2113,7 @@ final class CRDTManager: ObservableObject {
     }
 
     /// Append an update record to an existing log file
-    private func appendToLogFile(at fileURL: URL, updateBase64: String, timestamp: Int, sequence: Int) throws {
+    internal func appendToLogFile(at fileURL: URL, updateBase64: String, timestamp: Int, sequence: Int) throws {
         guard let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -2138,7 +2138,7 @@ final class CRDTManager: ObservableObject {
     }
 
     /// Create a new log file with header and initial record
-    private func createNewLogFile(in logsDir: URL, profileId: String, instanceId: String, timestamp: Int, updateBase64: String, sequence: Int) throws {
+    internal func createNewLogFile(in logsDir: URL, profileId: String, instanceId: String, timestamp: Int, updateBase64: String, sequence: Int) throws {
         guard let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }

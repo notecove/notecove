@@ -87,6 +87,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         INFOPLIST_FILE: NoteCove/Info.plist
         CODE_SIGN_ENTITLEMENTS: NoteCove/NoteCove.entitlements
+        CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION: true
         DEVELOPMENT_TEAM: "29MP97KQH3"
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
