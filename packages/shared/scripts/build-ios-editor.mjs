@@ -91,6 +91,15 @@ async function build() {
       outline: none;
     }
 
+    /* Remove focus outline from ProseMirror editor */
+    .ProseMirror {
+      outline: none;
+    }
+
+    .ProseMirror:focus {
+      outline: none;
+    }
+
     /* ProseMirror placeholder */
     .ProseMirror p.is-editor-empty:first-child::before {
       content: attr(data-placeholder);

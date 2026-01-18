@@ -1,6 +1,6 @@
 # iOS Editor Fixes - Implementation Plan
 
-**Overall Progress:** `40%`
+**Overall Progress:** `60%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -98,27 +98,22 @@
 
 ---
 
-### 3. 🟥 Blue Border Around Editor
+### 3. 🟩 Blue Border Around Editor
 
 **Goal:** Remove or style the blue border that appears when editing
 
-- [ ] 🟥 **3.1 Investigate and identify the border source**
-  - Check if it's `.ProseMirror:focus` outline (most likely)
-  - Check if it's WKWebView system styling
-  - Check if it's SwiftUI focus ring
+- [x] 🟩 **3.1 Identified as ProseMirror focus outline**
 
-- [ ] 🟥 **3.2 Add CSS to suppress/style the border**
-  - Add `.ProseMirror:focus { outline: none; }` to `build-ios-editor.mjs` (HTML template)
-  - Or add `.ProseMirror { outline: none; }` if always visible
-  - Rebuild: `pnpm --filter @notecove/shared build:ios-editor`
+- [x] 🟩 **3.2 Added CSS to suppress the border**
+  - Added `.ProseMirror { outline: none; }` to `build-ios-editor.mjs`
+  - Added `.ProseMirror:focus { outline: none; }` for focus state
+  - Rebuilt iOS editor bundle
 
-- [ ] 🟥 **3.3 Manual verification**
-  - Verify border no longer appears when editing
-  - Verify no regression in selection highlighting
+- [x] 🟩 **3.3 Manual verification** - Border no longer appears ✓
 
-- [ ] 🟥 **3.4 Update PLAN.md with completion status**
+- [x] 🟩 **3.4 Update PLAN.md with completion status**
 
-**Commit after user confirmation**
+**Ready for commit**
 
 ---
 
