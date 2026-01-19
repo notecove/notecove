@@ -107,18 +107,9 @@ export class ActivityLogger {
    * Append a line to the activity log
    */
   private async appendLine(line: string): Promise<void> {
-    try {
-      // Read existing content
-      const existingData = await this.fs.readFile(this.activityLogPath);
-      const existingText = new TextDecoder().decode(existingData);
-      const newText = existingText + line + '\n';
-      const newData = new TextEncoder().encode(newText);
-      await this.fs.writeFile(this.activityLogPath, newData);
-    } catch {
-      // File doesn't exist, create it
-      const newData = new TextEncoder().encode(line + '\n');
-      await this.fs.writeFile(this.activityLogPath, newData);
-    }
+    const newData = new TextEncoder().encode(line + '\n');
+    // Use append mode to avoid reading and rewriting the entire file
+    await this.fs.appendFile(this.activityLogPath, newData);
   }
 
   /**

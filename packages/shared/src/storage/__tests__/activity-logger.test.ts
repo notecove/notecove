@@ -13,13 +13,28 @@ describe('ActivityLogger', () => {
   const instanceId = 'test-instance';
 
   beforeEach(() => {
+    // Track file contents in memory for appendFile simulation
+    const files = new Map<string, Uint8Array>();
+
     mockFs = {
-      readFile: jest.fn(),
-      writeFile: jest.fn(),
+      readFile: jest.fn(async (path: string) => {
+        return files.get(path) || new Uint8Array();
+      }),
+      writeFile: jest.fn(async (path: string, data: Uint8Array) => {
+        files.set(path, data);
+      }),
+      appendFile: jest.fn(async (path: string, data: Uint8Array) => {
+        const existing = files.get(path) || new Uint8Array();
+        const combined = new Uint8Array(existing.length + data.length);
+        combined.set(existing, 0);
+        combined.set(data, existing.length);
+        files.set(path, combined);
+      }),
       listFiles: jest.fn(),
       mkdir: jest.fn(),
       exists: jest.fn(),
       joinPath: jest.fn((...parts) => parts.join('/')),
+      deleteFile: jest.fn(),
     } as jest.Mocked<FileSystemAdapter>;
 
     logger = new ActivityLogger(mockFs, activityDir);
@@ -43,13 +58,20 @@ describe('ActivityLogger', () => {
     });
 
     it('should append new line for different note', async () => {
-      // Using new format: noteId|profileId|sequence
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|test-profile|100\n'));
+      // Pre-populate file with existing entry
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
+      await mockFs.appendFile(logPath, new TextEncoder().encode('note-1|test-profile|100\n'));
 
+      // Record new note activity
       await logger.recordNoteActivity('note-2', 101);
 
-      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const text = new TextDecoder().decode(written);
+      // Check appendFile was called with the new entry
+      const calls = mockFs.appendFile.mock.calls;
+      expect(calls.length).toBe(2); // One from setup, one from recordNoteActivity
+
+      // Read final file contents
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       const lines = text.split('\n').filter((l) => l.length > 0);
 
       expect(lines).toHaveLength(2);
@@ -58,23 +80,22 @@ describe('ActivityLogger', () => {
     });
 
     it('should append all edits for same note (no replace optimization)', async () => {
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
+
       // First edit to note-1
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
       await logger.recordNoteActivity('note-1', 100);
 
       // Get what was written
-      const firstWrite = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const firstText = new TextDecoder().decode(firstWrite);
+      const firstContents = await mockFs.readFile(logPath);
+      const firstText = new TextDecoder().decode(firstContents);
       expect(firstText).toBe('note-1|test-profile|100\n');
 
       // Second edit to note-1 (consecutive) - should append (not replace)
       // This ensures other instances see ALL intermediate sequences during incremental sync
-      mockFs.readFile.mockResolvedValue(firstWrite);
-      jest.clearAllMocks();
       await logger.recordNoteActivity('note-1', 105);
 
-      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const text = new TextDecoder().decode(written);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       const lines = text.split('\n').filter((l) => l.length > 0);
 
       // Should have 2 lines (appended, not replaced)
@@ -84,20 +105,17 @@ describe('ActivityLogger', () => {
     });
 
     it('should use monotonically increasing sequence numbers', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       // Record two entries with increasing sequences
       await logger.recordNoteActivity('note-1', 100);
-      const firstWrite = mockFs.writeFile.mock.calls[0]?.[1];
-      const firstText = new TextDecoder().decode(firstWrite);
-      expect(firstText).toBe('note-1|test-profile|100\n');
-
-      mockFs.readFile.mockResolvedValue(firstWrite);
       await logger.recordNoteActivity('note-2', 101);
-      const secondWrite = mockFs.writeFile.mock.calls[1]?.[1];
-      const secondText = new TextDecoder().decode(secondWrite);
-      const lines = secondText.split('\n').filter((l) => l.length > 0);
 
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
+      const lines = text.split('\n').filter((l) => l.length > 0);
+
+      expect(lines).toHaveLength(2);
       expect(lines[0]).toBe('note-1|test-profile|100');
       expect(lines[1]).toBe('note-2|test-profile|101');
     });
@@ -111,80 +129,74 @@ describe('ActivityLogger', () => {
     });
 
     it('should record note activity with new format', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       await logger.recordActivity('note', 'note-123', 100);
 
-      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const text = new TextDecoder().decode(written);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       expect(text).toBe('note|note-123|100\n');
     });
 
     it('should record task activity with new format', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       await logger.recordActivity('task', 'task-456', 50);
 
-      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const text = new TextDecoder().decode(written);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       expect(text).toBe('task|task-456|50\n');
     });
 
     it('should record folder activity with singleton id', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       await logger.recordActivity('folder', '0', 10);
 
-      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const text = new TextDecoder().decode(written);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       expect(text).toBe('folder|0|10\n');
     });
 
     it('should record project activity with singleton id', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       await logger.recordActivity('project', '0', 5);
 
-      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const text = new TextDecoder().decode(written);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       expect(text).toBe('project|0|5\n');
     });
 
     it('should record media-note activity', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       await logger.recordActivity('media-note', 'note-789', 2);
 
-      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const text = new TextDecoder().decode(written);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       expect(text).toBe('media-note|note-789|2\n');
     });
 
     it('should record media-task activity', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       await logger.recordActivity('media-task', 'task-999', 0);
 
-      const written = mockFs.writeFile.mock.calls[0]?.[1] ?? new Uint8Array();
-      const text = new TextDecoder().decode(written);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       expect(text).toBe('media-task|task-999|0\n');
     });
 
     it('should append multiple different item types', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       await logger.recordActivity('note', 'note-1', 100);
-      const firstWrite = mockFs.writeFile.mock.calls[0]?.[1];
-
-      mockFs.readFile.mockResolvedValue(firstWrite);
       await logger.recordActivity('task', 'task-1', 50);
-      const secondWrite = mockFs.writeFile.mock.calls[1]?.[1];
-
-      mockFs.readFile.mockResolvedValue(secondWrite);
       await logger.recordActivity('folder', '0', 10);
-      const thirdWrite = mockFs.writeFile.mock.calls[2]?.[1];
 
-      const text = new TextDecoder().decode(thirdWrite);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       const lines = text.split('\n').filter((l) => l.length > 0);
 
       expect(lines).toHaveLength(3);
@@ -194,17 +206,14 @@ describe('ActivityLogger', () => {
     });
 
     it('should have separate sequence tracking per item', async () => {
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
       // Same note, different sequences
       await logger.recordActivity('note', 'note-1', 100);
-      const firstWrite = mockFs.writeFile.mock.calls[0]?.[1];
-
-      mockFs.readFile.mockResolvedValue(firstWrite);
       await logger.recordActivity('note', 'note-1', 105);
-      const secondWrite = mockFs.writeFile.mock.calls[1]?.[1];
 
-      const text = new TextDecoder().decode(secondWrite);
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
       const lines = text.split('\n').filter((l) => l.length > 0);
 
       expect(lines).toHaveLength(2);

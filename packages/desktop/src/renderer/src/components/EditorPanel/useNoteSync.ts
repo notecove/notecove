@@ -109,7 +109,6 @@ export function useNoteSync(
     }
 
     const updateHandler = (update: Uint8Array, origin: unknown) => {
-
       // Ignore updates from loading or remote sources
       if (origin === 'load' || origin === 'remote') {
         return;
