@@ -252,6 +252,25 @@ final class BackgroundSyncService: ObservableObject {
         pendingNotes.remove(noteId)
         failedNotes.remove(noteId)
 
+        // Push to editor if note is currently open
+        let currentNoteId = NoteEditorBridge.shared.currentNoteId
+        if currentNoteId == noteId {
+            print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Note is currently open, pushing update to editor")
+            // Close the note first to allow loadNoteState to create a fresh ydoc
+            crdtManager.closeNote(noteId: noteId)
+
+            if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: sdId) {
+                print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Pushing update to editor, state size: \(stateBase64.count)")
+                NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
+                crdtManager.closeNote(noteId: noteId)
+                print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Successfully pushed update to editor")
+            } else {
+                print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Failed to load state for editor push")
+            }
+        } else {
+            print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Note not currently open (currentNoteId=\(currentNoteId ?? "nil")), skipping editor push")
+        }
+
         print("[\(logTimestamp())] [BackgroundSyncService] Synced note \(noteId): \(noteInfo.title)")
         return true
     }
@@ -322,6 +341,7 @@ final class BackgroundSyncService: ObservableObject {
             let noteId = itemId
             // Sync immediately with whatever CRDT files are available
             do {
+                // syncNote now handles pushing to editor if the note is open
                 _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
                 syncedAny = true
 
@@ -330,27 +350,6 @@ final class BackgroundSyncService: ObservableObject {
 
                 // Check if we have files from the source instance
                 let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
-
-                // Push to editor if note is open
-                let currentNoteId = NoteEditorBridge.shared.currentNoteId
-                print("[BackgroundSyncService] Note \(noteId) synced, currentNoteId=\(currentNoteId ?? "nil"), match=\(currentNoteId == noteId)")
-
-                if currentNoteId == noteId {
-                    // Close the note first - it may be open from editor's initial load
-                    // This allows loadNoteState to create a fresh ydoc with all updates
-                    crdtManager.closeNote(noteId: noteId)
-
-                    if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: sdId) {
-                        print("[BackgroundSyncService] Pushing update to editor for note \(noteId), state size: \(stateBase64.count)")
-                        NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
-                        crdtManager.closeNote(noteId: noteId)
-                        print("[BackgroundSyncService] Successfully pushed update to editor")
-                    } else {
-                        print("[BackgroundSyncService] Failed to load state for editor push of note \(noteId)")
-                    }
-                } else {
-                    print("[BackgroundSyncService] Note \(noteId) not currently open in editor, skipping push")
-                }
 
                 // If we didn't find files from the source instance, add to polling group
                 // for another sync once the CRDT files arrive via iCloud
