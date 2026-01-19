@@ -114,6 +114,13 @@ export function useNoteSync(
         return;
       }
 
+      // Ignore updates that fire during the loading process
+      // TipTap's Collaboration extension can send updates with object origins during load
+      if (isLoadingRef.current) {
+        console.log(`[useNoteSync] Ignoring update during loading (origin=${String(origin)})`);
+        return;
+      }
+
       // Create a hash of the first 32 bytes to identify this update
       const updateHash = Array.from(update.slice(0, 32))
         .map((b) => b.toString(16).padStart(2, '0'))
@@ -217,16 +224,16 @@ export function useNoteSync(
           focusAttemptedRef.current = false; // Reset so we can attempt focus
         }
 
-        // IMPORTANT: Clear loading flag AFTER all content manipulation to prevent
-        // spurious title updates from setContent/setHeading operations
-        setLoadingState(false);
-
         // Mark this note as successfully loaded to prevent redundant reloads
         loadedNoteIdRef.current = noteId;
 
         // Enable editing now that loading is complete
         editor.setEditable(!readOnly);
         console.log(`[useNoteSync] Called setEditable for note ${noteId}`);
+
+        // IMPORTANT: Clear loading flag AFTER setEditable to prevent
+        // spurious updates from TipTap's Collaboration extension during initialization
+        setLoadingState(false);
 
         // Notify parent that note has been loaded
         onNoteLoaded?.();
