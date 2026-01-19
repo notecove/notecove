@@ -1,6 +1,6 @@
 # Task Tracking System - Implementation Plan
 
-**Overall Progress:** `36%` (Phases 1-4 complete)
+**Overall Progress:** `38%` (Phases 1-4 and 4-bis complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -22,7 +22,7 @@
 | 2     | Core Task System         | 🟩 Done  | Task CRUD, states, relationships, debug CLI  |
 | 3     | Task Views (Desktop)     | 🟩 Done  | Task cards, detail view, comments, E2E tests |
 | 4     | Kanban (Desktop)         | 🟩 Done  | Kanban boards, columns, drag-drop, tests     |
-| 4-bis | Project CRDT Persistence | 🟥 To Do | Store projects in SD for sync (critical gap) |
+| 4-bis | Project CRDT Persistence | 🟩 Done  | Store projects in SD for sync (fixed!)       |
 | 5     | CLI Infrastructure       | 🟥 To Do | Instance registry, auth, IPC                 |
 | 6     | CLI Task Commands        | 🟥 To Do | Full task CLI operations                     |
 | 7     | iOS Support              | 🟥 To Do | Swift models, bridge, views, E2E tests       |
@@ -30,6 +30,7 @@
 | 9     | CLI Document Access      | 🟥 To Do | Document/folder CLI commands                 |
 | 10    | New Attachments          | 🟥 To Do | PDFs, video for notes & tasks                |
 | 11    | Website Docs             | 🟥 To Do | Feature documentation                        |
+| 12    | Fix Flaky Tests          | 🟥 To Do | Fix pre-existing test failures               |
 
 ---
 
@@ -243,42 +244,34 @@
 
 ## Phase 4-bis: Project CRDT Persistence
 
-**Status:** 🟥 To Do
-**Detailed Plan:** [PLAN-PHASE-4-BIS.md](./PLAN-PHASE-4-BIS.md)
+**Status:** 🟩 Done
+**Revised Plan:** [task-storage-refactor/PLAN-PHASE-4-BIS-REVISED.md](../task-storage-refactor/PLAN-PHASE-4-BIS-REVISED.md)
 
-### Problem
+### What Was Done
 
-Projects are currently stored **only in SQLite**, not persisted to the SD. This breaks sync:
+Investigation revealed that 90% of Phase 4-bis was already complete but undocumented:
 
-- Other instances cannot see projects created on this device
-- Project configuration changes don't sync
+- ✅ ProjectsDoc CRDT implementation
+- ✅ ProjectsStorage and log persistence to `<sd>/projects/`
+- ✅ Activity logging (`project|0|{seq}`)
+- ✅ Database sync state tracking
+- ✅ All IPC handlers converted to CRDT
+- ✅ Activity-based file watching (explicit directory watching intentionally removed in Phase 9.2)
+- ✅ Migration from SQLite-only projects
 
-### Goals
+### Critical Fixes Completed
 
-- Store projects as CRDT in `<sd>/projects/` (like notes and folders)
-- SQLite becomes a cache, not the source of truth
-- Enable project sync across devices
+- [x] 🟩 **Projects load on app startup**
+  - Added `loadProjectsDoc()` loop for all SDs in `index.ts`
+  - Enables cross-instance project discovery without UI access
 
-### Tasks
+- [x] 🟩 **Projects load on SD registration**
+  - Added `loadProjectsDoc()` after `loadFolderTree()` in SD registration handler
+  - Ensures projects available immediately after adding new SD
 
-- [ ] 🟥 **4-bis.1: Project Sync State Repository**
-  - [ ] 🟥 Implement ProjectSyncStateDb interface
-  - [ ] 🟥 CRUD for project_sync_state table
+### Result
 
-- [ ] 🟥 **4-bis.2: Project CRDT Manager**
-  - [ ] 🟥 Create ProjectCRDTManager class
-  - [ ] 🟥 Wire up ProjectDoc + ProjectStorage (from shared package)
-  - [ ] 🟥 Sync CRDT state to SQLite cache
-
-- [ ] 🟥 **4-bis.3: File Watching**
-  - [ ] 🟥 Watch `<sd>/projects/` for changes
-  - [ ] 🟥 Reload CRDT on remote changes
-
-- [ ] 🟥 **4-bis.4: Update Project Handlers**
-  - [ ] 🟥 Use CRDT manager instead of direct SQLite writes
-
-- [ ] 🟥 **4-bis.5: Migration**
-  - [ ] 🟥 Convert existing SQLite-only projects to CRDT
+Projects now replicate correctly across instances. The issue was lazy-loading - projects weren't being loaded until the projects UI was accessed, preventing cross-instance discovery.
 
 ---
 
@@ -670,6 +663,45 @@ Projects are currently stored **only in SQLite**, not persisted to the SD. This 
   - [ ] 🟥 Document all commands
   - [ ] 🟥 Document setup/init process
   - [ ] 🟥 Update PLAN.md
+
+---
+
+## Phase 12: Fix Flaky Tests
+
+**Status:** 🟥 To Do
+
+### Goals
+
+Fix pre-existing flaky unit tests that are currently failing intermittently. These failures existed before the task tracking work began and are unrelated to task features.
+
+### Tasks
+
+- [ ] 🟥 **12.1: Fix App.test.tsx Timeout**
+  - [ ] 🟥 Investigate why tiptap-editor isn't rendering in tests
+  - [ ] 🟥 Fix React rendering race condition
+  - [ ] 🟥 Ensure test waits properly for async initialization
+  - [ ] 🟥 Add more robust test setup if needed
+  - [ ] 🟥 Update PLAN.md
+
+- [ ] 🟥 **12.2: Fix EditorPanel.test.tsx Timeout**
+  - [ ] 🟥 Same issue as App.test.tsx - tiptap-editor not found
+  - [ ] 🟥 Apply same fix as 12.1
+  - [ ] 🟥 Update PLAN.md
+
+- [ ] 🟥 **12.3: Fix crdt-manager.test.ts Race Condition**
+  - [ ] 🟥 Fix timing-sensitive concurrent applyUpdate test
+  - [ ] 🟥 Make test more deterministic (reduce reliance on setTimeout)
+  - [ ] 🟥 Consider using mock timers or better synchronization
+  - [ ] 🟥 Update PLAN.md
+
+### Notes
+
+These tests were failing before Phase 4-bis work:
+
+- Pre-existing failures confirmed by testing on main branch
+- Not blocking current work per project guidelines
+- Should be fixed to improve CI stability
+- May require significant refactoring of test setup
 
 ---
 

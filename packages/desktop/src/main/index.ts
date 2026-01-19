@@ -568,6 +568,20 @@ void app.whenReady().then(async () => {
     // This ensures demo folders are created while we know the updates directory exists
     await crdtManager.loadFolderTree(primarySD.id);
 
+    // Load projects for all SDs on startup (Phase 4-bis)
+    // This enables cross-instance project discovery without needing to access projects UI first
+    console.log('[Init] Loading projects for all SDs...');
+    for (const sd of allStorageDirs) {
+      try {
+        await crdtManager.loadProjectsDoc(sd.id);
+        console.log(`[Init] Loaded projects for SD: ${sd.id}`);
+      } catch (error: unknown) {
+        console.error(`[Init] Failed to load projects for SD ${sd.id}:`, error);
+        // Don't crash the app if projects fail to load - log and continue
+      }
+    }
+    console.log('[Init] Projects loading complete');
+
     // Discover existing notes in all SDs during startup
     // This handles the case where a new profile points to an existing SD with notes
     console.log('[Init] Discovering existing notes in all SDs...');
@@ -684,6 +698,17 @@ void app.whenReady().then(async () => {
         console.log(`[Init] Step 4: Loading folder tree`);
         await crdtManager.loadFolderTree(sdId);
         console.log(`[Init] Step 4: Folder tree loaded`);
+
+        // 4.5. Load projects for this SD (Phase 4-bis)
+        // This ensures projects are immediately available after SD registration
+        console.log(`[Init] Step 4.5: Loading projects`);
+        try {
+          await crdtManager.loadProjectsDoc(sdId);
+          console.log(`[Init] Step 4.5: Projects loaded`);
+        } catch (error: unknown) {
+          console.error(`[Init] Step 4.5: Failed to load projects:`, error);
+          // Don't fail the entire SD registration if projects fail to load
+        }
 
         // 5. Set up watchers for this SD
         sendProgress(5, 6, 'Setting up file watchers...');

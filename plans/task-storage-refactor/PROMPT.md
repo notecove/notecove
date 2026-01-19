@@ -1,0 +1,6 @@
+# Original Feature Request
+
+in plans/task-tracking-system there is a PLAN.md to add tasks to notecove. It got partly done when I realized after doing phase-4-bis that I had made a mistake putting tasks into note storage. As a result I've since refactored storage to accommodate the ability to store different kinds of things in a better way. So What I want to do is put tasks in their own store (under <sd>/tasks instead of being a weird form of notes), but following the same pattern where we use crockford base32 note ids so the path to the crdtlogs for a task would be under <sd>/tasks/{first_char_of_id}/{second_char_of_id}/{taskid}/logs with log filenames being {profileid}.{instance_id}.{timestamp}.crdtlog, where we should always append to the latest crdtlog file for our profile and instance until it hits the max limit (again, like notes). We should manage activity the same as notes, except that in our activity file in <sd>/activity/{profileid}.{instanceid}.log, we'd emit lines like
+`task|{taskid}|{sequenceno}`
+
+The rest of the plan may need some adjustment because of the new storage structure, but other than that, after we get the task storage bits straightened out, I'd otherwise like to go with it's phase-5 on through to the end.
