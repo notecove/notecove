@@ -138,8 +138,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   const shouldFocusAfterLoadRef = useRef(false);
   // Track if we've already scheduled/attempted focus (to prevent cancellation)
   const focusAttemptedRef = useRef(false);
-  // Count of updates to drop (for post-load TipTap normalization, handles React Strict Mode)
-  const dropUpdateCountRef = useRef(0);
   // Cache the active SD for synchronous access in transformPasted
   const activeSdIdRef = useRef<string | null>(null);
 
@@ -719,7 +717,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       syncIndicatorTimerRef,
       shouldFocusAfterLoadRef,
       focusAttemptedRef,
-      dropUpdateCountRef,
     }),
     [] // Refs are stable, so empty deps is fine
   );

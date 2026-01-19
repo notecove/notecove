@@ -125,7 +125,11 @@ function handleGetState(ctx: HandlerContext) {
 }
 
 function handleApplyUpdate(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, noteId: string, update: Uint8Array): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    update: Uint8Array
+  ): Promise<void> => {
     const { crdtManager, database, broadcastToAll, recordRecentEdit } = ctx;
 
     await crdtManager.applyUpdate(noteId, update);

@@ -37,9 +37,10 @@ export class DocumentSnapshot {
 
   /**
    * Create an empty DocumentSnapshot
+   * @param guid Optional GUID for the Y.Doc (should match the noteId for consistent client IDs)
    */
-  static createEmpty(): DocumentSnapshot {
-    return new DocumentSnapshot(new Y.Doc(), {});
+  static createEmpty(guid?: string): DocumentSnapshot {
+    return new DocumentSnapshot(new Y.Doc(guid ? { guid } : undefined), {});
   }
 
   /**
@@ -47,9 +48,14 @@ export class DocumentSnapshot {
    * Used when loading from storage or DB cache
    * @param encodedState The Y.js state as a Uint8Array
    * @param vectorClock The vector clock representing what's in the state
+   * @param guid Optional GUID for the Y.Doc (should match the noteId for consistent client IDs)
    */
-  static fromStorage(encodedState: Uint8Array, vectorClock: VectorClock): DocumentSnapshot {
-    const doc = new Y.Doc();
+  static fromStorage(
+    encodedState: Uint8Array,
+    vectorClock: VectorClock,
+    guid?: string
+  ): DocumentSnapshot {
+    const doc = new Y.Doc(guid ? { guid } : undefined);
     Y.applyUpdate(doc, encodedState);
     return new DocumentSnapshot(doc, { ...vectorClock });
   }
@@ -138,9 +144,14 @@ export class DocumentSnapshot {
    * This is more efficient than creating a new DocumentSnapshot object.
    */
   replaceWith(encodedState: Uint8Array, vectorClock: VectorClock): void {
+    // Get the current doc's guid before destroying it
+    const currentGuid = this.doc.guid;
+
     // Clear current doc
     this.doc.destroy();
-    this.doc = new Y.Doc();
+
+    // CRITICAL: Recreate with the same guid to maintain consistent client IDs
+    this.doc = new Y.Doc(currentGuid ? { guid: currentGuid } : undefined);
 
     // Apply new state
     Y.applyUpdate(this.doc, encodedState);

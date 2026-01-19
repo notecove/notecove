@@ -571,13 +571,16 @@ function handleReloadFromCRDTLogs(ctx: HandlerContext) {
         throw new Error(`Note ${noteId} not found`);
       }
 
+      // Clear the sync state cache FIRST, before unloading
+      // This is critical - if we unload first, forceUnloadNote() will call
+      // checkAndCreateSnapshot() which saves the current (stale) state to DB
+      await database.deleteNoteSyncState(noteId, note.sdId);
+
       // Force unload the note to ensure it's removed from memory
       // This is necessary because refCount may be > 1 due to multiple handlers
       // calling loadNote(), and we need to guarantee a fresh reload from disk
-      await crdtManager.forceUnloadNote(noteId);
-
-      // Clear the sync state cache
-      await database.deleteNoteSyncState(noteId, note.sdId);
+      // Skip snapshot creation to avoid saving stale state to DB
+      await crdtManager.forceUnloadNote(noteId, { skipSnapshot: true });
 
       // Reload the note from CRDT logs
       await crdtManager.loadNote(noteId, note.sdId);
@@ -617,6 +620,9 @@ function handleReloadFromCRDTLogs(ctx: HandlerContext) {
       const title = lines[0]?.trim() ?? 'Untitled';
       const contentAfterTitle = lines.slice(1).join('\n').trim();
       const contentPreview = contentAfterTitle.substring(0, 200);
+
+      console.log(`[ReloadFromCRDTLogs] Extracted title after reload: "${title}"`);
+      console.log(`[ReloadFromCRDTLogs] Vector clock after reload:`, crdtManager.getVectorClock(noteId));
 
       await database.upsertNote({
         id: noteId,

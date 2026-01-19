@@ -175,37 +175,41 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               noteSdId={noteSdId}
             />
             {/* Use key to force recreation of editor when switching notes */}
-            <TipTapEditor
-              key={selectedNoteId}
-              noteId={selectedNoteId}
-              readOnly={isNoteDeleted}
-              isNewlyCreated={isNewlyCreated}
-              {...(onNavigateToNote && { onNavigateToNote })}
-              {...(onNoteLoaded && { onNoteLoaded })}
-              {...(pendingHeadingId && { pendingHeadingId })}
-              onTitleChange={stableTitleChangeHandler}
-              showSearchPanel={showSearchPanel}
-              {...(onSearchPanelClose && { onSearchPanelClose })}
-              searchTerm={searchTerm}
-              onSearchTermChange={setSearchTerm}
-              selectedThreadId={selectedThreadId}
-              onCommentClick={(threadId) => {
-                setSelectedThreadId(threadId);
-                setOpenedViaViewAll(false); // Clicked a specific thread
-                onCommentAdded?.(); // Open the panel when clicking on a comment
-              }}
-              onAddComment={({ threadId }) => {
-                // Select the new thread and notify parent (to open panel if needed)
-                setSelectedThreadId(threadId);
-                setOpenedViaViewAll(false); // Added a specific thread
-                onCommentAdded?.();
-              }}
-              onViewComments={() => {
-                // Open panel without selecting a thread
-                setOpenedViaViewAll(true);
-                onCommentAdded?.();
-              }}
-            />
+            {/* CRITICAL: Only render editor when we have a valid noteId to prevent
+                creating Y.Doc with guid: null which causes orphaned CRDT updates */}
+            {selectedNoteId && (
+              <TipTapEditor
+                key={selectedNoteId}
+                noteId={selectedNoteId}
+                readOnly={isNoteDeleted}
+                isNewlyCreated={isNewlyCreated}
+                {...(onNavigateToNote && { onNavigateToNote })}
+                {...(onNoteLoaded && { onNoteLoaded })}
+                {...(pendingHeadingId && { pendingHeadingId })}
+                onTitleChange={stableTitleChangeHandler}
+                showSearchPanel={showSearchPanel}
+                {...(onSearchPanelClose && { onSearchPanelClose })}
+                searchTerm={searchTerm}
+                onSearchTermChange={setSearchTerm}
+                selectedThreadId={selectedThreadId}
+                onCommentClick={(threadId) => {
+                  setSelectedThreadId(threadId);
+                  setOpenedViaViewAll(false); // Clicked a specific thread
+                  onCommentAdded?.(); // Open the panel when clicking on a comment
+                }}
+                onAddComment={({ threadId }) => {
+                  // Select the new thread and notify parent (to open panel if needed)
+                  setSelectedThreadId(threadId);
+                  setOpenedViaViewAll(false); // Added a specific thread
+                  onCommentAdded?.();
+                }}
+                onViewComments={() => {
+                  // Open panel without selecting a thread
+                  setOpenedViaViewAll(true);
+                  onCommentAdded?.();
+                }}
+              />
+            )}
           </Box>
         </Panel>
 

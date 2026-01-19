@@ -170,36 +170,24 @@ export class LogWriter {
   private async findAppendableFile(): Promise<{ path: string; appendOffset: number } | null> {
     const files = await this.fs.listFiles(this.logDir);
 
-    // Match both old formats and new format
-    // Old formats: instanceId_timestamp.crdtlog or profileId_instanceId_timestamp.crdtlog
-    // New format: profileId.instanceId.timestamp.crdtlog (uses . as delimiter)
+    // Match both old format (instanceId_timestamp.crdtlog) and
+    // new format (profileId_instanceId_timestamp.crdtlog)
     const matchingFiles: { filename: string; timestamp: number }[] = [];
 
     for (const filename of files) {
       if (!filename.endsWith('.crdtlog')) continue;
 
-      // Try new format: {profileId}.{instanceId}.{timestamp}.crdtlog
-      // Using non-greedy match and escaping the extension dot
-      const dotMatch = filename.match(/^(.+?)\.(.+?)\.(\d+)\.crdtlog$/);
-      if (dotMatch) {
-        const [, fileProfileId, fileInstanceId, ts] = dotMatch;
+      // Try new format: {profileId}_{instanceId}_{timestamp}.crdtlog
+      const newMatch = filename.match(/^(.+)_(.+)_(\d+)\.crdtlog$/);
+      if (newMatch) {
+        const [, fileProfileId, fileInstanceId, ts] = newMatch;
         if (fileProfileId === this.profileId && fileInstanceId === this.instanceId) {
           matchingFiles.push({ filename, timestamp: parseInt(ts!, 10) });
           continue;
         }
       }
 
-      // Try old format: {profileId}_{instanceId}_{timestamp}.crdtlog
-      const underscoreMatch = filename.match(/^(.+)_(.+)_(\d+)\.crdtlog$/);
-      if (underscoreMatch) {
-        const [, fileProfileId, fileInstanceId, ts] = underscoreMatch;
-        if (fileProfileId === this.profileId && fileInstanceId === this.instanceId) {
-          matchingFiles.push({ filename, timestamp: parseInt(ts!, 10) });
-          continue;
-        }
-      }
-
-      // Try oldest format: {instanceId}_{timestamp}.crdtlog (for backward compat)
+      // Try old format: {instanceId}_{timestamp}.crdtlog (for backward compat)
       const oldMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
       if (oldMatch) {
         const [, fileInstanceId, ts] = oldMatch;
@@ -209,9 +197,7 @@ export class LogWriter {
       }
     }
 
-    if (matchingFiles.length === 0) {
-      return null;
-    }
+    if (matchingFiles.length === 0) return null;
 
     // Sort by timestamp descending, check the most recent one
     matchingFiles.sort((a, b) => b.timestamp - a.timestamp);

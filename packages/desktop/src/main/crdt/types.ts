@@ -33,6 +33,7 @@ export interface DocumentState {
   editCount: number; // Number of edits since last snapshot check
   lastSnapshotCheck: number; // Timestamp of last snapshot check
   lastSnapshotCreated: number; // Timestamp of last snapshot created
+  snapshotInProgress?: boolean; // Flag to prevent concurrent snapshot creation
 }
 
 /**
@@ -58,21 +59,17 @@ export interface CRDTManager {
    * Use this when you need to guarantee the document is removed from memory,
    * such as when reloading from CRDT logs.
    * @param noteId Note ID
+   * @param options Optional settings
+   * @param options.skipSnapshot If true, don't create a snapshot before unloading
    */
-  forceUnloadNote(noteId: string): Promise<void>;
+  forceUnloadNote(noteId: string, options?: { skipSnapshot?: boolean }): Promise<void>;
 
   /**
    * Apply an update to a note's CRDT
    * @param noteId Note ID
    * @param update Yjs update bytes
-   * @param options Optional settings for the update
-   * @param options.skipTimestampUpdate If true, don't automatically update the modified timestamp
    */
-  applyUpdate(
-    noteId: string,
-    update: Uint8Array,
-    options?: { skipTimestampUpdate?: boolean }
-  ): Promise<void>;
+  applyUpdate(noteId: string, update: Uint8Array): Promise<void>;
 
   /**
    * Get a note's current CRDT document (if loaded)

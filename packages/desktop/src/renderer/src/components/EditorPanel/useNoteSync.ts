@@ -40,8 +40,6 @@ export interface UseNoteSyncRefs {
   shouldFocusAfterLoadRef: MutableRefObject<boolean>;
   /** Whether focus has been attempted */
   focusAttemptedRef: MutableRefObject<boolean>;
-  /** Count of updates to drop (for post-load TipTap normalization, handles React Strict Mode) */
-  dropUpdateCountRef: MutableRefObject<number>;
 }
 
 /**
@@ -96,7 +94,6 @@ export function useNoteSync(
     syncIndicatorTimerRef,
     shouldFocusAfterLoadRef,
     focusAttemptedRef,
-    dropUpdateCountRef,
   } = refs;
   const { isLoading, setIsLoading } = state;
 
@@ -109,25 +106,11 @@ export function useNoteSync(
     }
 
     const updateHandler = (update: Uint8Array, origin: unknown) => {
+      console.log(`[useNoteSync] updateHandler called: origin=${String(origin)}, isLoading=${isLoadingRef.current}, size=${update.length}`);
+
       // Ignore updates from loading or remote sources
       if (origin === 'load' || origin === 'remote') {
-        return;
-      }
-
-      // Drop ALL updates while the editor is non-editable
-      // The editor is set to non-editable during loading and only becomes editable
-      // after loading is complete. This means ANY update while non-editable is
-      // TipTap's internal normalization, not a user edit.
-      if (!editor?.isEditable) {
-        return;
-      }
-
-      // Drop post-load TipTap normalization updates
-      // When we set editor.setEditable(true) after loading, TipTap sends one
-      // normalization update to sync its internal state. React Strict Mode causes
-      // this to happen multiple times (one per render), so we use a counter.
-      if (dropUpdateCountRef.current > 0) {
-        dropUpdateCountRef.current--;
+        console.log(`[useNoteSync] Ignoring update with origin=${String(origin)}`);
         return;
       }
 
@@ -142,10 +125,15 @@ export function useNoteSync(
         pendingUpdatesRef.current.delete(updateHash);
       }, 5000);
 
+      console.log(
+        `[useNoteSync] Sending update to main process for note ${noteId}, size: ${update.length} bytes, hash: ${updateHash.substring(0, 16)}...`
+      );
       // Send update to main process for persistence and distribution to other windows
-      window.electronAPI.note.applyUpdate(noteId, update).catch((error: Error) => {
-        console.error(`Failed to apply update for note ${noteId}:`, error);
-      });
+      window.electronAPI.note
+        .applyUpdate(noteId, update)
+        .catch((error: Error) => {
+          console.error(`Failed to apply update for note ${noteId}:`, error);
+        });
     };
 
     // Store reference to handler so we can temporarily disable it during loading
@@ -157,7 +145,7 @@ export function useNoteSync(
       yDoc.off('update', updateHandler);
       updateHandlerRef.current = null;
     };
-  }, [editor, yDoc, noteId, pendingUpdatesRef, updateHandlerRef, dropUpdateCountRef]);
+  }, [editor, yDoc, noteId, pendingUpdatesRef, updateHandlerRef]);
 
   // Handle note loading/unloading with IPC
   useEffect(() => {
@@ -207,15 +195,21 @@ export function useNoteSync(
         // Apply the state to our local Yjs document with 'load' origin
         // Since this editor instance is created fresh for each note (via key prop),
         // the yDoc is empty and we don't need to clear it first
-        // The update handler will receive this with origin='load' and drop it
+        console.log(`[useNoteSync] About to apply state to yDoc with 'load' origin`);
         Y.applyUpdate(yDoc, state, 'load');
+        console.log(`[useNoteSync] Applied state to yDoc`);
 
         // Check if this is a newly created note and set up initial formatting
         // Only apply H1 formatting to notes that were just created, not existing empty notes
         if (isNewlyCreated) {
+          console.log(`[useNoteSync] Setting up newly created note with H1 formatting`);
+
           // For new notes, clear any default content and set H1 format
+          console.log(`[useNoteSync] Calling setContent('')`);
           editor.commands.setContent('');
+          console.log(`[useNoteSync] Calling setHeading`);
           editor.commands.setHeading({ level: 1 });
+          console.log(`[useNoteSync] Finished setContent/setHeading`);
 
           // Mark that we should focus after loading completes
           // Using ref because isNewlyCreated will be cleared by onNoteLoaded
@@ -223,23 +217,16 @@ export function useNoteSync(
           focusAttemptedRef.current = false; // Reset so we can attempt focus
         }
 
-        // Wait for TipTap to finish processing the loaded state
-        // This gives TipTap time to normalize the document structure
-        // while the editor is still non-editable (so our handler drops those updates)
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-
-        // Clear loading flag
+        // IMPORTANT: Clear loading flag AFTER all content manipulation to prevent
+        // spurious title updates from setContent/setHeading operations
         setLoadingState(false);
 
         // Mark this note as successfully loaded to prevent redundant reloads
         loadedNoteIdRef.current = noteId;
 
-        // Enable editing now that loading and normalization are complete
-        // Increment counter to drop the next update (TipTap's post-editable normalization)
-        // Each time we call setEditable(true), TipTap sends one normalization update
-        dropUpdateCountRef.current++;
+        // Enable editing now that loading is complete
         editor.setEditable(!readOnly);
+        console.log(`[useNoteSync] Called setEditable for note ${noteId}`);
 
         // Notify parent that note has been loaded
         onNoteLoaded?.();
@@ -265,12 +252,18 @@ export function useNoteSync(
 
       if (pendingUpdatesRef.current.has(updateHash)) {
         // This is our own update, skip it to preserve undo stack
+        console.log(
+          `[useNoteSync] Skipping own update bounce-back, hash: ${updateHash.substring(0, 16)}...`
+        );
         pendingUpdatesRef.current.delete(updateHash);
         return;
       }
 
       // Apply update from other window to our local Y.Doc with 'remote' origin
       // This will automatically update the editor via the Collaboration extension
+      console.log(
+        `[useNoteSync] Applying remote update with ${update.length} bytes, hash: ${updateHash.substring(0, 16)}...`
+      );
       Y.applyUpdate(yDoc, update, 'remote');
     };
 
@@ -281,6 +274,13 @@ export function useNoteSync(
     // note:updated events when it loads updates from disk, which handleNoteUpdate
     // will receive and process normally.
     const handleExternalUpdate = (data: { operation: string; noteIds: string[] }) => {
+      console.log(
+        `[useNoteSync] onExternalUpdate received:`,
+        data.operation,
+        data.noteIds,
+        `this note: ${noteId}, included: ${data.noteIds.includes(noteId)}`
+      );
+
       if (data.noteIds.includes(noteId)) {
         // Just show sync indicator - updates will come via note:updated
         if (syncIndicatorTimerRef.current) {
@@ -319,7 +319,6 @@ export function useNoteSync(
     syncIndicatorTimerRef,
     shouldFocusAfterLoadRef,
     focusAttemptedRef,
-    dropUpdateCountRef,
     setIsLoading,
   ]);
 

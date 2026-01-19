@@ -791,9 +791,9 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
 
     // Start three concurrent applyUpdate calls (simulating rapid typing via IPC)
     // skipTimestampUpdate to avoid metadata updates interfering with the test
-    const promise1 = manager.applyUpdate('test-note', update1, { skipTimestampUpdate: true });
-    const promise2 = manager.applyUpdate('test-note', update2, { skipTimestampUpdate: true });
-    const promise3 = manager.applyUpdate('test-note', update3, { skipTimestampUpdate: true });
+    const promise1 = manager.applyUpdate('test-note', update1);
+    const promise2 = manager.applyUpdate('test-note', update2);
+    const promise3 = manager.applyUpdate('test-note', update3);
 
     // With the fix: Operations are serialized, so only #1 has called writeNoteUpdate.
     // We need to resolve them in the order they reach writeNoteUpdate (which is now sequential).

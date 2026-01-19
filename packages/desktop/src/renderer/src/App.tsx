@@ -1139,11 +1139,13 @@ function App(): React.ReactElement {
             const result = await window.electronAPI.note.reloadFromCRDTLogs(selectedNoteId);
             if (result.success) {
               console.log('[Menu] Successfully reloaded note from CRDT logs');
-              // Trigger a refresh of the editor by reselecting the note
+              // The note has been reloaded in main process. The editor will automatically
+              // receive the updated state via IPC when it next calls note:getState.
+              // No need to recreate the editor - just trigger a re-fetch.
               setSelectedNoteId(null);
               setTimeout(() => {
                 setSelectedNoteId(selectedNoteId);
-              }, 100);
+              }, 10);
             } else {
               console.error('[Menu] Failed to reload from CRDT logs:', result.error);
             }

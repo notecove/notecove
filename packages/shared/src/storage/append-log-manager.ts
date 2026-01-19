@@ -358,7 +358,8 @@ export class AppendLogManager {
       // The cached.vectorClock represents what's in the loaded doc, but we should only
       // persist it when we actually save a snapshot with that state
       console.log(
-        `[AppendLogManager] Loaded note ${noteId} from DB cache + new logs (${useSharded ? 'sharded' : 'legacy'})`
+        `[AppendLogManager] Loaded note ${noteId} from DB cache + new logs (${useSharded ? 'sharded' : 'legacy'}), vector clock:`,
+        JSON.stringify(cached.vectorClock)
       );
       return cached;
     }
@@ -367,7 +368,8 @@ export class AppendLogManager {
     const result = await manager.loadNote(sdId, noteId, paths);
     // DO NOT update noteVectorClocks here either - same reason as above
     console.log(
-      `[AppendLogManager] Loaded note ${noteId} from files (no cache, ${useSharded ? 'sharded' : 'legacy'})`
+      `[AppendLogManager] Loaded note ${noteId} from files (no cache, ${useSharded ? 'sharded' : 'legacy'}), vector clock:`,
+      JSON.stringify(result.vectorClock)
     );
     return result;
   }

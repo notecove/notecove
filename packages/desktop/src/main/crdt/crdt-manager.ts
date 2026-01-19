@@ -159,9 +159,11 @@ export class CRDTManagerImpl implements CRDTManager {
     if (existing) {
       // Document already loaded, increment ref count
       existing.refCount++;
+      console.log(`[CRDT Manager] Note ${noteId} already loaded, refCount now: ${existing.refCount}`);
       return existing.snapshot.getDoc();
     }
 
+    console.log(`[CRDT Manager] Cold loading note ${noteId} from storage`);
     // Track cold load time
     const loadStartTime = Date.now();
 
@@ -192,6 +194,7 @@ export class CRDTManagerImpl implements CRDTManager {
       editCount: 0,
       lastSnapshotCheck: now,
       lastSnapshotCreated: now,
+      snapshotInProgress: false, // Prevents concurrent snapshots
     });
 
     // Register with comment observer for live sync
@@ -265,7 +268,7 @@ export class CRDTManagerImpl implements CRDTManager {
     }
   }
 
-  async forceUnloadNote(noteId: string): Promise<void> {
+  async forceUnloadNote(noteId: string, options?: { skipSnapshot?: boolean }): Promise<void> {
     const state = this.documents.get(noteId);
 
     if (!state) {
@@ -275,7 +278,10 @@ export class CRDTManagerImpl implements CRDTManager {
     console.log(`[CRDT Manager] Force unloading note ${noteId} (refCount was ${state.refCount})`);
 
     // Check if we should create a snapshot before unloading
-    await this.checkAndCreateSnapshot(noteId);
+    // Skip snapshot if requested (e.g., when reloading from CRDT logs)
+    if (!options?.skipSnapshot) {
+      await this.checkAndCreateSnapshot(noteId);
+    }
 
     // Unregister from comment observer
     if (this.commentObserver) {
@@ -287,18 +293,15 @@ export class CRDTManagerImpl implements CRDTManager {
     this.documents.delete(noteId);
   }
 
-  async applyUpdate(
-    noteId: string,
-    update: Uint8Array,
-    options?: { skipTimestampUpdate?: boolean }
-  ): Promise<void> {
+  async applyUpdate(noteId: string, update: Uint8Array): Promise<void> {
     const state = this.documents.get(noteId);
 
     if (!state) {
       throw new Error(`Note ${noteId} not loaded`);
     }
 
-    console.log(`[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes`);
+    const instanceId = this.storageManager.getInstanceId();
+    console.log(`[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes, instanceId: ${instanceId}`);
 
     // Chain this operation after any pending operations for this note.
     // This ensures concurrent applyUpdate calls are serialized, preventing
@@ -308,8 +311,8 @@ export class CRDTManagerImpl implements CRDTManager {
     // Create the current operation that chains onto the previous one.
     // Use .then() to ensure previous errors don't break the chain.
     const currentOp = previousOp.then(
-      () => this.executeApplyUpdate(noteId, state, update, options),
-      () => this.executeApplyUpdate(noteId, state, update, options)
+      () => this.executeApplyUpdate(noteId, state, update),
+      () => this.executeApplyUpdate(noteId, state, update)
     );
 
     // Store the "sanitized" version that always resolves (for chaining subsequent operations)
@@ -318,7 +321,14 @@ export class CRDTManagerImpl implements CRDTManager {
     });
     this.applyUpdateQueues.set(noteId, sanitizedOp);
 
+    // Check for snapshot AFTER this specific operation completes
+    // The snapshot will chain on whatever is currently in the queue
+    void sanitizedOp.finally(() => {
+      void this.checkAndCreateSnapshot(noteId);
+    });
+
     // Clean up queue entry after completion to prevent memory leak
+    // This must happen AFTER scheduling the snapshot check
     void sanitizedOp.finally(() => {
       if (this.applyUpdateQueues.get(noteId) === sanitizedOp) {
         this.applyUpdateQueues.delete(noteId);
@@ -336,8 +346,7 @@ export class CRDTManagerImpl implements CRDTManager {
   private async executeApplyUpdate(
     noteId: string,
     state: DocumentState,
-    update: Uint8Array,
-    options?: { skipTimestampUpdate?: boolean }
+    update: Uint8Array
   ): Promise<void> {
     // Write update to disk first to get sequence information
     const writePromise = (async () => {
@@ -419,29 +428,27 @@ export class CRDTManagerImpl implements CRDTManager {
       // This is critical for web→desktop sync
       this.broadcastUpdate(noteId, update);
 
-      // Update modified timestamp (unless explicitly skipped)
+      // Update modified timestamp
       // This allows the note list to reorder based on recent edits
-      // Since we filter TipTap normalization updates in the renderer,
-      // any update that reaches here is a real user edit and should update the timestamp
-      if (!options?.skipTimestampUpdate) {
-        const now = Date.now();
+      // Since the editor is not editable during loading, any update that reaches
+      // here is a real user edit and should update the timestamp
+      const now = Date.now();
 
-        // Update CRDT metadata (syncs to other machines)
-        // NOTE: We intentionally do NOT use 'ipc' origin here because we WANT
-        // this metadata update to be written to disk. The 'ipc' origin is only
-        // for incoming renderer updates (to prevent double-writes), not for
-        // updates we generate ourselves.
-        state.noteDoc.updateMetadata({ modified: now });
+      // Update CRDT metadata (syncs to other machines)
+      // NOTE: We intentionally do NOT use 'ipc' origin here because we WANT
+      // this metadata update to be written to disk. The 'ipc' origin is only
+      // for incoming renderer updates (to prevent double-writes), not for
+      // updates we generate ourselves.
+      state.noteDoc.updateMetadata({ modified: now });
 
-        // Update database cache
-        if (this.database) {
-          const note = await this.database.getNote(noteId);
-          if (note) {
-            await this.database.upsertNote({
-              ...note,
-              modified: now,
-            });
-          }
+      // Update database cache
+      if (this.database) {
+        const note = await this.database.getNote(noteId);
+        if (note) {
+          await this.database.upsertNote({
+            ...note,
+            modified: now,
+          });
         }
 
         // Notify renderer to update note list ordering
@@ -1351,9 +1358,11 @@ export class CRDTManagerImpl implements CRDTManager {
         );
 
         // Create snapshot from loaded state
+        // CRITICAL: Pass noteId as GUID to ensure consistent client IDs between main and renderer
         const snapshot = DocumentSnapshot.fromStorage(
           Y.encodeStateAsUpdate(loadResult.doc),
-          loadResult.vectorClock
+          loadResult.vectorClock,
+          noteId
         );
         loadResult.doc.destroy(); // Clean up the temporary doc
         return snapshot;
@@ -1385,7 +1394,8 @@ export class CRDTManagerImpl implements CRDTManager {
     }
 
     // All retries failed, return empty snapshot
-    return DocumentSnapshot.createEmpty();
+    // CRITICAL: Pass noteId as GUID to ensure consistent client IDs
+    return DocumentSnapshot.createEmpty(noteId);
   }
 
   /**
@@ -1436,22 +1446,22 @@ export class CRDTManagerImpl implements CRDTManager {
     const editsPerMinute = minutesSinceCheck > 0 ? state.editCount / minutesSinceCheck : 0;
 
     // Adaptive thresholds based on edit rate:
-    // - Very high activity (>10 edits/min): snapshot every 50 updates
-    // - High activity (5-10 edits/min): snapshot every 100 updates
-    // - Medium activity (1-5 edits/min): snapshot every 200 updates
-    // - Low activity (<1 edit/min): snapshot every 500 updates
+    // - Very high activity (>10 edits/min): snapshot every 10 updates
+    // - High activity (5-10 edits/min): snapshot every 20 updates
+    // - Medium activity (1-5 edits/min): snapshot every 50 updates
+    // - Low activity (<1 edit/min): snapshot every 10 updates (TEMPORARY: for debugging)
     // - Also snapshot if >30 minutes since last snapshot (catch idle documents)
 
     if (editsPerMinute > 10) {
-      return 50; // Very active
+      return 10; // Very active
     } else if (editsPerMinute > 5) {
-      return 100; // High activity
+      return 20; // High activity
     } else if (editsPerMinute > 1) {
-      return 200; // Medium activity
+      return 50; // Medium activity
     } else if (timeSinceLastSnapshot > 30 * 60 * 1000) {
-      return 50; // Force snapshot for idle documents (>30 min)
+      return 10; // Force snapshot for idle documents (>30 min)
     } else {
-      return 500; // Low activity
+      return 10; // Low activity - TEMPORARY: reduced from 500 for debugging
     }
   }
 
@@ -1461,8 +1471,10 @@ export class CRDTManagerImpl implements CRDTManager {
    * @param noteId Note ID
    */
   private async checkAndCreateSnapshot(noteId: string): Promise<void> {
+    console.log(`[CRDT Manager] checkAndCreateSnapshot called for ${noteId}`);
     const state = this.documents.get(noteId);
     if (!state) {
+      console.log(`[CRDT Manager] No state found for ${noteId}`);
       return;
     }
 
@@ -1470,68 +1482,126 @@ export class CRDTManagerImpl implements CRDTManager {
       // Calculate adaptive threshold based on edit rate
       const threshold = this.calculateSnapshotThreshold(state);
 
+      console.log(
+        `[CRDT Manager] Snapshot check: editCount=${state.editCount}, threshold=${threshold}, snapshotInProgress=${state.snapshotInProgress}`
+      );
+
+      // Check if a snapshot is already in progress - prevents concurrent snapshots
+      if (state.snapshotInProgress) {
+        console.log(`[CRDT Manager] Snapshot already in progress for ${noteId}, skipping`);
+        return;
+      }
+
       // Check if we've exceeded the edit threshold since last snapshot
       if (state.editCount < threshold) {
+        console.log(`[CRDT Manager] Below threshold, skipping snapshot`);
         state.lastSnapshotCheck = Date.now();
         return;
       }
 
-      console.log(`[CRDT Manager] Creating DB snapshot for note ${noteId}`);
+      console.log(`[CRDT Manager] Creating DB snapshot for note ${noteId}, editCount=${state.editCount}, threshold=${threshold}`);
 
-      const snapshotStartTime = Date.now();
+      // Mark snapshot as in progress to prevent concurrent snapshots
+      state.snapshotInProgress = true;
 
-      // Get snapshot data (doc state and vector clock)
-      // CRITICAL: await this to ensure doc and vector clock are captured atomically
-      const { state: encodedState, vectorClock } = await state.snapshot.getSnapshot();
+      // CRITICAL: Queue the snapshot operation AFTER whatever is currently in the queue
+      // This ensures it waits for ALL pending updates, not just the one that just completed
+      const previousOp = this.applyUpdateQueues.get(noteId) ?? Promise.resolve();
+      console.log(`[CRDT Manager] Snapshot queuing: has pending operations = ${!!this.applyUpdateQueues.get(noteId)}`);
 
-      console.log(`[CRDT Manager] Saving snapshot for ${noteId}, vector clock:`, vectorClock);
+      const snapshotOp = previousOp
+        .then(async () => {
+          // Recheck threshold inside the queued operation to prevent duplicate snapshots
+          // If another snapshot already ran and reset editCount, we skip this one
+          const currentThreshold = this.calculateSnapshotThreshold(state);
+          if (state.editCount < currentThreshold) {
+            console.log(
+              `[CRDT Manager] Skipping snapshot for ${noteId} - editCount (${state.editCount}) below threshold (${currentThreshold}), another snapshot must have run`
+            );
+            return;
+          }
 
-      // Save snapshot to DB using the encoded state we got atomically from getSnapshot()
-      // This ensures the encoded state and vector clock are perfectly paired
-      await this.storageManager.saveNoteSnapshot(state.sdId, noteId, encodedState, vectorClock);
+          console.log(`[CRDT Manager] Starting snapshot capture for ${noteId}`);
+          const snapshotStartTime = Date.now();
 
-      // Record snapshot creation metrics
-      const now = Date.now();
-      const snapshotDuration = now - snapshotStartTime;
-      getCRDTMetrics().recordSnapshotCreation(snapshotDuration, {
-        note_id: noteId,
-        sd_id: state.sdId,
-        edit_count: state.editCount,
-        threshold,
-      });
+          // Get snapshot data (doc state and vector clock)
+          // CRITICAL: await this to ensure doc and vector clock are captured atomically
+          const { state: encodedState, vectorClock } = await state.snapshot.getSnapshot();
 
-      console.log(
-        `[CRDT Manager] DB snapshot saved (threshold: ${threshold}, edits: ${state.editCount})`
-      );
+          console.log(`[CRDT Manager] Saving snapshot for ${noteId}, vector clock:`, vectorClock);
 
-      // Reset edit tracking
-      state.editCount = 0;
-      state.lastSnapshotCreated = now;
-      state.lastSnapshotCheck = now;
+          // Save snapshot to DB using the encoded state we got atomically from getSnapshot()
+          // This ensures the encoded state and vector clock are perfectly paired
+          await this.storageManager.saveNoteSnapshot(state.sdId, noteId, encodedState, vectorClock);
+
+          // Record snapshot creation metrics
+          const now = Date.now();
+          const snapshotDuration = now - snapshotStartTime;
+          getCRDTMetrics().recordSnapshotCreation(snapshotDuration, {
+            note_id: noteId,
+            sd_id: state.sdId,
+            edit_count: state.editCount,
+            threshold,
+          });
+
+          console.log(
+            `[CRDT Manager] DB snapshot saved (threshold: ${threshold}, edits: ${state.editCount})`
+          );
+
+          // Reset edit tracking
+          state.editCount = 0;
+          state.lastSnapshotCreated = now;
+          state.lastSnapshotCheck = now;
+
+          console.log(`[CRDT Manager] Snapshot completed successfully for ${noteId}`);
+        })
+        .catch((error) => {
+          console.error(`[CRDT Manager] Failed to create snapshot for note ${noteId}:`, error);
+        })
+        .finally(() => {
+          // Clear the in-progress flag so new snapshots can be created
+          state.snapshotInProgress = false;
+          console.log(`[CRDT Manager] Cleared snapshotInProgress flag for ${noteId}`);
+
+          // Clean up queue entry if this was the last operation
+          if (this.applyUpdateQueues.get(noteId) === snapshotOp) {
+            this.applyUpdateQueues.delete(noteId);
+          }
+        });
+
+      // Update the operation queue so subsequent operations wait for this snapshot to complete
+      this.applyUpdateQueues.set(noteId, snapshotOp);
     } catch (error) {
       console.error(`[CRDT Manager] Failed to create snapshot for note ${noteId}:`, error);
     }
   }
 
   /**
-   * Flush all pending updates to disk
+   * Flush all pending updates to disk and wait for all operation queues
    * Should be called before destroy() during graceful shutdown
    */
   async flush(): Promise<void> {
     const pendingCount = this.pendingUpdates.size;
-    if (pendingCount === 0) {
-      console.log('[CRDT Manager] No pending updates to flush');
+    const queueCount = this.applyUpdateQueues.size;
+
+    if (pendingCount === 0 && queueCount === 0) {
+      console.log('[CRDT Manager] No pending updates or operations to flush');
       return;
     }
 
-    console.log(`[CRDT Manager] Flushing ${pendingCount} pending updates...`);
+    console.log(`[CRDT Manager] Flushing ${pendingCount} pending updates and ${queueCount} operation queues...`);
     const startTime = Date.now();
 
     // Wait for all pending update writes to complete
-    await Promise.all(Array.from(this.pendingUpdates));
+    const updatePromises = Array.from(this.pendingUpdates);
+
+    // Wait for all operation queues (including snapshot operations) to complete
+    const queuePromises = Array.from(this.applyUpdateQueues.values());
+
+    await Promise.all([...updatePromises, ...queuePromises]);
 
     const duration = Date.now() - startTime;
-    console.log(`[CRDT Manager] Flushed all pending updates in ${duration}ms`);
+    console.log(`[CRDT Manager] Flushed all pending updates and operations in ${duration}ms`);
   }
 
   /**
@@ -1584,8 +1654,32 @@ export class CRDTManagerImpl implements CRDTManager {
             `[CRDT Manager] Creating shutdown snapshot for note ${noteId} (${i + 1}/${total})`
           );
 
+          // CRITICAL: Wait for any in-progress operations before taking snapshot
+          // This ensures we don't capture state while updates are being applied
+          const pendingOp = this.applyUpdateQueues.get(noteId);
+          if (pendingOp) {
+            console.log(`[CRDT Manager] Waiting for pending operations for note ${noteId}...`);
+            await pendingOp;
+            console.log(`[CRDT Manager] Pending operations completed for note ${noteId}`);
+          } else {
+            console.log(`[CRDT Manager] No pending operations for note ${noteId}`);
+          }
+
+          // Recheck editCount after waiting for pending operations
+          // If another snapshot already ran and reset it, skip this one
+          if (state.editCount === 0) {
+            console.log(
+              `[CRDT Manager] Skipping shutdown snapshot for ${noteId} - editCount is 0, another snapshot must have run`
+            );
+            continue;
+          }
+
+          console.log(`[CRDT Manager] Taking shutdown snapshot for ${noteId}, editCount=${state.editCount}`);
+
           // Get snapshot data atomically (await ensures vector clock and state are paired)
           const { state: encodedState, vectorClock } = await state.snapshot.getSnapshot();
+
+          console.log(`[CRDT Manager] Shutdown snapshot captured, vector clock:`, vectorClock);
 
           await this.storageManager.saveNoteSnapshot(state.sdId, noteId, encodedState, vectorClock);
           state.editCount = 0;
