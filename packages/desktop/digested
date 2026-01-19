@@ -1,0 +1,112 @@
+[CRDT Manager] checkAndCreateSnapshot called for g7b9ctwt1a4dc16aa85qy4m1t2
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for h8eak9xb7vzcr32s18pk4b4j42
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for 6nvh2gx83rmyjrnzzhkrmzb958
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for a4fx6r2y365rdsdgxdbpv4fp2t
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for 0g74f3n7rwmk59xy7h1x5vzge8
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for 6nvh2gx83rmyjrnzzhkrmzb958
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for h8eak9xb7vzcr32s18pk4b4j42
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for a4fx6r2y365rdsdgxdbpv4fp2t
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for 0g74f3n7rwmk59xy7h1x5vzge8
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=0, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=1, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=3, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=5, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=7, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=9, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=11, threshold=10, snapshotInProgress=false
+[CRDT Manager] Creating DB snapshot for note m7d6a3evpp5by59y01bkpev4d1, editCount=11, threshold=10
+[CRDT Manager] Starting snapshot capture for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=2, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=4, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=6, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=8, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=10, threshold=10, snapshotInProgress=false
+[CRDT Manager] Creating DB snapshot for note m7d6a3evpp5by59y01bkpev4d1, editCount=10, threshold=10
+[CRDT Manager] Starting snapshot capture for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=2, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=4, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=6, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=8, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=10, threshold=10, snapshotInProgress=false
+[CRDT Manager] Creating DB snapshot for note m7d6a3evpp5by59y01bkpev4d1, editCount=10, threshold=10
+[CRDT Manager] Starting snapshot capture for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=2, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=4, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=6, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=8, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=10, threshold=10, snapshotInProgress=false
+[CRDT Manager] Creating DB snapshot for note m7d6a3evpp5by59y01bkpev4d1, editCount=10, threshold=10
+[CRDT Manager] Starting snapshot capture for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=2, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=4, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=6, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=8, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=10, threshold=10, snapshotInProgress=false
+[CRDT Manager] Creating DB snapshot for note m7d6a3evpp5by59y01bkpev4d1, editCount=10, threshold=10
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=12, threshold=10, snapshotInProgress=true
+[CRDT Manager] Starting snapshot capture for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=2, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=4, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=6, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=8, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=10, threshold=10, snapshotInProgress=false
+[CRDT Manager] Creating DB snapshot for note m7d6a3evpp5by59y01bkpev4d1, editCount=10, threshold=10
+[CRDT Manager] Starting snapshot capture for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=2, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=4, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=6, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=8, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=10, threshold=10, snapshotInProgress=false
+[CRDT Manager] Creating DB snapshot for note m7d6a3evpp5by59y01bkpev4d1, editCount=10, threshold=10
+[CRDT Manager] Starting snapshot capture for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=2, threshold=10, snapshotInProgress=false
+[CRDT Manager] checkAndCreateSnapshot called for m7d6a3evpp5by59y01bkpev4d1
+[CRDT Manager] Snapshot check: editCount=4, threshold=10, snapshotInProgress=false

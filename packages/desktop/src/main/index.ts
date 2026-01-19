@@ -597,6 +597,11 @@ void app.whenReady().then(async () => {
     }
     console.log('[Init] Note discovery complete');
 
+    // Task discovery: Tasks are discovered via activity log + polling group
+    // The activity sync callbacks in sd-watcher-callbacks.ts handle task|{id}|{seq} entries
+    // and will load/import tasks when detected. The polling group provides backup discovery.
+    // No synchronous startup discovery needed - tasks will appear shortly after app starts.
+
     // Initialize ProfilePresenceManager for writing presence files to SDs
     // This enables the Stale Sync UI to show meaningful device/user names
     const platform = process.platform as 'darwin' | 'win32' | 'linux';
