@@ -33,18 +33,44 @@ export async function discoverNewNotes(
   const discoveredNotes = new Set<string>();
 
   try {
-    // List all note directories on disk
+    // List all note directories on disk (handles both flat and two-level sharded structure)
     const notesPath = join(sdPath, 'notes');
     let noteIds: string[];
 
     try {
       const entries = await fs.readdir(notesPath);
-      // Filter to only directories (note folders are UUIDs)
       noteIds = [];
+
       for (const entry of entries) {
         const entryPath = join(notesPath, entry);
         const stats = await fs.stat(entryPath).catch(() => null);
-        if (stats?.isDirectory()) {
+        if (!stats?.isDirectory()) {
+          continue;
+        }
+
+        // Check if this is a sharded directory (single character) or a note directory
+        if (entry.length === 1) {
+          // This is a first-level shard directory - scan recursively
+          const secondLevelDirs = await fs.readdir(entryPath);
+          for (const secondLevel of secondLevelDirs) {
+            const secondLevelPath = join(entryPath, secondLevel);
+            const secondStats = await fs.stat(secondLevelPath).catch(() => null);
+            if (!secondStats?.isDirectory() || secondLevel.length !== 1) {
+              continue;
+            }
+
+            // Read actual note directories
+            const noteDirs = await fs.readdir(secondLevelPath);
+            for (const noteDir of noteDirs) {
+              const noteDirPath = join(secondLevelPath, noteDir);
+              const noteStats = await fs.stat(noteDirPath).catch(() => null);
+              if (noteStats?.isDirectory()) {
+                noteIds.push(noteDir);
+              }
+            }
+          }
+        } else {
+          // This is a direct note directory (flat structure)
           noteIds.push(entry);
         }
       }

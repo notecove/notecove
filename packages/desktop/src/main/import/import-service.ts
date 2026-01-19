@@ -565,16 +565,16 @@ export class ImportService {
     const contentText = this.extractPlainText(prosemirrorJson);
     const contentPreview = contentText.substring(0, 200);
 
-    // Cache in database
+    // Cache in database (use same metadata values as CRDT)
     await this.database.upsertNote({
       id: noteId,
       title,
       sdId: options.sdId,
-      folderId,
-      created: file.modifiedAt || now,
-      modified: now,
+      folderId: finalFolderId,
+      created: metadata?.created ?? file.modifiedAt ?? now,
+      modified: metadata?.modified ?? now,
       deleted: false,
-      pinned: false,
+      pinned: metadata?.pinned ?? false,
       contentPreview,
       contentText,
     });

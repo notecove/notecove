@@ -80,6 +80,7 @@ function handleLoadNote(ctx: HandlerContext) {
           created: crdtMetadata.created,
           modified: crdtMetadata.modified,
           deleted: crdtMetadata.deleted,
+          pinned: crdtMetadata.pinned,
         });
       }
     }

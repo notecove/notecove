@@ -773,7 +773,10 @@ function handleUpdateTitle(ctx: HandlerContext) {
     const updates: Partial<typeof note> = {
       ...note,
       title: resolvedTitle,
-      modified: Date.now(),
+      // NOTE: We do NOT update 'modified' timestamp here
+      // The modified timestamp is the source of truth in CRDT metadata
+      // and is only updated when actual content changes occur (via applyUpdate)
+      // This function just updates the database cache with extracted title/content
     };
 
     if (contentText !== undefined) {

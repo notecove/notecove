@@ -339,9 +339,6 @@ export class CRDTManagerImpl implements CRDTManager {
     update: Uint8Array,
     options?: { skipTimestampUpdate?: boolean }
   ): Promise<void> {
-    // Capture content before update for comparison (to detect actual content changes)
-    const contentBefore = state.noteDoc.getContentText();
-
     // Write update to disk first to get sequence information
     const writePromise = (async () => {
       try {
@@ -422,38 +419,33 @@ export class CRDTManagerImpl implements CRDTManager {
       // This is critical for web→desktop sync
       this.broadcastUpdate(noteId, update);
 
-      // Update modified timestamp when content changes (unless explicitly skipped)
+      // Update modified timestamp (unless explicitly skipped)
       // This allows the note list to reorder based on recent edits
-      // IMPORTANT: Only update timestamp if actual content changed, not for structural updates
+      // Since we filter TipTap normalization updates in the renderer,
+      // any update that reaches here is a real user edit and should update the timestamp
       if (!options?.skipTimestampUpdate) {
-        // Get content after update to compare with before
-        const contentAfter = state.noteDoc.getContentText();
-        const contentChanged = contentBefore !== contentAfter;
+        const now = Date.now();
 
-        if (contentChanged) {
-          const now = Date.now();
+        // Update CRDT metadata (syncs to other machines)
+        // NOTE: We intentionally do NOT use 'ipc' origin here because we WANT
+        // this metadata update to be written to disk. The 'ipc' origin is only
+        // for incoming renderer updates (to prevent double-writes), not for
+        // updates we generate ourselves.
+        state.noteDoc.updateMetadata({ modified: now });
 
-          // Update CRDT metadata (syncs to other machines)
-          // NOTE: We intentionally do NOT use 'ipc' origin here because we WANT
-          // this metadata update to be written to disk. The 'ipc' origin is only
-          // for incoming renderer updates (to prevent double-writes), not for
-          // updates we generate ourselves.
-          state.noteDoc.updateMetadata({ modified: now });
-
-          // Update database cache
-          if (this.database) {
-            const note = await this.database.getNote(noteId);
-            if (note) {
-              await this.database.upsertNote({
-                ...note,
-                modified: now,
-              });
-            }
+        // Update database cache
+        if (this.database) {
+          const note = await this.database.getNote(noteId);
+          if (note) {
+            await this.database.upsertNote({
+              ...note,
+              modified: now,
+            });
           }
-
-          // Notify renderer to update note list ordering
-          this.notifyModifiedUpdate(noteId, now);
         }
+
+        // Notify renderer to update note list ordering
+        this.notifyModifiedUpdate(noteId, now);
       }
     } finally {
       // Remove from pending set when complete

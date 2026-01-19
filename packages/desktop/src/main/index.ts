@@ -568,6 +568,21 @@ void app.whenReady().then(async () => {
     // This ensures demo folders are created while we know the updates directory exists
     await crdtManager.loadFolderTree(primarySD.id);
 
+    // Discover existing notes in all SDs during startup
+    // This handles the case where a new profile points to an existing SD with notes
+    console.log('[Init] Discovering existing notes in all SDs...');
+    for (const sd of allStorageDirs) {
+      try {
+        const discovered = await discoverNewNotes(sd.id, sd.path, database, crdtManager);
+        if (discovered.size > 0) {
+          console.log(`[Init] Discovered ${discovered.size} notes in SD ${sd.id}`);
+        }
+      } catch (error: unknown) {
+        console.error(`[Init] Failed to discover notes in SD ${sd.id}:`, error);
+      }
+    }
+    console.log('[Init] Note discovery complete');
+
     // Initialize ProfilePresenceManager for writing presence files to SDs
     // This enables the Stale Sync UI to show meaningful device/user names
     const platform = process.platform as 'darwin' | 'win32' | 'linux';
