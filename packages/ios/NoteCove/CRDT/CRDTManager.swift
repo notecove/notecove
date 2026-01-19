@@ -962,9 +962,9 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
-        let logsDir = sdURL.appendingPathComponent("notes")
-            .appendingPathComponent(noteId)
-            .appendingPathComponent("logs")
+        // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/logs/
+        let noteDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
+        let logsDir = noteDir.appendingPathComponent("logs")
 
         // Create logs directory if needed
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
@@ -1197,44 +1197,22 @@ final class CRDTManager: ObservableObject {
     }
 
     /// Get the path to a note's directory in a storage directory
-    /// Handles both flat and sharded structure, checking which exists
-    /// Sharded: {SD}/notes/{a}/{b}/{noteId}/
-    /// Flat: {SD}/notes/{noteId}/
-    private func getNoteDirectory(noteId: String, sdURL: URL) -> URL {
+    /// Uses sharded structure: {SD}/notes/{a}/{b}/{noteId}/
+    func getNoteDirectory(noteId: String, sdURL: URL) -> URL {
         let notesDir = sdURL.appendingPathComponent("notes")
 
-        // Try sharded path first (current structure)
-        if noteId.count >= 2 {
-            let firstChar = String(noteId.prefix(1))
-            let secondChar = String(noteId.dropFirst().prefix(1))
-            let shardedPath = notesDir
-                .appendingPathComponent(firstChar)
-                .appendingPathComponent(secondChar)
-                .appendingPathComponent(noteId)
-
-            if FileManager.default.fileExists(atPath: shardedPath.path) {
-                return shardedPath
-            }
+        // Use sharded path structure
+        guard noteId.count >= 2 else {
+            // Fallback for edge cases (very short IDs)
+            return notesDir.appendingPathComponent(noteId)
         }
 
-        // Fall back to flat structure (legacy)
-        let flatPath = notesDir.appendingPathComponent(noteId)
-        if FileManager.default.fileExists(atPath: flatPath.path) {
-            return flatPath
-        }
-
-        // If neither exists, return sharded path (for new notes)
-        if noteId.count >= 2 {
-            let firstChar = String(noteId.prefix(1))
-            let secondChar = String(noteId.dropFirst().prefix(1))
-            return notesDir
-                .appendingPathComponent(firstChar)
-                .appendingPathComponent(secondChar)
-                .appendingPathComponent(noteId)
-        }
-
-        // Fallback for edge cases
-        return notesDir.appendingPathComponent(noteId)
+        let firstChar = String(noteId.prefix(1))
+        let secondChar = String(noteId.dropFirst().prefix(1))
+        return notesDir
+            .appendingPathComponent(firstChar)
+            .appendingPathComponent(secondChar)
+            .appendingPathComponent(noteId)
     }
 
     /// Load a note and extract its metadata

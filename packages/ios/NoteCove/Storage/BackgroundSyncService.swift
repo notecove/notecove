@@ -208,8 +208,9 @@ final class BackgroundSyncService: ObservableObject {
     ///   - sdURL: The storage directory URL
     /// - Returns: true if synced, false if pending download
     func syncNote(noteId: String, sdId: String, sdURL: URL) async throws -> Bool {
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
-        let logsDir = notesDir.appendingPathComponent("logs")
+        // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/
+        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+        let logsDir = noteDir.appendingPathComponent("logs")
 
         // Check if files are downloaded
         if FileManager.default.fileExists(atPath: logsDir.path) {
@@ -262,7 +263,9 @@ final class BackgroundSyncService: ObservableObject {
     ///   - instanceId: The instance ID to look for
     /// - Returns: True if files from the specified instance exist
     private func hasFilesFromInstance(noteId: String, sdURL: URL, instanceId: String) -> Bool {
-        let logsDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId).appendingPathComponent("logs")
+        // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/logs/
+        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+        let logsDir = noteDir.appendingPathComponent("logs")
 
         guard FileManager.default.fileExists(atPath: logsDir.path) else {
             return false
