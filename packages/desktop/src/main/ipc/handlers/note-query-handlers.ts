@@ -509,6 +509,26 @@ function handleGetNoteInfo(ctx: HandlerContext) {
 
     const fullFolderPath = folderPath ? `${sd.name} / ${folderPath}` : sd.name;
 
+    // Get CRDT metadata for timestamps and pinned (source of truth)
+    // We need to ensure the note is loaded to get accurate metadata
+    let created = note.created;
+    let modified = note.modified;
+    let pinned = note.pinned;
+
+    let noteDoc = crdtManager.getNoteDoc(noteId);
+    if (!noteDoc) {
+      // Note not in memory, load it temporarily to get accurate metadata
+      await crdtManager.loadNote(noteId, note.sdId);
+      noteDoc = crdtManager.getNoteDoc(noteId);
+    }
+
+    if (noteDoc) {
+      const crdtMetadata = noteDoc.getMetadata();
+      created = crdtMetadata.created;
+      modified = crdtMetadata.modified;
+      pinned = crdtMetadata.pinned;
+    }
+
     return {
       id: noteId,
       title: note.title,
@@ -519,8 +539,8 @@ function handleGetNoteInfo(ctx: HandlerContext) {
       folderName,
       folderPath,
       fullFolderPath,
-      created: note.created,
-      modified: note.modified,
+      created,
+      modified,
       tags,
       characterCount,
       wordCount,
@@ -532,7 +552,7 @@ function handleGetNoteInfo(ctx: HandlerContext) {
       totalFileSize,
       snapshotCount,
       deleted: note.deleted,
-      pinned: note.pinned,
+      pinned,
       contentPreview: note.contentPreview,
     };
   };
