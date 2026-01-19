@@ -183,48 +183,41 @@ final class SyncMonitor: ObservableObject {
         var changes = SyncChanges()
         var currentNoteIds = Set<String>()
 
-        // Scan note directories
+        // Scan note directories (handles both flat and sharded structure)
         let contents = try fm.contentsOfDirectory(
             at: notesDir,
             includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey]
         )
 
         for itemURL in contents {
-            guard let values = try? itemURL.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey]),
+            guard let values = try? itemURL.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true else {
                 continue
             }
 
-            let noteId = itemURL.lastPathComponent
-            currentNoteIds.insert(noteId)
+            let name = itemURL.lastPathComponent
 
-            // Get latest modification time from logs folder
-            let logsDir = itemURL.appendingPathComponent("logs")
-            var latestModTime: Date = .distantPast
-
-            if let logFiles = try? fm.contentsOfDirectory(
-                at: logsDir,
-                includingPropertiesForKeys: [.contentModificationDateKey]
-            ) {
-                for logFile in logFiles {
-                    if let logValues = try? logFile.resourceValues(forKeys: [.contentModificationDateKey]),
-                       let modDate = logValues.contentModificationDate,
-                       modDate > latestModTime {
-                        latestModTime = modDate
-                    }
-                }
-            }
-
-            // Check against last known state for this SD
-            if let lastKnown = lastKnownNoteModTimes[sdId]?[noteId] {
-                if latestModTime > lastKnown {
-                    changes.modifiedNotes.append(noteId)
-                }
+            // Check if this is a sharded directory (single character) or a note directory
+            if name.count == 1 {
+                // This is a first-level shard directory - scan recursively
+                try scanShardedNotesForChanges(
+                    firstLevelDir: itemURL,
+                    currentNoteIds: &currentNoteIds,
+                    changes: &changes,
+                    sdId: sdId,
+                    fm: fm
+                )
             } else {
-                changes.newNotes.append(noteId)
+                // This is a direct note directory (flat structure)
+                try checkNoteForChanges(
+                    noteURL: itemURL,
+                    noteId: name,
+                    currentNoteIds: &currentNoteIds,
+                    changes: &changes,
+                    sdId: sdId,
+                    fm: fm
+                )
             }
-
-            lastKnownNoteModTimes[sdId]?[noteId] = latestModTime
         }
 
         // Check for deleted notes in this SD
@@ -242,6 +235,91 @@ final class SyncMonitor: ObservableObject {
         }
 
         return changes
+    }
+
+    /// Scan sharded notes directory for changes (two-level structure)
+    private func scanShardedNotesForChanges(
+        firstLevelDir: URL,
+        currentNoteIds: inout Set<String>,
+        changes: inout SyncChanges,
+        sdId: String,
+        fm: FileManager
+    ) throws {
+        let secondLevelDirs = try fm.contentsOfDirectory(
+            at: firstLevelDir,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )
+
+        for secondLevelURL in secondLevelDirs {
+            guard let values = try? secondLevelURL.resourceValues(forKeys: [.isDirectoryKey]),
+                  values.isDirectory == true,
+                  secondLevelURL.lastPathComponent.count == 1 else {
+                continue
+            }
+
+            // Read actual note directories
+            let noteDirs = try fm.contentsOfDirectory(
+                at: secondLevelURL,
+                includingPropertiesForKeys: [.isDirectoryKey]
+            )
+
+            for noteURL in noteDirs {
+                guard let values = try? noteURL.resourceValues(forKeys: [.isDirectoryKey]),
+                      values.isDirectory == true else {
+                    continue
+                }
+
+                let noteId = noteURL.lastPathComponent
+                try checkNoteForChanges(
+                    noteURL: noteURL,
+                    noteId: noteId,
+                    currentNoteIds: &currentNoteIds,
+                    changes: &changes,
+                    sdId: sdId,
+                    fm: fm
+                )
+            }
+        }
+    }
+
+    /// Check a single note directory for changes
+    private func checkNoteForChanges(
+        noteURL: URL,
+        noteId: String,
+        currentNoteIds: inout Set<String>,
+        changes: inout SyncChanges,
+        sdId: String,
+        fm: FileManager
+    ) throws {
+        currentNoteIds.insert(noteId)
+
+        // Get latest modification time from logs folder
+        let logsDir = noteURL.appendingPathComponent("logs")
+        var latestModTime: Date = .distantPast
+
+        if let logFiles = try? fm.contentsOfDirectory(
+            at: logsDir,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) {
+            for logFile in logFiles {
+                if let logValues = try? logFile.resourceValues(forKeys: [.contentModificationDateKey]),
+                   let modDate = logValues.contentModificationDate,
+                   modDate > latestModTime {
+                    latestModTime = modDate
+                }
+            }
+        }
+
+        // Check against last known state for this SD
+        if let lastKnown = lastKnownNoteModTimes[sdId]?[noteId] {
+            if latestModTime > lastKnown {
+                changes.modifiedNotes.append(noteId)
+            }
+        } else {
+            changes.newNotes.append(noteId)
+        }
+
+        lastKnownNoteModTimes[sdId]?[noteId] = latestModTime
     }
 
     /// Clear the change tracking cache
