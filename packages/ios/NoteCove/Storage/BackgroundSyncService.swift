@@ -332,18 +332,24 @@ final class BackgroundSyncService: ObservableObject {
                 let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
 
                 // Push to editor if note is open
-                if NoteEditorBridge.shared.currentNoteId == noteId {
+                let currentNoteId = NoteEditorBridge.shared.currentNoteId
+                print("[BackgroundSyncService] Note \(noteId) synced, currentNoteId=\(currentNoteId ?? "nil"), match=\(currentNoteId == noteId)")
+
+                if currentNoteId == noteId {
                     // Close the note first - it may be open from editor's initial load
                     // This allows loadNoteState to create a fresh ydoc with all updates
                     crdtManager.closeNote(noteId: noteId)
 
                     if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: sdId) {
-                        print("[BackgroundSyncService] Pushing update to editor for note \(noteId)")
+                        print("[BackgroundSyncService] Pushing update to editor for note \(noteId), state size: \(stateBase64.count)")
                         NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
                         crdtManager.closeNote(noteId: noteId)
+                        print("[BackgroundSyncService] Successfully pushed update to editor")
                     } else {
                         print("[BackgroundSyncService] Failed to load state for editor push of note \(noteId)")
                     }
+                } else {
+                    print("[BackgroundSyncService] Note \(noteId) not currently open in editor, skipping push")
                 }
 
                 // If we didn't find files from the source instance, add to polling group
