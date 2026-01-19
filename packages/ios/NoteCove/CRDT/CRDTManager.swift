@@ -489,7 +489,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Read all update files for this note
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
 
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             throw CRDTError.fileNotFound(notesDir.path)
@@ -636,7 +636,7 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
 
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             throw CRDTError.fileNotFound(notesDir.path)
@@ -715,7 +715,7 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
 
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             throw CRDTError.fileNotFound(notesDir.path)
@@ -1040,7 +1040,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Create the note folder structure
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
         let logsDir = notesDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
@@ -1121,6 +1121,9 @@ final class CRDTManager: ObservableObject {
     }
 
     /// List all note IDs in the storage directory
+    /// Handles both flat (legacy) and two-level sharded structure
+    /// Sharded: {SD}/notes/{a}/{b}/{noteId}/
+    /// Flat: {SD}/notes/{noteId}/
     /// - Returns: Array of note ID strings
     func listNoteIds() throws -> [String] {
         guard let activeDir = storageManager.activeDirectory,
@@ -1133,14 +1136,105 @@ final class CRDTManager: ObservableObject {
             return []
         }
 
+        var noteIds: [String] = []
+
         let contents = try FileManager.default.contentsOfDirectory(at: notesDir, includingPropertiesForKeys: [.isDirectoryKey])
-        return contents.compactMap { url in
+        for url in contents {
             var isDir: ObjCBool = false
-            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
-                return url.lastPathComponent
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+                continue
             }
-            return nil
+
+            let name = url.lastPathComponent
+
+            // Check if this is a sharded directory (single character) or a note directory
+            if name.count == 1 {
+                // This is a first-level shard directory - scan recursively
+                let shardedNotes = try scanShardedNotes(firstLevelDir: url)
+                noteIds.append(contentsOf: shardedNotes)
+            } else {
+                // This is a direct note directory (flat structure)
+                noteIds.append(name)
+            }
         }
+
+        return noteIds
+    }
+
+    /// Scan two-level sharded notes directory structure
+    /// {firstLevelDir}/{b}/{noteId}/
+    private func scanShardedNotes(firstLevelDir: URL) throws -> [String] {
+        var noteIds: [String] = []
+
+        let secondLevelDirs = try FileManager.default.contentsOfDirectory(
+            at: firstLevelDir,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )
+
+        for secondLevelURL in secondLevelDirs {
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: secondLevelURL.path, isDirectory: &isDir),
+                  isDir.boolValue,
+                  secondLevelURL.lastPathComponent.count == 1 else {
+                continue
+            }
+
+            // Read actual note directories
+            let noteDirs = try FileManager.default.contentsOfDirectory(
+                at: secondLevelURL,
+                includingPropertiesForKeys: [.isDirectoryKey]
+            )
+
+            for noteURL in noteDirs {
+                var isNoteDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: noteURL.path, isDirectory: &isNoteDir), isNoteDir.boolValue {
+                    noteIds.append(noteURL.lastPathComponent)
+                }
+            }
+        }
+
+        return noteIds
+    }
+
+    /// Get the path to a note's directory in a storage directory
+    /// Handles both flat and sharded structure, checking which exists
+    /// Sharded: {SD}/notes/{a}/{b}/{noteId}/
+    /// Flat: {SD}/notes/{noteId}/
+    private func getNoteDirectory(noteId: String, sdURL: URL) -> URL {
+        let notesDir = sdURL.appendingPathComponent("notes")
+
+        // Try sharded path first (current structure)
+        if noteId.count >= 2 {
+            let firstChar = String(noteId.prefix(1))
+            let secondChar = String(noteId.dropFirst().prefix(1))
+            let shardedPath = notesDir
+                .appendingPathComponent(firstChar)
+                .appendingPathComponent(secondChar)
+                .appendingPathComponent(noteId)
+
+            if FileManager.default.fileExists(atPath: shardedPath.path) {
+                return shardedPath
+            }
+        }
+
+        // Fall back to flat structure (legacy)
+        let flatPath = notesDir.appendingPathComponent(noteId)
+        if FileManager.default.fileExists(atPath: flatPath.path) {
+            return flatPath
+        }
+
+        // If neither exists, return sharded path (for new notes)
+        if noteId.count >= 2 {
+            let firstChar = String(noteId.prefix(1))
+            let secondChar = String(noteId.dropFirst().prefix(1))
+            return notesDir
+                .appendingPathComponent(firstChar)
+                .appendingPathComponent(secondChar)
+                .appendingPathComponent(noteId)
+        }
+
+        // Fallback for edge cases
+        return notesDir.appendingPathComponent(noteId)
     }
 
     /// Load a note and extract its metadata
@@ -1169,7 +1263,7 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.bridgeNotInitialized
         }
 
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
 
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             throw CRDTError.fileNotFound(notesDir.path)
@@ -1360,7 +1454,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Load the note
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             throw CRDTError.fileNotFound(notesDir.path)
         }
@@ -1472,7 +1566,7 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             throw CRDTError.fileNotFound(notesDir.path)
         }
@@ -1605,7 +1699,7 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
 
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             throw CRDTError.fileNotFound(notesDir.path)
@@ -2798,7 +2892,7 @@ final class CRDTManager: ObservableObject {
         try recordDeletion(noteId: noteId, deletionDir: deletionDir)
 
         // Delete note directory from disk
-        let notesDir = sdURL.appendingPathComponent("notes").appendingPathComponent(noteId)
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
         if FileManager.default.fileExists(atPath: notesDir.path) {
             try FileManager.default.removeItem(at: notesDir)
         }

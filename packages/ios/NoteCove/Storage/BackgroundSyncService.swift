@@ -608,7 +608,10 @@ final class BackgroundSyncService: ObservableObject {
 
     // MARK: - Helpers
 
-    /// List all note IDs in a storage directory
+    /// List all note IDs from a storage directory
+    /// Handles both flat (legacy) and two-level sharded structure
+    /// Sharded: {SD}/notes/{a}/{b}/{noteId}/
+    /// Flat: {SD}/notes/{noteId}/
     private func listNoteIds(in sdURL: URL) throws -> [String] {
         let notesDir = sdURL.appendingPathComponent("notes")
 
@@ -616,18 +619,68 @@ final class BackgroundSyncService: ObservableObject {
             return []
         }
 
+        var noteIds: [String] = []
+
         let contents = try FileManager.default.contentsOfDirectory(
             at: notesDir,
             includingPropertiesForKeys: [.isDirectoryKey]
         )
 
-        return contents.compactMap { url in
+        for url in contents {
             guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true else {
-                return nil
+                continue
             }
-            return url.lastPathComponent
+
+            let name = url.lastPathComponent
+
+            // Check if this is a sharded directory (single character) or a note directory
+            if name.count == 1 {
+                // This is a first-level shard directory - scan recursively
+                let shardedNotes = try scanShardedNotes(firstLevelDir: url)
+                noteIds.append(contentsOf: shardedNotes)
+            } else {
+                // This is a direct note directory (flat structure)
+                noteIds.append(name)
+            }
         }
+
+        return noteIds
+    }
+
+    /// Scan two-level sharded notes directory structure
+    /// {firstLevelDir}/{b}/{noteId}/
+    private func scanShardedNotes(firstLevelDir: URL) throws -> [String] {
+        var noteIds: [String] = []
+
+        let secondLevelDirs = try FileManager.default.contentsOfDirectory(
+            at: firstLevelDir,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )
+
+        for secondLevelURL in secondLevelDirs {
+            guard let values = try? secondLevelURL.resourceValues(forKeys: [.isDirectoryKey]),
+                  values.isDirectory == true,
+                  secondLevelURL.lastPathComponent.count == 1 else {
+                continue
+            }
+
+            // Read actual note directories
+            let noteDirs = try FileManager.default.contentsOfDirectory(
+                at: secondLevelURL,
+                includingPropertiesForKeys: [.isDirectoryKey]
+            )
+
+            for noteURL in noteDirs {
+                guard let values = try? noteURL.resourceValues(forKeys: [.isDirectoryKey]),
+                      values.isDirectory == true else {
+                    continue
+                }
+                noteIds.append(noteURL.lastPathComponent)
+            }
+        }
+
+        return noteIds
     }
 
     /// Reset sync state (e.g., when switching storage directories)

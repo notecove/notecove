@@ -517,6 +517,9 @@ final class StorageDirectoryManager: ObservableObject {
     }
 
     /// List all note IDs in a specific storage directory
+    /// Handles both flat (legacy) and two-level sharded structure
+    /// Sharded: {SD}/notes/{a}/{b}/{noteId}/
+    /// Flat: {SD}/notes/{noteId}/
     func listNoteIds(forSD sdId: String) throws -> [String] {
         guard let info = getDirectory(id: sdId),
               let url = info.url,
@@ -529,45 +532,86 @@ final class StorageDirectoryManager: ObservableObject {
             return []
         }
 
+        var noteIds: [String] = []
+
         let contents = try FileManager.default.contentsOfDirectory(
             at: notesDir,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         )
 
-        // Each note is a directory named with its ID
-        return contents.compactMap { fileUrl in
+        for fileUrl in contents {
             var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: fileUrl.path, isDirectory: &isDirectory),
-               isDirectory.boolValue {
-                return fileUrl.lastPathComponent
+            guard FileManager.default.fileExists(atPath: fileUrl.path, isDirectory: &isDirectory),
+                  isDirectory.boolValue else {
+                continue
             }
-            return nil
+
+            let name = fileUrl.lastPathComponent
+
+            // Check if this is a sharded directory (single character) or a note directory
+            if name.count == 1 {
+                // This is a first-level shard directory - scan recursively
+                let shardedNotes = try scanShardedNotes(firstLevelDir: fileUrl)
+                noteIds.append(contentsOf: shardedNotes)
+            } else {
+                // This is a direct note directory (flat structure)
+                noteIds.append(name)
+            }
         }
+
+        return noteIds
+    }
+
+    /// Scan two-level sharded notes directory structure
+    /// {firstLevelDir}/{b}/{noteId}/
+    private func scanShardedNotes(firstLevelDir: URL) throws -> [String] {
+        var noteIds: [String] = []
+
+        let secondLevelDirs = try FileManager.default.contentsOfDirectory(
+            at: firstLevelDir,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )
+
+        for secondLevelURL in secondLevelDirs {
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: secondLevelURL.path, isDirectory: &isDir),
+                  isDir.boolValue,
+                  secondLevelURL.lastPathComponent.count == 1 else {
+                continue
+            }
+
+            // Read actual note directories
+            let noteDirs = try FileManager.default.contentsOfDirectory(
+                at: secondLevelURL,
+                includingPropertiesForKeys: [.isDirectoryKey]
+            )
+
+            for noteURL in noteDirs {
+                var isNoteDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: noteURL.path, isDirectory: &isNoteDir), isNoteDir.boolValue {
+                    noteIds.append(noteURL.lastPathComponent)
+                }
+            }
+        }
+
+        return noteIds
     }
 
     /// List all note IDs across all registered storage directories
+    /// Handles both flat (legacy) and two-level sharded structure
     func listAllNoteIds() throws -> [(sdId: String, noteId: String)] {
         var result: [(sdId: String, noteId: String)] = []
 
         for info in registeredDirectories {
             guard let url = info.url, accessingSDs.contains(info.id) else { continue }
 
-            let notesDir = url.appendingPathComponent("notes")
-            guard FileManager.default.fileExists(atPath: notesDir.path) else { continue }
+            // Get all note IDs for this SD (handles sharding internally)
+            guard let noteIds = try? listNoteIds(forSD: info.id) else { continue }
 
-            guard let contents = try? FileManager.default.contentsOfDirectory(
-                at: notesDir,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            ) else { continue }
-
-            for fileUrl in contents {
-                var isDirectory: ObjCBool = false
-                if FileManager.default.fileExists(atPath: fileUrl.path, isDirectory: &isDirectory),
-                   isDirectory.boolValue {
-                    result.append((sdId: info.id, noteId: fileUrl.lastPathComponent))
-                }
+            // Append with SD ID
+            for noteId in noteIds {
+                result.append((sdId: info.id, noteId: noteId))
             }
         }
 
@@ -575,15 +619,51 @@ final class StorageDirectoryManager: ObservableObject {
     }
 
     /// Get the path to a note's directory in the active SD
+    /// Handles both flat and sharded structure, checking which exists
     func noteDirectory(for noteId: String) -> URL? {
         guard let url = activeDirectory?.url else { return nil }
-        return url.appendingPathComponent("notes").appendingPathComponent(noteId)
+        return noteDirectory(for: noteId, inSD: activeDirectory!.id)
     }
 
     /// Get the path to a note's directory in a specific SD
+    /// Handles both flat and sharded structure, checking which exists
     func noteDirectory(for noteId: String, inSD sdId: String) -> URL? {
         guard let info = getDirectory(id: sdId), let url = info.url else { return nil }
-        return url.appendingPathComponent("notes").appendingPathComponent(noteId)
+
+        let notesDir = url.appendingPathComponent("notes")
+
+        // Try sharded path first (current structure)
+        if noteId.count >= 2 {
+            let firstChar = String(noteId.prefix(1))
+            let secondChar = String(noteId.dropFirst().prefix(1))
+            let shardedPath = notesDir
+                .appendingPathComponent(firstChar)
+                .appendingPathComponent(secondChar)
+                .appendingPathComponent(noteId)
+
+            if FileManager.default.fileExists(atPath: shardedPath.path) {
+                return shardedPath
+            }
+        }
+
+        // Fall back to flat structure (legacy)
+        let flatPath = notesDir.appendingPathComponent(noteId)
+        if FileManager.default.fileExists(atPath: flatPath.path) {
+            return flatPath
+        }
+
+        // If neither exists, return sharded path (for new notes)
+        if noteId.count >= 2 {
+            let firstChar = String(noteId.prefix(1))
+            let secondChar = String(noteId.dropFirst().prefix(1))
+            return notesDir
+                .appendingPathComponent(firstChar)
+                .appendingPathComponent(secondChar)
+                .appendingPathComponent(noteId)
+        }
+
+        // Fallback for edge cases
+        return notesDir.appendingPathComponent(noteId)
     }
 
     /// Get the path to the folders CRDT directory for the active SD
