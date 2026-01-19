@@ -121,23 +121,6 @@ export class AppendLogManager {
     };
   }
 
-  /**
-   * Get legacy (un-sharded) note paths for backward compatibility.
-   * Used when loading notes that were created before sharding was implemented.
-   * Format: {SD}/notes/{noteId}/
-   */
-  private getLegacyNotePaths(
-    sdId: string,
-    noteId: string
-  ): { logs: string; snapshots: string; root: string } {
-    const sdPath = this.getSDPath(sdId);
-    const noteRoot = this.fs.joinPath(sdPath, 'notes', noteId);
-    return {
-      root: noteRoot,
-      logs: this.fs.joinPath(noteRoot, 'logs'),
-      snapshots: this.fs.joinPath(noteRoot, 'snapshots'),
-    };
-  }
 
   /**
    * Get task paths for a given SD and task.
@@ -159,23 +142,6 @@ export class AppendLogManager {
     };
   }
 
-  /**
-   * Get legacy (un-sharded) task paths for backward compatibility.
-   * Used when loading tasks that were created before sharding was implemented.
-   * Format: {SD}/tasks/{taskId}/
-   */
-  private getLegacyTaskPaths(
-    sdId: string,
-    taskId: string
-  ): { logs: string; snapshots: string; root: string } {
-    const sdPath = this.getSDPath(sdId);
-    const taskRoot = this.fs.joinPath(sdPath, 'tasks', taskId);
-    return {
-      root: taskRoot,
-      logs: this.fs.joinPath(taskRoot, 'logs'),
-      snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
-    };
-  }
 
   /**
    * Get folder paths for a given SD.
@@ -327,7 +293,7 @@ export class AppendLogManager {
   /**
    * Load a note from storage.
    * First tries DB cache, then falls back to full load from files.
-   * Supports both sharded and legacy (un-sharded) paths for backward compatibility.
+   * Uses sharded paths: {SD}/notes/{first}/{second}/{noteId}/
    * The cache + vector clock system ensures convergence:
    * - Cached state is applied first
    * - Then new log records (not covered by cached vector clock) are applied
@@ -335,21 +301,7 @@ export class AppendLogManager {
    */
   async loadNote(sdId: string, noteId: string): Promise<LoadResult> {
     const manager = this.getNoteManager(sdId);
-
-    // Try sharded paths first (new format)
-    let paths = this.getNotePaths(sdId, noteId);
-    let useSharded = await this.fs.exists(paths.logs);
-
-    // If sharded location doesn't exist, try legacy un-sharded location
-    if (!useSharded) {
-      const legacyPaths = this.getLegacyNotePaths(sdId, noteId);
-      const legacyExists = await this.fs.exists(legacyPaths.logs);
-      if (legacyExists) {
-        paths = legacyPaths;
-        useSharded = false;
-        console.log(`[AppendLogManager] Using legacy un-sharded path for note ${noteId}`);
-      }
-    }
+    const paths = this.getNotePaths(sdId, noteId);
 
     // Try cache first - it will automatically apply any new log records
     const cached = await manager.loadNoteFromCache(sdId, noteId, paths);
@@ -358,7 +310,7 @@ export class AppendLogManager {
       // The cached.vectorClock represents what's in the loaded doc, but we should only
       // persist it when we actually save a snapshot with that state
       console.log(
-        `[AppendLogManager] Loaded note ${noteId} from DB cache + new logs (${useSharded ? 'sharded' : 'legacy'}), vector clock:`,
+        `[AppendLogManager] Loaded note ${noteId} from DB cache + new logs (sharded), vector clock:`,
         JSON.stringify(cached.vectorClock)
       );
       return cached;
@@ -368,7 +320,7 @@ export class AppendLogManager {
     const result = await manager.loadNote(sdId, noteId, paths);
     // DO NOT update noteVectorClocks here either - same reason as above
     console.log(
-      `[AppendLogManager] Loaded note ${noteId} from files (no cache, ${useSharded ? 'sharded' : 'legacy'}), vector clock:`,
+      `[AppendLogManager] Loaded note ${noteId} from files (no cache, sharded), vector clock:`,
       JSON.stringify(result.vectorClock)
     );
     return result;
@@ -377,7 +329,7 @@ export class AppendLogManager {
   /**
    * Load a task from storage.
    * First tries DB cache, then falls back to full load from files.
-   * Supports both sharded and legacy (un-sharded) paths for backward compatibility.
+   * Uses sharded paths: {SD}/tasks/{first}/{second}/{taskId}/
    * The cache + vector clock system ensures convergence:
    * - Cached state is applied first
    * - Then new log records (not covered by cached vector clock) are applied
@@ -385,21 +337,7 @@ export class AppendLogManager {
    */
   async loadTask(sdId: string, taskId: string): Promise<LoadResult> {
     const manager = this.getTaskManager(sdId);
-
-    // Try sharded paths first (new format)
-    let paths = this.getTaskPaths(sdId, taskId);
-    let useSharded = await this.fs.exists(paths.logs);
-
-    // If sharded location doesn't exist, try legacy un-sharded location
-    if (!useSharded) {
-      const legacyPaths = this.getLegacyTaskPaths(sdId, taskId);
-      const legacyExists = await this.fs.exists(legacyPaths.logs);
-      if (legacyExists) {
-        paths = legacyPaths;
-        useSharded = false;
-        console.log(`[AppendLogManager] Using legacy un-sharded path for task ${taskId}`);
-      }
-    }
+    const paths = this.getTaskPaths(sdId, taskId);
 
     // Try cache first - it will automatically apply any new log records
     const cached = await manager.loadTaskFromCache(sdId, taskId, paths);
@@ -408,7 +346,7 @@ export class AppendLogManager {
       // The cached.vectorClock represents what's in the loaded doc, but we should only
       // persist it when we actually save a snapshot with that state
       console.log(
-        `[AppendLogManager] Loaded task ${taskId} from DB cache + new logs (${useSharded ? 'sharded' : 'legacy'})`
+        `[AppendLogManager] Loaded task ${taskId} from DB cache + new logs (sharded)`
       );
       return cached;
     }
@@ -417,7 +355,7 @@ export class AppendLogManager {
     const result = await manager.loadTask(sdId, taskId, paths);
     // DO NOT update taskVectorClocks here either - same reason as above
     console.log(
-      `[AppendLogManager] Loaded task ${taskId} from files (no cache, ${useSharded ? 'sharded' : 'legacy'})`
+      `[AppendLogManager] Loaded task ${taskId} from files (no cache, sharded)`
     );
     return result;
   }
