@@ -133,3 +133,5 @@ If I ask you to make a change, and you start doing it, NEVER start rolling back 
 When you complete a phase (or subphase), tell me you're done before proceeding so I can look and make a git commit, or I can approve and you can commit after I say ok.
 
 - NEVER run CI tests unless you're ready to commit. You should run more targeted tests otherwise. More targeted could be all ios depending on the nature of the change you made, but ideally it should be narrowed to the feature you're working on.
+
+I NEVER want to hear something dismissed as pre-existing. You have literally written all the code. If there's something that you think is not relevant to what's going on, tell me and I'll make the call. YOU ARE NOT TO DISMISS IT on your own.
