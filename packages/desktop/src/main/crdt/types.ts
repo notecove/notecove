@@ -62,7 +62,7 @@ export interface CRDTManager {
    * @param options Optional settings
    * @param options.skipSnapshot If true, don't create a snapshot before unloading
    */
-  forceUnloadNote(noteId: string, options?: { skipSnapshot?: boolean }): Promise<void>;
+  forceUnloadNote(noteId: string, options?: { skipSnapshot?: boolean }): void;
 
   /**
    * Apply an update to a note's CRDT
@@ -129,6 +129,13 @@ export interface CRDTManager {
    * @returns The ProjectsDoc instance or undefined
    */
   getProjectsDoc(sdId: string): import('@shared/crdt').ProjectsDoc | undefined;
+
+  /**
+   * Reload projects from disk, merging with existing in-memory state
+   * Used for cross-instance sync when another instance updates projects
+   * @param sdId Sync Directory ID
+   */
+  reloadProjects(sdId: string): Promise<void>;
 
   /**
    * Force sync of projects CRDT to SQLite cache

@@ -580,7 +580,7 @@ function handleReloadFromCRDTLogs(ctx: HandlerContext) {
       // This is necessary because refCount may be > 1 due to multiple handlers
       // calling loadNote(), and we need to guarantee a fresh reload from disk
       // Skip snapshot creation to avoid saving stale state to DB
-      await crdtManager.forceUnloadNote(noteId, { skipSnapshot: true });
+      crdtManager.forceUnloadNote(noteId, { skipSnapshot: true });
 
       // Reload the note from CRDT logs
       await crdtManager.loadNote(noteId, note.sdId);
@@ -622,7 +622,10 @@ function handleReloadFromCRDTLogs(ctx: HandlerContext) {
       const contentPreview = contentAfterTitle.substring(0, 200);
 
       console.log(`[ReloadFromCRDTLogs] Extracted title after reload: "${title}"`);
-      console.log(`[ReloadFromCRDTLogs] Vector clock after reload:`, crdtManager.getVectorClock(noteId));
+      console.log(
+        `[ReloadFromCRDTLogs] Vector clock after reload:`,
+        crdtManager.getVectorClock(noteId)
+      );
 
       await database.upsertNote({
         id: noteId,

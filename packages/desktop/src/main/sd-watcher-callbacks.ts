@@ -602,7 +602,6 @@ export function createActivitySyncCallbacks(
         console.log(`[ActivitySync] Reloading projects from SD ${sdIdFromSync}`);
         try {
           // Reload projects from disk (reloadProjects handles both CRDT reload and DB sync)
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-call
           await crdtManager.reloadProjects(sdIdFromSync);
           // Broadcast project updated event
           for (const window of BrowserWindow.getAllWindows()) {
@@ -761,7 +760,6 @@ export function createDeletionSyncCallbacks(
         // Project deletion - reload projects CRDT and sync to cache
         console.log(`[DeletionSync] Project deletion for ${itemId}`);
         try {
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-call
           await crdtManager.reloadProjects(sdId);
           // Broadcast project deleted event
           for (const window of BrowserWindow.getAllWindows()) {
