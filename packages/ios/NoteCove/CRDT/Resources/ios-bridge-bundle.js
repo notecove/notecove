@@ -9851,7 +9851,7 @@ ${err.toString()}`);
   function parseActivityFilename(filename) {
     if (!filename.endsWith(".log")) return null;
     const baseName = filename.slice(0, -4);
-    const isValidIdLength = (s) => s.length === 22 || s.length === 36 || s.startsWith("ios-");
+    const isValidIdLength = (s) => s.length >= 10;
     const dotIndex = baseName.lastIndexOf(".");
     if (dotIndex !== -1) {
       const firstPart = baseName.slice(0, dotIndex);
@@ -10886,18 +10886,33 @@ ${err.toString()}`);
       for (const line of newLines) {
         const parts = line.split("|");
         if (parts.length < 2) continue;
-        const noteId = parts[0];
-        if (!noteId) continue;
+        let noteId;
         let sequence;
         let profileId;
+        let itemType = null;
         if (parts.length >= 3) {
-          profileId = parts[1] ?? "";
-          sequence = parseInt(parts[2] ?? "0");
+          const firstPart = parts[0];
+          if (firstPart === "note" || firstPart === "task" || firstPart === "folder" || firstPart === "project" || firstPart === "media-note" || firstPart === "media-task") {
+            itemType = firstPart;
+            noteId = parts[1] ?? "";
+            sequence = parseInt(parts[2] ?? "0");
+            profileId = otherInstanceId;
+          } else {
+            noteId = firstPart ?? "";
+            profileId = parts[1] ?? "";
+            sequence = parseInt(parts[2] ?? "0");
+          }
         } else {
+          noteId = parts[0] ?? "";
+          if (!noteId) continue;
           const profileSeq = parts[1] ?? "";
           const seqParts = profileSeq.split("_");
           sequence = parseInt(seqParts[seqParts.length - 1] ?? "0");
           profileId = seqParts.slice(0, -1).join("_");
+        }
+        if (!noteId) continue;
+        if (itemType && itemType !== "note" && itemType !== "task") {
+          continue;
         }
         results.push({
           noteId,

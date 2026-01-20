@@ -602,6 +602,7 @@ export function createActivitySyncCallbacks(
         console.log(`[ActivitySync] Reloading projects from SD ${sdIdFromSync}`);
         try {
           // Reload projects from disk (reloadProjects handles both CRDT reload and DB sync)
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-call
           await crdtManager.reloadProjects(sdIdFromSync);
           // Broadcast project updated event
           for (const window of BrowserWindow.getAllWindows()) {
@@ -609,7 +610,7 @@ export function createActivitySyncCallbacks(
           }
         } catch (error) {
           console.error(`[ActivitySync] Error reloading projects:`, error);
-          throw error;
+          // Don't rethrow - log and continue
         }
       } else if (itemType === 'media-note' || itemType === 'media-task') {
         // Media files - signal that media may have been updated
@@ -760,6 +761,7 @@ export function createDeletionSyncCallbacks(
         // Project deletion - reload projects CRDT and sync to cache
         console.log(`[DeletionSync] Project deletion for ${itemId}`);
         try {
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-call
           await crdtManager.reloadProjects(sdId);
           // Broadcast project deleted event
           for (const window of BrowserWindow.getAllWindows()) {

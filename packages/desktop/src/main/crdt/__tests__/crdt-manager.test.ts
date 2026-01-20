@@ -275,7 +275,7 @@ describe('CRDTManagerImpl', () => {
       expect(manager.getLoadedNotes()).toContain('test-note');
 
       // Force unload should remove it regardless of refCount
-      await manager.forceUnloadNote('test-note');
+      manager.forceUnloadNote('test-note');
       expect(manager.getLoadedNotes()).not.toContain('test-note');
     });
 
@@ -286,7 +286,7 @@ describe('CRDTManagerImpl', () => {
       await manager.loadNote('test-note', 'test-sd');
 
       // Force unload
-      await manager.forceUnloadNote('test-note');
+      manager.forceUnloadNote('test-note');
 
       // Verify note is not loaded
       expect(manager.getDocument('test-note')).toBeUndefined();

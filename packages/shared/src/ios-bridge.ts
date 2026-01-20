@@ -1513,22 +1513,57 @@ const bridge: NoteCoveBridge = {
       const parts = line.split('|');
       if (parts.length < 2) continue;
 
-      const noteId = parts[0];
-      if (!noteId) continue;
+      // Parse activity log line
+      // Phase 4 format: itemType|itemId|sequence (3 parts, itemType = 'note'|'task'|'folder'|'project'|'media-note'|'media-task')
+      // Legacy format: noteId|profileId|sequence (3 parts, no itemType)
+      // Legacy format: noteId|profileId_sequence (2 parts)
 
-      // Parse sequence from line
-      // New format: noteId|profileId|sequence (3 parts)
-      // Old format: noteId|profileId_sequence (2 parts)
+      let noteId: string;
       let sequence: number;
       let profileId: string;
+      let itemType: string | null = null;
+
       if (parts.length >= 3) {
-        profileId = parts[1] ?? '';
-        sequence = parseInt(parts[2] ?? '0');
+        const firstPart = parts[0];
+        // Check if first part is an item type (Phase 4 format)
+        if (
+          firstPart === 'note' ||
+          firstPart === 'task' ||
+          firstPart === 'folder' ||
+          firstPart === 'project' ||
+          firstPart === 'media-note' ||
+          firstPart === 'media-task'
+        ) {
+          // Phase 4 format: itemType|itemId|sequence
+          itemType = firstPart;
+          noteId = parts[1] ?? '';
+          sequence = parseInt(parts[2] ?? '0');
+          // For Phase 4 format, profileId is embedded in the sequence (profileId|seq)
+          // But actually, in Phase 4, the sequence is just a number, not profileId|seq
+          // The profileId comes from the activity log filename, not the line content
+          profileId = otherInstanceId; // Use instanceId from filename
+        } else {
+          // Legacy format: noteId|profileId|sequence
+          noteId = firstPart ?? '';
+          profileId = parts[1] ?? '';
+          sequence = parseInt(parts[2] ?? '0');
+        }
       } else {
+        // Legacy 2-part format: noteId|profileId_sequence
+        noteId = parts[0] ?? '';
+        if (!noteId) continue;
         const profileSeq = parts[1] ?? '';
         const seqParts = profileSeq.split('_');
         sequence = parseInt(seqParts[seqParts.length - 1] ?? '0');
         profileId = seqParts.slice(0, -1).join('_');
+      }
+
+      if (!noteId) continue;
+
+      // For now, only process notes and tasks (skip folder/project sync via activity log)
+      // Folders and projects use different sync mechanisms
+      if (itemType && itemType !== 'note' && itemType !== 'task') {
+        continue;
       }
 
       results.push({

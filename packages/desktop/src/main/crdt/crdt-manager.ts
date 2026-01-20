@@ -159,7 +159,9 @@ export class CRDTManagerImpl implements CRDTManager {
     if (existing) {
       // Document already loaded, increment ref count
       existing.refCount++;
-      console.log(`[CRDT Manager] Note ${noteId} already loaded, refCount now: ${existing.refCount}`);
+      console.log(
+        `[CRDT Manager] Note ${noteId} already loaded, refCount now: ${existing.refCount}`
+      );
       return existing.snapshot.getDoc();
     }
 
@@ -266,7 +268,7 @@ export class CRDTManagerImpl implements CRDTManager {
       }
 
       // Check if we should create a snapshot before unloading
-      await this.checkAndCreateSnapshot(noteId);
+      this.checkAndCreateSnapshot(noteId);
 
       // Unregister from comment observer
       if (this.commentObserver) {
@@ -278,7 +280,7 @@ export class CRDTManagerImpl implements CRDTManager {
     }
   }
 
-  async forceUnloadNote(noteId: string, options?: { skipSnapshot?: boolean }): Promise<void> {
+  forceUnloadNote(noteId: string, options?: { skipSnapshot?: boolean }): void {
     const state = this.documents.get(noteId);
 
     if (!state) {
@@ -290,7 +292,7 @@ export class CRDTManagerImpl implements CRDTManager {
     // Check if we should create a snapshot before unloading
     // Skip snapshot if requested (e.g., when reloading from CRDT logs)
     if (!options?.skipSnapshot) {
-      await this.checkAndCreateSnapshot(noteId);
+      this.checkAndCreateSnapshot(noteId);
     }
 
     // Unregister from comment observer
@@ -311,7 +313,9 @@ export class CRDTManagerImpl implements CRDTManager {
     }
 
     const instanceId = this.storageManager.getInstanceId();
-    console.log(`[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes, instanceId: ${instanceId}`);
+    console.log(
+      `[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes, instanceId: ${instanceId}`
+    );
 
     // Chain this operation after any pending operations for this note.
     // This ensures concurrent applyUpdate calls are serialized, preventing
@@ -1448,9 +1452,7 @@ export class CRDTManagerImpl implements CRDTManager {
     const intervalMs = 10 * 60 * 1000;
 
     this.snapshotCheckTimer = setInterval(() => {
-      this.checkAllLoadedNotesForSnapshots().catch((error) => {
-        console.error('[CRDT Manager] Error during periodic snapshot check:', error);
-      });
+      this.checkAllLoadedNotesForSnapshots();
     }, intervalMs);
 
     console.log('[CRDT Manager] Started periodic snapshot checker (every 10 minutes)');
@@ -1459,7 +1461,7 @@ export class CRDTManagerImpl implements CRDTManager {
   /**
    * Check all loaded notes and create snapshots if needed
    */
-  private async checkAllLoadedNotesForSnapshots(): Promise<void> {
+  private checkAllLoadedNotesForSnapshots(): void {
     const noteIds = Array.from(this.documents.keys());
 
     if (noteIds.length === 0) {
@@ -1469,7 +1471,7 @@ export class CRDTManagerImpl implements CRDTManager {
     console.log(`[CRDT Manager] Periodic snapshot check for ${noteIds.length} loaded notes`);
 
     for (const noteId of noteIds) {
-      await this.checkAndCreateSnapshot(noteId);
+      this.checkAndCreateSnapshot(noteId);
     }
   }
 
@@ -1511,7 +1513,7 @@ export class CRDTManagerImpl implements CRDTManager {
    * Saves to DB for fast loading on next startup
    * @param noteId Note ID
    */
-  private async checkAndCreateSnapshot(noteId: string): Promise<void> {
+  private checkAndCreateSnapshot(noteId: string): void {
     console.log(`[CRDT Manager] checkAndCreateSnapshot called for ${noteId}`);
     const state = this.documents.get(noteId);
     if (!state) {
@@ -1540,7 +1542,9 @@ export class CRDTManagerImpl implements CRDTManager {
         return;
       }
 
-      console.log(`[CRDT Manager] Creating DB snapshot for note ${noteId}, editCount=${state.editCount}, threshold=${threshold}`);
+      console.log(
+        `[CRDT Manager] Creating DB snapshot for note ${noteId}, editCount=${state.editCount}, threshold=${threshold}`
+      );
 
       // Mark snapshot as in progress to prevent concurrent snapshots
       state.snapshotInProgress = true;
@@ -1548,7 +1552,9 @@ export class CRDTManagerImpl implements CRDTManager {
       // CRITICAL: Queue the snapshot operation AFTER whatever is currently in the queue
       // This ensures it waits for ALL pending updates, not just the one that just completed
       const previousOp = this.applyUpdateQueues.get(noteId) ?? Promise.resolve();
-      console.log(`[CRDT Manager] Snapshot queuing: has pending operations = ${!!this.applyUpdateQueues.get(noteId)}`);
+      console.log(
+        `[CRDT Manager] Snapshot queuing: has pending operations = ${!!this.applyUpdateQueues.get(noteId)}`
+      );
 
       const snapshotOp = previousOp
         .then(async () => {
@@ -1630,7 +1636,9 @@ export class CRDTManagerImpl implements CRDTManager {
       return;
     }
 
-    console.log(`[CRDT Manager] Flushing ${pendingCount} pending updates and ${queueCount} operation queues...`);
+    console.log(
+      `[CRDT Manager] Flushing ${pendingCount} pending updates and ${queueCount} operation queues...`
+    );
     const startTime = Date.now();
 
     // Wait for all pending update writes to complete
@@ -1715,7 +1723,9 @@ export class CRDTManagerImpl implements CRDTManager {
             continue;
           }
 
-          console.log(`[CRDT Manager] Taking shutdown snapshot for ${noteId}, editCount=${state.editCount}`);
+          console.log(
+            `[CRDT Manager] Taking shutdown snapshot for ${noteId}, editCount=${state.editCount}`
+          );
 
           // Get snapshot data atomically (await ensures vector clock and state are paired)
           const { state: encodedState, vectorClock } = await state.snapshot.getSnapshot();
