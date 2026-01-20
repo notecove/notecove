@@ -173,8 +173,14 @@ export function useNoteSync(
       // Skip if this note is already loaded (prevents redundant loads when
       // unrelated state changes trigger useEffect re-runs)
       if (loadedNoteIdRef.current === noteId) {
+        console.log(`[useNoteSync] Note ${noteId} already loaded, skipping duplicate load`);
         return;
       }
+
+      // CRITICAL: Set the ref IMMEDIATELY to prevent duplicate loads from concurrent effect runs
+      // (React StrictMode or fast navigation can trigger multiple effect runs before load completes)
+      console.log(`[useNoteSync] FIX ACTIVE - Setting loadedNoteIdRef to ${noteId} before IPC call`);
+      loadedNoteIdRef.current = noteId;
 
       try {
         setLoadingState(true);
@@ -224,8 +230,8 @@ export function useNoteSync(
           focusAttemptedRef.current = false; // Reset so we can attempt focus
         }
 
-        // Mark this note as successfully loaded to prevent redundant reloads
-        loadedNoteIdRef.current = noteId;
+        // NOTE: loadedNoteIdRef.current is already set at the start of loadNote()
+        // to prevent concurrent loads - no need to set it again here
 
         // Enable editing now that loading is complete
         editor.setEditable(!readOnly);
@@ -239,6 +245,8 @@ export function useNoteSync(
         onNoteLoaded?.();
       } catch (error) {
         console.error(`Failed to load note ${noteId}:`, error);
+        // Reset the ref so load can be retried
+        loadedNoteIdRef.current = null;
         setLoadingState(false);
         editor.setEditable(!readOnly);
       }
@@ -309,6 +317,10 @@ export function useNoteSync(
       // Clean up sync indicator timer
       if (syncIndicatorTimerRef.current) {
         clearTimeout(syncIndicatorTimerRef.current);
+      }
+      // Reset the loaded ref when switching notes
+      if (loadedNoteIdRef.current === noteId) {
+        loadedNoteIdRef.current = null;
       }
       // Tell main process we're done with this note
       void window.electronAPI.note.unload(noteId);
