@@ -262,8 +262,8 @@ describe('CRDTManagerImpl', () => {
   });
 
   describe('forceUnloadNote', () => {
-    it('should not throw for non-existent notes', async () => {
-      await expect(manager.forceUnloadNote('non-existent')).resolves.toBeUndefined();
+    it('should not throw for non-existent notes', () => {
+      expect(() => manager.forceUnloadNote('non-existent')).not.toThrow();
     });
 
     it('should unload note even when refCount > 1', async () => {
