@@ -442,6 +442,10 @@ export function createActivitySyncCallbacks(
             }
 
             const crdtMetadata = noteDoc?.getMetadata();
+            console.log(
+              `[ActivitySync] Task ${itemId} metadata:`,
+              JSON.stringify(crdtMetadata, null, 2)
+            );
             if (!crdtMetadata?.isTask || !crdtMetadata?.projectId) {
               console.error(
                 `[ActivitySync] Task ${itemId} missing required metadata (isTask or projectId)`
@@ -597,10 +601,8 @@ export function createActivitySyncCallbacks(
         // Project reload - reload the singleton projects CRDT
         console.log(`[ActivitySync] Reloading projects from SD ${sdIdFromSync}`);
         try {
-          // Reload by loading the projects doc (which will merge with existing state)
-          await crdtManager.loadProjectsDoc(sdIdFromSync);
-          // Sync to SQLite cache
-          await crdtManager.syncProjectsToCache(sdIdFromSync);
+          // Reload projects from disk (reloadProjects handles both CRDT reload and DB sync)
+          await crdtManager.reloadProjects(sdIdFromSync);
           // Broadcast project updated event
           for (const window of BrowserWindow.getAllWindows()) {
             window.webContents.send('project:updated', { sdId: sdIdFromSync });
@@ -758,8 +760,7 @@ export function createDeletionSyncCallbacks(
         // Project deletion - reload projects CRDT and sync to cache
         console.log(`[DeletionSync] Project deletion for ${itemId}`);
         try {
-          await crdtManager.loadProjectsDoc(sdId);
-          await crdtManager.syncProjectsToCache(sdId);
+          await crdtManager.reloadProjects(sdId);
           // Broadcast project deleted event
           for (const window of BrowserWindow.getAllWindows()) {
             window.webContents.send('project:deleted', { projectId: itemId, sdId });

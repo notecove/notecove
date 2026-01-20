@@ -255,6 +255,16 @@ export class CRDTManagerImpl implements CRDTManager {
 
     // Only actually unload if no more windows are using it
     if (state.refCount <= 0) {
+      // CRITICAL: Wait for pending updates to complete before unloading
+      // This ensures metadata writes from initializeNote() finish before destroying the doc
+      if (this.pendingUpdates.size > 0) {
+        console.log(
+          `[CRDT Manager] unloadNote ${noteId}: waiting for ${this.pendingUpdates.size} pending update(s)`
+        );
+        await Promise.all(this.pendingUpdates);
+        console.log(`[CRDT Manager] unloadNote ${noteId}: pending updates complete`);
+      }
+
       // Check if we should create a snapshot before unloading
       await this.checkAndCreateSnapshot(noteId);
 
@@ -583,8 +593,8 @@ export class CRDTManagerImpl implements CRDTManager {
       // Folders are singleton CRDTs per SD at {SD}/folders/logs/
       logsPath = fsAdapter.joinPath(sdPath, 'folders', 'logs');
     } else if (itemType === 'project') {
-      // Projects are singleton CRDTs per SD at {SD}/folders/projects/logs/
-      logsPath = fsAdapter.joinPath(sdPath, 'folders', 'projects', 'logs');
+      // Projects are singleton CRDTs per SD at {SD}/projects/logs/
+      logsPath = fsAdapter.joinPath(sdPath, 'projects', 'logs');
     } else {
       // Notes and tasks use sharded storage
       const baseDir = itemType === 'task' ? 'tasks' : 'notes';
@@ -1023,6 +1033,37 @@ export class CRDTManagerImpl implements CRDTManager {
     } catch (error) {
       console.error(`Failed to load projects doc updates for ${sdId}:`, error);
       // On error, just log it - the doc will be empty
+    }
+  }
+
+  /**
+   * Reload projects from disk (for cross-instance sync)
+   * Re-reads all updates from disk and applies them to the in-memory document
+   */
+  async reloadProjects(sdId: string): Promise<void> {
+    console.log(`[CRDT Manager] reloadProjects called for SD ${sdId}`);
+
+    const projectsDoc = this.projectsDocs.get(sdId);
+    if (!projectsDoc) {
+      console.log(`[CRDT Manager] Projects doc for SD ${sdId} not loaded, skipping reload`);
+      return;
+    }
+
+    try {
+      // Load full state from storage
+      const loadResult = await this.storageManager.loadProjects(sdId);
+
+      // Replace the entire Y.Doc atomically
+      const encodedState = Y.encodeStateAsUpdate(loadResult.doc);
+      Y.applyUpdate(projectsDoc.doc, encodedState, 'reload');
+      loadResult.doc.destroy();
+
+      console.log(`[CRDT Manager] Reloaded projects for SD ${sdId}`);
+
+      // Sync to SQLite cache
+      await this.syncProjectsToDb(sdId);
+    } catch (error) {
+      console.error(`[CRDT Manager] Failed to reload projects for SD ${sdId}:`, error);
     }
   }
 
