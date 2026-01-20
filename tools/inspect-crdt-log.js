@@ -71,7 +71,9 @@ while (offset < buffer.length) {
 
   // Verify we have enough bytes
   if (buffer.length < pos + payloadLength) {
-    console.log(`⚠️  Truncated record at offset ${offset}: expected ${payloadLength} bytes, have ${buffer.length - pos}`);
+    console.log(
+      `⚠️  Truncated record at offset ${offset}: expected ${payloadLength} bytes, have ${buffer.length - pos}`
+    );
     break;
   }
 

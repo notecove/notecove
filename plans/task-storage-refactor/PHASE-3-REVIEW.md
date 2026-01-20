@@ -20,6 +20,7 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 **Status:** ✅ No changes needed
 
 **Scope:**
+
 - Instance registry
 - CLI package setup
 - .notecove configuration
@@ -28,6 +29,7 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 - CLI-app IPC communication
 
 **Analysis:**
+
 - All components work at the application layer
 - No direct storage path assumptions
 - Communication happens via IPC/Unix sockets
@@ -42,6 +44,7 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 **Status:** ✅ No changes needed
 
 **Scope:**
+
 - Task CRUD commands (create, show, delete)
 - Task change command (unified updates)
 - List and search commands
@@ -50,6 +53,7 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 - Project commands (read-only)
 
 **Analysis:**
+
 - All commands work through APIClient
 - No assumptions about task storage paths
 - Tasks are referenced by ID/slug, not file paths
@@ -64,11 +68,13 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 **Status:** ✅ No changes needed (assumed, needs verification)
 
 **Scope:**
+
 - iOS task views
 - iOS project views
 - iOS sync integration
 
 **Analysis:**
+
 - iOS already has task support (confirmed from earlier work)
 - Task storage manager is shared between desktop and iOS
 - CRDT-based sync works the same for tasks as notes
@@ -83,11 +89,13 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 **Status:** ✅ No changes needed (assumed)
 
 **Scope:**
+
 - "My Tasks" folder
 - Project-based task folders
 - Folder filtering
 
 **Analysis:**
+
 - Virtual folders are UI constructs
 - Don't depend on storage paths
 - Work with SQLite cache queries
@@ -101,11 +109,13 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 **Status:** ✅ No changes needed (assumed)
 
 **Scope:**
+
 - Add `--folder` option to CLI commands
 - Folder access control
 - Document (note) read/write from CLI
 
 **Analysis:**
+
 - Works through API layer
 - Storage paths are abstracted
 
@@ -118,10 +128,12 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 **Status:** ✅ No changes needed (assumed)
 
 **Scope:**
+
 - Task attachments support
 - Media storage integration
 
 **Analysis:**
+
 - Uses existing media storage infrastructure
 - Media files reference tasks/notes by ID
 - Storage is abstracted
@@ -135,11 +147,13 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 **Status:** ✅ No changes needed
 
 **Scope:**
+
 - Documentation updates
 - Screenshots
 - Tutorial content
 
 **Analysis:**
+
 - Pure documentation phase
 - No code or storage dependencies
 
@@ -188,6 +202,7 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 ## Validation
 
 **Phases Reviewed:**
+
 - ✅ Phase 5: CLI Infrastructure
 - ✅ Phase 6: CLI Task Commands
 - ✅ Phase 7: iOS Support (assumed valid)
@@ -197,6 +212,7 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 - ✅ Phase 11: Website Documentation
 
 **Storage Assumptions Checked:**
+
 - ✅ Task storage paths
 - ✅ Project storage paths
 - ✅ Activity log format
@@ -209,6 +225,7 @@ All phases 5-11 from the original task tracking plan remain valid and do not req
 ## Completion Criteria
 
 This phase is complete when:
+
 - ✅ All phase plans reviewed for storage assumptions
 - ✅ Documented findings in this file
 - ✅ Main PLAN.md updated with Phase 3 completion

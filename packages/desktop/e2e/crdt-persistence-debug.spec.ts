@@ -133,8 +133,12 @@ test.describe('CRDT Persistence Debug', () => {
     // Check if we saw Y.Doc update events
     // NOTE: We cleared consoleLogs before typing (line 114), so handler setup logs won't be present
     // We only check for logs that happened during/after typing
-    const yDocUpdates = consoleLogs.filter((log) => log.text.includes('TipTapEditor Y.Doc] Update event fired'));
-    const handlerCalls = consoleLogs.filter((log) => log.text.includes('useNoteSync] updateHandler called'));
+    const yDocUpdates = consoleLogs.filter((log) =>
+      log.text.includes('TipTapEditor Y.Doc] Update event fired')
+    );
+    const handlerCalls = consoleLogs.filter((log) =>
+      log.text.includes('useNoteSync] updateHandler called')
+    );
 
     console.log('\n=== DIAGNOSTIC INFO ===');
     console.log(`Y.Doc update events: ${yDocUpdates.length}`);
@@ -145,7 +149,9 @@ test.describe('CRDT Persistence Debug', () => {
     expect(yDocUpdates.length, 'Y.Doc should receive update events when typing').toBeGreaterThan(0);
 
     // Our handler should be called
-    expect(handlerCalls.length, 'useNoteSync handler should be called for updates').toBeGreaterThan(0);
+    expect(handlerCalls.length, 'useNoteSync handler should be called for updates').toBeGreaterThan(
+      0
+    );
 
     // Verify text appears in editor
     await expect(editor).toContainText(testText);

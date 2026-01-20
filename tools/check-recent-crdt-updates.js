@@ -178,7 +178,9 @@ for (const logPath of logFiles) {
             console.log(`  ❌ Struct ${i}: parent=NULL, content="${struct.content.str}" ← BUG!`);
             totalIssues++;
           } else if (isTextInsertion) {
-            console.log(`  ✓ Struct ${i}: parent=${JSON.stringify(struct.parent)}, content="${struct.content.str}"`);
+            console.log(
+              `  ✓ Struct ${i}: parent=${JSON.stringify(struct.parent)}, content="${struct.content.str}"`
+            );
           }
         }
       }

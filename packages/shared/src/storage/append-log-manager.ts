@@ -121,7 +121,6 @@ export class AppendLogManager {
     };
   }
 
-
   /**
    * Get task paths for a given SD and task.
    * Uses sharding: {SD}/tasks/{first}/{second}/{taskId}/
@@ -141,7 +140,6 @@ export class AppendLogManager {
       snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
     };
   }
-
 
   /**
    * Get folder paths for a given SD.
@@ -345,18 +343,14 @@ export class AppendLogManager {
       // DO NOT update taskVectorClocks here - it will be updated when we save a snapshot
       // The cached.vectorClock represents what's in the loaded doc, but we should only
       // persist it when we actually save a snapshot with that state
-      console.log(
-        `[AppendLogManager] Loaded task ${taskId} from DB cache + new logs (sharded)`
-      );
+      console.log(`[AppendLogManager] Loaded task ${taskId} from DB cache + new logs (sharded)`);
       return cached;
     }
 
     // Full load from files (no cache exists)
     const result = await manager.loadTask(sdId, taskId, paths);
     // DO NOT update taskVectorClocks here either - same reason as above
-    console.log(
-      `[AppendLogManager] Loaded task ${taskId} from files (no cache, sharded)`
-    );
+    console.log(`[AppendLogManager] Loaded task ${taskId} from files (no cache, sharded)`);
     return result;
   }
 
