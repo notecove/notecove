@@ -130,15 +130,18 @@ function handleCreateTask(ctx: HandlerContext) {
 
       // Add the task title to the CRDT content so it can be extracted later
       // Tasks don't have a UI editor, so we set the title programmatically
-      const content = doc.getXmlFragment('content');
-      if (content.length > 0 && task.title) {
-        const firstElement = content.get(0);
-        if (firstElement instanceof Y.XmlElement) {
-          const textNode = new Y.XmlText();
-          textNode.insert(0, task.title);
-          firstElement.insert(0, [textNode]);
+      // CRITICAL: Wrap in transaction to ensure proper Y.js parent references
+      doc.transact(() => {
+        const content = doc.getXmlFragment('content');
+        if (content.length > 0 && task.title) {
+          const firstElement = content.get(0);
+          if (firstElement instanceof Y.XmlElement) {
+            const textNode = new Y.XmlText();
+            textNode.insert(0, task.title);
+            firstElement.insert(0, [textNode]);
+          }
         }
-      }
+      });
     } else {
       console.error(`[Task] Failed to get NoteDoc/Document for ${task.id} after loading`);
     }

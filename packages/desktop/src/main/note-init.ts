@@ -68,16 +68,23 @@ export async function populateWelcomeContent(
   } catch (error) {
     // Fallback to hardcoded content if welcome.md can't be read
     console.warn('[ensureDefaultNote] Failed to load welcome.md, using fallback:', error);
-    const heading = new Y.XmlElement('heading');
-    heading.setAttribute('level', '1');
-    const headingText = new Y.XmlText();
-    headingText.insert(0, 'Welcome to NoteCove');
-    heading.insert(0, [headingText]);
-    const paragraph = new Y.XmlElement('paragraph');
-    const text = new Y.XmlText();
-    text.insert(0, 'Your notes, beautifully organized and always in sync.');
-    paragraph.insert(0, [text]);
-    fragment.insert(0, [heading, paragraph]);
+    // CRITICAL: Wrap in transaction to ensure proper Y.js parent references
+    const doc = fragment.doc;
+    if (!doc) {
+      throw new Error('Y.XmlFragment must be part of a Y.Doc');
+    }
+    doc.transact(() => {
+      const heading = new Y.XmlElement('heading');
+      heading.setAttribute('level', '1');
+      const headingText = new Y.XmlText();
+      headingText.insert(0, 'Welcome to NoteCove');
+      heading.insert(0, [headingText]);
+      const paragraph = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
+      text.insert(0, 'Your notes, beautifully organized and always in sync.');
+      paragraph.insert(0, [text]);
+      fragment.insert(0, [heading, paragraph]);
+    });
   }
 }
 
