@@ -435,10 +435,13 @@ export class TaskRepository {
       );
 
       if (!project) {
-        console.warn(
-          `[TaskRepository] Cannot sync task ${input.id}: project ${input.projectId} not found`
+        // Project might not be synced yet - this is expected during cross-instance sync
+        // where task sync might race with project sync. Throw error so activity sync
+        // can retry with exponential backoff until project is available.
+        console.log(
+          `[TaskRepository] Task ${input.id} sync waiting for project ${input.projectId} to sync - will retry`
         );
-        return null;
+        throw new Error(`Project not yet synced: ${input.projectId} - task sync will retry`);
       }
 
       // Get default state if not provided
@@ -450,10 +453,15 @@ export class TaskRepository {
         );
         stateId = defaultState?.id ?? null;
         if (!stateId) {
-          console.warn(
-            `[TaskRepository] Cannot sync task ${input.id}: no valid state found for project ${input.projectId}`
+          // States might not be synced yet - this is expected during cross-instance sync
+          // where task sync might race with project sync. Throw error so activity sync
+          // can retry with exponential backoff until project states are available.
+          console.log(
+            `[TaskRepository] Task ${input.id} sync waiting for project ${input.projectId} states to sync - will retry`
           );
-          return null;
+          throw new Error(
+            `Project states not yet synced for project ${input.projectId} - task sync will retry`
+          );
         }
       }
 

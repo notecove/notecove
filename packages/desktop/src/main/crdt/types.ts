@@ -44,9 +44,10 @@ export interface CRDTManager {
    * Load a note's CRDT document into memory
    * @param noteId Note ID
    * @param sdId Storage Directory ID (optional, will be extracted from metadata if not provided)
+   * @param isTask Whether this is a task (optional - will be determined from database if not provided)
    * @returns The Yjs document
    */
-  loadNote(noteId: string, sdId?: string): Promise<Y.Doc>;
+  loadNote(noteId: string, sdId?: string, isTask?: boolean): Promise<Y.Doc>;
 
   /**
    * Unload a note from memory (decrements ref count)

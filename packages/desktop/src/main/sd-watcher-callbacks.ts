@@ -432,7 +432,7 @@ export function createActivitySyncCallbacks(
           if (!existingTask) {
             // Task created in another instance - load and import
             console.log(`[ActivitySync] Loading new task ${itemId} from SD ${sdIdFromSync}`);
-            await crdtManager.loadNote(itemId, sdIdFromSync); // loadNote handles both notes and tasks
+            await crdtManager.loadNote(itemId, sdIdFromSync, true); // Pass isTask=true for correct storage path
 
             const noteDoc = crdtManager.getNoteDoc(itemId);
             const doc = crdtManager.getDocument(itemId);
@@ -516,7 +516,7 @@ export function createActivitySyncCallbacks(
             if (wasLoaded) {
               await crdtManager.reloadNote(itemId);
             } else {
-              await crdtManager.loadNote(itemId, existingTask.sdId);
+              await crdtManager.loadNote(itemId, existingTask.sdId, true); // Pass isTask=true
             }
 
             const noteDoc = crdtManager.getNoteDoc(itemId);

@@ -117,7 +117,21 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 }) => {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
-  const [yDoc] = useState(() => new Y.Doc());
+  const [yDoc] = useState(() => {
+    // CRITICAL: Use noteId as GUID to match main process's Y.Doc
+    // This ensures updates from renderer have matching client IDs that main process expects
+    const doc = new Y.Doc(noteId ? { guid: noteId } : undefined);
+    console.log(
+      `[TipTapEditor] Created Y.Doc for note ${noteId}, guid: ${doc.guid}, clientID: ${doc.clientID}`
+    );
+
+    // Add debug listener for e2e tests
+    doc.on('update', () => {
+      console.log(`[TipTapEditor Y.Doc] Update event fired`);
+    });
+
+    return doc;
+  });
   // Track whether text is selected (for enabling comment button)
   const [hasTextSelection, setHasTextSelection] = useState(false);
   // Current user profile for comment authorship (loaded via effect, passed to useEditorComments)

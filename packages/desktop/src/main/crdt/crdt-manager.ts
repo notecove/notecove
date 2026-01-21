@@ -153,7 +153,7 @@ export class CRDTManagerImpl implements CRDTManager {
     }
   }
 
-  async loadNote(noteId: string, sdId?: string): Promise<Y.Doc> {
+  async loadNote(noteId: string, sdId?: string, isTask?: boolean): Promise<Y.Doc> {
     const existing = this.documents.get(noteId);
 
     if (existing) {
@@ -173,7 +173,9 @@ export class CRDTManagerImpl implements CRDTManager {
     const noteSdId = sdId ?? (await this.getNoteSdId(noteId));
 
     // Check if this is a task (Phase 4: separate task storage)
-    const itemIsTask = await this.isTask(noteId);
+    // If caller provided isTask hint, use it (avoids database query during first-time sync)
+    // Otherwise query database to determine item type
+    const itemIsTask = isTask ?? (await this.isTask(noteId));
 
     // Load from storage with retry logic for transient errors
     // (e.g., truncated files during cloud sync)
@@ -313,8 +315,9 @@ export class CRDTManagerImpl implements CRDTManager {
     }
 
     const instanceId = this.storageManager.getInstanceId();
+    const doc = state.snapshot.getDoc();
     console.log(
-      `[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes, instanceId: ${instanceId}`
+      `[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes, instanceId: ${instanceId}, doc.guid: ${doc.guid}, doc.clientID: ${doc.clientID}`
     );
 
     // Chain this operation after any pending operations for this note.

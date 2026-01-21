@@ -106,7 +106,10 @@ export function useNoteSync(
     }
 
     const updateHandler = (update: Uint8Array, origin: unknown) => {
-      console.log(`[useNoteSync] updateHandler called: origin=${String(origin)}, isLoading=${isLoadingRef.current}, size=${update.length}`);
+      // Log for e2e tests that verify update handler is called
+      console.log(
+        `[useNoteSync] updateHandler called, origin=${String(origin)}, size=${update.length}`
+      );
 
       // Ignore updates from loading or remote sources
       if (origin === 'load' || origin === 'remote') {
@@ -114,11 +117,39 @@ export function useNoteSync(
         return;
       }
 
-      // Ignore updates that fire during the loading process
-      // TipTap's Collaboration extension can send updates with object origins during load
-      if (isLoadingRef.current) {
-        console.log(`[useNoteSync] Ignoring update during loading (origin=${String(origin)})`);
-        return;
+      // REMOVED: We need to send TipTap's initialization updates to main even during loading
+      // so that main's state vector includes renderer's client ID. Without this, subsequent
+      // typing updates from renderer won't apply because main doesn't know about renderer's client.
+      //
+      // Previously, we ignored updates during isLoadingRef.current to prevent double-writes,
+      // but TipTap's Collaboration extension creates internal Y.js structures during initialization
+      // that add renderer's client ID to the state vector. We must send these to main.
+      // if (isLoadingRef.current) {
+      //   console.log(`[useNoteSync] Ignoring update during loading (origin=${String(origin)})`);
+      //   return;
+      // }
+
+      // DEBUG: Log yDoc content when sending update
+      const content = yDoc.getXmlFragment('content');
+      let contentPreview = '';
+      try {
+        content.forEach((item) => {
+          if (item instanceof Y.XmlText) {
+            contentPreview += item.toString();
+          } else if (item instanceof Y.XmlElement) {
+            const extractText = (el: Y.XmlElement | Y.XmlText): string => {
+              if (el instanceof Y.XmlText) return el.toString();
+              let text = '';
+              el.forEach((child: unknown) => {
+                text += extractText(child as Y.XmlElement | Y.XmlText);
+              });
+              return text;
+            };
+            contentPreview += extractText(item);
+          }
+        });
+      } catch (e) {
+        contentPreview = `[error: ${String(e)}]`;
       }
 
       // Create a hash of the first 32 bytes to identify this update
@@ -133,14 +164,12 @@ export function useNoteSync(
       }, 5000);
 
       console.log(
-        `[useNoteSync] Sending update to main process for note ${noteId}, size: ${update.length} bytes, hash: ${updateHash.substring(0, 16)}...`
+        `[useNoteSync] Sending update to main process for note ${noteId}, size: ${update.length} bytes, hash: ${updateHash.substring(0, 16)}..., content: "${contentPreview.substring(0, 50)}"`
       );
       // Send update to main process for persistence and distribution to other windows
-      window.electronAPI.note
-        .applyUpdate(noteId, update)
-        .catch((error: Error) => {
-          console.error(`Failed to apply update for note ${noteId}:`, error);
-        });
+      window.electronAPI.note.applyUpdate(noteId, update).catch((error: Error) => {
+        console.error(`Failed to apply update for note ${noteId}:`, error);
+      });
     };
 
     // Store reference to handler so we can temporarily disable it during loading
@@ -179,7 +208,9 @@ export function useNoteSync(
 
       // CRITICAL: Set the ref IMMEDIATELY to prevent duplicate loads from concurrent effect runs
       // (React StrictMode or fast navigation can trigger multiple effect runs before load completes)
-      console.log(`[useNoteSync] FIX ACTIVE - Setting loadedNoteIdRef to ${noteId} before IPC call`);
+      console.log(
+        `[useNoteSync] FIX ACTIVE - Setting loadedNoteIdRef to ${noteId} before IPC call`
+      );
       loadedNoteIdRef.current = noteId;
 
       try {
@@ -208,9 +239,7 @@ export function useNoteSync(
         // Apply the state to our local Yjs document with 'load' origin
         // Since this editor instance is created fresh for each note (via key prop),
         // the yDoc is empty and we don't need to clear it first
-        console.log(`[useNoteSync] About to apply state to yDoc with 'load' origin`);
         Y.applyUpdate(yDoc, state, 'load');
-        console.log(`[useNoteSync] Applied state to yDoc`);
 
         // Check if this is a newly created note and set up initial formatting
         // Only apply H1 formatting to notes that were just created, not existing empty notes
@@ -266,19 +295,13 @@ export function useNoteSync(
         .join('');
 
       if (pendingUpdatesRef.current.has(updateHash)) {
-        // This is our own update, skip it to preserve undo stack
-        console.log(
-          `[useNoteSync] Skipping own update bounce-back, hash: ${updateHash.substring(0, 16)}...`
-        );
+        // This is our own update bouncing back - ignore it
         pendingUpdatesRef.current.delete(updateHash);
         return;
       }
 
       // Apply update from other window to our local Y.Doc with 'remote' origin
       // This will automatically update the editor via the Collaboration extension
-      console.log(
-        `[useNoteSync] Applying remote update with ${update.length} bytes, hash: ${updateHash.substring(0, 16)}...`
-      );
       Y.applyUpdate(yDoc, update, 'remote');
     };
 
