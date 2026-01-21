@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import { profilesCommand } from './commands/profiles.js';
+import { initCommand } from './commands/init.js';
 
 const program = new Command();
 
@@ -8,14 +9,7 @@ program.name('notecove').description('Notecove CLI for task and note management'
 
 // Add commands
 program.addCommand(profilesCommand);
-
-// Placeholder commands - will be implemented in later sections
-program
-  .command('init')
-  .description('Initialize Notecove CLI in the current directory')
-  .action(() => {
-    console.log('notecove init - coming soon in section 5.4.2');
-  });
+program.addCommand(initCommand);
 
 const taskCommand = program.command('task').description('Task management commands');
 
