@@ -1,8 +1,5 @@
 import { Command } from 'commander';
-import {
-  listInstances,
-  isInstanceAlive,
-} from '@notecove/shared/constants/instance-registry';
+import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import chalk from 'chalk';
 
