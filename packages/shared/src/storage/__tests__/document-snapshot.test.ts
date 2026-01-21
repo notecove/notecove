@@ -19,19 +19,31 @@ describe('DocumentSnapshot', () => {
     it('should create a usable Y.Doc', () => {
       const snapshot = DocumentSnapshot.createEmpty();
       const doc = snapshot.getDoc();
-      const text = doc.getText('content');
-
+      // Use XmlFragment since DocumentSnapshot creates UndoManager on 'content' fragment
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Hello');
-      expect(text.toString()).toBe('Hello');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
+
+      expect(fragment.length).toBe(1);
+      const firstPara = fragment.get(0) as Y.XmlElement;
+      const firstText = firstPara.get(0) as Y.XmlText;
+      expect(firstText.toString()).toBe('Hello');
     });
   });
 
   describe('fromStorage', () => {
     it('should create snapshot from encoded state and vector clock', () => {
-      // Create a document with some content
+      // Create a document with some content using XmlFragment structure
       const doc = new Y.Doc();
-      const text = doc.getText('content');
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Test content');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
 
       const encodedState = Y.encodeStateAsUpdate(doc);
       const vectorClock = {
@@ -41,7 +53,10 @@ describe('DocumentSnapshot', () => {
       const snapshot = DocumentSnapshot.fromStorage(encodedState, vectorClock);
 
       // Verify content was restored
-      const restoredText = snapshot.getDoc().getText('content');
+      const restoredFragment = snapshot.getDoc().getXmlFragment('content');
+      expect(restoredFragment.length).toBe(1);
+      const restoredPara = restoredFragment.get(0) as Y.XmlElement;
+      const restoredText = restoredPara.get(0) as Y.XmlText;
       expect(restoredText.toString()).toBe('Test content');
 
       // Verify vector clock was copied
@@ -119,8 +134,12 @@ describe('DocumentSnapshot', () => {
   describe('getSnapshot', () => {
     it('should return encoded state and vector clock', async () => {
       const doc = new Y.Doc();
-      const text = doc.getText('content');
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Snapshot test');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
 
       const encodedState = Y.encodeStateAsUpdate(doc);
       const vectorClock = {
@@ -133,7 +152,10 @@ describe('DocumentSnapshot', () => {
       // Verify we can restore from the snapshot
       const newDoc = new Y.Doc();
       Y.applyUpdate(newDoc, result.state);
-      expect(newDoc.getText('content').toString()).toBe('Snapshot test');
+      const newFragment = newDoc.getXmlFragment('content');
+      const newPara = newFragment.get(0) as Y.XmlElement;
+      const newText = newPara.get(0) as Y.XmlText;
+      expect(newText.toString()).toBe('Snapshot test');
 
       // Verify vector clock
       expect(result.vectorClock).toEqual(vectorClock);
@@ -144,8 +166,12 @@ describe('DocumentSnapshot', () => {
 
       // Apply an update that will be processed
       const doc = new Y.Doc();
-      const text = doc.getText('content');
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Test');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
       const update = Y.encodeStateAsUpdate(doc);
 
       snapshot.applyUpdate(update, 'inst-1', 1, 0, 'test.log');
@@ -162,15 +188,22 @@ describe('DocumentSnapshot', () => {
 
       // Create an update
       const doc = new Y.Doc();
-      const text = doc.getText('content');
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Hello');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
       const update = Y.encodeStateAsUpdate(doc);
 
       snapshot.applyUpdate(update, 'inst-1', 1, 100, 'test.log');
 
       // Verify update was applied
-      const content = snapshot.getDoc().getText('content');
-      expect(content.toString()).toBe('Hello');
+      const content = snapshot.getDoc().getXmlFragment('content');
+      expect(content.length).toBe(1);
+      const contentPara = content.get(0) as Y.XmlElement;
+      const contentText = contentPara.get(0) as Y.XmlText;
+      expect(contentText.toString()).toBe('Hello');
 
       // Verify vector clock was updated
       const vc = snapshot.getVectorClock();
@@ -185,8 +218,12 @@ describe('DocumentSnapshot', () => {
       const snapshot = DocumentSnapshot.createEmpty();
 
       const doc = new Y.Doc();
-      const text = doc.getText('content');
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Test');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
       const update = Y.encodeStateAsUpdate(doc);
 
       // First update - sequence 1 is fine
@@ -202,8 +239,12 @@ describe('DocumentSnapshot', () => {
       const snapshot = DocumentSnapshot.createEmpty();
 
       const doc = new Y.Doc();
-      const text = doc.getText('content');
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Test');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
       const update = Y.encodeStateAsUpdate(doc);
 
       // First sequence for new instance must be 1
@@ -218,8 +259,12 @@ describe('DocumentSnapshot', () => {
       const snapshot = DocumentSnapshot.createEmpty();
 
       const doc = new Y.Doc();
-      const text = doc.getText('content');
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Test');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
       const update = Y.encodeStateAsUpdate(doc);
 
       // Starting with sequence 2 for new instance should fail
@@ -232,11 +277,21 @@ describe('DocumentSnapshot', () => {
       const snapshot = DocumentSnapshot.createEmpty();
 
       const doc1 = new Y.Doc();
-      doc1.getText('content').insert(0, 'From inst-1');
+      const frag1 = doc1.getXmlFragment('content');
+      const para1 = new Y.XmlElement('paragraph');
+      const text1 = new Y.XmlText();
+      text1.insert(0, 'From inst-1');
+      para1.insert(0, [text1]);
+      frag1.insert(0, [para1]);
       const update1 = Y.encodeStateAsUpdate(doc1);
 
       const doc2 = new Y.Doc();
-      doc2.getText('content').insert(0, 'From inst-2');
+      const frag2 = doc2.getXmlFragment('content');
+      const para2 = new Y.XmlElement('paragraph');
+      const text2 = new Y.XmlText();
+      text2.insert(0, 'From inst-2');
+      para2.insert(0, [text2]);
+      frag2.insert(0, [para2]);
       const update2 = Y.encodeStateAsUpdate(doc2);
 
       snapshot.applyUpdate(update1, 'inst-1', 1, 100, 'file1.log');
@@ -252,8 +307,12 @@ describe('DocumentSnapshot', () => {
       const snapshot = DocumentSnapshot.createEmpty();
 
       const doc = new Y.Doc();
-      const text = doc.getText('content');
+      const fragment = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
       text.insert(0, 'Test');
+      para.insert(0, [text]);
+      fragment.insert(0, [para]);
       const update = Y.encodeStateAsUpdate(doc);
 
       // This should not throw - origin is passed through
@@ -269,13 +328,23 @@ describe('DocumentSnapshot', () => {
 
       // Add some initial content
       const doc1 = new Y.Doc();
-      doc1.getText('content').insert(0, 'Initial');
+      const frag1 = doc1.getXmlFragment('content');
+      const para1 = new Y.XmlElement('paragraph');
+      const text1 = new Y.XmlText();
+      text1.insert(0, 'Initial');
+      para1.insert(0, [text1]);
+      frag1.insert(0, [para1]);
       const update1 = Y.encodeStateAsUpdate(doc1);
       snapshot.applyUpdate(update1, 'inst-1', 1, 100, 'test.log');
 
       // Create new state to replace with
       const doc2 = new Y.Doc();
-      doc2.getText('content').insert(0, 'Replaced');
+      const frag2 = doc2.getXmlFragment('content');
+      const para2 = new Y.XmlElement('paragraph');
+      const text2 = new Y.XmlText();
+      text2.insert(0, 'Replaced');
+      para2.insert(0, [text2]);
+      frag2.insert(0, [para2]);
       const newState = Y.encodeStateAsUpdate(doc2);
       const newVectorClock = {
         'inst-2': { sequence: 5, offset: 500, file: 'new.log' },
@@ -284,7 +353,10 @@ describe('DocumentSnapshot', () => {
       snapshot.replaceWith(newState, newVectorClock);
 
       // Verify state was replaced
-      expect(snapshot.getDoc().getText('content').toString()).toBe('Replaced');
+      const content = snapshot.getDoc().getXmlFragment('content');
+      const contentPara = content.get(0) as Y.XmlElement;
+      const contentText = contentPara.get(0) as Y.XmlText;
+      expect(contentText.toString()).toBe('Replaced');
 
       // Verify vector clock was replaced
       const vc = snapshot.getVectorClock();
@@ -301,7 +373,12 @@ describe('DocumentSnapshot', () => {
 
       // Add initial vector clock entry
       const doc1 = new Y.Doc();
-      doc1.getText('content').insert(0, 'Initial');
+      const frag1 = doc1.getXmlFragment('content');
+      const para1 = new Y.XmlElement('paragraph');
+      const text1 = new Y.XmlText();
+      text1.insert(0, 'Initial');
+      para1.insert(0, [text1]);
+      frag1.insert(0, [para1]);
       const update1 = Y.encodeStateAsUpdate(doc1);
       snapshot.applyUpdate(update1, 'inst-1', 1, 100, 'test.log');
 
@@ -394,7 +471,12 @@ describe('DocumentSnapshot', () => {
 
       // Apply an update directly
       const doc1 = new Y.Doc();
-      doc1.getText('content').insert(0, 'Direct');
+      const frag1 = doc1.getXmlFragment('content');
+      const para1 = new Y.XmlElement('paragraph');
+      const text1 = new Y.XmlText();
+      text1.insert(0, 'Direct');
+      para1.insert(0, [text1]);
+      frag1.insert(0, [para1]);
       const update1 = Y.encodeStateAsUpdate(doc1);
       snapshot.applyUpdate(update1, 'inst-1', 1, 100, 'test.log');
 
@@ -414,7 +496,12 @@ describe('DocumentSnapshot', () => {
 
       // Apply some updates
       const doc1 = new Y.Doc();
-      doc1.getText('content').insert(0, 'Version 1');
+      const frag1 = doc1.getXmlFragment('content');
+      const para1 = new Y.XmlElement('paragraph');
+      const text1 = new Y.XmlText();
+      text1.insert(0, 'Version 1');
+      para1.insert(0, [text1]);
+      frag1.insert(0, [para1]);
       const update1 = Y.encodeStateAsUpdate(doc1);
       snapshot.applyUpdate(update1, 'inst-1', 1, 100, 'test.log');
 
@@ -424,7 +511,12 @@ describe('DocumentSnapshot', () => {
 
       // Replace with new state
       const doc2 = new Y.Doc();
-      doc2.getText('content').insert(0, 'Version 2');
+      const frag2 = doc2.getXmlFragment('content');
+      const para2 = new Y.XmlElement('paragraph');
+      const text2 = new Y.XmlText();
+      text2.insert(0, 'Version 2');
+      para2.insert(0, [text2]);
+      frag2.insert(0, [para2]);
       const state2 = Y.encodeStateAsUpdate(doc2);
       snapshot.replaceWith(state2, { 'inst-2': { sequence: 5, offset: 500, file: 'new.log' } });
 

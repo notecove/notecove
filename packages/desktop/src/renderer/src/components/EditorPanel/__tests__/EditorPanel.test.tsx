@@ -134,11 +134,12 @@ describe('EditorPanel', () => {
     });
   });
 
-  it('should render TipTapEditor component with null noteId', async () => {
-    const { getByTestId } = render(<EditorPanel selectedNoteId={null} />);
+  it('should not render TipTapEditor component with null noteId', async () => {
+    const { queryByTestId } = render(<EditorPanel selectedNoteId={null} />);
     await waitFor(() => {
-      expect(getByTestId('tiptap-editor')).toBeInTheDocument();
-      expect(getByTestId('tiptap-editor')).toHaveTextContent('noteId: none');
+      // TipTapEditor should NOT render when noteId is null
+      // (to prevent creating Y.Doc with guid: null which causes orphaned CRDT updates)
+      expect(queryByTestId('tiptap-editor')).not.toBeInTheDocument();
     });
   });
 

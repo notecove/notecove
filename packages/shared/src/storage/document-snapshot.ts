@@ -29,10 +29,20 @@ export class DocumentSnapshot {
   private doc: Y.Doc;
   private vectorClock: VectorClock;
   private operationLock: Promise<void> = Promise.resolve();
+  private undoManager: Y.UndoManager | null = null;
 
   private constructor(doc: Y.Doc, vectorClock: VectorClock) {
     this.doc = doc;
     this.vectorClock = vectorClock;
+
+    // CRITICAL: Create UndoManager to match TipTap's Collaboration extension
+    // TipTap automatically creates a Y.UndoManager on the 'content' fragment.
+    // We need to mirror this in main's Y.Doc, even though we don't use undo/redo here.
+    // This ensures both docs have the same Y.js internal structures.
+    this.undoManager = new Y.UndoManager(doc.getXmlFragment('content'), {
+      trackedOrigins: new Set(),
+      captureTimeout: 500,
+    });
   }
 
   /**
@@ -40,7 +50,8 @@ export class DocumentSnapshot {
    * @param guid Optional GUID for the Y.Doc (should match the noteId for consistent client IDs)
    */
   static createEmpty(guid?: string): DocumentSnapshot {
-    return new DocumentSnapshot(new Y.Doc(guid ? { guid } : undefined), {});
+    const doc = new Y.Doc(guid ? { guid } : undefined);
+    return new DocumentSnapshot(doc, {});
   }
 
   /**
@@ -132,9 +143,6 @@ export class DocumentSnapshot {
 
     // Update vector clock atomically
     this.vectorClock[instanceId] = { sequence, offset, file };
-    console.log(
-      `[DocumentSnapshot] applyUpdate: updated vector clock for ${instanceId} to seq=${sequence}`
-    );
   }
 
   /**
@@ -198,9 +206,6 @@ export class DocumentSnapshot {
 
       // Update vector clock (doc was already modified externally)
       this.vectorClock[instanceId] = { sequence, offset, file };
-      console.log(
-        `[DocumentSnapshot] recordExternalUpdate: updated vector clock for ${instanceId} to seq=${sequence}`
-      );
     });
 
     // Return the lock so caller can await it
@@ -212,6 +217,10 @@ export class DocumentSnapshot {
    * Call this when the document is no longer needed
    */
   destroy(): void {
+    if (this.undoManager) {
+      this.undoManager.destroy();
+      this.undoManager = null;
+    }
     this.doc.destroy();
   }
 }

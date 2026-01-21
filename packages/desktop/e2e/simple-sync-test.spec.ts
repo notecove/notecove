@@ -88,7 +88,9 @@ test.describe('Simple sync test - fresh note', () => {
     await editor1.click();
     await window1.keyboard.press('Meta+a'); // Select all
     await window1.keyboard.press('Backspace'); // Delete
-    await window1.waitForTimeout(500);
+    // Wait longer to ensure clear update completes full round-trip (renderer->main->back to renderer)
+    // before typing starts, so typing updates are generated against the cleared state
+    await window1.waitForTimeout(2000);
 
     await editor1.type('Test content from instance 1');
     await window1.waitForTimeout(2000);

@@ -162,7 +162,7 @@ test.describe('CRDT Persistence Debug', () => {
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
     // Create a new note to test with
-    await page.click('button[aria-label="Create new note"]');
+    await page.click('button[title="Create note"]');
     await page.waitForTimeout(1000);
 
     // Wait for the editor to appear
