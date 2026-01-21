@@ -179,7 +179,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
     // Load from storage with retry logic for transient errors
     // (e.g., truncated files during cloud sync)
-    const snapshot = await this.loadNoteWithRetry(noteSdId, noteId);
+    const snapshot = await this.loadNoteWithRetry(noteSdId, noteId, itemIsTask);
 
     // Create NoteDoc wrapper using the snapshot's doc
     const noteDoc = new NoteDoc(noteId, snapshot.getDoc());
@@ -1385,12 +1385,17 @@ export class CRDTManagerImpl implements CRDTManager {
    * NOTE: This method also handles tasks (they use the same CRDT structure as notes).
    * Tasks are stored in separate paths ({SD}/tasks/ instead of {SD}/notes/).
    */
-  private async loadNoteWithRetry(sdId: string, noteId: string): Promise<DocumentSnapshot> {
+  private async loadNoteWithRetry(
+    sdId: string,
+    noteId: string,
+    isTask: boolean
+  ): Promise<DocumentSnapshot> {
     // Retry delays: 100ms, 200ms, 500ms, 1s, 2s, 3s, 5s (total ~12s max wait)
     const delays = [100, 200, 500, 1000, 2000, 3000, 5000];
 
-    // Check if this is a task (Phase 4: separate task storage)
-    const itemIsTask = await this.isTask(noteId);
+    // Use the passed isTask parameter (caller may have determined this from activity log metadata
+    // or database query - we trust the caller's determination to avoid redundant queries)
+    const itemIsTask = isTask;
     const itemType = itemIsTask ? 'task' : 'note';
 
     for (let attempt = 0; attempt <= delays.length; attempt++) {

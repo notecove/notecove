@@ -6,6 +6,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import * as Y from 'yjs';
 import type { HandlerContext } from './types';
 import type { UUID, CreateTaskInput, UpdateTaskInput, TaskPriority } from '@notecove/shared';
 import type { TaskCache, TaskFilter } from '../../database/task-repository';
@@ -102,10 +103,12 @@ function handleCreateTask(ctx: HandlerContext) {
 
     // Load the note through CRDT manager to create the directory and initialize CRDT
     // Tasks share the same note ID for their content storage
-    await crdtManager.loadNote(task.id, task.sdId);
+    // Pass isTask=true to ensure correct storage path
+    await crdtManager.loadNote(task.id, task.sdId, true);
 
     const noteDoc = crdtManager.getNoteDoc(task.id);
-    if (noteDoc) {
+    const doc = crdtManager.getDocument(task.id);
+    if (noteDoc && doc) {
       noteDoc.initializeNote({
         id: task.id,
         created: task.created,
@@ -124,8 +127,20 @@ function handleCreateTask(ctx: HandlerContext) {
         parentTaskId: task.parentTaskId,
         boardPositions: null,
       });
+
+      // Add the task title to the CRDT content so it can be extracted later
+      // Tasks don't have a UI editor, so we set the title programmatically
+      const content = doc.getXmlFragment('content');
+      if (content.length > 0 && task.title) {
+        const firstElement = content.get(0);
+        if (firstElement instanceof Y.XmlElement) {
+          const textNode = new Y.XmlText();
+          textNode.insert(0, task.title);
+          firstElement.insert(0, [textNode]);
+        }
+      }
     } else {
-      console.error(`[Task] Failed to get NoteDoc for ${task.id} after loading`);
+      console.error(`[Task] Failed to get NoteDoc/Document for ${task.id} after loading`);
     }
 
     // Unload the note since we're done initializing
