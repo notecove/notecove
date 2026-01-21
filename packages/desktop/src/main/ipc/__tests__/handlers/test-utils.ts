@@ -216,6 +216,22 @@ export function createMockNoteDoc(overrides?: Partial<MockNoteDoc>): MockNoteDoc
 export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockCRDTManager {
   const folderTree = mockFolderTree ?? createMockFolderTree();
 
+  // Create a mock Y.Doc with necessary methods
+  const createMockYDoc = () => {
+    const mockXmlFragment = {
+      length: 0,
+      get: jest.fn(),
+      insert: jest.fn(),
+      toArray: jest.fn().mockReturnValue([]),
+    };
+
+    return {
+      getText: () => ({ toJSON: () => 'Content' }),
+      getXmlFragment: jest.fn().mockReturnValue(mockXmlFragment),
+      transact: jest.fn((fn: () => void) => fn()),
+    };
+  };
+
   return {
     loadNote: jest.fn().mockResolvedValue(undefined),
     unloadNote: jest.fn(),
@@ -227,7 +243,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
     loadDocument: jest.fn().mockResolvedValue({}),
     createDocument: jest.fn().mockResolvedValue('new-note-id'),
     getNoteDoc: jest.fn().mockReturnValue(createMockNoteDoc()),
-    getDocument: jest.fn().mockReturnValue({ getText: () => ({ toJSON: () => 'Content' }) }),
+    getDocument: jest.fn().mockReturnValue(createMockYDoc()),
     getVectorClock: jest.fn().mockReturnValue({}),
   };
 }

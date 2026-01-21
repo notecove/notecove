@@ -109,3 +109,6 @@ test-sds/
 # Claude Code local state (transient, not shared)
 .claude/state/
 .claude/settings.local.json
+
+
+testlog.out

@@ -137,9 +137,9 @@ describe('Task Handlers (Phase 5)', () => {
       // Verify task was created
       expect(result).toEqual(mockTask);
 
-      // Verify CRDT manager was called with task ID
-      // Phase 4 smart routing automatically detects this is a task and uses task storage
-      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('task-123', sdId);
+      // Verify CRDT manager was called with task ID and isTask flag
+      // The isTask=true flag ensures correct storage path (tasks/)
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('task-123', sdId, true);
 
       // Verify note doc was initialized with task properties
       expect(mockNoteDoc.initializeNote).toHaveBeenCalledWith(

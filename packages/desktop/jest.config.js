@@ -18,6 +18,9 @@ module.exports = {
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@shared/(.*)$': '<rootDir>/../shared/src/$1',
+    '^@notecove/shared/constants/paths$': '<rootDir>/../shared/src/constants/paths.ts',
+    '^@notecove/shared/types/instance-types$': '<rootDir>/../shared/src/types/instance-types.ts',
+    '^@notecove/shared/src/(.*)$': '<rootDir>/../shared/src/$1',
     '^@notecove/shared$': '<rootDir>/../shared/dist/cjs/index.js',
     '^@minoru/react-dnd-treeview$': '<rootDir>/src/__mocks__/@minoru/react-dnd-treeview.tsx',
     '^react-dnd$': '<rootDir>/src/__mocks__/react-dnd.tsx',

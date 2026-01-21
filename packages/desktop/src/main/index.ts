@@ -43,6 +43,8 @@ import { registerLegalHandlers } from './ipc/handlers/legal-handlers';
 import { ProfilePresenceManager } from './profile-presence-manager';
 import { ProfilePresenceReader } from './profile-presence-reader';
 import { WindowStateManager } from './window-state-manager';
+import { InstanceRegistry } from './instance-registry';
+import { getSocketPath } from '@notecove/shared/constants/paths';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import { createMenu as createMenuImpl, type MenuDependencies } from './menu';
@@ -102,6 +104,7 @@ let database: SqliteDatabase | null = null;
 let configManager: ConfigManager | null = null;
 let selectedProfileId: string | null = null;
 let selectedProfileName: string | null = null;
+let instanceRegistry: InstanceRegistry | null = null;
 
 let ipcHandlers: IPCHandlers | null = null;
 let compactionInterval: NodeJS.Timeout | null = null;
@@ -487,6 +490,26 @@ void app.whenReady().then(async () => {
       profileId = uuidToCompact(selectedProfileId);
       console.log(`[ProfileId] Normalized to compact: ${selectedProfileId} → ${profileId}`);
     }
+
+    // Initialize instance registry for CLI communication
+    // Clean up stale instances from previous crashes
+    console.log('[InstanceRegistry] Cleaning up stale instances...');
+    await InstanceRegistry.cleanupStale();
+    console.log('[InstanceRegistry] Stale cleanup complete');
+
+    // Create registry instance with profile info
+    instanceRegistry = new InstanceRegistry(
+      instanceId,
+      profileId,
+      selectedProfileName ?? 'Default'
+    );
+
+    // Register this instance with a placeholder socket path
+    // (Real IPC server will be implemented in Phase 5.2)
+    const socketPath = getSocketPath(instanceId);
+    await instanceRegistry.register(socketPath);
+    console.log(`[InstanceRegistry] Instance registered: ${instanceId} at ${socketPath}`);
+
     storageManager = new AppendLogManager(
       fsAdapter,
       {
@@ -1573,6 +1596,13 @@ app.on('will-quit', (event) => {
         console.log('[App] Releasing profile lock...');
         await profileLock.release();
         console.log('[App] Profile lock released');
+      }
+
+      // 9. Unregister instance from registry
+      if (instanceRegistry) {
+        console.log('[App] Unregistering instance from registry...');
+        await instanceRegistry.unregister();
+        console.log('[App] Instance unregistered');
       }
 
       console.log('[App] Graceful shutdown complete');

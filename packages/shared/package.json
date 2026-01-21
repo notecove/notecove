@@ -41,6 +41,16 @@
       "types": "./dist/esm/constants/legal.d.ts",
       "require": "./dist/cjs/constants/legal.js",
       "import": "./dist/esm/constants/legal.js"
+    },
+    "./constants/paths": {
+      "types": "./dist/esm/constants/paths.d.ts",
+      "require": "./dist/cjs/constants/paths.js",
+      "import": "./dist/esm/constants/paths.js"
+    },
+    "./types/instance-types": {
+      "types": "./dist/esm/types/instance-types.d.ts",
+      "require": "./dist/cjs/types/instance-types.js",
+      "import": "./dist/esm/types/instance-types.js"
     }
   },
   "scripts": {
