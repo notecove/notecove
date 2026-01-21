@@ -51,6 +51,11 @@
       "types": "./dist/esm/types/instance-types.d.ts",
       "require": "./dist/cjs/types/instance-types.js",
       "import": "./dist/esm/types/instance-types.js"
+    },
+    "./constants/instance-registry": {
+      "types": "./dist/esm/constants/instance-registry.d.ts",
+      "require": "./dist/cjs/constants/instance-registry.js",
+      "import": "./dist/esm/constants/instance-registry.js"
     }
   },
   "scripts": {

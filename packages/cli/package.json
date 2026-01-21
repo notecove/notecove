@@ -2,6 +2,7 @@
   "name": "@notecove/cli",
   "version": "0.3.0",
   "private": true,
+  "type": "module",
   "description": "Notecove CLI for task and note management",
   "bin": {
     "notecove": "./bin/notecove"
