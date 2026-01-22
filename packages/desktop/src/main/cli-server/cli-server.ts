@@ -6,10 +6,11 @@ import { getCLIAuthorization, CLIAuthorization } from '../cli-auth/cli-auth-stor
 import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
 import type { HandlerContext } from '../ipc/handlers/types';
 import type { SqliteDatabase } from '../database';
-import type { TaskFilter } from '../database/task-repository';
+import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
 import type { UpdateTaskInput, TaskPriority } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
+import { formatTaskSlug } from '@notecove/shared';
 
 // Extend FastifyRequest to include cliAuth property
 declare module 'fastify' {
@@ -28,6 +29,17 @@ let handlerContext: HandlerContext | null = null;
 export function setCLIServerContext(ctx: HandlerContext): void {
   handlerContext = ctx;
   console.log('[CLI Server] Handler context set');
+}
+
+/**
+ * Transform TaskCache to include slug property for CLI responses
+ */
+function formatTaskForCLI(task: TaskCache) {
+  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, 3);
+  return {
+    ...task,
+    slug,
+  };
 }
 
 /**
@@ -194,7 +206,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         folderId: task.folderId,
       });
 
-      return task;
+      return formatTaskForCLI(task);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -223,7 +235,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      return task;
+      return formatTaskForCLI(task);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -258,7 +270,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         updates,
       });
 
-      return task;
+      return formatTaskForCLI(task);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -317,8 +329,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const tasks = await taskRepo.listTasks(filter);
       const limitNum = limit ? parseInt(limit) : undefined;
+      const limitedTasks = limitNum ? tasks.slice(0, limitNum) : tasks;
 
-      return limitNum ? tasks.slice(0, limitNum) : tasks;
+      return limitedTasks.map(formatTaskForCLI);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -377,8 +390,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const tasks = await taskRepo.searchTasks(query, filter);
       const limitNum = limit ? parseInt(limit) : undefined;
+      const limitedTasks = limitNum ? tasks.slice(0, limitNum) : tasks;
 
-      return limitNum ? tasks.slice(0, limitNum) : tasks;
+      return limitedTasks.map(formatTaskForCLI);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -426,8 +440,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const tasks = await taskRepo.getReadyTasks(filter);
       const limitNum = limit ? parseInt(limit) : undefined;
+      const limitedTasks = limitNum ? tasks.slice(0, limitNum) : tasks;
 
-      return limitNum ? tasks.slice(0, limitNum) : tasks;
+      return limitedTasks.map(formatTaskForCLI);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
