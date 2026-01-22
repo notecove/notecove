@@ -41,7 +41,7 @@ function loadAuthorizations(): CLIAuthorization[] {
   try {
     const filePath = getAuthorizationsPath();
     const content = fs.readFileSync(filePath, 'utf-8');
-    return JSON.parse(content);
+    return JSON.parse(content) as CLIAuthorization[];
   } catch {
     return [];
   }

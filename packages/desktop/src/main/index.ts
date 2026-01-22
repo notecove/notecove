@@ -1022,6 +1022,13 @@ void app.whenReady().then(async () => {
       }
     );
 
+    // Set CLI server context now that ipcHandlers is initialized
+    if (cliServer && ipcHandlers) {
+      const { setCLIServerContext } = await import('./cli-server/cli-server.js');
+      setCLIServerContext(ipcHandlers.getContext());
+      console.log('[CLI Server] Context configured');
+    }
+
     // Set up broadcast callback for CRDT manager to send updates to renderer
 
     crdtManager.setBroadcastCallback((noteId: string, update: Uint8Array) => {

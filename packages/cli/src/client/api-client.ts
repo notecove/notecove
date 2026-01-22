@@ -1,5 +1,6 @@
 import http from 'http';
 import type { NotecoveConfig } from '../config/types.js';
+import type { TaskResponse } from '../types.js';
 
 export class APIClient {
   constructor(
@@ -35,7 +36,7 @@ export class APIClient {
             return;
           }
           try {
-            resolve(JSON.parse(data));
+            resolve(JSON.parse(data) as T);
           } catch {
             reject(new Error(`Invalid JSON response: ${data}`));
           }
@@ -69,5 +70,35 @@ export class APIClient {
   }
 
   // Task operations (Phase 6)
-  // TODO: Implement task CRUD methods
+  async createTask(input: {
+    title: string;
+    projectSlugPrefix: string;
+    typeId?: string;
+    priority?: number;
+    parentTaskId?: string;
+    folderId?: string;
+    description?: string;
+  }): Promise<TaskResponse> {
+    return this.request<TaskResponse>('POST', '/cli/tasks', input);
+  }
+
+  async getTask(taskId: string): Promise<TaskResponse> {
+    return this.request<TaskResponse>('GET', `/cli/tasks/${taskId}`);
+  }
+
+  async listTasks(filter?: {
+    projectSlugPrefix?: string;
+    state?: string;
+    priority?: number;
+    limit?: number;
+  }): Promise<TaskResponse[]> {
+    const params = new URLSearchParams();
+    if (filter?.projectSlugPrefix) params.set('projectSlugPrefix', filter.projectSlugPrefix);
+    if (filter?.state) params.set('state', filter.state);
+    if (filter?.priority !== undefined) params.set('priority', String(filter.priority));
+    if (filter?.limit !== undefined) params.set('limit', String(filter.limit));
+
+    const query = params.toString();
+    return this.request<TaskResponse[]>('GET', query ? `/cli/tasks?${query}` : '/cli/tasks');
+  }
 }

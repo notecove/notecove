@@ -175,6 +175,13 @@ export class IPCHandlers {
   }
 
   /**
+   * Get the handler context (for CLI server access)
+   */
+  getContext(): HandlerContext {
+    return this.ctx;
+  }
+
+  /**
    * Broadcast an event to all renderer windows and web clients
    */
   broadcastToAll(channel: string, ...args: unknown[]): void {
