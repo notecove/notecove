@@ -119,11 +119,15 @@ See detailed review: [PHASE-3-REVIEW.md](./PHASE-3-REVIEW.md)
 
 ## Phase 4: Continue with Remaining Phases
 
-**Status:** 🟥 To Do
+**Status:** 🟨 In Progress (Phase 5 implementation complete, tests remaining)
 
 After Phases 2-3 are complete, continue with the original plan:
 
-- [ ] 🟥 **Phase 5:** CLI Infrastructure
+- [x] 🟨 **Phase 5:** CLI Infrastructure (implementation complete, tests pending)
+  - ✅ 5.1-5.4: Instance registry, CLI package, config, init command
+  - ✅ 5.5: App auth approval UI
+  - ✅ 5.6: CLI-app communication
+  - 🟥 Tests to be written
 - [ ] 🟥 **Phase 6:** CLI Task Commands
 - [ ] 🟥 **Phase 7:** iOS Support
 - [ ] 🟥 **Phase 8:** Virtual Folders

@@ -40,10 +40,12 @@ import { selectProfile } from './app-profile';
 import { registerBasicIPCHandlers } from './app-ipc-setup';
 import { ensureLegalAcceptance } from './legal-acceptance';
 import { registerLegalHandlers } from './ipc/handlers/legal-handlers';
+import { registerCLIAuthHandlers } from './ipc/handlers/cli-auth-handlers';
 import { ProfilePresenceManager } from './profile-presence-manager';
 import { ProfilePresenceReader } from './profile-presence-reader';
 import { WindowStateManager } from './window-state-manager';
 import { InstanceRegistry } from './instance-registry';
+import { createCLIServer } from './cli-server/cli-server';
 import { getSocketPath } from '@notecove/shared/constants/paths';
 import * as os from 'os';
 import * as crypto from 'crypto';
@@ -105,6 +107,7 @@ let configManager: ConfigManager | null = null;
 let selectedProfileId: string | null = null;
 let selectedProfileName: string | null = null;
 let instanceRegistry: InstanceRegistry | null = null;
+let cliServer: Awaited<ReturnType<typeof createCLIServer>> | null = null;
 
 let ipcHandlers: IPCHandlers | null = null;
 let compactionInterval: NodeJS.Timeout | null = null;
@@ -307,6 +310,9 @@ void app.whenReady().then(async () => {
     // Register legal IPC handlers (needed for legal dialog)
     registerLegalHandlers();
 
+    // Register CLI auth IPC handlers
+    registerCLIAuthHandlers();
+
     // Profile selection - skip if in test mode
     // Test mode is indicated by TEST_STORAGE_DIR, TEST_DB_PATH, or NODE_ENV=test
     const isTestMode =
@@ -504,9 +510,20 @@ void app.whenReady().then(async () => {
       selectedProfileName ?? 'Default'
     );
 
-    // Register this instance with a placeholder socket path
-    // (Real IPC server will be implemented in Phase 5.2)
+    // Start CLI server for command-line interface communication
     const socketPath = getSocketPath(instanceId);
+    try {
+      cliServer = await createCLIServer({ socketPath });
+      console.log(`[CLI Server] Started on ${socketPath}`);
+    } catch (error: unknown) {
+      console.error(
+        '[CLI Server] Failed to start:',
+        error instanceof Error ? error.message : String(error)
+      );
+      // Continue without CLI server - not critical for app operation
+    }
+
+    // Register this instance in the registry
     await instanceRegistry.register(socketPath);
     console.log(`[InstanceRegistry] Instance registered: ${instanceId} at ${socketPath}`);
 
@@ -1598,7 +1615,14 @@ app.on('will-quit', (event) => {
         console.log('[App] Profile lock released');
       }
 
-      // 9. Unregister instance from registry
+      // 9. Stop CLI server
+      if (cliServer) {
+        console.log('[App] Stopping CLI server...');
+        await cliServer.close();
+        console.log('[App] CLI server stopped');
+      }
+
+      // 10. Unregister instance from registry
       if (instanceRegistry) {
         console.log('[App] Unregistering instance from registry...');
         await instanceRegistry.unregister();

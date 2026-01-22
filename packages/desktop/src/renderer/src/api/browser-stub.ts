@@ -480,6 +480,18 @@ export const browserApiStub: typeof window.electronAPI = {
     onBoardUpdated: stubEventSubscription,
     onBoardDeleted: stubEventSubscription,
   },
+
+  cliAuth: {
+    onAuthRequest: stubEventSubscription,
+    approveAuthRequest: () => {
+      throw new Error('[Browser] cliAuth.approveAuthRequest not available in browser');
+    },
+    denyAuthRequest: () => {
+      throw new Error('[Browser] cliAuth.denyAuthRequest not available in browser');
+    },
+    listAuthorizations: notImplemented('cliAuth.listAuthorizations'),
+    revokeAuthorization: notImplemented('cliAuth.revokeAuthorization'),
+  },
 };
 
 /**

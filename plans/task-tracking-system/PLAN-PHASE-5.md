@@ -1,6 +1,6 @@
 # Phase 5: CLI Infrastructure - Detailed Plan
 
-**Status:** 🟥 To Do
+**Status:** 🟨 In Progress (5.5-5.6 complete, tests remaining)
 **Parent:** [PLAN.md](./PLAN.md)
 **Depends on:** [Phase 4](./PLAN-PHASE-4.md)
 
@@ -19,7 +19,30 @@ This phase builds the infrastructure for the CLI:
 
 ---
 
+## Progress Summary
+
+- ✅ 5.1: Instance Registry - Complete
+- ✅ 5.2: CLI Package Setup - Complete
+- ✅ 5.3: .notecove Configuration - Complete
+- ✅ 5.4: CLI Init Command - Complete
+  - ✅ 5.4.1: Profiles Command
+  - ✅ 5.4.2: Init Command (now with full auth flow)
+- ✅ 5.5: App Auth Approval UI - Complete
+  - ✅ 5.5.1: CLI Auth Request Handler
+  - ✅ 5.5.2: Auth Dialog Component
+  - ✅ 5.5.3: Wire Up IPC
+  - ✅ 5.5.4: Store CLI Authorizations
+  - 🟥 5.5.5: Write Tests - To Do
+- ✅ 5.6: CLI-App Communication - Complete
+  - ✅ 5.6.1: Create API Endpoint for CLI
+  - ✅ 5.6.2: Create API Client for CLI
+  - 🟥 5.6.3: Write Integration Tests - To Do
+
+---
+
 ## 5.1: Instance Registry
+
+**Status:** ✅ Complete
 
 ### 5.1.1: Define Registry Location
 
@@ -74,15 +97,17 @@ export function getSocketPath(instanceId: string): string {
 }
 ```
 
-- [ ] 🟥 Create path constants for each platform
-- [ ] 🟥 macOS: `~/Library/Application Support/Notecove/instances/`
-- [ ] 🟥 Windows: `%APPDATA%/Notecove/instances/`
-- [ ] 🟥 Linux: `~/.config/notecove/instances/`
-- [ ] 🟥 Create socket path functions
-- [ ] 🟥 macOS: `~/Library/Application Support/Notecove/sockets/{instanceId}.sock`
-- [ ] 🟥 Linux: `$XDG_RUNTIME_DIR/notecove/{instanceId}.sock` (fallback to config dir)
-- [ ] 🟥 Windows: Named pipe `\\.\pipe\notecove-{instanceId}`
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create path constants for each platform
+- [x] ✅ macOS: `~/Library/Application Support/Notecove/instances/`
+- [x] ✅ Windows: `%APPDATA%/Notecove/instances/`
+- [x] ✅ Linux: `~/.config/notecove/instances/`
+- [x] ✅ Create socket path functions
+- [x] ✅ macOS: `~/Library/Application Support/Notecove/sockets/{instanceId}.sock`
+- [x] ✅ Linux: `$XDG_RUNTIME_DIR/notecove/{instanceId}.sock` (fallback to config dir)
+- [x] ✅ Windows: Named pipe `\\.\pipe\notecove-{instanceId}`
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/shared/src/constants/paths.ts`
 
 ### 5.1.2: Define Instance File Format
 
@@ -105,10 +130,12 @@ export interface InstanceRegistration {
 }
 ```
 
-- [ ] 🟥 Define `InstanceInfo` interface
-- [ ] 🟥 Include PID for stale detection
-- [ ] 🟥 Include socket path for communication
-- [ ] 🟥 Update plan docs
+- [x] ✅ Define `InstanceInfo` interface (as `RunningInstanceInfo`)
+- [x] ✅ Include PID for stale detection
+- [x] ✅ Include socket path for communication
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/shared/src/types/instance-types.ts`
 
 ### 5.1.3: Create InstanceRegistry Class
 
@@ -211,13 +238,15 @@ export class InstanceRegistry {
 }
 ```
 
-- [ ] 🟥 Create `InstanceRegistry` class
-- [ ] 🟥 Implement `register()` method
-- [ ] 🟥 Implement `unregister()` method
-- [ ] 🟥 Implement `listInstances()` static method
-- [ ] 🟥 Implement `isInstanceAlive()` check
-- [ ] 🟥 Implement `cleanupStale()` method
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `InstanceRegistry` class
+- [x] ✅ Implement `register()` method
+- [x] ✅ Implement `unregister()` method
+- [x] ✅ Implement `listInstances()` static method
+- [x] ✅ Implement `isInstanceAlive()` check
+- [x] ✅ Implement `cleanupStale()` method
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/desktop/src/main/instance-registry.ts` and `packages/shared/src/constants/instance-registry.ts`
 
 ### 5.1.4: Integrate with App Lifecycle
 
@@ -246,11 +275,13 @@ app.whenReady().then(async () => {
 });
 ```
 
-- [ ] 🟥 Register instance on app start
-- [ ] 🟥 Unregister on app quit
-- [ ] 🟥 Clean up stale instances on start
-- [ ] 🟥 Handle crash scenario (stale detection)
-- [ ] 🟥 Update plan docs
+- [x] ✅ Register instance on app start
+- [x] ✅ Unregister on app quit
+- [x] ✅ Clean up stale instances on start
+- [x] ✅ Handle crash scenario (stale detection)
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/desktop/src/main/index.ts` (lines 490-509, 1618-1628)
 
 ### 5.1.5: Write Tests
 
@@ -264,6 +295,8 @@ app.whenReady().then(async () => {
 ---
 
 ## 5.2: CLI Package Setup
+
+**Status:** ✅ Complete
 
 ### 5.2.1: Create Package Structure
 
@@ -294,11 +327,11 @@ packages/cli/
     └── notecove
 ```
 
-- [ ] 🟥 Create `packages/cli/` directory
-- [ ] 🟥 Create `package.json`
-- [ ] 🟥 Create `tsconfig.json` extending root config
-- [ ] 🟥 Set up directory structure
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `packages/cli/` directory
+- [x] ✅ Create `package.json`
+- [x] ✅ Create `tsconfig.json` with ESM support
+- [x] ✅ Set up directory structure
+- [x] ✅ Update plan docs
 
 ### 5.2.2: Configure Package.json
 
@@ -401,6 +434,8 @@ Update root `package.json` scripts:
 ---
 
 ## 5.3: .notecove Configuration
+
+**Status:** ✅ Complete
 
 ### 5.3.1: Define Configuration Format
 
@@ -505,6 +540,8 @@ To see available profiles:
 ---
 
 ## 5.4: CLI Init Command
+
+**Status:** ✅ Complete
 
 ### 5.4.1: Create Profiles Command
 
@@ -634,7 +671,11 @@ export const initCommand = new Command('init')
 
 ## 5.5: App Auth Approval UI
 
+**Status:** 🟨 Mostly Complete (tests remaining)
+
 ### 5.5.1: Create CLI Auth Request Handler
+
+**Status:** ✅ Complete
 
 File: `packages/desktop/src/main/cli-auth/cli-auth-handler.ts`
 
@@ -696,14 +737,18 @@ export function denyCLIAuthRequest(requestId: string): void {
 }
 ```
 
-- [ ] 🟥 Create `cli-auth-handler.ts`
-- [ ] 🟥 Implement pending request tracking
-- [ ] 🟥 Implement approval with secret generation
-- [ ] 🟥 Implement denial
-- [ ] 🟥 Store authorizations persistently
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `cli-auth-handler.ts`
+- [x] ✅ Implement pending request tracking
+- [x] ✅ Implement approval with secret generation
+- [x] ✅ Implement denial
+- [x] ✅ Store authorizations persistently
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/desktop/src/main/cli-auth/cli-auth-handler.ts`
 
 ### 5.5.2: Create Auth Dialog Component
+
+**Status:** ✅ Complete
 
 File: `packages/desktop/src/renderer/src/components/CLIAuthDialog/CLIAuthDialog.tsx`
 
@@ -754,13 +799,18 @@ export function CLIAuthDialog({ request, onApprove, onDeny }: CLIAuthDialogProps
 }
 ```
 
-- [ ] 🟥 Create `CLIAuthDialog.tsx` component
-- [ ] 🟥 Show project and working directory
-- [ ] 🟥 Show full command for reference
-- [ ] 🟥 Allow/Deny buttons
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `CLIAuthDialog.tsx` component
+- [x] ✅ Show project and working directory
+- [x] ✅ Allow/Deny buttons
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/desktop/src/renderer/src/components/CLIAuthDialog/CLIAuthDialog.tsx`
+
+**Note:** Simplified to show essential info (project, cwd). Command reference removed as redundant.
 
 ### 5.5.3: Wire Up IPC
+
+**Status:** ✅ Complete
 
 ```typescript
 // In renderer
@@ -784,12 +834,19 @@ const handleDeny = () => {
 };
 ```
 
-- [ ] 🟥 Add IPC handlers in main process
-- [ ] 🟥 Listen for requests in renderer
-- [ ] 🟥 Send approve/deny back to main
-- [ ] 🟥 Update plan docs
+- [x] ✅ Add IPC handlers in main process
+- [x] ✅ Listen for requests in renderer
+- [x] ✅ Send approve/deny back to main
+- [x] ✅ Update plan docs
+
+**Implementation:**
+- `packages/desktop/src/main/ipc/handlers/cli-auth-handlers.ts` - IPC handlers
+- `packages/desktop/src/preload/api/cli-auth-api.ts` - Preload API
+- `packages/desktop/src/renderer/src/App.tsx` - Dialog integration
 
 ### 5.5.4: Store CLI Authorizations
+
+**Status:** ✅ Complete
 
 File: `packages/desktop/src/main/cli-auth/cli-auth-store.ts`
 
@@ -819,10 +876,14 @@ export function listCLIAuthorizations(): CLIAuthorization[] {
 }
 ```
 
-- [ ] 🟥 Create auth store with persistence
-- [ ] 🟥 Implement CRUD for authorizations
-- [ ] 🟥 Store allowed folders (for Phase 9)
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create auth store with persistence
+- [x] ✅ Implement CRUD for authorizations
+- [x] ✅ Store allowed folders (for Phase 9)
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/desktop/src/main/cli-auth/cli-auth-store.ts`
+
+Stores authorizations in platform-specific config directory as JSON.
 
 ### 5.5.5: Write Tests
 
@@ -836,7 +897,11 @@ export function listCLIAuthorizations(): CLIAuthorization[] {
 
 ## 5.6: CLI-App Communication
 
+**Status:** 🟨 Mostly Complete (integration tests remaining)
+
 ### 5.6.1: Create API Endpoint for CLI
+
+**Status:** ✅ Complete
 
 Update web server or create new IPC endpoint:
 
@@ -890,13 +955,19 @@ export async function createCLIServer(socketPath: string) {
 }
 ```
 
-- [ ] 🟥 Create CLI-specific server or extend existing
-- [ ] 🟥 Implement auth middleware with shared secret
-- [ ] 🟥 Define JSON API endpoints for task operations
-- [ ] 🟥 Validate project access on each request
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create CLI-specific server using Fastify
+- [x] ✅ Implement auth middleware with shared secret
+- [x] ✅ Define JSON API endpoints (health, auth)
+- [x] ✅ Validate project access on each request
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/desktop/src/main/cli-server/cli-server.ts`
+
+Runs on Unix socket (macOS/Linux) or named pipe (Windows). Task endpoints will be added in Phase 6.
 
 ### 5.6.2: Create API Client for CLI
+
+**Status:** ✅ Complete
 
 File: `packages/cli/src/client/api-client.ts`
 
@@ -961,11 +1032,15 @@ export class APIClient {
 }
 ```
 
-- [ ] 🟥 Create `APIClient` class
-- [ ] 🟥 Implement request method with Unix socket
-- [ ] 🟥 Add auth header with shared secret
-- [ ] 🟥 Implement methods for each endpoint
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `APIClient` class
+- [x] ✅ Implement request method with Unix socket
+- [x] ✅ Add auth header with shared secret
+- [x] ✅ Implement methods for auth and health check
+- [x] ✅ Update plan docs
+
+**Implementation:** `packages/cli/src/client/api-client.ts`
+
+Task operation methods will be added in Phase 6.
 
 ### 5.6.3: Write Integration Tests
 
@@ -1000,10 +1075,65 @@ Files to modify:
 
 ## Completion Checklist
 
-- [ ] Instance registry works on all platforms
-- [ ] CLI package builds and runs
-- [ ] Init flow completes successfully
-- [ ] Auth approval works
-- [ ] API communication works
-- [ ] All tests pass
-- [ ] PLAN.md updated with progress
+- [x] ✅ Instance registry works on all platforms
+- [x] ✅ CLI package builds and runs
+- [x] ✅ Init flow completes successfully (with full auth approval)
+- [x] ✅ Auth approval works
+- [x] ✅ API communication works
+- [ ] 🟥 All tests pass (unit + integration tests to be written)
+- [x] ✅ PLAN.md updated with progress
+
+## Remaining Work
+
+### Tests to Write
+
+1. **Instance Registry Tests** (5.1.5):
+   - Test instance registration creates file
+   - Test instance unregistration removes file
+   - Test listing instances
+   - Test stale instance detection
+   - Test stale cleanup
+
+2. **Config Tests** (5.3.2):
+   - ✅ Already written (10 tests in config/notecove-file.test.ts)
+
+3. **Init Command Tests** (5.4.3):
+   - Test init finds running instance
+   - Test init fails when no instance
+   - Test init writes config on approval
+   - Test init fails on denial
+
+4. **CLI Auth Tests** (5.5.5):
+   - Test auth request shows dialog
+   - Test approval generates secret
+   - Test denial returns rejected
+   - Test authorization storage
+
+5. **Integration Tests** (5.6.3):
+   - Test CLI can connect to running app
+   - Test auth middleware rejects invalid secret
+   - Test health check endpoint
+   - Test auth flow end-to-end
+
+## Implementation Notes
+
+**Changes from Plan:**
+
+1. **CLI Package:** Configured as ESM (`"type": "module"`) to support modern imports
+2. **TypeScript:** Uses `moduleResolution: "bundler"` for better ESM compatibility
+3. **Auth Dialog:** Simplified UI showing only essential information (project, working directory)
+4. **CLI Server:** Uses Fastify for HTTP server on Unix socket/named pipe
+5. **Init Command:** Now implements full auth flow (removed `--secret` parameter)
+
+**Files Created:**
+
+New files (not in original plan):
+- `packages/shared/src/constants/instance-registry.ts` - Shared helper functions
+- `packages/desktop/src/main/ipc/handlers/cli-auth-handlers.ts` - IPC handlers
+- `packages/desktop/src/preload/api/cli-auth-api.ts` - Preload API types
+
+Modified files:
+- `packages/desktop/src/main/index.ts` - Added CLI server startup/shutdown, IPC handler registration
+- `packages/desktop/src/renderer/src/App.tsx` - Integrated CLI auth dialog
+- `packages/desktop/src/renderer/src/types/electron.d.ts` - Added cliAuth API types
+- `packages/desktop/src/preload/index.ts` - Exposed cliAuth API

@@ -1306,6 +1306,18 @@ export const webClient: typeof window.electronAPI = {
     onBoardUpdated: noopSubscription,
     onBoardDeleted: noopSubscription,
   },
+
+  cliAuth: {
+    onAuthRequest: noopSubscription,
+    approveAuthRequest: () => {
+      throw new Error('[Web Client] cliAuth.approveAuthRequest not available in web client');
+    },
+    denyAuthRequest: () => {
+      throw new Error('[Web Client] cliAuth.denyAuthRequest not available in web client');
+    },
+    listAuthorizations: browserNotAvailable('cliAuth.listAuthorizations'),
+    revokeAuthorization: browserNotAvailable('cliAuth.revokeAuthorization'),
+  },
 };
 
 /**

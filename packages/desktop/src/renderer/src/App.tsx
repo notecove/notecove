@@ -38,6 +38,7 @@ import { AboutWindow } from './components/AboutWindow';
 import { SyncStatusPanel } from './components/SyncStatusPanel';
 import { PrintPreviewWindow } from './components/PrintPreview';
 import { ImportDialog } from './components/ImportDialog';
+import { CLIAuthDialog, type CLIAuthRequest } from './components/CLIAuthDialog';
 import { AppStateKey } from '@notecove/shared';
 import { useWindowState } from './hooks/useWindowState';
 import { pickNextNote } from './utils/pickNextNote';
@@ -148,6 +149,8 @@ function App(): React.ReactElement {
   const [exportTrigger, setExportTrigger] = useState<'selected' | 'all' | null>(null);
   // Import dialog open state
   const [importDialogOpen, setImportDialogOpen] = useState(false);
+  // CLI auth request state
+  const [cliAuthRequest, setCLIAuthRequest] = useState<CLIAuthRequest | null>(null);
 
   // Create theme based on mode
   const theme = useMemo(() => createAppTheme(themeMode), [themeMode]);
@@ -1218,6 +1221,28 @@ function App(): React.ReactElement {
     };
   }, [selectedNoteId, selectedTaskId]);
 
+  // Listen for CLI auth requests
+  useEffect(() => {
+    const cleanup = window.electronAPI.cliAuth.onAuthRequest((request) => {
+      setCLIAuthRequest(request);
+    });
+    return cleanup;
+  }, []);
+
+  const handleCLIAuthApprove = useCallback(() => {
+    if (cliAuthRequest) {
+      window.electronAPI.cliAuth.approveAuthRequest(cliAuthRequest.requestId);
+      setCLIAuthRequest(null);
+    }
+  }, [cliAuthRequest]);
+
+  const handleCLIAuthDeny = useCallback(() => {
+    if (cliAuthRequest) {
+      window.electronAPI.cliAuth.denyAuthRequest(cliAuthRequest.requestId);
+      setCLIAuthRequest(null);
+    }
+  }, [cliAuthRequest]);
+
   const handleLayoutChange = (sizes: number[]): void => {
     // Save panel sizes - per-window if windowId available, otherwise global appState
     if (windowId) {
@@ -1613,6 +1638,11 @@ function App(): React.ReactElement {
                       }
                     }
                   }}
+                />
+                <CLIAuthDialog
+                  request={cliAuthRequest}
+                  onApprove={handleCLIAuthApprove}
+                  onDeny={handleCLIAuthDeny}
                 />
                 <SDInitProgressDialog
                   open={sdInitProgress.open}

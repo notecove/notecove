@@ -40,6 +40,7 @@ import { oembedApi } from './api/oembed-api';
 import { checkboxSettingsApi } from './api/checkbox-settings-api';
 import { taskApi } from './api/task-api';
 import { projectApi } from './api/project-api';
+import { cliAuthApi } from './api/cli-auth-api';
 
 // Expose IPC API to renderer
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -164,6 +165,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Project operations
   project: projectApi,
+
+  // CLI authentication operations
+  cliAuth: cliAuthApi,
 });
 
 // Set window.__NOTECOVE_PROFILE__ for DevTools inspection

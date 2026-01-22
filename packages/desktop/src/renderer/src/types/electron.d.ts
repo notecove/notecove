@@ -1845,6 +1845,28 @@ declare global {
           callback: (data: { projectId: string; boardId: string }) => void
         ) => () => void;
       };
+
+      cliAuth: {
+        onAuthRequest: (
+          callback: (request: {
+            requestId: string;
+            projectSlugPrefix: string;
+            cwd: string;
+          }) => void
+        ) => () => void;
+        approveAuthRequest: (requestId: string) => void;
+        denyAuthRequest: (requestId: string) => void;
+        listAuthorizations: () => Promise<
+          {
+            projectSlugPrefix: string;
+            cwd: string;
+            sharedSecret: string;
+            createdAt: number;
+            allowedFolders?: string[];
+          }[]
+        >;
+        revokeAuthorization: (cwd: string) => Promise<void>;
+      };
     };
   }
 }
