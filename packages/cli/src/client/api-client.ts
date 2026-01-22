@@ -86,6 +86,19 @@ export class APIClient {
     return this.request<TaskResponse>('GET', `/cli/tasks/${taskId}`);
   }
 
+  async updateTask(
+    taskId: string,
+    updates: {
+      title?: string;
+      stateId?: string;
+      priority?: number;
+      typeId?: string | null;
+      color?: string | null;
+    }
+  ): Promise<TaskResponse> {
+    return this.request<TaskResponse>('PATCH', `/cli/tasks/${taskId}`, updates);
+  }
+
   async listTasks(filter?: {
     projectSlugPrefix?: string;
     state?: string;

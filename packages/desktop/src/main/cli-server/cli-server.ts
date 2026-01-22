@@ -6,6 +6,7 @@ import type { HandlerContext } from '../ipc/handlers/types';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
+import type { UpdateTaskInput, TaskPriority } from '@notecove/shared';
 
 // Extend FastifyRequest to include cliAuth property
 declare module 'fastify' {
@@ -117,16 +118,27 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      // Create task input
-      const input = {
+      // Create task input - only include priority if it's a valid TaskPriority
+      const input: {
+        title: string;
+        projectId: string;
+        typeId?: string;
+        priority?: TaskPriority;
+        parentTaskId?: string;
+        folderId?: string;
+        description?: string;
+      } = {
         title,
         projectId: project.id,
-        typeId,
-        priority,
-        parentTaskId,
-        folderId,
-        description,
       };
+
+      if (typeId !== undefined) input.typeId = typeId;
+      if (priority !== undefined && priority >= 1 && priority <= 5) {
+        input.priority = priority as TaskPriority;
+      }
+      if (parentTaskId !== undefined) input.parentTaskId = parentTaskId;
+      if (folderId !== undefined) input.folderId = folderId;
+      if (description !== undefined) input.description = description;
 
       // Use the same logic as the IPC handler - create in database
       const task = await taskRepo.createTask(input);
@@ -183,6 +195,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
+      return;
     }
   });
 
@@ -211,6 +224,42 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Update task
+  fastify.patch<{
+    Params: { taskId: string };
+    Body: UpdateTaskInput;
+  }>('/cli/tasks/:taskId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const updates = request.body;
+
+    try {
+      const { database, broadcastToAll } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      // Update task in database
+      const task = await taskRepo.updateTask(taskId, updates);
+
+      // Broadcast event
+      broadcastToAll('task:updated', {
+        task,
+        projectId: task.projectId,
+        updates,
+      });
+
+      return task;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
     }
   });
 
@@ -245,11 +294,23 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
-      const filter: TaskFilter = {
-        projectId,
-        stateName: state,
-        priority: priority ? parseInt(priority) : undefined,
-      };
+      // Build filter object conditionally to satisfy exactOptionalPropertyTypes
+      const filter: TaskFilter = {};
+
+      if (projectId !== undefined) {
+        filter.projectId = projectId;
+      }
+
+      if (state !== undefined) {
+        filter.stateId = state;
+      }
+
+      if (priority) {
+        const num = parseInt(priority);
+        if (num >= 1 && num <= 5) {
+          filter.priority = num as TaskPriority;
+        }
+      }
 
       const tasks = await taskRepo.listTasks(filter);
       const limitNum = limit ? parseInt(limit) : undefined;
@@ -258,6 +319,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
+      return;
     }
   });
 
