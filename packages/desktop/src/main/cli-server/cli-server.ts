@@ -7,6 +7,7 @@ import type { SqliteDatabase } from '../database';
 import type { TaskFilter } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
 import type { UpdateTaskInput, TaskPriority } from '@notecove/shared';
+import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 
 // Extend FastifyRequest to include cliAuth property
 declare module 'fastify' {
@@ -425,6 +426,51 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const limitNum = limit ? parseInt(limit) : undefined;
 
       return limitNum ? tasks.slice(0, limitNum) : tasks;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get comments for a task
+  fastify.get<{
+    Params: { taskId: string };
+  }>('/cli/tasks/:taskId/comments', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+      const taskRepo = db.getTaskRepository();
+
+      // Verify task exists
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      // Get comment threads for the task (tasks use their note ID)
+      const threads = await db.getCommentThreadsForNote(taskId);
+
+      // Get replies for each thread
+      const threadsWithReplies = await Promise.all(
+        threads.map(async (thread: CommentThreadCache) => {
+          const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
+          return {
+            ...thread,
+            replies,
+          };
+        })
+      );
+
+      return threadsWithReplies;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

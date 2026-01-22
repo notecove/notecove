@@ -47,3 +47,30 @@ export interface ListTaskOptions {
 export interface ShowTaskOptions {
   json?: boolean;
 }
+
+export interface CommentReplyResponse {
+  id: string;
+  threadId: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  created: number;
+  modified: number;
+}
+
+export interface CommentThreadResponse {
+  id: string;
+  noteId: string;
+  originalText: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  created: number;
+  modified: number;
+  resolved: boolean;
+  resolvedBy: string | null;
+  resolvedAt: number | null;
+  replies: CommentReplyResponse[];
+}

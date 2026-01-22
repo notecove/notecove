@@ -5,6 +5,7 @@ import { showCommand } from './show.js';
 import { changeCommand } from './change.js';
 import { searchCommand } from './search.js';
 import { readyCommand } from './ready.js';
+import { commentsCommand } from './comments.js';
 
 export const taskCommand = new Command('task')
   .description('Task management commands')
@@ -13,4 +14,5 @@ export const taskCommand = new Command('task')
   .addCommand(showCommand)
   .addCommand(changeCommand)
   .addCommand(searchCommand)
-  .addCommand(readyCommand);
+  .addCommand(readyCommand)
+  .addCommand(commentsCommand);

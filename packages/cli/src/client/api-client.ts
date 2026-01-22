@@ -1,6 +1,6 @@
 import http from 'http';
 import type { NotecoveConfig } from '../config/types.js';
-import type { TaskResponse } from '../types.js';
+import type { TaskResponse, CommentThreadResponse } from '../types.js';
 
 export class APIClient {
   constructor(
@@ -149,5 +149,9 @@ export class APIClient {
       'GET',
       query ? `/cli/tasks/ready?${query}` : '/cli/tasks/ready'
     );
+  }
+
+  async getTaskComments(taskId: string): Promise<CommentThreadResponse[]> {
+    return this.request<CommentThreadResponse[]>('GET', `/cli/tasks/${taskId}/comments`);
   }
 }
