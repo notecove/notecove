@@ -323,6 +323,115 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Search tasks
+  fastify.get<{
+    Querystring: {
+      q: string;
+      projectSlugPrefix?: string;
+      state?: string;
+      priority?: string;
+      limit?: string;
+    };
+  }>('/cli/tasks/search', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { q: query, projectSlugPrefix, state, priority, limit } = request.query;
+
+    if (!query) {
+      reply.code(400).send({ error: 'Query parameter "q" is required' });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+
+      // Build filter
+      const filter: TaskFilter = {};
+
+      if (projectSlugPrefix) {
+        const projects = await projectRepo.listProjects();
+        const project = projects.find((p) => p.slugPrefix === projectSlugPrefix);
+        if (project) {
+          filter.projectId = project.id;
+        }
+      }
+
+      if (state !== undefined) {
+        filter.stateId = state;
+      }
+
+      if (priority) {
+        const num = parseInt(priority);
+        if (num >= 1 && num <= 5) {
+          filter.priority = num as TaskPriority;
+        }
+      }
+
+      const tasks = await taskRepo.searchTasks(query, filter);
+      const limitNum = limit ? parseInt(limit) : undefined;
+
+      return limitNum ? tasks.slice(0, limitNum) : tasks;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get ready tasks (tasks ready to work on)
+  fastify.get<{
+    Querystring: {
+      projectSlugPrefix?: string;
+      priority?: string;
+      limit?: string;
+    };
+  }>('/cli/tasks/ready', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { projectSlugPrefix, priority, limit } = request.query;
+
+    try {
+      const { database } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+
+      // Build filter
+      const filter: TaskFilter = {};
+
+      if (projectSlugPrefix) {
+        const projects = await projectRepo.listProjects();
+        const project = projects.find((p) => p.slugPrefix === projectSlugPrefix);
+        if (project) {
+          filter.projectId = project.id;
+        }
+      }
+
+      if (priority) {
+        const num = parseInt(priority);
+        if (num >= 1 && num <= 5) {
+          filter.priority = num as TaskPriority;
+        }
+      }
+
+      const tasks = await taskRepo.getReadyTasks(filter);
+      const limitNum = limit ? parseInt(limit) : undefined;
+
+      return limitNum ? tasks.slice(0, limitNum) : tasks;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Start server on Unix socket or named pipe
   await fastify.listen({ path: socketPath });
   console.log(`[CLI Server] Listening on ${socketPath}`);

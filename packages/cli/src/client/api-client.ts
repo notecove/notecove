@@ -114,4 +114,40 @@ export class APIClient {
     const query = params.toString();
     return this.request<TaskResponse[]>('GET', query ? `/cli/tasks?${query}` : '/cli/tasks');
   }
+
+  async searchTasks(
+    query: string,
+    filter?: {
+      projectSlugPrefix?: string;
+      state?: string;
+      priority?: number;
+      limit?: number;
+    }
+  ): Promise<TaskResponse[]> {
+    const params = new URLSearchParams();
+    params.set('q', query);
+    if (filter?.projectSlugPrefix) params.set('projectSlugPrefix', filter.projectSlugPrefix);
+    if (filter?.state) params.set('state', filter.state);
+    if (filter?.priority !== undefined) params.set('priority', String(filter.priority));
+    if (filter?.limit !== undefined) params.set('limit', String(filter.limit));
+
+    return this.request<TaskResponse[]>('GET', `/cli/tasks/search?${params.toString()}`);
+  }
+
+  async getReadyTasks(filter?: {
+    projectSlugPrefix?: string;
+    priority?: number;
+    limit?: number;
+  }): Promise<TaskResponse[]> {
+    const params = new URLSearchParams();
+    if (filter?.projectSlugPrefix) params.set('projectSlugPrefix', filter.projectSlugPrefix);
+    if (filter?.priority !== undefined) params.set('priority', String(filter.priority));
+    if (filter?.limit !== undefined) params.set('limit', String(filter.limit));
+
+    const query = params.toString();
+    return this.request<TaskResponse[]>(
+      'GET',
+      query ? `/cli/tasks/ready?${query}` : '/cli/tasks/ready'
+    );
+  }
 }
