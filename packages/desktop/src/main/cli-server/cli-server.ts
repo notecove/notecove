@@ -1,5 +1,7 @@
 import Fastify, { FastifyInstance } from 'fastify';
 import * as Y from 'yjs';
+import fs from 'fs';
+import path from 'path';
 import { getCLIAuthorization, CLIAuthorization } from '../cli-auth/cli-auth-store.js';
 import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
 import type { HandlerContext } from '../ipc/handlers/types';
@@ -479,6 +481,19 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Start server on Unix socket or named pipe
+  // Ensure socket directory exists on Unix systems
+  if (process.platform !== 'win32') {
+    const socketDir = path.dirname(socketPath);
+    fs.mkdirSync(socketDir, { recursive: true });
+
+    // Remove existing socket file if it exists (from previous crashed instance)
+    try {
+      fs.unlinkSync(socketPath);
+    } catch {
+      // Ignore error if file doesn't exist
+    }
+  }
+
   await fastify.listen({ path: socketPath });
   console.log(`[CLI Server] Listening on ${socketPath}`);
 
