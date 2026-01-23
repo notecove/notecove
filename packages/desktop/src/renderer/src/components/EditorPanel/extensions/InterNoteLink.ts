@@ -1103,17 +1103,16 @@ function findLinksInRange(
  */
 async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): Promise<void> {
   try {
-    // Fetch all notes to find the title
-    // This is not efficient but works for MVP
-    const notes = await window.electronAPI.link.searchNotesForAutocomplete('');
-    const note = notes.find((n) => n.id === noteId);
+    // Fetch note metadata by ID (efficient, works for any number of notes)
+    const metadata = await window.electronAPI.note.getMetadata(noteId);
 
-    if (note) {
-      noteTitleCache.set(noteId, note.title);
-      brokenLinkCache.delete(noteId); // Mark as valid
-    } else {
+    // Check if note is deleted
+    if (metadata.deleted) {
       noteTitleCache.set(noteId, '[Note not found]');
       brokenLinkCache.add(noteId); // Mark as broken
+    } else {
+      noteTitleCache.set(noteId, metadata.title);
+      brokenLinkCache.delete(noteId); // Mark as valid
     }
 
     // Trigger editor update to re-render with new title
@@ -1127,9 +1126,10 @@ async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): P
       editorView.dispatch(tr);
     }
   } catch (error) {
+    // Note doesn't exist or error fetching it
     console.error('[InterNoteLink] Failed to fetch note title:', error);
-    noteTitleCache.set(noteId, '[Error loading title]');
-    brokenLinkCache.add(noteId); // Mark as broken on error
+    noteTitleCache.set(noteId, '[Note not found]');
+    brokenLinkCache.add(noteId); // Mark as broken
 
     // Still trigger re-render to show error message
     if (editorView) {

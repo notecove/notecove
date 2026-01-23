@@ -393,4 +393,30 @@ export const linkApi = {
    */
   getHeadingsForNote: (noteId: string): Promise<HeadingInfo[]> =>
     ipcRenderer.invoke('link:getHeadingsForNote', noteId) as Promise<HeadingInfo[]>,
+  /**
+   * Debug note resolution for inter-note links.
+   * Returns diagnostic information about why a note might not be resolving.
+   * @param noteId The note ID to debug
+   * @returns Debug information about the note
+   */
+  debugNoteResolution: (
+    noteId: string
+  ): Promise<{
+    noteId: string;
+    existsInDatabase: boolean;
+    noteData: {
+      id: string;
+      title: string;
+      deleted: boolean;
+      sdId: string;
+      created: number;
+      modified: number;
+    } | null;
+    isTask: boolean;
+    taskData: unknown;
+    foundInGetActiveNotes: boolean;
+    foundInSearchNotesForAutocomplete: boolean;
+    allActiveNotesCount: number;
+    searchResults: Array<{ id: string; title: string }>;
+  }> => ipcRenderer.invoke('link:debugNoteResolution', noteId),
 };

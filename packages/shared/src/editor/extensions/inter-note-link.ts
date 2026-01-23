@@ -87,6 +87,8 @@ export interface InterNoteLinkBackend {
   searchNotes(query: string): Promise<NoteSuggestionItem[]>;
   /** Get headings for a specific note */
   getHeadingsForNote(noteId: string): Promise<HeadingInfo[]>;
+  /** Get note title and metadata by exact ID (for link resolution) */
+  getNoteById(noteId: string): Promise<{ id: string; title: string; deleted: boolean } | null>;
 }
 
 /**
@@ -656,10 +658,10 @@ async function fetchNoteTitle(
   editorView?: EditorView | null
 ): Promise<void> {
   try {
-    const notes = await backend.searchNotes('');
-    const note = notes.find((n) => n.id === noteId);
+    // Fetch note by exact ID (efficient, works for any number of notes)
+    const note = await backend.getNoteById(noteId);
 
-    if (note) {
+    if (note && !note.deleted) {
       noteTitleCache.set(noteId, note.title);
       brokenLinkCache.delete(noteId);
     } else {
@@ -673,7 +675,7 @@ async function fetchNoteTitle(
     }
   } catch (error) {
     console.error('[InterNoteLink] Failed to fetch note title:', error);
-    noteTitleCache.set(noteId, '[Error loading title]');
+    noteTitleCache.set(noteId, '[Note not found]');
     brokenLinkCache.add(noteId);
   }
 }
@@ -727,6 +729,7 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
       backend: {
         searchNotes: async () => [],
         getHeadingsForNote: async () => [],
+        getNoteById: async () => null,
       },
       createRenderer: undefined,
       onLinkClick: undefined,

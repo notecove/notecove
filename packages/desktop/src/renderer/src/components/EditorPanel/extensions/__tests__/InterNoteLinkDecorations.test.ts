@@ -25,6 +25,32 @@ const mockElectronAPI = {
       { id: TEST_UUID_2, title: 'Another Note' },
     ]),
   },
+  note: {
+    getMetadata: jest.fn().mockImplementation((noteId: string) => {
+      if (noteId === TEST_UUID) {
+        return Promise.resolve({
+          noteId: TEST_UUID,
+          sdId: 'test-sd',
+          title: 'Test Note',
+          folderId: '',
+          createdAt: Date.now(),
+          modifiedAt: Date.now(),
+          deleted: false,
+        });
+      } else if (noteId === TEST_UUID_2) {
+        return Promise.resolve({
+          noteId: TEST_UUID_2,
+          sdId: 'test-sd',
+          title: 'Another Note',
+          folderId: '',
+          createdAt: Date.now(),
+          modifiedAt: Date.now(),
+          deleted: false,
+        });
+      }
+      return Promise.reject(new Error('Note not found'));
+    }),
+  },
 };
 
 if (!global.window) {

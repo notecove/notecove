@@ -73,6 +73,7 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
   ipcMain.handle('link:getBacklinks', handleGetBacklinks(ctx));
   ipcMain.handle('link:searchNotesForAutocomplete', handleSearchNotesForAutocomplete(ctx));
   ipcMain.handle('link:getHeadingsForNote', handleGetHeadingsForNote(ctx));
+  ipcMain.handle('link:debugNoteResolution', handleDebugNoteResolution(ctx));
 
   // Mention operations
   ipcMain.handle('mention:getUsers', handleGetMentionUsers(ctx));
@@ -114,6 +115,7 @@ export function unregisterMiscHandlers(): void {
   ipcMain.removeHandler('link:getBacklinks');
   ipcMain.removeHandler('link:searchNotesForAutocomplete');
   ipcMain.removeHandler('link:getHeadingsForNote');
+  ipcMain.removeHandler('link:debugNoteResolution');
 
   ipcMain.removeHandler('mention:getUsers');
 
@@ -251,6 +253,68 @@ function handleGetHeadingsForNote(ctx: HandlerContext) {
     }
 
     return noteDoc.getHeadings();
+  };
+}
+
+interface NoteResolutionDebugInfo {
+  noteId: string;
+  existsInDatabase: boolean;
+  noteData: {
+    id: string;
+    title: string;
+    deleted: boolean;
+    sdId: string;
+    created: number;
+    modified: number;
+  } | null;
+  isTask: boolean;
+  taskData: unknown;
+  foundInGetActiveNotes: boolean;
+  foundInSearchNotesForAutocomplete: boolean;
+  allActiveNotesCount: number;
+  searchResults: Array<{ id: string; title: string }>;
+}
+
+function handleDebugNoteResolution(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, noteId: string): Promise<NoteResolutionDebugInfo> => {
+    const { database } = ctx;
+
+    // 1. Check if note exists in database
+    const noteData = await database.getNote(noteId);
+
+    // 2. Check if note is a task
+    const taskData = await database
+      .getAdapter()
+      .get('SELECT * FROM tasks WHERE note_id = ?', [noteId]);
+
+    // 3. Get all active notes
+    const activeNotes = await database.getActiveNotes();
+    const foundInGetActiveNotes = activeNotes.some((n) => n.id === noteId);
+
+    // 4. Try searchNotesForAutocomplete with the note ID
+    const searchResults = await database.searchNotes(noteId);
+    const foundInSearchNotesForAutocomplete = searchResults.some((n) => n.noteId === noteId);
+
+    return {
+      noteId,
+      existsInDatabase: noteData !== null,
+      noteData: noteData
+        ? {
+            id: noteData.id,
+            title: noteData.title,
+            deleted: noteData.deleted,
+            sdId: noteData.sdId,
+            created: noteData.created,
+            modified: noteData.modified,
+          }
+        : null,
+      isTask: taskData !== undefined,
+      taskData,
+      foundInGetActiveNotes,
+      foundInSearchNotesForAutocomplete,
+      allActiveNotesCount: activeNotes.length,
+      searchResults: searchResults.slice(0, 5).map((n) => ({ id: n.noteId, title: n.title })),
+    };
   };
 }
 
