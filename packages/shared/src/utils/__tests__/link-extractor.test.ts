@@ -41,6 +41,21 @@ describe('link-extractor', () => {
       });
     });
 
+    it('should match valid Base32 ID links (26-char)', () => {
+      const validLinks = [
+        '[[0a1b2c3d4e5f6g7h8j9kmn0pqr]]', // Mixed alphanumeric
+        '[[7zjn42r72k7cgzy589m7jy7f7f]]', // Lowercase letters and numbers
+        '[[01234567890123456789012345]]', // All numeric
+        '[[abcdefghjkmnpqrstvwxyzabcd]]', // All letters (excluding i,l,o,u)
+        '[[0A1B2C3D4E5F6G7H8J9KMN0PQR]]', // Uppercase (should match)
+      ];
+
+      validLinks.forEach((link) => {
+        const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
+        expect(regex.test(link)).toBe(true);
+      });
+    });
+
     it('should not match invalid link formats', () => {
       const invalidLinks = [
         '[[not-a-uuid]]', // Invalid format (too short, not base64url)
@@ -78,6 +93,14 @@ describe('link-extractor', () => {
       expect(links[0]).toBe('VQ6EAOKbQdSnFkRmVUQAAA');
     });
 
+    it('should extract single Base32 ID link from text', () => {
+      const text = 'Check out this note: [[7zjn42r72k7cgzy589m7jy7f7f]]';
+      const links = extractLinks(text);
+
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe('7zjn42r72k7cgzy589m7jy7f7f');
+    });
+
     it('should extract mixed full and compact UUID links', () => {
       const text = `
         Full UUID: [[550e8400-e29b-41d4-a716-446655440000]]
@@ -87,6 +110,20 @@ describe('link-extractor', () => {
 
       expect(links).toHaveLength(2);
       expect(links).toContain('550e8400-e29b-41d4-a716-446655440000');
+      expect(links).toContain('VQ6EAOKbQdSnFkRmVUQAAA');
+    });
+
+    it('should extract mixed full UUID, Base32, and compact UUID links', () => {
+      const text = `
+        Full UUID: [[550e8400-e29b-41d4-a716-446655440000]]
+        Base32: [[7zjn42r72k7cgzy589m7jy7f7f]]
+        Compact: [[VQ6EAOKbQdSnFkRmVUQAAA]]
+      `;
+      const links = extractLinks(text);
+
+      expect(links).toHaveLength(3);
+      expect(links).toContain('550e8400-e29b-41d4-a716-446655440000');
+      expect(links).toContain('7zjn42r72k7cgzy589m7jy7f7f');
       expect(links).toContain('VQ6EAOKbQdSnFkRmVUQAAA');
     });
 
@@ -176,6 +213,17 @@ describe('link-extractor', () => {
       expect(links).toContain('660e8400-e29b-41d4-a716-446655440111');
     });
 
+    it('should handle adjacent links with mixed ID formats', () => {
+      const text =
+        '[[7zjn42r72k7cgzy589m7jy7f7f]][[550e8400-e29b-41d4-a716-446655440000]][[VQ6EAOKbQdSnFkRmVUQAAA]]';
+      const links = extractLinks(text);
+
+      expect(links).toHaveLength(3);
+      expect(links).toContain('7zjn42r72k7cgzy589m7jy7f7f');
+      expect(links).toContain('550e8400-e29b-41d4-a716-446655440000');
+      expect(links).toContain('VQ6EAOKbQdSnFkRmVUQAAA');
+    });
+
     it('should ignore partial matches', () => {
       const text = `
         Incomplete: [[550e8400-e29b-41d4-a716-4466554400
@@ -235,7 +283,11 @@ describe('link-extractor', () => {
 
   describe('LINK_WITH_HEADING_PATTERN', () => {
     it('should match links without heading (backward compatible)', () => {
-      const validLinks = ['[[550e8400-e29b-41d4-a716-446655440000]]', '[[VQ6EAOKbQdSnFkRmVUQAAA]]'];
+      const validLinks = [
+        '[[550e8400-e29b-41d4-a716-446655440000]]',
+        '[[VQ6EAOKbQdSnFkRmVUQAAA]]',
+        '[[7zjn42r72k7cgzy589m7jy7f7f]]', // Base32
+      ];
 
       validLinks.forEach((link) => {
         const regex = new RegExp(LINK_WITH_HEADING_PATTERN.source, LINK_WITH_HEADING_PATTERN.flags);
@@ -249,6 +301,8 @@ describe('link-extractor', () => {
         '[[550e8400-e29b-41d4-a716-446655440000#h_AAAAAAAA]]',
         '[[550e8400-e29b-41d4-a716-446655440000#h_12345678]]',
         '[[VQ6EAOKbQdSnFkRmVUQAAA#h_a_b-c_d-]]',
+        '[[7zjn42r72k7cgzy589m7jy7f7f#h_Abc12xYz]]', // Base32 with heading
+        '[[7zjn42r72k7cgzy589m7jy7f7f#h_12345678]]', // Base32 with heading
       ];
 
       validLinks.forEach((link) => {
@@ -308,6 +362,15 @@ describe('link-extractor', () => {
       // Reset regex
       regex.lastIndex = 0;
 
+      // Base32 ID with heading
+      match = regex.exec('[[7zjn42r72k7cgzy589m7jy7f7f#h_section1]]');
+      expect(match).not.toBeNull();
+      expect(match![1]).toBe('7zjn42r72k7cgzy589m7jy7f7f');
+      expect(match![2]).toBe('h_section1');
+
+      // Reset regex
+      regex.lastIndex = 0;
+
       // Same-note link (no note ID)
       match = regex.exec('[[#h_Abc12xYz]]');
       expect(match).not.toBeNull();
@@ -332,12 +395,16 @@ describe('link-extractor', () => {
         'h_Abc12xYz'
       );
       expect(extractHeadingFromLink('[[VQ6EAOKbQdSnFkRmVUQAAA#h_intro123]]')).toBe('h_intro123');
+      expect(extractHeadingFromLink('[[7zjn42r72k7cgzy589m7jy7f7f#h_section1]]')).toBe(
+        'h_section1'
+      );
       expect(extractHeadingFromLink('[[#h_section1]]')).toBe('h_section1');
     });
 
     it('should return null for links without heading', () => {
       expect(extractHeadingFromLink('[[550e8400-e29b-41d4-a716-446655440000]]')).toBeNull();
       expect(extractHeadingFromLink('[[VQ6EAOKbQdSnFkRmVUQAAA]]')).toBeNull();
+      expect(extractHeadingFromLink('[[7zjn42r72k7cgzy589m7jy7f7f]]')).toBeNull();
     });
 
     it('should return null for invalid links', () => {
@@ -403,6 +470,28 @@ describe('link-extractor', () => {
       expect(parseLink('[[VQ6EAOKbQdSnFkRmVUQAAA#h_intro123]]')).toEqual({
         noteId: 'VQ6EAOKbQdSnFkRmVUQAAA',
         headingId: 'h_intro123',
+      });
+    });
+
+    it('should parse Base32 ID links', () => {
+      expect(parseLink('[[7zjn42r72k7cgzy589m7jy7f7f]]')).toEqual({
+        noteId: '7zjn42r72k7cgzy589m7jy7f7f',
+        headingId: null,
+      });
+      expect(parseLink('[[7zjn42r72k7cgzy589m7jy7f7f#h_section1]]')).toEqual({
+        noteId: '7zjn42r72k7cgzy589m7jy7f7f',
+        headingId: 'h_section1',
+      });
+    });
+
+    it('should normalize Base32 IDs to lowercase', () => {
+      expect(parseLink('[[7ZJN42R72K7CGZY589M7JY7F7F]]')).toEqual({
+        noteId: '7zjn42r72k7cgzy589m7jy7f7f',
+        headingId: null,
+      });
+      expect(parseLink('[[7ZJN42R72K7CGZY589M7JY7F7F#h_Abc12xYz]]')).toEqual({
+        noteId: '7zjn42r72k7cgzy589m7jy7f7f',
+        headingId: 'h_Abc12xYz', // Heading ID keeps original case
       });
     });
 

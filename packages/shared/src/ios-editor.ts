@@ -22,6 +22,8 @@ import Suggestion from '@tiptap/suggestion';
 import type { SuggestionOptions, SuggestionProps } from '@tiptap/suggestion';
 import * as Y from 'yjs';
 import { extractTitleFromDoc } from './crdt/title-extractor.js';
+import { LINK_WITH_HEADING_PATTERN } from './utils/link-extractor.js';
+import { normalizeNoteId } from './utils/id-utils.js';
 
 /**
  * Inter-Note Link Extension for iOS
@@ -29,13 +31,17 @@ import { extractTitleFromDoc } from './crdt/title-extractor.js';
  * A simplified version of the desktop InterNoteLink extension.
  * Parses [[note-id]] patterns and makes them clickable.
  * On click, sends a message to Swift for navigation.
+ *
+ * Supports three note ID formats:
+ * - Full UUID: 36 chars (e.g., 550e8400-e29b-41d4-a716-446655440000)
+ * - Base32 ID: 26 chars (e.g., 7zjn42r72k7cgzy589m7jy7f7f)
+ * - Compact UUID: 22 chars (e.g., VQ6EAOKbQdSnFkRmVUQAAA)
+ *
+ * Supports: [[note-id]], [[note-id#heading-id]], [[#heading-id]]
+ * Heading IDs: h_XXXXXXXX format (8 base64url chars after prefix)
+ *
+ * Uses shared LINK_WITH_HEADING_PATTERN from link-extractor for consistency with desktop.
  */
-
-// Regex pattern for inter-note links with optional heading support
-// Supports: [[note-id]], [[note-id#heading-id]], [[#heading-id]]
-// Heading IDs: h_XXXXXXXX format (8 base64url chars after prefix)
-const INTER_NOTE_LINK_PATTERN =
-  /\[\[(?:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{22}))?(?:#(h_[A-Za-z0-9_-]{8}))?\]\]/gi;
 
 // Cache for note titles (populated by Swift)
 const noteTitleCache = new Map<string, string>();
@@ -90,7 +96,7 @@ function findLinkEndingAt(doc: ProseMirrorNode, pos: number): { from: number; to
   const textBefore = doc.textBetween(parentStart, pos, '\0', '\0');
 
   // Pattern must end exactly at cursor position
-  const regex = new RegExp(INTER_NOTE_LINK_PATTERN.source + '$', 'i');
+  const regex = new RegExp(LINK_WITH_HEADING_PATTERN.source + '$', 'i');
   const match = regex.exec(textBefore);
 
   if (!match) {
@@ -113,7 +119,7 @@ function findLinkStartingAt(
   const textAfter = doc.textBetween(pos, parentEnd, '\0', '\0');
 
   // Pattern must start exactly at cursor position
-  const regex = new RegExp('^' + INTER_NOTE_LINK_PATTERN.source, 'i');
+  const regex = new RegExp('^' + LINK_WITH_HEADING_PATTERN.source, 'i');
   const match = regex.exec(textAfter);
 
   if (!match) {
@@ -580,9 +586,11 @@ function parseAutocompleteQuery(query: string): {
   }
 
   // [[noteId#heading - cross-note heading
-  const uuidPattern =
-    /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{22})$/i;
-  if (uuidPattern.test(beforeHash)) {
+  // Check if beforeHash is a valid note ID (any of the three formats)
+  // Formats: Full UUID (36 chars), Base32 ID (26 chars), Compact UUID (22 chars)
+  const idPattern =
+    /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})$/i;
+  if (idPattern.test(beforeHash)) {
     return { mode: 'heading', noteId: beforeHash, headingQuery: afterHash };
   }
 
@@ -1015,7 +1023,7 @@ const iOSLinkAutocomplete = Extension.create({
  */
 function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = [];
-  const regex = new RegExp(INTER_NOTE_LINK_PATTERN.source, INTER_NOTE_LINK_PATTERN.flags);
+  const regex = new RegExp(LINK_WITH_HEADING_PATTERN.source, LINK_WITH_HEADING_PATTERN.flags);
 
   doc.descendants((node, pos) => {
     if (!node.isText || !node.text) {
@@ -1036,13 +1044,11 @@ function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
         continue;
       }
 
-      // Normalize: lowercase full UUIDs (36 chars), keep compact IDs (22 chars) as-is
-      // IMPORTANT: Compact base64url IDs can contain '-' so we can't use that to detect UUID format
-      const normalizedNoteId = noteId
-        ? noteId.length === 36
-          ? noteId.toLowerCase()
-          : noteId
-        : null;
+      // Normalize note IDs using shared utility
+      // - Full UUID (36 chars): lowercase
+      // - Base32 ID (26 chars): lowercase
+      // - Compact UUID (22 chars): preserve case (case-sensitive)
+      const normalizedNoteId = normalizeNoteId(noteId ?? null);
 
       // Check if this is a same-note heading link
       const isSameNoteLink = !normalizedNoteId && !!headingId;

@@ -2,7 +2,7 @@
  * Inter-Note Link Extraction Utilities
  *
  * Extracts inter-note links from note content.
- * Pattern: [[note-id]] where note-id is a UUID (full or compact format)
+ * Pattern: [[note-id]] where note-id is a UUID (full, compact, or Base32 format)
  * Also supports: [[note-id#heading-slug]] for linking to headings
  * And: [[#heading-slug]] for same-note heading links
  *
@@ -10,6 +10,7 @@
  */
 
 import type { UUID } from '../types';
+import { normalizeNoteId } from './id-utils';
 
 /**
  * Regex pattern for matching inter-note links (backward compatible, no heading support)
@@ -83,11 +84,8 @@ export function parseLink(linkText: string): ParsedLink | null {
     return null;
   }
 
-  // Normalize note ID (full UUIDs to lowercase, compact UUIDs keep case)
-  let normalizedNoteId: string | null = null;
-  if (noteId) {
-    normalizedNoteId = isFullUuidFormat(noteId) ? noteId.toLowerCase() : noteId;
-  }
+  // Normalize note ID (full UUIDs and Base32 to lowercase, compact UUIDs keep case)
+  const normalizedNoteId = normalizeNoteId(noteId ?? null);
 
   // Keep heading ID as-is (base64url is case-sensitive)
   const normalizedHeadingId = headingId ?? null;
