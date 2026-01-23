@@ -6,7 +6,7 @@
  */
 
 import * as Y from 'yjs';
-import { prosemirrorJsonToYXmlFragment, type ProseMirrorNode } from '../prosemirror-to-yjs';
+import { prosemirrorJsonToYXmlFragment, type ProseMirrorNode } from '../prosemirror-to-yjs.js';
 
 describe('prosemirrorJsonToYXmlFragment', () => {
   describe('basic elements', () => {

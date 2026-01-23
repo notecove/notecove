@@ -2,8 +2,8 @@
  * Tests for SD UUID Manager
  */
 
-import { SdUuidManager } from '../sd-uuid';
-import type { FileSystemAdapter } from '../types';
+import { SdUuidManager } from '../sd-uuid.js';
+import type { FileSystemAdapter } from '../types.js';
 
 // Compact UUID format: 22 base64url characters
 const COMPACT_UUID_PATTERN = /^[A-Za-z0-9_-]{22}$/;

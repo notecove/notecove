@@ -2,7 +2,7 @@
  * Tests for legal version constants
  */
 
-import { getCurrentLegalVersion, getLegalVersion, isLegalVersionCurrent } from '../legal';
+import { getCurrentLegalVersion, getLegalVersion, isLegalVersionCurrent } from '../legal.js';
 
 describe('Legal Version Constants', () => {
   describe('getLegalVersion', () => {

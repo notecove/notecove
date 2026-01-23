@@ -1,5 +1,5 @@
-import { FolderTreeDoc } from '../folder-tree-doc';
-import type { FolderData, UUID } from '../../types';
+import { FolderTreeDoc } from '../folder-tree-doc.js';
+import type { FolderData, UUID } from '../../types.js';
 
 describe('FolderTreeDoc', () => {
   const sdId = 'sd-test-123';

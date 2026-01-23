@@ -12,11 +12,11 @@ export {
   type HistoryUpdate,
   type SessionConfig,
   DEFAULT_SESSION_CONFIG,
-} from './timeline-builder';
+} from './timeline-builder.js';
 
 export {
   reconstructAt,
   extractTextContent,
   type ReconstructionPoint,
   type Keyframe,
-} from './state-reconstructor';
+} from './state-reconstructor.js';

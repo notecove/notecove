@@ -15,8 +15,8 @@
  * Old format (deprecated): {noteId}|{timestamp}
  */
 
-import type { FileSystemAdapter } from './types';
-import { serializeVectorClock, type VectorClock } from '../utils/vector-clock';
+import type { FileSystemAdapter } from './types.js';
+import { serializeVectorClock, type VectorClock } from '../utils/vector-clock.js';
 
 /**
  * Item types that can be deleted

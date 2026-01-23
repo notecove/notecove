@@ -8,12 +8,12 @@
  */
 
 import * as Y from 'yjs';
-import { LogWriter } from './log-writer';
-import { LogReader } from './log-reader';
-import { SnapshotReader } from './snapshot-reader';
-import type { FileSystemAdapter } from './types';
-import type { UUID } from '../types';
-import { ProjectDoc } from '../crdt/project-doc';
+import { LogWriter } from './log-writer.js';
+import { LogReader } from './log-reader.js';
+import { SnapshotReader } from './snapshot-reader.js';
+import type { FileSystemAdapter } from './types.js';
+import type { UUID } from '../types.js';
+import { ProjectDoc } from '../crdt/project-doc.js';
 
 /** Paths needed for project storage operations */
 export interface ProjectLogPaths {

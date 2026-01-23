@@ -7,7 +7,7 @@ import {
   PACK_FORMAT_VERSION,
   type PackData,
   type PackUpdateEntry,
-} from '../pack-format';
+} from '../pack-format.js';
 
 describe('pack-format', () => {
   describe('parsePackFilename', () => {

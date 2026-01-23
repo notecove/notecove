@@ -14,9 +14,9 @@ import {
   OEmbedRegistry,
   createRegistry,
   type OEmbedProvider,
-  oembedProviders,
   isRetryableError,
 } from '@notecove/shared';
+import oembedProviders from '@notecove/shared/oembed/providers';
 import { createLogger } from '../telemetry/logger';
 import type { OEmbedRepository } from '../database/oembed-repository';
 import { discoverOEmbedEndpoint } from './oembed-discovery';

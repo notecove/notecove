@@ -8,7 +8,7 @@ import {
   DEFAULT_TASK_METADATA,
   type TaskPriority,
   type TaskColor,
-} from '../task-types';
+} from '../task-types.js';
 
 describe('task-types', () => {
   describe('DEFAULT_PRIORITY', () => {

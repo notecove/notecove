@@ -5,8 +5,8 @@ import {
   isNoteSlugPattern,
   NOTE_SLUG_PREFIX,
   NOTE_MIN_PREFIX_LENGTH,
-} from '../note-slug';
-import { FULL_ENCODED_LENGTH } from '../task-slug';
+} from '../note-slug.js';
+import { FULL_ENCODED_LENGTH } from '../task-slug.js';
 
 describe('note-slug', () => {
   // Test Base32 IDs (26 characters)

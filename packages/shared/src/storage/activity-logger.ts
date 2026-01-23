@@ -10,7 +10,7 @@
  * - sequenceno: Sequence number for this item type
  */
 
-import type { FileSystemAdapter } from './types';
+import type { FileSystemAdapter } from './types.js';
 
 /**
  * Item types that can be tracked in activity log

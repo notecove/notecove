@@ -8,12 +8,12 @@
  * Old log format (deprecated): {noteId}|{timestamp}
  */
 
-import type { FileSystemAdapter } from './types';
+import type { FileSystemAdapter } from './types.js';
 import {
   deserializeVectorClock,
   isNewerOrConcurrent,
   type VectorClock,
-} from '../utils/vector-clock';
+} from '../utils/vector-clock.js';
 
 /** Parsed deletion log filename information */
 interface ParsedDeletionFilename {

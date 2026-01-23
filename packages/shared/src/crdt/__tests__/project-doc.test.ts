@@ -1,5 +1,5 @@
-import { ProjectDoc } from '../project-doc';
-import { DEFAULT_STATES, DEFAULT_TYPES } from '../../types/project-types';
+import { ProjectDoc } from '../project-doc.js';
+import { DEFAULT_STATES, DEFAULT_TYPES } from '../../types/project-types.js';
 import * as Y from 'yjs';
 
 describe('ProjectDoc', () => {

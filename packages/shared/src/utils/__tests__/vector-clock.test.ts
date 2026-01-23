@@ -10,7 +10,7 @@ import {
   serializeVectorClock,
   deserializeVectorClock,
   type VectorClock,
-} from '../vector-clock';
+} from '../vector-clock.js';
 
 describe('Vector Clock Utilities', () => {
   describe('incrementVectorClock', () => {

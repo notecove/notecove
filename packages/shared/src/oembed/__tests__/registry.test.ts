@@ -1,5 +1,5 @@
-import { OEmbedRegistry, createRegistry, schemeToRegex, matchesScheme } from '../registry';
-import type { OEmbedProvider } from '../types';
+import { OEmbedRegistry, createRegistry, schemeToRegex, matchesScheme } from '../registry.js';
+import type { OEmbedProvider } from '../types.js';
 import providersJson from '../providers.json';
 
 describe('oEmbed Registry', () => {

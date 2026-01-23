@@ -5,7 +5,7 @@
  * instances' activity logs and triggering note reloads.
  */
 
-import type { FileSystemAdapter } from './types';
+import type { FileSystemAdapter } from './types.js';
 
 /**
  * Default threshold for detecting stale entries.

@@ -6,7 +6,7 @@
  * relationships to other tasks.
  */
 
-import type { UUID } from '../types';
+import type { UUID } from '../types.js';
 
 /**
  * Task priority levels (1-5)

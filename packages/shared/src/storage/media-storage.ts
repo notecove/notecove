@@ -15,9 +15,9 @@
  * @see plans/separate-task-storage/PLAN.md Phase 19.5
  */
 
-import type { FileSystemAdapter } from './types';
-import type { SyncDirectoryStructure } from './sd-structure';
-import { getShardedPath } from '../utils/sharding';
+import type { FileSystemAdapter } from './types.js';
+import type { SyncDirectoryStructure } from './sd-structure.js';
+import { getShardedPath } from '../utils/sharding.js';
 
 /**
  * Item types that can have media attached

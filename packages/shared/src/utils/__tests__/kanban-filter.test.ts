@@ -7,7 +7,7 @@ import {
   countMatchingCriteria,
   type FilterableTask,
   type KanbanColumnFilter,
-} from '../kanban-filter';
+} from '../kanban-filter.js';
 
 describe('kanban-filter', () => {
   // Sample tasks for testing

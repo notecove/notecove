@@ -5,9 +5,9 @@
  * Uses a mock filesystem adapter to test in isolation.
  */
 
-import { ProfileStorage } from '../profile-storage';
-import type { ProfilesConfig } from '../types';
-import type { FileSystemAdapter } from '../../storage/types';
+import { ProfileStorage } from '../profile-storage.js';
+import type { ProfilesConfig } from '../types.js';
+import type { FileSystemAdapter } from '../../storage/types.js';
 
 /**
  * Create a mock filesystem adapter for testing

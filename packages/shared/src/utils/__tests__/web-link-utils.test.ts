@@ -11,7 +11,7 @@ import {
   isValidWebUrl,
   balanceUrlParentheses,
   detectUrlFromSelection,
-} from '../web-link-utils';
+} from '../web-link-utils.js';
 
 describe('WEB_LINK_PATTERN', () => {
   it('should match http URLs', () => {

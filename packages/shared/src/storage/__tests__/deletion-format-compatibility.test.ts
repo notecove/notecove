@@ -12,7 +12,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { deserializeVectorClock, type VectorClock } from '../../utils/vector-clock';
+import { deserializeVectorClock, type VectorClock } from '../../utils/vector-clock.js';
 
 interface DeletionEntry {
   itemType: string;

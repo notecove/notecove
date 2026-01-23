@@ -11,7 +11,7 @@
  * - Same-PID handling: If this process already holds the lock, acquisition succeeds.
  */
 
-import type { FileSystemAdapter } from '../storage/types';
+import type { FileSystemAdapter } from '../storage/types.js';
 
 const LOCK_FILENAME = 'profile.lock';
 

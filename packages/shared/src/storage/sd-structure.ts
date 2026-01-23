@@ -10,9 +10,9 @@ import type {
   TaskPaths,
   ProjectPaths,
   SyncDirectoryConfig,
-} from './types';
-import type { UUID } from '../types';
-import { getShardedPath } from '../utils/sharding';
+} from './types.js';
+import type { UUID } from '../types.js';
+import { getShardedPath } from '../utils/sharding.js';
 
 /**
  * Sync Directory structure manager

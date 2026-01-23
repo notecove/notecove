@@ -2,8 +2,8 @@
  * Logging and error handling
  */
 
-export * from './types';
-export { ConsoleLogger } from './console-logger';
+export * from './types.js';
+export { ConsoleLogger } from './console-logger.js';
 export {
   SimpleErrorHandlerRegistry,
   getGlobalErrorRegistry,
@@ -12,4 +12,4 @@ export {
   unregisterErrorHandler,
   handleError,
   withErrorHandling,
-} from './error-handler';
+} from './error-handler.js';

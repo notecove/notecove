@@ -243,6 +243,10 @@ const mockElectronAPI = {
     get: jest.fn().mockResolvedValue('local'),
     onChange: jest.fn(() => () => {}),
   },
+  cliAuth: {
+    onAuthRequest: jest.fn(() => () => {}),
+    respondToAuth: jest.fn().mockResolvedValue(undefined),
+  },
 };
 
 Object.defineProperty(window, 'electronAPI', {

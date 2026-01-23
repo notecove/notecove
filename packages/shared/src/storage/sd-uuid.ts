@@ -3,8 +3,8 @@
  * Handles SD_ID file operations and UUID generation with reconciliation
  */
 
-import type { FileSystemAdapter } from './types';
-import { generateCompactId, isCompactUuid, isFullUuid } from '../utils/uuid-encoding';
+import type { FileSystemAdapter } from './types.js';
+import { generateCompactId, isCompactUuid, isFullUuid } from '../utils/uuid-encoding.js';
 
 /**
  * SD_ID file format

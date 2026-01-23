@@ -5,8 +5,8 @@
  * dev vs prod storage directories.
  */
 
-import { SDMarker } from '../sd-marker';
-import type { FileSystemAdapter } from '../../storage/types';
+import { SDMarker } from '../sd-marker.js';
+import type { FileSystemAdapter } from '../../storage/types.js';
 
 /**
  * Create a mock filesystem adapter for testing

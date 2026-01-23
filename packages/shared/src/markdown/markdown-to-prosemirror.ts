@@ -9,8 +9,8 @@
 
 import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
-import type { ProseMirrorNode, ProseMirrorMark } from './prosemirror-to-yjs';
-import { extractFrontmatter, type FrontmatterMetadata } from './frontmatter';
+import type { ProseMirrorNode, ProseMirrorMark } from './prosemirror-to-yjs.js';
+import { extractFrontmatter, type FrontmatterMetadata } from './frontmatter.js';
 
 // Create markdown-it instance with GFM features
 const md = new MarkdownIt({

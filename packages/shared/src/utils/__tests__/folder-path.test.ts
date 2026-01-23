@@ -2,7 +2,7 @@
  * Tests for folder path utilities
  */
 
-import { buildFolderPath, getFolderPathForNote, type FolderInfo } from '../folder-path';
+import { buildFolderPath, getFolderPathForNote, type FolderInfo } from '../folder-path.js';
 
 describe('folder-path', () => {
   const mockFolders: FolderInfo[] = [

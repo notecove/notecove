@@ -5,10 +5,10 @@
  */
 
 import * as Y from 'yjs';
-import { FolderStorageManager } from '../folder-storage-manager';
-import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format';
-import type { FileSystemAdapter, FileStats } from '../types';
-import type { FolderSyncState } from '../../database/schema';
+import { FolderStorageManager } from '../folder-storage-manager.js';
+import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
+import type { FolderSyncState } from '../../database/schema.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {

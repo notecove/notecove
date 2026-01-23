@@ -16,6 +16,8 @@ module.exports = {
   passWithNoTests: true,
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   moduleNameMapper: {
+    // Handle .js extensions in TypeScript imports (ESM compatibility)
+    '^(\\.{1,2}/.*)\\.js$': '$1',
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@shared/(.*)$': '<rootDir>/../shared/src/$1',
     '^@notecove/shared/constants/paths$': '<rootDir>/../shared/src/constants/paths.ts',

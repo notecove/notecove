@@ -6,7 +6,7 @@
  * Each pack is per-instance and contains contiguous sequence numbers.
  */
 
-import type { UUID } from '../types';
+import type { UUID } from '../types.js';
 
 /**
  * Format version for pack files

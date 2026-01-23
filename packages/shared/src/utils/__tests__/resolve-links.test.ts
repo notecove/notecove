@@ -4,7 +4,7 @@
  * Tests for resolving [[uuid]] links to [[title]] in text.
  */
 
-import { resolveLinks, type NoteTitleResolver } from '../resolve-links';
+import { resolveLinks, type NoteTitleResolver } from '../resolve-links.js';
 
 describe('resolveLinks', () => {
   // Mock resolver that returns predictable titles

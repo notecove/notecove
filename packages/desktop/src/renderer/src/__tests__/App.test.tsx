@@ -303,6 +303,12 @@ const mockElectronAPI = {
     onStateRemoved: jest.fn().mockReturnValue(noop),
     onStatesReordered: jest.fn().mockReturnValue(noop),
   },
+  cliAuth: {
+    onAuthRequest: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    respondToAuth: jest.fn().mockResolvedValue(undefined),
+  },
 };
 
 Object.defineProperty(window, 'electronAPI', {

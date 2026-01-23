@@ -1,34 +1,113 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
+import {
+  getConfigOrFail,
+  getClient,
+  resolveSlugOrExit,
+  resolveSlugsOrExit,
+} from '../../utils/index.js';
 import type { CreateTaskOptions } from '../../types.js';
 import chalk from 'chalk';
+
+// Helper to collect multiple values
+function collect(value: string, previous: string[]): string[] {
+  return previous.concat([value]);
+}
 
 export const createCommand = new Command('create')
   .description('Create a new task')
   .argument('<title>', 'Task title')
+  .option('--state <name>', 'State name')
   .option('--type <type>', 'Task type ID')
   .option('--priority <n>', 'Priority (1-5)', parseInt)
+  .option('--color <color>', 'Color (hex color)')
   .option('--folder <id>', 'Folder ID')
-  .option('--description <text>', 'Task description')
+  .option('--parent <slug>', 'Parent task slug')
+  .option('--block <slug>', 'Add blocking task (can use multiple times)', collect, [])
+  .option('--discovered-from <slug>', 'Add discovered-from relationship')
+  .option('--content <text>', 'Task content/description')
   .action(async (title: string, options: CreateTaskOptions) => {
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
     try {
+      // Resolve parent slug if provided
+      let parentTaskId: string | undefined;
+      if (options.parent) {
+        parentTaskId = await resolveSlugOrExit(client, options.parent, config.projectSlugPrefix);
+      }
+
+      // Validate priority
+      if (options.priority !== undefined) {
+        if (options.priority < 1 || options.priority > 5) {
+          console.error(chalk.red('Priority must be between 1 and 5'));
+          process.exit(1);
+        }
+      }
+
+      // Create the task
       const task = await client.createTask({
         title,
         projectSlugPrefix: config.projectSlugPrefix,
+        stateId: options.state,
         typeId: options.type,
         priority: options.priority,
+        color: options.color,
         folderId: options.folder,
-        description: options.description,
+        parentTaskId,
+        content: options.content,
       });
 
+      const taskId = task.id;
+
+      // Add blocking relationships if specified
+      if (options.block && options.block.length > 0) {
+        const blockerIds = await resolveSlugsOrExit(
+          client,
+          options.block,
+          config.projectSlugPrefix
+        );
+        for (const blockerId of blockerIds) {
+          const result = await client.addBlockingTask(taskId, blockerId);
+          if (result.warning) {
+            console.log(chalk.yellow(`Warning: ${result.warning}`));
+          }
+        }
+      }
+
+      // Add discovered-from relationship if specified
+      if (options.discoveredFrom) {
+        const sourceId = await resolveSlugOrExit(
+          client,
+          options.discoveredFrom,
+          config.projectSlugPrefix
+        );
+        await client.addDiscoveredFrom(taskId, sourceId);
+      }
+
+      // Display results
       console.log(chalk.green('✓ Task created'));
       console.log(`  Slug: ${chalk.cyan(task.slug.short)}`);
       console.log(`  Title: ${task.title}`);
       if (task.stateName) {
         console.log(`  State: ${task.stateName}`);
+      }
+      if (task.priority) {
+        console.log(`  Priority: P${task.priority}`);
+      }
+      if (task.typeName) {
+        console.log(`  Type: ${task.typeName}`);
+      }
+      if (task.color) {
+        console.log(`  Color: ${task.color}`);
+      }
+      if (parentTaskId) {
+        console.log(`  Parent: ${options.parent}`);
+      }
+      if (options.block && options.block.length > 0) {
+        console.log(`  Blockers: ${options.block.length} added`);
+      }
+      if (options.discoveredFrom) {
+        console.log(`  Discovered from: ${options.discoveredFrom}`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

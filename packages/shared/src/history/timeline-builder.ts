@@ -6,8 +6,8 @@
  * - Edit count (100+ updates in single session = split)
  */
 
-import type { FileSystemAdapter } from '../storage/types';
-import { LogReader } from '../storage/log-reader';
+import type { FileSystemAdapter } from '../storage/types.js';
+import { LogReader } from '../storage/log-reader.js';
 
 /**
  * Single update in note history with metadata

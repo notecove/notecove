@@ -2,8 +2,8 @@
  * Deletion Sync Tests
  */
 
-import { DeletionSync, DeletionSyncCallbacks } from '../deletion-sync';
-import { FileSystemAdapter } from '../types';
+import { DeletionSync, DeletionSyncCallbacks } from '../deletion-sync.js';
+import { FileSystemAdapter } from '../types.js';
 
 describe('DeletionSync', () => {
   let mockFs: jest.Mocked<FileSystemAdapter>;

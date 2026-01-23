@@ -5,7 +5,7 @@
  */
 
 import * as Y from 'yjs';
-import { DocumentSnapshot } from '../document-snapshot';
+import { DocumentSnapshot } from '../document-snapshot.js';
 
 describe('DocumentSnapshot', () => {
   describe('createEmpty', () => {

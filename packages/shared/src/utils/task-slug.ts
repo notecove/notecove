@@ -13,9 +13,9 @@
  * in the project to ensure uniqueness while keeping slugs short.
  */
 
-import type { UUID } from '../types';
-import { compactToUuid, isCompactUuid, normalizeUuid } from './uuid-encoding';
-import { isValidBase32Id } from './id-generation';
+import type { UUID } from '../types.js';
+import { compactToUuid, isCompactUuid, normalizeUuid } from './uuid-encoding.js';
+import { isValidBase32Id } from './id-generation.js';
 
 /**
  * Parsed task slug components

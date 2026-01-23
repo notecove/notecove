@@ -6,7 +6,7 @@
  * to run in both Node.js (Electron) and JavaScriptCore (iOS).
  */
 
-export * from './types';
+export * from './types.js';
 // Re-export crdt but rename VectorClock to avoid conflict with storage VectorClock
 export {
   NoteDoc,
@@ -48,15 +48,15 @@ export {
   extractTextFromFragment,
   extractSnippet,
   extractTextAndSnippet,
-} from './crdt';
-export * from './storage';
-export * from './database';
-export * from './logging';
-export * from './utils';
-export * from './profiles';
-export * from './markdown';
-export * from './feature-flags';
-export * from './oembed';
+} from './crdt/index.js';
+export * from './storage/index.js';
+export * from './database/index.js';
+export * from './logging/index.js';
+export * from './utils/index.js';
+export * from './profiles/index.js';
+export * from './markdown/index.js';
+export * from './feature-flags/index.js';
+export * from './oembed/index.js';
 // Note: legal constants use Node.js APIs (fs/path) and should only be imported
 // by main process code. Import directly from '@notecove/shared/src/constants/legal'
 // Note: editor module is excluded from typecheck (browser-only code)

@@ -56,6 +56,9 @@
       "types": "./dist/esm/constants/instance-registry.d.ts",
       "require": "./dist/cjs/constants/instance-registry.js",
       "import": "./dist/esm/constants/instance-registry.js"
+    },
+    "./oembed/providers": {
+      "default": "./src/oembed/providers.json"
     }
   },
   "scripts": {

@@ -5,8 +5,8 @@
  * @see plans/add-images/PLAN-PHASE-1.md
  */
 
-import type { FileSystemAdapter } from './types';
-import type { SyncDirectoryStructure } from './sd-structure';
+import type { FileSystemAdapter } from './types.js';
+import type { SyncDirectoryStructure } from './sd-structure.js';
 
 /**
  * Hash image content using SHA-256 and return first 128 bits as hex string

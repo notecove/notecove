@@ -2,8 +2,8 @@
  * Tests for ProjectsDoc - singleton CRDT document containing all projects for an SD
  */
 
-import { ProjectsDoc } from '../projects-doc';
-import { DEFAULT_STATES, DEFAULT_TYPES } from '../../types/project-types';
+import { ProjectsDoc } from '../projects-doc.js';
+import { DEFAULT_STATES, DEFAULT_TYPES } from '../../types/project-types.js';
 import * as Y from 'yjs';
 
 describe('ProjectsDoc', () => {

@@ -5,7 +5,7 @@
  * Filters are stored as JSON strings in KanbanColumnConfig.filter
  */
 
-import type { TaskPriority } from '../types/task-types';
+import type { TaskPriority } from '../types/task-types.js';
 
 /**
  * Filter criteria for custom Kanban columns

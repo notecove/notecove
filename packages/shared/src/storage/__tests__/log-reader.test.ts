@@ -4,9 +4,9 @@
  * Tests for reading CRDT log files.
  */
 
-import { LogReader } from '../log-reader';
-import { createLogFile, LOG_HEADER_SIZE } from '../binary-format';
-import type { FileSystemAdapter, FileStats } from '../types';
+import { LogReader } from '../log-reader.js';
+import { createLogFile, LOG_HEADER_SIZE } from '../binary-format.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {

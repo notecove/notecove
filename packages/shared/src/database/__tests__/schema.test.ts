@@ -23,8 +23,8 @@ import {
   type FaviconCache,
   type ThumbnailCache,
   type OEmbedFetchCache,
-} from '../schema';
-import type { UUID } from '../../types';
+} from '../schema.js';
+import type { UUID } from '../../types.js';
 
 describe('Database Schema', () => {
   describe('SCHEMA_VERSION', () => {

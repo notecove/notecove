@@ -1,6 +1,6 @@
-import { SyncDirectoryStructure } from '../sd-structure';
-import type { FileSystemAdapter, SyncDirectoryConfig } from '../types';
-import type { UUID } from '../../types';
+import { SyncDirectoryStructure } from '../sd-structure.js';
+import type { FileSystemAdapter, SyncDirectoryConfig } from '../types.js';
+import type { UUID } from '../../types.js';
 
 /**
  * Mock file system adapter for testing

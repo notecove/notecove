@@ -1,12 +1,12 @@
 import * as Y from 'yjs';
-import type { UUID, NoteMetadata, TaskPriority, TaskColor, TaskBoardPosition } from '../types';
+import type { UUID, NoteMetadata, TaskPriority, TaskColor, TaskBoardPosition } from '../types.js';
 import {
   type CommentThread,
   type CommentReply,
   type CommentReaction,
   generateCommentId,
-} from '../comments/types';
-import { extractHeadingsFromFragment, type HeadingInfo } from '../utils/heading-extractor';
+} from '../comments/types.js';
+import { extractHeadingsFromFragment, type HeadingInfo } from '../utils/heading-extractor.js';
 
 /**
  * Event types for comment changes detected by CRDT observers

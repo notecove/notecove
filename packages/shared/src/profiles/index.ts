@@ -5,7 +5,7 @@
  * and production data.
  */
 
-export * from './types';
-export * from './profile-storage';
-export * from './sd-marker';
-export * from './profile-lock';
+export * from './types.js';
+export * from './profile-storage.js';
+export * from './sd-marker.js';
+export * from './profile-lock.js';

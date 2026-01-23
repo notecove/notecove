@@ -18,4 +18,4 @@ export {
   createDefaultRenderer,
   getDecorationRegenerationCount,
   resetDecorationRegenerationCount,
-} from './inter-note-link';
+} from './inter-note-link.js';

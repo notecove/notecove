@@ -17,4 +17,4 @@ export {
   aggregateReactions,
   COMMENT_MAX_LENGTH,
   COMMENT_WARN_LENGTH,
-} from './types';
+} from './types.js';

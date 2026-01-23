@@ -10,8 +10,8 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */
 // Non-null assertions required for desktop's noUncheckedIndexedAccess
 
-import { LogReader } from './log-reader';
-import type { FileSystemAdapter } from './types';
+import { LogReader } from './log-reader.js';
+import type { FileSystemAdapter } from './types.js';
 
 /** Callbacks for LogSync */
 export interface LogSyncCallbacks {

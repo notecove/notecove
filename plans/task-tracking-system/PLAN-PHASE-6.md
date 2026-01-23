@@ -1,22 +1,44 @@
 # Phase 6: CLI Task Commands - Detailed Plan
 
-**Status:** 🟥 To Do
+**Status:** 🟨 40% Complete (basic commands work, many planned features missing)
 **Parent:** [PLAN.md](./PLAN.md)
 **Depends on:** [Phase 5](./PLAN-PHASE-5.md)
+
+**Commits:**
+
+- `1f49e042` - Phase 6.1: Basic task commands (create, list, show) - partial
+- `cb0569dd` - Phase 6.2: Task change command - partial (missing many flags)
+- `70dd9554` - Phase 6.3: Advanced search/list & ready command - partial
+- `6573f566` - Phase 6.5: Comment commands (read-only) - partial (list only, no add)
+- `dbc2bcae` - Bug fix: Socket directory creation
+- `cd1f5685` - Bug fix: Slug formatting in responses
+- (Phase 6.6 commit pending) - Project commands - partial (basic list/show only)
 
 ---
 
 ## Overview
 
-This phase implements all CLI task commands:
+This phase implements CLI task commands - **NOTE: Many planned features not yet implemented**
 
-- Task CRUD (create, show, delete)
-- Task change command (unified updates)
-- List and search commands
-- Ready command
-- Comment commands
-- Project commands (read-only)
-- No-config operation support
+**Implemented (basic versions):**
+
+- ✅ Task create (missing --parent option)
+- ✅ Task show (missing slug resolution, relationships)
+- ✅ Task list (missing --project, --type, --folder filters)
+- ✅ Task change (missing --color, --parent, --block, --unblock, --discovered-from)
+- ✅ Task search (missing matched content snippets)
+- ✅ Task ready (missing circular warnings, grouping)
+- ✅ Task comments (list only, no add command)
+- ✅ Project list/show (basic, missing states/types details)
+
+**Not Implemented:**
+
+- ❌ Task delete command
+- ❌ Slug resolution/ambiguity handling
+- ❌ Relationship commands (parent, blockers, discovered-from)
+- ❌ Output utilities (coloredDot, priorityBars, etc.)
+- ❌ No-config operation (--profile/--project overrides)
+- ❌ Tests for any commands
 
 ---
 
@@ -81,12 +103,18 @@ async function resolveSlug(client: APIClient, slugInput: string): Promise<UUID> 
 }
 ```
 
-- [ ] 🟥 Create `create.ts` command
-- [ ] 🟥 Accept title as argument
-- [ ] 🟥 Support --type, --priority, --parent, --folder options
-- [ ] 🟥 Resolve parent slug if provided
-- [ ] 🟥 Display created task info
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `create.ts` command
+- [x] ✅ Accept title as argument
+- [x] ⚠️ Support --type, --priority, --folder options (has these, but missing --parent)
+- [ ] 🟥 Support --description option (ADDED but not in original plan)
+- [ ] 🟥 Resolve parent slug if provided (not implemented)
+- [x] ✅ Display created task info
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- Has: --type, --priority, --folder, --description
+- Missing: --parent (no slug resolution implemented anywhere)
 
 ### 6.1.2: Show Task Command
 
@@ -158,12 +186,18 @@ export const showCommand = new Command('show')
   });
 ```
 
-- [ ] 🟥 Create `show.ts` command
-- [ ] 🟥 Resolve slug with ambiguity handling
-- [ ] 🟥 Display all task fields
-- [ ] 🟥 Show relationships (parent, children, blockers)
-- [ ] 🟥 Support --json output
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `show.ts` command
+- [ ] 🟥 Resolve slug with ambiguity handling (not implemented - takes raw ID/slug)
+- [x] ⚠️ Display all task fields (basic fields only)
+- [ ] 🟥 Show relationships (parent, children, blockers) (not implemented)
+- [x] ✅ Support --json output
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- Takes task ID or slug as argument (no resolution)
+- Shows: title, slug, state, priority, type, project, created, modified, description
+- Missing: parent display, children list, blockers list
 
 ### 6.1.3: Delete Task Command
 
@@ -192,10 +226,12 @@ export const deleteCommand = new Command('delete')
   });
 ```
 
-- [ ] 🟥 Create `delete.ts` command
-- [ ] 🟥 Confirmation prompt
-- [ ] 🟥 --force to skip confirmation
+- [ ] 🟥 Create `delete.ts` command (NOT IMPLEMENTED)
+- [ ] 🟥 Confirmation prompt (NOT IMPLEMENTED)
+- [ ] 🟥 --force to skip confirmation (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NOT IMPLEMENTED**
 
 ### 6.1.4: Handle Ambiguous Slugs
 
@@ -225,20 +261,24 @@ export async function resolveSlugOrExit(client: APIClient, slugInput: string): P
 }
 ```
 
-- [ ] 🟥 Create shared `resolveSlugOrExit` utility
-- [ ] 🟥 Display matches for ambiguous slugs
-- [ ] 🟥 Show both slug and title
+- [ ] 🟥 Create shared `resolveSlugOrExit` utility (NOT IMPLEMENTED)
+- [ ] 🟥 Display matches for ambiguous slugs (NOT IMPLEMENTED)
+- [ ] 🟥 Show both slug and title (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NOT IMPLEMENTED** - Commands use workaround (list all tasks, find by slug)
 
 ### 6.1.5: Write Tests
 
-- [ ] 🟥 Test create task with minimal input
-- [ ] 🟥 Test create task with all options
-- [ ] 🟥 Test show task displays info
-- [ ] 🟥 Test show task JSON output
-- [ ] 🟥 Test delete task with confirmation
-- [ ] 🟥 Test ambiguous slug handling
+- [ ] 🟥 Test create task with minimal input (NOT IMPLEMENTED)
+- [ ] 🟥 Test create task with all options (NOT IMPLEMENTED)
+- [ ] 🟥 Test show task displays info (NOT IMPLEMENTED)
+- [ ] 🟥 Test show task JSON output (NOT IMPLEMENTED)
+- [ ] 🟥 Test delete task with confirmation (NOT IMPLEMENTED)
+- [ ] 🟥 Test ambiguous slug handling (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NO TESTS IMPLEMENTED**
 
 ---
 
@@ -323,24 +363,34 @@ function collect(value: string, previous: string[]): string[] {
 }
 ```
 
-- [ ] 🟥 Create `change.ts` command
-- [ ] 🟥 Support --state, --priority, --type, --color
-- [ ] 🟥 Support --parent and --no-parent
-- [ ] 🟥 Support --block and --unblock (repeatable)
-- [ ] 🟥 Support --discovered-from
-- [ ] 🟥 Display updated task info
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `change.ts` command
+- [x] ⚠️ Support --state, --priority, --type (has these, missing --color)
+- [x] ✅ Support --title (ADDED but not in original plan)
+- [ ] 🟥 Support --color (NOT IMPLEMENTED)
+- [ ] 🟥 Support --parent and --no-parent (NOT IMPLEMENTED)
+- [ ] 🟥 Support --block and --unblock (repeatable) (NOT IMPLEMENTED)
+- [ ] 🟥 Support --discovered-from (NOT IMPLEMENTED)
+- [x] ✅ Display updated task info
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- Has: --title, --state, --priority, --type
+- Missing: --color, --parent, --no-parent, --block, --unblock, --discovered-from
+- Uses workaround: lists all tasks to find by slug (no proper slug resolution)
 
 ### 6.2.2: Write Tests
 
-- [ ] 🟥 Test change state
-- [ ] 🟥 Test change priority
-- [ ] 🟥 Test set parent
-- [ ] 🟥 Test remove parent (--no-parent)
-- [ ] 🟥 Test add blocker
-- [ ] 🟥 Test remove blocker
-- [ ] 🟥 Test multiple changes at once
+- [ ] 🟥 Test change state (NOT IMPLEMENTED)
+- [ ] 🟥 Test change priority (NOT IMPLEMENTED)
+- [ ] 🟥 Test set parent (NOT IMPLEMENTED)
+- [ ] 🟥 Test remove parent (--no-parent) (NOT IMPLEMENTED)
+- [ ] 🟥 Test add blocker (NOT IMPLEMENTED)
+- [ ] 🟥 Test remove blocker (NOT IMPLEMENTED)
+- [ ] 🟥 Test multiple changes at once (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NO TESTS IMPLEMENTED**
 
 ---
 
@@ -399,12 +449,18 @@ export const listCommand = new Command('list')
   });
 ```
 
-- [ ] 🟥 Create `list.ts` command
-- [ ] 🟥 Support all filter options
-- [ ] 🟥 Default to current project from config
-- [ ] 🟥 Table-style output
-- [ ] 🟥 JSON output option
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `list.ts` command
+- [x] ⚠️ Support filter options (has --state, --priority, --limit; missing --project, --type, --folder)
+- [x] ✅ Default to current project from config
+- [x] ⚠️ Simple list output (not table-style as in plan)
+- [x] ✅ JSON output option
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- Has: --state, --priority, --limit, --json
+- Missing: --project (always uses config), --type, --folder
+- Output: Simple list, not table-style with colored dots/priority bars as in plan
 
 ### 6.3.2: Create Search Command
 
@@ -442,20 +498,28 @@ export const searchCommand = new Command('search')
   });
 ```
 
-- [ ] 🟥 Create `search.ts` command
-- [ ] 🟥 Full-text search in title and content
-- [ ] 🟥 Show matched content snippets
-- [ ] 🟥 Filter by project
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `search.ts` command
+- [x] ✅ Full-text search in title and content
+- [ ] 🟥 Show matched content snippets (NOT IMPLEMENTED - just shows title)
+- [x] ⚠️ Filter by project (uses config, has additional filters)
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- Has: query argument, --json, --state, --priority, --limit
+- Uses projectSlugPrefix from config
+- Missing: matched content snippets display
 
 ### 6.3.3: Write Tests
 
-- [ ] 🟥 Test list with no filters
-- [ ] 🟥 Test list with state filter
-- [ ] 🟥 Test list JSON output
-- [ ] 🟥 Test search finds by title
-- [ ] 🟥 Test search finds by content
+- [ ] 🟥 Test list with no filters (NOT IMPLEMENTED)
+- [ ] 🟥 Test list with state filter (NOT IMPLEMENTED)
+- [ ] 🟥 Test list JSON output (NOT IMPLEMENTED)
+- [ ] 🟥 Test search finds by title (NOT IMPLEMENTED)
+- [ ] 🟥 Test search finds by content (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NO TESTS IMPLEMENTED**
 
 ---
 
@@ -517,20 +581,28 @@ export const readyCommand = new Command('ready')
   });
 ```
 
-- [ ] 🟥 Create `ready.ts` command
-- [ ] 🟥 Show tasks not terminal and not blocked
-- [ ] 🟥 Show circular blocking warnings
-- [ ] 🟥 Group by priority
-- [ ] 🟥 Filter by project
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `ready.ts` command
+- [x] ✅ Show tasks not terminal and not blocked
+- [ ] 🟥 Show circular blocking warnings (NOT IMPLEMENTED)
+- [ ] 🟥 Group by priority (NOT IMPLEMENTED - simple list)
+- [x] ⚠️ Filter by project (uses config, no --project flag)
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- Has: --priority, --limit, --json
+- Shows simple list of ready tasks
+- Missing: --project flag, circular warnings, priority grouping
 
 ### 6.4.2: Write Tests
 
-- [ ] 🟥 Test ready shows unblocked tasks
-- [ ] 🟥 Test ready excludes completed tasks
-- [ ] 🟥 Test ready excludes blocked tasks
-- [ ] 🟥 Test circular warning displayed
+- [ ] 🟥 Test ready shows unblocked tasks (NOT IMPLEMENTED)
+- [ ] 🟥 Test ready excludes completed tasks (NOT IMPLEMENTED)
+- [ ] 🟥 Test ready excludes blocked tasks (NOT IMPLEMENTED)
+- [ ] 🟥 Test circular warning displayed (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NO TESTS IMPLEMENTED**
 
 ---
 
@@ -586,16 +658,23 @@ export const commentsCommand = new Command('comments')
   });
 ```
 
-- [ ] 🟥 Create `comment.ts` command (add comment)
-- [ ] 🟥 Create `comments.ts` command (list comments)
-- [ ] 🟥 Display comment threads
-- [ ] 🟥 Update plan docs
+- [ ] 🟥 Create `comment.ts` command (add comment) (NOT IMPLEMENTED - not supported by CLI, requires Yjs)
+- [x] ✅ Create `comments.ts` command (list comments)
+- [x] ✅ Display comment threads with replies
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- `comments` command: lists comment threads with replies, author info, resolved status
+- `comment` command: NOT IMPLEMENTED (requires Yjs text anchoring, not suitable for CLI)
 
 ### 6.5.2: Write Tests
 
-- [ ] 🟥 Test adding comment
-- [ ] 🟥 Test listing comments
+- [ ] 🟥 Test adding comment (NOT IMPLEMENTED)
+- [ ] 🟥 Test listing comments (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NO TESTS IMPLEMENTED**
 
 ---
 
@@ -628,10 +707,17 @@ export const listCommand = new Command('list')
   });
 ```
 
-- [ ] 🟥 Create `project/list.ts` command
-- [ ] 🟥 Show slug prefix and name
-- [ ] 🟥 Indicate archived projects
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `project/list.ts` command
+- [x] ✅ Show slug prefix and name
+- [x] ⚠️ Show task statistics (ADDED - not in plan, but no archived indication)
+- [ ] 🟥 Indicate archived projects (NOT IMPLEMENTED)
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- Shows: slug prefix, name, active task count, total task count, state count, type count
+- Has: --json option
+- Missing: archived/deleted indication
 
 ### 6.6.2: Create Project Show Command
 
@@ -668,10 +754,16 @@ export const showCommand = new Command('show')
   });
 ```
 
-- [ ] 🟥 Create `project/show.ts` command
-- [ ] 🟥 Display project details
-- [ ] 🟥 Show states and types
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create `project/show.ts` command
+- [x] ✅ Display project details (name, slug, task stats, metadata)
+- [x] ⚠️ Show state/type counts (PARTIAL - only counts, not actual state/type details)
+- [x] ✅ Update plan docs
+
+**Actually implemented:**
+
+- Shows: name, slug, active/total task counts, state count, type count, created/modified dates
+- Has: --json option
+- Missing: actual state names/colors/isTerminal, actual type names (only shows counts)
 
 ### 6.6.3: Wire Up Project Command
 
@@ -688,9 +780,11 @@ projectCommand.addCommand(listCommand);
 projectCommand.addCommand(showCommand);
 ```
 
-- [ ] 🟥 Create project command group
-- [ ] 🟥 Note: no create/delete (read-only)
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create project command group
+- [x] ✅ Note: no create/delete (read-only)
+- [x] ✅ Update plan docs
+
+**Status: IMPLEMENTED**
 
 ---
 
@@ -720,10 +814,12 @@ export function getEffectiveConfig(options: { profile?: string; project?: string
 }
 ```
 
-- [ ] 🟥 Add --profile and --project to global options
-- [ ] 🟥 Update `getEffectiveConfig` to use overrides
-- [ ] 🟥 Handle case with no config file
+- [ ] 🟥 Add --profile and --project to global options (NOT IMPLEMENTED)
+- [ ] 🟥 Update `getEffectiveConfig` to use overrides (NOT IMPLEMENTED)
+- [ ] 🟥 Handle case with no config file (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NOT IMPLEMENTED** - All commands require .notecove.json config file
 
 ### 6.7.2: Include Command in App Approval
 
@@ -735,15 +831,19 @@ const fullCommand = `notecove init --profile ${profileId} --project ${projectSlu
 console.log(`Command: ${fullCommand}`);
 ```
 
-- [ ] 🟥 Display full command in approval dialog
-- [ ] 🟥 Make it copyable
+- [ ] 🟥 Display full command in approval dialog (NOT IMPLEMENTED)
+- [ ] 🟥 Make it copyable (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NOT IMPLEMENTED**
 
 ### 6.7.3: Write Tests
 
-- [ ] 🟥 Test command works with --profile --project
-- [ ] 🟥 Test override takes precedence over config file
+- [ ] 🟥 Test command works with --profile --project (NOT IMPLEMENTED)
+- [ ] 🟥 Test override takes precedence over config file (NOT IMPLEMENTED)
 - [ ] 🟥 Update plan docs
+
+**Status: NO TESTS IMPLEMENTED**
 
 ---
 
@@ -775,9 +875,18 @@ taskCommand.addCommand(commentCommand);
 taskCommand.addCommand(commentsCommand);
 ```
 
-- [ ] 🟥 Create task command group
-- [ ] 🟥 Wire up all subcommands
-- [ ] 🟥 Update plan docs
+- [x] ✅ Create task command group
+- [x] ⚠️ Wire up implemented subcommands (missing delete, comment/add)
+- [x] ✅ Update plan docs
+
+**Actually wired up:**
+
+- create, list, show, change, search, ready, comments (list only)
+
+**Not wired up:**
+
+- delete (not implemented)
+- comment (add - not implemented)
 
 ---
 
@@ -833,43 +942,74 @@ export function groupBy<T>(
 }
 ```
 
-- [ ] 🟥 Create output utilities
-- [ ] 🟥 Colored state display
-- [ ] 🟥 Priority bars
-- [ ] 🟥 Relative date formatting
+- [ ] 🟥 Create output utilities file (NOT IMPLEMENTED - utilities inline in commands)
+- [ ] 🟥 Colored state display (NOT IMPLEMENTED)
+- [ ] 🟥 Priority bars (NOT IMPLEMENTED)
+- [ ] 🟥 Relative date formatting (NOT IMPLEMENTED - uses toLocaleString())
 - [ ] 🟥 Update plan docs
+
+**Status: NOT IMPLEMENTED** - Commands use inline chalk styling, no shared utilities
 
 ---
 
 ## File Summary
 
-New files in `packages/cli/src/commands/`:
+**Actually created files in `packages/cli/src/commands/`:**
 
-- `task/create.ts`
-- `task/show.ts`
-- `task/delete.ts`
-- `task/change.ts`
-- `task/list.ts`
-- `task/search.ts`
-- `task/ready.ts`
-- `task/comment.ts`
-- `task/index.ts`
-- `project/list.ts`
-- `project/show.ts`
-- `project/index.ts`
+- ✅ `task/create.ts` (partial)
+- ✅ `task/show.ts` (partial)
+- ❌ `task/delete.ts` (NOT CREATED)
+- ✅ `task/change.ts` (partial)
+- ✅ `task/list.ts` (partial)
+- ✅ `task/search.ts` (partial)
+- ✅ `task/ready.ts` (partial)
+- ✅ `task/comments.ts` (list only, not "comment.ts" for adding)
+- ✅ `task/index.ts`
+- ✅ `project/list.ts` (basic)
+- ✅ `project/show.ts` (basic)
+- ✅ `project/index.ts`
 
-Utilities:
+**Modified files:**
 
-- `packages/cli/src/utils/output.ts`
-- `packages/cli/src/utils/slug.ts`
+- `packages/cli/src/types.ts` (added TaskResponse, ProjectResponse, etc.)
+- `packages/cli/src/client/api-client.ts` (added task and project methods)
+- `packages/cli/src/utils/index.ts` (created with getClient, getConfigOrFail)
+- `packages/cli/src/index.ts` (wired up commands)
+- `packages/desktop/src/main/cli-server/cli-server.ts` (added all endpoints)
+
+**NOT created:**
+
+- ❌ `packages/cli/src/utils/output.ts` (NOT CREATED - styling inline)
+- ❌ `packages/cli/src/utils/slug.ts` (NOT CREATED - no slug resolution)
 
 ---
 
 ## Completion Checklist
 
-- [ ] All commands implemented
-- [ ] All tests pass
-- [ ] Help text is clear
-- [ ] Output is well-formatted
-- [ ] Error handling is user-friendly
-- [ ] PLAN.md updated with progress
+- [x] ⚠️ Commands partially implemented (missing delete, relationship management, many flags)
+- [ ] 🟥 All tests pass (NO TESTS IMPLEMENTED)
+- [x] ✅ Help text is clear (for implemented commands)
+- [x] ⚠️ Output is formatted (simple, not styled as in plan)
+- [x] ✅ Error handling is user-friendly
+- [x] ✅ PLAN.md updated with progress
+
+## Summary: What's Missing
+
+**Critical missing features:**
+
+1. Slug resolution/ambiguity handling (affects all commands)
+2. Task delete command
+3. Relationship management (--parent, --block, --unblock, --discovered-from)
+4. Many filter options (--project, --type, --folder)
+5. Enhanced output (colored dots, priority bars, grouping)
+6. No-config operation (--profile/--project overrides)
+7. Tests for all commands
+8. Showing actual states/types in project show (not just counts)
+
+**What works:**
+
+- Basic CRUD: create (partial), list (partial), show (partial), update (partial)
+- Search tasks
+- Get ready tasks
+- List comments (read-only)
+- List/show projects (basic)

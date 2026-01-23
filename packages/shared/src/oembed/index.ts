@@ -4,9 +4,8 @@
  * Types and utilities for oEmbed-based link unfurling.
  */
 
-export * from './types';
-export * from './registry';
+export * from './types.js';
+export * from './registry.js';
 
-// Export the bundled providers for use in desktop package
-import providers from './providers.json';
-export { providers as oembedProviders };
+// Note: providers.json is imported directly by desktop package
+// to avoid ESM import assertion issues in shared package

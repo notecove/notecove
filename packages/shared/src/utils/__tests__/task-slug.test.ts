@@ -6,8 +6,8 @@ import {
   createSlugMatcher,
   MIN_UNIQUE_PREFIX_LENGTH,
   FULL_ENCODED_LENGTH,
-} from '../task-slug';
-import { compactToUuid } from '../uuid-encoding';
+} from '../task-slug.js';
+import { compactToUuid } from '../uuid-encoding.js';
 
 describe('task-slug', () => {
   // Test Base32 IDs (26 characters)

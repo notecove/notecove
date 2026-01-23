@@ -8,7 +8,7 @@ import type { HandlerContext } from '../ipc/handlers/types';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
-import type { UpdateTaskInput, TaskPriority } from '@notecove/shared';
+import type { UpdateTaskInput, TaskPriority, TaskColor } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 import { formatTaskSlug } from '@notecove/shared';
 
@@ -97,11 +97,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     Body: {
       title: string;
       projectSlugPrefix: string;
+      stateId?: string;
       typeId?: string;
       priority?: number;
+      color?: string;
       parentTaskId?: string;
       folderId?: string;
-      description?: string;
+      content?: string;
     };
   }>('/cli/tasks', async (request, reply) => {
     if (!handlerContext) {
@@ -112,11 +114,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     const {
       title,
       projectSlugPrefix,
+      stateId,
       typeId,
       priority,
+      color,
       parentTaskId,
       folderId,
-      description,
+      content,
     } = request.body;
 
     try {
@@ -137,23 +141,27 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const input: {
         title: string;
         projectId: string;
+        stateId?: string;
         typeId?: string;
         priority?: TaskPriority;
+        color?: TaskColor;
         parentTaskId?: string;
         folderId?: string;
-        description?: string;
+        content?: string;
       } = {
         title,
         projectId: project.id,
       };
 
+      if (stateId !== undefined) input.stateId = stateId;
       if (typeId !== undefined) input.typeId = typeId;
       if (priority !== undefined && priority >= 1 && priority <= 5) {
         input.priority = priority as TaskPriority;
       }
+      if (color !== undefined) input.color = color as TaskColor;
       if (parentTaskId !== undefined) input.parentTaskId = parentTaskId;
       if (folderId !== undefined) input.folderId = folderId;
-      if (description !== undefined) input.description = description;
+      if (content !== undefined) input.content = content;
 
       // Use the same logic as the IPC handler - create in database
       const task = await taskRepo.createTask(input);
@@ -182,16 +190,25 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           boardPositions: null,
         });
 
-        // Add task title to CRDT content
+        // Add task title and content to CRDT
         doc.transact(() => {
-          const content = doc.getXmlFragment('content');
-          if (content.length > 0 && task.title) {
-            const firstElement = content.get(0);
+          const contentFragment = doc.getXmlFragment('content');
+          if (contentFragment.length > 0 && task.title) {
+            const firstElement = contentFragment.get(0);
             if (firstElement instanceof Y.XmlElement) {
               const textNode = new Y.XmlText();
               textNode.insert(0, task.title);
               firstElement.insert(0, [textNode]);
             }
+          }
+
+          // Add additional content if provided
+          if (content && contentFragment.length > 0) {
+            const paragraph = new Y.XmlElement('paragraph');
+            const textNode = new Y.XmlText();
+            textNode.insert(0, content);
+            paragraph.insert(0, [textNode]);
+            contentFragment.push([paragraph]);
           }
         });
       }
@@ -226,7 +243,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     const { taskId } = request.params;
 
     try {
-      const { database } = handlerContext;
+      const { database, crdtManager } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
       const task = await taskRepo.getTask(taskId);
 
@@ -235,7 +252,33 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      return formatTaskForCLI(task);
+      // Load the CRDT to extract description
+      let description: string | undefined;
+      try {
+        await crdtManager.loadNote(task.id, task.sdId, true);
+        const doc = crdtManager.getDocument(task.id);
+        if (doc) {
+          const contentFragment = doc.getXmlFragment('content');
+          // Use extractTextFromFragment to get all text, then skip first line (title)
+          const { extractTextFromFragment } = await import('@notecove/shared');
+          const fullText = extractTextFromFragment(contentFragment);
+          const lines = fullText.split('\n');
+          // Skip first line (title) and get the rest
+          const contentLines = lines.slice(1).filter((line) => line.trim().length > 0);
+          if (contentLines.length > 0) {
+            description = contentLines.join('\n');
+          }
+        }
+        await crdtManager.unloadNote(task.id);
+      } catch (err) {
+        // If we can't load CRDT, just continue without description
+        console.error(`Failed to load CRDT for task ${task.id}:`, err);
+      }
+
+      return {
+        ...formatTaskForCLI(task),
+        description,
+      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -278,6 +321,45 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Delete task
+  fastify.delete<{
+    Params: { taskId: string };
+  }>('/cli/tasks/:taskId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+
+    try {
+      const { database, broadcastToAll } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      // Get task before deleting (for broadcast)
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      // Delete task (soft delete)
+      await taskRepo.deleteTask(taskId);
+
+      // Broadcast event
+      broadcastToAll('task:deleted', {
+        taskId,
+        projectId: task.projectId,
+      });
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // List tasks
   fastify.get<{
     Querystring: {
@@ -285,6 +367,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       projectSlugPrefix?: string;
       state?: string;
       priority?: string;
+      type?: string;
+      folder?: string;
       limit?: string;
     };
   }>('/cli/tasks', async (request, reply) => {
@@ -293,7 +377,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { projectSlugPrefix, state, priority, limit } = request.query;
+    const { projectSlugPrefix, state, priority, type, folder, limit } = request.query;
 
     try {
       const { database } = handlerContext;
@@ -325,6 +409,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         if (num >= 1 && num <= 5) {
           filter.priority = num as TaskPriority;
         }
+      }
+
+      if (type !== undefined) {
+        filter.typeId = type;
+      }
+
+      if (folder !== undefined) {
+        filter.folderId = folder;
       }
 
       const tasks = await taskRepo.listTasks(filter);
@@ -488,6 +580,226 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       );
 
       return threadsWithReplies;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get child tasks
+  fastify.get<{
+    Params: { taskId: string };
+  }>('/cli/tasks/:taskId/children', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+
+    try {
+      const { database } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const children = await taskRepo.getChildTasks(taskId);
+
+      return children.map(formatTaskForCLI);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get blocking tasks
+  fastify.get<{
+    Params: { taskId: string };
+  }>('/cli/tasks/:taskId/blockers', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+
+    try {
+      const { database } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const blockers = await taskRepo.getBlockingTasks(taskId);
+
+      return blockers.map(formatTaskForCLI);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Add blocking relationship
+  fastify.post<{
+    Params: { taskId: string };
+    Body: { blockingTaskId: string };
+  }>('/cli/tasks/:taskId/blockers', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const { blockingTaskId } = request.body;
+
+    try {
+      const { database, broadcastToAll } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      const warning = await taskRepo.addBlockingTask(taskId, blockingTaskId);
+
+      broadcastToAll('task:relationship-changed', {
+        taskId,
+        relatedTaskId: blockingTaskId,
+        type: 'blocks',
+      });
+
+      return { success: true, warning };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Remove blocking relationship
+  fastify.delete<{
+    Params: { taskId: string; blockerId: string };
+  }>('/cli/tasks/:taskId/blockers/:blockerId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId, blockerId } = request.params;
+
+    try {
+      const { database, broadcastToAll } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      await taskRepo.removeBlockingTask(taskId, blockerId);
+
+      broadcastToAll('task:relationship-changed', {
+        taskId,
+        relatedTaskId: blockerId,
+        type: 'blocks',
+      });
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get discovered-from tasks
+  fastify.get<{
+    Params: { taskId: string };
+  }>('/cli/tasks/:taskId/discovered-from', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+
+    try {
+      const { database } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      const discoveredFromTasks = await taskRepo.getDiscoveredFromTasks(taskId);
+
+      return discoveredFromTasks.map(formatTaskForCLI);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Add discovered-from relationship
+  fastify.post<{
+    Params: { taskId: string };
+    Body: { sourceTaskId: string };
+  }>('/cli/tasks/:taskId/discovered-from', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const { sourceTaskId } = request.body;
+
+    try {
+      const { database, broadcastToAll } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      await taskRepo.addDiscoveredFrom(taskId, sourceTaskId);
+
+      broadcastToAll('task:relationship-changed', {
+        taskId,
+        relatedTaskId: sourceTaskId,
+        type: 'discovered_from',
+      });
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Project operations (Phase 6.6)
+  fastify.get('/cli/projects', async (_request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const projects = await projectRepo.listProjects();
+
+      return projects;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get project by slug prefix
+  fastify.get<{
+    Params: { slugPrefix: string };
+  }>('/cli/projects/:slugPrefix', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { slugPrefix } = request.params;
+
+    try {
+      const { database } = handlerContext;
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const projects = await projectRepo.listProjects();
+      const project = projects.find((p: ProjectCache) => p.slugPrefix === slugPrefix);
+
+      if (!project) {
+        reply.code(404).send({ error: `Project not found: ${slugPrefix}` });
+        return;
+      }
+
+      return project;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

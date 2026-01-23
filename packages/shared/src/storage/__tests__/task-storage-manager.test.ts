@@ -6,10 +6,10 @@
  */
 
 import * as Y from 'yjs';
-import { TaskStorageManager } from '../task-storage-manager';
-import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format';
-import type { FileSystemAdapter, FileStats, TaskLogPaths } from '../types';
-import type { TaskSyncState } from '../../database/schema';
+import { TaskStorageManager } from '../task-storage-manager.js';
+import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format.js';
+import type { FileSystemAdapter, FileStats, TaskLogPaths } from '../types.js';
+import type { TaskSyncState } from '../../database/schema.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {

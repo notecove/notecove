@@ -2,8 +2,8 @@
  * Error handling utilities
  */
 
-import type { ErrorHandler, ErrorHandlerRegistry } from './types';
-import { AppError } from './types';
+import type { ErrorHandler, ErrorHandlerRegistry } from './types.js';
+import { AppError } from './types.js';
 
 /**
  * Simple error handler registry

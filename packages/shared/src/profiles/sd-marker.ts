@@ -8,8 +8,8 @@
  * The marker file is named "SD-TYPE" and contains either "dev" or "prod".
  */
 
-import type { FileSystemAdapter } from '../storage/types';
-import type { SDType } from './types';
+import type { FileSystemAdapter } from '../storage/types.js';
+import type { SDType } from './types.js';
 
 /** Filename for the SD type marker */
 const SD_TYPE_FILENAME = 'SD-TYPE';

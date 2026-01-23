@@ -8,11 +8,11 @@
  */
 
 import * as Y from 'yjs';
-import { LogWriter } from './log-writer';
-import { LogReader } from './log-reader';
-import { SnapshotReader } from './snapshot-reader';
-import type { FileSystemAdapter } from './types';
-import type { NoteSyncState } from '../database/schema';
+import { LogWriter } from './log-writer.js';
+import { LogReader } from './log-reader.js';
+import { SnapshotReader } from './snapshot-reader.js';
+import type { FileSystemAdapter } from './types.js';
+import type { NoteSyncState } from '../database/schema.js';
 
 /** Paths needed for note storage operations */
 export interface NoteLogPaths {

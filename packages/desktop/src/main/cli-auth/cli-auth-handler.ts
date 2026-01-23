@@ -1,9 +1,6 @@
 import { BrowserWindow } from 'electron';
 import crypto from 'crypto';
-import {
-  storeCLIAuthorization,
-  type CLIAuthorization,
-} from './cli-auth-store.js';
+import { storeCLIAuthorization, type CLIAuthorization } from './cli-auth-store.js';
 
 export interface CLIAuthRequest {
   requestId: string;

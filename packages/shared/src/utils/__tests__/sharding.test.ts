@@ -2,7 +2,7 @@
  * Sharding Utilities Tests
  */
 
-import { getShardedPath, getShardedDir, isShardedPath } from '../sharding';
+import { getShardedPath, getShardedDir, isShardedPath } from '../sharding.js';
 
 describe('Sharding Utilities', () => {
   describe('getShardedPath', () => {

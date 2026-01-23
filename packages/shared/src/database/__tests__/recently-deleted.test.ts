@@ -7,7 +7,7 @@ import {
   RECENTLY_DELETED_FOLDER_PREFIX,
   getRecentlyDeletedFolderId,
   isRecentlyDeletedFolder,
-} from '../types';
+} from '../types.js';
 
 describe('Recently Deleted Folder Utilities', () => {
   describe('constants', () => {

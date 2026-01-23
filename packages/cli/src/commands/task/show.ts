@@ -1,21 +1,52 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
-import type { ShowTaskOptions } from '../../types.js';
+import { getConfigOrFail, getClient, resolveSlugOrExit } from '../../utils/index.js';
+import type { ShowTaskOptions, TaskResponse } from '../../types.js';
 import chalk from 'chalk';
 
 export const showCommand = new Command('show')
   .description('Show task details')
-  .argument('<taskId>', 'Task ID or slug')
+  .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
   .option('--json', 'Output as JSON')
-  .action(async (taskId: string, options: ShowTaskOptions) => {
+  .action(async (slug: string, options: ShowTaskOptions) => {
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
     try {
+      // Resolve slug to task ID
+      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
       const task = await client.getTask(taskId);
 
       if (options.json) {
-        console.log(JSON.stringify(task, null, 2));
+        // Fetch all related data for JSON output
+        interface TaskWithRelations extends TaskResponse {
+          parent?: TaskResponse | null;
+          children?: TaskResponse[];
+          blockers?: TaskResponse[];
+          discoveredFrom?: TaskResponse[];
+        }
+        const jsonOutput: TaskWithRelations = { ...task };
+
+        // Fetch parent if exists
+        if (task.parentTaskId) {
+          jsonOutput.parent = await client.getTask(task.parentTaskId);
+        }
+
+        // Fetch children if any
+        if (task.childCount && task.childCount > 0) {
+          jsonOutput.children = await client.getChildTasks(taskId);
+        }
+
+        // Fetch blockers if any
+        if (task.blockerCount && task.blockerCount > 0) {
+          jsonOutput.blockers = await client.getBlockingTasks(taskId);
+        }
+
+        // Fetch discovered-from if any
+        if (task.discoveredFromCount && task.discoveredFromCount > 0) {
+          jsonOutput.discoveredFrom = await client.getDiscoveredFromTasks(taskId);
+        }
+
+        console.log(JSON.stringify(jsonOutput, null, 2));
         return;
       }
 
@@ -33,6 +64,51 @@ export const showCommand = new Command('show')
       console.log('');
       console.log(`Created:  ${new Date(task.created).toLocaleString()}`);
       console.log(`Modified: ${new Date(task.modified).toLocaleString()}`);
+
+      // Show parent if exists
+      if (task.parentTaskId) {
+        console.log('');
+        const parent = await client.getTask(task.parentTaskId);
+        console.log(chalk.bold('Parent:'));
+        console.log(`  ${chalk.cyan(parent.slug.short)} - ${parent.title}`);
+      }
+
+      // Show children if any
+      if (task.childCount && task.childCount > 0) {
+        console.log('');
+        console.log(chalk.bold(`Subtasks (${task.childCount}):`));
+        const children = await client.getChildTasks(taskId);
+        for (const child of children) {
+          const stateLabel = child.stateName ? chalk.gray(` [${child.stateName}]`) : '';
+          console.log(`  ${chalk.cyan(child.slug.short)} - ${child.title}${stateLabel}`);
+        }
+      }
+
+      // Show blockers if any
+      if (task.blockerCount && task.blockerCount > 0) {
+        console.log('');
+        console.log(chalk.bold(`Blocked by (${task.blockerCount}):`));
+        const blockers = await client.getBlockingTasks(taskId);
+        for (const blocker of blockers) {
+          // Check if blocker is in a terminal state
+          const isComplete =
+            blocker.stateName?.toLowerCase().includes('done') ||
+            blocker.stateName?.toLowerCase().includes('complete');
+          const status = isComplete ? chalk.green('✓') : chalk.yellow('○');
+          console.log(`  ${status} ${chalk.cyan(blocker.slug.short)} - ${blocker.title}`);
+        }
+      }
+
+      // Show discovered-from if any
+      if (task.discoveredFromCount && task.discoveredFromCount > 0) {
+        console.log('');
+        console.log(chalk.bold(`Discovered from (${task.discoveredFromCount}):`));
+        const discoveredFrom = await client.getDiscoveredFromTasks(taskId);
+        for (const source of discoveredFrom) {
+          const stateLabel = source.stateName ? chalk.gray(` [${source.stateName}]`) : '';
+          console.log(`  ${chalk.cyan(source.slug.short)} - ${source.title}${stateLabel}`);
+        }
+      }
 
       if (task.description) {
         console.log('');

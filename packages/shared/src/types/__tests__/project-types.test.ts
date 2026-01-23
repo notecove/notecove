@@ -1,4 +1,4 @@
-import { validateSlugPrefix, SLUG_PREFIX_REGEX, SLUG_PREFIX_MAX_LENGTH } from '../project-types';
+import { validateSlugPrefix, SLUG_PREFIX_REGEX, SLUG_PREFIX_MAX_LENGTH } from '../project-types.js';
 
 describe('project-types', () => {
   describe('validateSlugPrefix', () => {

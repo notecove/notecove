@@ -3,7 +3,7 @@
  */
 
 import * as Y from 'yjs';
-import { extractTitleFromFragment, extractTitleFromDoc } from '../title-extractor';
+import { extractTitleFromFragment, extractTitleFromDoc } from '../title-extractor.js';
 
 describe('extractTitleFromFragment', () => {
   it('should extract title from paragraph', () => {

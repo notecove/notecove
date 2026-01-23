@@ -2,7 +2,7 @@
  * Shared types for NoteCove
  */
 
-import type { TaskPriority, TaskColor } from './types/task-types';
+import type { TaskPriority, TaskColor } from './types/task-types.js';
 
 /**
  * UUID type alias for clarity
@@ -115,5 +115,5 @@ export interface CreateStorageDirParams {
 }
 
 // Re-export task and project types
-export * from './types/task-types';
-export * from './types/project-types';
+export * from './types/task-types.js';
+export * from './types/project-types.js';

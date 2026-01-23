@@ -5,8 +5,8 @@
  * The lock prevents multiple app instances from using the same profile.
  */
 
-import { ProfileLock } from '../profile-lock';
-import type { FileSystemAdapter } from '../../storage/types';
+import { ProfileLock } from '../profile-lock.js';
+import type { FileSystemAdapter } from '../../storage/types.js';
 
 /**
  * Create a mock filesystem adapter for testing

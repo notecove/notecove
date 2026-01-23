@@ -1,6 +1,6 @@
-import { ImageStorage, isValidImageId, hashImageContent } from '../image-storage';
-import type { FileSystemAdapter, SyncDirectoryConfig, FileStats } from '../types';
-import { SyncDirectoryStructure } from '../sd-structure';
+import { ImageStorage, isValidImageId, hashImageContent } from '../image-storage.js';
+import type { FileSystemAdapter, SyncDirectoryConfig, FileStats } from '../types.js';
+import { SyncDirectoryStructure } from '../sd-structure.js';
 
 /**
  * Mock file system adapter for testing

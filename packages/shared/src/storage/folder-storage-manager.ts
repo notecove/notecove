@@ -8,12 +8,12 @@
  */
 
 import * as Y from 'yjs';
-import { LogWriter } from './log-writer';
-import { LogReader } from './log-reader';
-import { SnapshotReader } from './snapshot-reader';
+import { LogWriter } from './log-writer.js';
+import { LogReader } from './log-reader.js';
+import { SnapshotReader } from './snapshot-reader.js';
 // VectorClockEntry used for snapshot format
-import type { FileSystemAdapter } from './types';
-import type { FolderSyncState } from '../database/schema';
+import type { FileSystemAdapter } from './types.js';
+import type { FolderSyncState } from '../database/schema.js';
 
 /** Vector clock format stored in DB */
 export interface VectorClock {

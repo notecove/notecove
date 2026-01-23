@@ -1,12 +1,6 @@
 import { ipcMain } from 'electron';
-import {
-  approveCLIAuthRequest,
-  denyCLIAuthRequest,
-} from '../../cli-auth/cli-auth-handler.js';
-import {
-  listCLIAuthorizations,
-  revokeCLIAuthorization,
-} from '../../cli-auth/cli-auth-store.js';
+import { approveCLIAuthRequest, denyCLIAuthRequest } from '../../cli-auth/cli-auth-handler.js';
+import { listCLIAuthorizations, revokeCLIAuthorization } from '../../cli-auth/cli-auth-store.js';
 
 /**
  * Register CLI auth IPC handlers.

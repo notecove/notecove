@@ -19,6 +19,7 @@ export interface TaskResponse {
   priority?: number;
   typeId?: string;
   typeName?: string;
+  color?: string;
   folderId?: string;
   folderPath?: string;
   parentTaskId?: string;
@@ -28,18 +29,27 @@ export interface TaskResponse {
   deleted: boolean;
   childCount?: number;
   blockerCount?: number;
+  discoveredFromCount?: number;
 }
 
 export interface CreateTaskOptions {
+  state?: string;
   type?: string;
   priority?: number;
+  color?: string;
   folder?: string;
-  description?: string;
+  parent?: string;
+  block?: string[];
+  discoveredFrom?: string;
+  content?: string;
 }
 
 export interface ListTaskOptions {
+  project?: string;
   state?: string;
   priority?: number;
+  type?: string;
+  folder?: string;
   limit?: number;
   json?: boolean;
 }
@@ -73,4 +83,19 @@ export interface CommentThreadResponse {
   resolvedBy: string | null;
   resolvedAt: number | null;
   replies: CommentReplyResponse[];
+}
+
+export interface ProjectResponse {
+  id: string;
+  name: string;
+  slugPrefix: string;
+  sdId: string;
+  defaultFolderId: string | null;
+  deleted: boolean;
+  created: number;
+  modified: number;
+  stateCount: number;
+  typeCount: number;
+  taskCount: number;
+  activeTaskCount: number;
 }

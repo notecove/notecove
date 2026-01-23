@@ -4,10 +4,10 @@
  * Tests for reading and listing snapshot files.
  */
 
-import { SnapshotReader } from '../snapshot-reader';
-import { createSnapshotFile } from '../binary-format';
-import type { FileSystemAdapter, FileStats } from '../types';
-import type { VectorClockEntry } from '../binary-format';
+import { SnapshotReader } from '../snapshot-reader.js';
+import { createSnapshotFile } from '../binary-format.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
+import type { VectorClockEntry } from '../binary-format.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {

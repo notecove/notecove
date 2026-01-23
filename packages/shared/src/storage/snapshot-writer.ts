@@ -19,8 +19,8 @@ import {
   writeVectorClock,
   SNAPSHOT_STATUS_COMPLETE,
   type VectorClockEntry,
-} from './binary-format';
-import type { FileSystemAdapter } from './types';
+} from './binary-format.js';
+import type { FileSystemAdapter } from './types.js';
 
 export class SnapshotWriter {
   /**

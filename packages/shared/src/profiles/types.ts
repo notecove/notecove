@@ -8,7 +8,7 @@
  * @see PLAN-profiles.md for full requirements
  */
 
-import { generateBase32Id } from '../utils/id-generation';
+import { generateBase32Id } from '../utils/id-generation.js';
 
 /**
  * Profile mode determines storage location, privacy settings, and available features.

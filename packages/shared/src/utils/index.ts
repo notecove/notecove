@@ -2,17 +2,17 @@
  * Utility functions
  */
 
-export * from './tag-extractor';
-export * from './link-extractor';
-export * from './resolve-links';
-export * from './web-link-utils';
-export * from './uuid-encoding';
-export * from './heading-extractor';
-export * from './task-slug';
-export * from './note-slug';
-export * from './kanban-filter';
-export * from './wikilink-parser';
-export * from './folder-path';
-export * from './vector-clock';
-export * from './sharding';
-export * from './id-generation';
+export * from './tag-extractor.js';
+export * from './link-extractor.js';
+export * from './resolve-links.js';
+export * from './web-link-utils.js';
+export * from './uuid-encoding.js';
+export * from './heading-extractor.js';
+export * from './task-slug.js';
+export * from './note-slug.js';
+export * from './kanban-filter.js';
+export * from './wikilink-parser.js';
+export * from './folder-path.js';
+export * from './vector-clock.js';
+export * from './sharding.js';
+export * from './id-generation.js';

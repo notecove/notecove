@@ -4,14 +4,14 @@
  * Tests for crash-safe snapshot file writing.
  */
 
-import { SnapshotWriter } from '../snapshot-writer';
+import { SnapshotWriter } from '../snapshot-writer.js';
 import {
   parseSnapshotFile,
   SNAPSHOT_STATUS_INCOMPLETE,
   SNAPSHOT_STATUS_COMPLETE,
-} from '../binary-format';
-import type { FileSystemAdapter, FileStats } from '../types';
-import type { VectorClockEntry } from '../binary-format';
+} from '../binary-format.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
+import type { VectorClockEntry } from '../binary-format.js';
 
 // Extended mock FS with seekWrite capability
 function createMockFs(): FileSystemAdapter & {

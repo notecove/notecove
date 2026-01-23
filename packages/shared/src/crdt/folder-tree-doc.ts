@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { UUID, FolderData } from '../types';
+import type { UUID, FolderData } from '../types.js';
 
 /**
  * CRDT document for folder tree within a single Sync Directory (SD)

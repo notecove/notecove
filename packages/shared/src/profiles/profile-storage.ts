@@ -8,10 +8,10 @@
  * Profile data: ~/Library/Application Support/NoteCove/profiles/<profile-id>/
  */
 
-import type { FileSystemAdapter } from '../storage/types';
-import type { Profile, ProfileMode, ProfilesConfig } from './types';
-import { createEmptyProfilesConfig, createProfile } from './types';
-import { isFullUuid, uuidToCompact } from '../utils/uuid-encoding';
+import type { FileSystemAdapter } from '../storage/types.js';
+import type { Profile, ProfileMode, ProfilesConfig } from './types.js';
+import { createEmptyProfilesConfig, createProfile } from './types.js';
+import { isFullUuid, uuidToCompact } from '../utils/uuid-encoding.js';
 
 /** Filename for the profiles configuration */
 const PROFILES_CONFIG_FILENAME = 'profiles.json';

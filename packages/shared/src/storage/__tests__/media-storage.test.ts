@@ -4,9 +4,9 @@ import {
   getMimeTypeFromExtension,
   getExtensionFromMimeType,
   isSupportedMimeType,
-} from '../media-storage';
-import type { FileSystemAdapter, SyncDirectoryConfig, FileStats } from '../types';
-import { SyncDirectoryStructure } from '../sd-structure';
+} from '../media-storage.js';
+import type { FileSystemAdapter, SyncDirectoryConfig, FileStats } from '../types.js';
+import { SyncDirectoryStructure } from '../sd-structure.js';
 
 /**
  * Mock file system adapter for testing

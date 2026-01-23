@@ -1,6 +1,6 @@
 import http from 'http';
 import type { NotecoveConfig } from '../config/types.js';
-import type { TaskResponse, CommentThreadResponse } from '../types.js';
+import type { TaskResponse, CommentThreadResponse, ProjectResponse } from '../types.js';
 
 export class APIClient {
   constructor(
@@ -58,11 +58,7 @@ export class APIClient {
     projectSlugPrefix: string;
     cwd: string;
   }): Promise<{ approved: boolean; sharedSecret?: string }> {
-    return this.request<{ approved: boolean; sharedSecret?: string }>(
-      'POST',
-      '/cli/auth',
-      params
-    );
+    return this.request<{ approved: boolean; sharedSecret?: string }>('POST', '/cli/auth', params);
   }
 
   async healthCheck(): Promise<{ status: string }> {
@@ -73,11 +69,13 @@ export class APIClient {
   async createTask(input: {
     title: string;
     projectSlugPrefix: string;
+    stateId?: string;
     typeId?: string;
     priority?: number;
+    color?: string;
     parentTaskId?: string;
     folderId?: string;
-    description?: string;
+    content?: string;
   }): Promise<TaskResponse> {
     return this.request<TaskResponse>('POST', '/cli/tasks', input);
   }
@@ -99,16 +97,24 @@ export class APIClient {
     return this.request<TaskResponse>('PATCH', `/cli/tasks/${taskId}`, updates);
   }
 
+  async deleteTask(taskId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('DELETE', `/cli/tasks/${taskId}`);
+  }
+
   async listTasks(filter?: {
     projectSlugPrefix?: string;
     state?: string;
     priority?: number;
+    type?: string;
+    folder?: string;
     limit?: number;
   }): Promise<TaskResponse[]> {
     const params = new URLSearchParams();
     if (filter?.projectSlugPrefix) params.set('projectSlugPrefix', filter.projectSlugPrefix);
     if (filter?.state) params.set('state', filter.state);
     if (filter?.priority !== undefined) params.set('priority', String(filter.priority));
+    if (filter?.type) params.set('type', filter.type);
+    if (filter?.folder) params.set('folder', filter.folder);
     if (filter?.limit !== undefined) params.set('limit', String(filter.limit));
 
     const query = params.toString();
@@ -153,5 +159,50 @@ export class APIClient {
 
   async getTaskComments(taskId: string): Promise<CommentThreadResponse[]> {
     return this.request<CommentThreadResponse[]>('GET', `/cli/tasks/${taskId}/comments`);
+  }
+
+  async getChildTasks(taskId: string): Promise<TaskResponse[]> {
+    return this.request<TaskResponse[]>('GET', `/cli/tasks/${taskId}/children`);
+  }
+
+  async getBlockingTasks(taskId: string): Promise<TaskResponse[]> {
+    return this.request<TaskResponse[]>('GET', `/cli/tasks/${taskId}/blockers`);
+  }
+
+  async addBlockingTask(
+    taskId: string,
+    blockingTaskId: string
+  ): Promise<{ success: boolean; warning?: string }> {
+    return this.request<{ success: boolean; warning?: string }>(
+      'POST',
+      `/cli/tasks/${taskId}/blockers`,
+      { blockingTaskId }
+    );
+  }
+
+  async removeBlockingTask(taskId: string, blockingTaskId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>(
+      'DELETE',
+      `/cli/tasks/${taskId}/blockers/${blockingTaskId}`
+    );
+  }
+
+  async getDiscoveredFromTasks(taskId: string): Promise<TaskResponse[]> {
+    return this.request<TaskResponse[]>('GET', `/cli/tasks/${taskId}/discovered-from`);
+  }
+
+  async addDiscoveredFrom(taskId: string, sourceTaskId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('POST', `/cli/tasks/${taskId}/discovered-from`, {
+      sourceTaskId,
+    });
+  }
+
+  // Project operations (Phase 6.6)
+  async listProjects(): Promise<ProjectResponse[]> {
+    return this.request<ProjectResponse[]>('GET', '/cli/projects');
+  }
+
+  async getProject(slugPrefix: string): Promise<ProjectResponse> {
+    return this.request<ProjectResponse>('GET', `/cli/projects/${slugPrefix}`);
   }
 }

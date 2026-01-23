@@ -15,8 +15,8 @@ import {
   writeTerminationSentinel,
   LOG_HEADER_SIZE,
   decodeVarint,
-} from './binary-format';
-import type { FileSystemAdapter } from './types';
+} from './binary-format.js';
+import type { FileSystemAdapter } from './types.js';
 
 /** Default rotation size: 10 MB */
 const DEFAULT_ROTATION_SIZE = 10 * 1024 * 1024;

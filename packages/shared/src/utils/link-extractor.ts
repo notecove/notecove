@@ -9,8 +9,8 @@
  * Links are stored as note IDs internally, but displayed with note titles in the UI.
  */
 
-import type { UUID } from '../types';
-import { normalizeNoteId } from './id-utils';
+import type { UUID } from '../types.js';
+import { normalizeNoteId } from './id-utils.js';
 
 /**
  * Regex pattern for matching inter-note links (backward compatible, no heading support)

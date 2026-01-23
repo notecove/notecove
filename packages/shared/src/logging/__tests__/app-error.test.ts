@@ -1,4 +1,4 @@
-import { AppError, ErrorCategory } from '../types';
+import { AppError, ErrorCategory } from '../types.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 

@@ -7,7 +7,7 @@
  */
 
 import * as Y from 'yjs';
-import type { UUID } from '../types';
+import type { UUID } from '../types.js';
 import type {
   Project,
   StateConfig,
@@ -15,8 +15,8 @@ import type {
   KanbanBoardConfig,
   KanbanColumnConfig,
   CreateProjectInput,
-} from '../types/project-types';
-import { DEFAULT_STATES, DEFAULT_TYPES } from '../types/project-types';
+} from '../types/project-types.js';
+import { DEFAULT_STATES, DEFAULT_TYPES } from '../types/project-types.js';
 
 /**
  * CRDT document for a project

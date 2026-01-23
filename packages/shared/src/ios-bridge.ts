@@ -22,26 +22,26 @@ import {
   type UpdateFileMetadata,
   type SnapshotFileMetadata,
   type PackFileMetadata,
-} from './crdt';
-import { extractHeadingsFromFragment, type HeadingInfo } from './utils/heading-extractor';
+} from './crdt/index.js';
+import { extractHeadingsFromFragment, type HeadingInfo } from './utils/heading-extractor.js';
 import {
   parseLogFile,
   createLogFile,
   writeLogRecord,
   LOG_HEADER_SIZE,
-} from './storage/binary-format';
-import { generateCompactId } from './utils/uuid-encoding';
-import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync';
-import type { CommentThread, CommentReply, CommentReaction } from './comments/types';
-import { extractTags as sharedExtractTags } from './utils/tag-extractor';
+} from './storage/binary-format.js';
+import { generateCompactId } from './utils/uuid-encoding.js';
+import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync.js';
+import type { CommentThread, CommentReply, CommentReaction } from './comments/types.js';
+import { extractTags as sharedExtractTags } from './utils/tag-extractor.js';
 import {
   buildFolderPath as sharedBuildFolderPath,
   getFolderPathForNote as sharedGetFolderPathForNote,
-} from './utils/folder-path';
+} from './utils/folder-path.js';
 import {
   getRecentlyDeletedFolderId as sharedGetRecentlyDeletedFolderId,
   isRecentlyDeletedFolder as sharedIsRecentlyDeletedFolder,
-} from './database/types';
+} from './database/types.js';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {

@@ -2,8 +2,8 @@
  * Activity Sync Tests
  */
 
-import { ActivitySync, ActivitySyncCallbacks } from '../activity-sync';
-import { FileSystemAdapter } from '../types';
+import { ActivitySync, ActivitySyncCallbacks } from '../activity-sync.js';
+import { FileSystemAdapter } from '../types.js';
 
 // Helper to sleep for testing
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

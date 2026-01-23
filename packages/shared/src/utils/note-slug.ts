@@ -12,9 +12,9 @@
  * universal "note-" prefix since notes are not scoped to projects.
  */
 
-import type { UUID } from '../types';
-import { normalizeUuid, compactToUuid, isCompactUuid } from './uuid-encoding';
-import { isValidBase32Id } from './id-generation';
+import type { UUID } from '../types.js';
+import { normalizeUuid, compactToUuid, isCompactUuid } from './uuid-encoding.js';
+import { isValidBase32Id } from './id-generation.js';
 
 /**
  * Fixed prefix for all note slugs

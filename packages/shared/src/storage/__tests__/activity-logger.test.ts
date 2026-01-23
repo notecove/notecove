@@ -2,8 +2,8 @@
  * Activity Logger Tests
  */
 
-import { ActivityLogger } from '../activity-logger';
-import { FileSystemAdapter } from '../types';
+import { ActivityLogger } from '../activity-logger.js';
+import { FileSystemAdapter } from '../types.js';
 
 describe('ActivityLogger', () => {
   let mockFs: jest.Mocked<FileSystemAdapter>;

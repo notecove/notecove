@@ -5,7 +5,7 @@
  * Each project has configurable states, types, and Kanban boards.
  */
 
-import type { UUID } from '../types';
+import type { UUID } from '../types.js';
 
 /**
  * Project definition

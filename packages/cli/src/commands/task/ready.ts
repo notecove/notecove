@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { getConfigOrFail, getClient, groupBy } from '../../utils/index.js';
 import chalk from 'chalk';
 
 interface ReadyTaskOptions {
@@ -10,7 +10,7 @@ interface ReadyTaskOptions {
 
 export const readyCommand = new Command('ready')
   .description('List tasks ready to work on (not terminal, no blockers)')
-  .option('--priority <n>', 'Filter by priority (1-5)', parseInt)
+  .option('--priority <n>', 'Filter by minimum priority (1-5)', parseInt)
   .option('--limit <n>', 'Limit number of results', parseInt)
   .option('--json', 'Output as JSON')
   .action(async (options: ReadyTaskOptions) => {
@@ -30,19 +30,25 @@ export const readyCommand = new Command('ready')
       }
 
       if (tasks.length === 0) {
-        console.log(chalk.yellow('No ready tasks found'));
+        console.log(chalk.dim('No tasks are ready to work on.'));
+        console.log(chalk.dim('All tasks are either completed or blocked.'));
         return;
       }
 
-      console.log(chalk.bold.green(`\n✓ ${tasks.length} task(s) ready to work on:\n`));
+      console.log(chalk.bold(`\n✓ ${tasks.length} task(s) ready to work on:\n`));
 
-      for (const task of tasks) {
-        const priorityStr = task.priority ? ` [P${task.priority}]` : '';
-        console.log(
-          chalk.cyan(task.slug.short) + chalk.gray(priorityStr) + chalk.gray(' • ') + task.title
-        );
-        if (task.stateName) {
-          console.log(`  State: ${task.stateName}`);
+      // Group by priority (highest first)
+      const byPriority = groupBy(tasks, (t) => t.priority || 0);
+      for (const priority of [5, 4, 3, 2, 1, 0]) {
+        const priorityTasks = byPriority[priority] || [];
+        if (priorityTasks.length === 0) continue;
+
+        const priorityLabel =
+          priority > 0 ? chalk.bold(`Priority ${priority}:`) : chalk.dim('No priority:');
+        console.log(priorityLabel);
+        for (const task of priorityTasks) {
+          const stateLabel = task.stateName ? chalk.gray(` [${task.stateName}]`) : '';
+          console.log(`  ${chalk.cyan(task.slug.short)} - ${task.title}${stateLabel}`);
         }
         console.log();
       }

@@ -5,7 +5,7 @@
  * Filename format: snapshot_<total-changes>_<instance-id>.yjson
  */
 
-import type { UUID } from '../types';
+import type { UUID } from '../types.js';
 
 export const SNAPSHOT_FORMAT_VERSION = 1;
 

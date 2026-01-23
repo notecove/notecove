@@ -1,5 +1,5 @@
-import { ConsoleLogger } from '../console-logger';
-import { LogLevel } from '../types';
+import { ConsoleLogger } from '../console-logger.js';
+import { LogLevel } from '../types.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 

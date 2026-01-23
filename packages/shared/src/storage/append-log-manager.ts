@@ -8,13 +8,17 @@
  */
 
 import * as Y from 'yjs';
-import { NoteStorageManager, type VectorClock, type NoteSyncStateDb } from './note-storage-manager';
-import { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager';
-import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager';
-import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage';
-import { LogSync } from './log-sync';
-import type { FileSystemAdapter } from './types';
-import { getShardedPath } from '../utils/sharding';
+import {
+  NoteStorageManager,
+  type VectorClock,
+  type NoteSyncStateDb,
+} from './note-storage-manager.js';
+import { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager.js';
+import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager.js';
+import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage.js';
+import { LogSync } from './log-sync.js';
+import type { FileSystemAdapter } from './types.js';
+import { getShardedPath } from '../utils/sharding.js';
 
 /** Storage Directory registration */
 interface SDRegistration {

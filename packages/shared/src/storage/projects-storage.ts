@@ -9,10 +9,10 @@
  */
 
 import * as Y from 'yjs';
-import { LogWriter } from './log-writer';
-import { LogReader } from './log-reader';
-import { SnapshotReader } from './snapshot-reader';
-import type { FileSystemAdapter } from './types';
+import { LogWriter } from './log-writer.js';
+import { LogReader } from './log-reader.js';
+import { SnapshotReader } from './snapshot-reader.js';
+import type { FileSystemAdapter } from './types.js';
 
 /** Vector clock format stored in DB */
 export interface VectorClock {

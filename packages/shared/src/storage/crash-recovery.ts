@@ -11,9 +11,9 @@
  */
 
 import * as Y from 'yjs';
-import { SnapshotReader } from './snapshot-reader';
-import { LogReader } from './log-reader';
-import type { FileSystemAdapter } from './types';
+import { SnapshotReader } from './snapshot-reader.js';
+import { LogReader } from './log-reader.js';
+import type { FileSystemAdapter } from './types.js';
 
 /** Vector clock format */
 interface VectorClock {

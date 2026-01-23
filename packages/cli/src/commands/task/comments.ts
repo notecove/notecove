@@ -41,7 +41,9 @@ export const commentsCommand = new Command('comments')
         return;
       }
 
-      console.log(chalk.bold(`\nComments on ${chalk.cyan(task.slug.short)} (${comments.length}):\n`));
+      console.log(
+        chalk.bold(`\nComments on ${chalk.cyan(task.slug.short)} (${comments.length}):\n`)
+      );
 
       for (const thread of comments) {
         const resolvedLabel = thread.resolved ? chalk.green('[Resolved]') : '';

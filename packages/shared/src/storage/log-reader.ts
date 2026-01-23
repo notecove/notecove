@@ -9,8 +9,8 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */
 // Non-null assertions required for desktop's noUncheckedIndexedAccess
 
-import { readLogHeader, readLogRecord, LOG_HEADER_SIZE } from './binary-format';
-import type { FileSystemAdapter } from './types';
+import { readLogHeader, readLogRecord, LOG_HEADER_SIZE } from './binary-format.js';
+import type { FileSystemAdapter } from './types.js';
 
 /** Information about a log file */
 export interface LogFileInfo {

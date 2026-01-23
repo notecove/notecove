@@ -14,9 +14,9 @@ import {
   processWikilinks,
   resolveWikilinkMarkers,
   type ProseMirrorNode,
-} from '../markdown-to-prosemirror';
-import { extractFrontmatter, generateFrontmatter } from '../frontmatter';
-import { extractTags } from '../../utils/tag-extractor';
+} from '../markdown-to-prosemirror.js';
+import { extractFrontmatter, generateFrontmatter } from '../frontmatter.js';
+import { extractTags } from '../../utils/tag-extractor.js';
 
 describe('Markdown Import Integration Tests', () => {
   describe('YAML Frontmatter', () => {

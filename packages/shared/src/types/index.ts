@@ -2,14 +2,11 @@
  * Re-export all types from a central location
  */
 
-// Core types
-export * from '../types';
-
 // Task types
-export * from './task-types';
+export * from './task-types.js';
 
 // Project types
-export * from './project-types';
+export * from './project-types.js';
 
 // Instance types
-export * from './instance-types';
+export * from './instance-types.js';

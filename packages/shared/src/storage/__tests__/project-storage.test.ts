@@ -5,10 +5,14 @@
  */
 
 import * as Y from 'yjs';
-import { ProjectStorage, type ProjectLogPaths, type ProjectSyncStateDb } from '../project-storage';
-import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format';
-import type { FileSystemAdapter, FileStats } from '../types';
-import { ProjectDoc } from '../../crdt/project-doc';
+import {
+  ProjectStorage,
+  type ProjectLogPaths,
+  type ProjectSyncStateDb,
+} from '../project-storage.js';
+import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
+import { ProjectDoc } from '../../crdt/project-doc.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {

@@ -14,9 +14,9 @@ import {
   createMigrationLock,
   removeMigrationLock,
   isMigrationLocked,
-} from '../sd-version';
-import { CURRENT_SD_VERSION } from '../types';
-import type { FileSystemAdapter } from '../../types';
+} from '../sd-version.js';
+import { CURRENT_SD_VERSION } from '../types.js';
+import type { FileSystemAdapter } from '../../types.js';
 
 describe('SD Version Management', () => {
   let mockFs: jest.Mocked<FileSystemAdapter>;

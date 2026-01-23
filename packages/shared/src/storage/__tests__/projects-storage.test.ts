@@ -3,8 +3,12 @@
  */
 
 import * as Y from 'yjs';
-import { ProjectsStorage, type VectorClock, type ProjectsSyncStateDb } from '../projects-storage';
-import type { FileSystemAdapter } from '../types';
+import {
+  ProjectsStorage,
+  type VectorClock,
+  type ProjectsSyncStateDb,
+} from '../projects-storage.js';
+import type { FileSystemAdapter } from '../types.js';
 
 describe('ProjectsStorage', () => {
   let fs: jest.Mocked<FileSystemAdapter>;

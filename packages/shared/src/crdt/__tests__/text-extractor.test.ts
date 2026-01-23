@@ -5,7 +5,11 @@
  */
 
 import * as Y from 'yjs';
-import { extractTextFromFragment, extractSnippet, extractTextAndSnippet } from '../text-extractor';
+import {
+  extractTextFromFragment,
+  extractSnippet,
+  extractTextAndSnippet,
+} from '../text-extractor.js';
 
 describe('extractTextFromFragment', () => {
   it('should separate paragraphs with newlines', () => {

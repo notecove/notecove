@@ -5,8 +5,8 @@
  * Used when extracting titles and snippets for the notes list.
  */
 
-import { LINK_PATTERN } from './link-extractor';
-import { isFullUuid } from './uuid-encoding';
+import { LINK_PATTERN } from './link-extractor.js';
+import { isFullUuid } from './uuid-encoding.js';
 
 /**
  * Function type for resolving a note ID to its title.

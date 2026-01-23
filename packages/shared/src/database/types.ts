@@ -23,8 +23,8 @@ import type {
   CommentThreadCache,
   CommentReplyCache,
   CommentReactionCache,
-} from './schema';
-import type { UUID } from '../types';
+} from './schema.js';
+import type { UUID } from '../types.js';
 
 /**
  * Constants for special virtual folders

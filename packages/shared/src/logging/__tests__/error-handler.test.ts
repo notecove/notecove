@@ -6,9 +6,9 @@ import {
   unregisterErrorHandler,
   handleError,
   withErrorHandling,
-} from '../error-handler';
-import { AppError, ErrorCategory } from '../types';
-import type { ErrorHandler } from '../types';
+} from '../error-handler.js';
+import { AppError, ErrorCategory } from '../types.js';
+import type { ErrorHandler } from '../types.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/require-await */
 

@@ -2,10 +2,10 @@
  * CRDT Core - Yjs-based document management
  */
 
-export { NoteDoc, type CommentChangeEvent, type CommentChangeEventType } from './note-doc';
-export { FolderTreeDoc } from './folder-tree-doc';
-export { ProjectDoc } from './project-doc';
-export { ProjectsDoc } from './projects-doc';
+export { NoteDoc, type CommentChangeEvent, type CommentChangeEventType } from './note-doc.js';
+export { FolderTreeDoc } from './folder-tree-doc.js';
+export { ProjectDoc } from './project-doc.js';
+export { ProjectsDoc } from './projects-doc.js';
 export {
   UpdateType,
   UPDATE_FORMAT_VERSION,
@@ -14,7 +14,7 @@ export {
   encodeUpdateFile,
   decodeUpdateFile,
   type UpdateFileMetadata,
-} from './update-format';
+} from './update-format.js';
 export {
   SNAPSHOT_FORMAT_VERSION,
   parseSnapshotFilename,
@@ -28,7 +28,7 @@ export {
   type SnapshotData,
   type SnapshotFileMetadata,
   type VectorClock,
-} from './snapshot-format';
+} from './snapshot-format.js';
 export {
   PACK_FORMAT_VERSION,
   parsePackFilename,
@@ -39,7 +39,11 @@ export {
   type PackData,
   type PackUpdateEntry,
   type PackFileMetadata,
-} from './pack-format';
-export { DEFAULT_GC_CONFIG, type GCConfig, type GCStats } from './gc-config';
-export { extractTitleFromFragment, extractTitleFromDoc } from './title-extractor';
-export { extractTextFromFragment, extractSnippet, extractTextAndSnippet } from './text-extractor';
+} from './pack-format.js';
+export { DEFAULT_GC_CONFIG, type GCConfig, type GCStats } from './gc-config.js';
+export { extractTitleFromFragment, extractTitleFromDoc } from './title-extractor.js';
+export {
+  extractTextFromFragment,
+  extractSnippet,
+  extractTextAndSnippet,
+} from './text-extractor.js';

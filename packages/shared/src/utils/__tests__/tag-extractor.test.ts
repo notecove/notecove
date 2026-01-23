@@ -2,7 +2,7 @@
  * Unit tests for tag extraction utilities
  */
 
-import { extractTags, HASHTAG_PATTERN, MAX_TAG_LENGTH } from '../tag-extractor';
+import { extractTags, HASHTAG_PATTERN, MAX_TAG_LENGTH } from '../tag-extractor.js';
 
 describe('tag-extractor', () => {
   describe('extractTags', () => {

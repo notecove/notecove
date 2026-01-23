@@ -1,12 +1,15 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { getConfigOrFail, getClient, coloredDot, priorityBars } from '../../utils/index.js';
 import type { ListTaskOptions } from '../../types.js';
 import chalk from 'chalk';
 
 export const listCommand = new Command('list')
   .description('List tasks')
+  .option('--project <slug>', 'Filter by project slug prefix')
   .option('--state <state>', 'Filter by state name')
   .option('--priority <n>', 'Filter by priority (1-5)', parseInt)
+  .option('--type <type>', 'Filter by type ID')
+  .option('--folder <id>', 'Filter by folder ID')
   .option('--limit <n>', 'Limit number of results', parseInt)
   .option('--json', 'Output as JSON')
   .action(async (options: ListTaskOptions) => {
@@ -15,9 +18,11 @@ export const listCommand = new Command('list')
 
     try {
       const tasks = await client.listTasks({
-        projectSlugPrefix: config.projectSlugPrefix,
+        projectSlugPrefix: options.project || config.projectSlugPrefix,
         state: options.state,
         priority: options.priority,
+        type: options.type,
+        folder: options.folder,
         limit: options.limit || 50,
       });
 
@@ -34,15 +39,17 @@ export const listCommand = new Command('list')
       console.log(chalk.bold(`\nTasks (${tasks.length}):\n`));
 
       for (const task of tasks) {
-        const slug = chalk.cyan(task.slug.short);
-        const title = task.title;
-        const state = task.stateName || 'Unknown';
-        const priority = task.priority ? `P${task.priority}` : '';
+        const stateIndicator = coloredDot(task.stateColor);
+        const blockedIndicator =
+          task.blockerCount && task.blockerCount > 0 ? chalk.yellow(' ⚠') : '';
+        const priorityDisplay = priorityBars(task.priority);
+        const slug = chalk.cyan(task.slug.short.padEnd(15));
 
-        console.log(`  ${slug}  ${title}`);
-        console.log(`    State: ${state}${priority ? `, Priority: ${priority}` : ''}`);
-        console.log('');
+        console.log(
+          `${stateIndicator} ${slug} ${priorityDisplay} ${task.title}${blockedIndicator}`
+        );
       }
+      console.log();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(chalk.red('Failed to list tasks:'), message);

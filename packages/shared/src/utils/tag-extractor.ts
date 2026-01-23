@@ -5,8 +5,8 @@
  * Pattern: #tagname (must start with a letter, followed by letters, numbers, or underscores)
  */
 
-import { getUrlRanges, type UrlRange } from './web-link-utils';
-import { isValidHeadingId } from './heading-extractor';
+import { getUrlRanges, type UrlRange } from './web-link-utils.js';
+import { isValidHeadingId } from './heading-extractor.js';
 
 /**
  * Maximum allowed length for a tag name (excluding the # prefix)

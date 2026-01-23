@@ -10,8 +10,8 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */
 // Non-null assertions required for desktop's noUncheckedIndexedAccess
 
-import { parseSnapshotFile, readSnapshotHeader, type VectorClockEntry } from './binary-format';
-import type { FileSystemAdapter } from './types';
+import { parseSnapshotFile, readSnapshotHeader, type VectorClockEntry } from './binary-format.js';
+import type { FileSystemAdapter } from './types.js';
 
 /** Information about a snapshot file */
 export interface SnapshotFileInfo {

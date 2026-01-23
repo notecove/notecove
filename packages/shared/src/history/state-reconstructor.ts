@@ -6,7 +6,7 @@
  */
 
 import * as Y from 'yjs';
-import type { HistoryUpdate } from './timeline-builder';
+import type { HistoryUpdate } from './timeline-builder.js';
 
 /**
  * Point in time to reconstruct document state

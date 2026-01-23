@@ -6,7 +6,7 @@
 
 import * as fs from 'fs/promises';
 import * as Y from 'yjs';
-import { decodeSnapshotFile } from '../crdt/snapshot-format';
+import { decodeSnapshotFile } from '../crdt/snapshot-format.js';
 
 // Function to extract text from Yjs document
 function extractText(doc: Y.Doc): string {

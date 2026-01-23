@@ -10,7 +10,7 @@ import {
   SNAPSHOT_FORMAT_VERSION,
   type SnapshotData,
   type VectorClock,
-} from '../snapshot-format';
+} from '../snapshot-format.js';
 
 describe('snapshot-format', () => {
   describe('parseSnapshotFilename', () => {

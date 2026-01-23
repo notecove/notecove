@@ -840,6 +840,7 @@ const handleDeny = () => {
 - [x] ✅ Update plan docs
 
 **Implementation:**
+
 - `packages/desktop/src/main/ipc/handlers/cli-auth-handlers.ts` - IPC handlers
 - `packages/desktop/src/preload/api/cli-auth-api.ts` - Preload API
 - `packages/desktop/src/renderer/src/App.tsx` - Dialog integration
@@ -1128,11 +1129,13 @@ Files to modify:
 **Files Created:**
 
 New files (not in original plan):
+
 - `packages/shared/src/constants/instance-registry.ts` - Shared helper functions
 - `packages/desktop/src/main/ipc/handlers/cli-auth-handlers.ts` - IPC handlers
 - `packages/desktop/src/preload/api/cli-auth-api.ts` - Preload API types
 
 Modified files:
+
 - `packages/desktop/src/main/index.ts` - Added CLI server startup/shutdown, IPC handler registration
 - `packages/desktop/src/renderer/src/App.tsx` - Integrated CLI auth dialog
 - `packages/desktop/src/renderer/src/types/electron.d.ts` - Added cliAuth API types

@@ -17,15 +17,15 @@ export {
   type LinkReference,
   type MarkdownToProsemirrorOptions,
   type MarkdownToProsemirrorResult,
-} from './markdown-to-prosemirror';
+} from './markdown-to-prosemirror.js';
 export {
   prosemirrorJsonToYXmlFragment,
   type ProseMirrorNode,
   type ProseMirrorMark,
-} from './prosemirror-to-yjs';
+} from './prosemirror-to-yjs.js';
 export {
   extractFrontmatter,
   generateFrontmatter,
   type FrontmatterMetadata,
   type FrontmatterResult,
-} from './frontmatter';
+} from './frontmatter.js';

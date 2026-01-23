@@ -17,7 +17,7 @@
  * - No padding characters (=)
  */
 
-import { isValidBase32Id } from './id-generation';
+import { isValidBase32Id } from './id-generation.js';
 
 // Base64url alphabet
 const BASE64URL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';

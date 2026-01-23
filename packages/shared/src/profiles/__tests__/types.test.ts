@@ -15,7 +15,7 @@ import {
   modeAllowsCloudQuickAdd,
   modeAllowsLinkPreviewChanges,
   modeAsksForUserInfo,
-} from '../types';
+} from '../types.js';
 
 describe('Profile Types', () => {
   describe('Profile interface', () => {

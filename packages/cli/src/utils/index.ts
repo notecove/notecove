@@ -1,10 +1,7 @@
 import { findNotecoveConfig, getConfigOrFail } from '../config/notecove-file.js';
 import { APIClient } from '../client/api-client.js';
 import type { NotecoveConfig } from '../config/types.js';
-import {
-  listInstances,
-  isInstanceAlive,
-} from '@notecove/shared/constants/instance-registry';
+import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import chalk from 'chalk';
 
@@ -27,3 +24,7 @@ export async function getClient(config: NotecoveConfig): Promise<APIClient> {
 }
 
 export { getConfigOrFail, findNotecoveConfig };
+
+// Re-export utilities
+export * from './slug.js';
+export * from './output.js';

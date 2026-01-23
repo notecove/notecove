@@ -46,6 +46,10 @@ export interface TaskCache extends Task {
   childCount: number;
   /** Whether task has uncompleted blockers */
   hasUncompletedBlockers: boolean;
+  /** Total number of blocking tasks */
+  blockerCount: number;
+  /** Number of discovered-from relationships */
+  discoveredFromCount: number;
   /** Project slug prefix for slug generation */
   projectSlugPrefix: string;
 }
@@ -120,6 +124,8 @@ interface TaskRow {
   type_name: string | null;
   child_count: number;
   uncompleted_blocker_count: number;
+  blocker_count: number;
+  discovered_from_count: number;
   project_slug_prefix: string;
 }
 
@@ -774,6 +780,12 @@ export class TaskRepository {
          WHERE tr.task_id = t.note_id
          AND tr.relationship_type = 'blocks'
          AND bps.is_terminal = 0) as uncompleted_blocker_count,
+        (SELECT COUNT(*) FROM task_relationships tr
+         WHERE tr.task_id = t.note_id
+         AND tr.relationship_type = 'blocks') as blocker_count,
+        (SELECT COUNT(*) FROM task_relationships tr
+         WHERE tr.task_id = t.note_id
+         AND tr.relationship_type = 'discovered_from') as discovered_from_count,
         p.slug_prefix as project_slug_prefix
       FROM tasks t
       INNER JOIN notes n ON t.note_id = n.id
@@ -1461,6 +1473,12 @@ export class TaskRepository {
          WHERE tr.task_id = t.note_id
          AND tr.relationship_type = 'blocks'
          AND bps.is_terminal = 0) as uncompleted_blocker_count,
+        (SELECT COUNT(*) FROM task_relationships tr
+         WHERE tr.task_id = t.note_id
+         AND tr.relationship_type = 'blocks') as blocker_count,
+        (SELECT COUNT(*) FROM task_relationships tr
+         WHERE tr.task_id = t.note_id
+         AND tr.relationship_type = 'discovered_from') as discovered_from_count,
         p.slug_prefix as project_slug_prefix
       FROM tasks t
       INNER JOIN notes n ON t.note_id = n.id
@@ -1498,6 +1516,8 @@ export class TaskRepository {
       typeName: row.type_name,
       childCount: row.child_count,
       hasUncompletedBlockers: row.uncompleted_blocker_count > 0,
+      blockerCount: row.blocker_count,
+      discoveredFromCount: row.discovered_from_count,
       projectSlugPrefix: row.project_slug_prefix,
     };
   }

@@ -2,8 +2,8 @@
  * Deletion Logger Tests
  */
 
-import { DeletionLogger } from '../deletion-logger';
-import { FileSystemAdapter } from '../types';
+import { DeletionLogger } from '../deletion-logger.js';
+import { FileSystemAdapter } from '../types.js';
 
 describe('DeletionLogger', () => {
   let mockFs: jest.Mocked<FileSystemAdapter>;

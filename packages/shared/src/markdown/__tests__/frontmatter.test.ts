@@ -1,4 +1,8 @@
-import { extractFrontmatter, generateFrontmatter, type FrontmatterMetadata } from '../frontmatter';
+import {
+  extractFrontmatter,
+  generateFrontmatter,
+  type FrontmatterMetadata,
+} from '../frontmatter.js';
 
 describe('extractFrontmatter', () => {
   it('should extract valid frontmatter with all fields', () => {

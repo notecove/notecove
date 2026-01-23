@@ -4,9 +4,9 @@
  * Handles converting .yjson update files to .crdtlog files.
  */
 
-import { LogWriter } from './log-writer';
-import { decodeUpdateFile, parseUpdateFilename } from '../crdt/update-format';
-import type { FileSystemAdapter } from './types';
+import { LogWriter } from './log-writer.js';
+import { decodeUpdateFile, parseUpdateFilename } from '../crdt/update-format.js';
+import type { FileSystemAdapter } from './types.js';
 
 /** Result of a migration operation */
 export interface StorageMigrationResult {

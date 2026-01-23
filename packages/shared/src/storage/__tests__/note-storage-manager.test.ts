@@ -8,10 +8,10 @@
 // Y.Text has a proper toString() method, ESLint just doesn't know about it
 
 import * as Y from 'yjs';
-import { NoteStorageManager } from '../note-storage-manager';
-import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format';
-import type { FileSystemAdapter, FileStats, NotePaths } from '../types';
-import type { NoteSyncState } from '../../database/schema';
+import { NoteStorageManager } from '../note-storage-manager.js';
+import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format.js';
+import type { FileSystemAdapter, FileStats, NotePaths } from '../types.js';
+import type { NoteSyncState } from '../../database/schema.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {

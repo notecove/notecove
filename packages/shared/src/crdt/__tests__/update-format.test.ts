@@ -4,7 +4,7 @@ import {
   generateUpdateFilename,
   encodeUpdateFile,
   decodeUpdateFile,
-} from '../update-format';
+} from '../update-format.js';
 
 describe('update-format', () => {
   describe('parseUpdateFilename', () => {

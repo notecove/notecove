@@ -13,8 +13,8 @@ import {
   extractLinkReferences,
   convertLinksToImportMarkers,
   resolveImportLinkMarkers,
-} from '../markdown-to-prosemirror';
-import type { ProseMirrorNode } from '../prosemirror-to-yjs';
+} from '../markdown-to-prosemirror.js';
+import type { ProseMirrorNode } from '../prosemirror-to-yjs.js';
 
 describe('markdownToProsemirror', () => {
   describe('paragraphs', () => {

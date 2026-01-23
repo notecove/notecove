@@ -5,10 +5,10 @@
  */
 
 import * as Y from 'yjs';
-import { StorageMigration } from '../migration';
-import { encodeUpdateFile } from '../../crdt/update-format';
-import { LogReader } from '../log-reader';
-import type { FileSystemAdapter, FileStats } from '../types';
+import { StorageMigration } from '../migration.js';
+import { encodeUpdateFile } from '../../crdt/update-format.js';
+import { LogReader } from '../log-reader.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
 
 // Mock FileSystemAdapter
 function createMockFs(): FileSystemAdapter & {

@@ -8,9 +8,9 @@
 // Y.Text has a proper toString() method, ESLint just doesn't know about it
 
 import * as Y from 'yjs';
-import { AppendLogManager } from '../append-log-manager';
-import type { FileSystemAdapter, FileStats } from '../types';
-import type { NoteSyncState, FolderSyncState } from '../../database/schema';
+import { AppendLogManager } from '../append-log-manager.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
+import type { NoteSyncState, FolderSyncState } from '../../database/schema.js';
 
 // Mock FileSystemAdapter
 function createMockFs(): FileSystemAdapter & {

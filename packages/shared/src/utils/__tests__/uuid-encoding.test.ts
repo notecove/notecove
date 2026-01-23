@@ -12,7 +12,7 @@ import {
   isFullUuid,
   normalizeUuid,
   generateCompactId,
-} from '../uuid-encoding';
+} from '../uuid-encoding.js';
 
 describe('uuid-encoding', () => {
   // Test vectors - known UUID to compact mappings

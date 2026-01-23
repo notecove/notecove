@@ -1848,11 +1848,7 @@ declare global {
 
       cliAuth: {
         onAuthRequest: (
-          callback: (request: {
-            requestId: string;
-            projectSlugPrefix: string;
-            cwd: string;
-          }) => void
+          callback: (request: { requestId: string; projectSlugPrefix: string; cwd: string }) => void
         ) => () => void;
         approveAuthRequest: (requestId: string) => void;
         denyAuthRequest: (requestId: string) => void;

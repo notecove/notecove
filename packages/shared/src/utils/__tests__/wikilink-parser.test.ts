@@ -4,7 +4,7 @@ import {
   hasWikilinks,
   wikilinkMatchesTitle,
   type ParsedWikilink,
-} from '../wikilink-parser';
+} from '../wikilink-parser.js';
 
 describe('parseWikilink', () => {
   it('should parse simple wikilink with note title only', () => {

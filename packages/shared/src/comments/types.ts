@@ -8,8 +8,8 @@
  * @see plans/note-comments/PLAN.md
  */
 
-import type { UUID } from '../types';
-import { generateCompactId } from '../utils/uuid-encoding';
+import type { UUID } from '../types.js';
+import { generateCompactId } from '../utils/uuid-encoding.js';
 
 /**
  * A comment thread anchored to a text selection in a note.

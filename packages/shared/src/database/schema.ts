@@ -4,7 +4,7 @@
  * and indexing CRDT data for fast access
  */
 
-import type { UUID } from '../types';
+import type { UUID } from '../types.js';
 
 /**
  * Note cache entry

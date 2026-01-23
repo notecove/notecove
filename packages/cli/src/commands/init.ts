@@ -50,9 +50,7 @@ export const initCommand = new Command('init')
       });
     } catch (error: unknown) {
       console.error(chalk.red('\nFailed to connect to Notecove app'));
-      console.error(
-        chalk.dim(error instanceof Error ? error.message : String(error))
-      );
+      console.error(chalk.dim(error instanceof Error ? error.message : String(error)));
       process.exit(1);
     }
 

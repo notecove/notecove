@@ -14,7 +14,7 @@ import {
   storedToRuntimeSettings,
   mergePollingSettings,
   PollingGroupStoredSettings,
-} from '../polling-group';
+} from '../polling-group.js';
 
 describe('PollingGroup', () => {
   let pollingGroup: PollingGroup;

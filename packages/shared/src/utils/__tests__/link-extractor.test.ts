@@ -10,7 +10,7 @@ import {
   extractHeadingFromLink,
   isSameNoteLink,
   parseLink,
-} from '../link-extractor';
+} from '../link-extractor.js';
 
 describe('link-extractor', () => {
   describe('LINK_PATTERN', () => {

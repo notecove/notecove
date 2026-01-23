@@ -1,4 +1,4 @@
-import { generateBase32Id, isValidBase32Id } from '../id-generation';
+import { generateBase32Id, isValidBase32Id } from '../id-generation.js';
 
 describe('id-generation', () => {
   describe('generateBase32Id', () => {

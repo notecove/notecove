@@ -14,7 +14,7 @@ import {
   ensureHeadingId,
   findAndEnsureHeadingId,
   type HeadingInfo,
-} from '../heading-extractor';
+} from '../heading-extractor.js';
 
 describe('heading-extractor', () => {
   describe('generateHeadingSlug', () => {

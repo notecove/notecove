@@ -4,9 +4,9 @@
  * Tests for append-only CRDT log file writer.
  */
 
-import { LogWriter } from '../log-writer';
-import { parseLogFile, LOG_HEADER_SIZE } from '../binary-format';
-import type { FileSystemAdapter, FileStats } from '../types';
+import { LogWriter } from '../log-writer.js';
+import { parseLogFile, LOG_HEADER_SIZE } from '../binary-format.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {

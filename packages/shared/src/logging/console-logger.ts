@@ -4,8 +4,8 @@
  * Useful for testing and development
  */
 
-import type { Logger, LogLevel, LogEntry } from './types';
-import { LogLevel as LogLevelEnum } from './types';
+import type { Logger, LogLevel, LogEntry } from './types.js';
+import { LogLevel as LogLevelEnum } from './types.js';
 
 /**
  * Console logger

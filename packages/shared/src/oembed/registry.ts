@@ -7,7 +7,7 @@
  * @see https://oembed.com/providers.json
  */
 
-import type { OEmbedProvider, OEmbedProviderEndpoint } from './types';
+import type { OEmbedProvider, OEmbedProviderEndpoint } from './types.js';
 
 /**
  * Result of looking up a provider endpoint for a URL

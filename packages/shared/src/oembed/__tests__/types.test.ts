@@ -12,7 +12,7 @@ import {
   DEFAULT_OEMBED_NODE_ATTRS,
   isRetryableError,
   getOEmbedErrorMessage,
-} from '../types';
+} from '../types.js';
 
 describe('oEmbed types', () => {
   describe('OEmbedResponse types', () => {

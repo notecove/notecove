@@ -1,5 +1,5 @@
-import { NoteDoc } from '../note-doc';
-import type { NoteMetadata, UUID } from '../../types';
+import { NoteDoc } from '../note-doc.js';
+import type { NoteMetadata, UUID } from '../../types.js';
 
 describe('NoteDoc', () => {
   const noteId = 'test-note-123' as UUID;

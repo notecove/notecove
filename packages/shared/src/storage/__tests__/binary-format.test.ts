@@ -33,7 +33,7 @@ import {
   createSnapshotFile,
   parseSnapshotFile,
   type VectorClockEntry,
-} from '../binary-format';
+} from '../binary-format.js';
 
 describe('Varint (LEB128) Encoding', () => {
   describe('encodeVarint', () => {

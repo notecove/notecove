@@ -5,7 +5,7 @@ import {
   COMMENT_MAX_LENGTH,
   COMMENT_WARN_LENGTH,
   type CommentReaction,
-} from '../types';
+} from '../types.js';
 
 describe('Comment Types', () => {
   describe('generateCommentId', () => {

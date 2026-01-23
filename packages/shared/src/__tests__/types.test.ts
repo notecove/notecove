@@ -1,4 +1,4 @@
-import type { NoteMetadata, FolderData, UserInfo, UUID } from '../types';
+import type { NoteMetadata, FolderData, UserInfo, UUID } from '../types.js';
 
 describe('Types', () => {
   describe('NoteMetadata', () => {

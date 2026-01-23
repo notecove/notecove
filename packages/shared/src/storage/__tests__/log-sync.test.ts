@@ -5,9 +5,9 @@
  */
 
 import * as Y from 'yjs';
-import { LogSync, type LogSyncCallbacks } from '../log-sync';
-import { createLogFile } from '../binary-format';
-import type { FileSystemAdapter, FileStats } from '../types';
+import { LogSync, type LogSyncCallbacks } from '../log-sync.js';
+import { createLogFile } from '../binary-format.js';
+import type { FileSystemAdapter, FileStats } from '../types.js';
 
 // Mock FileSystemAdapter
 function createMockFs(): FileSystemAdapter & {

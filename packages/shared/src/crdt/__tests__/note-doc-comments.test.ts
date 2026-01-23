@@ -1,7 +1,7 @@
 // Jest test file for NoteDoc comment functionality
 import * as Y from 'yjs';
-import { NoteDoc } from '../note-doc';
-import type { CommentThread, CommentReply, CommentReaction } from '../../comments/types';
+import { NoteDoc } from '../note-doc.js';
+import type { CommentThread, CommentReply, CommentReaction } from '../../comments/types.js';
 
 describe('NoteDoc Comments', () => {
   let noteDoc: NoteDoc;

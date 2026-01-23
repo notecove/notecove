@@ -22,8 +22,8 @@ import {
   parseLink,
   isCompactUuid,
   isFullUuid,
-} from '../../utils/link-extractor';
-import { isValidBase32Id } from '../../utils/id-generation';
+} from '../../utils/link-extractor.js';
+import { isValidBase32Id } from '../../utils/id-generation.js';
 
 // ============================================================================
 // Types

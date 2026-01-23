@@ -1,5 +1,10 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
+import {
+  getConfigOrFail,
+  getClient,
+  resolveSlugOrExit,
+  resolveSlugsOrExit,
+} from '../../utils/index.js';
 import chalk from 'chalk';
 
 interface ChangeTaskOptions {
@@ -7,6 +12,16 @@ interface ChangeTaskOptions {
   state?: string;
   priority?: number;
   type?: string;
+  color?: string;
+  parent?: string | false;
+  block?: string[];
+  unblock?: string[];
+  discoveredFrom?: string;
+}
+
+// Helper to collect multiple values
+function collect(value: string, previous: string[]): string[] {
+  return previous.concat([value]);
 }
 
 export const changeCommand = new Command('change')
@@ -16,41 +31,57 @@ export const changeCommand = new Command('change')
   .option('--state <name>', 'New state name')
   .option('--priority <n>', 'New priority (1-5)', parseInt)
   .option('--type <name>', 'New type name')
+  .option('--color <color>', 'New color (hex color)')
+  .option('--parent <slug>', 'Set parent task')
+  .option('--no-parent', 'Remove parent task')
+  .option('--block <slug>', 'Add blocking task (can use multiple times)', collect, [])
+  .option('--unblock <slug>', 'Remove blocking task (can use multiple times)', collect, [])
+  .option('--discovered-from <slug>', 'Add discovered-from relationship')
   .action(async (slug: string, options: ChangeTaskOptions) => {
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
     // Validate that at least one option is provided
-    if (!options.title && !options.state && !options.priority && !options.type) {
+    const hasFieldUpdate =
+      options.title ||
+      options.state ||
+      options.priority !== undefined ||
+      options.type ||
+      options.color ||
+      options.parent !== undefined;
+    const hasRelationshipUpdate =
+      (options.block && options.block.length > 0) ||
+      (options.unblock && options.unblock.length > 0) ||
+      options.discoveredFrom;
+
+    if (!hasFieldUpdate && !hasRelationshipUpdate) {
       console.error(chalk.red('Error: At least one option must be provided'));
-      console.log('Available options: --title, --state, --priority, --type');
+      console.log(
+        'Field options: --title, --state, --priority, --type, --color, --parent, --no-parent'
+      );
+      console.log('Relationship options: --block, --unblock, --discovered-from');
       process.exit(1);
     }
 
     try {
-      // Get the task first to find its ID
-      const tasks = await client.listTasks({
-        projectSlugPrefix: config.projectSlugPrefix,
-        limit: 1000,
-      });
+      // Resolve slug to task ID
+      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
 
-      const task = tasks.find((t) => t.slug.short === slug || t.slug.full === slug);
-
-      if (!task) {
-        console.error(chalk.red(`Task not found: ${slug}`));
-        process.exit(1);
-      }
-
-      // Build the updates object
+      // Build the updates object for field changes
       const updates: {
         title?: string;
         stateId?: string;
         priority?: number;
         typeId?: string | null;
+        color?: string | null;
+        parentTaskId?: string | null;
       } = {};
+
+      let hasUpdates = false;
 
       if (options.title) {
         updates.title = options.title;
+        hasUpdates = true;
       }
 
       if (options.priority !== undefined) {
@@ -59,39 +90,110 @@ export const changeCommand = new Command('change')
           process.exit(1);
         }
         updates.priority = options.priority;
+        hasUpdates = true;
       }
 
-      // For state and type, we need to look them up
-      // For now, we'll just pass the state name and let the server handle it
-      // In a future enhancement, we could fetch available states/types and validate
       if (options.state) {
-        // TODO: Look up state by name to get ID
-        // For now, assume the user provides state ID
         updates.stateId = options.state;
+        hasUpdates = true;
       }
 
       if (options.type) {
-        // TODO: Look up type by name to get ID
-        // For now, assume the user provides type ID
         updates.typeId = options.type;
+        hasUpdates = true;
       }
 
-      // Update the task
-      const updatedTask = await client.updateTask(task.id, updates);
+      if (options.color) {
+        updates.color = options.color;
+        hasUpdates = true;
+      }
 
+      // Handle parent task
+      if (options.parent === false) {
+        updates.parentTaskId = null;
+        hasUpdates = true;
+      } else if (options.parent) {
+        const parentId = await resolveSlugOrExit(client, options.parent, config.projectSlugPrefix);
+        updates.parentTaskId = parentId;
+        hasUpdates = true;
+      }
+
+      // Apply field updates
+      if (hasUpdates) {
+        await client.updateTask(taskId, updates);
+      }
+
+      // Handle blocking relationships
+      if (options.block && options.block.length > 0) {
+        const blockerIds = await resolveSlugsOrExit(
+          client,
+          options.block,
+          config.projectSlugPrefix
+        );
+        for (const blockerId of blockerIds) {
+          const result = await client.addBlockingTask(taskId, blockerId);
+          if (result.warning) {
+            console.log(chalk.yellow(`Warning: ${result.warning}`));
+          }
+        }
+      }
+
+      if (options.unblock && options.unblock.length > 0) {
+        const blockerIds = await resolveSlugsOrExit(
+          client,
+          options.unblock,
+          config.projectSlugPrefix
+        );
+        for (const blockerId of blockerIds) {
+          await client.removeBlockingTask(taskId, blockerId);
+        }
+      }
+
+      // Handle discovered-from
+      if (options.discoveredFrom) {
+        const sourceId = await resolveSlugOrExit(
+          client,
+          options.discoveredFrom,
+          config.projectSlugPrefix
+        );
+        await client.addDiscoveredFrom(taskId, sourceId);
+      }
+
+      // Show result
+      const task = await client.getTask(taskId);
       console.log(chalk.green('✓ Task updated'));
-      console.log(`  Slug: ${chalk.cyan(updatedTask.slug.short)}`);
+      console.log(`  ${chalk.cyan(task.slug.short)}: ${task.title}`);
       if (options.title) {
-        console.log(`  Title: ${updatedTask.title}`);
+        console.log(`  Title: ${task.title}`);
       }
-      if (options.state && updatedTask.stateName) {
-        console.log(`  State: ${updatedTask.stateName}`);
+      if (options.state && task.stateName) {
+        console.log(`  State: ${task.stateName}`);
       }
       if (options.priority !== undefined) {
-        console.log(`  Priority: ${updatedTask.priority || 'None'}`);
+        console.log(`  Priority: ${task.priority || 'None'}`);
       }
-      if (options.type && updatedTask.typeName) {
-        console.log(`  Type: ${updatedTask.typeName}`);
+      if (options.type && task.typeName) {
+        console.log(`  Type: ${task.typeName}`);
+      }
+      if (options.color) {
+        console.log(`  Color: ${task.color || 'None'}`);
+      }
+      if (options.parent !== undefined) {
+        if (task.parentTaskId) {
+          const parent = await client.getTask(task.parentTaskId);
+          console.log(`  Parent: ${chalk.cyan(parent.slug.short)}`);
+        } else {
+          console.log(`  Parent: None`);
+        }
+      }
+      if (options.block && options.block.length > 0) {
+        console.log(`  Added ${options.block.length} blocker(s)`);
+      }
+      if (options.unblock && options.unblock.length > 0) {
+        console.log(`  Removed ${options.unblock.length} blocker(s)`);
+      }
+      if (options.discoveredFrom) {
+        console.log(`  Discovered-from relationship added`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
