@@ -83,9 +83,11 @@ Why a new clientID per session?
 
 ### 2.2 Profile ID
 
-**What it is**: A UUID identifying a user profile (storage directory).
+**What it is**: A Base32-encoded unique identifier for a user profile.
 
-**Purpose**: Supports multiple storage directories (SD) per user.
+**Purpose**: Identifies a collection of user preferences and settings, including which storage directories are attached. Supports multiple profiles per installation of NoteCove (e.g., "Development", "Production", "Work").
+
+**Location**: `~/.notecove/profiles.json` contains the list of profiles.
 
 ### 2.3 Note ID
 
@@ -229,9 +231,9 @@ iOS uses a similar architecture but with different implementation details:
                          ↕
 ┌─────────────────────────────────────────────────────────┐
 │                    WKWebView (Editor)                   │
-│  ┌─────────────────────────────────────────────────┐   │
-│  │             TipTap + Yjs (same as desktop)       │   │
-│  └─────────────────────────────────────────────────┘   │
+│  ┌─────────────────────────────────────────────────┐    │
+│  │             TipTap + Yjs (same as desktop)      │    │
+│  └─────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -245,33 +247,48 @@ iOS uses a similar architecture but with different implementation details:
 
 ### 5.1 CRDT Log Files
 
-Each note stores updates in CRDT log files:
+Each note stores updates in CRDT log files using a sharded directory structure:
 
 ```
 <storage-dir>/
   notes/
-    <noteId>/
-      crdt/
-        <instanceId>_<timestamp>.bin    # Update logs
-        snapshot_<timestamp>.bin         # Periodic snapshots
+    <first-char>/           # First character of noteId (sharding)
+      <second-char>/        # Second character of noteId (sharding)
+        <noteId>/
+          logs/
+            <profileId>.<instanceId>.<timestamp>.crdtlog
+          snapshots/
+            <instanceId>_<timestamp>.snapshot
 ```
 
-**Log file format**: Raw Yjs updates (Uint8Array) concatenated together.
+**Log file format** (binary, see `binary-format.ts`):
 
-**Snapshot files**: Full Y.Doc state for faster loading (skip replaying all logs).
+- Header: 4-byte magic (`NCLG`) + 1-byte version
+- Records: `[varint length][8-byte timestamp][varint sequence][data bytes]`
+- Termination sentinel: `0x00` (length=0)
+
+**Snapshot file format**:
+
+- Header: 4-byte magic (`NCSS`) + 1-byte version + 1-byte status (0x00=incomplete, 0x01=complete)
+- Vector clock: Array of `{ instanceId, sequence, offset, filename }` entries
+- Document state: Full Y.Doc binary state
+
+**Vector clock entries** track per-instance sync progress: which log file, byte offset, and sequence number was last processed.
 
 ### 5.2 Vector Clocks
 
-Vector clocks track sync progress per instance:
+Vector clocks track sync progress per instance (stored in snapshot files):
 
-```json
-{
-  "instanceId1": 1705123456789,
-  "instanceId2": 1705123456000
+```typescript
+interface VectorClockEntry {
+  instanceId: string; // Instance UUID
+  sequence: number; // Highest sequence number seen
+  offset: number; // Byte offset in log file
+  filename: string; // Log filename (e.g., "profile.inst.123.crdtlog")
 }
 ```
 
-**Purpose**: When syncing between instances, only fetch updates newer than the vector clock entry.
+**Purpose**: When loading a note, read the snapshot's vector clock to know where to resume reading from each instance's log files. Only replay records with `sequence > vectorClock[instanceId].sequence`.
 
 ### 5.3 Activity Logging
 
@@ -280,16 +297,26 @@ Activity logs track operations for cross-instance sync:
 ```
 <storage-dir>/
   activity/
-    log/
-      <timestamp>_<uuid>.json
+    <profileId>.<instanceId>.log    # One file per profile+instance
 ```
 
-Each activity record includes:
+Each activity log is a text file with one record per line:
 
-- Operation type (update, create, delete, etc.)
-- Note IDs affected
-- Timestamp
-- Instance ID that made the change
+```
+<itemType>|<itemId>|<sequenceNo>
+```
+
+**Item types**: `note`, `task`, `folder`, `project`, `media-note`, `media-task`
+
+**Example**:
+
+```
+note|abc123|42
+task|def456|17
+folder|0|5
+```
+
+**Purpose**: When cloud sync detects changes, read activity logs from other instances to know which items need to be synced. Each instance only writes to its own log file (no multi-writer conflicts).
 
 ## 6. Debugging Guide
 
@@ -321,17 +348,27 @@ Enable verbose logging by checking console for these prefixes:
 
 ### 6.3 CRDT Log Inspection
 
-To inspect CRDT logs:
+Use the built-in inspection tool:
 
-```javascript
-// In Electron main process console
-const fs = require('fs');
-const Y = require('yjs');
+```bash
+# Inspect all records in a .crdtlog file
+node tools/inspect-crdt-log.js path/to/file.crdtlog
 
-const logFile = fs.readFileSync('<path-to-log>.bin');
-const doc = new Y.Doc();
-Y.applyUpdate(doc, logFile);
-console.log(doc.getXmlFragment('content').toJSON());
+# Inspect a specific range of sequence numbers
+node tools/inspect-crdt-log.js path/to/file.crdtlog 10 20
+```
+
+The tool decodes each record and shows:
+
+- Record number, sequence, and byte offset
+- Timestamp
+- Yjs update contents (using `Y.logUpdate`)
+- Decoded structure
+
+For checking recent updates across all logs:
+
+```bash
+node tools/check-recent-crdt-updates.js <storage-dir>
 ```
 
 ## 7. Known Issues & Fixes
