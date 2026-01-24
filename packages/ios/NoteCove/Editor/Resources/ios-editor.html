@@ -45,7 +45,7 @@
     }
 
     #editor {
-      padding: 16px;
+      padding: 16px 16px 16px 48px; /* Extra left padding for collapse buttons */
       min-height: 100%;
       outline: none;
     }
@@ -524,6 +524,64 @@
     .unfurl-retry-btn:active,
     .unfurl-delete-btn:active {
       background: var(--code-bg);
+    }
+
+    /* Collapsible Headings */
+    .ProseMirror .heading-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center; /* Center button with heading text */
+      margin: 0;
+    }
+
+    .ProseMirror .heading-collapse-toggle {
+      /* Touch-optimized toggle button for iOS */
+      position: absolute;
+      left: -40px; /* Position in the left margin space */
+      top: 50%;
+      transform: translateY(-50%); /* Center vertically */
+      flex-shrink: 0;
+      width: 36px; /* 75% of original 48px */
+      height: 36px;
+      border: none;
+      background: transparent;
+      color: var(--placeholder-color);
+      cursor: pointer;
+      font-size: 32px; /* 2x the original 16px */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.15s ease, color 0.15s ease;
+      border-radius: 6px; /* Smaller radius for smaller button */
+      line-height: 1; /* Prevent extra vertical spacing */
+    }
+
+    .ProseMirror .heading-collapse-toggle:active {
+      background-color: rgba(0, 122, 255, 0.15);
+      color: var(--link-color);
+    }
+
+    /* Collapsed content - hidden by decorations */
+    .ProseMirror .collapsed-content {
+      display: none !important;
+    }
+
+    /* Adjust heading margins to work with wrapper */
+    .ProseMirror .heading-wrapper h1,
+    .ProseMirror .heading-wrapper h2,
+    .ProseMirror .heading-wrapper h3 {
+      flex: 1;
+      margin: 0.67em 0;
+    }
+
+    .ProseMirror .heading-wrapper h2 {
+      margin: 0.75em 0;
+    }
+
+    .ProseMirror .heading-wrapper h3 {
+      margin: 0.83em 0;
     }
   </style>
 </head>

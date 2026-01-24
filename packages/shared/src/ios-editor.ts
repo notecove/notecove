@@ -24,6 +24,8 @@ import * as Y from 'yjs';
 import { extractTitleFromDoc } from './crdt/title-extractor.js';
 import { LINK_WITH_HEADING_PATTERN } from './utils/link-extractor.js';
 import { normalizeNoteId } from './utils/id-utils.js';
+import { CollapsibleHeading } from './extensions/ios-collapsible-heading.js';
+import { CollapseDecorations } from './extensions/ios-collapse-decorations.js';
 
 /**
  * Inter-Note Link Extension for iOS
@@ -155,13 +157,28 @@ const iOSInterNoteLink = Extension.create({
             return this.getState(state);
           },
           handleClick(_view, _pos, event) {
-            const target = event.target as HTMLElement;
-            if (!target.classList.contains('inter-note-link')) {
+            let target = event.target as HTMLElement;
+
+            // Walk up the DOM to find the .inter-note-link element
+            // (in case user clicked on text inside the span)
+            let linkElement: HTMLElement | null = null;
+            let currentElement: HTMLElement | null = target;
+            let depth = 0;
+            while (currentElement && depth < 5) {
+              if (currentElement.classList.contains('inter-note-link')) {
+                linkElement = currentElement;
+                break;
+              }
+              currentElement = currentElement.parentElement;
+              depth++;
+            }
+
+            if (!linkElement) {
               return false;
             }
 
-            const noteId = target.getAttribute('data-note-id');
-            const headingId = target.getAttribute('data-heading-id');
+            const noteId = linkElement.getAttribute('data-note-id');
+            const headingId = linkElement.getAttribute('data-heading-id');
 
             // Must have at least noteId or headingId
             if (!noteId && !headingId) {
@@ -785,7 +802,11 @@ function handleItemSelect(
     const noteId = pendingNoteSelection?.noteId ?? item.noteId;
     pendingNoteSelection = null;
 
-    if (isSameNoteHeading) {
+    // IMPORTANT: If linking to a heading in the current note, always use [[#heading]] format
+    // even if the user selected the current note from autocomplete (not typed [[#)
+    const isLinkingToCurrentNote = noteId === currentNoteId;
+
+    if (isSameNoteHeading || isLinkingToCurrentNote) {
       // Same-note heading: use [[#heading-id]] format
       editor
         .chain()
@@ -1120,7 +1141,10 @@ function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
         () => {
           const span = document.createElement('span');
           span.className = className;
-          span.setAttribute('data-note-id', capturedNoteId);
+          // For same-note links, don't set data-note-id (Swift expects it to be nil)
+          if (!capturedIsSameNoteLink) {
+            span.setAttribute('data-note-id', capturedNoteId);
+          }
           if (capturedHeadingId) {
             span.setAttribute('data-heading-id', capturedHeadingId);
           }
@@ -2408,11 +2432,17 @@ const NoteCoveEditor = {
       element: container,
       extensions: [
         StarterKit.configure({
-          heading: { levels: [1, 2, 3] },
+          heading: false, // Use CollapsibleHeading instead
           bulletList: false, // Use custom version that accepts taskItem
           // IMPORTANT: Disable built-in history - Collaboration uses yUndoManager
           history: false,
         }),
+        // CollapsibleHeading with heading IDs and collapse functionality
+        CollapsibleHeading.configure({
+          levels: [1, 2, 3],
+        }),
+        // CollapseDecorations to hide content under collapsed headings
+        CollapseDecorations,
         // Custom BulletList that accepts both listItem and taskItem (matches desktop)
         NotecoveBulletList,
         Underline,

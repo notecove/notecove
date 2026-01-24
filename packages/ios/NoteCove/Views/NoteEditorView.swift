@@ -1174,12 +1174,20 @@ struct TipTapWebView: UIViewRepresentable {
 
                 print("[TipTapWebView] Inter-note link clicked: noteId=\(noteId ?? "nil"), headingId=\(headingId ?? "nil")")
 
-                if let noteId = noteId {
-                    // Cross-note link (may also have heading)
+                // Check if this is a link to the current note
+                let isCurrentNote = noteId == parent.noteId
+
+                if let noteId = noteId, !isCurrentNote {
+                    // Cross-note link to a different note (may also have heading)
                     parent.onNoteLinkClicked?(noteId, headingId)
                 } else if let headingId = headingId {
                     // Same-note heading link - scroll to heading in current editor
+                    // This handles both [[#heading]] and [[currentNoteId#heading]]
+                    print("[TipTapWebView] Same-note heading link, scrolling to: \(headingId)")
                     scrollToHeading(headingId: headingId)
+                } else if let noteId = noteId, isCurrentNote {
+                    // Link to current note without heading - do nothing (already here)
+                    print("[TipTapWebView] Link to current note without heading - already here")
                 }
 
             case "requestNoteTitle":
@@ -1498,30 +1506,31 @@ struct TipTapWebView: UIViewRepresentable {
 
         /// Handle promise-based note search for autocomplete
         private func handleSearchNotesForAutocomplete(query: String, requestId: String) {
+            print("[TipTapWebView] handleSearchNotesForAutocomplete: query='\(query)', requestId=\(requestId)")
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else {
                 // Database not ready, resolve with empty results
+                print("[TipTapWebView] Database not initialized, returning empty results")
                 callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
                 return
             }
 
             do {
-                // Fetch notes, excluding current note
+                // Fetch notes, including current note (for same-note heading links)
                 let allNotes = try dbManager.fetchNotes()
                 let currentNoteId = parent.noteId
+                print("[TipTapWebView] Fetched \(allNotes.count) notes, current note: \(currentNoteId)")
 
                 // Filter by query (case insensitive)
                 let filtered: [NoteRecord]
                 if query.isEmpty {
-                    // Show recent notes, excluding current note
-                    filtered = allNotes.filter { $0.id != currentNoteId }
+                    // Show recent notes, including current note
+                    filtered = allNotes
                 } else {
                     let lowerQuery = query.lowercased()
                     filtered = allNotes.filter { note in
-                        note.id != currentNoteId && (
-                            note.title.lowercased().contains(lowerQuery) ||
-                            note.contentPreview.lowercased().contains(lowerQuery)
-                        )
+                        note.title.lowercased().contains(lowerQuery) ||
+                        note.contentPreview.lowercased().contains(lowerQuery)
                     }
                 }
 
@@ -1533,6 +1542,14 @@ struct TipTapWebView: UIViewRepresentable {
                         "title": note.title,
                         "preview": note.contentPreview
                     ]
+                }
+
+                print("[TipTapWebView] Filtered to \(filtered.count) notes, returning \(results.count) results")
+                if results.count > 0 {
+                    print("[TipTapWebView] First result: '\(results[0]["title"] ?? "nil")'")
+                    if results.count > 1 {
+                        print("[TipTapWebView] Second result: '\(results[1]["title"] ?? "nil")'")
+                    }
                 }
 
                 // Resolve the promise with results
@@ -1579,10 +1596,19 @@ struct TipTapWebView: UIViewRepresentable {
 
         /// Scroll to a heading in the current editor
         private func scrollToHeading(headingId: String) {
+            print("[TipTapWebView] scrollToHeading called with headingId: \(headingId)")
+
             // Use JavaScript to find the heading element and scroll to it
+            // IMPORTANT: Use h1, h2, h3 selector to only match actual heading elements,
+            // not link widgets that also have data-heading-id attributes
             let js = """
             (function() {
-                const heading = document.querySelector('[data-heading-id="\(headingId)"]');
+                console.log('[Swift->JS] Looking for heading with id: \(headingId)');
+
+                // Query for actual heading elements only (h1, h2, h3)
+                const heading = document.querySelector('h1[data-heading-id="\(headingId)"], h2[data-heading-id="\(headingId)"], h3[data-heading-id="\(headingId)"]');
+                console.log('[Swift->JS] Query result:', heading ? heading.tagName + ' "' + heading.textContent.substring(0, 30) + '"' : 'null');
+
                 if (heading) {
                     heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     // Add a brief highlight effect
@@ -1593,11 +1619,12 @@ struct TipTapWebView: UIViewRepresentable {
                     }, 1500);
                     return true;
                 }
+                console.log('[Swift->JS] ERROR: Heading not found!');
                 return false;
             })()
             """
+
             callJS(js)
-            print("[TipTapWebView] Scrolling to heading: \(headingId)")
         }
 
         private func handleAutoSave(noteId: String, updateBase64: String, title: String? = nil) {
@@ -1652,22 +1679,20 @@ struct TipTapWebView: UIViewRepresentable {
             }
 
             do {
-                // Fetch notes, excluding current note
+                // Fetch notes, including current note (for same-note heading links)
                 let allNotes = try dbManager.fetchNotes()
                 let currentNoteId = parent.noteId
 
                 // Filter by query (case insensitive)
                 let filtered: [NoteRecord]
                 if query.isEmpty {
-                    // Show recent notes, excluding current note
-                    filtered = allNotes.filter { $0.id != currentNoteId }
+                    // Show recent notes, including current note
+                    filtered = allNotes
                 } else {
                     let lowerQuery = query.lowercased()
                     filtered = allNotes.filter { note in
-                        note.id != currentNoteId && (
-                            note.title.lowercased().contains(lowerQuery) ||
-                            note.contentPreview.lowercased().contains(lowerQuery)
-                        )
+                        note.title.lowercased().contains(lowerQuery) ||
+                        note.contentPreview.lowercased().contains(lowerQuery)
                     }
                 }
 
