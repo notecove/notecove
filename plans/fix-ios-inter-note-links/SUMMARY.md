@@ -57,6 +57,7 @@ Desktop worked correctly because it used the shared `LINK_WITH_HEADING_PATTERN` 
 **File**: `packages/shared/src/ios-editor.ts`
 
 **Changes**:
+
 - Imported `LINK_WITH_HEADING_PATTERN` from shared utilities
 - Removed local `INTER_NOTE_LINK_PATTERN` definition
 - Replaced all 3 references to use shared pattern
@@ -103,14 +104,14 @@ Desktop worked correctly because it used the shared `LINK_WITH_HEADING_PATTERN` 
 
 ## Files Modified
 
-| File                                                          | Type       | Lines Changed |
-| ------------------------------------------------------------- | ---------- | ------------- |
-| `packages/shared/src/utils/id-utils.ts`                       | NEW        | +92           |
-| `packages/shared/src/utils/__tests__/id-utils.test.ts`        | NEW        | +227          |
-| `packages/shared/src/utils/link-extractor.ts`                 | MODIFIED   | ~15           |
-| `packages/shared/src/utils/__tests__/link-extractor.test.ts`  | MODIFIED   | +120          |
-| `packages/shared/src/__tests__/ios-editor-links.test.ts`      | NEW        | +253          |
-| `packages/shared/src/ios-editor.ts`                           | MODIFIED   | ~30           |
+| File                                                         | Type     | Lines Changed |
+| ------------------------------------------------------------ | -------- | ------------- |
+| `packages/shared/src/utils/id-utils.ts`                      | NEW      | +92           |
+| `packages/shared/src/utils/__tests__/id-utils.test.ts`       | NEW      | +227          |
+| `packages/shared/src/utils/link-extractor.ts`                | MODIFIED | ~15           |
+| `packages/shared/src/utils/__tests__/link-extractor.test.ts` | MODIFIED | +120          |
+| `packages/shared/src/__tests__/ios-editor-links.test.ts`     | NEW      | +253          |
+| `packages/shared/src/ios-editor.ts`                          | MODIFIED | ~30           |
 
 **iOS Bundle**: Rebuilt with `pnpm --filter @notecove/shared build:ios-editor`
 

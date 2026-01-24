@@ -129,13 +129,13 @@ id: {
 
 ## Files to Modify
 
-| File                                       | Change                                                |
-| ------------------------------------------ | ----------------------------------------------------- |
-| `packages/shared/src/ios-editor.ts`        | Import/configure CollapsibleHeading extension         |
-| `packages/shared/src/utils/id-utils.ts`    | Add `generateHeadingId()` if not already shared       |
-| `packages/shared/scripts/build-ios-editor` | Rebuild bundle                                        |
-| iOS app                                    | Clean build, test heading scroll                      |
-| Tests                                      | Add tests for heading ID generation and persistence   |
+| File                                       | Change                                              |
+| ------------------------------------------ | --------------------------------------------------- |
+| `packages/shared/src/ios-editor.ts`        | Import/configure CollapsibleHeading extension       |
+| `packages/shared/src/utils/id-utils.ts`    | Add `generateHeadingId()` if not already shared     |
+| `packages/shared/scripts/build-ios-editor` | Rebuild bundle                                      |
+| iOS app                                    | Clean build, test heading scroll                    |
+| Tests                                      | Add tests for heading ID generation and persistence |
 
 ---
 
@@ -148,7 +148,12 @@ id: {
 ```typescript
 export function generateHeadingId(): string {
   const randomBytes = crypto.getRandomValues(new Uint8Array(6));
-  return 'h_' + btoa(String.fromCharCode(...randomBytes)).replace(/[+/=]/g, '').substring(0, 8);
+  return (
+    'h_' +
+    btoa(String.fromCharCode(...randomBytes))
+      .replace(/[+/=]/g, '')
+      .substring(0, 8)
+  );
 }
 ```
 

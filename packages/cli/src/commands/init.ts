@@ -1,9 +1,6 @@
 import { Command } from 'commander';
 import { findNotecoveConfig, writeNotecoveConfig } from '../config/notecove-file.js';
-import {
-  listInstances,
-  isInstanceAlive,
-} from '@notecove/shared/constants/instance-registry';
+import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import chalk from 'chalk';
 
@@ -33,9 +30,7 @@ export const initCommand = new Command('init')
     );
 
     if (!instance) {
-      console.error(
-        chalk.red(`No running Notecove instance found for profile "${profileId}"`)
-      );
+      console.error(chalk.red(`No running Notecove instance found for profile "${profileId}"`));
       console.log('\nTo see available profiles: notecove profiles');
       process.exit(1);
     }
@@ -61,8 +56,6 @@ export const initCommand = new Command('init')
     console.log(`  notecove task list`);
     console.log(`  notecove task create "My task"`);
     console.log(
-      chalk.dim(
-        '\nNote: Full auth approval flow will be implemented in Phase 5 sections 5.5-5.6'
-      )
+      chalk.dim('\nNote: Full auth approval flow will be implemented in Phase 5 sections 5.5-5.6')
     );
   });
