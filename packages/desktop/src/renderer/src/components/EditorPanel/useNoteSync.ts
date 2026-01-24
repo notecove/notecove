@@ -117,17 +117,25 @@ export function useNoteSync(
         return;
       }
 
-      // REMOVED: We need to send TipTap's initialization updates to main even during loading
-      // so that main's state vector includes renderer's client ID. Without this, subsequent
-      // typing updates from renderer won't apply because main doesn't know about renderer's client.
+      // Ignore updates during the loading phase to prevent spurious updates.
       //
-      // Previously, we ignored updates during isLoadingRef.current to prevent double-writes,
-      // but TipTap's Collaboration extension creates internal Y.js structures during initialization
-      // that add renderer's client ID to the state vector. We must send these to main.
-      // if (isLoadingRef.current) {
-      //   console.log(`[useNoteSync] Ignoring update during loading (origin=${String(origin)})`);
-      //   return;
-      // }
+      // TipTap's Collaboration extension may generate initialization updates when binding
+      // to the Y.Doc, even though the content hasn't changed. These updates would otherwise:
+      // 1. Write to the CRDT log (unnecessary disk writes)
+      // 2. Update the modified timestamp (misleading to users)
+      //
+      // This filter is safe because:
+      // - Yjs handles unknown clientIDs automatically when Y.applyUpdate() is called
+      // - There's no need to "pre-register" renderer's clientID with main
+      // - Once loading completes and user types, their edits will be sent normally
+      //
+      // See: plans/yjs-client-doc-id-architecture/GAP-ANALYSIS.md
+      if (isLoadingRef.current) {
+        console.log(
+          `[useNoteSync] Ignoring update during loading (origin=${String(origin)}, size=${update.length})`
+        );
+        return;
+      }
 
       // DEBUG: Log yDoc content when sending update
       const content = yDoc.getXmlFragment('content');
@@ -246,6 +254,13 @@ export function useNoteSync(
         if (isNewlyCreated) {
           console.log(`[useNoteSync] Setting up newly created note with H1 formatting`);
 
+          // IMPORTANT: For new notes, clear loading flag BEFORE setContent/setHeading
+          // so the structural updates are sent to main process. Without this, the
+          // H1 heading structure is never persisted, and subsequent typing updates
+          // won't reconstruct properly when the note is reloaded.
+          editor.setEditable(!readOnly);
+          setLoadingState(false);
+
           // For new notes, clear any default content and set H1 format
           console.log(`[useNoteSync] Calling setContent('')`);
           editor.commands.setContent('');
@@ -257,18 +272,16 @@ export function useNoteSync(
           // Using ref because isNewlyCreated will be cleared by onNoteLoaded
           shouldFocusAfterLoadRef.current = true;
           focusAttemptedRef.current = false; // Reset so we can attempt focus
+        } else {
+          // For existing notes, clear loading AFTER setEditable to prevent
+          // spurious updates from TipTap's Collaboration extension during initialization
+          editor.setEditable(!readOnly);
+          setLoadingState(false);
         }
 
         // NOTE: loadedNoteIdRef.current is already set at the start of loadNote()
         // to prevent concurrent loads - no need to set it again here
-
-        // Enable editing now that loading is complete
-        editor.setEditable(!readOnly);
         console.log(`[useNoteSync] Called setEditable for note ${noteId}`);
-
-        // IMPORTANT: Clear loading flag AFTER setEditable to prevent
-        // spurious updates from TipTap's Collaboration extension during initialization
-        setLoadingState(false);
 
         // Notify parent that note has been loaded
         onNoteLoaded?.();
@@ -341,10 +354,11 @@ export function useNoteSync(
       if (syncIndicatorTimerRef.current) {
         clearTimeout(syncIndicatorTimerRef.current);
       }
-      // Reset the loaded ref when switching notes
-      if (loadedNoteIdRef.current === noteId) {
-        loadedNoteIdRef.current = null;
-      }
+      // NOTE: We intentionally do NOT reset loadedNoteIdRef here.
+      // The ref prevents duplicate loads when the effect re-runs due to
+      // dependency changes (like isNewlyCreated). Since TipTapEditor uses
+      // key={noteId}, a new component with fresh refs is created when noteId
+      // changes, so the ref automatically starts as null for new notes.
       // Tell main process we're done with this note
       void window.electronAPI.note.unload(noteId);
     };
