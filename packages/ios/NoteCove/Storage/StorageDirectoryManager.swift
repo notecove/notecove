@@ -122,6 +122,16 @@ final class StorageDirectoryManager: ObservableObject {
         // Write profile presence file to SD
         await writeProfilePresence(to: url, sdId: info.id)
 
+        // Sync projects from CRDT to database cache
+        NSLog("[StorageDirectoryManager] Starting full project sync for new SD: %@", info.id)
+        do {
+            try await ProjectsSyncManager.shared.fullSync(sdId: info.id)
+            NSLog("[StorageDirectoryManager] Project sync completed for SD: %@", info.id)
+        } catch {
+            NSLog("[StorageDirectoryManager] Project sync failed: %@", error.localizedDescription)
+            // Don't fail registration if sync fails - user can retry later
+        }
+
         NSLog("[StorageDirectoryManager] Registered new SD: %@ (%@)", info.id, displayName)
         return info
     }
@@ -380,8 +390,10 @@ final class StorageDirectoryManager: ObservableObject {
                     configureActivityMonitor(sdURL: url, sdId: info.id)
 
                     // Write/update profile presence file
-                    Task {
-                        await writeProfilePresence(to: url, sdId: info.id)
+                    let capturedURL = url
+                    let capturedID = info.id
+                    _Concurrency.Task { @MainActor [weak self] in
+                        await self?.writeProfilePresence(to: capturedURL, sdId: capturedID)
                     }
                 }
 
@@ -400,8 +412,10 @@ final class StorageDirectoryManager: ObservableObject {
                 // Configure activity monitor for the new active SD
                 if let url = firstSD.url {
                     configureActivityMonitor(sdURL: url, sdId: firstSD.id)
-                    Task {
-                        await writeProfilePresence(to: url, sdId: firstSD.id)
+                    let capturedURL = url
+                    let capturedID = firstSD.id
+                    _Concurrency.Task { @MainActor [weak self] in
+                        await self?.writeProfilePresence(to: capturedURL, sdId: capturedID)
                     }
                 }
             }
@@ -413,6 +427,21 @@ final class StorageDirectoryManager: ObservableObject {
         // Configure activity logger if we have access
         if restoredAny {
             ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
+        }
+
+        // Sync projects for restored SDs
+        if restoredAny {
+            let directories = registeredDirectories
+            _Concurrency.Task { @MainActor in
+                for info in directories {
+                    NSLog("[StorageDirectoryManager] Checking project sync for restored SD: %@", info.id)
+                    do {
+                        try await ProjectsSyncManager.shared.syncIfNeeded(sdId: info.id)
+                    } catch {
+                        NSLog("[StorageDirectoryManager] Project sync check failed for SD %@: %@", info.id, error.localizedDescription)
+                    }
+                }
+            }
         }
 
         NSLog("[StorageDirectoryManager] Restored %d SDs, active: %@",
@@ -454,7 +483,7 @@ final class StorageDirectoryManager: ObservableObject {
 
         // Set up callback to sync changed notes
         ActivityMonitor.shared.onActivityDetected = { entries in
-            Task {
+            _Concurrency.Task.detached {
                 await BackgroundSyncService.shared.syncFromActivity(entries)
             }
         }
@@ -483,6 +512,20 @@ final class StorageDirectoryManager: ObservableObject {
         // Resume activity monitoring for active SD
         if let activeSD = activeDirectory, let url = activeSD.url {
             configureActivityMonitor(sdURL: url, sdId: activeSD.id)
+        }
+
+        // Check for project updates when resuming
+        if resumedAny {
+            let directories = registeredDirectories
+            _Concurrency.Task { @MainActor in
+                for info in directories {
+                    do {
+                        try await ProjectsSyncManager.shared.syncIfNeeded(sdId: info.id)
+                    } catch {
+                        NSLog("[StorageDirectoryManager] Project sync check failed on resume for SD %@: %@", info.id, error.localizedDescription)
+                    }
+                }
+            }
         }
     }
 
@@ -788,7 +831,7 @@ final class StorageDirectoryManager: ObservableObject {
 
             // Wait for download asynchronously (up to 5 seconds)
             for i in 0..<50 {
-                try await Task.sleep(nanoseconds: 100_000_000) // 100ms
+                try await _Concurrency.Task.sleep(nanoseconds: 100_000_000) // 100ms
                 if FileManager.default.fileExists(atPath: sdIdURL.path) {
                     NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID downloaded after %d retries", i)
                     fileExists = true

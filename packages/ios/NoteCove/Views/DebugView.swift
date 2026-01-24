@@ -145,7 +145,7 @@ struct DebugView: View {
     private func refresh() {
         isLoading = true
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             switch selectedTab {
             case 0:
                 files = loadFiles()

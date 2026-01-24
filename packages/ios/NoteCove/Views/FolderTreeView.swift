@@ -1,5 +1,29 @@
 import SwiftUI
 
+/// Destination view for Projects navigation
+private struct ProjectsDestinationView: View {
+    @ObservedObject private var storageManager = StorageDirectoryManager.shared
+
+    var body: some View {
+        if let activeSD = storageManager.activeDirectory {
+            ProjectListView(sdId: activeSD.id)
+        } else {
+            VStack(spacing: 16) {
+                Image(systemName: "folder.badge.gearshape")
+                    .font(.largeTitle)
+                    .foregroundStyle(.secondary)
+                Text("No Storage Directory")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                Text("Please select a storage directory first")
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
+            }
+            .navigationTitle("Projects")
+        }
+    }
+}
+
 /// Selection type for folder tree
 /// Tracks both SD and folder selection
 struct FolderSelection: Hashable {
@@ -73,6 +97,13 @@ struct FolderTreeView: View {
             // All Notes option
             Label("All Notes", systemImage: "tray.full")
                 .tag(FolderSelection.allNotes)
+
+            // Projects option
+            NavigationLink(destination: ProjectsDestinationView()) {
+                Label("Projects", systemImage: "folder.badge.gearshape")
+            }
+            .accessibilityLabel("Projects")
+            .accessibilityIdentifier("Projects")
 
             if isLoading {
                 ProgressView("Loading...")
@@ -319,6 +350,11 @@ struct FolderTreeView: View {
             .disabled(storageManager.registeredDirectories.count <= 1)
         }
 
+        // Projects link for this SD
+        if isExpanded {
+            projectsRow(for: sd)
+        }
+
         // Folders in this SD (when expanded)
         if isExpanded {
             let sdFolders = folders.filter { $0.sdId == sd.id }
@@ -439,7 +475,7 @@ struct FolderTreeView: View {
         let name = newFolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -479,7 +515,7 @@ struct FolderTreeView: View {
         let name = renameFolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -508,7 +544,7 @@ struct FolderTreeView: View {
         guard let folder = folderToDelete else { return }
         let sdId = folder.sdId
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -552,7 +588,7 @@ struct FolderTreeView: View {
     private func moveFolder(_ folder: Folder, to newParentId: String?) {
         let sdId = folder.sdId
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -592,7 +628,7 @@ struct FolderTreeView: View {
     private func reorderFolder(_ folder: Folder, toIndex newIndex: Int) {
         let sdId = folder.sdId
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -660,7 +696,7 @@ struct FolderTreeView: View {
         isLoading = true
         errorMessage = nil
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             var allFolders: [Folder] = []
 
             do {
@@ -700,6 +736,28 @@ struct FolderTreeView: View {
         }
     }
 
+    // MARK: - Projects
+
+    @ViewBuilder
+    private func projectsRow(for sd: StorageDirectoryInfo) -> some View {
+        NavigationLink(destination: ProjectListView(sdId: sd.id)) {
+            HStack(spacing: 4) {
+                // Indent (20 for being inside SD)
+                Spacer()
+                    .frame(width: 20)
+
+                // No chevron for Projects (not expandable in sidebar)
+                Spacer().frame(width: 20)
+
+                Label("Projects", systemImage: "folder.badge.gearshape")
+                    .foregroundStyle(.primary)
+
+                Spacer()
+            }
+        }
+        .padding(.leading, 0)
+    }
+
     // MARK: - Recently Deleted
 
     @ViewBuilder
@@ -733,7 +791,7 @@ struct FolderTreeView: View {
     }
 
     private func loadDeletedNoteCount() {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else {
                 deletedNoteCount = 0
@@ -752,7 +810,7 @@ struct FolderTreeView: View {
     }
 
     private func loadAllNotes() {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else {
                 allNotes = []

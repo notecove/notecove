@@ -50,7 +50,7 @@ else
 fi
 
 # Step 2: Run Tests with Coverage
-echo -e "${BLUE}📋 Step 2/3: Running tests...${NC}"
+echo -e "${BLUE}📋 Step 2/4: Running integration tests...${NC}"
 
 # Clean up old test results
 rm -rf ./test-results.xcresult ./coverage.json
@@ -62,13 +62,25 @@ xcodebuild test \
   -only-testing:NoteCoveTests \
   -enableCodeCoverage YES \
   -resultBundlePath ./test-results.xcresult \
-  | xcbeautify || (echo -e "${RED}❌ Tests failed${NC}\n" && exit 1)
+  | xcbeautify || (echo -e "${RED}❌ Integration tests failed${NC}\n" && exit 1)
 
-echo -e "${GREEN}✅ Tests passed${NC}\n"
+echo -e "${GREEN}✅ Integration tests passed${NC}\n"
 
-# Step 3: Check Coverage (unless in fast mode)
+# Step 3: Run UI Tests
+echo -e "${BLUE}📋 Step 3/4: Running UI tests...${NC}"
+
+xcodebuild test \
+  -project "$PROJECT" \
+  -scheme "$SCHEME" \
+  -destination "$SIMULATOR" \
+  -only-testing:NoteCoveUITests \
+  | xcbeautify || (echo -e "${RED}❌ UI tests failed${NC}\n" && exit 1)
+
+echo -e "${GREEN}✅ UI tests passed${NC}\n"
+
+# Step 4: Check Coverage (unless in fast mode)
 if [ "$FAST_MODE" = false ]; then
-  echo -e "${BLUE}📋 Step 3/3: Checking code coverage...${NC}"
+  echo -e "${BLUE}📋 Step 4/4: Checking code coverage...${NC}"
 
   # Extract coverage using xcrun
   if ! xcrun xccov view --report --json ./test-results.xcresult > coverage.json 2>/dev/null; then

@@ -98,7 +98,7 @@ struct CommentPanelView: View {
                 updates: updates
             )
             // Refresh the list
-            Task { await loadComments() }
+            _Concurrency.Task { await loadComments() }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -274,7 +274,7 @@ struct CommentThreadRow: View {
     private func loadReplies() {
         isLoadingReplies = true
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 replies = try CRDTManager.shared.getCommentReplies(noteId: noteId, threadId: thread.id)
                 replies.sort { $0.created < $1.created }
@@ -296,7 +296,7 @@ struct CommentThreadRow: View {
             content: content
         )
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 _ = try CRDTManager.shared.addCommentReply(
                     noteId: noteId,

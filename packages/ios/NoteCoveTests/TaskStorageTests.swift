@@ -35,9 +35,9 @@ final class TaskStorageTests: XCTestCase {
 
         let shardedPath = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
 
-        // Expected: {SD}/notes/a/b/abcdef123456789012345678/
+        // Expected: {SD}/tasks/a/b/abcdef123456789012345678/
         let expectedPath = sdURL
-            .appendingPathComponent("notes")
+            .appendingPathComponent("tasks")
             .appendingPathComponent("a")
             .appendingPathComponent("b")
             .appendingPathComponent(taskId)
@@ -69,9 +69,9 @@ final class TaskStorageTests: XCTestCase {
 
         let logsPath = crdtManager.getTaskLogsDirectory(taskId: taskId, sdURL: sdURL)
 
-        // Expected: {SD}/notes/a/b/abcdef123456789012345678/logs/
+        // Expected: {SD}/tasks/a/b/abcdef123456789012345678/logs/
         XCTAssertTrue(logsPath.path.hasSuffix("logs"))
-        XCTAssertTrue(logsPath.path.contains("/a/b/\(taskId)"))
+        XCTAssertTrue(logsPath.path.contains("/tasks/a/b/\(taskId)"))
     }
 
     func testShardedPathWithShortTaskId() throws {
@@ -83,7 +83,7 @@ final class TaskStorageTests: XCTestCase {
 
         // Should fallback to non-sharded path
         let expectedPath = sdURL
-            .appendingPathComponent("notes")
+            .appendingPathComponent("tasks")
             .appendingPathComponent(shortId)
 
         XCTAssertEqual(shardedPath, expectedPath)
@@ -111,28 +111,31 @@ final class TaskStorageTests: XCTestCase {
             title: "Test Task",
             preview: "Task preview text",
             folderId: "folder-1",
-            createdAt: Date(),
-            modifiedAt: Date(),
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
             deleted: false,
             pinned: false,
+            isTask: true,
             projectId: "project-1",
             stateId: "state-1",
-            priority: "high",
             typeId: "type-1",
-            color: "red",
+            priority: 2,
             parentTaskId: nil,
-            boardPositions: "{\"board-1\": 0}"
+            slug: TaskSlug(prefix: "TST", number: 123, short: "TST-123", full: "task/TST/123"),
+            childCount: 0,
+            blockerCount: 0,
+            discoveredFromCount: 0
         )
 
         XCTAssertEqual(taskInfo.id, "test-task-id")
         XCTAssertEqual(taskInfo.title, "Test Task")
         XCTAssertEqual(taskInfo.projectId, "project-1")
         XCTAssertEqual(taskInfo.stateId, "state-1")
-        XCTAssertEqual(taskInfo.priority, "high")
+        XCTAssertEqual(taskInfo.priority, 2)
         XCTAssertEqual(taskInfo.typeId, "type-1")
-        XCTAssertEqual(taskInfo.color, "red")
         XCTAssertNil(taskInfo.parentTaskId)
-        XCTAssertEqual(taskInfo.boardPositions, "{\"board-1\": 0}")
+        XCTAssertEqual(taskInfo.slug.short, "TST-123")
+        XCTAssertEqual(taskInfo.childCount, 0)
     }
 
     func testTaskInfoIdentifiable() {
@@ -141,17 +144,20 @@ final class TaskStorageTests: XCTestCase {
             title: "Test",
             preview: "Preview",
             folderId: nil,
-            createdAt: Date(),
-            modifiedAt: Date(),
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
             deleted: false,
             pinned: false,
+            isTask: true,
             projectId: nil,
             stateId: nil,
-            priority: nil,
             typeId: nil,
-            color: nil,
+            priority: nil,
             parentTaskId: nil,
-            boardPositions: nil
+            slug: TaskSlug(prefix: "", number: 0, short: "", full: ""),
+            childCount: 0,
+            blockerCount: 0,
+            discoveredFromCount: 0
         )
 
         // Verify TaskInfo conforms to Identifiable
@@ -160,24 +166,24 @@ final class TaskStorageTests: XCTestCase {
 
     // MARK: - Task Storage Integration Tests
 
-    func testTaskPathsUseSameShardingAsNotes() {
-        // Tasks should use the notes directory with sharding
+    func testTaskPathsUseSeparateDirectory() {
+        // Tasks should use the tasks directory with sharding
         let sdURL = tempDir!
         let taskId = "test-task-id-abc123"
 
         let taskPath = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
 
-        // Verify it uses the notes directory (tasks are stored as notes with isTask=true)
-        XCTAssertTrue(taskPath.path.contains("/notes/"))
+        // Verify it uses the tasks directory (not notes)
+        XCTAssertTrue(taskPath.path.contains("/tasks/"))
     }
 
-    func testTaskAndNoteUseSameSharding() {
+    func testTaskUsesSharding() {
         let sdURL = tempDir!
         let id = "same-id-abc123"
 
         let taskPath = crdtManager.getShardedTaskDirectory(taskId: id, sdURL: sdURL)
 
-        // Both should use the same sharding pattern
-        XCTAssertTrue(taskPath.path.contains("/notes/s/a/"))
+        // Should use sharding pattern: tasks/s/a/id
+        XCTAssertTrue(taskPath.path.contains("/tasks/s/a/"))
     }
 }

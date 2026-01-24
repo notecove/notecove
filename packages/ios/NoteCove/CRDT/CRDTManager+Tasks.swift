@@ -4,55 +4,36 @@ import Foundation
  * Task Support for CRDTManager
  *
  * Tasks in NoteCove are notes with isTask=true metadata.
- * They share the same CRDT structure and storage infrastructure as notes,
- * stored in sharded directories: {SD}/notes/{a}/{b}/{taskId}/logs/
+ * They share the same CRDT structure as notes but are stored separately
+ * in sharded directories: {SD}/tasks/{a}/{b}/{taskId}/logs/
  *
  * This extension provides convenience methods for working with tasks.
  */
 
-/// Task-specific metadata extracted from a note CRDT
-struct TaskInfo: Identifiable {
-    let id: String
-    let title: String
-    let preview: String
-    let folderId: String?
-    let createdAt: Date
-    let modifiedAt: Date
-    let deleted: Bool
-    let pinned: Bool
-
-    // Task-specific fields
-    let projectId: String?
-    let stateId: String?
-    let priority: String?
-    let typeId: String?
-    let color: String?
-    let parentTaskId: String?
-    let boardPositions: String? // JSON string of board positions
-}
+/// Task-specific metadata extracted from a note CRDT (defined in Task.swift)
 
 extension CRDTManager {
 
     // MARK: - Task Path Helpers
 
     /// Get the sharded directory path for a task
-    /// Tasks are stored in the same location as notes: {SD}/notes/{a}/{b}/{taskId}/
+    /// Tasks are stored in their own directory: {SD}/tasks/{a}/{b}/{taskId}/
     /// - Parameters:
     ///   - taskId: The task ID
     ///   - sdURL: The storage directory URL
     /// - Returns: The sharded directory path for the task
     func getShardedTaskDirectory(taskId: String, sdURL: URL) -> URL {
-        // Tasks use the same sharding as notes (first two characters)
+        // Tasks use sharding (first two characters)
         guard taskId.count >= 2 else {
             // Fallback for IDs shorter than 2 chars (shouldn't happen with Base32 IDs)
-            return sdURL.appendingPathComponent("notes").appendingPathComponent(taskId)
+            return sdURL.appendingPathComponent("tasks").appendingPathComponent(taskId)
         }
 
-        let shard1 = String(taskId.prefix(1))
-        let shard2 = String(taskId.dropFirst().prefix(1))
+        let shard1 = String(taskId.prefix(1)).lowercased()
+        let shard2 = String(taskId.dropFirst().prefix(1)).lowercased()
 
         return sdURL
-            .appendingPathComponent("notes")
+            .appendingPathComponent("tasks")
             .appendingPathComponent(shard1)
             .appendingPathComponent(shard2)
             .appendingPathComponent(taskId)
@@ -159,8 +140,8 @@ extension CRDTManager {
             }
         }
 
-        // Extract metadata using the bridge
-        guard let result = bridge.invokeMethod("extractNoteMetadata", withArguments: [taskId]) else {
+        // Extract task metadata using the enhanced bridge method
+        guard let result = bridge.invokeMethod("extractTaskMetadata", withArguments: [taskId]) else {
             throw CRDTError.noteNotOpen(taskId)
         }
 
@@ -171,56 +152,88 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(message)
         }
 
-        guard let dict = result.toDictionary() as? [String: Any],
-              let id = dict["id"] as? String,
-              let title = dict["title"] as? String,
-              let preview = dict["preview"] as? String,
-              let created = dict["created"] as? Double,
-              let modified = dict["modified"] as? Double,
-              let deleted = dict["deleted"] as? Bool,
-              let pinned = dict["pinned"] as? Bool else {
+        // Parse the JSON result
+        guard let dict = result.toDictionary() as? [String: Any] else {
             bridge.invokeMethod("closeNote", withArguments: [taskId])
-            throw CRDTError.javaScriptError("Failed to extract task metadata")
+            throw CRDTError.javaScriptError("Failed to parse task metadata")
         }
-
-        let folderId = dict["folderId"] as? String
-        let projectId = dict["projectId"] as? String
-        let stateId = dict["stateId"] as? String
-        let priority = dict["priority"] as? String
-        let typeId = dict["typeId"] as? String
-        let color = dict["color"] as? String
-        let parentTaskId = dict["parentTaskId"] as? String
-        let boardPositions = dict["boardPositions"] as? String
 
         // Close the task to free memory
         bridge.invokeMethod("closeNote", withArguments: [taskId])
 
-        return TaskInfo(
-            id: id,
-            title: title,
-            preview: preview,
-            folderId: folderId,
-            createdAt: Date(timeIntervalSince1970: created / 1000),
-            modifiedAt: Date(timeIntervalSince1970: modified / 1000),
-            deleted: deleted,
-            pinned: pinned,
-            projectId: projectId,
-            stateId: stateId,
-            priority: priority,
-            typeId: typeId,
-            color: color,
-            parentTaskId: parentTaskId,
-            boardPositions: boardPositions
-        )
+        // Convert to TaskInfo using JSONDecoder
+        do {
+            let jsonData = try JSONSerialization.data(withJSONObject: dict)
+            let decoder = JSONDecoder()
+            let taskInfo = try decoder.decode(TaskInfo.self, from: jsonData)
+            return taskInfo
+        } catch {
+            throw CRDTError.javaScriptError("Failed to decode task metadata: \(error)")
+        }
     }
 
     /// List all task IDs in the storage directory
-    /// Note: This returns all note IDs (since tasks are stored as notes).
-    /// Filter by isTask field to get only tasks.
+    /// Scans the tasks directory: {SD}/tasks/{first}/{second}/{taskId}/
     /// - Returns: Array of task ID strings
     func listTaskIds() throws -> [String] {
-        // Tasks are stored in the same directory as notes
-        return try listNoteIds()
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        let tasksDir = sdURL.appendingPathComponent("tasks")
+
+        // Check if tasks directory exists
+        guard FileManager.default.fileExists(atPath: tasksDir.path) else {
+            // No tasks directory - return empty array
+            return []
+        }
+
+        var taskIds: [String] = []
+
+        // Scan first level (a, b, c, ...)
+        let firstLevelDirs = try FileManager.default.contentsOfDirectory(
+            at: tasksDir,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )
+
+        for firstLevelURL in firstLevelDirs {
+            guard let values = try? firstLevelURL.resourceValues(forKeys: [.isDirectoryKey]),
+                  values.isDirectory == true,
+                  firstLevelURL.lastPathComponent.count == 1 else {
+                continue
+            }
+
+            // Scan second level (a, b, c, ...)
+            let secondLevelDirs = try FileManager.default.contentsOfDirectory(
+                at: firstLevelURL,
+                includingPropertiesForKeys: [.isDirectoryKey]
+            )
+
+            for secondLevelURL in secondLevelDirs {
+                guard let values = try? secondLevelURL.resourceValues(forKeys: [.isDirectoryKey]),
+                      values.isDirectory == true,
+                      secondLevelURL.lastPathComponent.count == 1 else {
+                    continue
+                }
+
+                // Scan task directories
+                let taskDirs = try FileManager.default.contentsOfDirectory(
+                    at: secondLevelURL,
+                    includingPropertiesForKeys: [.isDirectoryKey]
+                )
+
+                for taskURL in taskDirs {
+                    guard let values = try? taskURL.resourceValues(forKeys: [.isDirectoryKey]),
+                          values.isDirectory == true else {
+                        continue
+                    }
+                    taskIds.append(taskURL.lastPathComponent)
+                }
+            }
+        }
+
+        return taskIds
     }
 
     // MARK: - Task Creation
@@ -359,4 +372,39 @@ extension CRDTManager {
         // Tasks use the same snapshot infrastructure as notes
         saveNoteSnapshot(noteId: taskId)
     }
+
+    /// Compute task slug components from task ID and project slug prefix
+    /// - Parameters:
+    ///   - taskId: The task's UUID
+    ///   - projectSlugPrefix: The project's slug prefix (e.g., "TSK")
+    /// - Returns: ComputedSlug struct or nil if computation fails
+    func computeTaskSlug(taskId: String, projectSlugPrefix: String) -> ComputedSlug? {
+        guard isInitialized, let bridge = bridge else {
+            return nil
+        }
+
+        guard let result = bridge.invokeMethod("computeTaskSlug", withArguments: [taskId, projectSlugPrefix]),
+              let dict = result.toDictionary() as? [String: Any] else {
+            return nil
+        }
+
+        if let exception = jsContext?.exception {
+            print("[CRDTManager] Error computing task slug: \(exception)")
+            jsContext?.exception = nil
+            return nil
+        }
+
+        guard let short = dict["short"] as? String,
+              let full = dict["full"] as? String else {
+            return nil
+        }
+
+        return ComputedSlug(short: short, full: full)
+    }
+}
+
+/// Computed task slug components (matches desktop formatTaskSlug output)
+struct ComputedSlug {
+    let short: String  // e.g., "TSK-abc"
+    let full: String   // e.g., "TSK-abc:defghijk..."
 }

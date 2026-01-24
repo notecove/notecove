@@ -10,9 +10,11 @@
  */
 
 import * as Y from 'yjs';
+import * as lib0 from 'lib0';
 import {
   NoteDoc,
   FolderTreeDoc,
+  ProjectsDoc,
   extractTitleFromFragment,
   parseUpdateFilename,
   generateUpdateFilename,
@@ -32,6 +34,7 @@ import {
 } from './storage/binary-format.js';
 import { generateCompactId } from './utils/uuid-encoding.js';
 import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync.js';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from './utils/task-slug.js';
 import type { CommentThread, CommentReply, CommentReaction } from './comments/types.js';
 import { extractTags as sharedExtractTags } from './utils/tag-extractor.js';
 import {
@@ -63,6 +66,69 @@ interface NoteInfo {
   modified: number; // Unix timestamp in ms
   deleted: boolean;
   pinned: boolean;
+}
+
+// Types for task metadata exposed to Swift (extends NoteInfo with task-specific fields)
+interface TaskInfo extends NoteInfo {
+  // Task-specific CRDT fields
+  isTask: boolean;
+  projectId: string | null;
+  stateId: string | null;
+  typeId: string | null;
+  priority: number | null; // 1-5 (1=lowest, 5=highest)
+  color: string | null; // TaskColor: red, orange, yellow, green, teal, blue, purple, pink, gray
+  parentTaskId: string | null;
+  // Slug information (computed from project + task number)
+  slug: {
+    prefix: string;
+    number: number;
+    short: string; // "ABC-123"
+    full: string; // "task/ABC/123"
+  };
+  // Relationship counts (computed from database/CRDT)
+  childCount: number;
+  blockerCount: number;
+  discoveredFromCount: number;
+}
+
+// Types for projects metadata exposed to Swift
+interface ProjectsInfo {
+  projects: Array<{
+    id: string;
+    name: string;
+    slugPrefix: string;
+    sdId: string;
+    defaultFolderId: string | null;
+    deleted: boolean;
+    created: number;
+    modified: number;
+    // Nested configurations
+    states: Array<{
+      id: string;
+      name: string;
+      color: string;
+      isTerminal: boolean;
+      order: number;
+    }>;
+    types: Array<{
+      id: string;
+      name: string;
+      icon?: string;
+      order: number;
+    }>;
+    boards: Array<{
+      id: string;
+      name: string;
+      columns: Array<{
+        id: string;
+        name: string;
+        stateId?: string;
+        filter?: string;
+        color?: string;
+        order: number;
+      }>;
+    }>;
+  }>;
 }
 
 // Types for image references in notes
@@ -180,6 +246,20 @@ interface NoteCoveBridge {
   reorderFolder(sdId: string, folderId: string, newIndex: number): string; // Returns updateBase64
   generateFolderId(): string;
 
+  // Projects operations
+  createProjectsDoc(sdId: string): void; // Create a new ProjectsDoc for SD
+  createProjectsDocWithGuid(sdId: string, guid: string): void; // Create ProjectsDoc with explicit GUID
+  loadProjectsDoc(sdId: string, stateBase64: string): void; // Load ProjectsDoc from base64 state
+  applyProjectsUpdate(sdId: string, updateBase64: string): void; // Apply update to ProjectsDoc
+  applyProjectsLogFile(sdId: string, logFileBase64: string): number; // Parse and apply projects log file
+  getProjectsState(sdId: string): string; // Get ProjectsDoc state as base64
+  extractProjects(sdId: string): ProjectsInfo; // Extract all projects with configs
+  closeProjectsDoc(sdId: string): void; // Close ProjectsDoc
+
+  // Task metadata operations
+  extractTaskMetadata(noteId: string): TaskInfo; // Extract enhanced task metadata from loaded note
+  computeTaskSlug(taskId: string, projectSlugPrefix: string): { short: string; full: string }; // Compute task slug
+
   // File name parsing utilities
   parseUpdateFilename(filename: string): UpdateFileMetadata | null;
   generateUpdateFilename(
@@ -273,6 +353,7 @@ interface NoteCoveBridge {
   // Internal state
   _openNotes: Map<string, Y.Doc>;
   _openFolderTrees: Map<string, FolderTreeDoc>;
+  _openProjectsDocs: Map<string, ProjectsDoc>;
   _activityWatermarks: Map<string, number>; // instanceId -> line count
   _noteVectorClocks: Map<string, VectorClock>; // noteId -> VectorClock
 }
@@ -300,6 +381,7 @@ declare global {
 // Storage for open documents
 const openNotes = new Map<string, Y.Doc>();
 const openFolderTrees = new Map<string, FolderTreeDoc>();
+const openProjectsDocs = new Map<string, ProjectsDoc>(); // sdId -> ProjectsDoc
 const activityWatermarks = new Map<string, number>(); // instanceId -> line count processed
 
 // Reference counting for open notes (prevents "already open" errors)
@@ -375,6 +457,38 @@ function base64ToUint8Array(base64: string): Uint8Array {
     bytes[i] = binaryString.charCodeAt(i);
   }
   return bytes;
+}
+
+// Utility: Decode LEB128 varint at a specific offset
+function decodeVarintAt(buffer: Uint8Array, offset: number): { value: number; bytesRead: number } {
+  let value = 0;
+  let shift = 0;
+  let bytesRead = 0;
+
+  for (;;) {
+    if (offset + bytesRead >= buffer.length) {
+      throw new Error('Incomplete varint: buffer ends mid-encoding');
+    }
+
+    const byte = buffer[offset + bytesRead];
+    bytesRead++;
+
+    // Add the low 7 bits to our value
+    value += (byte & 0x7f) * Math.pow(2, shift);
+    shift += 7;
+
+    // If high bit is not set, this is the last byte
+    if ((byte & 0x80) === 0) {
+      break;
+    }
+
+    // Safety check for overflow
+    if (shift > 56) {
+      throw new Error('Varint too large for safe JavaScript integer');
+    }
+  }
+
+  return { value, bytesRead };
 }
 
 function uint8ArrayToBase64(bytes: Uint8Array | undefined | null): string {
@@ -674,6 +788,33 @@ const bridge: NoteCoveBridge = {
 
     const metadata = doc.getMap('metadata');
     const content = doc.getXmlFragment('content');
+    const isTask = (metadata.get('isTask') as boolean | undefined) ?? false;
+
+    // Log CRDT content structure for tasks
+    if (isTask) {
+      console.log(`[ios-bridge] Extracting metadata for task: ${noteId}`);
+      console.log(`[ios-bridge] Content fragment length: ${content.length}`);
+      console.log(`[ios-bridge] Content structure:`);
+      content.forEach((item, index) => {
+        if (item instanceof Y.XmlElement) {
+          console.log(`  [${index}] XmlElement nodeName="${item.nodeName}"`);
+          let itemText = '';
+          item.forEach((child) => {
+            if (child instanceof Y.XmlText) {
+              itemText += String(child.toString());
+            }
+          });
+          console.log(
+            `      Text content: "${itemText.substring(0, 100)}${itemText.length > 100 ? '...' : ''}"`
+          );
+        } else if (item instanceof Y.XmlText) {
+          const text = String(item.toString());
+          console.log(
+            `  [${index}] XmlText: "${text.substring(0, 100)}${text.length > 100 ? '...' : ''}"`
+          );
+        }
+      });
+    }
 
     // Extract title using the helper
     const title = extractTitleFromFragment(content);
@@ -706,6 +847,13 @@ const bridge: NoteCoveBridge = {
       }
     });
     const preview = previewText.trim().slice(0, 200);
+
+    if (isTask) {
+      console.log(`[ios-bridge] Extracted title: "${title}"`);
+      console.log(
+        `[ios-bridge] Extracted preview: "${preview.substring(0, 100)}${preview.length > 100 ? '...' : ''}"`
+      );
+    }
 
     const now = Date.now();
     return {
@@ -1345,6 +1493,363 @@ const bridge: NoteCoveBridge = {
     return generateCompactId();
   },
 
+  // ==================== Projects Operations ====================
+
+  createProjectsDoc(sdId: string): void {
+    // If already open, just return (idempotent)
+    if (openProjectsDocs.has(sdId)) {
+      return;
+    }
+
+    const projectsDoc = ProjectsDoc.create(sdId);
+    openProjectsDocs.set(sdId, projectsDoc);
+  },
+
+  createProjectsDocWithGuid(sdId: string, guid: string): void {
+    // If already open, just return (idempotent)
+    if (openProjectsDocs.has(sdId)) {
+      return;
+    }
+
+    console.log(`[ios-bridge] Creating ProjectsDoc with requested GUID: ${guid}`);
+    const doc = new Y.Doc({ guid });
+    console.log(`[ios-bridge] Doc created, actual doc.guid: ${doc.guid}`);
+    const projectsDoc = new ProjectsDoc(sdId, doc);
+    openProjectsDocs.set(sdId, projectsDoc);
+  },
+
+  loadProjectsDoc(sdId: string, stateBase64: string): void {
+    if (openProjectsDocs.has(sdId)) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is already open`);
+    }
+
+    const stateBytes = base64ToUint8Array(stateBase64);
+    const projectsDoc = ProjectsDoc.fromUpdate(sdId, stateBytes);
+    openProjectsDocs.set(sdId, projectsDoc);
+  },
+
+  /**
+   * Parse a projects log file and apply all records
+   */
+  applyProjectsLogFile(sdId: string, logFileBase64: string): number {
+    console.log(`[ios-bridge] applyProjectsLogFile called for SD: ${sdId}`);
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+
+    const logFileBytes = base64ToUint8Array(logFileBase64);
+    console.log(`[ios-bridge] Parsing log file with ${logFileBytes.length} bytes`);
+
+    // Validate we have at least header
+    if (logFileBytes.length < 5) {
+      throw new Error('Log file too short (need at least 5 bytes for header)');
+    }
+
+    // Parse log file header (5 bytes) - read bytes manually for big-endian
+    const magic =
+      (logFileBytes[0] << 24) | (logFileBytes[1] << 16) | (logFileBytes[2] << 8) | logFileBytes[3];
+    const version = logFileBytes[4];
+
+    console.log(`[ios-bridge] Log file magic: 0x${magic.toString(16)}, version: ${version}`);
+
+    if (magic !== 0x4e434c47) {
+      // "NCLG"
+      throw new Error(`Invalid log file magic: 0x${magic.toString(16)}`);
+    }
+
+    if (version !== 1) {
+      throw new Error(`Unsupported log file version: ${version}`);
+    }
+
+    // Parse records starting after header (byte 5)
+    let offset = 5;
+    let recordCount = 0;
+
+    while (offset < logFileBytes.length) {
+      try {
+        // Read length prefix (varint)
+        const lengthResult = decodeVarintAt(logFileBytes, offset);
+        const payloadLength = lengthResult.value;
+        offset += lengthResult.bytesRead;
+
+        // Check for termination sentinel (length = 0)
+        if (payloadLength === 0) {
+          console.log(`[ios-bridge] Found termination sentinel at offset ${offset}`);
+          break;
+        }
+
+        // Verify we have enough bytes for payload
+        if (offset + payloadLength > logFileBytes.length) {
+          throw new Error(
+            `Truncated record: need ${payloadLength} bytes, have ${logFileBytes.length - offset}`
+          );
+        }
+
+        // Read timestamp (8 bytes, big-endian) - skip it, we don't need it
+        offset += 8;
+
+        // Read sequence (varint)
+        const sequenceResult = decodeVarintAt(logFileBytes, offset);
+        const sequence = sequenceResult.value;
+        offset += sequenceResult.bytesRead;
+
+        // Calculate data length (remaining bytes in payload)
+        const dataLength = payloadLength - 8 - sequenceResult.bytesRead;
+        const updateData = logFileBytes.slice(offset, offset + dataLength);
+        offset += dataLength;
+
+        console.log(
+          `[ios-bridge] Record ${recordCount + 1}: seq=${sequence}, dataLen=${dataLength}`
+        );
+
+        // Apply the update
+        projectsDoc.applyUpdate(updateData);
+        recordCount++;
+      } catch (error) {
+        console.log('[ios-bridge] End of log file or error:', error);
+        break;
+      }
+    }
+
+    console.log(`[ios-bridge] Applied ${recordCount} records from log file`);
+    return recordCount;
+  },
+
+  applyProjectsUpdate(sdId: string, updateBase64: string): void {
+    console.log(`[ios-bridge] applyProjectsUpdate called for SD: ${sdId}`);
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+
+    console.log(`[ios-bridge] Current doc.guid: ${projectsDoc.doc.guid}`);
+
+    const updateBytes = base64ToUint8Array(updateBase64);
+    console.log(`[ios-bridge] Applying update with ${updateBytes.length} bytes`);
+
+    // Decode the update to see what GUID it expects
+    try {
+      const decoder = new lib0.decoding.Decoder(updateBytes);
+      const messageType = lib0.decoding.readVarUint(decoder);
+      console.log(`[ios-bridge] Update message type: ${messageType}`);
+
+      // Try to read the origin (this is a heuristic - may not always work)
+      if (messageType === 0) {
+        // Y.messageSync
+        const syncMessageType = lib0.decoding.readVarUint(decoder);
+        console.log(`[ios-bridge] Sync message type: ${syncMessageType}`);
+      }
+    } catch (e) {
+      console.log('[ios-bridge] Could not decode update metadata:', e);
+    }
+
+    try {
+      projectsDoc.applyUpdate(updateBytes);
+      console.log(`[ios-bridge] Update applied successfully`);
+      console.log(`[ios-bridge] Doc.guid after apply: ${projectsDoc.doc.guid}`);
+    } catch (error) {
+      console.log('[ios-bridge] ERROR applying update:', error);
+      throw error;
+    }
+
+    // Log the state after applying update
+    const projectsMap = projectsDoc.doc.getMap('projects');
+    console.log(`[ios-bridge] After update, projects map has ${projectsMap.size} entries`);
+
+    if (projectsMap.size > 0) {
+      for (const [key] of projectsMap) {
+        const projectData = projectsMap.get(key);
+        console.log(`[ios-bridge]   Project key: ${key}, type: ${typeof projectData}`);
+      }
+    } else {
+      console.log(`[ios-bridge]   WARNING: Projects map is empty!`);
+
+      // Check all maps in the document
+      const allMaps = projectsDoc.doc.share;
+      console.log(`[ios-bridge]   Document has ${allMaps.size} top-level maps:`);
+      for (const [mapName] of allMaps) {
+        const item = allMaps.get(mapName);
+        if (item instanceof Y.Map) {
+          console.log(`[ios-bridge]     - ${mapName} (YMap, size: ${item.size})`);
+        } else {
+          console.log(`[ios-bridge]     - ${mapName} (type: ${item?.constructor.name})`);
+        }
+      }
+    }
+  },
+
+  getProjectsState(sdId: string): string {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+
+    const stateBytes = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(stateBytes);
+  },
+
+  extractProjects(sdId: string): ProjectsInfo {
+    console.log(`[ios-bridge] extractProjects called for SD: ${sdId}`);
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+
+    console.log(`[ios-bridge] ProjectsDoc found for SD: ${sdId}`);
+    const allProjects = projectsDoc.extractAllProjects();
+    console.log(`[ios-bridge] extractAllProjects returned ${allProjects.length} projects`);
+
+    // Extract full project data with nested configs
+    const projects = allProjects.map((project) => {
+      const states = projectsDoc.extractStates(project.id);
+      const types = projectsDoc.extractTypes(project.id);
+      const boards = projectsDoc.extractBoards(project.id);
+
+      return {
+        id: project.id,
+        name: project.name,
+        slugPrefix: project.slugPrefix,
+        sdId: project.sdId,
+        defaultFolderId: project.defaultFolderId,
+        deleted: project.deleted,
+        created: project.created,
+        modified: project.modified,
+        states: states.map((s) => ({
+          id: s.id,
+          name: s.name,
+          color: s.color,
+          isTerminal: s.isTerminal,
+          order: s.order,
+        })),
+        types: types.map((t) => ({
+          id: t.id,
+          name: t.name,
+          icon: t.icon,
+          order: t.order,
+        })),
+        boards: boards.map((b) => ({
+          id: b.id,
+          name: b.name,
+          columns: b.columns.map((c) => ({
+            id: c.id,
+            name: c.name,
+            stateId: c.stateId,
+            filter: c.filter,
+            color: c.color,
+            order: c.order,
+          })),
+        })),
+      };
+    });
+
+    return { projects };
+  },
+
+  closeProjectsDoc(sdId: string): void {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      return; // Already closed
+    }
+
+    projectsDoc.destroy();
+    openProjectsDocs.delete(sdId);
+  },
+
+  // ==================== Task Metadata Operations ====================
+
+  extractTaskMetadata(noteId: string): TaskInfo {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    // Extract basic note metadata first
+    const noteMetadata = bridge.extractNoteMetadata(noteId);
+
+    // Get task-specific metadata from CRDT
+    const metadata = doc.getMap('metadata');
+    const isTask = (metadata.get('isTask') as boolean | undefined) ?? false;
+    const projectId = (metadata.get('projectId') as string | null | undefined) ?? null;
+    const stateId = (metadata.get('stateId') as string | null | undefined) ?? null;
+    const typeId = (metadata.get('typeId') as string | null | undefined) ?? null;
+    const priority = (metadata.get('priority') as number | null | undefined) ?? null;
+    const color = (metadata.get('color') as string | null | undefined) ?? null;
+    const parentTaskId = (metadata.get('parentTaskId') as string | null | undefined) ?? null;
+
+    console.log(`[ios-bridge] extractTaskMetadata(${noteId.substring(0, 8)}...):`, {
+      isTask,
+      projectId: projectId?.substring(0, 8),
+      stateId,
+      typeId,
+      priority,
+      color,
+      parentTaskId: parentTaskId?.substring(0, 8),
+    });
+
+    // Compute slug information
+    // Note: Slug computation requires project info, which iOS will provide via computeTaskSlug()
+    const slug = {
+      prefix: '',
+      number: 0,
+      short: '',
+      full: '',
+    };
+
+    // Extract relationship counts from CRDT
+    // These are managed by the task system and stored in the CRDT
+    const relationships = doc.getMap('relationships');
+    const children = relationships?.get('children') as string[] | undefined;
+    const blockers = relationships?.get('blockers') as string[] | undefined;
+    const discoveredFrom = relationships?.get('discoveredFrom') as string[] | undefined;
+
+    console.log(`[ios-bridge] Task relationships:`, {
+      hasRelationshipsMap: !!relationships,
+      children: children?.length ?? 0,
+      blockers: blockers?.length ?? 0,
+      discoveredFrom: discoveredFrom?.length ?? 0,
+    });
+
+    return {
+      ...noteMetadata,
+      isTask,
+      projectId,
+      stateId,
+      typeId,
+      priority,
+      color,
+      parentTaskId,
+      slug,
+      childCount: children?.length ?? 0,
+      blockerCount: blockers?.length ?? 0,
+      discoveredFromCount: discoveredFrom?.length ?? 0,
+    };
+  },
+
+  /**
+   * Compute task slug components from task ID and project slug prefix
+   *
+   * @param taskId - The task's UUID (36-char or 26-char Base32)
+   * @param projectSlugPrefix - The project's slug prefix (e.g., "TSK")
+   * @returns Formatted slug with short and full forms (matches desktop)
+   */
+  computeTaskSlug(
+    taskId: string,
+    projectSlugPrefix: string
+  ): {
+    short: string;
+    full: string;
+  } {
+    // Use minimum prefix length (3) - desktop may calculate unique length dynamically
+    // but for iOS read-only display, MIN_UNIQUE_PREFIX_LENGTH is sufficient
+    const formatted = formatTaskSlug(projectSlugPrefix, taskId, MIN_UNIQUE_PREFIX_LENGTH);
+
+    return {
+      short: formatted.short, // e.g., "TSK-abc"
+      full: formatted.full, // e.g., "TSK-abc:defghijk..."
+    };
+  },
+
   // ==================== File Name Utilities ====================
 
   parseUpdateFilename(filename: string): UpdateFileMetadata | null {
@@ -1444,10 +1949,16 @@ const bridge: NoteCoveBridge = {
       folderTree.destroy();
     }
     openFolderTrees.clear();
+
+    // Close all open projects docs
+    for (const projectsDoc of openProjectsDocs.values()) {
+      projectsDoc.destroy();
+    }
+    openProjectsDocs.clear();
   },
 
   getOpenDocumentCount(): number {
-    return openNotes.size + openFolderTrees.size;
+    return openNotes.size + openFolderTrees.size + openProjectsDocs.size;
   },
 
   // ==================== Activity Sync Helpers ====================
@@ -2163,6 +2674,7 @@ const bridge: NoteCoveBridge = {
   // Internal state (exposed for debugging)
   _openNotes: openNotes,
   _openFolderTrees: openFolderTrees,
+  _openProjectsDocs: openProjectsDocs,
   _activityWatermarks: activityWatermarks,
   _noteVectorClocks: noteVectorClocks,
 };

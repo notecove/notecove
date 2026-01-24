@@ -65,7 +65,7 @@ struct ContentView: View {
             // Database is empty - show sync progress
             NSLog("📊 [ContentView] Showing sync progress UI")
             showingSyncProgress = true
-            Task {
+            _Concurrency.Task {
                 do {
                     let synced = try await syncService.fullSync()
                     NSLog("✅ [ContentView] Initial sync complete: %d notes", synced)
@@ -81,7 +81,7 @@ struct ContentView: View {
         } else {
             // Database has notes - do background sync without showing progress
             NSLog("🔄 [ContentView] Starting background sync")
-            Task {
+            _Concurrency.Task {
                 do {
                     let synced = try await syncService.fullSync()
                     NSLog("✅ [ContentView] Background sync complete: %d notes", synced)

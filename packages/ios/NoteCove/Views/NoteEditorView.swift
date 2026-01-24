@@ -279,7 +279,7 @@ struct NoteEditorView: View {
     }
 
     private func handleSelectedPhoto(_ photo: PhotosPickerItem) {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 // Load the image data
                 guard let imageData = try await photo.loadTransferable(type: Data.self) else {
@@ -377,7 +377,7 @@ struct NoteEditorView: View {
     }
 
     private func deleteNote() {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -413,12 +413,12 @@ struct NoteEditorView: View {
         isLoading = true
         errorMessage = nil
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             // Small delay to allow any pending auto-saves from the previous note to complete.
             // WKWebView message delivery is async - even after evaluateJavaScript returns,
             // the message might not have been delivered yet. 50ms is enough for the message
             // to be delivered and handleAutoSave to run synchronously.
-            try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
+            try? await _Concurrency.Task.sleep(nanoseconds: 50_000_000) // 50ms
 
             do {
                 let crdtManager = CRDTManager.shared
@@ -500,7 +500,7 @@ struct NoteEditorView: View {
         // Optimistic UI update
         displayIsPinned.toggle()
 
-        Task {
+        _Concurrency.Task {
             do {
                 try await CRDTManager.shared.togglePinNote(noteId: note.id, sdId: note.sdId)
                 print("[NoteEditorView] Pin toggled for note \(note.id)")
@@ -516,7 +516,7 @@ struct NoteEditorView: View {
 
     /// Build breadcrumb path showing SD name and folder hierarchy
     private func buildBreadcrumbPath() {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             // Get SD name
             guard let sd = storageManager.getDirectory(id: note.sdId) else {
                 breadcrumbPath = ""
@@ -1383,7 +1383,7 @@ struct TipTapWebView: UIViewRepresentable {
         /// Sync a linked note on-demand when it's not in the database yet
         /// This handles the case where a link replicates before the linked note's CRDT
         private func syncNoteOnDemand(noteId: String) {
-            Task {
+            _Concurrency.Task {
                 let storageManager = StorageDirectoryManager.shared
                 let dbManager = DatabaseManager.shared
 
@@ -1632,7 +1632,7 @@ struct TipTapWebView: UIViewRepresentable {
             // during Scribble input. The debounced auto-save doesn't need to be synchronous.
             // Note: When navigating away, NoteEditorView.saveCurrentNote() does a synchronous
             // save via syncAndGetUpdate to ensure content is persisted before navigation.
-            Task {
+            _Concurrency.Task {
                 do {
                     try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
                     print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
@@ -1794,7 +1794,7 @@ struct TipTapWebView: UIViewRepresentable {
         }
 
         private func handleFetchOEmbed(url: String, requestId: String) {
-            Task {
+            _Concurrency.Task {
                 let result = await OEmbedService.shared.unfurl(url: url)
                 let resultDict = result.toDictionary()
 
@@ -1813,7 +1813,7 @@ struct TipTapWebView: UIViewRepresentable {
         }
 
         private func handleFetchChipMetadata(url: String, requestId: String) {
-            Task {
+            _Concurrency.Task {
                 let metadata = await OEmbedService.shared.fetchChipMetadata(url: url)
 
                 // Build response JSON - filter out nil values

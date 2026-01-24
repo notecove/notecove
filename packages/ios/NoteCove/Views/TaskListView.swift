@@ -1,0 +1,372 @@
+import SwiftUI
+import Combine
+import GRDB
+
+/// List of tasks for a project with state filtering
+struct TaskListView: View {
+    let project: Project
+    @State private var tasks: [Task] = []
+    @State private var selectedStateId: String?
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var observationCancellable: AnyDatabaseCancellable?
+
+    @ObservedObject private var dbManager = DatabaseManager.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // State filter picker
+            if !project.states.isEmpty {
+                stateFilterPicker
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                Divider()
+            }
+
+            // Task list
+            Group {
+                if isLoading {
+                    ProgressView("Loading tasks...")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let error = errorMessage {
+                    VStack(spacing: 16) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text(error)
+                            .foregroundStyle(.secondary)
+                        Button("Retry") {
+                            startObservingTasks()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if tasks.isEmpty {
+                    emptyStateView
+                } else {
+                    List(tasks) { task in
+                        NavigationLink(destination: TaskDetailView(task: task, project: project)) {
+                            TaskRowView(task: task, project: project)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle(project.name)
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar(content: {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: {
+                    NSLog("[TaskListView] Manual sync triggered")
+                    _Concurrency.Task {
+                        do {
+                            NSLog("[TaskListView] Starting manual full sync")
+                            let syncService = BackgroundSyncService.shared
+                            try await syncService.fullSync()
+                            NSLog("[TaskListView] Manual sync completed")
+                        } catch {
+                            NSLog("[TaskListView] Manual sync failed: \(error)")
+                        }
+                    }
+                }) {
+                    Text("Sync")
+                }
+            }
+        })
+        .onAppear {
+            NSLog("[TaskListView] onAppear for project: \(project.name)")
+            startObservingTasks()
+        }
+        .onDisappear {
+            NSLog("[TaskListView] onDisappear")
+            observationCancellable?.cancel()
+        }
+        .onChange(of: selectedStateId) { oldValue, newValue in
+            NSLog("[TaskListView] State filter changed from \(oldValue ?? "nil") to \(newValue ?? "nil")")
+            startObservingTasks()
+        }
+    }
+
+    private var stateFilterPicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                // "All" button
+                StateFilterButton(
+                    label: "All",
+                    isSelected: selectedStateId == nil,
+                    color: nil
+                ) {
+                    selectedStateId = nil
+                }
+
+                // State buttons
+                ForEach(project.states) { state in
+                    StateFilterButton(
+                        label: state.name,
+                        isSelected: selectedStateId == state.id,
+                        color: colorFromHex(state.color)
+                    ) {
+                        selectedStateId = state.id
+                    }
+                }
+            }
+        }
+    }
+
+    private var emptyStateView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "checklist")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("No Tasks")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+
+            if let selectedState = project.states.first(where: { $0.id == selectedStateId }) {
+                Text("No tasks in \(selectedState.name) state")
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
+            } else {
+                Text("Tasks created on desktop will appear here")
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func startObservingTasks() {
+        isLoading = true
+        errorMessage = nil
+        observationCancellable?.cancel()
+
+        NSLog("[TaskListView] Starting to observe tasks for project: \(project.id), stateId: \(selectedStateId ?? "all")")
+
+        let observation: ValueObservation<ValueReducers.Fetch<[TaskRecord]>>
+        if let stateId = selectedStateId {
+            observation = dbManager.observeTasksByState(projectId: project.id, stateId: stateId)
+        } else {
+            observation = dbManager.observeTasks(projectId: project.id)
+        }
+
+        observationCancellable = observation.start(
+            in: dbManager.pool,
+            onError: { error in
+                NSLog("[TaskListView] Observation error: \(error)")
+                _Concurrency.Task { @MainActor in
+                    self.errorMessage = "Failed to load tasks: \(error.localizedDescription)"
+                    self.isLoading = false
+                }
+            },
+            onChange: { taskRecords in
+                NSLog("[TaskListView] Received \(taskRecords.count) tasks")
+                for record in taskRecords {
+                    NSLog("[TaskListView] Task record - id: \(record.id), title: \"\(record.title)\", slugShort: \"\(record.slugShort)\"")
+                    NSLog("[TaskListView]   typeId: \(record.typeId ?? "nil"), childCount: \(record.childCount), blockerCount: \(record.blockerCount), discoveredFromCount: \(record.discoveredFromCount)")
+                }
+                _Concurrency.Task { @MainActor in
+                    let convertedTasks = taskRecords.map { Task(from: $0) }
+                    for task in convertedTasks {
+                        NSLog("[TaskListView] Task object - id: \(task.id), title: \"\(task.title)\", slugShort: \"\(task.slugShort)\"")
+                        NSLog("[TaskListView]   typeId: \(task.typeId ?? "nil"), childCount: \(task.childCount), blockerCount: \(task.blockerCount), discoveredFromCount: \(task.discoveredFromCount)")
+                    }
+                    NSLog("[TaskListView] Project \(self.project.name) has \(self.project.types.count) types and \(self.project.states.count) states")
+                    for type in self.project.types {
+                        NSLog("[TaskListView]   Type: id=\(type.id), name=\(type.name), icon=\(type.icon ?? "nil")")
+                    }
+                    self.tasks = convertedTasks
+                    self.isLoading = false
+                }
+            }
+        )
+    }
+
+    /// Convert hex color string to Color
+    private func colorFromHex(_ hex: String) -> Color {
+        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
+
+        var rgb: UInt64 = 0
+        Scanner(string: hexSanitized).scanHexInt64(&rgb)
+
+        let r = Double((rgb & 0xFF0000) >> 16) / 255.0
+        let g = Double((rgb & 0x00FF00) >> 8) / 255.0
+        let b = Double(rgb & 0x0000FF) / 255.0
+
+        return Color(red: r, green: g, blue: b)
+    }
+}
+
+/// Button for state filter selection
+struct StateFilterButton: View {
+    let label: String
+    let isSelected: Bool
+    let color: Color?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let color = color {
+                    Circle()
+                        .fill(color)
+                        .frame(width: 8, height: 8)
+                }
+                Text(label)
+                    .font(.subheadline)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(isSelected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1))
+            .foregroundStyle(isSelected ? .primary : .secondary)
+            .cornerRadius(8)
+        }
+    }
+}
+
+/// Row view for a single task
+struct TaskRowView: View {
+    let task: Task
+    let project: Project
+
+    var state: StateConfig? {
+        project.states.first { $0.id == task.stateId }
+    }
+
+    var type: TypeConfig? {
+        guard let typeId = task.typeId else {
+            NSLog("[TaskRowView] Task \(task.slugShort): typeId is nil")
+            return nil
+        }
+        let foundType = project.types.first { $0.id == typeId }
+        if foundType == nil {
+            NSLog("[TaskRowView] Task \(task.slugShort): typeId=\(typeId) not found in project.types (count: \(project.types.count))")
+        }
+        return foundType
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            // Task color accent bar
+            if let taskColor = task.color {
+                Rectangle()
+                    .fill(taskColorToSwiftUI(taskColor))
+                    .frame(width: 3)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                // Header row: slug, priority, state
+                HStack(spacing: 8) {
+                    Text(task.slugShort)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.secondary.opacity(0.1))
+                        .cornerRadius(4)
+
+                    if let priority = task.priority {
+                        Text(priority.displayName)
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(priorityColor(priority).opacity(0.2))
+                            .foregroundStyle(priorityColor(priority))
+                            .cornerRadius(4)
+                    }
+
+                    Spacer()
+
+                    if let state = state {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(colorFromHex(state.color))
+                                .frame(width: 8, height: 8)
+                            Text(state.name)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                // Title
+                Text(task.title.isEmpty ? "Untitled Task" : task.title)
+                    .font(.body)
+                    .lineLimit(2)
+
+                // Type and relationships
+                HStack(spacing: 12) {
+                    if let type = type {
+                        Label {
+                            Text(type.name)
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        } icon: {
+                            Text(type.icon ?? "📋")
+                                .font(.caption)
+                        }
+                    }
+
+                    if task.childCount > 0 {
+                        Label("\(task.childCount)", systemImage: "arrow.down.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    if task.blockerCount > 0 {
+                        Label("\(task.blockerCount)", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+
+                    if task.discoveredFromCount > 0 {
+                        Label("\(task.discoveredFromCount)", systemImage: "link")
+                            .font(.caption)
+                            .foregroundStyle(.blue)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .padding(.leading, task.color != nil ? 8 : 0)
+        }
+    }
+
+    private func priorityColor(_ priority: TaskPriority) -> Color {
+        switch priority {
+        case .p1: return .red
+        case .p2: return .orange
+        case .p3: return .blue
+        case .p4: return .gray
+        case .p5: return .gray.opacity(0.6)
+        }
+    }
+
+    /// Convert TaskColor string (red, orange, yellow, green, teal, blue, purple, pink, gray) to SwiftUI Color
+    private func taskColorToSwiftUI(_ taskColor: String) -> Color {
+        switch taskColor.lowercased() {
+        case "red": return .red
+        case "orange": return .orange
+        case "yellow": return .yellow
+        case "green": return .green
+        case "teal": return .teal
+        case "blue": return .blue
+        case "purple": return .purple
+        case "pink": return .pink
+        case "gray": return .gray
+        default: return .gray
+        }
+    }
+
+    private func colorFromHex(_ hex: String) -> Color {
+        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
+
+        var rgb: UInt64 = 0
+        Scanner(string: hexSanitized).scanHexInt64(&rgb)
+
+        let r = Double((rgb & 0xFF0000) >> 16) / 255.0
+        let g = Double((rgb & 0x00FF00) >> 8) / 255.0
+        let b = Double(rgb & 0x0000FF) / 255.0
+
+        return Color(red: r, green: g, blue: b)
+    }
+}

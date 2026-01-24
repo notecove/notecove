@@ -136,7 +136,7 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
     nonisolated func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
 
-        Task {
+        _Concurrency.Task {
             await MainActor.run {
                 self.currentPicker = nil
             }
@@ -145,7 +145,7 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
     }
 
     nonisolated func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             self.currentPicker = nil
         }
     }

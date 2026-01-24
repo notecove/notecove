@@ -39,7 +39,7 @@ final class SyncMonitor: ObservableObject {
             .sink { [weak self] _ in
                 self?.isInForeground = true
                 self?.startPolling()
-                Task { @MainActor in
+                _Concurrency.Task { @MainActor in
                     await self?.performSync()
                 }
             }
@@ -50,7 +50,7 @@ final class SyncMonitor: ObservableObject {
             .sink { [weak self] _ in
                 self?.isInForeground = true
                 self?.startPolling()
-                Task { @MainActor in
+                _Concurrency.Task { @MainActor in
                     await self?.performSync()
                 }
             }
@@ -71,7 +71,7 @@ final class SyncMonitor: ObservableObject {
         stopPolling() // Clear any existing timer
 
         pollingTimer = Timer.scheduledTimer(withTimeInterval: pollingInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            _Concurrency.Task { @MainActor in
                 await self?.performSync()
             }
         }

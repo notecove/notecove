@@ -318,3 +318,184 @@ struct NoteWithSearchInfo: Codable, FetchableRecord {
         case searchRank = "search_rank"
     }
 }
+
+// MARK: - Project Record
+
+/// Project cache entry
+struct ProjectRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String
+    var sdId: String
+    var name: String
+    var slugPrefix: String
+    var defaultFolderId: String?
+    var deleted: Bool
+    var created: Int64
+    var modified: Int64
+
+    static let databaseTableName = "projects"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case sdId = "sd_id"
+        case name
+        case slugPrefix = "slug_prefix"
+        case defaultFolderId = "default_folder_id"
+        case deleted, created, modified
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, sdId = "sd_id", name, slugPrefix = "slug_prefix"
+        case defaultFolderId = "default_folder_id"
+        case deleted, created, modified
+    }
+}
+
+// MARK: - Project State Record
+
+/// Project state configuration
+struct ProjectStateRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String
+    var projectId: String
+    var name: String
+    var color: String
+    var isTerminal: Bool
+    var order: Int
+
+    static let databaseTableName = "project_states"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case projectId = "project_id"
+        case name, color
+        case isTerminal = "is_terminal"
+        case order
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, projectId = "project_id", name, color
+        case isTerminal = "is_terminal", order
+    }
+}
+
+// MARK: - Project Type Record
+
+/// Project type configuration
+struct ProjectTypeRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String
+    var projectId: String
+    var name: String
+    var icon: String?
+    var order: Int
+
+    static let databaseTableName = "project_types"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case projectId = "project_id"
+        case name, icon, order
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, projectId = "project_id", name, icon, order
+    }
+}
+
+// MARK: - Task Record
+
+/// Task cache entry (extends notes with task metadata)
+struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String  // References note_id
+    var sdId: String  // From joined notes table
+    var title: String  // From joined notes table
+    var folderId: String?  // From joined notes table
+    var projectId: String
+    var stateId: String
+    var typeId: String?
+    var priority: Int?  // 1-5
+    var color: String?  // TaskColor
+    var parentTaskId: String?
+    var slugShort: String  // e.g., "TSK-abc"
+    var slugFull: String   // e.g., "TSK-abc:defghijk..."
+    var childCount: Int
+    var blockerCount: Int
+    var discoveredFromCount: Int
+    var created: Int64  // From joined notes table
+    var modified: Int64  // From joined notes table
+
+    static let databaseTableName = "tasks"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case sdId = "sd_id"
+        case title
+        case folderId = "folder_id"
+        case projectId = "project_id"
+        case stateId = "state_id"
+        case typeId = "type_id"
+        case priority
+        case color
+        case parentTaskId = "parent_task_id"
+        case slugShort = "slug_short"
+        case slugFull = "slug_full"
+        case childCount = "child_count"
+        case blockerCount = "blocker_count"
+        case discoveredFromCount = "discovered_from_count"
+        case created, modified
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, sdId = "sd_id", title, folderId = "folder_id"
+        case projectId = "project_id", stateId = "state_id", typeId = "type_id"
+        case priority, color, parentTaskId = "parent_task_id"
+        case slugShort = "slug_short", slugFull = "slug_full"
+        case childCount = "child_count", blockerCount = "blocker_count"
+        case discoveredFromCount = "discovered_from_count"
+        case created, modified
+    }
+}
+
+// MARK: - Projects Sync State
+
+/// Projects sync state for CRDT documents
+struct ProjectsSyncStateRecord: Codable, FetchableRecord, PersistableRecord {
+    var sdId: String
+    var lastSyncedSequence: Int64
+    var lastSyncTime: Int64?
+
+    static let databaseTableName = "projects_sync_state"
+
+    enum CodingKeys: String, CodingKey {
+        case sdId = "sd_id"
+        case lastSyncedSequence = "last_synced_sequence"
+        case lastSyncTime = "last_sync_time"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case sdId = "sd_id"
+        case lastSyncedSequence = "last_synced_sequence"
+        case lastSyncTime = "last_sync_time"
+    }
+}
+
+// MARK: - Comment Record (Stub)
+
+/// Comment record (stub - comments not yet fully implemented in iOS)
+struct CommentRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String
+    var authorProfileId: String
+    var content: String
+    var created: Int64
+
+    static let databaseTableName = "comment_threads"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case authorProfileId = "author_profile_id"
+        case content
+        case created
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, authorProfileId = "author_profile_id", content, created
+    }
+}

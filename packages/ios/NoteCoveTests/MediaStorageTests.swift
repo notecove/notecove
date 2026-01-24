@@ -69,7 +69,7 @@ final class MediaStorageTests: XCTestCase {
             created: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
-        XCTAssertEqual(metadata.originalFilename, "first-image.jpg")
+        XCTAssertEqual(metadata.filename, "first-image.jpg")
         XCTAssertEqual(metadata.mimeType, "image/jpeg")
         XCTAssertEqual(metadata.size, 1024)
     }
@@ -84,10 +84,10 @@ final class MediaStorageTests: XCTestCase {
             created: 1234567890000
         )
 
-        XCTAssertEqual(metadata.originalFilename, "vacation-photo.jpg")
+        XCTAssertEqual(metadata.filename, "vacation-photo.jpg")
         XCTAssertEqual(metadata.mimeType, "image/jpeg")
         XCTAssertEqual(metadata.size, 2048)
-        XCTAssertEqual(metadata.createdAt, 1234567890000)
+        XCTAssertEqual(metadata.created, 1234567890000)
     }
 
     func testMediaMetadataEncoding() throws {
@@ -123,10 +123,10 @@ final class MediaStorageTests: XCTestCase {
         let jsonData = jsonString.data(using: .utf8)!
         let metadata = try decoder.decode(MediaMetadata.self, from: jsonData)
 
-        XCTAssertEqual(metadata.originalFilename, "decoded-image.jpg")
+        XCTAssertEqual(metadata.filename, "decoded-image.jpg")
         XCTAssertEqual(metadata.mimeType, "image/jpeg")
         XCTAssertEqual(metadata.size, 4096)
-        XCTAssertEqual(metadata.createdAt, 1234567890000)
+        XCTAssertEqual(metadata.created, 1234567890000)
     }
 
     // MARK: - MediaInfo Structure Tests
@@ -151,7 +151,7 @@ final class MediaStorageTests: XCTestCase {
         XCTAssertEqual(mediaInfo.filename, "0.jpg")
         XCTAssertEqual(mediaInfo.mimeType, "image/jpeg")
         XCTAssertEqual(mediaInfo.size, 1024)
-        XCTAssertEqual(mediaInfo.metadata.originalFilename, "photo.jpg")
+        XCTAssertEqual(mediaInfo.metadata.filename, "photo.jpg")
     }
 
     func testMediaInfoWithDifferentOrdinals() {
@@ -251,8 +251,8 @@ final class MediaStorageTests: XCTestCase {
             created: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
-        XCTAssertEqual(metadata.originalFilename, originalFilename)
-        XCTAssertEqual(metadata.originalFilename, "My Vacation Photo 2024.jpg")
+        XCTAssertEqual(metadata.filename, originalFilename)
+        XCTAssertEqual(metadata.filename, "My Vacation Photo 2024.jpg")
     }
 
     func testOriginalFilenameWithSpecialCharacters() {
@@ -272,7 +272,7 @@ final class MediaStorageTests: XCTestCase {
                 created: 1000
             )
 
-            XCTAssertEqual(metadata.originalFilename, filename)
+            XCTAssertEqual(metadata.filename, filename)
         }
     }
 }

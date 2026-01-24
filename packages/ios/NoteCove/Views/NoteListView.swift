@@ -18,7 +18,7 @@ struct NoteListView: View {
     @State private var errorMessage: String?
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var listRefreshTrigger = UUID()  // Forces List re-render when changed
-    @State private var searchTask: Task<Void, Never>?  // For debouncing search
+    @State private var searchTask: _Concurrency.Task<Void, Never>?  // For debouncing search
     @State private var isSearchFocused = false  // Controls search field focus
 
     // Move to folder state
@@ -326,7 +326,7 @@ struct NoteListView: View {
                         ProgressView()
                             .scaleEffect(0.8)
                     } else if let lastSync = syncMonitor.lastSyncTime {
-                        Button(action: { Task { await refreshNotes() } }) {
+                        Button(action: { _Concurrency.Task { await refreshNotes() } }) {
                             Image(systemName: "arrow.clockwise")
                                 .foregroundStyle(.secondary)
                         }
@@ -421,11 +421,11 @@ struct NoteListView: View {
 
         // Debounce: wait 300ms before searching
         isSearching = true
-        searchTask = Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)  // 300ms
+        searchTask = _Concurrency.Task {
+            try? await _Concurrency.Task.sleep(nanoseconds: 300_000_000)  // 300ms
 
             // Check if cancelled
-            guard !Task.isCancelled else { return }
+            guard !_Concurrency.Task.isCancelled else { return }
 
             // Perform FTS5 search
             let dbManager = DatabaseManager.shared
@@ -444,7 +444,7 @@ struct NoteListView: View {
                 )
 
                 // Check if cancelled again after database query
-                guard !Task.isCancelled else { return }
+                guard !_Concurrency.Task.isCancelled else { return }
 
                 await MainActor.run {
                     searchResults = results.map { Note(from: $0) }
@@ -510,14 +510,14 @@ struct NoteListView: View {
         observationCancellable = observation.start(
             in: dbManager.pool,
             onError: { error in
-                Task { @MainActor in
+                _Concurrency.Task { @MainActor in
                     print("[NoteListView] Database observation error: \(error)")
                     errorMessage = "Could not load notes"
                     isLoading = false
                 }
             },
             onChange: { noteRecords in
-                Task { @MainActor in
+                _Concurrency.Task { @MainActor in
                     let newNotes = noteRecords.map { Note(from: $0) }
                     print("[NoteListView] GRDB observation fired with \(newNotes.count) notes")
                     if let first = newNotes.first {
@@ -551,7 +551,7 @@ struct NoteListView: View {
             return
         }
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -678,7 +678,7 @@ struct NoteListView: View {
 
         let sdId = activeDir.id
 
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -705,7 +705,7 @@ struct NoteListView: View {
     }
 
     private func moveNote(_ note: Note, toFolder targetFolderId: String?) {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -730,7 +730,7 @@ struct NoteListView: View {
     // MARK: - Pin Operation
 
     private func togglePinNote(_ note: Note) {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -751,7 +751,7 @@ struct NoteListView: View {
     // MARK: - Delete/Restore Operations
 
     private func deleteNote(_ note: Note) {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -779,7 +779,7 @@ struct NoteListView: View {
     }
 
     private func restoreNote(_ note: Note) {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -802,7 +802,7 @@ struct NoteListView: View {
     }
 
     private func permanentlyDeleteNote(_ note: Note) {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -830,7 +830,7 @@ struct NoteListView: View {
     }
 
     private func emptyTrash() {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 
@@ -865,7 +865,7 @@ struct NoteListView: View {
     // MARK: - Folder Path Display
 
     private func loadFolderData() {
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
 

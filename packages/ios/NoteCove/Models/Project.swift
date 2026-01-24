@@ -1,0 +1,184 @@
+import Foundation
+
+// MARK: - CRDT Bridge Types
+
+/// Project metadata from CRDT (matches TypeScript ProjectsInfo interface)
+struct ProjectInfo: Identifiable, Codable {
+    let id: String
+    let name: String
+    let slugPrefix: String
+    let sdId: String
+    let defaultFolderId: String?
+    let deleted: Bool
+    let created: Int64  // Unix timestamp in ms
+    let modified: Int64  // Unix timestamp in ms
+    let states: [StateConfig]
+    let types: [TypeConfig]
+    let boards: [KanbanBoardConfig]
+}
+
+/// State configuration for a project
+struct StateConfig: Identifiable, Codable, Hashable {
+    let id: String
+    let name: String
+    let color: String
+    let isTerminal: Bool
+    let order: Int
+}
+
+/// Task type configuration for a project
+struct TypeConfig: Identifiable, Codable, Hashable {
+    let id: String
+    let name: String
+    let icon: String?
+    let order: Int
+}
+
+/// Kanban board configuration
+struct KanbanBoardConfig: Identifiable, Codable, Hashable {
+    let id: String
+    let name: String
+    let columns: [KanbanColumnConfig]
+}
+
+/// Kanban column configuration
+struct KanbanColumnConfig: Identifiable, Codable, Hashable {
+    let id: String
+    let name: String
+    let stateId: String?
+    let filter: String?
+    let color: String?
+    let order: Int
+}
+
+// MARK: - Project Model
+
+/// Represents a project in the database cache
+struct Project: Identifiable, Hashable, Equatable {
+    let id: String
+    var sdId: String
+    var name: String
+    var slugPrefix: String
+    var defaultFolderId: String?
+    var createdAt: Date
+    var modifiedAt: Date
+
+    // Denormalized relationships for UI performance
+    var states: [StateConfig]
+    var types: [TypeConfig]
+    var boards: [KanbanBoardConfig]
+
+    // MARK: - Initialization
+
+    /// Standard initializer
+    init(
+        id: String,
+        sdId: String,
+        name: String,
+        slugPrefix: String,
+        defaultFolderId: String? = nil,
+        createdAt: Date,
+        modifiedAt: Date,
+        states: [StateConfig] = [],
+        types: [TypeConfig] = [],
+        boards: [KanbanBoardConfig] = []
+    ) {
+        self.id = id
+        self.sdId = sdId
+        self.name = name
+        self.slugPrefix = slugPrefix
+        self.defaultFolderId = defaultFolderId
+        self.createdAt = createdAt
+        self.modifiedAt = modifiedAt
+        self.states = states
+        self.types = types
+        self.boards = boards
+    }
+
+    // MARK: - Hashable
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+
+    static func == (lhs: Project, rhs: Project) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
+// MARK: - Database Row Conversion
+
+extension Project {
+    /// Initialize from database row (GRDB)
+    init(row: [String: Any]) {
+        self.id = row["id"] as? String ?? ""
+        self.sdId = row["sd_id"] as? String ?? ""
+        self.name = row["name"] as? String ?? ""
+        self.slugPrefix = row["slug_prefix"] as? String ?? ""
+        self.defaultFolderId = row["default_folder_id"] as? String
+        self.createdAt = Date(timeIntervalSince1970: TimeInterval(row["created"] as? Int64 ?? 0) / 1000)
+        self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(row["modified"] as? Int64 ?? 0) / 1000)
+
+        // Denormalized data will be loaded separately
+        self.states = []
+        self.types = []
+        self.boards = []
+    }
+}
+
+// MARK: - CRDT Conversion
+
+extension Project {
+    /// Initialize from CRDT ProjectInfo
+    init(from projectInfo: ProjectInfo, sdId: String) {
+        self.id = projectInfo.id
+        self.sdId = sdId
+        self.name = projectInfo.name
+        self.slugPrefix = projectInfo.slugPrefix
+        self.defaultFolderId = projectInfo.defaultFolderId
+        self.createdAt = Date(timeIntervalSince1970: TimeInterval(projectInfo.created) / 1000)
+        self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(projectInfo.modified) / 1000)
+        self.states = projectInfo.states
+        self.types = projectInfo.types
+        self.boards = projectInfo.boards
+    }
+}
+
+// MARK: - Database Record Conversion
+
+extension Project {
+    /// Initialize from database ProjectRecord
+    init(from record: ProjectRecord) {
+        self.id = record.id
+        self.sdId = record.sdId
+        self.name = record.name
+        self.slugPrefix = record.slugPrefix
+        self.defaultFolderId = record.defaultFolderId
+        self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
+        self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)
+
+        // Denormalized data loaded separately via joins
+        self.states = []
+        self.types = []
+        self.boards = []
+    }
+}
+
+// MARK: - Helpers
+
+extension Project {
+    /// Get the default state for new tasks (first non-terminal state)
+    var defaultState: StateConfig? {
+        states.first { !$0.isTerminal } ?? states.first
+    }
+
+    /// Get state by ID
+    func state(id: String) -> StateConfig? {
+        states.first { $0.id == id }
+    }
+
+    /// Get type by ID
+    func type(id: String) -> TypeConfig? {
+        types.first { $0.id == id }
+    }
+}

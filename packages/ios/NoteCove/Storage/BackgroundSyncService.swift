@@ -48,6 +48,7 @@ final class BackgroundSyncService: ObservableObject {
     private let crdtManager = CRDTManager.shared
     private let dbManager = DatabaseManager.shared
     private let storageManager = StorageDirectoryManager.shared
+    private let projectsSyncManager = ProjectsSyncManager.shared
 
     /// Notes that are pending download
     private var pendingNotes: Set<String> = []
@@ -118,6 +119,15 @@ final class BackgroundSyncService: ObservableObject {
             // Continue with notes even if folders fail
         }
 
+        // Sync projects
+        do {
+            try await projectsSyncManager.syncProjects(sdId: sdId)
+        } catch {
+            NSLog("⚠️ [BackgroundSyncService] Error syncing projects: %@", error.localizedDescription)
+            print("[BackgroundSyncService] Error syncing projects: \(error)")
+            // Continue with notes even if projects fail
+        }
+
         // Get list of all note IDs
         let noteIds = try listNoteIds(in: sdURL)
         let totalNotes = noteIds.count
@@ -158,6 +168,16 @@ final class BackgroundSyncService: ObservableObject {
                 pendingDownloads: pendingDownloadCount,
                 isDownloadingFromCloud: pendingDownloadCount > 0
             ))
+        }
+
+        // Sync task metadata for all tasks (notes with isTask=true)
+        do {
+            let taskCount = try await syncTaskMetadata(sdId: sdId)
+            NSLog("✅ [BackgroundSyncService] Synced metadata for %d tasks", taskCount)
+        } catch {
+            NSLog("⚠️ [BackgroundSyncService] Error syncing task metadata: %@", error.localizedDescription)
+            print("[BackgroundSyncService] Error syncing task metadata: \(error)")
+            // Not fatal - tasks can still be synced on-demand when viewing
         }
 
         // Update final state
@@ -407,7 +427,7 @@ final class BackgroundSyncService: ObservableObject {
     private func startPollingGroupTimer() {
         guard pollingGroupTimer == nil else { return }
         pollingGroupTimer = Timer.scheduledTimer(withTimeInterval: pollingGroupInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            _Concurrency.Task { @MainActor in
                 await self?.checkPollingGroup()
             }
         }
@@ -689,6 +709,64 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         return noteIds
+    }
+
+    /// Sync task metadata from task CRDT files to the tasks table
+    /// This scans the tasks directory and populates the tasks table
+    /// - Parameter sdId: The storage directory ID
+    /// - Returns: Number of tasks synced
+    private func syncTaskMetadata(sdId: String) async throws -> Int {
+        NSLog("🔄 [BackgroundSyncService] Syncing task metadata for SD: \(sdId)")
+
+        // First, load all projects to get their slug prefixes
+        let projectRecords = try dbManager.getProjects(sdId: sdId)
+        var projectSlugPrefixes: [String: String] = [:]
+        for project in projectRecords {
+            projectSlugPrefixes[project.id] = project.slugPrefix
+        }
+        NSLog("📦 [BackgroundSyncService] Loaded \(projectSlugPrefixes.count) projects for slug computation")
+
+        // Get all task IDs from the tasks directory
+        let taskIds = try crdtManager.listTaskIds()
+        NSLog("📝 [BackgroundSyncService] Found \(taskIds.count) tasks in storage directory")
+
+        var syncedCount = 0
+
+        for taskId in taskIds {
+            do {
+                // Extract task metadata from CRDT
+                let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+
+                // Create task from CRDT info
+                var task = Task(from: taskInfo, sdId: sdId)
+
+                // Compute slug if we have a project slug prefix
+                if let projectId = taskInfo.projectId,
+                   let slugPrefix = projectSlugPrefixes[projectId],
+                   let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
+                    task.slugShort = slug.short
+                    task.slugFull = slug.full
+                    NSLog("🏷️ [BackgroundSyncService] Computed slug for task \(taskId): \(slug.short)")
+                } else {
+                    NSLog("⚠️ [BackgroundSyncService] Could not compute slug for task \(taskId) - projectId: \(taskInfo.projectId ?? "nil")")
+                }
+
+                // Save to tasks table
+                try dbManager.saveTask(task)
+
+                syncedCount += 1
+                if syncedCount % 10 == 0 {
+                    NSLog("📝 [BackgroundSyncService] Synced \(syncedCount)/\(taskIds.count) tasks...")
+                }
+            } catch {
+                NSLog("⚠️ [BackgroundSyncService] Failed to sync task \(taskId): \(error)")
+                // Continue with other tasks even if one fails
+                continue
+            }
+        }
+
+        NSLog("✅ [BackgroundSyncService] Synced \(syncedCount) tasks total")
+        return syncedCount
     }
 
     /// Reset sync state (e.g., when switching storage directories)

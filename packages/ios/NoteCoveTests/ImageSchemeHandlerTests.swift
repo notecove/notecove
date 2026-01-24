@@ -94,7 +94,7 @@ final class ImageSchemeHandlerTests: XCTestCase {
         webView.loadHTMLString(html, baseURL: nil)
 
         // Wait for the page to load
-        try await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
+        try await _Concurrency.Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
 
         // Check if image loaded by evaluating JavaScript
         let result = try await webView.evaluateJavaScript("""

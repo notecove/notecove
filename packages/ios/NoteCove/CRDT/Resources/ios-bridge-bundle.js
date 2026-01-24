@@ -376,10 +376,32 @@ var __iosBridgeModule = (() => {
   );
   var _encodeUtf8Native = (str) => utf8TextEncoder.encode(str);
   var encodeUtf8 = utf8TextEncoder ? _encodeUtf8Native : _encodeUtf8Polyfill;
+  var _decodeUtf8Polyfill = (buf) => {
+    let remainingLen = buf.length;
+    let encodedString = "";
+    let bufPos = 0;
+    while (remainingLen > 0) {
+      const nextLen = remainingLen < 1e4 ? remainingLen : 1e4;
+      const bytes = buf.subarray(bufPos, bufPos + nextLen);
+      bufPos += nextLen;
+      encodedString += String.fromCodePoint.apply(
+        null,
+        /** @type {any} */
+        bytes
+      );
+      remainingLen -= nextLen;
+    }
+    return decodeURIComponent(escape(encodedString));
+  };
   var utf8TextDecoder = typeof TextDecoder === "undefined" ? null : new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   if (utf8TextDecoder && utf8TextDecoder.decode(new Uint8Array()).length === 1) {
     utf8TextDecoder = null;
   }
+  var _decodeUtf8Native = (buf) => (
+    /** @type {TextDecoder} */
+    utf8TextDecoder.decode(buf)
+  );
+  var decodeUtf8 = utf8TextDecoder ? _decodeUtf8Native : _decodeUtf8Polyfill;
   var repeat = (source, n) => unfold(n, () => source).join("");
 
   // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/encoding.js
@@ -689,6 +711,49 @@ var __iosBridgeModule = (() => {
     }
   };
 
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
+  var decoding_exports = {};
+  __export(decoding_exports, {
+    Decoder: () => Decoder,
+    IncUintOptRleDecoder: () => IncUintOptRleDecoder,
+    IntDiffDecoder: () => IntDiffDecoder,
+    IntDiffOptRleDecoder: () => IntDiffOptRleDecoder,
+    RleDecoder: () => RleDecoder,
+    RleIntDiffDecoder: () => RleIntDiffDecoder,
+    StringDecoder: () => StringDecoder,
+    UintOptRleDecoder: () => UintOptRleDecoder,
+    _readVarStringNative: () => _readVarStringNative,
+    _readVarStringPolyfill: () => _readVarStringPolyfill,
+    clone: () => clone,
+    createDecoder: () => createDecoder,
+    hasContent: () => hasContent,
+    peekUint16: () => peekUint16,
+    peekUint32: () => peekUint32,
+    peekUint8: () => peekUint8,
+    peekVarInt: () => peekVarInt,
+    peekVarString: () => peekVarString,
+    peekVarUint: () => peekVarUint,
+    readAny: () => readAny,
+    readBigInt64: () => readBigInt64,
+    readBigUint64: () => readBigUint64,
+    readFloat32: () => readFloat32,
+    readFloat64: () => readFloat64,
+    readFromDataView: () => readFromDataView,
+    readTailAsUint8Array: () => readTailAsUint8Array,
+    readTerminatedString: () => readTerminatedString,
+    readTerminatedUint8Array: () => readTerminatedUint8Array,
+    readUint16: () => readUint16,
+    readUint32: () => readUint32,
+    readUint32BigEndian: () => readUint32BigEndian,
+    readUint8: () => readUint8,
+    readUint8Array: () => readUint8Array,
+    readVarInt: () => readVarInt,
+    readVarString: () => readVarString,
+    readVarUint: () => readVarUint,
+    readVarUint8Array: () => readVarUint8Array,
+    skip8: () => skip8
+  });
+
   // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/error.js
   var create3 = (s) => new Error(s);
   var methodUnimplemented = () => {
@@ -712,13 +777,38 @@ var __iosBridgeModule = (() => {
   };
   var createDecoder = (uint8Array) => new Decoder(uint8Array);
   var hasContent = (decoder) => decoder.pos !== decoder.arr.length;
+  var clone = (decoder, newPos = decoder.pos) => {
+    const _decoder = createDecoder(decoder.arr);
+    _decoder.pos = newPos;
+    return _decoder;
+  };
   var readUint8Array = (decoder, len) => {
     const view = new Uint8Array(decoder.arr.buffer, decoder.pos + decoder.arr.byteOffset, len);
     decoder.pos += len;
     return view;
   };
   var readVarUint8Array = (decoder) => readUint8Array(decoder, readVarUint(decoder));
+  var readTailAsUint8Array = (decoder) => readUint8Array(decoder, decoder.arr.length - decoder.pos);
+  var skip8 = (decoder) => decoder.pos++;
   var readUint8 = (decoder) => decoder.arr[decoder.pos++];
+  var readUint16 = (decoder) => {
+    const uint = decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8);
+    decoder.pos += 2;
+    return uint;
+  };
+  var readUint32 = (decoder) => {
+    const uint = decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8) + (decoder.arr[decoder.pos + 2] << 16) + (decoder.arr[decoder.pos + 3] << 24) >>> 0;
+    decoder.pos += 4;
+    return uint;
+  };
+  var readUint32BigEndian = (decoder) => {
+    const uint = decoder.arr[decoder.pos + 3] + (decoder.arr[decoder.pos + 2] << 8) + (decoder.arr[decoder.pos + 1] << 16) + (decoder.arr[decoder.pos] << 24) >>> 0;
+    decoder.pos += 4;
+    return uint;
+  };
+  var peekUint8 = (decoder) => decoder.arr[decoder.pos];
+  var peekUint16 = (decoder) => decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8);
+  var peekUint32 = (decoder) => decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8) + (decoder.arr[decoder.pos + 2] << 16) + (decoder.arr[decoder.pos + 3] << 24) >>> 0;
   var readVarUint = (decoder) => {
     let num = 0;
     let mult = 1;
@@ -758,6 +848,18 @@ var __iosBridgeModule = (() => {
     }
     throw errorUnexpectedEndOfArray;
   };
+  var peekVarUint = (decoder) => {
+    const pos = decoder.pos;
+    const s = readVarUint(decoder);
+    decoder.pos = pos;
+    return s;
+  };
+  var peekVarInt = (decoder) => {
+    const pos = decoder.pos;
+    const s = readVarInt(decoder);
+    decoder.pos = pos;
+    return s;
+  };
   var _readVarStringPolyfill = (decoder) => {
     let remainingLen = readVarUint(decoder);
     if (remainingLen === 0) {
@@ -789,6 +891,27 @@ var __iosBridgeModule = (() => {
     utf8TextDecoder.decode(readVarUint8Array(decoder))
   );
   var readVarString = utf8TextDecoder ? _readVarStringNative : _readVarStringPolyfill;
+  var readTerminatedUint8Array = (decoder) => {
+    const encoder = createEncoder();
+    let b;
+    while (true) {
+      b = readUint8(decoder);
+      if (b === 0) {
+        return toUint8Array(encoder);
+      }
+      if (b === 1) {
+        b = readUint8(decoder);
+      }
+      write(encoder, b);
+    }
+  };
+  var readTerminatedString = (decoder) => decodeUtf8(readTerminatedUint8Array(decoder));
+  var peekVarString = (decoder) => {
+    const pos = decoder.pos;
+    const s = readVarString(decoder);
+    decoder.pos = pos;
+    return s;
+  };
   var readFromDataView = (decoder, len) => {
     const dv = new DataView(decoder.arr.buffer, decoder.arr.byteOffset + decoder.pos, len);
     decoder.pos += len;
@@ -799,6 +922,10 @@ var __iosBridgeModule = (() => {
   var readBigInt64 = (decoder) => (
     /** @type {any} */
     readFromDataView(decoder, 8).getBigInt64(0, false)
+  );
+  var readBigUint64 = (decoder) => (
+    /** @type {any} */
+    readFromDataView(decoder, 8).getBigUint64(0, false)
   );
   var readAnyLookupTable = [
     (decoder) => void 0,
@@ -867,6 +994,52 @@ var __iosBridgeModule = (() => {
       );
     }
   };
+  var IntDiffDecoder = class extends Decoder {
+    /**
+     * @param {Uint8Array} uint8Array
+     * @param {number} start
+     */
+    constructor(uint8Array, start) {
+      super(uint8Array);
+      this.s = start;
+    }
+    /**
+     * @return {number}
+     */
+    read() {
+      this.s += readVarInt(this);
+      return this.s;
+    }
+  };
+  var RleIntDiffDecoder = class extends Decoder {
+    /**
+     * @param {Uint8Array} uint8Array
+     * @param {number} start
+     */
+    constructor(uint8Array, start) {
+      super(uint8Array);
+      this.s = start;
+      this.count = 0;
+    }
+    /**
+     * @return {number}
+     */
+    read() {
+      if (this.count === 0) {
+        this.s += readVarInt(this);
+        if (hasContent(this)) {
+          this.count = readVarUint(this) + 1;
+        } else {
+          this.count = -1;
+        }
+      }
+      this.count--;
+      return (
+        /** @type {number} */
+        this.s
+      );
+    }
+  };
   var UintOptRleDecoder = class extends Decoder {
     /**
      * @param {Uint8Array} uint8Array
@@ -890,6 +1063,32 @@ var __iosBridgeModule = (() => {
       return (
         /** @type {number} */
         this.s
+      );
+    }
+  };
+  var IncUintOptRleDecoder = class extends Decoder {
+    /**
+     * @param {Uint8Array} uint8Array
+     */
+    constructor(uint8Array) {
+      super(uint8Array);
+      this.s = 0;
+      this.count = 0;
+    }
+    read() {
+      if (this.count === 0) {
+        this.s = readVarInt(this);
+        const isNegative = isNegativeZero(this.s);
+        this.count = 1;
+        if (isNegative) {
+          this.s = -this.s;
+          this.count = readVarUint(this) + 2;
+        }
+      }
+      this.count--;
+      return (
+        /** @type {number} */
+        this.s++
       );
     }
   };
@@ -8527,6 +8726,41 @@ ${err.toString()}`);
   }
   glo[importIdentifier] = true;
 
+  // src/utils/id-generation.ts
+  var CROCKFORD_BASE32_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+  function generateBase32Id() {
+    const bytes = new Uint8Array(17);
+    crypto.getRandomValues(bytes);
+    let result = "";
+    let bits = 0;
+    let value = 0;
+    for (const byte of bytes) {
+      value = value << 8 | byte;
+      bits += 8;
+      while (bits >= 5) {
+        const index = value >>> bits - 5 & 31;
+        result += CROCKFORD_BASE32_ALPHABET[index];
+        bits -= 5;
+      }
+    }
+    if (bits > 0) {
+      const index = value << 5 - bits & 31;
+      result += CROCKFORD_BASE32_ALPHABET[index];
+    }
+    return result.substring(0, 26);
+  }
+  function isValidBase32Id(id2) {
+    if (id2.length !== 26) {
+      return false;
+    }
+    for (const char of id2) {
+      if (!CROCKFORD_BASE32_ALPHABET.includes(char)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // src/utils/uuid-encoding.ts
   var BASE64URL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   var BASE64URL_LOOKUP = {};
@@ -8534,6 +8768,7 @@ ${err.toString()}`);
     BASE64URL_LOOKUP[BASE64URL_CHARS.charAt(i)] = i;
   }
   var UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var COMPACT_REGEX = /^[A-Za-z0-9_-]{22}$/;
   function uuidToCompact(uuid) {
     if (!UUID_REGEX.test(uuid)) {
       throw new Error(`Invalid UUID format: ${uuid}`);
@@ -8544,6 +8779,24 @@ ${err.toString()}`);
       bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
     }
     return bytesToBase64url(bytes);
+  }
+  function isCompactUuid(str) {
+    return COMPACT_REGEX.test(str);
+  }
+  function isFullUuid(str) {
+    return UUID_REGEX.test(str);
+  }
+  function normalizeUuid(str) {
+    if (isCompactUuid(str)) {
+      return str;
+    }
+    if (isValidBase32Id(str)) {
+      return str;
+    }
+    if (isFullUuid(str)) {
+      return uuidToCompact(str);
+    }
+    throw new Error(`Invalid UUID format (neither full nor compact): ${str}`);
   }
   function generateCompactId() {
     const uuid = crypto.randomUUID();
@@ -9443,6 +9696,808 @@ ${err.toString()}`);
     }
   };
 
+  // src/types/project-types.ts
+  var DEFAULT_STATES = [
+    { id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, order: 0 },
+    { id: "doing", name: "Doing", color: "#3B82F6", isTerminal: false, order: 1 },
+    { id: "done", name: "Done", color: "#22C55E", isTerminal: true, order: 2 }
+  ];
+  var DEFAULT_TYPES = [
+    { id: "feature", name: "Feature", icon: "\u2728", order: 0 },
+    { id: "bug", name: "Bug", icon: "\u{1F41B}", order: 1 },
+    { id: "chore", name: "Chore", icon: "\u{1F527}", order: 2 }
+  ];
+
+  // src/crdt/projects-doc.ts
+  var ProjectsDoc = class _ProjectsDoc {
+    constructor(_sdId, existingDoc) {
+      __publicField(this, "doc");
+      __publicField(this, "projects");
+      this.doc = existingDoc ?? new Doc();
+      this.projects = this.doc.getMap("projects");
+    }
+    /**
+     * Create and initialize a new project document for an SD
+     */
+    static create(sdId) {
+      return new _ProjectsDoc(sdId);
+    }
+    /**
+     * Create a ProjectsDoc from an existing Yjs update
+     */
+    static fromUpdate(sdId, update) {
+      const projectsDoc = new _ProjectsDoc(sdId);
+      projectsDoc.applyUpdate(update);
+      return projectsDoc;
+    }
+    /**
+     * Check if this document has any projects
+     */
+    hasProjects() {
+      return this.projects.size > 0;
+    }
+    // ============================================================================
+    // PROJECT CRUD
+    // ============================================================================
+    /**
+     * Create a new project
+     */
+    createProject(input) {
+      const projectId = generateBase32Id();
+      const now = Date.now();
+      this.doc.transact(() => {
+        const projectMap = new YMap();
+        const metadataMap = new YMap();
+        metadataMap.set("id", projectId);
+        metadataMap.set("name", input.name);
+        metadataMap.set("slugPrefix", input.slugPrefix);
+        metadataMap.set("sdId", input.sdId);
+        metadataMap.set("defaultFolderId", input.defaultFolderId ?? null);
+        metadataMap.set("deleted", false);
+        metadataMap.set("created", now);
+        metadataMap.set("modified", now);
+        projectMap.set("metadata", metadataMap);
+        const statesArray = new YArray();
+        const initialStates = input.states ?? DEFAULT_STATES;
+        for (const state of initialStates) {
+          const stateMap = new YMap();
+          stateMap.set("id", state.id);
+          stateMap.set("name", state.name);
+          stateMap.set("color", state.color);
+          stateMap.set("isTerminal", state.isTerminal);
+          stateMap.set("order", state.order);
+          statesArray.push([stateMap]);
+        }
+        projectMap.set("states", statesArray);
+        const typesArray = new YArray();
+        const initialTypes = input.types ?? DEFAULT_TYPES;
+        for (const type of initialTypes) {
+          const typeMap = new YMap();
+          typeMap.set("id", type.id);
+          typeMap.set("name", type.name);
+          if (type.icon !== void 0) {
+            typeMap.set("icon", type.icon);
+          }
+          typeMap.set("order", type.order);
+          typesArray.push([typeMap]);
+        }
+        projectMap.set("types", typesArray);
+        const boardsArray = new YArray();
+        projectMap.set("boards", boardsArray);
+        this.projects.set(projectId, projectMap);
+      });
+      return this.extractProject(projectId);
+    }
+    /**
+     * Create a project from existing data (for migration)
+     */
+    createProjectFromData(data) {
+      this.doc.transact(() => {
+        const projectMap = new YMap();
+        const metadataMap = new YMap();
+        metadataMap.set("id", data.id);
+        metadataMap.set("name", data.name);
+        metadataMap.set("slugPrefix", data.slugPrefix);
+        metadataMap.set("sdId", data.sdId);
+        metadataMap.set("defaultFolderId", data.defaultFolderId);
+        metadataMap.set("deleted", data.deleted);
+        metadataMap.set("created", data.created);
+        metadataMap.set("modified", data.modified);
+        projectMap.set("metadata", metadataMap);
+        const statesArray = new YArray();
+        for (const state of data.states) {
+          const stateMap = new YMap();
+          stateMap.set("id", state.id);
+          stateMap.set("name", state.name);
+          stateMap.set("color", state.color);
+          stateMap.set("isTerminal", state.isTerminal);
+          stateMap.set("order", state.order);
+          statesArray.push([stateMap]);
+        }
+        projectMap.set("states", statesArray);
+        const typesArray = new YArray();
+        for (const type of data.types) {
+          const typeMap = new YMap();
+          typeMap.set("id", type.id);
+          typeMap.set("name", type.name);
+          if (type.icon !== void 0) {
+            typeMap.set("icon", type.icon);
+          }
+          typeMap.set("order", type.order);
+          typesArray.push([typeMap]);
+        }
+        projectMap.set("types", typesArray);
+        const boardsArray = new YArray();
+        for (const board of data.boards) {
+          const boardMap = this.createBoardMap(board);
+          boardsArray.push([boardMap]);
+        }
+        projectMap.set("boards", boardsArray);
+        this.projects.set(data.id, projectMap);
+      });
+    }
+    /**
+     * Update project metadata
+     */
+    updateProject(projectId, updates) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const metadataMap = projectMap.get("metadata");
+        if (updates.name !== void 0) {
+          metadataMap.set("name", updates.name);
+        }
+        if (updates.defaultFolderId !== void 0) {
+          metadataMap.set("defaultFolderId", updates.defaultFolderId);
+        }
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Delete a project (soft delete)
+     */
+    deleteProject(projectId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("deleted", true);
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Restore a deleted project
+     */
+    restoreProject(projectId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("deleted", false);
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Extract a single project
+     */
+    extractProject(projectId) {
+      console.log(`[ProjectsDoc]   extractProject called for: ${projectId}`);
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        console.log(`[ProjectsDoc]     No projectMap found for ${projectId}`);
+        return null;
+      }
+      console.log(`[ProjectsDoc]     projectMap exists, type: ${projectMap.constructor.name}`);
+      const metadataMap = projectMap.get("metadata");
+      if (!metadataMap) {
+        console.log(`[ProjectsDoc]     ERROR: No metadata map found in projectMap`);
+        return null;
+      }
+      console.log(`[ProjectsDoc]     metadataMap exists, has ${metadataMap.size} entries`);
+      const now = Date.now();
+      const project = {
+        id: metadataMap.get("id"),
+        name: metadataMap.get("name"),
+        slugPrefix: metadataMap.get("slugPrefix"),
+        sdId: metadataMap.get("sdId"),
+        defaultFolderId: metadataMap.get("defaultFolderId") ?? null,
+        deleted: metadataMap.get("deleted") ?? false,
+        created: metadataMap.get("created") ?? now,
+        modified: metadataMap.get("modified") ?? now
+      };
+      console.log(`[ProjectsDoc]     Extracted project: ${project.name} (id: ${project.id})`);
+      return project;
+    }
+    /**
+     * Extract all projects
+     */
+    extractAllProjects() {
+      console.log(`[ProjectsDoc] extractAllProjects called, this.projects.size = ${this.projects.size}`);
+      const projects = [];
+      let index = 0;
+      for (const [projectId] of this.projects) {
+        console.log(`[ProjectsDoc]   Iterating project ${index}: ${projectId}`);
+        const project = this.extractProject(projectId);
+        if (project) {
+          console.log(`[ProjectsDoc]     Successfully extracted: ${project.name}`);
+          projects.push(project);
+        } else {
+          console.log(`[ProjectsDoc]     extractProject returned null/undefined`);
+        }
+        index++;
+      }
+      console.log(`[ProjectsDoc] Returning ${projects.length} projects`);
+      return projects;
+    }
+    /**
+     * Get the first non-terminal state for a project (used as default for new tasks)
+     */
+    getDefaultStateId(projectId) {
+      const states = this.extractStates(projectId);
+      const defaultState = states.find((s) => !s.isTerminal);
+      return defaultState?.id ?? states[0]?.id ?? null;
+    }
+    // ============================================================================
+    // STATE CRUD
+    // ============================================================================
+    /**
+     * Add a new state to a project
+     */
+    addState(projectId, state) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const statesArray = projectMap.get("states");
+        const stateMap = new YMap();
+        stateMap.set("id", state.id);
+        stateMap.set("name", state.name);
+        stateMap.set("color", state.color);
+        stateMap.set("isTerminal", state.isTerminal);
+        stateMap.set("order", state.order);
+        statesArray.push([stateMap]);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Update an existing state
+     */
+    updateState(projectId, stateId, updates) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const statesArray = projectMap.get("states");
+        for (let i = 0; i < statesArray.length; i++) {
+          const stateMap = statesArray.get(i);
+          if (stateMap.get("id") === stateId) {
+            if (updates.name !== void 0) {
+              stateMap.set("name", updates.name);
+            }
+            if (updates.color !== void 0) {
+              stateMap.set("color", updates.color);
+            }
+            if (updates.isTerminal !== void 0) {
+              stateMap.set("isTerminal", updates.isTerminal);
+            }
+            if (updates.order !== void 0) {
+              stateMap.set("order", updates.order);
+            }
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Remove a state from a project
+     */
+    removeState(projectId, stateId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const statesArray = projectMap.get("states");
+        for (let i = 0; i < statesArray.length; i++) {
+          const stateMap = statesArray.get(i);
+          if (stateMap.get("id") === stateId) {
+            statesArray.delete(i, 1);
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Reorder states in a project
+     */
+    reorderStates(projectId, stateIds) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const statesArray = projectMap.get("states");
+        for (let i = 0; i < statesArray.length; i++) {
+          const stateMap = statesArray.get(i);
+          const stateId = stateMap.get("id");
+          const newOrder = stateIds.indexOf(stateId);
+          if (newOrder !== -1) {
+            stateMap.set("order", newOrder);
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Extract all states for a project
+     */
+    extractStates(projectId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        return [];
+      }
+      const statesArray = projectMap.get("states");
+      const states = [];
+      for (let i = 0; i < statesArray.length; i++) {
+        const stateMap = statesArray.get(i);
+        states.push(this.mapToState(stateMap));
+      }
+      return states.sort((a, b) => a.order - b.order);
+    }
+    // ============================================================================
+    // TYPE CRUD
+    // ============================================================================
+    /**
+     * Add a new type to a project
+     */
+    addType(projectId, type) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const typesArray = projectMap.get("types");
+        const typeMap = new YMap();
+        typeMap.set("id", type.id);
+        typeMap.set("name", type.name);
+        if (type.icon !== void 0) {
+          typeMap.set("icon", type.icon);
+        }
+        typeMap.set("order", type.order);
+        typesArray.push([typeMap]);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Update an existing type
+     */
+    updateType(projectId, typeId, updates) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const typesArray = projectMap.get("types");
+        for (let i = 0; i < typesArray.length; i++) {
+          const typeMap = typesArray.get(i);
+          if (typeMap.get("id") === typeId) {
+            if (updates.name !== void 0) {
+              typeMap.set("name", updates.name);
+            }
+            if (updates.icon !== void 0) {
+              typeMap.set("icon", updates.icon);
+            }
+            if (updates.order !== void 0) {
+              typeMap.set("order", updates.order);
+            }
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Remove a type from a project
+     */
+    removeType(projectId, typeId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const typesArray = projectMap.get("types");
+        for (let i = 0; i < typesArray.length; i++) {
+          const typeMap = typesArray.get(i);
+          if (typeMap.get("id") === typeId) {
+            typesArray.delete(i, 1);
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Reorder types in a project
+     */
+    reorderTypes(projectId, typeIds) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const typesArray = projectMap.get("types");
+        for (let i = 0; i < typesArray.length; i++) {
+          const typeMap = typesArray.get(i);
+          const typeId = typeMap.get("id");
+          const newOrder = typeIds.indexOf(typeId);
+          if (newOrder !== -1) {
+            typeMap.set("order", newOrder);
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Extract all types for a project
+     */
+    extractTypes(projectId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        return [];
+      }
+      const typesArray = projectMap.get("types");
+      const types = [];
+      for (let i = 0; i < typesArray.length; i++) {
+        const typeMap = typesArray.get(i);
+        types.push(this.mapToType(typeMap));
+      }
+      return types.sort((a, b) => a.order - b.order);
+    }
+    // ============================================================================
+    // BOARD CRUD
+    // ============================================================================
+    /**
+     * Add a new Kanban board to a project
+     */
+    addBoard(projectId, board) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const boardsArray = projectMap.get("boards");
+        const boardMap = this.createBoardMap(board);
+        boardsArray.push([boardMap]);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Update a Kanban board
+     */
+    updateBoard(projectId, boardId, updates) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const boardsArray = projectMap.get("boards");
+        for (let i = 0; i < boardsArray.length; i++) {
+          const boardMap = boardsArray.get(i);
+          if (boardMap.get("id") === boardId) {
+            if (updates.name !== void 0) {
+              boardMap.set("name", updates.name);
+            }
+            if (updates.boardType !== void 0) {
+              boardMap.set("boardType", updates.boardType);
+            }
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Remove a Kanban board from a project
+     */
+    removeBoard(projectId, boardId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const boardsArray = projectMap.get("boards");
+        for (let i = 0; i < boardsArray.length; i++) {
+          const boardMap = boardsArray.get(i);
+          if (boardMap.get("id") === boardId) {
+            boardsArray.delete(i, 1);
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Extract all boards for a project
+     */
+    extractBoards(projectId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        return [];
+      }
+      const boardsArray = projectMap.get("boards");
+      const boards = [];
+      for (let i = 0; i < boardsArray.length; i++) {
+        const boardMap = boardsArray.get(i);
+        boards.push(this.mapToBoard(boardMap));
+      }
+      return boards;
+    }
+    // ============================================================================
+    // COLUMN CRUD
+    // ============================================================================
+    /**
+     * Add a column to a board
+     */
+    addColumn(projectId, boardId, column) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const boardsArray = projectMap.get("boards");
+        for (let i = 0; i < boardsArray.length; i++) {
+          const boardMap = boardsArray.get(i);
+          if (boardMap.get("id") === boardId) {
+            const columnsArray = boardMap.get("columns");
+            const columnMap = new YMap();
+            columnMap.set("id", column.id);
+            columnMap.set("name", column.name);
+            if (column.stateId !== void 0) {
+              columnMap.set("stateId", column.stateId);
+            }
+            if (column.filter !== void 0) {
+              columnMap.set("filter", column.filter);
+            }
+            if (column.color !== void 0) {
+              columnMap.set("color", column.color);
+            }
+            columnMap.set("order", column.order);
+            columnsArray.push([columnMap]);
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Update a column in a board
+     */
+    updateColumn(projectId, boardId, columnId, updates) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const boardsArray = projectMap.get("boards");
+        for (let i = 0; i < boardsArray.length; i++) {
+          const boardMap = boardsArray.get(i);
+          if (boardMap.get("id") === boardId) {
+            const columnsArray = boardMap.get("columns");
+            for (let j = 0; j < columnsArray.length; j++) {
+              const columnMap = columnsArray.get(j);
+              if (columnMap.get("id") === columnId) {
+                if (updates.name !== void 0) {
+                  columnMap.set("name", updates.name);
+                }
+                if (updates.stateId !== void 0) {
+                  columnMap.set("stateId", updates.stateId);
+                }
+                if (updates.filter !== void 0) {
+                  columnMap.set("filter", updates.filter);
+                }
+                if (updates.color !== void 0) {
+                  columnMap.set("color", updates.color);
+                }
+                if (updates.order !== void 0) {
+                  columnMap.set("order", updates.order);
+                }
+                break;
+              }
+            }
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Remove a column from a board
+     */
+    removeColumn(projectId, boardId, columnId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const boardsArray = projectMap.get("boards");
+        for (let i = 0; i < boardsArray.length; i++) {
+          const boardMap = boardsArray.get(i);
+          if (boardMap.get("id") === boardId) {
+            const columnsArray = boardMap.get("columns");
+            for (let j = 0; j < columnsArray.length; j++) {
+              const columnMap = columnsArray.get(j);
+              if (columnMap.get("id") === columnId) {
+                columnsArray.delete(j, 1);
+                break;
+              }
+            }
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
+     * Reorder columns in a board
+     */
+    reorderColumns(projectId, boardId, columnIds) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const boardsArray = projectMap.get("boards");
+        for (let i = 0; i < boardsArray.length; i++) {
+          const boardMap = boardsArray.get(i);
+          if (boardMap.get("id") === boardId) {
+            const columnsArray = boardMap.get("columns");
+            for (let j = 0; j < columnsArray.length; j++) {
+              const columnMap = columnsArray.get(j);
+              const columnId = columnMap.get("id");
+              const newOrder = columnIds.indexOf(columnId);
+              if (newOrder !== -1) {
+                columnMap.set("order", newOrder);
+              }
+            }
+            break;
+          }
+        }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    // ============================================================================
+    // SERIALIZATION
+    // ============================================================================
+    /**
+     * Get the current state as an update
+     */
+    encodeStateAsUpdate() {
+      return encodeStateAsUpdate(this.doc);
+    }
+    /**
+     * Apply an update from another instance
+     */
+    applyUpdate(update, origin = "remote") {
+      applyUpdate(this.doc, update, origin);
+    }
+    /**
+     * Destroy the document and free resources
+     */
+    destroy() {
+      this.doc.destroy();
+    }
+    // ============================================================================
+    // PRIVATE HELPERS
+    // ============================================================================
+    createBoardMap(board) {
+      const boardMap = new YMap();
+      boardMap.set("id", board.id);
+      boardMap.set("name", board.name);
+      boardMap.set("boardType", board.boardType);
+      const columnsArray = new YArray();
+      for (const column of board.columns) {
+        const columnMap = new YMap();
+        columnMap.set("id", column.id);
+        columnMap.set("name", column.name);
+        if (column.stateId !== void 0) {
+          columnMap.set("stateId", column.stateId);
+        }
+        if (column.filter !== void 0) {
+          columnMap.set("filter", column.filter);
+        }
+        if (column.color !== void 0) {
+          columnMap.set("color", column.color);
+        }
+        columnMap.set("order", column.order);
+        columnsArray.push([columnMap]);
+      }
+      boardMap.set("columns", columnsArray);
+      return boardMap;
+    }
+    mapToState(map2) {
+      return {
+        id: map2.get("id"),
+        name: map2.get("name"),
+        color: map2.get("color"),
+        isTerminal: map2.get("isTerminal") ?? false,
+        order: map2.get("order") ?? 0
+      };
+    }
+    mapToType(map2) {
+      const type = {
+        id: map2.get("id"),
+        name: map2.get("name"),
+        order: map2.get("order") ?? 0
+      };
+      const icon = map2.get("icon");
+      if (icon !== void 0) {
+        type.icon = icon;
+      }
+      return type;
+    }
+    mapToBoard(map2) {
+      const columnsArray = map2.get("columns");
+      const columns = [];
+      if (columnsArray) {
+        for (let i = 0; i < columnsArray.length; i++) {
+          const columnMap = columnsArray.get(i);
+          columns.push(this.mapToColumn(columnMap));
+        }
+      }
+      return {
+        id: map2.get("id"),
+        name: map2.get("name"),
+        boardType: map2.get("boardType"),
+        columns: columns.sort((a, b) => a.order - b.order)
+      };
+    }
+    mapToColumn(map2) {
+      const column = {
+        id: map2.get("id"),
+        name: map2.get("name"),
+        order: map2.get("order") ?? 0
+      };
+      const stateId = map2.get("stateId");
+      const filter = map2.get("filter");
+      const color = map2.get("color");
+      if (stateId !== void 0) {
+        column.stateId = stateId;
+      }
+      if (filter !== void 0) {
+        column.filter = filter;
+      }
+      if (color !== void 0) {
+        column.color = color;
+      }
+      return column;
+    }
+  };
+
   // src/crdt/update-format.ts
   var UPDATE_FORMAT_VERSION = 1;
   function parseUpdateFilename(filename) {
@@ -9883,6 +10938,21 @@ ${err.toString()}`);
     };
   }
 
+  // src/utils/task-slug.ts
+  var MIN_UNIQUE_PREFIX_LENGTH = 3;
+  function formatTaskSlug(projectSlugPrefix, taskId, uniquePrefixLength) {
+    const encoded = normalizeUuid(taskId);
+    const prefixLen = Math.max(MIN_UNIQUE_PREFIX_LENGTH, uniquePrefixLength);
+    const uniquePrefix = encoded.substring(0, prefixLen);
+    const rest = encoded.substring(prefixLen);
+    return {
+      full: `${projectSlugPrefix}-${uniquePrefix}:${rest}`,
+      short: `${projectSlugPrefix}-${uniquePrefix}`,
+      uniquePrefix,
+      rest
+    };
+  }
+
   // src/utils/web-link-utils.ts
   var WEB_LINK_PATTERN = /https?:\/\/[^\s<>]+/gi;
   function balanceUrlParentheses(url) {
@@ -9995,6 +11065,7 @@ ${err.toString()}`);
   // src/ios-bridge.ts
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
+  var openProjectsDocs = /* @__PURE__ */ new Map();
   var activityWatermarks = /* @__PURE__ */ new Map();
   var noteRefCounts = /* @__PURE__ */ new Map();
   var noteVectorClocks = /* @__PURE__ */ new Map();
@@ -10038,6 +11109,27 @@ ${err.toString()}`);
       bytes[i] = binaryString.charCodeAt(i);
     }
     return bytes;
+  }
+  function decodeVarintAt(buffer, offset) {
+    let value = 0;
+    let shift = 0;
+    let bytesRead = 0;
+    for (; ; ) {
+      if (offset + bytesRead >= buffer.length) {
+        throw new Error("Incomplete varint: buffer ends mid-encoding");
+      }
+      const byte = buffer[offset + bytesRead];
+      bytesRead++;
+      value += (byte & 127) * Math.pow(2, shift);
+      shift += 7;
+      if ((byte & 128) === 0) {
+        break;
+      }
+      if (shift > 56) {
+        throw new Error("Varint too large for safe JavaScript integer");
+      }
+    }
+    return { value, bytesRead };
   }
   function uint8ArrayToBase64(bytes) {
     if (!bytes) {
@@ -10238,6 +11330,27 @@ ${err.toString()}`);
       }
       const metadata = doc2.getMap("metadata");
       const content = doc2.getXmlFragment("content");
+      const isTask = metadata.get("isTask") ?? false;
+      if (isTask) {
+        console.log(`[ios-bridge] Extracting metadata for task: ${noteId}`);
+        console.log(`[ios-bridge] Content fragment length: ${content.length}`);
+        console.log(`[ios-bridge] Content structure:`);
+        content.forEach((item, index) => {
+          if (item instanceof YXmlElement) {
+            console.log(`  [${index}] XmlElement nodeName="${item.nodeName}"`);
+            let itemText = "";
+            item.forEach((child) => {
+              if (child instanceof YXmlText) {
+                itemText += String(child.toString());
+              }
+            });
+            console.log(`      Text content: "${itemText.substring(0, 100)}${itemText.length > 100 ? "..." : ""}"`);
+          } else if (item instanceof YXmlText) {
+            const text2 = String(item.toString());
+            console.log(`  [${index}] XmlText: "${text2.substring(0, 100)}${text2.length > 100 ? "..." : ""}"`);
+          }
+        });
+      }
       const title = extractTitleFromFragment(content);
       let previewText = "";
       const extractText = (elem) => {
@@ -10264,6 +11377,10 @@ ${err.toString()}`);
         }
       });
       const preview = previewText.trim().slice(0, 200);
+      if (isTask) {
+        console.log(`[ios-bridge] Extracted title: "${title}"`);
+        console.log(`[ios-bridge] Extracted preview: "${preview.substring(0, 100)}${preview.length > 100 ? "..." : ""}"`);
+      }
       const now = Date.now();
       return {
         id: metadata.get("id") ?? noteId,
@@ -10774,6 +11891,278 @@ ${err.toString()}`);
     generateFolderId() {
       return generateCompactId();
     },
+    // ==================== Projects Operations ====================
+    createProjectsDoc(sdId) {
+      if (openProjectsDocs.has(sdId)) {
+        return;
+      }
+      const projectsDoc = ProjectsDoc.create(sdId);
+      openProjectsDocs.set(sdId, projectsDoc);
+    },
+    createProjectsDocWithGuid(sdId, guid) {
+      if (openProjectsDocs.has(sdId)) {
+        return;
+      }
+      console.log(`[ios-bridge] Creating ProjectsDoc with requested GUID: ${guid}`);
+      const doc2 = new Doc({ guid });
+      console.log(`[ios-bridge] Doc created, actual doc.guid: ${doc2.guid}`);
+      const projectsDoc = new ProjectsDoc(sdId, doc2);
+      openProjectsDocs.set(sdId, projectsDoc);
+    },
+    loadProjectsDoc(sdId, stateBase64) {
+      if (openProjectsDocs.has(sdId)) {
+        throw new Error(`ProjectsDoc for SD ${sdId} is already open`);
+      }
+      const stateBytes = base64ToUint8Array(stateBase64);
+      const projectsDoc = ProjectsDoc.fromUpdate(sdId, stateBytes);
+      openProjectsDocs.set(sdId, projectsDoc);
+    },
+    /**
+     * Parse a projects log file and apply all records
+     */
+    applyProjectsLogFile(sdId, logFileBase64) {
+      console.log(`[ios-bridge] applyProjectsLogFile called for SD: ${sdId}`);
+      const projectsDoc = openProjectsDocs.get(sdId);
+      if (!projectsDoc) {
+        throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+      }
+      const logFileBytes = base64ToUint8Array(logFileBase64);
+      console.log(`[ios-bridge] Parsing log file with ${logFileBytes.length} bytes`);
+      if (logFileBytes.length < 5) {
+        throw new Error("Log file too short (need at least 5 bytes for header)");
+      }
+      const magic = logFileBytes[0] << 24 | logFileBytes[1] << 16 | logFileBytes[2] << 8 | logFileBytes[3];
+      const version = logFileBytes[4];
+      console.log(`[ios-bridge] Log file magic: 0x${magic.toString(16)}, version: ${version}`);
+      if (magic !== 1313033287) {
+        throw new Error(`Invalid log file magic: 0x${magic.toString(16)}`);
+      }
+      if (version !== 1) {
+        throw new Error(`Unsupported log file version: ${version}`);
+      }
+      let offset = 5;
+      let recordCount = 0;
+      while (offset < logFileBytes.length) {
+        try {
+          const lengthResult = decodeVarintAt(logFileBytes, offset);
+          const payloadLength = lengthResult.value;
+          offset += lengthResult.bytesRead;
+          if (payloadLength === 0) {
+            console.log(`[ios-bridge] Found termination sentinel at offset ${offset}`);
+            break;
+          }
+          if (offset + payloadLength > logFileBytes.length) {
+            throw new Error(
+              `Truncated record: need ${payloadLength} bytes, have ${logFileBytes.length - offset}`
+            );
+          }
+          offset += 8;
+          const sequenceResult = decodeVarintAt(logFileBytes, offset);
+          const sequence = sequenceResult.value;
+          offset += sequenceResult.bytesRead;
+          const dataLength = payloadLength - 8 - sequenceResult.bytesRead;
+          const updateData = logFileBytes.slice(offset, offset + dataLength);
+          offset += dataLength;
+          console.log(
+            `[ios-bridge] Record ${recordCount + 1}: seq=${sequence}, dataLen=${dataLength}`
+          );
+          projectsDoc.applyUpdate(updateData);
+          recordCount++;
+        } catch (error) {
+          console.log(`[ios-bridge] End of log file or error: ${error}`);
+          break;
+        }
+      }
+      console.log(`[ios-bridge] Applied ${recordCount} records from log file`);
+      return recordCount;
+    },
+    applyProjectsUpdate(sdId, updateBase64) {
+      console.log(`[ios-bridge] applyProjectsUpdate called for SD: ${sdId}`);
+      const projectsDoc = openProjectsDocs.get(sdId);
+      if (!projectsDoc) {
+        throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+      }
+      console.log(`[ios-bridge] Current doc.guid: ${projectsDoc.doc.guid}`);
+      const updateBytes = base64ToUint8Array(updateBase64);
+      console.log(`[ios-bridge] Applying update with ${updateBytes.length} bytes`);
+      try {
+        const decoder = new decoding_exports.Decoder(updateBytes);
+        const messageType = decoding_exports.readVarUint(decoder);
+        console.log(`[ios-bridge] Update message type: ${messageType}`);
+        if (messageType === 0) {
+          const syncMessageType = decoding_exports.readVarUint(decoder);
+          console.log(`[ios-bridge] Sync message type: ${syncMessageType}`);
+        }
+      } catch (e) {
+        console.log(`[ios-bridge] Could not decode update metadata: ${e}`);
+      }
+      try {
+        projectsDoc.applyUpdate(updateBytes);
+        console.log(`[ios-bridge] Update applied successfully`);
+        console.log(`[ios-bridge] Doc.guid after apply: ${projectsDoc.doc.guid}`);
+      } catch (error) {
+        console.log(`[ios-bridge] ERROR applying update: ${error}`);
+        throw error;
+      }
+      const projectsMap = projectsDoc.doc.getMap("projects");
+      console.log(`[ios-bridge] After update, projects map has ${projectsMap.size} entries`);
+      if (projectsMap.size > 0) {
+        for (const [key] of projectsMap) {
+          const projectData = projectsMap.get(key);
+          console.log(`[ios-bridge]   Project key: ${key}, type: ${typeof projectData}`);
+        }
+      } else {
+        console.log(`[ios-bridge]   WARNING: Projects map is empty!`);
+        const allMaps = projectsDoc.doc.share;
+        console.log(`[ios-bridge]   Document has ${allMaps.size} top-level maps:`);
+        for (const [mapName] of allMaps) {
+          const item = allMaps.get(mapName);
+          if (item instanceof YMap) {
+            console.log(`[ios-bridge]     - ${mapName} (YMap, size: ${item.size})`);
+          } else {
+            console.log(`[ios-bridge]     - ${mapName} (type: ${item?.constructor.name})`);
+          }
+        }
+      }
+    },
+    getProjectsState(sdId) {
+      const projectsDoc = openProjectsDocs.get(sdId);
+      if (!projectsDoc) {
+        throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+      }
+      const stateBytes = projectsDoc.encodeStateAsUpdate();
+      return uint8ArrayToBase64(stateBytes);
+    },
+    extractProjects(sdId) {
+      console.log(`[ios-bridge] extractProjects called for SD: ${sdId}`);
+      const projectsDoc = openProjectsDocs.get(sdId);
+      if (!projectsDoc) {
+        throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+      }
+      console.log(`[ios-bridge] ProjectsDoc found for SD: ${sdId}`);
+      const allProjects = projectsDoc.extractAllProjects();
+      console.log(`[ios-bridge] extractAllProjects returned ${allProjects.length} projects`);
+      const projects = allProjects.map((project) => {
+        const states = projectsDoc.extractStates(project.id);
+        const types = projectsDoc.extractTypes(project.id);
+        const boards = projectsDoc.extractBoards(project.id);
+        return {
+          id: project.id,
+          name: project.name,
+          slugPrefix: project.slugPrefix,
+          sdId: project.sdId,
+          defaultFolderId: project.defaultFolderId,
+          deleted: project.deleted,
+          created: project.created,
+          modified: project.modified,
+          states: states.map((s) => ({
+            id: s.id,
+            name: s.name,
+            color: s.color,
+            isTerminal: s.isTerminal,
+            order: s.order
+          })),
+          types: types.map((t) => ({
+            id: t.id,
+            name: t.name,
+            icon: t.icon,
+            order: t.order
+          })),
+          boards: boards.map((b) => ({
+            id: b.id,
+            name: b.name,
+            columns: b.columns.map((c) => ({
+              id: c.id,
+              name: c.name,
+              stateId: c.stateId,
+              filter: c.filter,
+              color: c.color,
+              order: c.order
+            }))
+          }))
+        };
+      });
+      return { projects };
+    },
+    closeProjectsDoc(sdId) {
+      const projectsDoc = openProjectsDocs.get(sdId);
+      if (!projectsDoc) {
+        return;
+      }
+      projectsDoc.destroy();
+      openProjectsDocs.delete(sdId);
+    },
+    // ==================== Task Metadata Operations ====================
+    extractTaskMetadata(noteId) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        throw new Error(`Note ${noteId} is not open`);
+      }
+      const noteMetadata = bridge.extractNoteMetadata(noteId);
+      const metadata = doc2.getMap("metadata");
+      const isTask = metadata.get("isTask") ?? false;
+      const projectId = metadata.get("projectId") ?? null;
+      const stateId = metadata.get("stateId") ?? null;
+      const typeId = metadata.get("typeId") ?? null;
+      const priority = metadata.get("priority") ?? null;
+      const color = metadata.get("color") ?? null;
+      const parentTaskId = metadata.get("parentTaskId") ?? null;
+      console.log(`[ios-bridge] extractTaskMetadata(${noteId.substring(0, 8)}...):`, {
+        isTask,
+        projectId: projectId?.substring(0, 8),
+        stateId,
+        typeId,
+        priority,
+        color,
+        parentTaskId: parentTaskId?.substring(0, 8)
+      });
+      const slug = {
+        prefix: "",
+        number: 0,
+        short: "",
+        full: ""
+      };
+      const relationships = doc2.getMap("relationships");
+      const children = relationships?.get("children");
+      const blockers = relationships?.get("blockers");
+      const discoveredFrom = relationships?.get("discoveredFrom");
+      console.log(`[ios-bridge] Task relationships:`, {
+        hasRelationshipsMap: !!relationships,
+        children: children?.length ?? 0,
+        blockers: blockers?.length ?? 0,
+        discoveredFrom: discoveredFrom?.length ?? 0
+      });
+      return {
+        ...noteMetadata,
+        isTask,
+        projectId,
+        stateId,
+        typeId,
+        priority,
+        color,
+        parentTaskId,
+        slug,
+        childCount: children?.length ?? 0,
+        blockerCount: blockers?.length ?? 0,
+        discoveredFromCount: discoveredFrom?.length ?? 0
+      };
+    },
+    /**
+     * Compute task slug components from task ID and project slug prefix
+     *
+     * @param taskId - The task's UUID (36-char or 26-char Base32)
+     * @param projectSlugPrefix - The project's slug prefix (e.g., "TSK")
+     * @returns Formatted slug with short and full forms (matches desktop)
+     */
+    computeTaskSlug(taskId, projectSlugPrefix) {
+      const formatted = formatTaskSlug(projectSlugPrefix, taskId, MIN_UNIQUE_PREFIX_LENGTH);
+      return {
+        short: formatted.short,
+        // e.g., "TSK-abc"
+        full: formatted.full
+        // e.g., "TSK-abc:defghijk..."
+      };
+    },
     // ==================== File Name Utilities ====================
     parseUpdateFilename(filename) {
       return parseUpdateFilename(filename);
@@ -10852,9 +12241,13 @@ ${err.toString()}`);
         folderTree.destroy();
       }
       openFolderTrees.clear();
+      for (const projectsDoc of openProjectsDocs.values()) {
+        projectsDoc.destroy();
+      }
+      openProjectsDocs.clear();
     },
     getOpenDocumentCount() {
-      return openNotes.size + openFolderTrees.size;
+      return openNotes.size + openFolderTrees.size + openProjectsDocs.size;
     },
     // ==================== Activity Sync Helpers ====================
     processActivityFile(filename, content, ownProfileId, ownInstanceId) {
@@ -11364,6 +12757,7 @@ ${err.toString()}`);
     // Internal state (exposed for debugging)
     _openNotes: openNotes,
     _openFolderTrees: openFolderTrees,
+    _openProjectsDocs: openProjectsDocs,
     _activityWatermarks: activityWatermarks,
     _noteVectorClocks: noteVectorClocks
   };
