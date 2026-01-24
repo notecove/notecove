@@ -43,6 +43,7 @@ import {
 import { DraggableNoteItem } from './DraggableNoteItem';
 import { CrossSDConflictDialog } from './CrossSDConflictDialog';
 import { extractTags, buildFolderPath, getFolderPathForNote } from '@notecove/shared';
+import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { ExportProgressDialog } from '../ExportProgressDialog/ExportProgressDialog';
 import {
   exportNotes,
@@ -125,7 +126,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   onNoteSelect,
   onNoteCreated,
   activeSdId,
-  activeSdName,
+  activeSdName: _activeSdName, // Unused: SD names now come from StorageDirectoryContext
   selectedFolderId,
   tagFilters = DEFAULT_TAG_FILTERS,
   exportTrigger,
@@ -165,16 +166,15 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const tasks = isAllNotesFolder ? allTasks : folderTasks;
   const tasksLoading = isAllNotesFolder ? allTasksLoading : folderTasksLoading;
   const [error, setError] = useState<string | null>(null);
-  // Folders for building folder paths in notes list
-  const [folders, setFolders] = useState<{ id: string; name: string; parentId: string | null }[]>(
-    []
-  );
+  // Folders for building folder paths - removed, now using StorageDirectoryContext
   const [creating, setCreating] = useState(false);
   // Create Task Dialog state
   const [showCreateTaskDialog, setShowCreateTaskDialog] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Storage Directory context for cross-SD folder path display
+  const { getSdName, getAllFolders, refresh: refreshStorageDirectories } = useStorageDirectories();
   // Track previous SD ID to detect actual SD changes (not initial load)
   const previousSdIdRef = useRef<string | undefined>(undefined);
   // Debounce timer for re-sorting notes list when modified timestamps change
@@ -247,19 +247,10 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   }, []);
 
   // Load folders for the active SD (for displaying folder paths in notes list)
+  // Folders are now loaded via StorageDirectoryContext - no need for local folder loading
   const loadFolders = useCallback(async () => {
-    if (!activeSdId) return; // Wait until SD is loaded
-    try {
-      const foldersData = await window.electronAPI.folder.list(activeSdId);
-      setFolders(
-        foldersData
-          .filter((f) => !f.deleted)
-          .map((f) => ({ id: f.id, name: f.name, parentId: f.parentId }))
-      );
-    } catch (err) {
-      console.error('Failed to load folders:', err);
-    }
-  }, [activeSdId]);
+    // Kept as no-op for backward compatibility with useEffect dependencies
+  }, []);
 
   // Save search query to app state
   const saveSearchQuery = useCallback(async (query: string) => {
@@ -618,11 +609,13 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         clearTimeout(searchTimeoutRef.current);
         searchTimeoutRef.current = null;
       }
+      // Refresh SD context to pick up any new/renamed SDs
+      void refreshStorageDirectories();
     }
 
     // Update the ref to track the current SD
     previousSdIdRef.current = activeSdId;
-  }, [activeSdId, loadFolders, saveSearchQuery]);
+  }, [activeSdId, loadFolders, saveSearchQuery, refreshStorageDirectories]);
 
   // Fetch notes when selected folder, active SD, or tag filters change (only if not searching)
   useEffect(() => {
@@ -1514,22 +1507,29 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     return text.substring(0, maxLength) + '...';
   };
 
-  // Helper to get folder path for a note including SD name
+  // Helper to get folder path for a note including SD name (for cross-SD scenarios)
   // Now uses shared utility from @notecove/shared
   const getNoteFolderPath = (folderId: string | null, sdId: string): string | null => {
-    // Determine SD name to display
-    let sdName: string | undefined;
-    if (sdId === activeSdId) {
-      // Use the cached active SD name
-      sdName = activeSdName;
-    } else {
-      // For cross-SD search results, we would need to fetch the SD name
-      // For now, we'll show the SD ID if name isn't available
-      // TODO: Consider caching SD names or fetching them
-      sdName = sdId;
+    // Use all folders from context (includes folders from all SDs)
+    const allFoldersFromContext = getAllFolders();
+
+    // Only include SD name for notes from OTHER SDs (cross-SD scenario)
+    // For notes in the active SD, just show folder path without SD name
+    const includeSdName = sdId !== activeSdId;
+
+    let sdName: string | undefined = undefined;
+    if (includeSdName) {
+      // Get SD name from context (works for both active and other SDs)
+      sdName = getSdName(sdId);
+
+      // Fallback: if SD name not in context (e.g., newly created SD), use SD ID temporarily
+      // This provides graceful degradation until context is refreshed
+      if (!sdName) {
+        sdName = sdId;
+      }
     }
 
-    return getFolderPathForNote(folderId, sdName, folders);
+    return getFolderPathForNote(folderId, sdName, allFoldersFromContext);
   };
 
   return (

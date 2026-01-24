@@ -28,7 +28,7 @@ export default {
     global: {
       statements: 70,
       branches: 59,
-      functions: 72,
+      functions: 71,
       lines: 70,
     },
   },

@@ -2,9 +2,11 @@
  * NotesListPanel Component Tests
  */
 
+import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { NotesListPanel } from '../NotesListPanel';
+import { StorageDirectoryProvider } from '../../../contexts/StorageDirectoryContext';
 
 // Mock i18n
 jest.mock('../../../i18n', () => ({}));
@@ -18,6 +20,10 @@ let folderSelectedCallbacks: ((folderId: string) => void)[] = [];
 
 // Mock window.electronAPI
 const mockElectronAPI = {
+  sd: {
+    list: jest.fn().mockResolvedValue([{ id: 'default', name: 'Personal', path: '/path/to/sd' }]),
+    onUpdated: jest.fn().mockReturnValue(noop),
+  },
   note: {
     list: jest.fn().mockResolvedValue([]),
     create: jest.fn().mockResolvedValue('new-note-id'),
@@ -39,6 +45,38 @@ const mockElectronAPI = {
   },
   folder: {
     list: jest.fn().mockResolvedValue([]),
+    listAll: jest.fn().mockResolvedValue([
+      {
+        sdId: 'default',
+        sdName: 'Personal',
+        folders: [
+          {
+            id: 'folder-123',
+            name: 'Projects',
+            parentId: null,
+            sdId: 'default',
+            order: 0,
+            deleted: false,
+          },
+          {
+            id: 'folder-456',
+            name: 'Archive',
+            parentId: null,
+            sdId: 'default',
+            order: 1,
+            deleted: false,
+          },
+          {
+            id: 'folder-789',
+            name: 'Work',
+            parentId: 'folder-123',
+            sdId: 'default',
+            order: 0,
+            deleted: false,
+          },
+        ],
+      },
+    ]),
     onSelected: jest.fn().mockImplementation((callback: (folderId: string) => void) => {
       folderSelectedCallbacks.push(callback);
       return () => {
@@ -68,9 +106,6 @@ const mockElectronAPI = {
     onProfileChanged: jest.fn(() => () => {
       /* unsubscribe */
     }),
-  },
-  sd: {
-    onUpdated: jest.fn().mockReturnValue(noop),
   },
   task: {
     list: jest.fn().mockResolvedValue([]),
@@ -115,6 +150,11 @@ const defaultProps = {
   selectedFolderId: null as string | null,
 };
 
+// Wrapper component to provide StorageDirectoryContext for all tests
+function TestWrapper({ children }: { children: React.ReactNode }) {
+  return <StorageDirectoryProvider>{children}</StorageDirectoryProvider>;
+}
+
 describe('NotesListPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -145,6 +185,41 @@ describe('NotesListPanel', () => {
     mockElectronAPI.note.onPinned.mockReturnValue(noop);
     mockElectronAPI.note.onModifiedUpdated.mockReturnValue(noop);
     mockElectronAPI.folder.list.mockResolvedValue([]);
+    mockElectronAPI.folder.listAll.mockResolvedValue([
+      {
+        sdId: 'default',
+        sdName: 'Personal',
+        folders: [
+          {
+            id: 'folder-123',
+            name: 'Projects',
+            parentId: null,
+            sdId: 'default',
+            order: 0,
+            deleted: false,
+          },
+          {
+            id: 'folder-456',
+            name: 'Archive',
+            parentId: null,
+            sdId: 'default',
+            order: 1,
+            deleted: false,
+          },
+          {
+            id: 'folder-789',
+            name: 'Work',
+            parentId: 'folder-123',
+            sdId: 'default',
+            order: 0,
+            deleted: false,
+          },
+        ],
+      },
+    ]);
+    mockElectronAPI.sd.list.mockResolvedValue([
+      { id: 'default', name: 'Personal', path: '/path/to/sd' },
+    ]);
     mockElectronAPI.tag.getAll.mockResolvedValue([]);
     mockElectronAPI.tag.getNotesWithTags.mockResolvedValue([]);
     mockElectronAPI.appState.set.mockResolvedValue(undefined);
@@ -210,7 +285,7 @@ describe('NotesListPanel', () => {
   it('should show loading state initially', () => {
     // Use fake timers for this synchronous check
     jest.useFakeTimers();
-    const { unmount } = render(<NotesListPanel {...defaultProps} />);
+    const { unmount } = render(<NotesListPanel {...defaultProps} />, { wrapper: TestWrapper });
     expect(screen.getByText('Loading...')).toBeInTheDocument();
     unmount();
     jest.useRealTimers();
@@ -220,7 +295,9 @@ describe('NotesListPanel', () => {
     // Use real timers for this test (same pattern as other async tests in this file)
     jest.useRealTimers();
 
-    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+      wrapper: TestWrapper,
+    });
 
     // Wait for the loading state to clear and empty message to appear
     await waitFor(
@@ -277,7 +354,9 @@ describe('NotesListPanel', () => {
       return Promise.resolve(null);
     });
 
-    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+      wrapper: TestWrapper,
+    });
 
     await waitFor(() => {
       expect(screen.getByText('Notes (2)')).toBeInTheDocument();
@@ -315,7 +394,9 @@ describe('NotesListPanel', () => {
       return Promise.resolve(null);
     });
 
-    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+      wrapper: TestWrapper,
+    });
 
     await waitFor(() => {
       expect(screen.getByText('Untitled Note')).toBeInTheDocument();
@@ -336,7 +417,9 @@ describe('NotesListPanel', () => {
     });
     mockElectronAPI.note.list.mockResolvedValue([]);
 
-    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId={folderId} />);
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId={folderId} />, {
+      wrapper: TestWrapper,
+    });
 
     await waitFor(() => {
       expect(mockElectronAPI.note.list).toHaveBeenCalledWith('default', folderId);
@@ -353,7 +436,9 @@ describe('NotesListPanel', () => {
     });
     mockElectronAPI.note.list.mockResolvedValue([]);
 
-    render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+    render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+      wrapper: TestWrapper,
+    });
 
     await waitFor(() => {
       expect(mockElectronAPI.note.list).toHaveBeenCalledWith('default');
@@ -387,7 +472,8 @@ describe('NotesListPanel', () => {
 
     const onNoteSelect = jest.fn();
     const { getByText, unmount } = render(
-      <NotesListPanel {...defaultProps} selectedFolderId="all-notes" onNoteSelect={onNoteSelect} />
+      <NotesListPanel {...defaultProps} selectedFolderId="all-notes" onNoteSelect={onNoteSelect} />,
+      { wrapper: TestWrapper }
     );
 
     await waitFor(() => {
@@ -422,7 +508,8 @@ describe('NotesListPanel', () => {
 
     const onNoteSelect = jest.fn();
     const { getByTitle, unmount } = render(
-      <NotesListPanel {...defaultProps} selectedFolderId="all-notes" onNoteSelect={onNoteSelect} />
+      <NotesListPanel {...defaultProps} selectedFolderId="all-notes" onNoteSelect={onNoteSelect} />,
+      { wrapper: TestWrapper }
     );
 
     await waitFor(() => {
@@ -467,18 +554,36 @@ describe('NotesListPanel', () => {
 
     mockElectronAPI.note.list.mockResolvedValue(mockNotes);
     mockElectronAPI.folder.list.mockResolvedValue(mockFolders);
+    mockElectronAPI.folder.listAll.mockResolvedValue([
+      {
+        sdId: 'default',
+        sdName: 'Personal',
+        folders: mockFolders.map((f) => ({ ...f, sdId: 'default', order: 0 })),
+      },
+    ]);
     mockElectronAPI.appState.get.mockImplementation((key) => {
       if (key === 'selectedFolderId') return Promise.resolve('all-notes');
       if (key === 'searchQuery') return Promise.resolve(null);
       return Promise.resolve(null);
     });
 
-    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
-
-    // Wait for the folder path to appear
-    await waitFor(() => {
-      expect(screen.getByText('Projects / Work')).toBeInTheDocument();
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+      wrapper: TestWrapper,
     });
+
+    // Wait for the note to appear first (component loaded)
+    await waitFor(() => {
+      expect(screen.getByText('Note in subfolder')).toBeInTheDocument();
+    });
+
+    // Wait for the folder path to appear (context loaded)
+    // Note: SD name is NOT included for notes in the active SD
+    await waitFor(
+      () => {
+        expect(screen.getByText('Projects / Work')).toBeInTheDocument();
+      },
+      { timeout: 3000 }
+    );
 
     unmount();
   });
@@ -503,6 +608,13 @@ describe('NotesListPanel', () => {
 
     mockElectronAPI.note.list.mockResolvedValue(mockNotes);
     mockElectronAPI.folder.list.mockResolvedValue([]);
+    mockElectronAPI.folder.listAll.mockResolvedValue([
+      {
+        sdId: 'default',
+        sdName: 'Personal',
+        folders: [],
+      },
+    ]);
     mockElectronAPI.appState.get.mockImplementation((key) => {
       if (key === 'selectedFolderId') return Promise.resolve('all-notes');
       if (key === 'searchQuery') return Promise.resolve(null);
@@ -510,13 +622,17 @@ describe('NotesListPanel', () => {
     });
 
     const { unmount, container } = render(
-      <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />
+      <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+      { wrapper: TestWrapper }
     );
 
     // Wait for the note to appear
     await waitFor(() => {
       expect(screen.getByText('Note in root')).toBeInTheDocument();
     });
+
+    // Give context time to load (even though no folders to display)
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
     // Check that no folder icon is present (folder path not displayed)
     const folderIcons = container.querySelectorAll('[data-testid="FolderIcon"]');
@@ -555,7 +671,9 @@ describe('NotesListPanel', () => {
       return Promise.resolve(null);
     });
 
-    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+      wrapper: TestWrapper,
+    });
 
     // Wait for the note to appear
     await waitFor(() => {
@@ -604,7 +722,9 @@ describe('NotesListPanel', () => {
       return Promise.resolve(null);
     });
 
-    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+      wrapper: TestWrapper,
+    });
 
     // Wait for the note to appear
     await waitFor(() => {
@@ -640,7 +760,8 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.search.mockResolvedValue([]);
 
       const { unmount, rerender } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
       );
 
       // Wait for component to load and search to be populated
@@ -744,7 +865,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.note.search.mockResolvedValue([]);
 
-      const { unmount, rerender } = render(<NotesListPanel {...defaultProps} activeSdId="sd-1" />);
+      const { unmount, rerender } = render(<NotesListPanel {...defaultProps} activeSdId="sd-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for search to be populated
       await waitFor(() => {
@@ -875,7 +998,9 @@ describe('NotesListPanel', () => {
         return Promise.resolve(null);
       });
 
-      render(<NotesListPanel {...defaultProps} activeSdId="my-sd" selectedFolderId="all-notes" />);
+      render(<NotesListPanel {...defaultProps} activeSdId="my-sd" selectedFolderId="all-notes" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for notes to load
       await waitFor(() => {
@@ -916,13 +1041,23 @@ describe('NotesListPanel', () => {
 
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.folder.list.mockResolvedValue(mockFolders);
+      mockElectronAPI.folder.listAll.mockResolvedValue([
+        {
+          sdId: 'default',
+          sdName: 'Personal',
+          folders: mockFolders.map((f) => ({ ...f, sdId: 'default', order: 0 })),
+        },
+      ]);
       mockElectronAPI.appState.get.mockImplementation((key: string) => {
         if (key === 'selectedFolderId') return Promise.resolve('all-notes');
         if (key === 'searchQuery') return Promise.resolve(null);
         return Promise.resolve(null);
       });
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
 
       // Wait for note to load
       await waitFor(() => {
@@ -964,18 +1099,31 @@ describe('NotesListPanel', () => {
 
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.folder.list.mockResolvedValue(mockFolders);
+      mockElectronAPI.folder.listAll.mockResolvedValue([
+        {
+          sdId: 'default',
+          sdName: 'Personal',
+          folders: mockFolders.map((f) => ({ ...f, sdId: 'default', order: 0 })),
+        },
+      ]);
       mockElectronAPI.appState.get.mockImplementation((key: string) => {
         if (key === 'selectedFolderId') return Promise.resolve('all-notes');
         if (key === 'searchQuery') return Promise.resolve(null);
         return Promise.resolve(null);
       });
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
 
       // Wait for note to load
       await waitFor(() => {
         expect(screen.getByText('Test Note')).toBeInTheDocument();
       });
+
+      // Wait for context to load
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Initially no folder path should be displayed
       expect(screen.queryByText('Projects')).not.toBeInTheDocument();
@@ -986,9 +1134,12 @@ describe('NotesListPanel', () => {
       });
 
       // Folder path should now be displayed
-      await waitFor(() => {
-        expect(screen.getByText('Projects')).toBeInTheDocument();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByText('Projects')).toBeInTheDocument();
+        },
+        { timeout: 3000 }
+      );
 
       unmount();
     });
@@ -1015,19 +1166,36 @@ describe('NotesListPanel', () => {
 
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.folder.list.mockResolvedValue(mockFolders);
+      mockElectronAPI.folder.listAll.mockResolvedValue([
+        {
+          sdId: 'default',
+          sdName: 'Personal',
+          folders: mockFolders.map((f) => ({ ...f, sdId: 'default', order: 0 })),
+        },
+      ]);
       mockElectronAPI.appState.get.mockImplementation((key: string) => {
         if (key === 'selectedFolderId') return Promise.resolve('all-notes');
         if (key === 'searchQuery') return Promise.resolve(null);
         return Promise.resolve(null);
       });
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
 
       // Wait for note to load with folder path
       await waitFor(() => {
         expect(screen.getByText('Test Note')).toBeInTheDocument();
-        expect(screen.getByText('Projects')).toBeInTheDocument();
       });
+
+      // Wait for context to load and folder path to appear
+      await waitFor(
+        () => {
+          expect(screen.getByText('Projects')).toBeInTheDocument();
+        },
+        { timeout: 3000 }
+      );
 
       // Simulate note being moved back to root (null folderId, empty string in event)
       noteMovedCallbacks.forEach((cb) => {
@@ -1067,19 +1235,36 @@ describe('NotesListPanel', () => {
 
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.folder.list.mockResolvedValue(mockFolders);
+      mockElectronAPI.folder.listAll.mockResolvedValue([
+        {
+          sdId: 'default',
+          sdName: 'Personal',
+          folders: mockFolders.map((f) => ({ ...f, sdId: 'default', order: 0 })),
+        },
+      ]);
       mockElectronAPI.appState.get.mockImplementation((key: string) => {
         if (key === 'selectedFolderId') return Promise.resolve('all-notes');
         if (key === 'searchQuery') return Promise.resolve(null);
         return Promise.resolve(null);
       });
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
 
-      // Wait for note to load with initial folder path
+      // Wait for note to load
       await waitFor(() => {
         expect(screen.getByText('Test Note')).toBeInTheDocument();
-        expect(screen.getByText('Projects')).toBeInTheDocument();
       });
+
+      // Wait for context to load and initial folder path to appear
+      await waitFor(
+        () => {
+          expect(screen.getByText('Projects')).toBeInTheDocument();
+        },
+        { timeout: 3000 }
+      );
 
       // Simulate note being moved to Archive folder
       noteMovedCallbacks.forEach((cb) => {
@@ -1117,6 +1302,16 @@ describe('NotesListPanel', () => {
 
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.folder.list.mockResolvedValue(mockFolders);
+      mockElectronAPI.folder.listAll.mockResolvedValue([
+        {
+          sdId: 'default',
+          sdName: 'Personal',
+          folders: mockFolders.map((f) => ({ ...f, sdId: 'default', order: 0 })),
+        },
+      ]);
+      mockElectronAPI.sd.list.mockResolvedValue([
+        { id: 'sd-123', name: 'Test SD', path: '/path/to/sd-123' },
+      ]);
       mockElectronAPI.appState.get.mockImplementation((key: string) => {
         if (key === 'selectedFolderId') return Promise.resolve('all-notes:sd-123');
         if (key === 'searchQuery') return Promise.resolve(null);
@@ -1124,13 +1319,21 @@ describe('NotesListPanel', () => {
       });
 
       const { unmount } = render(
-        <NotesListPanel {...defaultProps} activeSdId="sd-123" selectedFolderId="all-notes:sd-123" />
+        <NotesListPanel
+          {...defaultProps}
+          activeSdId="sd-123"
+          selectedFolderId="all-notes:sd-123"
+        />,
+        { wrapper: TestWrapper }
       );
 
       // Wait for note to load
       await waitFor(() => {
         expect(screen.getByText('Test Note')).toBeInTheDocument();
       });
+
+      // Wait for context to load
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Simulate note being moved to a folder
       noteMovedCallbacks.forEach((cb) => {
@@ -1143,9 +1346,12 @@ describe('NotesListPanel', () => {
       });
 
       // And folder path should be displayed
-      await waitFor(() => {
-        expect(screen.getByText('Projects')).toBeInTheDocument();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByText('Projects')).toBeInTheDocument();
+        },
+        { timeout: 3000 }
+      );
 
       unmount();
     });
@@ -1200,7 +1406,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.task.list.mockResolvedValue([mockTask]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for notes and tasks to load
       await waitFor(() => {
@@ -1221,7 +1429,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for component to load
       await waitFor(() => {
@@ -1239,7 +1449,10 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
 
       // Wait for component to load - view filter should be visible for all-notes
       await waitFor(() => {
@@ -1256,7 +1469,8 @@ describe('NotesListPanel', () => {
       mockElectronAPI.task.list.mockResolvedValue([]);
 
       const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="recently-deleted" />
+        <NotesListPanel {...defaultProps} selectedFolderId="recently-deleted" />,
+        { wrapper: TestWrapper }
       );
 
       // Wait for component to load
@@ -1274,7 +1488,8 @@ describe('NotesListPanel', () => {
       mockElectronAPI.task.list.mockClear();
 
       const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="recently-deleted" />
+        <NotesListPanel {...defaultProps} selectedFolderId="recently-deleted" />,
+        { wrapper: TestWrapper }
       );
 
       // Wait for component to load
@@ -1294,7 +1509,10 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([mockTask]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
 
       // Wait for component to load
       await waitFor(() => {
@@ -1317,7 +1535,12 @@ describe('NotesListPanel', () => {
 
       const onTaskSelect = jest.fn();
       const { unmount } = render(
-        <NotesListPanel {...defaultProps} selectedFolderId="folder-1" onTaskSelect={onTaskSelect} />
+        <NotesListPanel
+          {...defaultProps}
+          selectedFolderId="folder-1"
+          onTaskSelect={onTaskSelect}
+        />,
+        { wrapper: TestWrapper }
       );
 
       // Wait for task to load
@@ -1350,7 +1573,8 @@ describe('NotesListPanel', () => {
           selectedFolderId="folder-1"
           onNoteSelect={onNoteSelect}
           onTaskSelect={onTaskSelect}
-        />
+        />,
+        { wrapper: TestWrapper }
       );
 
       // Wait for task to load
@@ -1393,7 +1617,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.task.list.mockResolvedValue([mockTask]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for content to load - should show total count
       await waitFor(() => {
@@ -1428,7 +1654,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.task.list.mockResolvedValue([mockTask]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for content to load
       await waitFor(() => {
@@ -1478,7 +1706,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for render - find by the select element's id
       await waitFor(() => {
@@ -1523,7 +1753,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([recentNote, oldNote]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for both notes to appear
       await waitFor(() => {
@@ -1570,7 +1802,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([]);
       mockElectronAPI.task.list.mockResolvedValue([recentTask, oldTask]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for both tasks to appear
       await waitFor(() => {
@@ -1613,7 +1847,9 @@ describe('NotesListPanel', () => {
       mockElectronAPI.note.list.mockResolvedValue([oldNote]);
       mockElectronAPI.task.list.mockResolvedValue([]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />);
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
 
       // Wait for both note and date filter dropdown to appear (indicates loading complete)
       await waitFor(() => {
@@ -1646,7 +1882,10 @@ describe('NotesListPanel', () => {
       jest.useRealTimers();
       mockElectronAPI.note.list.mockResolvedValue([]);
 
-      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />);
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
 
       // Date filter should still be visible for special folders
       await waitFor(() => {
