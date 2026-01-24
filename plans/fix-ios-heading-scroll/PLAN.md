@@ -172,6 +172,7 @@ When tapping inter-note links with heading components (e.g., `[[note-id#h_headin
 - [x] 🟩 Update PLAN.md with progress (Step 7: 🟩, update percentage to ~95%)
 
 **Notes**: All manual tests passed successfully. Multiple bugs discovered and fixed during manual testing:
+
 - Collapse buttons initially only worked in edit mode (fixed to work in read-only mode)
 - Buttons were positioned incorrectly and too large (fixed positioning and sizing)
 - querySelector was selecting link widgets instead of headings (fixed with h1/h2/h3 specificity)
