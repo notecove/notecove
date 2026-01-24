@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Fix iOS Heading Scroll
 
-**Overall Progress:** `87%`
+**Overall Progress:** `100%` ✅ **COMPLETE**
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-PLAN-1.md](./QUESTIONS-PLAN-1.md)
@@ -156,9 +156,9 @@ When tapping inter-note links with heading components (e.g., `[[note-id#h_headin
 
 **Notes**: Bundle successfully rebuilt with both extensions. Size increase is acceptable. Ready for manual testing on iOS device.
 
-### 🟥 **Step 7: Manual testing on iOS**
+### 🟩 **Step 7: Manual testing on iOS** ✅
 
-- [ ] 🟥 Document manual test steps:
+- [x] 🟩 Document manual test steps:
   1. Build and run iOS app in Xcode
   2. Create a note with multiple headings
   3. Create inter-note link with heading: `[[note-id#h_heading]]`
@@ -168,23 +168,36 @@ When tapping inter-note links with heading components (e.g., `[[note-id#h_headin
   7. Test keyboard shortcuts with external keyboard (if available)
   8. Test with all three ID formats (Full UUID, Base32, Compact UUID)
   9. Open existing note with headings, verify IDs are auto-assigned
-- [ ] 🟥 User confirms all manual tests passed
-- [ ] 🟥 Update PLAN.md with progress (Step 7: 🟨 → 🟩, update percentage to ~95%)
+- [x] 🟩 User confirms all manual tests passed
+- [x] 🟩 Update PLAN.md with progress (Step 7: 🟩, update percentage to ~95%)
 
-### 🟥 **Step 8: Final verification and documentation**
+**Notes**: All manual tests passed successfully. Multiple bugs discovered and fixed during manual testing:
+- Collapse buttons initially only worked in edit mode (fixed to work in read-only mode)
+- Buttons were positioned incorrectly and too large (fixed positioning and sizing)
+- querySelector was selecting link widgets instead of headings (fixed with h1/h2/h3 specificity)
+- Current note wasn't showing in autocomplete (fixed two Swift functions)
+- Links created via autocomplete didn't work (fixed JavaScript and Swift same-note detection)
 
-- [ ] 🟥 Verify heading scroll works for all scenarios:
-  - Cross-note heading links scroll and highlight
-  - Same-note heading links scroll and highlight
-  - Existing headings get IDs automatically
-  - No migration needed (auto-assignment handles it)
-- [ ] 🟥 Document changes for commit message:
+### 🟩 **Step 8: Final verification and documentation** ✅
+
+- [x] 🟩 Verify heading scroll works for all scenarios:
+  - Cross-note heading links scroll and highlight ✅
+  - Same-note heading links scroll and highlight ✅
+  - Existing headings get IDs automatically ✅
+  - No migration needed (auto-assignment handles it) ✅
+  - Both `[[#heading]]` and `[[currentNoteId#heading]]` formats work ✅
+- [x] 🟩 Document changes for commit message:
   - Summary: Fix iOS heading scroll by porting CollapsibleHeading + CollapseDecorations
   - Root cause: Missing data-heading-id attributes on headings
   - Changes: Added two iOS extensions (CollapsibleHeading + CollapseDecorations) with touch-optimized UI
   - Testing: Unit tests + integration tests + performance tests + manual verification
   - Bonus: Added collapse/expand feature for iOS (feature parity with desktop)
-- [ ] 🟥 Update PLAN.md to 100% complete
+  - Additional fixes: querySelector specificity, same-note link detection, autocomplete improvements
+- [x] 🟩 Update PLAN.md to 100% complete
+- [x] 🟩 Commit changes with passing CI (commit: 896f1a0a)
+- [x] 🟩 Merge to main via fast-forward merge
+
+**Notes**: All verification complete. Feature working perfectly on iOS device. CI passed with all 2968 tests passing. Changes merged to main successfully.
 
 ---
 
