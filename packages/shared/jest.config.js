@@ -23,12 +23,14 @@ export default {
     '!src/**/index.ts',
     '!src/__manual__/**',
     '!src/ios-editor.ts', // Runs in WKWebView, not testable in Node.js
+    '!src/extensions/ios-collapse-decorations.ts', // Runs in WKWebView, not testable in Node.js
+    '!src/extensions/ios-collapsible-heading.ts', // Runs in WKWebView, not testable in Node.js
   ],
   coverageThreshold: {
     global: {
       statements: 70,
       branches: 59,
-      functions: 71,
+      functions: 72,
       lines: 70,
     },
   },
