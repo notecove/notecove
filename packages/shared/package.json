@@ -59,6 +59,11 @@
     },
     "./oembed/providers": {
       "default": "./src/oembed/providers.json"
+    },
+    "./mention-utils": {
+      "types": "./dist/esm/mention-utils.d.ts",
+      "require": "./dist/cjs/mention-utils.js",
+      "import": "./dist/esm/mention-utils.js"
     }
   },
   "scripts": {
@@ -80,6 +85,7 @@
   },
   "dependencies": {
     "@tiptap/core": "3.14.0",
+    "date-fns": "^4.1.0",
     "@tiptap/extension-collaboration": "3.14.0",
     "@tiptap/extension-heading": "3.14.0",
     "@tiptap/extension-image": "3.14.0",

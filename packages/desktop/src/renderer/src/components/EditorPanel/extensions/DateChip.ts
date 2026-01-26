@@ -12,29 +12,10 @@ import { Extension } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { DATE_PATTERN, findDateMatches } from '@notecove/shared/mention-utils';
 
-/**
- * Pattern for YYYY-MM-DD dates
- */
-export const DATE_PATTERN = /\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b/g;
-
-/**
- * Find all date matches in a string
- */
-export function findDateMatches(text: string): { index: number; date: string }[] {
-  const matches: { index: number; date: string }[] = [];
-  const regex = new RegExp(DATE_PATTERN.source, DATE_PATTERN.flags);
-  let match;
-
-  while ((match = regex.exec(text)) !== null) {
-    matches.push({
-      index: match.index,
-      date: match[0],
-    });
-  }
-
-  return matches;
-}
+// Re-export for backward compatibility
+export { DATE_PATTERN, findDateMatches };
 
 export interface DateChipOptions {
   HTMLAttributes: Record<string, unknown>;

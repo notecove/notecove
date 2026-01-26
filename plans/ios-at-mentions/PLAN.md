@@ -1,6 +1,6 @@
 # iOS @mentions Implementation Plan
 
-**Overall Progress:** `15%`
+**Overall Progress:** `20%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -68,17 +68,17 @@ Error messages:
 
 ### Phase 2: Date Keywords & Basic Styling (🎯 Milestone 1: Testable)
 
-- [ ] 🟥 **2.1 Add shared date utilities**
-  - [ ] 🟥 Create packages/shared/src/mention-utils.ts
-  - [ ] 🟥 Extract `DATE_KEYWORDS` array
-  - [ ] 🟥 Extract `getDateKeywords(query)` function
-  - [ ] 🟥 Extract `resolveDateKeyword(keyword)` function
-  - [ ] 🟥 Extract `DATE_PATTERN` regex
-  - [ ] 🟥 Update desktop AtMention.ts to import from shared
-  - [ ] 🟥 Update desktop DateChip.ts to import from shared
-  - [ ] 🟥 Verify desktop still works
-  - [ ] 🟥 Write tests for shared utilities
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **2.1 Add shared date utilities**
+  - [x] 🟩 Create packages/shared/src/mention-utils.ts
+  - [x] 🟩 Extract `DATE_KEYWORDS` array
+  - [x] 🟩 Extract `getDateKeywords(query)` function
+  - [x] 🟩 Extract `resolveDateKeyword(keyword)` function
+  - [x] 🟩 Extract `DATE_PATTERN` regex
+  - [x] 🟩 Update desktop AtMention.ts to import from shared
+  - [x] 🟩 Update desktop DateChip.ts to import from shared
+  - [x] 🟩 Verify desktop still works
+  - [x] 🟩 Write tests for shared utilities
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **2.2 Add basic CSS to ios-editor.html**
   - [ ] 🟥 Add `.at-suggestion-popup` styles (similar to link-suggestion-popup)

@@ -6,9 +6,7 @@
  */
 
 import { format, subDays, addDays } from 'date-fns';
-
-// Helper functions that will be exported from AtMention.ts
-// Testing the logic separately from the TipTap extension
+import { getDateKeywords, resolveDateKeyword } from '@notecove/shared/mention-utils';
 
 describe('AtMention date utilities', () => {
   describe('getDateKeywords', () => {
@@ -65,7 +63,3 @@ describe('AtMention date utilities', () => {
     });
   });
 });
-
-// Import the actual functions after mocking
-// These will be implemented in AtMention.ts
-import { getDateKeywords, resolveDateKeyword } from '../AtMention';

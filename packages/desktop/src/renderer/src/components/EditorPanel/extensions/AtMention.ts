@@ -15,19 +15,16 @@ import { ReactRenderer } from '@tiptap/react';
 import { AtSuggestionList, type AtSuggestionListRef } from '../AtSuggestionList';
 import type { SuggestionOptions } from '@tiptap/suggestion';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
-import { format, subDays, addDays } from 'date-fns';
+import {
+  getDateKeywords,
+  resolveDateKeyword,
+  type DateKeywordItem,
+} from '@notecove/shared/mention-utils';
 
 /**
  * Item types for the suggestion list
  */
 export type AtSuggestionItemType = 'date' | 'user' | 'hint';
-
-export interface DateKeywordItem {
-  id: string;
-  type: 'date';
-  label: string;
-  description: string;
-}
 
 export interface UserItem {
   id: string;
@@ -44,46 +41,6 @@ export interface HintItem {
 }
 
 export type AtSuggestionItem = DateKeywordItem | UserItem | HintItem;
-
-/**
- * Date keywords available for autocomplete
- */
-const DATE_KEYWORDS: DateKeywordItem[] = [
-  { id: 'today', type: 'date', label: 'Today', description: "Insert today's date" },
-  { id: 'yesterday', type: 'date', label: 'Yesterday', description: "Insert yesterday's date" },
-  { id: 'tomorrow', type: 'date', label: 'Tomorrow', description: "Insert tomorrow's date" },
-  { id: 'date', type: 'date', label: 'Date...', description: 'Pick a date from calendar' },
-];
-
-/**
- * Get date keywords filtered by query
- */
-export function getDateKeywords(query: string): DateKeywordItem[] {
-  const q = query.toLowerCase();
-  return DATE_KEYWORDS.filter((k) => k.id.toLowerCase().startsWith(q));
-}
-
-/**
- * Resolve a date keyword to a formatted date string
- * Returns null for 'date' keyword (requires picker) or unknown keywords
- */
-export function resolveDateKeyword(keyword: string): string | null {
-  const today = new Date();
-
-  switch (keyword.toLowerCase()) {
-    case 'today':
-      return format(today, 'yyyy-MM-dd');
-    case 'yesterday':
-      return format(subDays(today, 1), 'yyyy-MM-dd');
-    case 'tomorrow':
-      return format(addDays(today, 1), 'yyyy-MM-dd');
-    case 'date':
-      // Requires date picker - return null to signal this
-      return null;
-    default:
-      return null;
-  }
-}
 
 export interface AtMentionOptions {
   HTMLAttributes: Record<string, unknown>;
