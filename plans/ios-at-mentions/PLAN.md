@@ -1,6 +1,6 @@
 # iOS @mentions Implementation Plan
 
-**Overall Progress:** `20%`
+**Overall Progress:** `25%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -80,15 +80,15 @@ Error messages:
   - [x] 🟩 Write tests for shared utilities
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **2.2 Add basic CSS to ios-editor.html**
-  - [ ] 🟥 Add `.at-suggestion-popup` styles (similar to link-suggestion-popup)
-  - [ ] 🟥 Add `.at-suggestion-item` styles with selection state
-  - [ ] 🟥 Add section header styles (Dates, People)
-  - [ ] 🟥 Add `.date-chip` styles matching desktop
-  - [ ] 🟥 Add `.mention-chip` styles matching desktop
-  - [ ] 🟥 Add `.mention-handle-hidden` styles
-  - [ ] 🟥 Support light/dark mode
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **2.2 Add basic CSS to ios-editor.html**
+  - [x] 🟩 Add `.at-suggestion-popup` styles (similar to link-suggestion-popup)
+  - [x] 🟩 Add `.at-suggestion-item` styles with selection state
+  - [x] 🟩 Add section header styles (Dates, People)
+  - [x] 🟩 Add `.date-chip` styles matching desktop
+  - [x] 🟩 Add `.mention-chip` styles matching desktop
+  - [x] 🟩 Add `.mention-handle-hidden` styles
+  - [x] 🟩 Support light/dark mode
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **2.3 Implement iOSAtMention extension (date keywords only)**
   - [ ] 🟥 Create AtMention suggestion in ios-editor.ts
