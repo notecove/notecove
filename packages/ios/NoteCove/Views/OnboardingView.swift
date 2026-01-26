@@ -70,6 +70,7 @@ enum OnboardingStep {
     case actionChoice
     case processing
     case complete
+    case userSettings
 }
 
 // Singleton to handle folder picker and processing (survives view recreation)
@@ -199,6 +200,11 @@ struct OnboardingView: View {
     @State private var selectedLocation: StorageLocation = .cloud
     @State private var selectedAction: OnboardingAction = .createNew
 
+    // User settings state
+    @State private var username: String = ""
+    @State private var userHandle: String = ""
+    @State private var userHandleError: String? = nil
+
     var body: some View {
         VStack(spacing: 0) {
             switch currentStep {
@@ -214,6 +220,8 @@ struct OnboardingView: View {
                 processingView
             case .complete:
                 completeView
+            case .userSettings:
+                userSettingsView
             }
         }
         .animation(.easeInOut(duration: 0.3), value: currentStep)
@@ -484,9 +492,9 @@ struct OnboardingView: View {
             Spacer()
 
             Button(action: {
-                appState.completeOnboarding()
+                currentStep = .userSettings
             }) {
-                Text("Start Taking Notes")
+                Text("Continue")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding()
@@ -495,6 +503,128 @@ struct OnboardingView: View {
             .padding(.horizontal, 40)
 
             Spacer()
+        }
+    }
+
+    // MARK: - User Settings View
+
+    private var userSettingsView: some View {
+        VStack(spacing: 32) {
+            Spacer()
+
+            VStack(spacing: 16) {
+                Image(systemName: "person.circle")
+                    .font(.system(size: 60))
+                    .foregroundStyle(.blue)
+
+                Text("Set up your profile")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+
+                Text("Optional - You can do this later in Settings")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
+
+            VStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Name")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    TextField("Your Name", text: $username)
+                        .textFieldStyle(.roundedBorder)
+                        .textContentType(.name)
+                        .autocapitalization(.words)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Mention Handle")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Text("@")
+                            .foregroundStyle(.secondary)
+                        TextField("yourhandle", text: $userHandle)
+                            .textFieldStyle(.roundedBorder)
+                            .textContentType(.username)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+                            .onChange(of: userHandle) { _, newValue in
+                                userHandleError = validateUserHandle(newValue)
+                            }
+                    }
+                    if let error = userHandleError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    } else {
+                        Text("Used for @mentions in notes")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.horizontal, 40)
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                Button(action: {
+                    saveUserSettings()
+                    appState.completeOnboarding()
+                }) {
+                    Text("Start Taking Notes")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                }
+                .glassButton(prominent: true)
+                .disabled(userHandleError != nil)
+
+                Button("Skip for now") {
+                    appState.completeOnboarding()
+                }
+                .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 40)
+            .padding(.bottom, 32)
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// Validate user handle according to desktop rules
+    private func validateUserHandle(_ value: String) -> String? {
+        if value.isEmpty {
+            return nil // Empty is allowed (optional field)
+        }
+        if value.count > 20 {
+            return "Handle must be 20 characters or less"
+        }
+        let regex = try! NSRegularExpression(pattern: "^[a-zA-Z0-9_]*$")
+        let range = NSRange(location: 0, length: value.utf16.count)
+        if regex.firstMatch(in: value, options: [], range: range) == nil {
+            return "Invalid handle: use only letters, numbers, and underscores"
+        }
+        return nil
+    }
+
+    /// Save user settings to database
+    private func saveUserSettings() {
+        Task {
+            do {
+                if !username.isEmpty {
+                    try DatabaseManager.shared.setAppState(key: .username, value: username)
+                }
+                if !userHandle.isEmpty {
+                    try DatabaseManager.shared.setAppState(key: .userHandle, value: userHandle)
+                }
+                NSLog("[OnboardingView] Saved user settings: username=\(username.isEmpty ? "(empty)" : username), handle=\(userHandle.isEmpty ? "(empty)" : userHandle)")
+            } catch {
+                NSLog("[OnboardingView] Failed to save user settings: \(error)")
+            }
         }
     }
 }

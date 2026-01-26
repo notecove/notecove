@@ -769,13 +769,28 @@ final class StorageDirectoryManager: ObservableObject {
         let platform = "ios"
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
 
+        // Get user settings from database
+        var username: String = UIDevice.current.name
+        var userHandle: String? = nil
+        do {
+            if let savedUsername = try DatabaseManager.shared.getAppState(key: .username), !savedUsername.isEmpty {
+                username = savedUsername
+            }
+            if let savedHandle = try DatabaseManager.shared.getAppState(key: .userHandle), !savedHandle.isEmpty {
+                userHandle = savedHandle
+            }
+            NSLog("[StorageDirectoryManager] Loaded user settings for presence: username=\(username), handle=\(userHandle ?? "(none)")")
+        } catch {
+            NSLog("[StorageDirectoryManager] Failed to load user settings, using defaults: %@", error.localizedDescription)
+        }
+
         // Build presence data matching desktop format
-        let presence: [String: Any] = [
+        var presence: [String: Any] = [
             "profileId": profileId,
             "instanceId": instanceId,
-            "profileName": "iOS",
-            "user": "ios-user",
-            "username": UIDevice.current.name,
+            "profileName": username, // Use actual username instead of "iOS"
+            "user": userHandle ?? "ios-user", // Use handle if set, otherwise fallback
+            "username": username,
             "hostname": hostname,
             "platform": platform,
             "appVersion": appVersion,

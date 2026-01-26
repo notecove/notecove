@@ -106,9 +106,56 @@ struct SettingsView: View {
     @State private var showingRemoveConfirmation = false
     @State private var sdToRemove: StorageDirectoryInfo?
 
+    // User settings
+    @State private var username: String = ""
+    @State private var userHandle: String = ""
+    @State private var userHandleError: String? = nil
+    @State private var isLoadingUserSettings = true
+
     var body: some View {
         NavigationStack {
             Form {
+                // User Settings section
+                Section {
+                    if isLoadingUserSettings {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    } else {
+                        TextField("Your Name", text: $username)
+                            .textContentType(.name)
+                            .autocapitalization(.words)
+                            .onChange(of: username) { _, _ in
+                                saveUserSettings()
+                            }
+
+                        HStack {
+                            Text("@")
+                                .foregroundStyle(.secondary)
+                            TextField("yourhandle", text: $userHandle)
+                                .textContentType(.username)
+                                .autocapitalization(.none)
+                                .autocorrectionDisabled()
+                                .onChange(of: userHandle) { _, newValue in
+                                    userHandleError = validateUserHandle(newValue)
+                                    if userHandleError == nil {
+                                        saveUserSettings()
+                                    }
+                                }
+                        }
+                        if let error = userHandleError {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                } header: {
+                    Text("User Settings")
+                } footer: {
+                    if userHandleError == nil {
+                        Text("Your name and @handle are used for mentions in notes and collaboration.")
+                    }
+                }
+
                 // Appearance section
                 Section {
                     Picker("Theme", selection: $appTheme) {
@@ -341,6 +388,63 @@ struct SettingsView: View {
                 }
             } message: {
                 Text("This will remove the storage location from NoteCove. Your notes will not be deleted and you can add this location again later.")
+            }
+        }
+        .onAppear {
+            loadUserSettings()
+        }
+    }
+
+    // MARK: - User Settings Helpers
+
+    /// Validate user handle according to desktop rules
+    /// - Returns: Error message if invalid, nil if valid
+    private func validateUserHandle(_ value: String) -> String? {
+        if value.isEmpty {
+            return nil // Empty is allowed (optional field)
+        }
+        if value.count > 20 {
+            return "Handle must be 20 characters or less"
+        }
+        let regex = try! NSRegularExpression(pattern: "^[a-zA-Z0-9_]*$")
+        let range = NSRange(location: 0, length: value.utf16.count)
+        if regex.firstMatch(in: value, options: [], range: range) == nil {
+            return "Invalid handle: use only letters, numbers, and underscores"
+        }
+        return nil
+    }
+
+    /// Load user settings from database
+    private func loadUserSettings() {
+        Task {
+            do {
+                let loadedUsername = try DatabaseManager.shared.getAppState(key: .username) ?? ""
+                let loadedHandle = try DatabaseManager.shared.getAppState(key: .userHandle) ?? ""
+
+                await MainActor.run {
+                    username = loadedUsername
+                    userHandle = loadedHandle
+                    isLoadingUserSettings = false
+                }
+                NSLog("[SettingsView] Loaded user settings: username=\(loadedUsername.isEmpty ? "(empty)" : loadedUsername), handle=\(loadedHandle.isEmpty ? "(empty)" : loadedHandle)")
+            } catch {
+                NSLog("[SettingsView] Failed to load user settings: \(error)")
+                await MainActor.run {
+                    isLoadingUserSettings = false
+                }
+            }
+        }
+    }
+
+    /// Save user settings to database
+    private func saveUserSettings() {
+        Task {
+            do {
+                try DatabaseManager.shared.setAppState(key: .username, value: username)
+                try DatabaseManager.shared.setAppState(key: .userHandle, value: userHandle)
+                NSLog("[SettingsView] Saved user settings: username=\(username.isEmpty ? "(empty)" : username), handle=\(userHandle.isEmpty ? "(empty)" : userHandle)")
+            } catch {
+                NSLog("[SettingsView] Failed to save user settings: \(error)")
             }
         }
     }

@@ -144,6 +144,8 @@ enum AppStateKey: String {
     case lastOpenedNote = "lastOpenedNote"
     case themeMode = "themeMode"
     case selectedFolderId = "selectedFolderId"
+    case username = "username"
+    case userHandle = "userHandle"
 }
 
 // MARK: - Schema Version Record
