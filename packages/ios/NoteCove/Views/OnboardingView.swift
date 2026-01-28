@@ -613,7 +613,7 @@ struct OnboardingView: View {
 
     /// Save user settings to database
     private func saveUserSettings() {
-        Task {
+        _Concurrency.Task {
             do {
                 if !username.isEmpty {
                     try DatabaseManager.shared.setAppState(key: .username, value: username)

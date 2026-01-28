@@ -104,6 +104,11 @@ final class DatabaseManager: ObservableObject {
             try self.createOEmbedCacheTables(in: db)
         }
 
+        // Migration 7: Add profile_presence_cache table
+        migrator.registerMigration("v7_profile_presence_cache") { db in
+            try self.createProfilePresenceCacheTable(in: db)
+        }
+
         try migrator.migrate(dbPool)
     }
 
@@ -458,6 +463,29 @@ final class DatabaseManager: ObservableObject {
         try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_oembed_fetch_cache_fetched_at ON oembed_fetch_cache(fetched_at)")
     }
 
+    /// Create profile_presence_cache table for v7 migration
+    nonisolated private func createProfilePresenceCacheTable(in db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS profile_presence_cache (
+                profile_id TEXT NOT NULL,
+                sd_id TEXT NOT NULL,
+                profile_name TEXT,
+                user TEXT,
+                username TEXT,
+                hostname TEXT,
+                platform TEXT,
+                app_version TEXT,
+                last_updated INTEGER,
+                cached_at INTEGER NOT NULL,
+                instance_id TEXT,
+                PRIMARY KEY (profile_id, sd_id)
+            )
+        """)
+
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_profile_presence_cache_sd_id ON profile_presence_cache(sd_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_profile_presence_cache_instance_id ON profile_presence_cache(instance_id, sd_id)")
+    }
+
     // MARK: - Note Operations
 
     /// Fetch a single note by ID
@@ -692,6 +720,106 @@ final class DatabaseManager: ObservableObject {
         try pool.write { db in
             let record = AppStateRecord(key: key.rawValue, value: value)
             try record.save(db)
+        }
+    }
+
+    // MARK: - Profile Presence Cache Operations
+
+    /// Upsert a profile presence cache entry
+    func upsertProfilePresence(_ presence: CachedProfilePresence) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO profile_presence_cache (
+                    profile_id, sd_id, profile_name, user, username, hostname,
+                    platform, app_version, last_updated, cached_at, instance_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (profile_id, sd_id) DO UPDATE SET
+                    profile_name = excluded.profile_name,
+                    user = excluded.user,
+                    username = excluded.username,
+                    hostname = excluded.hostname,
+                    platform = excluded.platform,
+                    app_version = excluded.app_version,
+                    last_updated = excluded.last_updated,
+                    cached_at = excluded.cached_at,
+                    instance_id = excluded.instance_id
+            """, arguments: [
+                presence.profileId,
+                presence.sdId,
+                presence.profileName,
+                presence.user,
+                presence.username,
+                presence.hostname,
+                presence.platform,
+                presence.appVersion,
+                presence.lastUpdated.map { Int64($0.timeIntervalSince1970 * 1000) },
+                Int64(presence.cachedAt.timeIntervalSince1970 * 1000),
+                presence.instanceId
+            ])
+        }
+    }
+
+    /// Get profile presence by profileId and sdId
+    func getProfilePresence(profileId: String, sdId: String) throws -> CachedProfilePresence? {
+        try pool.read { db in
+            let row = try Row.fetchOne(db, sql: """
+                SELECT * FROM profile_presence_cache
+                WHERE profile_id = ? AND sd_id = ?
+            """, arguments: [profileId, sdId])
+
+            return row.map { row in
+                var dict: [String: Any] = [:]
+                for (column, _) in row {
+                    dict[column] = row[column]
+                }
+                return CachedProfilePresence(row: dict)
+            }
+        }
+    }
+
+    /// Get all profile presences for a storage directory
+    func getProfilePresencesBySd(sdId: String) throws -> [CachedProfilePresence] {
+        try pool.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT * FROM profile_presence_cache
+                WHERE sd_id = ?
+            """, arguments: [sdId])
+
+            return rows.map { row in
+                var dict: [String: Any] = [:]
+                for (column, _) in row {
+                    dict[column] = row[column]
+                }
+                return CachedProfilePresence(row: dict)
+            }
+        }
+    }
+
+    /// Get all profile presences
+    func getAllProfilePresences() throws -> [CachedProfilePresence] {
+        try pool.read { db in
+            let rows = try Row.fetchAll(db, sql: "SELECT * FROM profile_presence_cache")
+            return rows.map { row in
+                var dict: [String: Any] = [:]
+                for (column, _) in row {
+                    dict[column] = row[column]
+                }
+                return CachedProfilePresence(row: dict)
+            }
+        }
+    }
+
+    /// Clear profile presence cache for a storage directory (for testing)
+    func clearProfilePresenceCache(sdId: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM profile_presence_cache WHERE sd_id = ?", arguments: [sdId])
+        }
+    }
+
+    /// Clear all profile presence cache (for testing)
+    func clearAllProfilePresenceCache() throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM profile_presence_cache")
         }
     }
 

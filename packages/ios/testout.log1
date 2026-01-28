@@ -1,0 +1,679 @@
+[0;34m========================================[0m
+[0;34m🚀 iOS Local CI (FULL MODE - with coverage gates)[0m
+[0;34m========================================[0m
+
+[0;34m📋 Step 1/3: Running SwiftLint...[0m
+Linting Swift files in current working directory
+Linting 'LegalConfig.swift' (7/59)
+Linting 'CRDTManager+Tasks.swift' (5/59)
+Linting 'CRDTManager+Projects.swift' (4/59)
+Linting 'LegalConstants.swift' (8/59)
+Linting 'NoteCoveApp.swift' (6/59)
+Linting 'Folder.swift' (10/59)
+Linting 'ProfilePresence.swift' (9/59)
+Linting 'CRDTManager.swift' (3/59)
+Linting 'Schema.swift' (1/59)
+Linting 'DatabaseManager.swift' (2/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager.swift:294:13: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 110 lines (function_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/DatabaseManager.swift:1400:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 1400 (file_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/DatabaseManager.swift:19:7: warning: Type Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 1057 lines (type_body_length)
+Linting 'Task.swift' (12/59)
+Linting 'Note.swift' (11/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift:129:5: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 147 lines (function_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift:173:13: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:143:23: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:144:27: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:145:22: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:146:29: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:147:21: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:148:23: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+Linting 'Project.swift' (13/59)
+Linting 'ImageSchemeHandler.swift' (14/59)
+Linting 'BackgroundSyncService.swift' (15/59)
+Linting 'DeletionLogger.swift' (16/59)
+Linting 'StorageDirectory.swift' (17/59)
+Linting 'iCloudFileHelper.swift' (18/59)
+Linting 'ImageStorage.swift' (19/59)
+Linting 'ActivityLogger.swift' (20/59)
+Linting 'NoteEditorBridge.swift' (21/59)
+Linting 'ActivitySync.swift' (22/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/iCloudFileHelper.swift:98:17: warning: Prefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/iCloudFileHelper.swift:124:17: warning: Prefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)
+Linting 'StorageDirectoryManager.swift' (23/59)
+Linting 'SyncMonitor.swift' (24/59)
+Linting 'ProjectsSyncManager.swift' (25/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/ImageStorage.swift:7:13: warning: Redundant Sendable Violation: Sendable conformance is redundant on an actor-isolated type (redundant_sendable)
+Linting 'InstanceID.swift' (26/59)
+Linting 'MediaStorage.swift' (27/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/SyncMonitor.swift:226:17: warning: Prefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:1175:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 1175 (file_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:341:5: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 108 lines (function_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:809:13: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:9:7: warning: Type Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 736 lines (type_body_length)
+Linting 'ActivityMonitor.swift' (28/59)
+Linting 'SharedUtilitiesBridge.swift' (29/59)
+Linting 'DebugLogger.swift' (30/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/InstanceID.swift:21:49: warning: Legacy Random Violation: Prefer using `type.random(in:)` over legacy functions (legacy_random)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/MediaStorage.swift:80:13: warning: Redundant Sendable Violation: Sendable conformance is redundant on an actor-isolated type (redundant_sendable)
+Linting 'TagExtractor.swift' (31/59)
+Linting 'TagCounter.swift' (32/59)
+Linting 'SampleData.swift' (33/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:54:51: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:91:51: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:179:40: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+Linting 'ProfileID.swift' (34/59)
+Linting 'TagFilterer.swift' (35/59)
+Linting 'TaskListView.swift' (36/59)
+Linting 'ProfilePresenceReader.swift' (37/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SampleData.swift:12:110: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SampleData.swift:66:10: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+Linting 'DatePickerSheet.swift' (38/59)
+Linting 'SyncProgressView.swift' (39/59)
+Linting 'LegalAcceptanceView.swift' (40/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TaskListView.swift:70:20: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+Linting 'MentionPopoverView.swift' (41/59)
+Linting 'SettingsView.swift' (42/59)
+Linting 'CommentPanelView.swift' (43/59)
+Linting 'DebugUtilitiesView.swift' (44/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/LegalAcceptanceView.swift:77:20: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/LegalAcceptanceView.swift:88:20: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+Linting 'NoteEditorView.swift' (45/59)
+Linting 'DebugView.swift' (46/59)
+Linting 'NoteListView.swift' (47/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/SettingsView.swift:85:24: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)
+Linting 'ProjectListView.swift' (48/59)
+Linting 'FolderTreeView.swift' (49/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/DebugUtilitiesView.swift:248:9: warning: Opening Brace Spacing Violation: Opening braces should be preceded by a single space and on the same line as the declaration (opening_brace)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/DebugUtilitiesView.swift:170:10: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+Linting 'TagsPanelView.swift' (51/59)
+Linting 'AddStorageView.swift' (52/59)
+Linting 'NoteInfoView.swift' (50/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:1141:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 1141 (file_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:316:60: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:329:88: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:340:28: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:83:9: warning: Redundant Discardable Let Violation: Prefer `_ = foo()` over `let _ = foo()` when discarding a result from a function (redundant_discardable_let)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:6:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 680 lines (type_body_length)
+Linting 'TagsSheetView.swift' (53/59)
+Linting 'TaskDetailView.swift' (54/59)
+Linting 'OnboardingView.swift' (55/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/FolderTreeView.swift:942:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 942 (file_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/FolderTreeView.swift:60:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 580 lines (type_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsPanelView.swift:32:53: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsPanelView.swift:100:50: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+Linting 'StandaloneLegalAcceptanceView.swift' (56/59)
+Linting 'TagsListSection.swift' (57/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:94:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:175:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:246:16: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+Linting 'ContentView.swift' (58/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:2341:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 2341 (file_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:783:13: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 195 lines (function_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1136:9: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 180 lines (function_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:26:49: warning: Large Tuple Violation: Tuples should have at most 2 members (large_tuple)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:147:49: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:151:61: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:156:58: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:164:40: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:167:40: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:176:24: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:6:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 578 lines (type_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1002:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 852 lines (type_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1126:5: warning: Type Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 688 lines (type_body_length)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1412:51: warning: Unused Closure Parameter Violation: Unused parameter in a closure should be replaced with _ (unused_closure_parameter)
+Linting 'OEmbedService.swift' (59/59)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsSheetView.swift:46:50: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:31:69: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:66:53: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:260:1: warning: Trailing Newline Violation: Files should have a single trailing newline (trailing_newline)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/ContentView.swift:124:68: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Services/OEmbedService.swift:168:17: warning: Prefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:206:24: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:284:16: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:344:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:425:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:496:16: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:577:20: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:6:18: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:7:18: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+Done linting! Found 73 violations, 0 serious in 59 files.
+[0;32m✅ SwiftLint passed[0m
+
+[0;34m📋 Step 2/4: Running integration tests...[0m
+
+----- xcbeautify -----
+Version: 3.1.2
+----------------------
+
+[36;1mResolving Package Graph[0m
+[32;1mResolved source packages[0m
+[36;1mGRDB[0m - [1mhttps://github.com/groue/GRDB.swift[0m @ [32m7.0.0[0m
+[36;1mnote: [0mBuilding targets in dependency order
+[36;1mnote: [0mTarget dependency graph (7 targets)
+[[36mGRDB_GRDB[0m] [1mProcessing[0m empty-GRDB_GRDB.plist
+[[36mNoteCove[0m] [1mRunning script[0m Build iOS Bridge
+[[36mNoteCove[0m] [1mRunning script[0m SwiftLint
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager.swift:294:13: [33mFunction Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 110 lines (function_body_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/DatabaseManager.swift:1400:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 1400 (file_length)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/DatabaseManager.swift:19:7: warning: Type Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 1057 lines (type_body_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift:129:5: [33mFunction Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 147 lines (function_body_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift:173:13: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:143:23: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:144:27: [33mRedundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:145:22: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:146:29: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:147:21: [33mRedundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:148:23: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+[32mLinting 'Project.swift' (11/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/iCloudFileHelper.swift:98:17: [33mPrefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/iCloudFileHelper.swift:124:17: warning: Prefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)
+[32mLinting 'SyncMonitor.swift' (24/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/ImageStorage.swift:7:13: [33mRedundant Sendable Violation: Sendable conformance is redundant on an actor-isolated type (redundant_sendable)[0m
+Linting 'SharedUtilitiesBridge.swift' (29/59)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/SyncMonitor.swift:226:17: warning: Prefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:1175:1: [33mFile Length Violation: File should contain 800 lines or less: currently contains 1175 (file_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:341:5: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 108 lines (function_body_length)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:809:13: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:9:7: [33mType Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 736 lines (type_body_length)[0m
+Linting 'DebugLogger.swift' (30/59)
+[32mLinting 'TagExtractor.swift' (31/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/MediaStorage.swift:80:13: [33mRedundant Sendable Violation: Sendable conformance is redundant on an actor-isolated type (redundant_sendable)[0m
+Linting 'ProfileID.swift' (33/59)
+[32mLinting 'ProfilePresenceReader.swift' (34/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/InstanceID.swift:21:49: [33mLegacy Random Violation: Prefer using `type.random(in:)` over legacy functions (legacy_random)[0m
+Linting 'TagFilterer.swift' (36/59)
+[32mLinting 'TaskListView.swift' (37/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:54:51: [33mTrailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:91:51: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:179:40: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TaskListView.swift:70:20: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+Linting 'NoteEditorView.swift' (44/59)
+[32mLinting 'DebugUtilitiesView.swift' (45/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/SettingsView.swift:85:24: [33mImplicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)[0m
+Linting 'NoteInfoView.swift' (47/59)
+[32mLinting 'NoteListView.swift' (48/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/LegalAcceptanceView.swift:77:20: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/LegalAcceptanceView.swift:88:20: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32mLinting 'ProjectListView.swift' (49/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/DebugUtilitiesView.swift:248:9: [33mOpening Brace Spacing Violation: Opening braces should be preceded by a single space and on the same line as the declaration (opening_brace)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/DebugUtilitiesView.swift:170:10: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+[32mLinting 'TaskDetailView.swift' (53/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SampleData.swift:12:110: [33mTrailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SampleData.swift:66:10: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:2341:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 2341 (file_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:783:13: [33mFunction Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 195 lines (function_body_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1136:9: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 180 lines (function_body_length)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:26:49: warning: Large Tuple Violation: Tuples should have at most 2 members (large_tuple)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:147:49: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:151:61: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:156:58: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:164:40: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:167:40: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:176:24: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:6:1: [33mType Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 578 lines (type_body_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1002:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 852 lines (type_body_length)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1126:5: warning: Type Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 688 lines (type_body_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1412:51: [33mUnused Closure Parameter Violation: Unused parameter in a closure should be replaced with _ (unused_closure_parameter)[0m
+Linting 'TagsSheetView.swift' (55/59)
+[32mLinting 'ContentView.swift' (56/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:1141:1: [33mFile Length Violation: File should contain 800 lines or less: currently contains 1141 (file_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:316:60: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:329:88: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:340:28: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:83:9: warning: Redundant Discardable Let Violation: Prefer `_ = foo()` over `let _ = foo()` when discarding a result from a function (redundant_discardable_let)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:6:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 680 lines (type_body_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsPanelView.swift:32:53: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsPanelView.swift:100:50: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32mLinting 'StandaloneLegalAcceptanceView.swift' (59/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:94:12: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:175:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:246:16: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:206:24: [33mImplicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:284:16: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:344:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:425:12: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:496:16: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:577:20: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:6:18: [33mRedundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:7:18: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsSheetView.swift:46:50: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Services/OEmbedService.swift:168:17: [33mPrefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/ContentView.swift:124:68: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/FolderTreeView.swift:942:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 942 (file_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/FolderTreeView.swift:60:1: [33mType Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 580 lines (type_body_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:31:69: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:66:53: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:260:1: [33mTrailing Newline Violation: Files should have a single trailing newline (trailing_newline)[0m
+Done linting! Found 73 violations, 0 serious in 59 files.
+[32m[0m
+[[36mNoteCove[0m] [1mLinking[0m NoteCove.debug.dylib
+[[36mNoteCove[0m] [1mCopying[0m ios-editor.html
+[[36mNoteCove[0m] [1mCopying[0m ios-bridge-bundle.js
+[[36mNoteCove[0m] [1mCopying[0m ios-editor-bundle.js
+[36;1mnote: [0mUsing stub executor library with Swift entry point. (in target 'NoteCove' from project 'NoteCove')
+[[36mNoteCove[0m] [1mLinking[0m NoteCove
+[[36mNoteCove[0m] [1mExtract App Intents Metadata[0m
+[[36mNoteCove[0m] [1mProcessing[0m Info.plist
+[[36mNoteCoveTests[0m] [1mLinking[0m NoteCoveTests
+[[36mNoteCoveTests[0m] [1mCopying[0m ios-bridge-bundle.js
+[[36mNoteCoveTests[0m] [1mExtract App Intents Metadata[0m
+[[36mNoteCoveTests[0m] [1mProcessing[0m Info.plist
+[1mSigning[0m NoteCoveTests.xctest (in target 'NoteCoveTests' from project 'NoteCove')
+[1mSigning[0m NoteCove.debug.dylib (in target 'NoteCove' from project 'NoteCove')
+[1mSigning[0m __preview.dylib (in target 'NoteCove' from project 'NoteCove')
+[1mSigning[0m NoteCove.app (in target 'NoteCove' from project 'NoteCove')
+[[36mNoteCove[0m] [1mValidate[0m NoteCove.app
+[[36mNoteCoveUITests[0m] [1mProcessing[0m Info.plist
+[[36mNoteCoveUITests[0m] [1mLinking[0m NoteCoveUITests
+[[36mNoteCoveUITests[0m] [1mExtract App Intents Metadata[0m
+[1mSigning[0m NoteCoveUITests.xctest (in target 'NoteCoveUITests' from project 'NoteCove')
+[36;1mnote: [0mRun script build phase 'SwiftLint' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'NoteCove' from project 'NoteCove')
+[36;1mnote: [0mRun script build phase 'Build iOS Bridge' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'NoteCove' from project 'NoteCove')
+Test Suite 'All tests' started at 2026-01-28 14:09:26.176.
+Test Suite 'NoteCoveTests.xctest' started at 2026-01-28 14:09:26.176.
+Test Suite 'ActivityLoggerTests' started at 2026-01-28 14:09:26.176.
+    [32m✔[0m testActivityItemTypeRawValues (0.002 seconds)
+    [32m✔[0m testBackwardCompatibleNoteActivity (0.001 seconds)
+    [32m✔[0m testRecordFolderActivity (0.001 seconds)
+    [32m✔[0m testRecordMediaNoteActivity (0.002 seconds)
+    [32m✔[0m testRecordMediaTaskActivity (0.001 seconds)
+    [31m✖[0m testRecordNoteActivity, XCTAssertEqual failed: ("3") is not equal to ("1") - First sequence should be 1
+    [31m✖[0m testRecordNoteActivity, XCTAssertEqual failed: ("4") is not equal to ("2") - Next sequence should be 2
+    [32m✔[0m testRecordProjectActivity (0.002 seconds)
+    [32m✔[0m testRecordTaskActivity (0.001 seconds)
+    [32m✔[0m testSequenceNumberPersistence (0.001 seconds)
+    [32m✔[0m testSequenceNumbersPerItemType (0.001 seconds)
+Executed 10 tests, with 2 failures (0 unexpected) in 0.432 (0.453) seconds
+Test Suite 'CRDTManagerTests' started at 2026-01-28 14:09:26.630.
+    [32m✔[0m testBridgeLoadsCorrectly (0.015 seconds)
+    [32m✔[0m testClearCache (0.001 seconds)
+    [32m✔[0m testCreateAndExtractFolderTree (0.013 seconds)
+    [32m✔[0m testDoubleInitialization (0.001 seconds)
+    [32m✔[0m testExtractContentAsHTML (0.011 seconds)
+    [32m✔[0m testExtractFoldersWithoutOpenTree (0.018 seconds)
+    [32m✔[0m testExtractNoteMetadata (0.015 seconds)
+    [32m✔[0m testExtractTitleFromEmptyDoc (0.005 seconds)
+    [32m✔[0m testInitialization (0.001 seconds)
+    [32m✔[0m testLoadNoteWithoutInit (0.001 seconds)
+    [32m✔[0m testOpenDocumentCount (0.001 seconds)
+    [32m✔[0m testSaveLoadSynchronization (0.013 seconds)
+    [32m✔[0m testSequentialUpdatesPreserveData (0.011 seconds)
+    [32m✔[0m testSetPinnedInBridge (0.015 seconds)
+    [32m✔[0m testStatePersistenceAcrossContexts (0.020 seconds)
+Executed 16 tests, with 0 failures (0 unexpected) in 0.169 (0.174) seconds
+Test Suite 'DatabaseTests' started at 2026-01-28 14:09:26.805.
+    [32m✔[0m testAppStateStorage (0.014 seconds)
+    [32m✔[0m testAppStateUpdate (0.014 seconds)
+    [32m✔[0m testDatabaseStats (0.019 seconds)
+    [32m✔[0m testFetchNotesFilteredByFolder (0.014 seconds)
+    [32m✔[0m testFoldersOrderedByOrder (0.014 seconds)
+    [32m✔[0m testFullTextSearch (0.014 seconds)
+    [32m✔[0m testInsertAndFetchFolder (0.017 seconds)
+    [32m✔[0m testInsertAndFetchNote (0.016 seconds)
+    [32m✔[0m testMultipleStorageDirectoriesWithSameName (0.013 seconds)
+    [32m✔[0m testNoteFromNoteRecordConversion (0.013 seconds)
+    [32m✔[0m testNoteFromNoteRecordWithNilFolder (0.012 seconds)
+    [32m✔[0m testObserveDeletedNotesReturnsOnlyDeletedNotes (0.016 seconds)
+    [32m✔[0m testObserveNotesExcludesDeleted (0.014 seconds)
+    [32m✔[0m testObserveNotesReturnsValueObservation (0.013 seconds)
+    [32m✔[0m testObserveNotesWithFolderFilter (0.014 seconds)
+    [32m✔[0m testPinnedNotesOrderedFirst (0.014 seconds)
+    [32m✔[0m testSearchExcludesDeletedNotes (0.014 seconds)
+    [32m✔[0m testSearchNotesFullRecordsReturnsSnippet (0.018 seconds)
+    [32m✔[0m testSearchNotesFullRecordsWithDeletedFlag (0.014 seconds)
+    [32m✔[0m testSearchNotesFullRecordsWithFolderFilter (0.013 seconds)
+    [32m✔[0m testSoftDeleteNote (0.013 seconds)
+    [32m✔[0m testStorageDirectoryActiveState (0.014 seconds)
+Executed 22 tests, with 0 failures (0 unexpected) in 0.315 (0.322) seconds
+Test Suite 'DeletionLoggerTests' started at 2026-01-28 14:09:27.127.
+    [32m✔[0m testDeletionLogEntryDecoding (0.004 seconds)
+    [32m✔[0m testDeletionLogEntryEncoding (0.004 seconds)
+    [32m✔[0m testReadAllDeletions (0.002 seconds)
+    [31m✖[0m testRecordFolderDeletion, XCTAssertEqual failed: ("0") is not equal to ("1")
+Test Suite 'Selected tests' started at 2026-01-28 14:09:50.693.
+Test Suite 'NoteCoveTests.xctest' started at 2026-01-28 14:09:50.693.
+Test Suite 'DeletionLoggerTests' started at 2026-01-28 14:09:50.693.
+    [31m✖[0m testRecordMultipleDeletions, XCTAssertEqual failed: ("0") is not equal to ("3") - Should have recorded three deletions
+    [31m✖[0m testRecordMultipleDeletions, XCTAssertEqual failed: ("0") is not equal to ("2")
+    [31m✖[0m testRecordMultipleDeletions, XCTAssertEqual failed: ("0") is not equal to ("1")
+    [31m✖[0m testRecordNoteDeletion, XCTAssertEqual failed: ("0") is not equal to ("1") - Should have recorded one deletion
+Test Suite 'Selected tests' started at 2026-01-28 14:09:53.176.
+Test Suite 'NoteCoveTests.xctest' started at 2026-01-28 14:09:53.177.
+Test Suite 'DeletionLoggerTests' started at 2026-01-28 14:09:53.177.
+    [31m✖[0m testRecordProjectDeletion, XCTAssertEqual failed: ("0") is not equal to ("1")
+Test Suite 'Selected tests' started at 2026-01-28 14:09:55.308.
+Test Suite 'NoteCoveTests.xctest' started at 2026-01-28 14:09:55.309.
+Test Suite 'DeletionLoggerTests' started at 2026-01-28 14:09:55.309.
+    [31m✖[0m testRecordTaskDeletion, XCTAssertEqual failed: ("0") is not equal to ("1")
+Test Suite 'Selected tests' started at 2026-01-28 14:09:57.178.
+Test Suite 'NoteCoveTests.xctest' started at 2026-01-28 14:09:57.178.
+Test Suite 'DeletionLoggerTests' started at 2026-01-28 14:09:57.178.
+Test Suite 'Selected tests' started at 2026-01-28 14:10:20.893.
+Test Suite 'NoteCoveTests.xctest' started at 2026-01-28 14:10:20.893.
+Test Suite 'DeletionLoggerTests' started at 2026-01-28 14:10:20.893.
+Test Suite 'Selected tests' started at 2026-01-28 14:10:43.461.
+Test Suite 'NoteCoveTests.xctest' started at 2026-01-28 14:10:43.462.
+Test Suite 'DeletionLoggerTests' started at 2026-01-28 14:10:43.462.
+Test Suite 'Selected tests' started at 2026-01-28 14:11:06.068.
+Test Suite 'NoteCoveTests.xctest' started at 2026-01-28 14:11:06.068.
+Test Suite 'DeletionLoggerTests' started at 2026-01-28 14:11:06.069.
+Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'FeatureParityIntegrationTests' started at 2026-01-28 14:11:06.069.
+    [31m✖[0m testBackgroundSyncSavesSnapshots, failed: caught error: "fileNotFound("/Users/drew/Library/Developer/CoreSimulator/Devices/307BABB6-F656-4338-8BD2-85C46E659F4F/data/Containers/Data/Application/7C127C59-F19A-47AE-B17B-5FDC6DC28213/tmp/test-storage-6CF5D5BD-C35E-4A83-9B69-ECE86B3D951D/notes/s/n/snapshot-test-0129D477-0374-4B0D-B0CD-4581130769C8")"
+    [31m✖[0m testBackgroundSyncSkipsSnapshotForOpenNote, failed: caught error: "fileNotFound("/Users/drew/Library/Developer/CoreSimulator/Devices/307BABB6-F656-4338-8BD2-85C46E659F4F/data/Containers/Data/Application/7C127C59-F19A-47AE-B17B-5FDC6DC28213/tmp/test-storage-D090CD89-E6B5-47AC-B93B-8D7FE6A6DACD/notes/s/k/skip-snapshot-test-2F70E212-39D5-487C-B93B-C3B91E8D4622")"
+    [32m✔[0m testCompleteUserWorkflow ([33m0.067[0m seconds)
+    [32m✔[0m testCreateNoteInFolderWithBreadcrumb ([33m0.025[0m seconds)
+    [32m✔[0m testDeleteNoteAndRestoreWithTagFilter ([33m0.027[0m seconds)
+    [32m✔[0m testFolderSyncToDatabase (0.019 seconds)
+    [32m✔[0m testMultiSDFolderPaths (0.016 seconds)
+    [32m✔[0m testNoteCreationPersistsFolderId (0.015 seconds)
+    [32m✔[0m testTagFilteringAfterDeletion (0.016 seconds)
+    [32m✔[0m testTriStateTagFiltering (0.016 seconds)
+Executed 10 tests, with 2 failures (2 unexpected) in 0.594 (0.598) seconds
+Test Suite 'FolderOperationsTests' started at 2026-01-28 14:11:06.667.
+    [32m✔[0m testAppendToExistingLogFile_AfterReopen (0.021 seconds)
+    [32m✔[0m testCreateFolder_AppendsToLog (0.005 seconds)
+    [32m✔[0m testCreateFolder_WritesIncrementalUpdate (0.004 seconds)
+    [32m✔[0m testCreateSubfolder_WritesIncrementalUpdate (0.010 seconds)
+    [32m✔[0m testDeleteFolder_ReturnsParentId (0.005 seconds)
+    [32m✔[0m testDeleteFolder_WritesIncrementalUpdate (0.005 seconds)
+    [32m✔[0m testFolderOperations_PersistAcrossReload (0.007 seconds)
+    [32m✔[0m testLogFileRotation_AtSizeLimit (0.012 seconds)
+    [32m✔[0m testMoveFolder_ToRoot (0.006 seconds)
+    [32m✔[0m testMoveFolder_WritesIncrementalUpdate (0.006 seconds)
+    [32m✔[0m testMultipleOperations_AppendToSameLogFile (0.006 seconds)
+    [32m✔[0m testRenameFolder_WritesIncrementalUpdate (0.005 seconds)
+Executed 12 tests, with 0 failures (0 unexpected) in 0.093 (0.097) seconds
+Test Suite 'ImageSchemeHandlerTests' started at 2026-01-28 14:11:06.764.
+    [32m✔[0m testFindImageFile (0.005 seconds)
+    [33m⊘[0m testImageDisplaysInWebView (0.010 seconds)
+Executed 2 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.015 (0.016) seconds
+Test Suite 'MediaSchemeHandlerTests' started at 2026-01-28 14:11:06.780.
+    [32m✔[0m testBothFormatsSupported (0.001 seconds)
+    [32m✔[0m testCanDistinguishBetweenFormats (0.001 seconds)
+    [32m✔[0m testCommonMediaExtensions (0.000 seconds)
+    [32m✔[0m testExtractItemTypeFromURL (0.001 seconds)
+    [32m✔[0m testExtractOrdinalFromURL (0.001 seconds)
+    [32m✔[0m testImageSchemeErrorTypes (0.001 seconds)
+    [32m✔[0m testInvalidURLWithMissingComponents (0.000 seconds)
+    [32m✔[0m testInvalidURLWithWrongHost (0.000 seconds)
+    [32m✔[0m testLegacyHashBasedURLFormat (0.000 seconds)
+    [32m✔[0m testLegacyURLRoundTrip (0.000 seconds)
+    [32m✔[0m testMIMETypeMapping (0.011 seconds)
+    [32m✔[0m testNewOrdinalBasedURLFormat (0.000 seconds)
+    [32m✔[0m testNewOrdinalBasedURLFormatWithTask (0.000 seconds)
+    [32m✔[0m testNewOrdinalBasedURLWithHighOrdinal (0.002 seconds)
+    [32m✔[0m testOrdinalBasedURLRoundTrip (0.000 seconds)
+    [32m✔[0m testSchemeHandlerStaticScheme (0.000 seconds)
+    [32m✔[0m testSchemeIsNotecove (0.000 seconds)
+    [32m✔[0m testShardedPathForDifferentItemTypes (0.001 seconds)
+    [32m✔[0m testShardedPathForOrdinalBasedMedia (0.001 seconds)
+    [32m✔[0m testURLHostForLegacyFormat (0.001 seconds)
+    [32m✔[0m testURLHostForNewFormat (0.001 seconds)
+Executed 21 tests, with 0 failures (0 unexpected) in 0.022 (0.037) seconds
+Test Suite 'MediaStorageTests' started at 2026-01-28 14:11:06.817.
+    [32m✔[0m testLegacyHashBasedMediaSupport (0.006 seconds)
+    [32m✔[0m testMediaInfoStructure (0.001 seconds)
+    [32m✔[0m testMediaInfoWithDifferentOrdinals (0.002 seconds)
+    [32m✔[0m testMediaListSorting (0.001 seconds)
+    [32m✔[0m testMediaMetadataDecoding (0.004 seconds)
+    [31m✖[0m testMediaMetadataEncoding, XCTAssertTrue failed
+    [31m✖[0m testMediaMetadataEncoding, XCTAssertTrue failed
+    [32m✔[0m testMediaMetadataStructure (0.001 seconds)
+    [32m✔[0m testMediaStorageErrorTypes (0.001 seconds)
+    [32m✔[0m testMimeTypeToExtensionMapping (0.001 seconds)
+    [32m✔[0m testOrdinalStartsAtZero (0.006 seconds)
+    [32m✔[0m testOriginalFilenamePreserved (0.001 seconds)
+    [32m✔[0m testOriginalFilenameWithSpecialCharacters (0.001 seconds)
+    [32m✔[0m testShardedMediaDirectoryForNote (0.001 seconds)
+    [32m✔[0m testShardedMediaDirectoryForTask (0.001 seconds)
+Executed 14 tests, with 2 failures (0 unexpected) in 0.048 (0.071) seconds
+Test Suite 'NoteCoveTests' started at 2026-01-28 14:11:06.888.
+    [32m✔[0m testFolderModel (0.001 seconds)
+    [32m✔[0m testInstanceIdGeneration (0.003 seconds)
+    [32m✔[0m testNoteModel (0.001 seconds)
+Executed 3 tests, with 0 failures (0 unexpected) in 0.2026-01-28 14:11:39.773 xcodebuild[58178:22730225] [MT] IDETestOperationsObserverDebug: 157.843 elapsed -- Testing started completed.
+2026-01-28 14:11:39.774 xcodebuild[58178:22730225] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-01-28 14:11:39.774 xcodebuild[58178:22730225] [MT] IDETestOperationsObserverDebug: 157.843 sec, +157.843 sec -- end
+** TEST FAILED **
+
+004 (0.013) seconds
+Test Suite 'RecentlyDeletedIntegrationTests' started at 2026-01-28 14:11:06.901.
+    [32m✔[0m testNoteAppearsInRecentlyDeletedAfterDeletion (0.017 seconds)
+    [32m✔[0m testRecentlyDeletedFolderIdIsIdentified (0.013 seconds)
+    [32m✔[0m testRecentlyDeletedFolderShowsOnlyDeletedNotes (0.014 seconds)
+    [32m✔[0m testSearchInRecentlyDeleted (0.017 seconds)
+Executed 5 tests, with 0 failures (0 unexpected) in 0.076 (0.078) seconds
+Test Suite 'SharedUtilitiesBridgeTests' started at 2026-01-28 14:11:06.979.
+    [32m✔[0m testBuildFolderPathMissingFolder (0.001 seconds)
+    [32m✔[0m testBuildFolderPathNested (0.001 seconds)
+    [32m✔[0m testBuildFolderPathSingleFolder (0.001 seconds)
+    [32m✔[0m testExtractTags (0.001 seconds)
+    [32m✔[0m testExtractTagsDuplicates (0.001 seconds)
+    [32m✔[0m testExtractTagsMultiple (0.001 seconds)
+    [32m✔[0m testExtractTagsNone (0.001 seconds)
+    [32m✔[0m testGetFolderPathForNoteNestedPath (0.001 seconds)
+    [32m✔[0m testGetFolderPathForNoteNoSDNoFolder (0.001 seconds)
+    [32m✔[0m testGetFolderPathForNoteOnlyFolder (0.001 seconds)
+    [32m✔[0m testGetFolderPathForNoteOnlySD (0.001 seconds)
+    [32m✔[0m testGetFolderPathForNoteWithSDAndFolder (0.001 seconds)
+Executed 12 tests, with 0 failures (0 unexpected) in 0.008 (0.013) seconds
+Test Suite 'StorageDirectoryTests' started at 2026-01-28 14:11:07.002.
+    [32m✔[0m testBookmarkStaleError (0.001 seconds)
+    [32m✔[0m testNotStorageDirectoryError (0.001 seconds)
+    [32m✔[0m testStorageDirectoryErrorDescriptions (0.001 seconds)
+    [32m✔[0m testStorageDirectoryInfoIdentifiable (0.001 seconds)
+    [32m✔[0m testStorageDirectoryPaths (0.011 seconds)
+    [32m✔[0m testStorageDirectoryWithoutSdIdIsInvalid (0.001 seconds)
+    [32m✔[0m testValidStorageDirectoryCreation (0.002 seconds)
+Executed 7 tests, with 0 failures (0 unexpected) in 0.016 (0.018) seconds
+Test Suite 'TagsTests' started at 2026-01-28 14:11:07.021.
+    [32m✔[0m testCountTagsFromEmptyNotes (0.001 seconds)
+    [32m✔[0m testCountTagsFromNotes (0.006 seconds)
+    [32m✔[0m testExtractTagsFromEmptyContent (0.001 seconds)
+    [32m✔[0m testExtractTagsFromNoteContent (0.000 seconds)
+    [32m✔[0m testFilterNotesByExcludedTags_AND_Logic (0.000 seconds)
+    [32m✔[0m testFilterNotesByIncludedTags_AND_Logic (0.001 seconds)
+    [32m✔[0m testFilterNotesByMixedIncludeAndExclude (0.001 seconds)
+    [32m✔[0m testFilterNotesWithNoFiltersReturnsAll (0.001 seconds)
+Executed 8 tests, with 0 failures (0 unexpected) in 0.010 (0.020) seconds
+Test Suite 'TaskStorageTests' started at 2026-01-28 14:11:07.042.
+    [32m✔[0m testGetShardedTaskDirectory (0.001 seconds)
+    [32m✔[0m testGetShardedTaskDirectoryDifferentShards (0.001 seconds)
+    [32m✔[0m testGetTaskLogsDirectory (0.001 seconds)
+    [32m✔[0m testShardedPathWithShortTaskId (0.001 seconds)
+    [32m✔[0m testTaskInfoIdentifiable (0.001 seconds)
+    [32m✔[0m testTaskInfoStructure (0.001 seconds)
+    [32m✔[0m testTaskOpenAndClose (0.001 seconds)
+    [32m✔[0m testTaskPathsUseSeparateDirectory (0.001 seconds)
+    [32m✔[0m testTaskUsesSharding (0.007 seconds)
+Executed 9 tests, with 0 failures (0 unexpected) in 0.016 (0.024) seconds
+Test Suite 'TaskTrackingIntegrationTests' started at 2026-01-28 14:11:07.066.
+    [32m✔[0m testProjectDatabaseRoundTrip (0.020 seconds)
+    [32m✔[0m testProjectDeletion (0.014 seconds)
+    [32m✔[0m testProjectsForStorageDirectory (0.013 seconds)
+    [32m✔[0m testProjectsSyncState (0.015 seconds)
+    [32m✔[0m testProjectStatesAndTypes (0.015 seconds)
+    [31m✖[0m testTaskDatabaseRoundTrip, failed: caught error: "SQLite error 19: FOREIGN KEY constraint failed - while executing `INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id,
+    [31m✖[0m testTaskDeletion, failed: caught error: "SQLite error 19: FOREIGN KEY constraint failed - while executing `INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id,
+    [32m✔[0m testTaskPriority (0.013 seconds)
+    [31m✖[0m testTaskRelationshipCounts, failed: caught error: "SQLite error 19: FOREIGN KEY constraint failed - while executing `INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id,
+    [31m✖[0m testTasksByState, failed: caught error: "SQLite error 19: FOREIGN KEY constraint failed - while executing `INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id,
+    [31m✖[0m testTasksForProject, failed: caught error: "SQLite error 19: FOREIGN KEY constraint failed - while executing `INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id,
+    [31m✖[0m testTaskSlugGeneration, failed: caught error: "SQLite error 19: FOREIGN KEY constraint failed - while executing `INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id,
+Executed 12 tests, with 6 failures (6 unexpected) in 0.201 (0.204) seconds
+Test Suite 'NoteCoveTests.xctest' failed at 2026-01-28 14:11:07.271.
+Executed 115 tests, with 1 test skipped and 10 failures (8 unexpected) in 1.104 (1.202) seconds
+Executed 115 tests, with 1 test skipped and 10 failures (8 unexpected) in 1.104 (1.203) seconds
+[36;1mTesting started[0m
+[0;32m✅ Integration tests passed[0m
+
+[0;34m📋 Step 3/4: Running UI tests...[0m
+
+----- xcbeautify -----
+Version: 3.1.2
+----------------------
+
+[36;1mResolving Package Graph[0m
+[32;1mResolved source packages[0m
+[36;1mGRDB[0m - [1mhttps://github.com/groue/GRDB.swift[0m @ [32m7.0.0[0m
+[36;1mnote: [0mBuilding targets in dependency order
+[36;1mnote: [0mTarget dependency graph (7 targets)
+[36;1mnote: [0mRun script build phase 'Build iOS Bridge' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'NoteCove' from project 'NoteCove')
+[36;1mnote: [0mRun script build phase 'SwiftLint' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'NoteCove' from project 'NoteCove')
+[[36mNoteCove[0m] [1mRunning script[0m Build iOS Bridge
+[[36mNoteCove[0m] [1mRunning script[0m SwiftLint
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager.swift:294:13: [33mFunction Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 110 lines (function_body_length)[0m
+Linting 'Note.swift' (11/59)
+[32mLinting 'Project.swift' (12/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift:129:5: [33mFunction Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 147 lines (function_body_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift:173:13: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)
+[32mLinting 'DeletionLogger.swift' (16/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/iCloudFileHelper.swift:98:17: [33mPrefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/iCloudFileHelper.swift:124:17: warning: Prefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)
+[32mLinting 'NoteEditorBridge.swift' (22/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:143:23: [33mRedundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:144:27: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:145:22: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:146:29: [33mRedundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:147:21: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/Schema.swift:148:23: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:1175:1: [33mFile Length Violation: File should contain 800 lines or less: currently contains 1175 (file_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:341:5: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 108 lines (function_body_length)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:809:13: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/StorageDirectoryManager.swift:9:7: [33mType Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 736 lines (type_body_length)[0m
+Linting 'MediaStorage.swift' (26/59)
+[32mLinting 'ActivityMonitor.swift' (27/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/ImageStorage.swift:7:13: [33mRedundant Sendable Violation: Sendable conformance is redundant on an actor-isolated type (redundant_sendable)[0m
+Linting 'InstanceID.swift' (28/59)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/DatabaseManager.swift:1400:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 1400 (file_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Database/DatabaseManager.swift:19:7: [33mType Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 1057 lines (type_body_length)[0m
+Linting 'DebugLogger.swift' (30/59)
+[32mLinting 'SharedUtilitiesBridge.swift' (29/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/SyncMonitor.swift:226:17: [33mPrefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)[0m
+Linting 'ProfileID.swift' (33/59)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Storage/MediaStorage.swift:80:13: warning: Redundant Sendable Violation: Sendable conformance is redundant on an actor-isolated type (redundant_sendable)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/InstanceID.swift:21:49: [33mLegacy Random Violation: Prefer using `type.random(in:)` over legacy functions (legacy_random)[0m
+Linting 'SampleData.swift' (34/59)
+[32mLinting 'TagFilterer.swift' (35/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:54:51: [33mTrailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:91:51: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SharedUtilitiesBridge.swift:179:40: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SampleData.swift:12:110: [33mTrailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Utilities/SampleData.swift:66:10: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+[32mLinting 'LegalAcceptanceView.swift' (40/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TaskListView.swift:70:20: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+Linting 'DebugUtilitiesView.swift' (45/59)
+[32mLinting 'DebugView.swift' (46/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/LegalAcceptanceView.swift:77:20: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/LegalAcceptanceView.swift:88:20: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32mLinting 'NoteInfoView.swift' (48/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/SettingsView.swift:85:24: [33mImplicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)[0m
+Linting 'FolderTreeView.swift' (50/59)
+[32mLinting 'TagsPanelView.swift' (51/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/DebugUtilitiesView.swift:248:9: [33mOpening Brace Spacing Violation: Opening braces should be preceded by a single space and on the same line as the declaration (opening_brace)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/DebugUtilitiesView.swift:170:10: warning: Trailing Comma Violation: Collection literals should not have trailing commas (trailing_comma)
+[32mLinting 'TagsSheetView.swift' (54/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:2341:1: [33mFile Length Violation: File should contain 800 lines or less: currently contains 2341 (file_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:783:13: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 195 lines (function_body_length)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1136:9: warning: Function Body Length Violation: Function body should span 100 lines or less excluding comments and whitespace: currently spans 180 lines (function_body_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:26:49: [33mLarge Tuple Violation: Tuples should have at most 2 members (large_tuple)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:147:49: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:151:61: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:156:58: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:164:40: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:167:40: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:176:24: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:6:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 578 lines (type_body_length)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1002:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 852 lines (type_body_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1126:5: [33mType Body Length Violation: Class body should span 500 lines or less excluding comments and whitespace: currently spans 688 lines (type_body_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteEditorView.swift:1412:51: warning: Unused Closure Parameter Violation: Unused parameter in a closure should be replaced with _ (unused_closure_parameter)
+[32mLinting 'ContentView.swift' (56/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/FolderTreeView.swift:942:1: [33mFile Length Violation: File should contain 800 lines or less: currently contains 942 (file_length)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/FolderTreeView.swift:60:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 580 lines (type_body_length)
+[32mLinting 'StandaloneLegalAcceptanceView.swift' (58/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsPanelView.swift:32:53: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsPanelView.swift:100:50: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32mLinting 'OEmbedService.swift' (59/59)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:94:12: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:175:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/AddStorageView.swift:246:16: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsSheetView.swift:46:50: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/ContentView.swift:124:68: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:31:69: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:66:53: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/TagsListSection.swift:260:1: warning: Trailing Newline Violation: Files should have a single trailing newline (trailing_newline)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:206:24: warning: Implicit Optional Initialization Violation: Optional should be implicitly initialized without nil (implicit_optional_initialization)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:284:16: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when p2026-01-28 14:15:57.961 xcodebuild[64927:22755285] [MT] IDETestOperationsObserverDebug: 239.281 elapsed -- Testing started completed.
+2026-01-28 14:15:57.961 xcodebuild[64927:22755285] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-01-28 14:15:57.961 xcodebuild[64927:22755285] [MT] IDETestOperationsObserverDebug: 239.281 sec, +239.281 sec -- end
+** TEST FAILED **
+
+assing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:344:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:425:12: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:496:16: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:577:20: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:6:18: warning: Redundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/OnboardingView.swift:7:18: [33mRedundant String Enum Value Violation: String enum values can be omitted when they are equal to the enumcase name (redundant_string_enum_value)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Services/OEmbedService.swift:168:17: warning: Prefer For-Where Violation: `where` clauses are preferred over a single `if` inside a `for` (for_where)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:1141:1: warning: File Length Violation: File should contain 800 lines or less: currently contains 1141 (file_length)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:316:60: [33mMultiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:329:88: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)
+[32m/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:340:28: warning: Multiple Closures with Trailing Closure Violation: Trailing closure syntax should not be used when passing more than one closure argument (multiple_closures_with_trailing_closure)[0m
+⚠️  /Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:83:9: [33mRedundant Discardable Let Violation: Prefer `_ = foo()` over `let _ = foo()` when discarding a result from a function (redundant_discardable_let)[0m
+/Users/drew/devel/notecove-6/packages/ios/NoteCove/Views/NoteListView.swift:6:1: warning: Type Body Length Violation: Struct body should span 500 lines or less excluding comments and whitespace: currently spans 680 lines (type_body_length)
+[32mDone linting! Found 73 violations, 0 serious in 59 files.[0m
+[[36mNoteCove[0m] [1mCopying[0m ios-editor.html
+[[36mNoteCove[0m] [1mCopying[0m ios-bridge-bundle.js
+[[36mNoteCove[0m] [1mCopying[0m ios-editor-bundle.js
+[[36mNoteCoveTests[0m] [1mCopying[0m ios-bridge-bundle.js
+[1mSigning[0m NoteCoveTests.xctest (in target 'NoteCoveTests' from project 'NoteCove')
+[1mSigning[0m NoteCove.debug.dylib (in target 'NoteCove' from project 'NoteCove')
+[1mSigning[0m __preview.dylib (in target 'NoteCove' from project 'NoteCove')
+[1mSigning[0m NoteCove.app (in target 'NoteCove' from project 'NoteCove')
+[[36mNoteCove[0m] [1mValidate[0m NoteCove.app
+Test Suite 'All tests' started at 2026-01-28 14:12:21.947.
+Test Suite 'NoteCoveUITests.xctest' started at 2026-01-28 14:12:21.948.
+Test Suite 'NoteCoveUITests' started at 2026-01-28 14:12:21.948.
+    [33m⊘[0m testEditsPeristAfterNavigation ([31m11.850[0m seconds)
+    [33m⊘[0m testExplicitSaveWorks ([31m10.868[0m seconds)
+    [33m◷[0m testLaunchPerformance measured (1.229 s ±0.857% -- Duration (AppLaunch))
+    [32m✔[0m testLaunchPerformance ([31m24.560[0m seconds)
+    [31m✖[0m testOnboardingAppears, XCTAssertTrue failed
+Executed 4 tests, with 2 tests skipped and 1 failure (0 unexpected) in 56.022 (56.027) seconds
+Test Suite 'TaskTrackingUITests' started at 2026-01-28 14:13:17.976.
+    [33m⊘[0m testBackNavigationFromTaskDetail ([31m7.770[0m seconds)
+    [33m⊘[0m testFullNavigationFlow ([31m7.698[0m seconds)
+    [33m⊘[0m testNavigationFromProjectListToTaskList ([31m7.733[0m seconds)
+    [33m⊘[0m testNavigationFromTaskListToTaskDetail ([31m8.786[0m seconds)
+    [33m⊘[0m testProjectListDisplaysProjects ([31m7.905[0m seconds)
+    [32m✔[0m testProjectListEmptyState ([31m9.925[0m seconds)
+    [33m◷[0m testProjectListLoadPerformance measured (2.024 s ±0.311% -- Clock Monotonic Time)
+    [32m✔[0m testProjectListLoadPerformance ([31m18.128[0m seconds)
+    [33m⊘[0m testProjectsNavigationExists ([31m12.970[0m seconds)
+    [33m⊘[0m testStateFilterUpdatesTaskList ([31m7.898[0m seconds)
+    [33m⊘[0m testTaskDetailDisplaysMetadata ([31m7.797[0m seconds)
+    [33m⊘[0m testTaskDetailDisplaysSlug ([31m7.948[0m seconds)
+    [33m⊘[0m testTaskDetailShowsRelationships ([31m7.933[0m seconds)
+    [33m⊘[0m testTaskListDisplaysTasks ([31m8.808[0m seconds)
+    [33m⊘[0m testTaskListEmptyState ([31m7.744[0m seconds)
+    [33m⊘[0m testTaskListLoadPerformance ([31m7.865[0m seconds)
+    [33m⊘[0m testTaskListStateFilter ([31m7.838[0m seconds)
+Executed 16 tests, with 14 tests skipped and 0 failures (0 unexpected) in 144.747 (144.759) seconds
+Test Suite 'NoteCoveUITests.xctest' failed at 2026-01-28 14:15:42.736.
+Executed 20 tests, with 16 tests skipped and 1 failure (0 unexpected) in 200.769 (200.788) seconds
+Test Suite 'All tests' failed at 2026-01-28 14:15:42.736.
+Executed 20 tests, with 16 tests skipped and 1 failure (0 unexpected) in 200.769 (200.789) seconds
+[36;1mTesting started[0m
+[0;32m✅ UI tests passed[0m
+
+[0;34m📋 Step 4/4: Checking code coverage...[0m
+   Current coverage: 10.2%
+   Minimum required: 8%
+[0;32m✅ Coverage check passed[0m
+
+[0;32m========================================[0m
+[0;32m✅ All iOS CI checks passed![0m
+[0;32m========================================[0m
+

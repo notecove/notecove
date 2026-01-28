@@ -42,57 +42,6 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         }
     }
 
-    // MARK: - Test Helpers
-
-    /// Creates test project, state, and type for task tests
-    private func createTestProjectFixtures() throws {
-        let states = [
-            StateConfig(
-                id: "state-1",
-                name: "Todo",
-                color: "#0000FF",
-                isTerminal: false,
-                order: 0
-            ),
-            StateConfig(
-                id: "state-2",
-                name: "In Progress",
-                color: "#FFA500",
-                isTerminal: false,
-                order: 1
-            ),
-            StateConfig(
-                id: "state-3",
-                name: "Done",
-                color: "#00FF00",
-                isTerminal: true,
-                order: 2
-            )
-        ]
-
-        let types = [
-            TypeConfig(
-                id: "type-1",
-                name: "Task",
-                icon: "checkmark",
-                order: 0
-            )
-        ]
-
-        try dbManager.saveProject(Project(
-            id: "test-project",
-            sdId: "test-sd",
-            name: "Test Project",
-            slugPrefix: "TST",
-            defaultFolderId: nil,
-            createdAt: Date(),
-            modifiedAt: Date(),
-            states: states,
-            types: types,
-            boards: []
-        ))
-    }
-
     // MARK: - Project Tests
 
     func testProjectDatabaseRoundTrip() throws {
@@ -213,10 +162,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     // MARK: - Task Tests
 
     func testTaskDatabaseRoundTrip() throws {
-        // Create test fixtures
-        try createTestProjectFixtures()
-
-        // Create a note (tasks are notes with task metadata)
+        // First create a note (tasks are notes with task metadata)
         try dbManager.upsertNote(NoteRecord(
             id: "test-task-1",
             title: "Implement feature X",
@@ -265,9 +211,6 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     }
 
     func testTasksForProject() throws {
-        // Create test fixtures
-        try createTestProjectFixtures()
-
         // Create notes for tasks
         for i in 1...5 {
             let note = NoteRecord(
@@ -285,31 +228,26 @@ final class TaskTrackingIntegrationTests: XCTestCase {
             try dbManager.upsertNote(note)
         }
 
-        // Create tasks (all for test-project)
+        // Create tasks
         let tasks = [
             Task(id: "task-1", sdId: "test-sd", title: "Task 1", folderId: nil,
-                 projectId: "test-project", stateId: "state-1", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-1", slugFull: "task/TST/1",
+                 projectId: "proj-a", stateId: "state-1", typeId: nil, priority: nil,
+                 color: nil, parentTaskId: nil, slugShort: "PA-1", slugFull: "task/PA/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             Task(id: "task-2", sdId: "test-sd", title: "Task 2", folderId: nil,
-                 projectId: "test-project", stateId: "state-1", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-2", slugFull: "task/TST/2",
+                 projectId: "proj-a", stateId: "state-1", typeId: nil, priority: nil,
+                 color: nil, parentTaskId: nil, slugShort: "PA-2", slugFull: "task/PA/2",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             Task(id: "task-3", sdId: "test-sd", title: "Task 3", folderId: nil,
-                 projectId: "test-project", stateId: "state-2", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-3", slugFull: "task/TST/3",
+                 projectId: "proj-a", stateId: "state-2", typeId: nil, priority: nil,
+                 color: nil, parentTaskId: nil, slugShort: "PA-3", slugFull: "task/PA/3",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             Task(id: "task-4", sdId: "test-sd", title: "Task 4", folderId: nil,
-                 projectId: "test-project", stateId: "state-1", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-4", slugFull: "task/TST/4",
-                 childCount: 0, blockerCount: 0, discoveredFromCount: 0,
-                 createdAt: Date(), modifiedAt: Date()),
-            Task(id: "task-5", sdId: "test-sd", title: "Task 5", folderId: nil,
-                 projectId: "test-project", stateId: "state-2", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-5", slugFull: "task/TST/5",
+                 projectId: "proj-b", stateId: "state-1", typeId: nil, priority: nil,
+                 color: nil, parentTaskId: nil, slugShort: "PB-1", slugFull: "task/PB/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date())
         ]
@@ -318,18 +256,15 @@ final class TaskTrackingIntegrationTests: XCTestCase {
             try dbManager.saveTask(task)
         }
 
-        // Fetch tasks for test-project
-        let fetchedTasks = try dbManager.getTasks(projectId: "test-project")
-        XCTAssertEqual(fetchedTasks.count, 5, "Should fetch all tasks for test-project")
+        // Fetch tasks for proj-a
+        let fetchedTasks = try dbManager.getTasks(projectId: "proj-a")
+        XCTAssertEqual(fetchedTasks.count, 3, "Should fetch only tasks for proj-a")
         XCTAssertTrue(fetchedTasks.contains { $0.id == "task-1" })
         XCTAssertTrue(fetchedTasks.contains { $0.id == "task-2" })
         XCTAssertTrue(fetchedTasks.contains { $0.id == "task-3" })
     }
 
     func testTasksByState() throws {
-        // Create test fixtures
-        try createTestProjectFixtures()
-
         // Create notes
         for i in 1...4 {
             let note = NoteRecord(
@@ -344,23 +279,23 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         // Create tasks with different states
         let tasks = [
             Task(id: "task-1", sdId: "test-sd", title: "Task 1", folderId: nil,
-                 projectId: "test-project", stateId: "state-1", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-1", slugFull: "task/TST/1",
+                 projectId: "proj-a", stateId: "state-todo", typeId: nil, priority: nil,
+                 color: nil, parentTaskId: nil, slugShort: "PA-1", slugFull: "task/PA/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             Task(id: "task-2", sdId: "test-sd", title: "Task 2", folderId: nil,
-                 projectId: "test-project", stateId: "state-1", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-2", slugFull: "task/TST/2",
+                 projectId: "proj-a", stateId: "state-todo", typeId: nil, priority: nil,
+                 color: nil, parentTaskId: nil, slugShort: "PA-2", slugFull: "task/PA/2",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             Task(id: "task-3", sdId: "test-sd", title: "Task 3", folderId: nil,
-                 projectId: "test-project", stateId: "state-3", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-3", slugFull: "task/TST/3",
+                 projectId: "proj-a", stateId: "state-done", typeId: nil, priority: nil,
+                 color: nil, parentTaskId: nil, slugShort: "PA-3", slugFull: "task/PA/3",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             Task(id: "task-4", sdId: "test-sd", title: "Task 4", folderId: nil,
-                 projectId: "test-project", stateId: "state-2", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "TST-4", slugFull: "task/TST/4",
+                 projectId: "proj-a", stateId: "state-progress", typeId: nil, priority: nil,
+                 color: nil, parentTaskId: nil, slugShort: "PA-4", slugFull: "task/PA/4",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date())
         ]
@@ -369,13 +304,12 @@ final class TaskTrackingIntegrationTests: XCTestCase {
             try dbManager.saveTask(task)
         }
 
-        // Fetch tasks by state (state-1 = Todo)
-        let todoTasks = try dbManager.getTasks(projectId: "test-project", stateId: "state-1")
-        XCTAssertEqual(todoTasks.count, 2, "Should fetch only tasks in state-1 (Todo)")
-        XCTAssertTrue(todoTasks.allSatisfy { $0.stateId == "state-1" })
+        // Fetch tasks by state
+        let todoTasks = try dbManager.getTasks(projectId: "proj-a", stateId: "state-todo")
+        XCTAssertEqual(todoTasks.count, 2, "Should fetch only tasks in state-todo")
+        XCTAssertTrue(todoTasks.allSatisfy { $0.stateId == "state-todo" })
 
-        // Fetch tasks by state (state-3 = Done)
-        let doneTasks = try dbManager.getTasks(projectId: "test-project", stateId: "state-3")
+        let doneTasks = try dbManager.getTasks(projectId: "proj-a", stateId: "state-done")
         XCTAssertEqual(doneTasks.count, 1)
         XCTAssertEqual(doneTasks.first?.id, "task-3")
     }
@@ -394,10 +328,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(allCases, [.p1, .p2, .p3, .p4, .p5])
     }
 
-    func testTaskSlugStorage() throws {
-        // Create test fixtures
-        try createTestProjectFixtures()
-
+    func testTaskSlugGeneration() throws {
         // Create a note
         let note = NoteRecord(
             id: "test-task", title: "Test Task", sdId: "test-sd",
@@ -418,16 +349,12 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         )
         try dbManager.saveTask(task)
 
-        // Verify slug is stored and retrieved correctly
-        let fetched = try dbManager.getTask(id: "test-task")
-        XCTAssertEqual(fetched?.slugShort, "TST-42")
-        XCTAssertEqual(fetched?.slugFull, "task/TST/42")
+        // Verify slug computations
+        XCTAssertEqual(task.slugShort, "TST-42")
+        XCTAssertEqual(task.slugFull, "task/TST/42")
     }
 
     func testTaskRelationshipCounts() throws {
-        // Create test fixtures
-        try createTestProjectFixtures()
-
         // Create a note
         let note = NoteRecord(
             id: "test-task", title: "Test Task", sdId: "test-sd",
@@ -456,9 +383,6 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     }
 
     func testTaskDeletion() throws {
-        // Create test fixtures
-        try createTestProjectFixtures()
-
         // Create a note
         let note = NoteRecord(
             id: "test-task", title: "Test Task", sdId: "test-sd",

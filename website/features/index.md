@@ -77,9 +77,21 @@ Add threaded discussions to your notes:
 - **Google Docs-style**: Select text and add comments
 - **Threaded replies**: Have conversations in context
 - **Emoji reactions**: Quick feedback with reactions
-- **Mentions**: Tag notes and concepts
+- **Mentions**: Tag notes, dates, and people
 
 [Learn more about comments →](/features/collaboration)
+
+### 🏷️ @Mentions
+
+Reference dates and people naturally in your notes:
+
+- **Date keywords**: @today, @yesterday, @tomorrow, @date
+- **User mentions**: @mention collaborators by name or @handle
+- **Date chips**: Click dates to edit with native date picker
+- **Mention popover**: Click mentions to see details and search
+- **Profile presence**: Automatic sync of user profiles
+
+[Learn more about mentions →](/features/mentions)
 
 ### 📁 Smart Organization
 
@@ -97,9 +109,9 @@ Organize notes your way:
 Native apps for every device:
 
 - **Desktop**: Electron app for macOS, Windows, Linux
-- **iOS**: Native Swift app (coming soon)
+- **iOS**: Native Swift app with full feature parity
 - Consistent experience across all platforms
-- Platform-specific optimizations
+- Platform-specific optimizations (native date picker on iOS)
 
 ### 🔒 Privacy & Control
 
@@ -214,6 +226,7 @@ Native mobile experience:
 | Tables           | ✅       | ✅             | ✅     | Plugin   |
 | Images           | ✅       | ✅             | ✅     | ✅       |
 | Comments         | ✅       | ❌             | ✅     | ❌       |
+| @Mentions        | ✅       | ❌             | ✅     | ❌       |
 | Link Unfurling   | ✅       | ❌             | ✅     | Plugin   |
 | Privacy Modes    | ✅       | ❌             | ❌     | ❌       |
 | File-Based Sync  | ✅       | ❌             | ❌     | ✅       |

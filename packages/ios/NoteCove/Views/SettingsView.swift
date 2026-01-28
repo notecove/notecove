@@ -416,7 +416,7 @@ struct SettingsView: View {
 
     /// Load user settings from database
     private func loadUserSettings() {
-        Task {
+        _Concurrency.Task {
             do {
                 let loadedUsername = try DatabaseManager.shared.getAppState(key: .username) ?? ""
                 let loadedHandle = try DatabaseManager.shared.getAppState(key: .userHandle) ?? ""
@@ -438,7 +438,7 @@ struct SettingsView: View {
 
     /// Save user settings to database
     private func saveUserSettings() {
-        Task {
+        _Concurrency.Task {
             do {
                 try DatabaseManager.shared.setAppState(key: .username, value: username)
                 try DatabaseManager.shared.setAppState(key: .userHandle, value: userHandle)

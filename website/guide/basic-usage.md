@@ -88,6 +88,33 @@ Connect related notes using wiki-style links:
 
 **Same-Note Headings**: Type `[[#` to link to a heading within the current note - great for building a table of contents or cross-referencing sections.
 
+### @Mentions
+
+Reference dates and people in your notes:
+
+**Date mentions**:
+
+- Type `@today` for today's date
+- Type `@yesterday` for yesterday
+- Type `@tomorrow` for tomorrow
+- Type `@date` to open a date picker
+
+Dates appear as clickable chips. Click any date to edit it.
+
+**User mentions**:
+
+- Type `@` and start typing a name or @handle
+- Select from the suggestion list
+- Click a mention to view profile and search
+
+**Setting up your profile**:
+
+1. Open Settings (`Cmd+,` / `Ctrl+,`)
+2. Enter your Name and @handle in User Settings
+3. Others can now @mention you in shared notes
+
+[Learn more about @mentions →](/features/mentions)
+
 ## Search
 
 ### Global Search

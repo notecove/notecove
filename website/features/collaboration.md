@@ -40,11 +40,31 @@ Reactions are perfect for acknowledging comments without adding more text.
 
 ## Mentions
 
-Tag notes or concepts in your comments using mentions:
+NoteCove supports powerful @mention features that work both in comments and in your notes:
 
-- Type `@` to start a mention
-- Select from the autocomplete list
-- Mentioned items become clickable links
+### Date Mentions
+
+Insert dates quickly using natural language:
+
+- **@today** - Today's date
+- **@yesterday** - Yesterday's date
+- **@tomorrow** - Tomorrow's date
+- **@date** - Open date picker
+
+All dates appear as clickable chips and resolve to YYYY-MM-DD format.
+
+### User Mentions
+
+Mention people in your notes and comments:
+
+- Type `@` to see suggestions
+- Select a person from the list
+- Click mentions to see profile details
+- Search for all mentions of a person
+
+To be mentionable, set up your @handle in Settings.
+
+[Learn more about @mentions →](/features/mentions)
 
 ## Use Cases
 

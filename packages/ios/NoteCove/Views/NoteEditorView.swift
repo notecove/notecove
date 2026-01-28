@@ -29,6 +29,13 @@ struct NoteEditorView: View {
     @State private var breadcrumbPath: String = ""  // Breadcrumb path for navigation
     @State private var displayIsPinned: Bool  // Reactive pin state for optimistic UI
     @State private var isNewNoteMode: Bool  // Tracks if this was a newly created note (persists across re-renders)
+    @State private var showingDatePicker = false
+    @State private var datePickerInitialDate: Date?
+    @State private var datePickerCompletion: ((Date) -> Void)?
+    @State private var showingMentionPopover = false
+    @State private var mentionPopoverProfileId: String?
+    @State private var mentionPopoverHandle: String?
+    @State private var mentionPopoverDisplayName: String?
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -77,42 +84,7 @@ struct NoteEditorView: View {
                             })
                         }
 
-                        TipTapWebView(
-                            noteId: note.id,
-                            yjsStateBase64: yjsStateBase64,
-                            htmlContent: nil,
-                            isNewNote: isNewNoteMode,
-                            webViewBinding: $editorWebView,
-                            onContentChanged: { noteId, json in
-                                if isEditing {
-                                    print("[NoteEditorView] Content changed for \(noteId)")
-                                }
-                            },
-                            onReady: {
-                                print("[NoteEditorView] Editor ready (editable: \(isEditing))")
-                                isEditorReady = true
-                                // Set editable state
-                                editorWebView?.evaluateJavaScript("NoteCoveEditor.setEditable(\(isEditing))") { _, _ in }
-                                // Register with NoteEditorBridge for live updates
-                                if let webView = editorWebView {
-                                    NoteEditorBridge.shared.registerEditor(webView: webView, noteId: note.id)
-                                }
-                            },
-                            onError: { error in
-                                print("[NoteEditorView] Editor error: \(error)")
-                                errorMessage = error
-                            },
-                            onNoteLinkClicked: { linkedNoteId, headingId in
-                                print("[NoteEditorView] Inter-note link clicked: \(linkedNoteId), heading: \(headingId ?? "nil")")
-                                onNoteLinkClicked?(linkedNoteId, headingId)
-                            },
-                            onCommentClicked: { threadId in
-                                print("[NoteEditorView] Comment clicked: \(threadId)")
-                                selectedCommentThreadId = threadId
-                                showCommentPanel = true
-                            },
-                            pendingHeadingId: pendingHeadingId
-                        )
+                        makeTipTapWebView()
                     }
 
                     // Sync indicator
@@ -266,6 +238,27 @@ struct NoteEditorView: View {
                 }
             )
         }
+        .sheet(isPresented: $showingDatePicker) {
+            DatePickerSheet(initialDate: datePickerInitialDate) { selectedDate in
+                datePickerCompletion?(selectedDate)
+                datePickerCompletion = nil
+                datePickerInitialDate = nil
+            }
+        }
+        .sheet(isPresented: $showingMentionPopover) {
+            if let profileId = mentionPopoverProfileId,
+               let handle = mentionPopoverHandle,
+               let displayName = mentionPopoverDisplayName {
+                MentionPopoverView(
+                    profileId: profileId,
+                    handle: handle,
+                    displayName: displayName
+                ) {
+                    // Search for notes mentioning this user
+                    handleSearchMentions(handle: handle)
+                }
+            }
+        }
         .confirmationDialog(
             "Move note to Recently Deleted?",
             isPresented: $showingDeleteConfirmation,
@@ -276,6 +269,83 @@ struct NoteEditorView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    @ViewBuilder
+    private func makeTipTapWebView() -> some View {
+        TipTapWebView(
+            noteId: note.id,
+            yjsStateBase64: yjsStateBase64,
+            htmlContent: nil,
+            isNewNote: isNewNoteMode,
+            webViewBinding: $editorWebView,
+            onContentChanged: handleContentChanged,
+            onReady: handleEditorReady,
+            onError: handleEditorError,
+            onNoteLinkClicked: handleNoteLinkClickedLocal,
+            onCommentClicked: handleCommentClickedLocal,
+            onShowDatePicker: handleShowDatePickerLocal,
+            onShowMentionPopover: handleShowMentionPopoverLocal,
+            pendingHeadingId: pendingHeadingId
+        )
+    }
+
+    private func handleContentChanged(_ noteId: String, _ json: Any) {
+        if isEditing {
+            print("[NoteEditorView] Content changed for \(noteId)")
+        }
+    }
+
+    private func handleEditorReady() {
+        print("[NoteEditorView] Editor ready (editable: \(isEditing))")
+        isEditorReady = true
+        editorWebView?.evaluateJavaScript("NoteCoveEditor.setEditable(\(isEditing))") { _, _ in }
+        if let webView = editorWebView {
+            NoteEditorBridge.shared.registerEditor(webView: webView, noteId: note.id)
+        }
+    }
+
+    private func handleEditorError(_ error: String) {
+        print("[NoteEditorView] Editor error: \(error)")
+        errorMessage = error
+    }
+
+    private func handleNoteLinkClickedLocal(_ linkedNoteId: String, _ headingId: String?) {
+        print("[NoteEditorView] Inter-note link clicked: \(linkedNoteId), heading: \(headingId ?? "nil")")
+        onNoteLinkClicked?(linkedNoteId, headingId)
+    }
+
+    private func handleCommentClickedLocal(_ threadId: String) {
+        print("[NoteEditorView] Comment clicked: \(threadId)")
+        selectedCommentThreadId = threadId
+        showCommentPanel = true
+    }
+
+    private func handleShowDatePickerLocal(_ initialDate: Date?, _ completion: @escaping (Date) -> Void) {
+        print("[NoteEditorView] Showing date picker with initial date: \(String(describing: initialDate))")
+        datePickerInitialDate = initialDate
+        datePickerCompletion = completion
+        showingDatePicker = true
+    }
+
+    private func handleShowMentionPopoverLocal(profileId: String, handle: String, displayName: String) {
+        print("[NoteEditorView] Showing mention popover for @\(handle) (\(displayName))")
+        mentionPopoverProfileId = profileId
+        mentionPopoverHandle = handle
+        mentionPopoverDisplayName = displayName
+        showingMentionPopover = true
+    }
+
+    private func handleSearchMentions(handle: String) {
+        print("[NoteEditorView] Searching for mentions of @\(handle)")
+        // Close the editor and trigger search
+        dismiss()
+        // Post notification to trigger search in main search view
+        NotificationCenter.default.post(
+            name: NSNotification.Name("TriggerSearch"),
+            object: nil,
+            userInfo: ["query": "@\(handle)"]
+        )
     }
 
     private func handleSelectedPhoto(_ photo: PhotosPickerItem) {
@@ -940,6 +1010,8 @@ struct TipTapWebView: UIViewRepresentable {
     let onError: ((String) -> Void)?
     let onNoteLinkClicked: ((String, String?) -> Void)?  // Called when an inter-note link is clicked (noteId, headingId?)
     let onCommentClicked: ((String) -> Void)?  // Called when a comment highlight is clicked
+    let onShowDatePicker: ((Date?, @escaping (Date) -> Void) -> Void)?  // Called when JS wants to show date picker
+    let onShowMentionPopover: ((String, String, String) -> Void)?  // Called when a mention is clicked (profileId, handle, displayName)
     let pendingHeadingId: String?  // Heading to scroll to after loading
 
     init(
@@ -953,6 +1025,8 @@ struct TipTapWebView: UIViewRepresentable {
         onError: ((String) -> Void)? = nil,
         onNoteLinkClicked: ((String, String?) -> Void)? = nil,
         onCommentClicked: ((String) -> Void)? = nil,
+        onShowDatePicker: ((Date?, @escaping (Date) -> Void) -> Void)? = nil,
+        onShowMentionPopover: ((String, String, String) -> Void)? = nil,
         pendingHeadingId: String? = nil
     ) {
         self.noteId = noteId
@@ -965,6 +1039,8 @@ struct TipTapWebView: UIViewRepresentable {
         self.onError = onError
         self.onNoteLinkClicked = onNoteLinkClicked
         self.onCommentClicked = onCommentClicked
+        self.onShowDatePicker = onShowDatePicker
+        self.onShowMentionPopover = onShowMentionPopover
         self.pendingHeadingId = pendingHeadingId
     }
 
@@ -1295,6 +1371,28 @@ struct TipTapWebView: UIViewRepresentable {
                 }
                 print("[TipTapWebView] Comment clicked: \(threadId)")
                 parent.onCommentClicked?(threadId)
+
+            case "showDatePicker":
+                // JS wants to show native date picker
+                let dateString = body["date"] as? String
+                let requestId = body["requestId"] as? String ?? ""
+                print("[TipTapWebView] showDatePicker requested with date: \(dateString ?? "nil"), requestId: \(requestId)")
+                handleShowDatePicker(dateString: dateString, requestId: requestId)
+
+            case "getMentionUsers":
+                // JS wants to get mention user suggestions
+                let query = body["query"] as? String ?? ""
+                let requestId = body["requestId"] as? String ?? ""
+                print("[TipTapWebView] getMentionUsers requested with query: '\(query)', requestId: \(requestId)")
+                handleGetMentionUsers(query: query, requestId: requestId)
+
+            case "showMentionPopover":
+                // JS wants to show mention popover
+                let profileId = body["profileId"] as? String ?? ""
+                let handle = body["handle"] as? String ?? ""
+                let displayName = body["displayName"] as? String ?? ""
+                print("[TipTapWebView] showMentionPopover requested for @\(handle) (\(displayName))")
+                parent.onShowMentionPopover?(profileId, handle, displayName)
 
             default:
                 print("[TipTapWebView] Unknown action: \(action)")
@@ -1847,6 +1945,105 @@ struct TipTapWebView: UIViewRepresentable {
                         callJS("NoteCoveEditor.setChipMetadata('\(requestId)', null)")
                     }
                 }
+            }
+        }
+
+        private func handleShowDatePicker(dateString: String?, requestId: String) {
+            // Parse initial date if provided
+            let initialDate: Date?
+            if let dateString = dateString, !dateString.isEmpty {
+                let dateFormatter = ISO8601DateFormatter()
+                dateFormatter.formatOptions = [.withFullDate, .withDashSeparatorInDate]
+                initialDate = dateFormatter.date(from: dateString)
+            } else {
+                initialDate = nil
+            }
+
+            // Show date picker sheet
+            parent.onShowDatePicker?(initialDate) { selectedDate in
+                // Format date as YYYY-MM-DD
+                let dateFormatter = DateFormatter()
+                dateFormatter.dateFormat = "yyyy-MM-dd"
+                let formattedDate = dateFormatter.string(from: selectedDate)
+
+                // Send selected date back to JavaScript
+                self.callJS("NoteCoveEditor.handleDatePickerResult('\(requestId)', '\(formattedDate)')")
+                print("[TipTapWebView] Date picked: \(formattedDate) for requestId: \(requestId)")
+            }
+        }
+
+        private func handleGetMentionUsers(query: String, requestId: String) {
+            do {
+                var users: [[String: Any]] = []
+
+                // Get current user from app_state
+                let currentUsername = try? DatabaseManager.shared.getAppState(key: .username)
+                let currentUserHandle = try? DatabaseManager.shared.getAppState(key: .userHandle)
+
+                // Add current user if they have a handle set
+                if let handle = currentUserHandle, !handle.isEmpty {
+                    let displayName = currentUsername ?? "You"
+                    let matchesQuery = query.isEmpty ||
+                        handle.localizedCaseInsensitiveContains(query) ||
+                        displayName.localizedCaseInsensitiveContains(query)
+
+                    if matchesQuery {
+                        users.append([
+                            "profileId": ProfileID.shared.id,
+                            "handle": handle,
+                            "displayName": displayName,
+                            "isSelf": true
+                        ])
+                    }
+                }
+
+                // Get other users from profile_presence_cache
+                let cachedPresences = try DatabaseManager.shared.getAllProfilePresences()
+
+                // Filter by query and build user objects
+                for presence in cachedPresences {
+                    // Skip if we already have 5 users
+                    if users.count >= 5 {
+                        break
+                    }
+
+                    // Skip users without handles
+                    guard let handle = presence.username, !handle.isEmpty else {
+                        continue
+                    }
+
+                    // Get display name (prefer username over profileName)
+                    let displayName = presence.username ?? presence.profileName ?? "Unknown User"
+
+                    // Filter by query (case-insensitive)
+                    let matchesQuery = query.isEmpty ||
+                        handle.localizedCaseInsensitiveContains(query) ||
+                        displayName.localizedCaseInsensitiveContains(query)
+
+                    guard matchesQuery else {
+                        continue
+                    }
+
+                    users.append([
+                        "profileId": presence.profileId,
+                        "handle": handle,
+                        "displayName": displayName,
+                        "isSelf": false
+                    ])
+                }
+
+                // Convert to JSON
+                let jsonData = try JSONSerialization.data(withJSONObject: users, options: [])
+                if let jsonString = String(data: jsonData, encoding: .utf8) {
+                    // Escape quotes and send back to JavaScript
+                    let escapedJSON = jsonString.replacingOccurrences(of: "'", with: "\\'")
+                    self.callJS("NoteCoveEditor.handleMentionUsersResult('\(requestId)', '\(escapedJSON)')")
+                    print("[TipTapWebView] Returned \(users.count) mention users for query '\(query)'")
+                }
+            } catch {
+                print("[TipTapWebView] Error getting mention users: \(error)")
+                // Return empty array on error
+                self.callJS("NoteCoveEditor.handleMentionUsersResult('\(requestId)', '[]')")
             }
         }
 

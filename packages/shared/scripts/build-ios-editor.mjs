@@ -620,6 +620,115 @@ async function build() {
     .ProseMirror .heading-wrapper h3 {
       margin: 0.83em 0;
     }
+
+    /* @Mention Suggestion Popup */
+    .at-suggestion-popup {
+      position: fixed;
+      z-index: 10000;
+      background-color: var(--bg-color);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      max-height: 300px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .at-suggestion-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .at-suggestion-item:active {
+      background-color: rgba(0, 122, 255, 0.1);
+    }
+
+    .at-suggestion-item.selected {
+      background-color: rgba(0, 122, 255, 0.15);
+    }
+
+    .at-suggestion-icon {
+      font-size: 16px;
+      width: 20px;
+      text-align: center;
+    }
+
+    .at-suggestion-label {
+      flex: 1;
+      font-size: 15px;
+      color: var(--text-color);
+    }
+
+    .at-suggestion-section {
+      padding: 8px 12px 4px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--placeholder-color);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* Date Chips */
+    .date-chip {
+      display: inline;
+      background-color: rgba(0, 122, 255, 0.08);
+      border-radius: 3px;
+      padding: 1px 4px;
+      color: var(--link-color);
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .date-chip:active {
+      background-color: rgba(0, 122, 255, 0.15);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .date-chip {
+        background-color: rgba(10, 132, 255, 0.15);
+      }
+
+      .date-chip:active {
+        background-color: rgba(10, 132, 255, 0.25);
+      }
+    }
+
+    /* Mention Chips */
+    .mention-chip {
+      display: inline;
+      background-color: rgba(88, 86, 214, 0.1);
+      border-radius: 3px;
+      padding: 1px 4px;
+      color: #5856d6;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .mention-chip:active {
+      background-color: rgba(88, 86, 214, 0.2);
+    }
+
+    .mention-handle-hidden {
+      font-size: 0;
+      opacity: 0;
+      position: absolute;
+      pointer-events: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .mention-chip {
+        background-color: rgba(88, 86, 214, 0.2);
+        color: #af52de;
+      }
+
+      .mention-chip:active {
+        background-color: rgba(88, 86, 214, 0.3);
+      }
+    }
   </style>
 </head>
 <body>

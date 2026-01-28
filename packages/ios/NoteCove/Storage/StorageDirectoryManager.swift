@@ -26,7 +26,13 @@ final class StorageDirectoryManager: ObservableObject {
     /// Tracks which SDs are currently accessing security-scoped resources
     private var accessingSDs: Set<String> = []
 
-    private init() {}
+    /// Timer for periodic profile presence refresh
+    private var profilePresenceRefreshTimer: Timer?
+
+    private init() {
+        // Set up periodic profile presence refresh (every 5 minutes)
+        startProfilePresenceRefresh()
+    }
 
     // MARK: - Public API
 
@@ -130,6 +136,17 @@ final class StorageDirectoryManager: ObservableObject {
         } catch {
             NSLog("[StorageDirectoryManager] Project sync failed: %@", error.localizedDescription)
             // Don't fail registration if sync fails - user can retry later
+        }
+
+        // Read profile presence files from the newly registered SD
+        NSLog("[StorageDirectoryManager] Reading profile presence files for new SD: %@", info.id)
+        do {
+            let reader = ProfilePresenceReader()
+            let ownProfileId = ProfileID.shared.id
+            _ = try reader.readAllPresenceFiles(sdPath: url, sdId: info.id, ownProfileId: ownProfileId)
+        } catch {
+            NSLog("[StorageDirectoryManager] Failed to read profile presence files: %@", error.localizedDescription)
+            // Don't fail registration if reading presence files fails
         }
 
         NSLog("[StorageDirectoryManager] Registered new SD: %@ (%@)", info.id, displayName)
@@ -439,6 +456,24 @@ final class StorageDirectoryManager: ObservableObject {
                         try await ProjectsSyncManager.shared.syncIfNeeded(sdId: info.id)
                     } catch {
                         NSLog("[StorageDirectoryManager] Project sync check failed for SD %@: %@", info.id, error.localizedDescription)
+                    }
+                }
+            }
+        }
+
+        // Read profile presence files from all restored SDs
+        if restoredAny {
+            let directories = registeredDirectories
+            let ownProfileId = ProfileID.shared.id
+            _Concurrency.Task { @MainActor in
+                for info in directories {
+                    guard let url = info.url else { continue }
+                    NSLog("[StorageDirectoryManager] Reading profile presence files for SD: %@", info.id)
+                    do {
+                        let reader = ProfilePresenceReader()
+                        _ = try reader.readAllPresenceFiles(sdPath: url, sdId: info.id, ownProfileId: ownProfileId)
+                    } catch {
+                        NSLog("[StorageDirectoryManager] Failed to read profile presence files for SD %@: %@", info.id, error.localizedDescription)
                     }
                 }
             }
@@ -1035,6 +1070,44 @@ final class StorageDirectoryManager: ObservableObject {
         hasAccess = false
     }
     #endif
+
+    // MARK: - Profile Presence Refresh
+
+    /// Start periodic profile presence refresh timer (every 5 minutes)
+    private func startProfilePresenceRefresh() {
+        // Invalidate existing timer if any
+        profilePresenceRefreshTimer?.invalidate()
+
+        // Create timer that fires every 5 minutes
+        profilePresenceRefreshTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            _Concurrency.Task { @MainActor [weak self] in
+                await self?.refreshProfilePresences()
+            }
+        }
+
+        NSLog("[StorageDirectoryManager] Started profile presence refresh timer (every 5 minutes)")
+    }
+
+    /// Refresh profile presences from all registered SDs
+    private func refreshProfilePresences() async {
+        guard hasAccess else { return }
+
+        let directories = registeredDirectories
+        let ownProfileId = ProfileID.shared.id
+
+        NSLog("[StorageDirectoryManager] Refreshing profile presences for %d SDs", directories.count)
+
+        for info in directories {
+            guard let url = info.url else { continue }
+
+            do {
+                let reader = ProfilePresenceReader()
+                _ = try reader.readAllPresenceFiles(sdPath: url, sdId: info.id, ownProfileId: ownProfileId)
+            } catch {
+                NSLog("[StorageDirectoryManager] Failed to refresh profile presence for SD %@: %@", info.id, error.localizedDescription)
+            }
+        }
+    }
 }
 
 // MARK: - Supporting Types

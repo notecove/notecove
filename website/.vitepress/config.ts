@@ -42,6 +42,7 @@ export default defineConfig({
             { text: 'Overview', link: '/features/' },
             { text: 'Profiles & Privacy', link: '/features/profiles' },
             { text: 'Rich Text Editing', link: '/features/rich-text-editing' },
+            { text: '@Mentions', link: '/features/mentions' },
             { text: 'Link Unfurling', link: '/features/link-unfurling' },
             { text: 'Comments & Collaboration', link: '/features/collaboration' },
             { text: 'Folders & Organization', link: '/features/folders-organization' },
