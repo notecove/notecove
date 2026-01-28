@@ -11,6 +11,7 @@ import {
   resolveLinksBatched,
   resolveLinks,
 } from '@notecove/shared';
+import { transformForFts } from './adapter';
 
 export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -52,7 +53,9 @@ export class NoteRepository {
         [note.id]
       );
       if (!row) {
-        console.warn(`[NoteRepository] Failed to get rowid for note ${note.id}, skipping FTS update`);
+        console.warn(
+          `[NoteRepository] Failed to get rowid for note ${note.id}, skipping FTS update`
+        );
         return;
       }
 
@@ -70,12 +73,16 @@ export class NoteRepository {
       const resolvedTitle = await resolveLinks(note.title, linkResolver);
       const resolvedContent = await resolveLinks(note.contentText, linkResolver);
 
-      // Update FTS table with resolved links
-      // Delete old entry (if exists) and insert new one with resolved content
+      // Apply FTS transformations for hashtags and slash commands
+      const transformedTitle = transformForFts(resolvedTitle);
+      const transformedContent = transformForFts(resolvedContent);
+
+      // Update FTS table with resolved links and FTS transformations
+      // Delete old entry (if exists) and insert new one with resolved and transformed content
       await this.adapter.exec('DELETE FROM notes_fts WHERE rowid = ?', [row.rowid]);
       await this.adapter.exec(
         'INSERT INTO notes_fts(rowid, note_id, title, content) VALUES (?, ?, ?, ?)',
-        [row.rowid, note.id, resolvedTitle, resolvedContent]
+        [row.rowid, note.id, transformedTitle, transformedContent]
       );
     } catch (err) {
       console.error(`[NoteRepository] Failed to update FTS for note ${note.id}:`, err);
@@ -241,10 +248,9 @@ export class NoteRepository {
 
   async deleteNote(noteId: UUID): Promise<void> {
     // Get the rowid before deleting
-    const row = await this.adapter.get<{ rowid: number }>(
-      'SELECT rowid FROM notes WHERE id = ?',
-      [noteId]
-    );
+    const row = await this.adapter.get<{ rowid: number }>('SELECT rowid FROM notes WHERE id = ?', [
+      noteId,
+    ]);
 
     // Delete from notes table
     await this.adapter.exec('DELETE FROM notes WHERE id = ?', [noteId]);

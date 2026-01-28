@@ -170,7 +170,9 @@ export function createActivitySyncCallbacks(
           // Extract and store inter-note links from content
           try {
             const links = extractLinks(contentText);
-            console.log(`[ActivitySync] Extracted ${links.length} inter-note links from new note ${noteId}`);
+            console.log(
+              `[ActivitySync] Extracted ${links.length} inter-note links from new note ${noteId}`
+            );
 
             for (const linkId of links) {
               console.log(`[ActivitySync] Adding link ${noteId} -> ${linkId}`);
@@ -305,7 +307,10 @@ export function createActivitySyncCallbacks(
                   const resolvedBacklinkPreview = await resolveLinks(backlinkPreview, linkResolver);
 
                   // Also resolve title if it contains links
-                  const resolvedBacklinkTitle = await resolveLinks(backlinkNote.title, linkResolver);
+                  const resolvedBacklinkTitle = await resolveLinks(
+                    backlinkNote.title,
+                    linkResolver
+                  );
 
                   // Update backlink note with resolved preview and title
                   await database.upsertNote({
@@ -336,13 +341,17 @@ export function createActivitySyncCallbacks(
             // Extract and update inter-note links from content
             try {
               const links = extractLinks(contentText);
-              console.log(`[ActivitySync] Extracted ${links.length} inter-note links from note ${noteId}`);
+              console.log(
+                `[ActivitySync] Extracted ${links.length} inter-note links from note ${noteId}`
+              );
 
               const existingLinks: UUID[] = await database.getLinksFromNote(noteId);
               const existingLinksSet = new Set<UUID>(existingLinks);
               const newLinksSet = new Set<UUID>(links);
 
-              const linksToRemove: UUID[] = existingLinks.filter((linkId) => !newLinksSet.has(linkId));
+              const linksToRemove: UUID[] = existingLinks.filter(
+                (linkId) => !newLinksSet.has(linkId)
+              );
               const linksToAdd: UUID[] = links.filter((linkId) => !existingLinksSet.has(linkId));
 
               for (const linkId of linksToRemove) {

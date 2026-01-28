@@ -894,7 +894,10 @@ function handleUpdateTitle(ctx: HandlerContext) {
 
         // Verify links were stored
         const verifyLinks = await database.getLinksFromNote(noteId);
-        console.log(`[IPC] Verification: Note ${noteId} now has ${verifyLinks.length} outgoing links:`, verifyLinks);
+        console.log(
+          `[IPC] Verification: Note ${noteId} now has ${verifyLinks.length} outgoing links:`,
+          verifyLinks
+        );
       } catch (err) {
         console.error(`[IPC] Failed to update tags/links for note ${noteId}:`, err);
       }

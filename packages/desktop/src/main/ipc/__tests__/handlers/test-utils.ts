@@ -78,6 +78,7 @@ export interface MockDatabase {
   getFolder: jest.Mock;
   getTagsForNote: jest.Mock;
   getLinksFromNote: jest.Mock;
+  getLinksToNote: jest.Mock;
   getState: jest.Mock;
   setState: jest.Mock;
   createStorageDir: jest.Mock;
@@ -284,6 +285,7 @@ export function createMockDatabase(): MockDatabase {
     getFolder: jest.fn(),
     getTagsForNote: jest.fn().mockResolvedValue([]),
     getLinksFromNote: jest.fn().mockResolvedValue([]),
+    getLinksToNote: jest.fn().mockResolvedValue([]),
     getState: jest.fn(),
     setState: jest.fn().mockResolvedValue(undefined),
     createStorageDir: jest.fn(),

@@ -582,7 +582,9 @@ test.describe('Note List Display - Title Change Propagation', () => {
     const notesListContent = await notesList.textContent();
     console.log('[Test] Notes list content:', notesListContent);
 
-    let linkingNoteCard = notesList.getByText('See [[Original Title]] for details', { exact: false });
+    let linkingNoteCard = notesList.getByText('See [[Original Title]] for details', {
+      exact: false,
+    });
     await expect(linkingNoteCard).toBeVisible({ timeout: 5000 });
 
     console.log('[Test] Verified initial link shows "Original Title"');

@@ -30,6 +30,7 @@ import {
   parseTaskSlug,
   resolveLinksBatched,
 } from '@notecove/shared';
+import { transformForFts } from './adapter';
 
 /**
  * Task cache entry (denormalized for efficient display)
@@ -258,11 +259,11 @@ export class TaskRepository {
       ]
     );
 
-    // Update FTS
+    // Update FTS with transformations for hashtags and slash commands
     await this.adapter.exec('INSERT INTO tasks_fts(note_id, title, content) VALUES (?, ?, ?)', [
       noteId,
-      input.title,
-      input.content ?? '',
+      transformForFts(input.title),
+      transformForFts(input.content ?? ''),
     ]);
 
     const task = await this.getTask(noteId);
@@ -303,7 +304,7 @@ export class TaskRepository {
         taskId,
       ]);
       await this.adapter.exec('UPDATE tasks_fts SET title = ? WHERE note_id = ?', [
-        input.title,
+        transformForFts(input.title),
         taskId,
       ]);
     }
@@ -508,11 +509,11 @@ export class TaskRepository {
         ]
       );
 
-      // Insert FTS record
+      // Insert FTS record with transformations for hashtags and slash commands
       await this.adapter.exec('INSERT INTO tasks_fts(note_id, title, content) VALUES (?, ?, ?)', [
         input.id,
-        input.title,
-        input.contentText,
+        transformForFts(input.title),
+        transformForFts(input.contentText),
       ]);
 
       console.log(`[TaskRepository] Created task ${input.id} from sync`);
@@ -564,10 +565,10 @@ export class TaskRepository {
         taskParams
       );
 
-      // Update FTS record
+      // Update FTS record with transformations for hashtags and slash commands
       await this.adapter.exec('UPDATE tasks_fts SET title = ?, content = ? WHERE note_id = ?', [
-        input.title,
-        input.contentText,
+        transformForFts(input.title),
+        transformForFts(input.contentText),
         input.id,
       ]);
 

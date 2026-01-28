@@ -472,7 +472,9 @@ export class SchemaRepository {
    * - Application will now manage FTS updates with resolved [[uuid]] -> [[title]] links
    */
   private async migrateToVersion18(): Promise<void> {
-    console.log('[Database] Migrating to v18: Removing FTS triggers for application-controlled FTS');
+    console.log(
+      '[Database] Migrating to v18: Removing FTS triggers for application-controlled FTS'
+    );
 
     // Drop note FTS triggers
     await this.adapter.exec('DROP TRIGGER IF EXISTS notes_ai');

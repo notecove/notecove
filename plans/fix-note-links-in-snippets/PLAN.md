@@ -1,9 +1,9 @@
 # Feature Implementation Plan: Fix Inter-Note-Links in Snippets + Searchable Link Titles
 
-**Overall Progress:** `66%` (19/29 steps)
+**Overall Progress:** `72%` (21/29 steps)
 
-**Latest Status:** Phase 4 COMPLETE ✅ - Searchable link titles working! FTS contains resolved links.
-Next: Phase 5 - Verify all tests pass.
+**Latest Status:** Phase 5 COMPLETE ✅ - All 2981 unit tests passing! Fixed FTS transformation for hashtags/slash commands.
+Next: Phase 6 - Manual testing (user to perform).
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-2.md](./QUESTIONS-2.md) | [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -324,16 +324,19 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
 
 ### Phase 5: Verify All Tests Pass
 
-- [ ] 🟥 **Step 5.1: Run all E2E tests for note list display**
-  - [ ] 🟥 Run: `pnpm --filter @notecove/desktop test:e2e note-list-display.spec.ts`
-  - [ ] 🟥 Verify all tests pass including new ones
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 5.1: Run all E2E tests for note list display**
+  - [x] 🟩 Run: `pnpm --filter @notecove/desktop test:e2e note-list-display.spec.ts`
+  - [x] 🟩 Verify all tests pass including new ones ✅ All 12 tests passed
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **Step 5.2: Run full CI test suite**
-  - [ ] 🟥 Ask user before running (expensive)
-  - [ ] 🟥 Run: `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test`
-  - [ ] 🟥 Fix any issues found
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 5.2: Run full CI test suite**
+  - [x] 🟩 Asked user before running (expensive)
+  - [x] 🟩 Run: `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test`
+  - [x] 🟩 Fixed FTS transformation issue (hashtags/slash commands) ✅
+  - [x] 🟩 All 2981 unit tests passing ✅
+  - [x] 🟩 Update PLAN.md progress
+
+  **Issue Found & Fixed:** Unit tests failing because FTS transformations (hashtags/slash commands) weren't being applied in application-controlled FTS updates. Added `transformForFts()` calls in `note-repository.ts` and `task-repository.ts` to transform `#hashtag` → `__hashtag__hashtag` and `/command` → `__slash__command` before inserting into FTS tables.
 
 ### Phase 6: Manual Testing
 
