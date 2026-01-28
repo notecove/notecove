@@ -314,6 +314,16 @@ export function createActivitySyncCallbacks(
                     contentPreview: resolvedBacklinkPreview,
                   });
 
+                  // Notify UI that this backlink's preview has changed
+                  for (const window of BrowserWindow.getAllWindows()) {
+                    window.webContents.send('note:title-updated', {
+                      noteId: backlinkId,
+                      title: resolvedBacklinkTitle,
+                      modified: backlinkNote.modified,
+                      contentPreview: resolvedBacklinkPreview,
+                    });
+                  }
+
                   console.log(`[ActivitySync] Re-indexed backlink ${backlinkId}`);
                 } catch (err) {
                   console.error(`[ActivitySync] Failed to re-index backlink ${backlinkId}:`, err);

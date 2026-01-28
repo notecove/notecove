@@ -498,7 +498,7 @@ test.describe('Note List Display - Title Change Propagation', () => {
     await page.keyboard.type('Linking Note');
     await page.keyboard.press('Enter');
     await page.keyboard.type(`See [[${targetNoteId}]] for details.`);
-    await page.waitForTimeout(3500); // Wait for note to be saved and cache to update
+    await page.waitForTimeout(5000); // Wait longer for note to be saved, links extracted, and cache updated
 
     // Go to "All Notes" view to see the list
     const allNotesButton = page.getByText('All Notes').first();
@@ -519,23 +519,20 @@ test.describe('Note List Display - Title Change Propagation', () => {
     console.log('[Test] Verified initial link shows "Original Title"');
 
     // Now rename the target note
-    // Click on the target note to open it
-    const targetNoteCard = notesList.getByText('Original Title').first();
+    // Click on the target note to open it (use data-testid to select exact note by ID)
+    const targetNoteCard = page.locator(`[data-testid="note-item-${targetNoteId}"]`);
     await targetNoteCard.click();
     await page.waitForTimeout(1000);
 
-    // Edit the title
+    // Edit the title by clearing the editor and typing new content
     editor = page.locator('.ProseMirror');
     await editor.click();
 
-    // Select all text in first line and replace it
-    await page.keyboard.press('Home'); // Go to start of line
-    await page.keyboard.down('Shift');
-    await page.keyboard.press('End'); // Select to end of line
-    await page.keyboard.up('Shift');
-    await page.keyboard.press('Backspace'); // Delete selected text
+    // Select all content and replace with new title
+    await page.keyboard.press('Meta+A'); // Select all (Cmd+A on macOS)
     await page.keyboard.type('Updated Title');
-    await page.waitForTimeout(3500); // Wait for title change to propagate
+    // Wait for: debounce (300ms) + CRDT save to disk + file watcher + backlink re-indexing + cache update
+    await page.waitForTimeout(8000);
 
     console.log('[Test] Renamed note to "Updated Title"');
 

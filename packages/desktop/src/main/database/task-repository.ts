@@ -28,6 +28,7 @@ import {
   isTaskSlugPattern,
   isBase64UrlPattern,
   parseTaskSlug,
+  resolveLinksBatched,
 } from '@notecove/shared';
 
 /**
@@ -957,7 +958,7 @@ export class TaskRepository {
       sd_id: string;
     }>(sql, [fts5Query, limit]);
 
-    return rows.map(
+    const searchResults: UnifiedSearchResult[] = rows.map(
       (row): UnifiedSearchResult => ({
         type: 'task',
         taskId: row.note_id,
@@ -977,6 +978,33 @@ export class TaskRepository {
         sdId: row.sd_id,
       })
     );
+
+    // Resolve [[uuid]] links to [[title]] in snippets and titles
+    const resolvedResults = await resolveLinksBatched(searchResults, async (noteIds) => {
+      return this.getNotesTitlesBatch(noteIds);
+    });
+
+    return resolvedResults;
+  }
+
+  /**
+   * Batch fetch note titles for link resolution
+   */
+  private async getNotesTitlesBatch(noteIds: UUID[]): Promise<Map<UUID, string>> {
+    if (noteIds.length === 0) {
+      return new Map();
+    }
+
+    const placeholders = noteIds.map(() => '?').join(',');
+    const sql = `SELECT id, title FROM notes WHERE id IN (${placeholders})`;
+
+    const rows = await this.adapter.all<{ id: string; title: string }>(sql, noteIds);
+
+    const titleMap = new Map<UUID, string>();
+    for (const row of rows) {
+      titleMap.set(row.id, row.title);
+    }
+    return titleMap;
   }
 
   /**

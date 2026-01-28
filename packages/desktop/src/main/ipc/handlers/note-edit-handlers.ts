@@ -5,7 +5,7 @@
  * duplicate, togglePin, move, moveToSD, updateTitle
  */
 
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, type IpcMainInvokeEvent, BrowserWindow } from 'electron';
 import * as Y from 'yjs';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -820,6 +820,16 @@ function handleUpdateTitle(ctx: HandlerContext) {
             contentPreview: resolvedBacklinkPreview,
           });
 
+          // Notify UI that this backlink's preview has changed
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send('note:title-updated', {
+              noteId: backlinkId,
+              title: resolvedBacklinkTitle,
+              modified: backlinkNote.modified,
+              contentPreview: resolvedBacklinkPreview,
+            });
+          }
+
           console.log(`[IPC] Re-indexed backlink ${backlinkId}`);
         } catch (err) {
           console.error(`[IPC] Failed to re-index backlink ${backlinkId}:`, err);
@@ -881,6 +891,10 @@ function handleUpdateTitle(ctx: HandlerContext) {
         }
 
         console.log(`[IPC] Links updated successfully for note ${noteId}`);
+
+        // Verify links were stored
+        const verifyLinks = await database.getLinksFromNote(noteId);
+        console.log(`[IPC] Verification: Note ${noteId} now has ${verifyLinks.length} outgoing links:`, verifyLinks);
       } catch (err) {
         console.error(`[IPC] Failed to update tags/links for note ${noteId}:`, err);
       }

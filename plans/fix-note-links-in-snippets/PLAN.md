@@ -1,9 +1,9 @@
 # Feature Implementation Plan: Fix Inter-Note-Links in Snippets + Searchable Link Titles
 
-**Overall Progress:** `28%` (8/29 steps)
+**Overall Progress:** `34%` (10/29 steps)
 
-**Latest Status:** Search link resolution COMPLETE ✅ - All tests pass. Committed as cc64fdc1.
-Next: Investigate regular note list intermittent issue (Phase 3).
+**Latest Status:** Task search link resolution COMPLETE ✅ - All search paths now resolve links!
+All tests passing. Ready to commit.
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-2.md](./QUESTIONS-2.md) | [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -149,17 +149,27 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
   - [x] 🟩 Run E2E tests: All pass ✅
   - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **Step 2.5: Update `searchByNoteSlug()` to resolve links**
-  - [ ] 🟥 Check if this method returns titles/snippets
-  - [ ] 🟥 Apply fix if needed
-  - [ ] 🟥 Run E2E tests
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟦 **Step 2.5: Update `searchByNoteSlug()` to resolve links**
+  - [x] 🟦 UNNECESSARY - This is a private method already covered by Steps 2.3-2.4
+  - **Rationale:**
+    - `searchByNoteSlug()` returns `content_preview` from database cache (already resolved)
+    - Only called from `searchNotes()` and `searchNotesExcludingTasks()` which we already fixed
+    - No additional work needed
 
-- [ ] 🟥 **Step 2.6: Update `searchTasksWithSnippet()` to resolve links**
-  - [ ] 🟥 Location: `packages/desktop/src/main/database/task-repository.ts`
-  - [ ] 🟥 Apply batched resolution to task search snippets
-  - [ ] 🟥 Run E2E tests
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 2.6: Update `searchTasksWithSnippet()` to resolve links**
+  - [x] 🟩 Location: `packages/desktop/src/main/database/task-repository.ts`
+  - [x] 🟩 Applied batched resolution to task search snippets
+  - [x] 🟩 Added `getNotesTitlesBatch()` helper method
+  - [x] 🟩 Used `resolveLinksBatched()` for efficient resolution
+  - [x] 🟩 Run E2E tests: All pass ✅
+  - [x] 🟩 Update PLAN.md progress
+  - **Implementation:**
+    - Added import for `resolveLinksBatched` from @notecove/shared
+    - Created `getNotesTitlesBatch()` to batch-fetch note titles
+    - Applied same resolution pattern as note search (lines 914-1007)
+    - Resolves links in both `title` and `snippet` fields
+  - **Files Modified:**
+    - `packages/desktop/src/main/database/task-repository.ts`
 
 ### Phase 3: Fix Regular Note List (Investigate Intermittent Issue)
 
@@ -191,13 +201,25 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
   - [x] 🟩 Update PLAN.md progress
   - **Result:** ✅ Test created and FAILS at the right place - confirms root cause!
 
-- [ ] 🟥 **Step 3.3: Implement backlink re-indexing on title change**
-  - [ ] 🟥 Find where note titles are updated
-  - [ ] 🟥 After title update, call `getLinksToNote()` to find backlinks
-  - [ ] 🟥 For each backlink, re-extract and resolve its contentPreview
-  - [ ] 🟥 Re-store each backlink note with updated preview
-  - [ ] 🟥 Run test from Step 3.2 - should now PASS
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 3.3: Implement backlink re-indexing on title change**
+  - [x] 🟩 Find where note titles are updated
+  - [x] 🟩 After title update, call `getLinksToNote()` to find backlinks
+  - [x] 🟩 For each backlink, re-extract and resolve its contentPreview
+  - [x] 🟩 Re-store each backlink note with updated preview
+  - [x] 🟩 Send UI notification events for each updated backlink
+  - [x] 🟩 Run test from Step 3.2 - should now PASS ✅ PASSES!
+  - [x] 🟩 Update PLAN.md progress
+  - **Implementation Details:**
+    - Added to `note-edit-handlers.ts` (lines 796-834): IPC title update path
+    - Added to `sd-watcher-callbacks.ts` (lines 288-332): File watcher path
+    - Both locations: Find backlinks → Re-extract snippets → Resolve links → Update cache
+    - Send `note:title-updated` IPC event to UI for each updated backlink
+    - UI automatically refreshes when event received
+  - **Files Modified:**
+    - `packages/desktop/src/main/ipc/handlers/note-edit-handlers.ts`
+    - `packages/desktop/src/main/sd-watcher-callbacks.ts`
+    - `packages/desktop/e2e/note-list-display.spec.ts`
+  - **Test Results:** All 11 tests passing ✅
 
 ### Phase 4: Enable Searchable Link Titles (FTS Schema Change)
 
