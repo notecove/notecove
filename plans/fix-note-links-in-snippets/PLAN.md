@@ -8,6 +8,7 @@
 ## Problem Statement
 
 Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of the resolved `[[note title]]` text. This affects:
+
 - Search result snippets (confirmed broken)
 - Search result titles (confirmed broken)
 - Task search snippets (needs fixing)
@@ -27,6 +28,7 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
 ## Root Cause Analysis
 
 **Search Results:**
+
 - Location: `packages/desktop/src/main/database/note-repository.ts:382`
 - Issue: `snippet(notes_fts, 2, '', '', '...', 32)` extracts from FTS5 index
 - FTS5 index contains raw `content_text` with unresolved `[[uuid]]` links
@@ -34,10 +36,12 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
 - No `resolveLinks()` call is made before returning to UI
 
 **Task Search:**
+
 - Location: `packages/desktop/src/main/database/task-repository.ts:921`
 - Same issue: `snippet(tasks_fts, 1, '', '', '...', 32)` returns raw links
 
 **Regular Note List (Intermittent):**
+
 - Should use `content_preview` from database cache (resolved)
 - User reports it "doesn't appear to be all notes" - suggests some code paths bypass resolution
 - Need to identify and fix the intermittent code paths
@@ -47,12 +51,14 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
 ### Two-Phase Strategy
 
 **Phase A: Immediate Fix (Post-Processing)**
+
 - Post-process search results with batched `resolveLinks()` before returning to UI
 - Simple, no database migration required
 - Fixes the display bug immediately
 - Consistent with how regular snippets are resolved
 
 **Phase B: Searchable Link Titles (FTS Schema Change)**
+
 - Store resolved links in FTS5 index (`content` and `title` columns)
 - Enables searching `[[Some Note Title]]` to find notes that link to it
 - Requires:
@@ -276,6 +282,7 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
 ## Technical Notes
 
 ### Batched Resolution Pattern
+
 ```typescript
 // Collect all unique link IDs from all items
 const allLinkIds = new Set<string>();
@@ -290,14 +297,15 @@ for (const item of items) {
 const titleMap = await database.getNotesTitlesBatch(Array.from(allLinkIds));
 
 // Resolve all items using cached map
-const resolvedItems = items.map(item => ({
+const resolvedItems = items.map((item) => ({
   ...item,
   snippet: resolveLinksFast(item.snippet, titleMap),
-  title: resolveLinksFast(item.title, titleMap)
+  title: resolveLinksFast(item.title, titleMap),
 }));
 ```
 
 ### Debug Logging
+
 ```typescript
 console.log(`[Search] Resolving ${linkIds.size} unique links across ${rows.length} results`);
 const start = performance.now();
@@ -310,11 +318,13 @@ console.log(`[Search] Link resolution took ${performance.now() - start}ms`);
 **Problem:** SQLite triggers can't call async functions, so can't resolve links in triggers.
 
 **Solution:** Application-level FTS management
+
 1. Remove SQL triggers for FTS updates
 2. Update `upsertNote()` to manually insert/update FTS with resolved content
 3. When note title changes, query backlinks and re-index linking notes
 
 **Trade-offs:**
+
 - Pro: Full control, can resolve links before indexing
 - Pro: Enables searching by link title
 - Pro: Eventually simpler - no post-processing needed
@@ -343,11 +353,13 @@ console.log(`[Search] Link resolution took ${performance.now() - start}ms`);
 ## Notes on User Feedback
 
 From QUESTIONS-2:
+
 - Bug is intermittent: "doesn't appear to be all notes"
 - Survives restarts (rules out session-only cache issue)
 - Database location confirmed
 
 From QUESTIONS-3:
+
 - All scope items confirmed: tasks, titles, optimization, logging, tests
 - **Chose Approach B**: Store resolved links in FTS (the complex approach)
 - This enables the "search by link title" feature
@@ -356,18 +368,21 @@ From QUESTIONS-3:
 ## Risk Assessment
 
 **High Complexity:**
+
 - Phase 4 (FTS schema change) is complex and risky
 - Database migration on large note collections could be slow
 - Backlink re-indexing adds significant complexity
 - Must ensure no data loss during migration
 
 **Mitigation:**
+
 - Implement Phase 2 (post-processing) first for immediate bug fix
 - Test Phase 4 migration thoroughly on copy of production database
 - Add progress indicators for long-running migrations
 - Keep backup before migration
 
 **Recommendation:**
+
 - Complete Phases 1-3 first (immediate bug fix)
 - Get user approval before proceeding to Phase 4 (major schema change)
 - Phase 4 could be a separate feature implementation if desired

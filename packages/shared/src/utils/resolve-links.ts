@@ -122,8 +122,6 @@ export async function resolveLinksBatched<T extends ResolvableItem>(
   items: T[],
   batchResolver: BatchNoteTitleResolver
 ): Promise<T[]> {
-  const startTime = Date.now();
-
   if (items.length === 0) {
     return items;
   }
@@ -158,9 +156,6 @@ export async function resolveLinksBatched<T extends ResolvableItem>(
 
   // If no links found, return items unchanged
   if (allLinkIds.size === 0) {
-    console.log(
-      `[Link Resolution] No links found in ${items.length} items (${Date.now() - startTime}ms)`
-    );
     return items;
   }
 
@@ -181,11 +176,6 @@ export async function resolveLinksBatched<T extends ResolvableItem>(
 
     return resolved;
   });
-
-  const elapsed = Date.now() - startTime;
-  console.log(
-    `[Link Resolution] Resolved ${allLinkIds.size} unique links across ${items.length} items in ${elapsed}ms`
-  );
 
   return resolvedItems;
 }

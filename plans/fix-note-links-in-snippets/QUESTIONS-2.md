@@ -3,6 +3,7 @@
 ## Based on User's Answers
 
 From QUESTIONS-1.md, you confirmed:
+
 1. **Scope**: Bug happening in BOTH search results AND regular note browsing
 2. **Desired behavior**: Option A - Resolve all links in search snippets
 3. **Important requirement**: Want to search with `[[title of a note` and find notes containing that link
@@ -14,6 +15,7 @@ From QUESTIONS-1.md, you confirmed:
 ### Question 1: When does the bug occur?
 
 I've analyzed the code and found that:
+
 - `content_preview` in the database SHOULD contain resolved links (via `resolveLinks()`)
 - The regular note list fetches `content_preview` from the database
 - The code paths all appear to call `resolveLinks()` correctly
@@ -39,10 +41,12 @@ To understand if this is a storage issue or a display issue, could you:
 4. Check what the `content_preview` column contains for that note
 
 **Does `content_preview` in the database contain:**
+
 - [ ] A. `[[noteid]]` (unresolved) - This would indicate a storage/resolution bug
 - [ ] B. `[[note title]]` (resolved) - This would indicate a display/rendering bug
 
 The database file path should be in ~/Library/Application Support/NoteCove/profiles/8e0qnn5ry639jqxcbtw2e1020q
+
 ### Question 3: Approach for Searching with Link Titles
 
 You want to search for `[[Some Note Title` and find notes that link to "Some Note Title".
@@ -50,6 +54,7 @@ You want to search for `[[Some Note Title` and find notes that link to "Some Not
 **Two implementation approaches:**
 
 **Approach A: Post-process on query**
+
 - Keep FTS5 index with raw `[[noteid]]` links
 - After search, resolve links in snippets for display
 - **Searching**: To find notes that link to a specific note by title:
@@ -60,6 +65,7 @@ You want to search for `[[Some Note Title` and find notes that link to "Some Not
 - Con: Can't directly search by the visible link text
 
 **Approach B: Store resolved links in FTS**
+
 - FTS index contains `[[note title]]` (resolved)
 - When a note's title changes, re-index all notes that link to it
 - Pro: Search matches what users see, can search `[[Some Title`
@@ -67,6 +73,7 @@ You want to search for `[[Some Note Title` and find notes that link to "Some Not
 - Con: Database migration needed
 
 **Approach C: Hybrid - Store both**
+
 - FTS index contains both raw UUID AND resolved title
 - Example: `[[abc-123]] [[Note Title]]` (both in the index)
 - Pro: Can search either way
@@ -81,12 +88,14 @@ B
 There's a potential race condition: When you create Note B with a link to Note A, the `resolveLinks()` function needs to fetch Note A's title from the database. If Note A hasn't been committed to the database yet, the resolution might fail or return "deleted note".
 
 **Have you noticed:**
+
 - [ ] Links showing as `[[deleted note]]` when they shouldn't be deleted?
 - [ ] Links resolving correctly after a delay or app restart?
 
 This would indicate a timing/race condition issue.
 
-I've noticed neither, but that's hardly conclusive 
+I've noticed neither, but that's hardly conclusive
+
 ## Proposed Investigation Steps
 
 Before finalizing the plan, I'd like to:
@@ -100,6 +109,7 @@ Should I proceed with these investigation steps before creating the plan?
 ## Summary
 
 Please answer:
+
 1. When does the bug occur? (A, B, C, D, or E from Question 1)
 2. Can you check the database directly? (A or B from Question 2)
 3. Which search approach do you prefer? (A, B, or C from Question 3)

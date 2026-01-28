@@ -4,7 +4,12 @@
  */
 
 import type { DatabaseAdapter, NoteCache, SearchResult, UUID } from '@notecove/shared';
-import { isNoteSlugPattern, parseNoteSlug, normalizeUuid, resolveLinksBatched } from '@notecove/shared';
+import {
+  isNoteSlugPattern,
+  parseNoteSlug,
+  normalizeUuid,
+  resolveLinksBatched,
+} from '@notecove/shared';
 
 export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -362,18 +367,10 @@ export class NoteRepository {
       sdId: row.sd_id,
     }));
 
-    console.log(
-      `[Search] Before resolution: ${searchResults.length} results, first snippet:`,
-      searchResults[0]?.snippet
-    );
-
     // Batch resolve [[uuid]] links in titles and snippets
     const resolvedResults = await resolveLinksBatched(searchResults, async (noteIds) => {
-      console.log(`[Search] Resolving ${noteIds.length} note IDs`);
       return this.getNotesTitlesBatch(noteIds);
     });
-
-    console.log(`[Search] After resolution: first snippet:`, resolvedResults[0]?.snippet);
 
     return resolvedResults;
   }
@@ -460,18 +457,10 @@ export class NoteRepository {
       sdId: row.sd_id,
     }));
 
-    console.log(
-      `[Search] Before resolution: ${searchResults.length} results, first snippet:`,
-      searchResults[0]?.snippet
-    );
-
     // Batch resolve [[uuid]] links in titles and snippets
     const resolvedResults = await resolveLinksBatched(searchResults, async (noteIds) => {
-      console.log(`[Search] Resolving ${noteIds.length} note IDs`);
       return this.getNotesTitlesBatch(noteIds);
     });
-
-    console.log(`[Search] After resolution: first snippet:`, resolvedResults[0]?.snippet);
 
     return resolvedResults;
   }

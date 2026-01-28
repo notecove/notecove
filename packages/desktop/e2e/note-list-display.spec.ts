@@ -41,11 +41,6 @@ test.beforeEach(async () => {
   page = await electronApp.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   await page.waitForTimeout(1000); // Wait for app initialization
-
-  // Listen for console messages from Electron main process
-  electronApp.on('console', (msg) => {
-    console.log('[Electron Console]:', msg.text());
-  });
 });
 
 test.afterEach(async () => {
@@ -423,8 +418,9 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
-    const titleWithResolvedLink = notesList.getByText('Meeting about [[Title Target Note]]', {
-      exact: false,
+    // Look specifically for the title element (h6) with the resolved link
+    const titleWithResolvedLink = notesList.locator('h6').filter({
+      hasText: 'Meeting about [[Title Target Note]]',
     });
     await expect(titleWithResolvedLink).toBeVisible({ timeout: 5000 });
 
@@ -442,7 +438,9 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await editor.click();
     await page.keyboard.type('Note with Broken Link');
     await page.keyboard.press('Enter');
-    await page.keyboard.type('This references [[00000000-0000-0000-0000-000000000000]] which does not exist.');
+    await page.keyboard.type(
+      'This references [[00000000-0000-0000-0000-000000000000]] which does not exist.'
+    );
     await page.waitForTimeout(3500);
 
     // Search for the note
