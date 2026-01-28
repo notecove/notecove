@@ -14,34 +14,36 @@ The `updates/` directory and `.yjson` files are legacy format from before the tr
 
 ### Files Referencing `updates/` Directory
 
-| File | Usage | Action |
-|------|-------|--------|
-| `sd-structure.ts` | Defines paths and creates directories | Remove from `initializeNote/Task/Project`, keep in path getters for migration |
-| `migration.ts` | Reads from `updates/` for migration | Keep (needed for backward compat) |
-| `types.ts` | Type definitions include `updates` field | Keep for now (used by migration) |
-| Tests | Test the old format | Keep (validates migration) |
+| File              | Usage                                    | Action                                                                        |
+| ----------------- | ---------------------------------------- | ----------------------------------------------------------------------------- |
+| `sd-structure.ts` | Defines paths and creates directories    | Remove from `initializeNote/Task/Project`, keep in path getters for migration |
+| `migration.ts`    | Reads from `updates/` for migration      | Keep (needed for backward compat)                                             |
+| `types.ts`        | Type definitions include `updates` field | Keep for now (used by migration)                                              |
+| Tests             | Test the old format                      | Keep (validates migration)                                                    |
 
 ### Files Referencing `.yjson` Files
 
-| File | Usage | Action |
-|------|-------|--------|
-| `update-format.ts` | Defines format, parse/generate filenames | Keep `parseUpdateFilename` (migration), deprecate `generateUpdateFilename` |
-| `migration.ts` | Reads `.yjson` files | Keep (needed for backward compat) |
-| `node-fs-adapter.ts` | Flag byte protocol for `.yjson` | Keep (needed to read legacy files) |
-| `migrate-flag-byte.ts` | Migration tool | Keep (one-time migration) |
-| `inspect-updates.ts` | Debug tool | Consider removing or keep for debugging |
-| `ios-bridge.ts` | Exports utilities | Remove `generateUpdateFilename` export if unused by iOS |
-| Tests | Test parsing/generation | Keep parsing tests, can remove generation tests |
+| File                   | Usage                                    | Action                                                                     |
+| ---------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
+| `update-format.ts`     | Defines format, parse/generate filenames | Keep `parseUpdateFilename` (migration), deprecate `generateUpdateFilename` |
+| `migration.ts`         | Reads `.yjson` files                     | Keep (needed for backward compat)                                          |
+| `node-fs-adapter.ts`   | Flag byte protocol for `.yjson`          | Keep (needed to read legacy files)                                         |
+| `migrate-flag-byte.ts` | Migration tool                           | Keep (one-time migration)                                                  |
+| `inspect-updates.ts`   | Debug tool                               | Consider removing or keep for debugging                                    |
+| `ios-bridge.ts`        | Exports utilities                        | Remove `generateUpdateFilename` export if unused by iOS                    |
+| Tests                  | Test parsing/generation                  | Keep parsing tests, can remove generation tests                            |
 
 ### Code Path Analysis
 
 **Write paths (can be removed)**:
+
 - `generateUpdateFilename()` - generates `.yjson` filenames for new files
 - `sd-structure.ts:initializeNote()` - creates `updates/` directory
 - `sd-structure.ts:initializeTask()` - creates `updates/` directory
 - `sd-structure.ts:initializeProject()` - creates `updates/` directory
 
 **Read paths (must keep for migration)**:
+
 - `parseUpdateFilename()` - parses `.yjson` filenames
 - `migration.ts` - migrates from `.yjson` to `.crdtlog`
 - `node-fs-adapter.ts` flag byte protocol - reads legacy `.yjson` files
@@ -60,6 +62,7 @@ The `updates/` directory and `.yjson` files are legacy format from before the tr
 ## Implementation Notes
 
 The migration system should remain functional because:
+
 1. Existing users may have `.yjson` files that haven't been migrated
 2. Migration happens on-demand when loading notes
 3. No automatic cleanup is performed (tech debt - could be future phase)

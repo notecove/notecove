@@ -1,6 +1,6 @@
 # Storage Tenets Audit & Remediation Plan
 
-**Overall Progress:** `73%` (11/15 phases complete)
+**Overall Progress:** `80%` (12/15 phases complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -229,15 +229,23 @@ The `updates/` directory and `.yjson` files are legacy and should be removed.
 
 ### Phase 12: Implement Snapshot Cleanup/Decay
 
-🟥 **Status:** To Do
+🟩 **Status:** Complete
 
 Implement exponential decay cleanup for snapshots (deterministic algorithm).
 
-- [ ] 🟥 Design deterministic cleanup algorithm
-- [ ] 🟥 Write tests for cleanup algorithm
-- [ ] 🟥 Implement on desktop
-- [ ] 🟥 Implement on iOS
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Design deterministic cleanup algorithm
+- [x] 🟩 Write tests for cleanup algorithm (14 tests)
+- [x] 🟩 Implement on desktop (`snapshot-cleanup.ts`)
+- [x] 🟩 Implement on iOS via JS bridge (`SnapshotManager.cleanupSnapshotsWithDecay()`)
+- [x] 🟩 Update PLAN.md
+
+**Changes:**
+
+- New `snapshot-cleanup.ts` with `selectSnapshotsForRetention()` and `cleanupSnapshotsWithDecay()`
+- Algorithm is fully deterministic: same inputs → same outputs (uses earliest snapshot per bucket)
+- Retention: most recent per instance, weekly (4 weeks), monthly (12 months), yearly (older)
+- iOS cleanup triggered automatically after snapshot write
+- Deprecated old `cleanupOldSnapshots()` method (now delegates to new implementation)
 
 **Detailed plan:** [PLAN-PHASE-12.md](./PLAN-PHASE-12.md)
 
@@ -364,7 +372,7 @@ All changes must maintain backward compatibility:
 | 9     | Enforce 26-char Crockford Base32 for New IDs     | 🟩 Complete |
 | 10    | Fix iOS UI Database Reading                      | 🟩 Complete |
 | 11    | Remove updates/ and yjson Files                  | 🟩 Complete |
-| 12    | Implement Snapshot Cleanup/Decay                 | 🟥 To Do    |
+| 12    | Implement Snapshot Cleanup/Decay                 | 🟩 Complete |
 | 13    | Implement zstd Compression for CRDT Log Rollover | 🟥 To Do    |
 | 14    | Update Documentation                             | 🟥 To Do    |
 | 15    | Implement Activity Log Compaction                | 🟥 To Do    |

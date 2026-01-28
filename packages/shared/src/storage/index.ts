@@ -54,6 +54,15 @@ export { LogReader, type LogFileInfo, type LogRecordWithOffset } from './log-rea
 export { SnapshotWriter } from './snapshot-writer.js';
 export { SnapshotReader, type SnapshotFileInfo, type SnapshotContent } from './snapshot-reader.js';
 export {
+  selectSnapshotsForRetention,
+  cleanupSnapshotsWithDecay,
+  previewSnapshotCleanup,
+  getWeekBoundary,
+  getMonthBoundary,
+  getYearBoundary,
+  type SnapshotRetentionPolicy,
+} from './snapshot-cleanup.js';
+export {
   NoteStorageManager,
   type VectorClock as NoteVectorClock,
   type NoteLogPaths,

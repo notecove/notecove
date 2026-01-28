@@ -10710,6 +10710,11 @@ ${err.toString()}`);
   var LOG_MAGIC = 1313033287;
   var LOG_VERSION = 1;
   var LOG_HEADER_SIZE = 5;
+  var SNAPSHOT_MAGIC = 1313035091;
+  var SNAPSHOT_VERSION = 1;
+  var SNAPSHOT_HEADER_SIZE = 6;
+  var SNAPSHOT_STATUS_INCOMPLETE = 0;
+  var SNAPSHOT_STATUS_COMPLETE = 1;
   function encodeVarint(value) {
     if (value < 0) {
       throw new Error("Cannot encode negative numbers as unsigned varint");
@@ -10781,6 +10786,58 @@ ${err.toString()}`);
       };
     }
     return { valid: true, version };
+  }
+  function writeSnapshotHeader(complete = false) {
+    const header = new Uint8Array(SNAPSHOT_HEADER_SIZE);
+    header[0] = 78;
+    header[1] = 67;
+    header[2] = 83;
+    header[3] = 83;
+    header[4] = SNAPSHOT_VERSION;
+    header[5] = complete ? SNAPSHOT_STATUS_COMPLETE : SNAPSHOT_STATUS_INCOMPLETE;
+    return header;
+  }
+  function readSnapshotHeader(buffer) {
+    if (buffer.length < SNAPSHOT_HEADER_SIZE) {
+      return {
+        valid: false,
+        version: 0,
+        complete: false,
+        error: "Truncated header: expected at least 6 bytes"
+      };
+    }
+    const magic = buffer[0] << 24 | buffer[1] << 16 | buffer[2] << 8 | buffer[3];
+    if (magic !== SNAPSHOT_MAGIC) {
+      return {
+        valid: false,
+        version: 0,
+        complete: false,
+        error: `Invalid magic number: expected 0x${SNAPSHOT_MAGIC.toString(16)}, got 0x${magic.toString(16)}`
+      };
+    }
+    const version = buffer[4];
+    if (version !== SNAPSHOT_VERSION) {
+      return {
+        valid: false,
+        version,
+        complete: false,
+        error: `Unsupported version: expected ${SNAPSHOT_VERSION}, got ${version}`
+      };
+    }
+    const status = buffer[5];
+    if (status !== SNAPSHOT_STATUS_INCOMPLETE && status !== SNAPSHOT_STATUS_COMPLETE) {
+      return {
+        valid: false,
+        version,
+        complete: false,
+        error: `Invalid status byte: expected 0x00 or 0x01, got 0x${status.toString(16)}`
+      };
+    }
+    return {
+      valid: true,
+      version,
+      complete: status === SNAPSHOT_STATUS_COMPLETE
+    };
   }
   function encodeTimestamp(timestamp) {
     const buffer = new Uint8Array(8);
@@ -10858,6 +10915,59 @@ ${err.toString()}`);
   }
   var textEncoder = new TextEncoder();
   var textDecoder = new TextDecoder("utf-8");
+  function writeVectorClock(entries) {
+    const parts = [];
+    parts.push(encodeVarint(entries.length));
+    for (const entry of entries) {
+      const instanceIdBytes = textEncoder.encode(entry.instanceId);
+      parts.push(encodeVarint(instanceIdBytes.length));
+      parts.push(instanceIdBytes);
+      parts.push(encodeVarint(entry.sequence));
+      parts.push(encodeVarint(entry.offset));
+      const filenameBytes = textEncoder.encode(entry.filename);
+      parts.push(encodeVarint(filenameBytes.length));
+      parts.push(filenameBytes);
+    }
+    const totalSize = parts.reduce((sum, part) => sum + part.length, 0);
+    const result = new Uint8Array(totalSize);
+    let offset = 0;
+    for (const part of parts) {
+      result.set(part, offset);
+      offset += part.length;
+    }
+    return result;
+  }
+  function readVectorClock(buffer, offset) {
+    let pos = offset;
+    const countResult = decodeVarint(buffer, pos);
+    const entryCount = countResult.value;
+    pos += countResult.bytesRead;
+    const entries = [];
+    for (let i = 0; i < entryCount; i++) {
+      const idLenResult = decodeVarint(buffer, pos);
+      pos += idLenResult.bytesRead;
+      const instanceId = textDecoder.decode(buffer.slice(pos, pos + idLenResult.value));
+      pos += idLenResult.value;
+      const seqResult = decodeVarint(buffer, pos);
+      pos += seqResult.bytesRead;
+      const offsetResult = decodeVarint(buffer, pos);
+      pos += offsetResult.bytesRead;
+      const filenameLenResult = decodeVarint(buffer, pos);
+      pos += filenameLenResult.bytesRead;
+      const filename = textDecoder.decode(buffer.slice(pos, pos + filenameLenResult.value));
+      pos += filenameLenResult.value;
+      entries.push({
+        instanceId,
+        sequence: seqResult.value,
+        offset: offsetResult.value,
+        filename
+      });
+    }
+    return {
+      entries,
+      bytesRead: pos - offset
+    };
+  }
   function createLogFile(records, terminated = false) {
     const parts = [];
     parts.push(writeLogHeader());
@@ -10903,12 +11013,60 @@ ${err.toString()}`);
       terminated
     };
   }
+  function createSnapshotFile(vectorClock, documentState, complete) {
+    const parts = [];
+    parts.push(writeSnapshotHeader(complete));
+    parts.push(writeVectorClock(vectorClock));
+    parts.push(documentState);
+    const totalSize = parts.reduce((sum, part) => sum + part.length, 0);
+    const result = new Uint8Array(totalSize);
+    let offset = 0;
+    for (const part of parts) {
+      result.set(part, offset);
+      offset += part.length;
+    }
+    return result;
+  }
+  function parseSnapshotFile(buffer) {
+    const header = readSnapshotHeader(buffer);
+    if (!header.valid) {
+      throw new Error(`Invalid snapshot header: ${header.error}`);
+    }
+    const vectorClockResult = readVectorClock(buffer, SNAPSHOT_HEADER_SIZE);
+    const documentStateOffset = SNAPSHOT_HEADER_SIZE + vectorClockResult.bytesRead;
+    const documentState = buffer.slice(documentStateOffset);
+    return {
+      version: header.version,
+      complete: header.complete,
+      vectorClock: vectorClockResult.entries,
+      documentState
+    };
+  }
 
   // src/storage/activity-sync.ts
   function parseActivityFilename(filename) {
     if (!filename.endsWith(".log")) return null;
     const baseName = filename.slice(0, -4);
     const isValidIdLength = (s) => s.length >= 10;
+    const isTimestamp = (s) => /^\d{13}$/.test(s);
+    const dotParts = baseName.split(".");
+    if (dotParts.length >= 3) {
+      const lastPart = dotParts[dotParts.length - 1];
+      const secondLastPart = dotParts[dotParts.length - 2];
+      if (lastPart && secondLastPart && isTimestamp(lastPart)) {
+        const timestamp = parseInt(lastPart, 10);
+        const instanceId = secondLastPart;
+        const profileId = dotParts.slice(0, -2).join(".");
+        if (isValidIdLength(profileId) && isValidIdLength(instanceId)) {
+          return {
+            filename,
+            profileId,
+            instanceId,
+            timestamp
+          };
+        }
+      }
+    }
     const dotIndex = baseName.lastIndexOf(".");
     if (dotIndex !== -1) {
       const firstPart = baseName.slice(0, dotIndex);
@@ -10917,7 +11075,8 @@ ${err.toString()}`);
         return {
           filename,
           profileId: firstPart,
-          instanceId: secondPart
+          instanceId: secondPart,
+          timestamp: null
         };
       }
     }
@@ -10929,14 +11088,16 @@ ${err.toString()}`);
         return {
           filename,
           profileId: firstPart,
-          instanceId: secondPart
+          instanceId: secondPart,
+          timestamp: null
         };
       }
     }
     return {
       filename,
       profileId: null,
-      instanceId: baseName
+      instanceId: baseName,
+      timestamp: null
     };
   }
 
@@ -11062,6 +11223,86 @@ ${err.toString()}`);
   }
   function isRecentlyDeletedFolder(folderId) {
     return folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX);
+  }
+
+  // src/storage/snapshot-cleanup.ts
+  var DEFAULT_POLICY = {
+    weeklyForWeeks: 4,
+    monthlyForMonths: 12
+  };
+  var MS_PER_DAY = 24 * 60 * 60 * 1e3;
+  var MS_PER_WEEK = 7 * MS_PER_DAY;
+  function getWeekBoundary(timestamp) {
+    const date = new Date(timestamp);
+    const dayOfWeek = date.getUTCDay();
+    const daysFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCDate(date.getUTCDate() - daysFromMonday);
+    return date.getTime();
+  }
+  function getMonthBoundary(timestamp) {
+    const date = new Date(timestamp);
+    date.setUTCDate(1);
+    date.setUTCHours(0, 0, 0, 0);
+    return date.getTime();
+  }
+  function getYearBoundary(timestamp) {
+    const date = new Date(timestamp);
+    date.setUTCMonth(0, 1);
+    date.setUTCHours(0, 0, 0, 0);
+    return date.getTime();
+  }
+  function getInstanceKey(snapshot) {
+    return snapshot.profileId ? `${snapshot.profileId}|${snapshot.instanceId}` : snapshot.instanceId;
+  }
+  function selectSnapshotsForRetention(snapshots, now, policy = DEFAULT_POLICY) {
+    if (snapshots.length === 0) {
+      return /* @__PURE__ */ new Set();
+    }
+    const retained = /* @__PURE__ */ new Set();
+    const sorted = [...snapshots].sort((a, b) => a.timestamp - b.timestamp);
+    const weeklyBoundary = now - policy.weeklyForWeeks * MS_PER_WEEK;
+    const monthlyBoundary = getMonthBoundary(
+      new Date(now).setUTCMonth(new Date(now).getUTCMonth() - policy.monthlyForMonths)
+    );
+    const weeklyBuckets = /* @__PURE__ */ new Map();
+    const monthlyBuckets = /* @__PURE__ */ new Map();
+    const yearlyBuckets = /* @__PURE__ */ new Map();
+    const mostRecentPerInstance = /* @__PURE__ */ new Map();
+    for (const snapshot of sorted) {
+      const instanceKey = getInstanceKey(snapshot);
+      mostRecentPerInstance.set(instanceKey, snapshot);
+      const ts = snapshot.timestamp;
+      if (ts >= weeklyBoundary) {
+        const weekBucket = getWeekBoundary(ts);
+        if (!weeklyBuckets.has(weekBucket)) {
+          weeklyBuckets.set(weekBucket, snapshot.filename);
+        }
+      } else if (ts >= monthlyBoundary) {
+        const monthBucket = getMonthBoundary(ts);
+        if (!monthlyBuckets.has(monthBucket)) {
+          monthlyBuckets.set(monthBucket, snapshot.filename);
+        }
+      } else {
+        const yearBucket = getYearBoundary(ts);
+        if (!yearlyBuckets.has(yearBucket)) {
+          yearlyBuckets.set(yearBucket, snapshot.filename);
+        }
+      }
+    }
+    for (const snapshot of mostRecentPerInstance.values()) {
+      retained.add(snapshot.filename);
+    }
+    for (const filename of weeklyBuckets.values()) {
+      retained.add(filename);
+    }
+    for (const filename of monthlyBuckets.values()) {
+      retained.add(filename);
+    }
+    for (const filename of yearlyBuckets.values()) {
+      retained.add(filename);
+    }
+    return retained;
   }
 
   // src/ios-bridge.ts
@@ -12604,6 +12845,171 @@ ${err.toString()}`);
      */
     parseLogFilename(filename) {
       return parseLogFilenameHelper(filename);
+    },
+    // ==================== Filesystem Snapshot Operations ====================
+    // For cross-device sync via iCloud/Google Drive
+    /**
+     * Create a snapshot binary for writing to the filesystem.
+     * The note must be open. Returns filename and base64-encoded binary data.
+     *
+     * @param noteId - The note ID (must be open)
+     * @param profileId - The profile ID for the filename
+     * @param instanceId - The instance ID for the filename
+     * @returns { filename, data } or null if note is not open
+     */
+    createSnapshotForFilesystem(noteId, profileId, instanceId) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        console.log(`[ios-bridge] createSnapshotForFilesystem: note ${noteId} not open`);
+        return null;
+      }
+      const documentState = encodeStateAsUpdate(doc2);
+      const vectorClock = noteVectorClocks.get(noteId) || {};
+      const vectorClockEntries = Object.entries(vectorClock).map(
+        ([instId, entry]) => ({
+          instanceId: instId,
+          sequence: entry.sequence,
+          offset: entry.offset,
+          filename: entry.file
+        })
+      );
+      const snapshotBinary = createSnapshotFile(vectorClockEntries, documentState, true);
+      const timestamp = Date.now();
+      const filename = `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
+      const data = uint8ArrayToBase64(snapshotBinary);
+      console.log(
+        `[ios-bridge] createSnapshotForFilesystem: created snapshot for ${noteId}, size=${snapshotBinary.length} bytes, vectorClock entries=${vectorClockEntries.length}`
+      );
+      return { filename, data };
+    },
+    /**
+     * Parse a snapshot binary from the filesystem.
+     * Returns the vector clock as JSON and document state as base64.
+     *
+     * @param base64Data - Base64-encoded snapshot binary
+     * @returns { vectorClock, documentState, complete } or null if invalid
+     */
+    parseSnapshotFromFilesystem(base64Data) {
+      try {
+        const data = base64ToUint8Array(base64Data);
+        const parsed = parseSnapshotFile(data);
+        const vectorClock = {};
+        for (const entry of parsed.vectorClock) {
+          vectorClock[entry.instanceId] = {
+            sequence: entry.sequence,
+            offset: entry.offset,
+            file: entry.filename
+          };
+        }
+        return {
+          vectorClock: JSON.stringify(vectorClock),
+          documentState: uint8ArrayToBase64(parsed.documentState),
+          complete: parsed.complete
+        };
+      } catch (error) {
+        console.log(`[ios-bridge] parseSnapshotFromFilesystem: failed to parse: ${String(error)}`);
+        return null;
+      }
+    },
+    /**
+     * Parse snapshot filenames and return metadata.
+     * Filters out non-snapshot files and parses valid ones.
+     *
+     * @param files - Array of filenames to parse
+     * @returns Array of parsed snapshot metadata
+     */
+    listSnapshotFiles(files) {
+      const results = [];
+      for (const filename of files) {
+        if (filename.endsWith(".snapshot.zst")) {
+          const match2 = filename.match(/^(.+)\.(.+)\.(\d+)\.snapshot\.zst$/);
+          if (match2 && match2[1] && match2[2] && match2[3]) {
+            results.push({
+              filename,
+              profileId: match2[1],
+              instanceId: match2[2],
+              timestamp: parseInt(match2[3], 10)
+            });
+            continue;
+          }
+        }
+        if (filename.endsWith(".snapshot")) {
+          const match2 = filename.match(/^(.+)_(\d+)\.snapshot$/);
+          if (match2 && match2[1] && match2[2]) {
+            results.push({
+              filename,
+              profileId: null,
+              instanceId: match2[1],
+              timestamp: parseInt(match2[2], 10)
+            });
+          }
+        }
+      }
+      results.sort((a, b) => b.timestamp - a.timestamp);
+      return results;
+    },
+    /**
+     * Generate a snapshot filename with the correct format.
+     *
+     * @param profileId - The profile ID
+     * @param instanceId - The instance ID
+     * @param timestamp - The timestamp in milliseconds
+     * @returns Formatted filename
+     */
+    generateSnapshotFilename(profileId, instanceId, timestamp) {
+      return `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
+    },
+    /**
+     * Select which snapshots to retain based on deterministic exponential decay algorithm.
+     * Returns filenames to KEEP (iOS handles deletion of non-retained files).
+     *
+     * Retention policy:
+     * - Most recent snapshot from each (profileId, instanceId) pair
+     * - One snapshot per week for past N weeks (default 4)
+     * - One snapshot per month for past N months (default 12)
+     * - One snapshot per year for older snapshots
+     *
+     * @param files - Array of snapshot filenames
+     * @param nowMs - Current timestamp in milliseconds
+     * @param policy - Optional custom retention policy
+     * @returns Array of filenames to KEEP
+     */
+    selectSnapshotsForRetention(files, nowMs, policy) {
+      const snapshots = [];
+      for (const filename of files) {
+        if (filename.endsWith(".snapshot.zst")) {
+          const match2 = filename.match(/^(.+)\.(.+)\.(\d+)\.snapshot\.zst$/);
+          if (match2 && match2[1] && match2[2] && match2[3]) {
+            snapshots.push({
+              filename,
+              path: filename,
+              // Not used for selection, just required by interface
+              profileId: match2[1],
+              instanceId: match2[2],
+              timestamp: parseInt(match2[3], 10),
+              size: 0
+              // Not used for selection
+            });
+            continue;
+          }
+        }
+        if (filename.endsWith(".snapshot")) {
+          const match2 = filename.match(/^(.+)_(\d+)\.snapshot$/);
+          if (match2 && match2[1] && match2[2]) {
+            snapshots.push({
+              filename,
+              path: filename,
+              profileId: null,
+              instanceId: match2[1],
+              timestamp: parseInt(match2[2], 10),
+              size: 0
+            });
+          }
+        }
+      }
+      const retentionPolicy = policy ? { weeklyForWeeks: policy.weeklyForWeeks, monthlyForMonths: policy.monthlyForMonths } : void 0;
+      const retainedSet = selectSnapshotsForRetention(snapshots, nowMs, retentionPolicy);
+      return Array.from(retainedSet);
     },
     // ==================== Comment Operations ====================
     /**

@@ -48,6 +48,11 @@ import {
   getRecentlyDeletedFolderId as sharedGetRecentlyDeletedFolderId,
   isRecentlyDeletedFolder as sharedIsRecentlyDeletedFolder,
 } from './database/types.js';
+import {
+  selectSnapshotsForRetention as sharedSelectSnapshotsForRetention,
+  type SnapshotRetentionPolicy,
+} from './storage/snapshot-cleanup.js';
+import type { SnapshotFileInfo } from './storage/snapshot-reader.js';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {
@@ -376,6 +381,15 @@ interface NoteCoveBridge {
   }>;
   // Generate a snapshot filename with the correct format
   generateSnapshotFilename(profileId: string, instanceId: string, timestamp: number): string;
+
+  // Snapshot cleanup with exponential decay (Phase 12)
+  // Select which snapshots to retain based on deterministic decay algorithm
+  // Returns array of filenames to KEEP (iOS handles deletion)
+  selectSnapshotsForRetention(
+    files: string[],
+    nowMs: number,
+    policy?: { weeklyForWeeks: number; monthlyForMonths: number }
+  ): string[];
 
   // Internal state
   _openNotes: Map<string, Y.Doc>;
@@ -2638,6 +2652,73 @@ const bridge: NoteCoveBridge = {
    */
   generateSnapshotFilename(profileId: string, instanceId: string, timestamp: number): string {
     return `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
+  },
+
+  /**
+   * Select which snapshots to retain based on deterministic exponential decay algorithm.
+   * Returns filenames to KEEP (iOS handles deletion of non-retained files).
+   *
+   * Retention policy:
+   * - Most recent snapshot from each (profileId, instanceId) pair
+   * - One snapshot per week for past N weeks (default 4)
+   * - One snapshot per month for past N months (default 12)
+   * - One snapshot per year for older snapshots
+   *
+   * @param files - Array of snapshot filenames
+   * @param nowMs - Current timestamp in milliseconds
+   * @param policy - Optional custom retention policy
+   * @returns Array of filenames to KEEP
+   */
+  selectSnapshotsForRetention(
+    files: string[],
+    nowMs: number,
+    policy?: { weeklyForWeeks: number; monthlyForMonths: number }
+  ): string[] {
+    // Parse filenames into SnapshotFileInfo objects
+    const snapshots: SnapshotFileInfo[] = [];
+
+    for (const filename of files) {
+      // Try new format: {profileId}.{instanceId}.{timestamp}.snapshot.zst
+      if (filename.endsWith('.snapshot.zst')) {
+        const match = filename.match(/^(.+)\.(.+)\.(\d+)\.snapshot\.zst$/);
+        if (match && match[1] && match[2] && match[3]) {
+          snapshots.push({
+            filename,
+            path: filename, // Not used for selection, just required by interface
+            profileId: match[1],
+            instanceId: match[2],
+            timestamp: parseInt(match[3], 10),
+            size: 0, // Not used for selection
+          });
+          continue;
+        }
+      }
+
+      // Try old format: {instanceId}_{timestamp}.snapshot
+      if (filename.endsWith('.snapshot')) {
+        const match = filename.match(/^(.+)_(\d+)\.snapshot$/);
+        if (match && match[1] && match[2]) {
+          snapshots.push({
+            filename,
+            path: filename,
+            profileId: null,
+            instanceId: match[1],
+            timestamp: parseInt(match[2], 10),
+            size: 0,
+          });
+        }
+      }
+    }
+
+    // Use shared algorithm to determine retention
+    const retentionPolicy: SnapshotRetentionPolicy | undefined = policy
+      ? { weeklyForWeeks: policy.weeklyForWeeks, monthlyForMonths: policy.monthlyForMonths }
+      : undefined;
+
+    const retainedSet = sharedSelectSnapshotsForRetention(snapshots, nowMs, retentionPolicy);
+
+    // Return array of filenames to keep
+    return Array.from(retainedSet);
   },
 
   // ==================== Comment Operations ====================

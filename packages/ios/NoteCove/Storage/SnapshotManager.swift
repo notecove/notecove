@@ -96,6 +96,12 @@ class SnapshotManager {
         do {
             try data.write(to: fileURL)
             print("[SnapshotManager] Saved snapshot: \(filename) (\(data.count) bytes)")
+
+            // Opportunistically clean up old snapshots after writing
+            _Concurrency.Task.detached(priority: .utility) { [weak self] in
+                await self?.cleanupSnapshotsWithDecay(noteId: noteId, sdURL: sdURL)
+            }
+
             return fileURL
         } catch {
             print("[SnapshotManager] Failed to write snapshot: \(error)")
@@ -271,38 +277,96 @@ class SnapshotManager {
         return complete
     }
 
-    // MARK: - Cleanup (optional, can be deferred to Phase 12)
+    // MARK: - Cleanup with Exponential Decay (Phase 12)
 
-    /// Delete old snapshots, keeping only the most recent N
+    /// Clean up snapshots using exponential decay algorithm.
+    /// Retention policy:
+    /// - Most recent snapshot from each (profileId, instanceId) pair
+    /// - One snapshot per week for past 4 weeks
+    /// - One snapshot per month for past 12 months
+    /// - One snapshot per year for older snapshots
+    ///
+    /// Algorithm is deterministic: all instances will independently select
+    /// the same files for deletion, preventing race conditions.
+    ///
     /// - Parameters:
     ///   - noteId: The note ID
     ///   - sdURL: The storage directory URL
-    ///   - keepCount: Number of snapshots to keep (default 3)
-    func cleanupOldSnapshots(noteId: String, sdURL: URL, keepCount: Int = 3) {
+    ///   - policy: Optional custom retention policy (weeklyForWeeks, monthlyForMonths)
+    /// - Returns: Number of snapshots deleted
+    @discardableResult
+    func cleanupSnapshotsWithDecay(
+        noteId: String,
+        sdURL: URL,
+        policy: (weeklyForWeeks: Int, monthlyForMonths: Int)? = nil
+    ) -> Int {
         let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
 
+        // List all snapshot files
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: snapshotDir.path) else {
-            return
+            return 0
         }
 
-        // Get the JS bridge to parse filenames
-        guard let bridge = CRDTManager.shared.getBridge(),
-              let result = bridge.invokeMethod("listSnapshotFiles", withArguments: [files]),
-              let parsed = result.toArray() as? [[String: Any]] else {
-            return
+        // Filter to only snapshot files
+        let snapshotFiles = files.filter { $0.hasSuffix(".snapshot") || $0.hasSuffix(".snapshot.zst") }
+
+        guard !snapshotFiles.isEmpty else {
+            return 0
         }
 
-        // Files are already sorted by timestamp descending
-        // Delete everything after keepCount
-        if parsed.count > keepCount {
-            for i in keepCount..<parsed.count {
-                if let filename = parsed[i]["filename"] as? String {
-                    let fileURL = snapshotDir.appendingPathComponent(filename)
-                    try? FileManager.default.removeItem(at: fileURL)
-                    print("[SnapshotManager] Deleted old snapshot: \(filename)")
+        // Get the JS bridge
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            print("[SnapshotManager] Bridge not initialized for cleanup")
+            return 0
+        }
+
+        // Get current timestamp
+        let nowMs = Int(Date().timeIntervalSince1970 * 1000)
+
+        // Build policy argument
+        var args: [Any] = [snapshotFiles, nowMs]
+        if let policy = policy {
+            args.append(["weeklyForWeeks": policy.weeklyForWeeks, "monthlyForMonths": policy.monthlyForMonths])
+        }
+
+        // Call JS bridge to determine which files to keep
+        guard let result = bridge.invokeMethod("selectSnapshotsForRetention", withArguments: args),
+              !result.isNull,
+              !result.isUndefined,
+              let retainedFiles = result.toArray() as? [String] else {
+            print("[SnapshotManager] Failed to determine retention for snapshots")
+            return 0
+        }
+
+        let retainedSet = Set(retainedFiles)
+
+        // Delete files not in the retained set
+        var deletedCount = 0
+        for filename in snapshotFiles {
+            if !retainedSet.contains(filename) {
+                let fileURL = snapshotDir.appendingPathComponent(filename)
+                do {
+                    try FileManager.default.removeItem(at: fileURL)
+                    print("[SnapshotManager] Deleted snapshot: \(filename)")
+                    deletedCount += 1
+                } catch {
+                    print("[SnapshotManager] Failed to delete snapshot \(filename): \(error)")
                 }
             }
         }
+
+        if deletedCount > 0 {
+            print("[SnapshotManager] Cleaned up \(deletedCount) snapshots for note \(noteId), retained \(retainedSet.count)")
+        }
+
+        return deletedCount
+    }
+
+    /// Legacy cleanup method - now uses exponential decay
+    @available(*, deprecated, message: "Use cleanupSnapshotsWithDecay instead")
+    func cleanupOldSnapshots(noteId: String, sdURL: URL, keepCount: Int = 3) {
+        // Delegate to new decay-based cleanup
+        _ = cleanupSnapshotsWithDecay(noteId: noteId, sdURL: sdURL)
     }
 }
 

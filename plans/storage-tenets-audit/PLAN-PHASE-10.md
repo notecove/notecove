@@ -30,6 +30,7 @@ The Storage Implementation Tenets (tenet #8) state: "The UI should only read fro
 ### FolderTreeView.loadAllFolders()
 
 **Current (WRONG):**
+
 ```swift
 _ = try crdtManager.loadFolderTreeState(sdId: sd.id)
 let folderInfos = try crdtManager.getVisibleFolders(sdId: sd.id)
@@ -38,6 +39,7 @@ crdtManager.closeFolderTree(sdId: sd.id)
 ```
 
 **Should be:**
+
 ```swift
 let folderRecords = try dbManager.fetchFolders(sdId: sd.id)
 allFolders.append(contentsOf: folderRecords.map { Folder(from: $0) })
@@ -46,6 +48,7 @@ allFolders.append(contentsOf: folderRecords.map { Folder(from: $0) })
 ### NoteListView.loadAvailableFolders()
 
 **Current (WRONG):**
+
 ```swift
 _ = try crdtManager.loadFolderTreeState(sdId: sdId)
 let folderInfos = try crdtManager.getVisibleFolders(sdId: sdId)
@@ -54,6 +57,7 @@ crdtManager.closeFolderTree(sdId: sdId)
 ```
 
 **Should be:**
+
 ```swift
 let folderRecords = try dbManager.fetchFolders(sdId: sdId)
 availableFolders = folderRecords.map { Folder(from: $0) }
