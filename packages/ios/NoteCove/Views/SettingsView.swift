@@ -30,13 +30,39 @@ extension View {
     }
 }
 
-// MARK: - Paranoid Mode Helper
+// Note: ParanoidMode is defined in Utilities/ParanoidMode.swift
 
-/// Global helper to check if paranoid mode is enabled
-enum ParanoidMode {
-    /// Check if paranoid mode is enabled
-    static var isEnabled: Bool {
-        UserDefaults.standard.bool(forKey: "paranoidMode")
+/// Link display mode preference for web links
+enum LinkDisplayMode: String, CaseIterable, Identifiable {
+    case unfurl = "Unfurl"
+    case chip = "Chip"
+    case link = "Plain Link"
+
+    var id: String { rawValue }
+
+    var description: String {
+        switch self {
+        case .unfurl: return "Show rich previews for single links in paragraphs, chips for multiple links"
+        case .chip: return "Show all links as compact chips with favicon and title"
+        case .link: return "Show links as plain text without decoration"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .unfurl: return "rectangle.expand.vertical"
+        case .chip: return "link.badge.plus"
+        case .link: return "link"
+        }
+    }
+
+    /// Convert to the preference value used by the editor
+    var editorPreference: String {
+        switch self {
+        case .unfurl: return "unfurl"
+        case .chip: return "chip"
+        case .link: return "link"
+        }
     }
 }
 
@@ -69,6 +95,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @AppStorage("appTheme") private var appTheme: AppTheme = .system
     @AppStorage("paranoidMode") private var paranoidMode: Bool = false
+    @AppStorage("linkDisplayMode") private var linkDisplayMode: LinkDisplayMode = .unfurl
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -105,6 +132,22 @@ struct SettingsView: View {
                     Text("Privacy")
                 } footer: {
                     Text("When enabled, disables all network features including link previews and external content loading. Your notes stay completely offline.")
+                }
+
+                // Link Display section
+                Section {
+                    Picker(selection: $linkDisplayMode) {
+                        ForEach(LinkDisplayMode.allCases) { mode in
+                            Label(mode.rawValue, systemImage: mode.icon)
+                                .tag(mode)
+                        }
+                    } label: {
+                        Label("Link Display", systemImage: "link")
+                    }
+                } header: {
+                    Text("Links")
+                } footer: {
+                    Text(linkDisplayMode.description)
                 }
 
                 // Storage section - show all registered SDs
@@ -311,6 +354,18 @@ extension AppTheme: RawRepresentable {
         case "Light": self = .light
         case "Dark": self = .dark
         default: self = .system
+        }
+    }
+}
+
+// Make LinkDisplayMode work with @AppStorage
+extension LinkDisplayMode: RawRepresentable {
+    init?(rawValue: String) {
+        switch rawValue {
+        case "Unfurl": self = .unfurl
+        case "Chip": self = .chip
+        case "Plain Link": self = .link
+        default: self = .unfurl
         }
     }
 }

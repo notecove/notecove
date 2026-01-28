@@ -8,9 +8,29 @@ import Foundation
 actor OEmbedService {
     static let shared = OEmbedService()
 
-    // Simple cache to avoid duplicate requests
+    // In-memory cache to avoid duplicate requests within session
     private var cache: [String: OEmbedResult] = [:]
     private let cacheExpiry: TimeInterval = 300 // 5 minutes
+
+    // Persistent cache for cross-session caching (lazily initialized)
+    private var _persistentCache: OEmbedCacheRepository?
+    private var persistentCacheInitialized = false
+
+    // Image proxy for converting thumbnail URLs to data URLs
+    private let imageProxy = ImageProxyService()
+
+    /// Get persistent cache, initializing lazily if needed
+    private func getPersistentCache() async -> OEmbedCacheRepository? {
+        if !persistentCacheInitialized {
+            persistentCacheInitialized = true
+            if await MainActor.run(body: { DatabaseManager.shared.isInitialized }) {
+                _persistentCache = await MainActor.run {
+                    OEmbedCacheRepository(databaseManager: DatabaseManager.shared)
+                }
+            }
+        }
+        return _persistentCache
+    }
 
     // Known oEmbed providers (subset of most common ones)
     private let providers: [OEmbedProvider] = [
@@ -69,24 +89,87 @@ actor OEmbedService {
      * Fetch link preview data for a URL
      */
     func unfurl(url: String) async -> OEmbedResult {
-        // Check cache first
+        // Block all network requests in Paranoid Mode
+        if ParanoidMode.isEnabled {
+            return OEmbedResult.failure(
+                error: "Network requests disabled in Paranoid Mode",
+                errorType: "PARANOID_MODE"
+            )
+        }
+
+        // Check in-memory cache first (fastest)
         if let cached = cache[url], !cached.isExpired {
             return cached
         }
 
+        // Get persistent cache reference (lazy init)
+        let persistentCache = await getPersistentCache()
+
+        // Check persistent cache (session TTL: 5 minutes)
+        if let cachedJson = try? await MainActor.run(body: {
+            try persistentCache?.getOEmbedCache(url: url, maxAgeMs: 5 * 60 * 1000)
+        }), let data = decodeOEmbedData(from: cachedJson) {
+            let result = OEmbedResult.success(data: data)
+            cache[url] = result
+            return result
+        }
+
         // Try oEmbed providers first
+        var result: OEmbedResult
         if let provider = findProvider(for: url) {
-            let result = await fetchOEmbed(url: url, provider: provider)
-            if result.success {
-                cache[url] = result
-                return result
+            result = await fetchOEmbed(url: url, provider: provider)
+            if !result.success {
+                // Fall back to HTML metadata scraping
+                result = await scrapeMetadata(url: url)
+            }
+        } else {
+            // Fall back to HTML metadata scraping
+            result = await scrapeMetadata(url: url)
+        }
+
+        // If successful, process thumbnails and cache
+        if result.success, var data = result.data {
+            // Convert thumbnail URL to data URL if present
+            if let thumbnailUrl = data.thumbnailUrl {
+                if let dataUrl = await imageProxy.fetchAsDataURL(url: thumbnailUrl) {
+                    data.thumbnailUrl = dataUrl
+                    // Cache the thumbnail
+                    try? await MainActor.run {
+                        try persistentCache?.upsertThumbnail(
+                            url: thumbnailUrl,
+                            dataUrl: dataUrl,
+                            sizeBytes: dataUrl.count
+                        )
+                    }
+                }
+            }
+
+            // Update result with processed data
+            result = OEmbedResult.success(data: data)
+
+            // Store in persistent cache
+            if let jsonData = encodeOEmbedData(data) {
+                try? await MainActor.run {
+                    try persistentCache?.cacheOEmbed(url: url, rawJson: jsonData)
+                }
             }
         }
 
-        // Fall back to HTML metadata scraping
-        let result = await scrapeMetadata(url: url)
+        // Store in memory cache
         cache[url] = result
         return result
+    }
+
+    /// Decode OEmbedData from cached JSON
+    private func decodeOEmbedData(from json: String) -> OEmbedData? {
+        guard let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(OEmbedData.self, from: data)
+    }
+
+    /// Encode OEmbedData to JSON for caching
+    private func encodeOEmbedData(_ data: OEmbedData) -> String? {
+        guard let jsonData = try? JSONEncoder().encode(data) else { return nil }
+        return String(data: jsonData, encoding: .utf8)
     }
 
     /**
@@ -102,15 +185,35 @@ actor OEmbedService {
      * More efficient than full unfurl when we just need basic info
      */
     func fetchChipMetadata(url: String) async -> ChipMetadata {
-        // Try to get from cache first (reuse unfurl cache)
+        // Block all network requests in Paranoid Mode
+        // Return empty metadata - no title, no favicon (favicon requires network)
+        if ParanoidMode.isEnabled {
+            return ChipMetadata(title: nil, favicon: nil)
+        }
+
+        // Extract domain for favicon caching
+        let domain = extractDomainForFavicon(from: url)
+
+        // Get persistent cache reference (lazy init)
+        let persistentCache = await getPersistentCache()
+
+        // Check for cached favicon
+        var cachedFavicon: String?
+        if let domain = domain {
+            cachedFavicon = try? await MainActor.run {
+                try persistentCache?.getFavicon(domain: domain)
+            }
+        }
+
+        // Try to get title from cache first (reuse unfurl cache)
         if let cached = cache[url], !cached.isExpired, let data = cached.data {
-            let favicon = buildFaviconUrl(from: url)
+            let favicon = cachedFavicon ?? buildFaviconUrl(from: url)
             return ChipMetadata(title: data.title, favicon: favicon)
         }
 
         // Scrape metadata (simpler than full oEmbed)
         guard let requestURL = URL(string: url) else {
-            return ChipMetadata(title: nil, favicon: buildFaviconUrl(from: url))
+            return ChipMetadata(title: nil, favicon: cachedFavicon ?? buildFaviconUrl(from: url))
         }
 
         do {
@@ -126,7 +229,7 @@ actor OEmbedService {
             guard let httpResponse = response as? HTTPURLResponse,
                   httpResponse.statusCode == 200,
                   let html = String(data: data, encoding: .utf8) else {
-                return ChipMetadata(title: nil, favicon: buildFaviconUrl(from: url))
+                return ChipMetadata(title: nil, favicon: cachedFavicon ?? buildFaviconUrl(from: url))
             }
 
             // Extract just the title
@@ -139,12 +242,39 @@ actor OEmbedService {
                 title = match
             }
 
-            let favicon = buildFaviconUrl(from: url)
+            // Get favicon - use cached data URL or fetch and cache
+            var favicon: String?
+            if let cachedFavicon = cachedFavicon {
+                favicon = cachedFavicon
+            } else if let faviconUrl = buildFaviconUrl(from: url) {
+                // Try to convert to data URL and cache
+                if let dataUrl = await imageProxy.fetchAsDataURL(url: faviconUrl), let domain = domain {
+                    try? await MainActor.run {
+                        try persistentCache?.upsertFavicon(domain: domain, dataUrl: dataUrl)
+                    }
+                    favicon = dataUrl
+                } else {
+                    favicon = faviconUrl // Fall back to remote URL
+                }
+            }
+
             return ChipMetadata(title: title, favicon: favicon)
         } catch {
             NSLog("[OEmbedService] Chip metadata fetch error: \(error)")
-            return ChipMetadata(title: nil, favicon: buildFaviconUrl(from: url))
+            return ChipMetadata(title: nil, favicon: cachedFavicon ?? buildFaviconUrl(from: url))
         }
+    }
+
+    /// Extract domain for favicon caching (without www. prefix)
+    private func extractDomainForFavicon(from url: String) -> String? {
+        guard let urlObj = URL(string: url),
+              var host = urlObj.host else {
+            return nil
+        }
+        if host.hasPrefix("www.") {
+            host = String(host.dropFirst(4))
+        }
+        return host
     }
 
     /**

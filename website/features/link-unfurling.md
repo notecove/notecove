@@ -2,6 +2,10 @@
 
 NoteCove automatically creates rich previews for links you paste into your notes using the oEmbed protocol.
 
+::: info Platform Availability
+Link unfurling is available on both **Desktop** and **iOS**. On iOS, you can also choose between different link display modes (chips, previews, or plain links) in Settings.
+:::
+
 ## How It Works
 
 When you paste a URL from a supported site, NoteCove:
@@ -79,9 +83,41 @@ Hover over a preview card to reveal:
 - **Copy URL** - Copies the link with rich HTML formatting
 - **Refresh** - Re-fetches the preview metadata
 
+## Link Display Modes (iOS)
+
+On iOS, you can control how links appear in your notes by choosing a default display mode in **Settings > Links**:
+
+### Unfurl (Default)
+
+- Single links in paragraphs show as rich preview cards
+- Multiple links in the same paragraph show as compact chips
+- Context-aware: automatically adapts based on surrounding content
+
+### Chip
+
+- All links display as compact chips with favicon and title
+- Consistent, space-efficient appearance
+- Good for notes with many links
+
+### Plain Link
+
+- Links appear as plain text without decoration
+- Minimal visual distraction
+- No network requests for metadata
+
+### Converting Individual Links
+
+Long-press any link or chip to show a conversion menu with options to:
+
+- Show as Chip
+- Show as Preview (only for single links in paragraphs)
+- Show as Plain Link
+
+This lets you override the default mode for specific links.
+
 ## Settings
 
-Access link unfurling settings from **Settings > oEmbed**:
+Access link unfurling settings from **Settings > oEmbed** (Desktop) or **Settings > Links** (iOS):
 
 ### Enable Discovery
 
@@ -109,12 +145,20 @@ NoteCove periodically checks for updates to the oEmbed provider registry to supp
 - Number of known providers
 - Option to manually check for updates
 
-## Keyboard Shortcuts
+## Keyboard Shortcuts (Desktop)
 
 | Action      | Shortcut           |
 | ----------- | ------------------ |
 | Insert link | `Cmd+K` / `Ctrl+K` |
 | Paste URL   | `Cmd+V` / `Ctrl+V` |
+
+## Touch Gestures (iOS)
+
+| Action       | Gesture                         |
+| ------------ | ------------------------------- |
+| Open link    | Tap chip or link                |
+| Convert link | Long-press chip or link (500ms) |
+| Insert link  | Type or paste URL               |
 
 ## Fallback Behavior
 
@@ -126,10 +170,11 @@ When a URL can't be unfurled:
 
 ## Privacy Considerations
 
-- Preview fetching happens through your machine, not a central server
+- Preview fetching happens through your device, not a central server
 - Cached data is stored locally in your application data
 - No tracking or analytics on which links you unfurl
 - Discovery requests go directly to the target website
+- **iOS Paranoid Mode**: Enable in Settings > Privacy to completely disable all network features including link previews
 
 ## Performance
 

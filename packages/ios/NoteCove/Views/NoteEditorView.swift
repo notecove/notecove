@@ -1074,6 +1074,17 @@ struct TipTapWebView: UIViewRepresentable {
             case "ready":
                 print("[TipTapWebView] Editor ready")
                 parent.onReady?()
+
+                // Set link display preference from UserDefaults
+                let linkDisplayMode = UserDefaults.standard.string(forKey: "linkDisplayMode") ?? "Unfurl"
+                let editorPref: String
+                switch linkDisplayMode {
+                case "Chip": editorPref = "chip"
+                case "Plain Link": editorPref = "link"
+                default: editorPref = "unfurl"
+                }
+                callJS("NoteCoveEditor.setLinkDisplayPreference('\(editorPref)')")
+
                 loadContent()
 
             case "loaded":

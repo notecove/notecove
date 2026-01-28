@@ -5,7 +5,7 @@ import GRDB
 
 /// Database schema version
 /// Matches desktop schema for compatibility
-let schemaVersion = 11
+let schemaVersion = 12
 
 // MARK: - Note Record
 
@@ -497,5 +497,76 @@ struct CommentRecord: Codable, FetchableRecord, PersistableRecord, Identifiable 
 
     enum Columns: String, ColumnExpression {
         case id, authorProfileId = "author_profile_id", content, created
+    }
+}
+
+// MARK: - OEmbed Cache Records
+
+/// Favicon cache entry - stores favicons as base64 data URLs
+/// Keyed by domain for fast lookup
+struct FaviconCacheRecord: Codable, FetchableRecord, PersistableRecord {
+    var domain: String  // Primary key, e.g., "youtube.com"
+    var dataUrl: String  // Base64 data URL, e.g., "data:image/png;base64,..."
+    var fetchedAt: Int64  // Timestamp in milliseconds
+
+    static let databaseTableName = "favicon_cache"
+
+    enum CodingKeys: String, CodingKey {
+        case domain
+        case dataUrl = "data_url"
+        case fetchedAt = "fetched_at"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case domain
+        case dataUrl = "data_url"
+        case fetchedAt = "fetched_at"
+    }
+}
+
+/// Thumbnail cache entry - stores preview thumbnails as base64 data URLs
+/// Keyed by original URL for exact matching
+struct ThumbnailCacheRecord: Codable, FetchableRecord, PersistableRecord {
+    var url: String  // Primary key - original thumbnail URL
+    var dataUrl: String  // Base64 data URL
+    var sizeBytes: Int  // Size for cache management
+    var fetchedAt: Int64  // Timestamp in milliseconds
+
+    static let databaseTableName = "thumbnail_cache"
+
+    enum CodingKeys: String, CodingKey {
+        case url
+        case dataUrl = "data_url"
+        case sizeBytes = "size_bytes"
+        case fetchedAt = "fetched_at"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case url
+        case dataUrl = "data_url"
+        case sizeBytes = "size_bytes"
+        case fetchedAt = "fetched_at"
+    }
+}
+
+/// OEmbed fetch cache entry - stores raw oEmbed/OpenGraph JSON responses
+/// Used for session-level deduplication and offline access
+struct OEmbedFetchCacheRecord: Codable, FetchableRecord, PersistableRecord {
+    var url: String  // Primary key - URL being unfurled
+    var rawJson: String  // Complete oEmbed/metadata JSON
+    var fetchedAt: Int64  // Timestamp in milliseconds
+
+    static let databaseTableName = "oembed_fetch_cache"
+
+    enum CodingKeys: String, CodingKey {
+        case url
+        case rawJson = "raw_json"
+        case fetchedAt = "fetched_at"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case url
+        case rawJson = "raw_json"
+        case fetchedAt = "fetched_at"
     }
 }

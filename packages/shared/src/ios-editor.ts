@@ -6,8 +6,8 @@
  */
 
 import { Editor, Node, Mark, mergeAttributes, Extension } from '@tiptap/core';
-import { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Node as ProseMirrorNode, ResolvedPos, Mark as ProseMirrorMark } from '@tiptap/pm/model';
+import { Plugin, PluginKey, TextSelection, EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { StarterKit } from '@tiptap/starter-kit';
 import { Underline } from '@tiptap/extension-underline';
@@ -1868,6 +1868,7 @@ const iOSOEmbedUnfurl = Node.create({
       const wrapper = document.createElement('div');
       wrapper.className = 'oembed-unfurl-wrapper';
       wrapper.contentEditable = 'false';
+      wrapper.setAttribute('data-url', node.attrs['url']);
 
       const renderCard = (attrs: OEmbedUnfurlAttrs) => {
         const domain = extractDomain(attrs.url);
@@ -2188,6 +2189,123 @@ const iOSCommentMark = Mark.create({
 });
 
 /**
+ * Link Context Detection Utilities
+ *
+ * Determines how web links should be displayed based on their context in the document.
+ * Links in headings, lists, and blockquotes render as chips.
+ * Links in paragraphs can render as unfurl cards (unless there are multiple links).
+ * Links in code blocks are not decorated.
+ */
+type LinkContext = 'heading' | 'list' | 'blockquote' | 'paragraph' | 'code' | 'table' | 'other';
+
+/**
+ * Global link display preference for iOS.
+ * Defaults to 'unfurl' - single links in paragraphs unfurl, others chip.
+ * TODO: Will be configurable via Settings in Phase G
+ */
+type LinkDisplayPreference = 'unfurl' | 'chip' | 'link' | 'none';
+let iosLinkDisplayPreference: LinkDisplayPreference = 'unfurl';
+
+function getIOSLinkDisplayPreference(): LinkDisplayPreference {
+  return iosLinkDisplayPreference;
+}
+
+function setIOSLinkDisplayPreference(pref: LinkDisplayPreference): void {
+  iosLinkDisplayPreference = pref;
+}
+
+/**
+ * Detect the block context for a link at a given position
+ */
+function detectLinkContext(state: EditorState, pos: number): LinkContext {
+  const $pos = state.doc.resolve(pos);
+
+  // Walk up the node tree to find the parent block type
+  for (let depth = $pos.depth; depth >= 0; depth--) {
+    const node = $pos.node(depth);
+    const nodeName = node.type.name;
+
+    switch (nodeName) {
+      case 'heading':
+        return 'heading';
+      case 'listItem':
+      case 'taskItem':
+      case 'bulletList':
+      case 'orderedList':
+      case 'taskList':
+        return 'list';
+      case 'blockquote':
+        return 'blockquote';
+      case 'codeBlock':
+        return 'code';
+      case 'table':
+      case 'tableRow':
+      case 'tableCell':
+      case 'tableHeader':
+        return 'table';
+      case 'paragraph':
+        // Continue searching - might be inside a list or blockquote
+        continue;
+      default:
+        // Continue searching
+        continue;
+    }
+  }
+
+  // If we found a paragraph without special parent, it's a standalone paragraph
+  for (let depth = $pos.depth; depth >= 0; depth--) {
+    const node = $pos.node(depth);
+    if (node.type.name === 'paragraph') {
+      return 'paragraph';
+    }
+  }
+
+  return 'other';
+}
+
+/**
+ * Count the number of web links in the same paragraph as the given position
+ */
+function countLinksInParagraph(state: EditorState, pos: number): number {
+  const $pos = state.doc.resolve(pos);
+
+  // Find the paragraph node containing this position
+  let paragraphNode = null;
+
+  for (let depth = $pos.depth; depth >= 0; depth--) {
+    const node = $pos.node(depth);
+    if (node.type.name === 'paragraph') {
+      paragraphNode = node;
+      break;
+    }
+  }
+
+  if (!paragraphNode) {
+    return 0;
+  }
+
+  // Count links in the paragraph
+  let linkCount = 0;
+  const seenHrefs = new Set<string>();
+
+  paragraphNode.descendants((node) => {
+    if (node.isText) {
+      const linkMark = node.marks.find((m) => m.type.name === 'link');
+      if (linkMark) {
+        const href = linkMark.attrs['href'] as string;
+        if (!seenHrefs.has(href)) {
+          seenHrefs.add(href);
+          linkCount++;
+        }
+      }
+    }
+    return true;
+  });
+
+  return linkCount;
+}
+
+/**
  * iOS WebLink Extension
  *
  * Extends TipTap's Link with displayMode attribute for chip/unfurl/link display.
@@ -2264,6 +2382,8 @@ const iOSWebLink = Link.extend({
     return {
       ...this.parent?.(),
       openOnClick: false,
+      autolink: true, // Automatically convert URLs to links on typing
+      linkOnPaste: true, // Automatically convert pasted URLs to links
       HTMLAttributes: {
         class: 'web-link',
         rel: 'noopener noreferrer',
@@ -2313,7 +2433,480 @@ const iOSWebLink = Link.extend({
       },
     });
 
-    return [chipDecorationPlugin, ...parentPlugins];
+    // Setup long-press handler for link conversion menu
+    // Shows a popover menu for converting between chip/unfurl/link display modes
+    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+    let longPressTarget: HTMLElement | null = null;
+    let linkMenuElement: HTMLElement | null = null;
+
+    // Create and show the link menu
+    const showLinkMenu = (
+      x: number,
+      y: number,
+      from: number,
+      to: number,
+      url: string,
+      currentMode: string,
+      canUnfurl: boolean
+    ) => {
+      // Remove existing menu if any
+      if (linkMenuElement) {
+        linkMenuElement.remove();
+        linkMenuElement = null;
+      }
+
+      const menu = document.createElement('div');
+      menu.className = 'link-conversion-menu';
+      menu.style.cssText = `
+        position: fixed;
+        left: ${x}px;
+        top: ${y}px;
+        background: var(--background-color, #fff);
+        border: 1px solid var(--border-color, #ccc);
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 10000;
+        overflow: hidden;
+        min-width: 160px;
+      `;
+
+      const createItem = (
+        label: string,
+        icon: string,
+        mode: 'chip' | 'unfurl' | 'link',
+        disabled = false
+      ) => {
+        const item = document.createElement('button');
+        item.className = 'link-menu-item';
+        item.disabled = disabled;
+        item.style.cssText = `
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          width: 100%;
+          padding: 12px 16px;
+          border: none;
+          background: ${currentMode === mode ? 'var(--selection-color, #e6f2ff)' : 'transparent'};
+          text-align: left;
+          font-size: 16px;
+          cursor: pointer;
+          opacity: ${disabled ? '0.5' : '1'};
+        `;
+        item.innerHTML = `<span style="font-size: 20px;">${icon}</span><span>${label}</span>`;
+        if (!disabled) {
+          item.onclick = () => {
+            menu.remove();
+            linkMenuElement = null;
+            NoteCoveEditor.convertLinkDisplayMode(from, to, url, mode);
+          };
+        }
+        return item;
+      };
+
+      menu.appendChild(createItem('Show as Chip', '🏷️', 'chip'));
+      menu.appendChild(
+        createItem('Show as Preview', '📋', 'unfurl', !canUnfurl && currentMode !== 'unfurl')
+      );
+      menu.appendChild(createItem('Show as Plain Link', '🔗', 'link'));
+
+      // Add cancel button
+      const cancelItem = document.createElement('button');
+      cancelItem.className = 'link-menu-item';
+      cancelItem.style.cssText = `
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 12px 16px;
+        border: none;
+        border-top: 1px solid var(--border-color, #ccc);
+        background: transparent;
+        text-align: left;
+        font-size: 16px;
+        cursor: pointer;
+        color: #999;
+      `;
+      cancelItem.innerHTML = `<span style="font-size: 20px;">✕</span><span>Cancel</span>`;
+      cancelItem.onclick = () => {
+        menu.remove();
+        linkMenuElement = null;
+      };
+      menu.appendChild(cancelItem);
+
+      document.body.appendChild(menu);
+      linkMenuElement = menu;
+
+      // Adjust position if menu goes off screen
+      const rect = menu.getBoundingClientRect();
+      if (rect.right > window.innerWidth) {
+        menu.style.left = `${window.innerWidth - rect.width - 10}px`;
+      }
+      if (rect.bottom > window.innerHeight) {
+        menu.style.top = `${y - rect.height}px`;
+      }
+
+      // Close on tap outside
+      const closeHandler = (e: Event) => {
+        if (!menu.contains(e.target as Node)) {
+          menu.remove();
+          linkMenuElement = null;
+          document.removeEventListener('touchstart', closeHandler);
+          document.removeEventListener('click', closeHandler);
+        }
+      };
+      setTimeout(() => {
+        document.addEventListener('touchstart', closeHandler);
+        document.addEventListener('click', closeHandler);
+      }, 100);
+    };
+
+    const linkLongPressPlugin = new Plugin({
+      key: new PluginKey('iOSWebLinkLongPress'),
+      view() {
+        return {
+          update(view) {
+            const editorDom = view.dom;
+
+            // Attach long-press handlers to editor
+            const handleTouchStart = (e: TouchEvent) => {
+              const target = e.target as HTMLElement;
+              const touch = e.touches[0];
+
+              // Check if touching a chip, link, or unfurl wrapper
+              const chip = target.closest('.link-chip');
+              const link = target.closest('a.web-link');
+              const unfurlWrapper = target.closest('.oembed-unfurl-wrapper');
+
+              if (chip || link || unfurlWrapper) {
+                longPressTarget = (chip || link || unfurlWrapper) as HTMLElement;
+                const touchX = touch.clientX;
+                const touchY = touch.clientY;
+
+                longPressTimer = setTimeout(() => {
+                  if (!longPressTarget) return;
+
+                  let url: string | null | undefined;
+                  if (chip) {
+                    url = chip.getAttribute('data-url');
+                  } else if (link) {
+                    url = (link as HTMLAnchorElement).href;
+                  } else if (unfurlWrapper) {
+                    url = unfurlWrapper.getAttribute('data-url');
+                  }
+                  if (!url) return;
+
+                  // Find link position in document
+                  let pos = view.posAtDOM(longPressTarget, 0);
+
+                  // If it's an unfurl wrapper, we need to search the paragraph before it
+                  // because the link is in the paragraph, not in the unfurl block
+                  if (unfurlWrapper) {
+                    // The unfurl block is at pos, so the paragraph before it ends at pos - 1
+                    const $pos = view.state.doc.resolve(Math.max(0, pos - 1));
+                    // Go up to find the paragraph
+                    for (let d = $pos.depth; d >= 0; d--) {
+                      const node = $pos.node(d);
+                      if (node.type.name === 'paragraph') {
+                        pos = $pos.start(d);
+                        break;
+                      }
+                    }
+                  }
+
+                  // Find the link mark at this position
+                  let linkMark: ProseMirrorMark | null = null;
+                  let linkFrom = pos;
+                  let linkTo = pos;
+
+                  view.state.doc.nodesBetween(
+                    Math.max(0, pos - 1),
+                    Math.min(view.state.doc.content.size, pos + 200),
+                    (node, nodePos) => {
+                      if (node.isText && !linkMark) {
+                        const mark = node.marks.find((m) => m.type.name === 'link');
+                        if (mark && mark.attrs['href'] === url) {
+                          linkMark = mark;
+                          linkFrom = nodePos;
+                          linkTo = nodePos + node.nodeSize;
+                        }
+                      }
+                      return !linkMark;
+                    }
+                  );
+
+                  if (!linkMark) return;
+
+                  const currentMode = (linkMark.attrs['displayMode'] as string) || 'auto';
+                  const context = detectLinkContext(view.state, pos);
+                  const linkCount =
+                    context === 'paragraph' ? countLinksInParagraph(view.state, pos) : 0;
+                  const canUnfurl = context === 'paragraph' && linkCount === 1;
+
+                  // Show the menu at touch position
+                  showLinkMenu(touchX, touchY, linkFrom, linkTo, url, currentMode, canUnfurl);
+                }, 500); // 500ms long press
+              }
+            };
+
+            const handleTouchEnd = () => {
+              if (longPressTimer) {
+                clearTimeout(longPressTimer);
+                longPressTimer = null;
+              }
+              longPressTarget = null;
+            };
+
+            const handleTouchMove = () => {
+              // Cancel long press on movement
+              if (longPressTimer) {
+                clearTimeout(longPressTimer);
+                longPressTimer = null;
+              }
+              longPressTarget = null;
+            };
+
+            editorDom.addEventListener('touchstart', handleTouchStart, { passive: true });
+            editorDom.addEventListener('touchend', handleTouchEnd, { passive: true });
+            editorDom.addEventListener('touchmove', handleTouchMove, { passive: true });
+            editorDom.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+          },
+          destroy() {
+            // Cleanup handled by editor destroy
+            if (linkMenuElement) {
+              linkMenuElement.remove();
+              linkMenuElement = null;
+            }
+          },
+        };
+      },
+    });
+
+    // Plugin to bake in displayMode when links are created
+    // This ensures changing global preferences doesn't affect existing links
+    const displayModeBakeInPlugin = new Plugin({
+      key: new PluginKey('iOSWebLinkDisplayModeBakeIn'),
+
+      appendTransaction: (transactions, oldState, newState) => {
+        // Only process if document changed
+        if (!transactions.some((tr) => tr.docChanged)) {
+          return null;
+        }
+
+        const globalPreference = getIOSLinkDisplayPreference();
+
+        // Track positions of links in old state
+        const oldLinkPositions = new Set<string>();
+        oldState.doc.descendants((node, pos) => {
+          if (!node.isText) return true;
+          const linkMark = node.marks.find((m) => m.type.name === 'link');
+          if (linkMark) {
+            const href = linkMark.attrs['href'] as string;
+            oldLinkPositions.add(`${pos}:${href}`);
+          }
+          return true;
+        });
+
+        // Find new links with 'auto' displayMode and bake in the appropriate mode
+        const linksToUpdate: {
+          pos: number;
+          nodeSize: number;
+          mark: ProseMirrorMark;
+          newDisplayMode: string;
+        }[] = [];
+
+        newState.doc.descendants((node, pos) => {
+          if (!node.isText) return true;
+
+          const linkMark = node.marks.find((m) => m.type.name === 'link');
+          if (!linkMark) return true;
+
+          const href = linkMark.attrs['href'] as string;
+          const key = `${pos}:${href}`;
+
+          // Skip if this exact link existed before
+          if (oldLinkPositions.has(key)) return true;
+
+          // CRITICAL: Never override an explicitly set displayMode
+          // This preserves the creating editor's decision across sync
+          const currentDisplayMode = linkMark.attrs['displayMode'] as string | undefined;
+          if (
+            currentDisplayMode === 'link' ||
+            currentDisplayMode === 'chip' ||
+            currentDisplayMode === 'unfurl'
+          ) {
+            return true; // Already has explicit displayMode, don't change it
+          }
+
+          // Determine the display mode to bake in based on global preference and context
+          let newDisplayMode: string;
+          if (globalPreference === 'none') {
+            newDisplayMode = 'link';
+          } else if (globalPreference === 'chip') {
+            newDisplayMode = 'chip';
+          } else if (globalPreference === 'link') {
+            newDisplayMode = 'link';
+          } else {
+            // 'unfurl' preference - check context
+            const context = detectLinkContext(newState, pos);
+            if (context === 'paragraph') {
+              const linkCount = countLinksInParagraph(newState, pos);
+              newDisplayMode = linkCount === 1 ? 'unfurl' : 'chip';
+            } else if (context === 'code') {
+              newDisplayMode = 'link';
+            } else {
+              newDisplayMode = 'chip';
+            }
+          }
+
+          linksToUpdate.push({ pos, nodeSize: node.nodeSize, mark: linkMark, newDisplayMode });
+          return true;
+        });
+
+        // No links to update
+        if (linksToUpdate.length === 0) {
+          return null;
+        }
+
+        // Create transaction to update displayMode
+        let tr = newState.tr;
+        const linkMarkType = newState.schema.marks['link'];
+        if (!linkMarkType) return null;
+
+        // Process in reverse order to maintain positions
+        for (const { pos, nodeSize, mark, newDisplayMode } of linksToUpdate.reverse()) {
+          const newMark = linkMarkType.create({
+            ...mark.attrs,
+            displayMode: newDisplayMode,
+          });
+          tr = tr.removeMark(pos, pos + nodeSize, mark).addMark(pos, pos + nodeSize, newMark);
+        }
+
+        return tr;
+      },
+    });
+
+    // Auto-unfurl plugin - inserts OEmbedUnfurl blocks when links are added in paragraphs
+    // Only active when the link's displayMode is 'unfurl'
+    const autoUnfurlPluginKey = new PluginKey('iOSWebLinkAutoUnfurl');
+    const autoUnfurlPlugin = new Plugin({
+      key: autoUnfurlPluginKey,
+
+      appendTransaction: (transactions, oldState, newState) => {
+        // Only process if document changed
+        if (!transactions.some((tr) => tr.docChanged)) {
+          return null;
+        }
+
+        // Skip if this transaction is from convertLinkDisplayMode (it handles unfurl insertion itself)
+        const skipAutoUnfurl = transactions.some(
+          (tr) => tr.getMeta('iOSWebLinkAutoUnfurl')?.skipAutoUnfurl
+        );
+        if (skipAutoUnfurl) {
+          return null;
+        }
+
+        // Find new links added in this transaction
+        const newLinks: { url: string; linkFrom: number; linkTo: number; paragraphEnd: number }[] =
+          [];
+
+        // Track positions of links in old state
+        const oldLinkPositions = new Set<string>();
+        oldState.doc.descendants((node, pos) => {
+          if (!node.isText) return true;
+          const linkMark = node.marks.find((m) => m.type.name === 'link');
+          if (linkMark) {
+            const href = linkMark.attrs['href'] as string;
+            oldLinkPositions.add(`${pos}:${href}`);
+          }
+          return true;
+        });
+
+        // Find links in new state that weren't in old state
+        newState.doc.descendants((node, pos) => {
+          if (!node.isText) return true;
+
+          const linkMark = node.marks.find((m) => m.type.name === 'link');
+          if (!linkMark) return true;
+
+          const href = linkMark.attrs['href'] as string;
+          const displayMode = linkMark.attrs['displayMode'] as string | undefined;
+
+          // Only process links with displayMode='unfurl'
+          if (displayMode !== 'unfurl') return true;
+
+          const key = `${pos}:${href}`;
+
+          // Skip if this exact link existed before (even with different displayMode)
+          // This prevents re-processing when displayMode changes
+          if (oldLinkPositions.has(key)) return true;
+
+          // Check context - only unfurl in paragraph
+          const context = detectLinkContext(newState, pos);
+          if (context !== 'paragraph') return true;
+
+          // Find the end of the paragraph
+          const $pos = newState.doc.resolve(pos);
+          const paragraphEnd = $pos.end($pos.depth);
+
+          // Check if unfurl already exists after this paragraph for this URL
+          const nextPos = paragraphEnd + 1;
+          if (nextPos < newState.doc.content.size) {
+            const nextNode = newState.doc.nodeAt(nextPos);
+            if (nextNode?.type.name === 'oembedUnfurl' && nextNode.attrs['url'] === href) {
+              return true; // Already has unfurl for this URL
+            }
+          }
+
+          // Store link start position (current pos) and calculate end
+          const linkFrom = pos;
+          const linkTo = pos + node.nodeSize;
+
+          newLinks.push({ url: href, linkFrom, linkTo, paragraphEnd });
+          return true;
+        });
+
+        // No new single-link paragraphs found
+        if (newLinks.length === 0) {
+          return null;
+        }
+
+        // Create transaction to insert unfurl blocks and remove link text
+        let tr = newState.tr;
+
+        // Process in reverse order to maintain positions
+        for (const link of newLinks.reverse()) {
+          // Get the OEmbedUnfurl node type
+          const unfurlType = newState.schema.nodes['oembedUnfurl'];
+          if (!unfurlType) {
+            continue;
+          }
+
+          // Create the unfurl node
+          const unfurlNode = unfurlType.create({
+            url: link.url,
+            isLoading: true,
+          });
+
+          // Insert after the paragraph (paragraphEnd + 1 is after the closing tag)
+          tr = tr.insert(link.paragraphEnd + 1, unfurlNode);
+
+          // Note: We don't delete the link text - CSS decorations hide it with 'web-link-hidden'
+          // Keeping the link text in the document allows proper conversion between modes
+        }
+
+        return tr;
+      },
+    });
+
+    // Put our plugins BEFORE parentPlugins so they run first
+    // Order: chip decorations, displayMode bake-in, auto-unfurl, long-press, then parent plugins
+    return [
+      chipDecorationPlugin,
+      displayModeBakeInPlugin,
+      autoUnfurlPlugin,
+      linkLongPressPlugin,
+      ...parentPlugins,
+    ];
   },
 });
 
@@ -2824,6 +3417,125 @@ const NoteCoveEditor = {
 
   unsetLink() {
     editor?.chain().focus().unsetLink().run();
+  },
+
+  // MARK: - Link Display Preference
+
+  /**
+   * Set the global link display preference.
+   * This affects how newly created links are displayed.
+   *
+   * @param preference - 'unfurl' (single links unfurl), 'chip' (all chips), 'link' (plain links), 'none' (no decoration)
+   */
+  setLinkDisplayPreference(preference: 'unfurl' | 'chip' | 'link' | 'none') {
+    setIOSLinkDisplayPreference(preference);
+  },
+
+  /**
+   * Get the current link display preference.
+   */
+  getLinkDisplayPreference(): 'unfurl' | 'chip' | 'link' | 'none' {
+    return getIOSLinkDisplayPreference();
+  },
+
+  /**
+   * Convert a specific link's display mode.
+   * Called by Swift after user selects from the link conversion menu.
+   *
+   * @param from - Start position of the link
+   * @param to - End position of the link
+   * @param url - The link URL
+   * @param newMode - 'chip', 'unfurl', or 'link'
+   */
+  convertLinkDisplayMode(
+    from: number,
+    to: number,
+    url: string,
+    newMode: 'chip' | 'unfurl' | 'link'
+  ) {
+    if (!editor) {
+      console.error('[NoteCoveEditor] convertLinkDisplayMode: editor not initialized');
+      return;
+    }
+
+    const { state, dispatch } = editor.view;
+    const linkMarkType = state.schema.marks['link'];
+    if (!linkMarkType) return;
+
+    let tr = state.tr;
+
+    // Check current displayMode
+    // Link text is always present (hidden via CSS decorations when displayMode='unfurl')
+    let currentMode: string | undefined;
+    try {
+      const node = state.doc.nodeAt(from);
+      if (node) {
+        const existingLinkMark = node.marks.find((m) => m.type === linkMarkType);
+        currentMode = existingLinkMark?.attrs['displayMode'];
+      }
+    } catch (e) {
+      // Position invalid
+      console.error('[convertLinkDisplayMode] Invalid position:', from, e);
+      return;
+    }
+
+    // Find paragraph for inserting/removing unfurl block
+    const $pos = state.doc.resolve(from);
+    const paragraphEnd = $pos.end($pos.depth);
+    const nextPos = paragraphEnd + 1;
+
+    // If converting TO unfurl, insert unfurl block
+    if (newMode === 'unfurl' && currentMode !== 'unfurl') {
+      if (nextPos < state.doc.content.size) {
+        const nextNode = state.doc.nodeAt(nextPos);
+        // Check if there's already an unfurl for this URL
+        if (nextNode?.type.name !== 'oembedUnfurl' || nextNode.attrs['url'] !== url) {
+          // Either no unfurl, or unfurl for different URL - safe to insert
+          const unfurlType = state.schema.nodes['oembedUnfurl'];
+          if (unfurlType) {
+            const unfurlNode = unfurlType.create({
+              url,
+              isLoading: true,
+            });
+            tr = tr.insert(paragraphEnd + 1, unfurlNode);
+          }
+        }
+      } else {
+        // No node after paragraph, safe to insert
+        const unfurlType = state.schema.nodes['oembedUnfurl'];
+        if (unfurlType) {
+          const unfurlNode = unfurlType.create({
+            url,
+            isLoading: true,
+          });
+          tr = tr.insert(paragraphEnd + 1, unfurlNode);
+        }
+      }
+    }
+
+    // If converting FROM unfurl to something else, remove unfurl block
+    if (currentMode === 'unfurl' && newMode !== 'unfurl') {
+      if (nextPos < state.doc.content.size) {
+        const nextNode = state.doc.nodeAt(nextPos);
+        if (nextNode?.type.name === 'oembedUnfurl' && nextNode.attrs['url'] === url) {
+          tr = tr.delete(nextPos, nextPos + nextNode.nodeSize);
+        }
+      }
+    }
+
+    // Update the link mark's displayMode (link text stays in document, CSS hides it if needed)
+    const newMark = linkMarkType.create({ href: url, displayMode: newMode });
+    tr = tr.removeMark(from, to, linkMarkType);
+    tr = tr.addMark(from, to, newMark);
+
+    // Force chip plugin to refresh decorations
+    tr = tr.setMeta(chipPluginKey, { refresh: true });
+
+    // Tell autoUnfurlPlugin to skip this transaction (we handled unfurl insertion/removal)
+    tr = tr.setMeta('iOSWebLinkAutoUnfurl', { skipAutoUnfurl: true });
+
+    dispatch(tr);
+    editor.commands.focus();
   },
 
   // MARK: - Image Commands

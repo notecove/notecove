@@ -60,8 +60,6 @@ Look at the desktop implementation for guidance:
 
 ## oEmbed Providers
 
-Common providers to support:
-
 - YouTube, Vimeo (video)
 - Twitter/X (tweets)
 - GitHub (repos, gists)

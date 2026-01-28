@@ -684,9 +684,16 @@ export const WebLink = Link.extend({
           // Skip if this exact link existed before
           if (oldLinkPositions.has(key)) return true;
 
-          // Skip if displayMode is already explicitly set (not 'auto')
+          // CRITICAL: Never override an explicitly set displayMode
+          // This preserves the creating editor's decision across sync
           const currentDisplayMode = linkMark.attrs['displayMode'] as string | undefined;
-          if (currentDisplayMode && currentDisplayMode !== 'auto') return true;
+          if (
+            currentDisplayMode === 'link' ||
+            currentDisplayMode === 'chip' ||
+            currentDisplayMode === 'unfurl'
+          ) {
+            return true; // Already has explicit displayMode, don't change it
+          }
 
           // Determine the display mode to bake in based on global preference and context
           let newDisplayMode: string;
@@ -736,12 +743,21 @@ export const WebLink = Link.extend({
 
     // Auto-unfurl plugin - inserts OEmbedUnfurl blocks when links are added in paragraphs
     // Only active when the link's displayMode is 'unfurl'
+    const autoUnfurlPluginKey = new PluginKey('webLinkAutoUnfurl');
     const autoUnfurlPlugin = new Plugin({
-      key: new PluginKey('webLinkAutoUnfurl'),
+      key: autoUnfurlPluginKey,
 
       appendTransaction: (transactions, oldState, newState) => {
         // Only process if document changed
         if (!transactions.some((tr) => tr.docChanged)) {
+          return null;
+        }
+
+        // Skip if this transaction is from convertLinkDisplayMode (it handles unfurl insertion itself)
+        const skipAutoUnfurl = transactions.some(
+          (tr) => tr.getMeta(autoUnfurlPluginKey)?.skipAutoUnfurl
+        );
+        if (skipAutoUnfurl) {
           return null;
         }
 
@@ -785,12 +801,12 @@ export const WebLink = Link.extend({
           const $pos = newState.doc.resolve(pos);
           const paragraphEnd = $pos.end($pos.depth);
 
-          // Check if unfurl already exists after this paragraph
+          // Check if unfurl already exists after this paragraph for this URL
           const nextPos = paragraphEnd + 1;
           if (nextPos < newState.doc.content.size) {
             const nextNode = newState.doc.nodeAt(nextPos);
-            if (nextNode?.type.name === 'oembedUnfurl') {
-              return true; // Already has unfurl
+            if (nextNode?.type.name === 'oembedUnfurl' && nextNode.attrs['url'] === href) {
+              return true; // Already has unfurl for this URL
             }
           }
 

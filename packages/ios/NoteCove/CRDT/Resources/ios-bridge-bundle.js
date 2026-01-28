@@ -9918,7 +9918,9 @@ ${err.toString()}`);
      * Extract all projects
      */
     extractAllProjects() {
-      console.log(`[ProjectsDoc] extractAllProjects called, this.projects.size = ${this.projects.size}`);
+      console.log(
+        `[ProjectsDoc] extractAllProjects called, this.projects.size = ${this.projects.size}`
+      );
       const projects = [];
       let index = 0;
       for (const [projectId] of this.projects) {
@@ -10906,7 +10908,7 @@ ${err.toString()}`);
   function parseActivityFilename(filename) {
     if (!filename.endsWith(".log")) return null;
     const baseName = filename.slice(0, -4);
-    const isValidIdLength = (s) => s.length === 22 || s.length === 36 || s.startsWith("ios-");
+    const isValidIdLength = (s) => s.length >= 10;
     const dotIndex = baseName.lastIndexOf(".");
     if (dotIndex !== -1) {
       const firstPart = baseName.slice(0, dotIndex);
@@ -11344,10 +11346,14 @@ ${err.toString()}`);
                 itemText += String(child.toString());
               }
             });
-            console.log(`      Text content: "${itemText.substring(0, 100)}${itemText.length > 100 ? "..." : ""}"`);
+            console.log(
+              `      Text content: "${itemText.substring(0, 100)}${itemText.length > 100 ? "..." : ""}"`
+            );
           } else if (item instanceof YXmlText) {
             const text2 = String(item.toString());
-            console.log(`  [${index}] XmlText: "${text2.substring(0, 100)}${text2.length > 100 ? "..." : ""}"`);
+            console.log(
+              `  [${index}] XmlText: "${text2.substring(0, 100)}${text2.length > 100 ? "..." : ""}"`
+            );
           }
         });
       }
@@ -11379,7 +11385,9 @@ ${err.toString()}`);
       const preview = previewText.trim().slice(0, 200);
       if (isTask) {
         console.log(`[ios-bridge] Extracted title: "${title}"`);
-        console.log(`[ios-bridge] Extracted preview: "${preview.substring(0, 100)}${preview.length > 100 ? "..." : ""}"`);
+        console.log(
+          `[ios-bridge] Extracted preview: "${preview.substring(0, 100)}${preview.length > 100 ? "..." : ""}"`
+        );
       }
       const now = Date.now();
       return {
@@ -11969,7 +11977,7 @@ ${err.toString()}`);
           projectsDoc.applyUpdate(updateData);
           recordCount++;
         } catch (error) {
-          console.log(`[ios-bridge] End of log file or error: ${error}`);
+          console.log("[ios-bridge] End of log file or error:", error);
           break;
         }
       }
@@ -11994,14 +12002,14 @@ ${err.toString()}`);
           console.log(`[ios-bridge] Sync message type: ${syncMessageType}`);
         }
       } catch (e) {
-        console.log(`[ios-bridge] Could not decode update metadata: ${e}`);
+        console.log("[ios-bridge] Could not decode update metadata:", e);
       }
       try {
         projectsDoc.applyUpdate(updateBytes);
         console.log(`[ios-bridge] Update applied successfully`);
         console.log(`[ios-bridge] Doc.guid after apply: ${projectsDoc.doc.guid}`);
       } catch (error) {
-        console.log(`[ios-bridge] ERROR applying update: ${error}`);
+        console.log("[ios-bridge] ERROR applying update:", error);
         throw error;
       }
       const projectsMap = projectsDoc.doc.getMap("projects");
@@ -12279,18 +12287,33 @@ ${err.toString()}`);
       for (const line of newLines) {
         const parts = line.split("|");
         if (parts.length < 2) continue;
-        const noteId = parts[0];
-        if (!noteId) continue;
+        let noteId;
         let sequence;
         let profileId;
+        let itemType = null;
         if (parts.length >= 3) {
-          profileId = parts[1] ?? "";
-          sequence = parseInt(parts[2] ?? "0");
+          const firstPart = parts[0];
+          if (firstPart === "note" || firstPart === "task" || firstPart === "folder" || firstPart === "project" || firstPart === "media-note" || firstPart === "media-task") {
+            itemType = firstPart;
+            noteId = parts[1] ?? "";
+            sequence = parseInt(parts[2] ?? "0");
+            profileId = otherInstanceId;
+          } else {
+            noteId = firstPart ?? "";
+            profileId = parts[1] ?? "";
+            sequence = parseInt(parts[2] ?? "0");
+          }
         } else {
+          noteId = parts[0] ?? "";
+          if (!noteId) continue;
           const profileSeq = parts[1] ?? "";
           const seqParts = profileSeq.split("_");
           sequence = parseInt(seqParts[seqParts.length - 1] ?? "0");
           profileId = seqParts.slice(0, -1).join("_");
+        }
+        if (!noteId) continue;
+        if (itemType && itemType !== "note" && itemType !== "task") {
+          continue;
         }
         results.push({
           noteId,

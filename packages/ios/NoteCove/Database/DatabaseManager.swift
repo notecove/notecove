@@ -99,6 +99,11 @@ final class DatabaseManager: ObservableObject {
             try self.updateTaskSlugColumns(in: db)
         }
 
+        // Migration 6: Add oEmbed cache tables
+        migrator.registerMigration("v6_oembed_cache") { db in
+            try self.createOEmbedCacheTables(in: db)
+        }
+
         try migrator.migrate(dbPool)
     }
 
@@ -421,6 +426,36 @@ final class DatabaseManager: ObservableObject {
 
         // Re-enable foreign keys
         try db.execute(sql: "PRAGMA foreign_keys = ON")
+    }
+
+    /// Create oEmbed cache tables for v6 migration
+    /// Matches desktop schema for cache interoperability
+    nonisolated private func createOEmbedCacheTables(in db: Database) throws {
+        // Favicon cache - stores favicons as base64 data URLs
+        try db.create(table: "favicon_cache", ifNotExists: true) { t in
+            t.column("domain", .text).primaryKey()  // e.g., "youtube.com"
+            t.column("data_url", .text).notNull()   // Base64 data URL
+            t.column("fetched_at", .integer).notNull()  // Timestamp
+        }
+
+        // Thumbnail cache - stores preview images as base64 data URLs
+        try db.create(table: "thumbnail_cache", ifNotExists: true) { t in
+            t.column("url", .text).primaryKey()     // Original thumbnail URL
+            t.column("data_url", .text).notNull()   // Base64 data URL
+            t.column("size_bytes", .integer).notNull()  // For cache management
+            t.column("fetched_at", .integer).notNull()  // Timestamp
+        }
+        // Index for cache cleanup queries (find old entries)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_thumbnail_cache_fetched_at ON thumbnail_cache(fetched_at)")
+
+        // oEmbed fetch cache - stores raw JSON responses for deduplication
+        try db.create(table: "oembed_fetch_cache", ifNotExists: true) { t in
+            t.column("url", .text).primaryKey()     // URL being unfurled
+            t.column("raw_json", .text).notNull()   // Complete JSON response
+            t.column("fetched_at", .integer).notNull()  // Timestamp
+        }
+        // Index for cache expiry queries
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_oembed_fetch_cache_fetched_at ON oembed_fetch_cache(fetched_at)")
     }
 
     // MARK: - Note Operations

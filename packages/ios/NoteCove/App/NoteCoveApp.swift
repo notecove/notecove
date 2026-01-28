@@ -24,6 +24,7 @@ struct NoteCoveApp: App {
                 do {
                     try dbManager.setupDatabase(at: dbURL)
                     NSLog("[NoteCoveApp] Database initialized at %@", dbURL.path)
+
                 } catch {
                     NSLog("[NoteCoveApp] Failed to initialize database: %@", error.localizedDescription)
                 }

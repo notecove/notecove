@@ -87,6 +87,10 @@
 		FC6670171C030B0457B51B40 /* DatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */; };
 		FCE63389A5448941449D25C1 /* LegalAcceptanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11AC84A0C9392B539550442E /* LegalAcceptanceView.swift */; };
 		FD00FAC3A917F6B91B40B6E0 /* SyncMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EA06251314C23D9B3EB65A2 /* SyncMonitor.swift */; };
+		LUIF0001234567890ABCDEF /* LinkUnfurlingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = LUIF1001234567890ABCDEF /* LinkUnfurlingUITests.swift */; };
+		OECR0001234567890ABCDEF /* OEmbedCacheRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = OECR1001234567890ABCDEF /* OEmbedCacheRepository.swift */; };
+		IMPS0001234567890ABCDEF /* ImageProxyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = IMPS1001234567890ABCDEF /* ImageProxyService.swift */; };
+		PMOD0001234567890ABCDEF /* ParanoidMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = PMOD1001234567890ABCDEF /* ParanoidMode.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -151,6 +155,10 @@
 		78983DF33EFB2BF47071F447 /* CommentPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentPanelView.swift; sourceTree = "<group>"; };
 		79EFB73F16328FB707275919 /* ActivityLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLogger.swift; sourceTree = "<group>"; };
 		7B862C088E86BD2F092B1594 /* NoteCoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveUITests.swift; sourceTree = "<group>"; };
+		LUIF1001234567890ABCDEF /* LinkUnfurlingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkUnfurlingUITests.swift; sourceTree = "<group>"; };
+		OECR1001234567890ABCDEF /* OEmbedCacheRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OEmbedCacheRepository.swift; sourceTree = "<group>"; };
+		IMPS1001234567890ABCDEF /* ImageProxyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageProxyService.swift; sourceTree = "<group>"; };
+		PMOD1001234567890ABCDEF /* ParanoidMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParanoidMode.swift; sourceTree = "<group>"; };
 		7BC45A07000136E93DB83CD8 /* DeletionLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionLogger.swift; sourceTree = "<group>"; };
 		7CBC856D03F2F5FC227A34F9 /* DebugUtilitiesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugUtilitiesView.swift; sourceTree = "<group>"; };
 		80BBBD2A6F721D5F317A09BF /* TaskTrackingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskTrackingUITests.swift; sourceTree = "<group>"; };
@@ -216,6 +224,8 @@
 		0BE5EE82B271120FBA485A8E /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				IMPS1001234567890ABCDEF /* ImageProxyService.swift */,
+				OECR1001234567890ABCDEF /* OEmbedCacheRepository.swift */,
 				FD5C9038C71C22D0D19579B2 /* OEmbedService.swift */,
 			);
 			path = Services;
@@ -311,6 +321,7 @@
 			isa = PBXGroup;
 			children = (
 				4AA39C45765887770F1A7354 /* Info.plist */,
+				LUIF1001234567890ABCDEF /* LinkUnfurlingUITests.swift */,
 				7B862C088E86BD2F092B1594 /* NoteCoveUITests.swift */,
 				80BBBD2A6F721D5F317A09BF /* TaskTrackingUITests.swift */,
 			);
@@ -395,6 +406,7 @@
 			children = (
 				31165E472DE16D02F4178935 /* DebugLogger.swift */,
 				16F5C35C1FB68795A41FFB1F /* InstanceID.swift */,
+				PMOD1001234567890ABCDEF /* ParanoidMode.swift */,
 				1A75355B0A2AC1D54908F339 /* ProfileID.swift */,
 				FBC635389550CEBBF70056C5 /* SampleData.swift */,
 				2D0B57504566AEF4FF6CC883 /* SharedUtilitiesBridge.swift */,
@@ -626,8 +638,11 @@
 				ECB9748285EA4B412A61ABE2 /* NoteEditorView.swift in Sources */,
 				0630BAB6DA4DDA4F37B4CE72 /* NoteInfoView.swift in Sources */,
 				631C5EF5059EB0D16DDE20AA /* NoteListView.swift in Sources */,
+				IMPS0001234567890ABCDEF /* ImageProxyService.swift in Sources */,
+				OECR0001234567890ABCDEF /* OEmbedCacheRepository.swift in Sources */,
 				958E39713C0A9352F0B42F4B /* OEmbedService.swift in Sources */,
 				1EA12ABE431E3E753446796B /* OnboardingView.swift in Sources */,
+				PMOD0001234567890ABCDEF /* ParanoidMode.swift in Sources */,
 				06B6D406DBDE4BB2D73E9D2F /* ProfileID.swift in Sources */,
 				E7AF80D4D269237AF979733F /* Project.swift in Sources */,
 				774822C9187485EF4A98799B /* ProjectListView.swift in Sources */,
@@ -681,6 +696,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				LUIF0001234567890ABCDEF /* LinkUnfurlingUITests.swift in Sources */,
 				8796B79499F416DB214CE3C7 /* NoteCoveUITests.swift in Sources */,
 				B3FDF21F67258E2757C75503 /* TaskTrackingUITests.swift in Sources */,
 			);
