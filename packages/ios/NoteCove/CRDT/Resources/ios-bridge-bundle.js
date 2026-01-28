@@ -12224,16 +12224,17 @@ ${err.toString()}`);
     /**
      * Generate a log filename for a note update.
      *
-     * Format: {profileId}_{instanceId}_{timestamp}.crdtlog
+     * Format: {profileId}.{instanceId}.{timestamp}.crdtlog
      * This matches the desktop format for cross-platform sync compatibility.
+     * See ADR/Storage_Implementation_Tenets.md for the specification.
      *
-     * @param profileId - The profile ID (typically the SD ID on iOS)
-     * @param instanceId - The instance ID (device identifier)
-     * @param timestamp - Timestamp for the filename
-     * @returns Filename like "profileId_instanceId_timestamp.crdtlog"
+     * @param profileId - The profile ID (26-char Crockford base32)
+     * @param instanceId - The instance ID (26-char Crockford base32)
+     * @param timestamp - Timestamp in milliseconds
+     * @returns Filename like "profileId.instanceId.timestamp.crdtlog"
      */
     generateLogFilename(profileId, instanceId, timestamp) {
-      return `${profileId}_${instanceId}_${timestamp}.crdtlog`;
+      return `${profileId}.${instanceId}.${timestamp}.crdtlog`;
     },
     // ==================== ID Generation ====================
     generateNoteId() {

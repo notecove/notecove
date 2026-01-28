@@ -40,15 +40,42 @@ interface ParsedDeletionEntry {
 /**
  * Parse a deletion log line to extract item info and vector clock.
  *
- * Supports two formats:
- * - New (Phase 2): itemtype|itemid|timestamp|vectorclock
- * - Old (deprecated): noteId|timestamp
+ * Supports three formats:
+ * - New (Phase 2): itemtype|itemid|timestamp|vectorclock (pipe-delimited)
+ * - Old desktop (deprecated): noteId|timestamp (pipe-delimited)
+ * - Legacy iOS: JSONL format {"itemType":"...","itemId":"...","timestamp":...,"vectorClock":{...}}
  *
  * @param line - The deletion log line to parse
  * @returns Parsed entry, or null if line is malformed
  */
 function parseDeletionLine(line: string): ParsedDeletionEntry | null {
-  const parts = line.split('|');
+  const trimmed = line.trim();
+  if (!trimmed) return null;
+
+  // Check if this is JSONL format (legacy iOS format)
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        itemType?: string;
+        itemId?: string;
+        timestamp?: number;
+        vectorClock?: Record<string, number>;
+      };
+      if (parsed.itemType && parsed.itemId && typeof parsed.timestamp === 'number') {
+        return {
+          itemType: parsed.itemType,
+          itemId: parsed.itemId,
+          timestamp: parsed.timestamp,
+          vectorClock: parsed.vectorClock || null,
+        };
+      }
+    } catch {
+      // Not valid JSON, try pipe-delimited
+    }
+  }
+
+  // Try pipe-delimited formats
+  const parts = trimmed.split('|');
   if (parts.length < 2) return null;
 
   // Detect format by checking if we have 4 parts (new format)
@@ -96,15 +123,22 @@ function parseDeletionLine(line: string): ParsedDeletionEntry | null {
 /**
  * Parse deletion log filename to extract profile and instance IDs.
  *
- * Supports three formats (in priority order):
- * - Newest: `{profileId}.{instanceId}.log` (dot delimiter)
+ * Supports multiple formats:
+ * - Newest: `{profileId}.{instanceId}.log` (dot delimiter, standard)
  * - New: `{profileId}_{instanceId}.log` (underscore delimiter)
  * - Old: `{instanceId}.log`
+ * - Legacy iOS: `{profileId}.{instanceId}.deletions` (JSONL format)
  */
 function parseDeletionFilename(filename: string): ParsedDeletionFilename | null {
-  if (!filename.endsWith('.log')) return null;
-
-  const baseName = filename.slice(0, -4); // Remove .log
+  // Accept both .log and .deletions (legacy iOS) extensions
+  let baseName: string;
+  if (filename.endsWith('.log')) {
+    baseName = filename.slice(0, -4); // Remove .log
+  } else if (filename.endsWith('.deletions')) {
+    baseName = filename.slice(0, -10); // Remove .deletions
+  } else {
+    return null;
+  }
 
   // Try newest format first: {profileId}.{instanceId}.log
   const dotIndex = baseName.indexOf('.');
@@ -207,15 +241,57 @@ export class DeletionSync {
   }
 
   /**
+   * Get the legacy deletion directory path (deletion/ instead of deleted/)
+   * Used for backward compatibility with old iOS format
+   */
+  private getLegacyDeletionDir(): string {
+    // Replace 'deleted' with 'deletion' in the path
+    if (this.deletionDir.endsWith('/deleted')) {
+      return this.deletionDir.slice(0, -7) + 'deletion';
+    } else if (this.deletionDir.endsWith('/deleted/')) {
+      return this.deletionDir.slice(0, -8) + 'deletion/';
+    }
+    // If the path doesn't end with 'deleted', try appending sibling path
+    const parts = this.deletionDir.split('/');
+    if (parts.length > 1) {
+      parts[parts.length - 1] = 'deletion';
+      return parts.join('/');
+    }
+    return this.deletionDir.replace('/deleted', '/deletion');
+  }
+
+  /**
    * Sync deletions from other instances' deletion logs
+   *
+   * Checks both the standard directory (deleted/) and legacy directory (deletion/)
+   * for backward compatibility with old iOS format.
    *
    * Returns a set of note IDs that were deleted during this sync.
    */
   async syncFromOtherInstances(): Promise<Set<string>> {
     const deletedNotes = new Set<string>();
 
+    // Check both standard and legacy directories
+    const directories = [this.deletionDir, this.getLegacyDeletionDir()];
+
+    for (const dir of directories) {
+      const dirDeletedNotes = await this.syncFromDirectory(dir);
+      for (const noteId of dirDeletedNotes) {
+        deletedNotes.add(noteId);
+      }
+    }
+
+    return deletedNotes;
+  }
+
+  /**
+   * Sync deletions from a specific directory
+   */
+  private async syncFromDirectory(directory: string): Promise<Set<string>> {
+    const deletedNotes = new Set<string>();
+
     try {
-      const files = await this.fs.listFiles(this.deletionDir);
+      const files = await this.fs.listFiles(directory);
 
       for (const file of files) {
         const parsed = parseDeletionFilename(file);
@@ -229,7 +305,7 @@ export class DeletionSync {
 
         const otherInstanceId = parsed.instanceId;
 
-        const filePath = this.fs.joinPath(this.deletionDir, file);
+        const filePath = this.fs.joinPath(directory, file);
 
         try {
           const data = await this.fs.readFile(filePath);

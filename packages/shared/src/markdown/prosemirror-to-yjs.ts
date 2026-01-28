@@ -35,6 +35,14 @@ export interface ProseMirrorNode {
 /**
  * Convert ProseMirror JSON to Y.XmlFragment
  *
+ * This follows the y-prosemirror approach for creating Y.js types:
+ * 1. Create Y.js types (XmlElement or XmlText)
+ * 2. Fully populate them with content/children
+ * 3. Insert the completed types into the parent fragment
+ *
+ * This matches y-prosemirror's createTypeFromTextNodes and createTypeFromElementNode
+ * pattern, ensuring proper parent references in the CRDT structures.
+ *
  * @param json The ProseMirror JSON document (type: 'doc')
  * @param fragment The Y.XmlFragment to populate
  */
@@ -53,41 +61,83 @@ export function prosemirrorJsonToYXmlFragment(
       fragment.delete(0, 1);
     }
 
-    // Convert and insert content nodes
+    // Convert and insert content nodes using the parent-first approach
     if (json.content) {
-      const children = json.content.map(convertNode).filter((n): n is Y.XmlElement => n !== null);
-      fragment.insert(0, children);
+      insertNodesIntoParent(fragment, json.content);
     }
   });
 }
 
 /**
- * Convert a single ProseMirror node to Y.XmlElement or handle text nodes
+ * Insert nodes into a parent (fragment or element).
+ *
+ * This follows the y-prosemirror approach:
+ * 1. Create Y.js types (XmlElement or XmlText)
+ * 2. Fully populate them with content/children BEFORE insertion
+ * 3. Insert the completed types into the parent
+ *
+ * This matches how y-prosemirror's createTypeFromTextNodes and createTypeFromElementNode
+ * work - they create and populate types first, then insert them.
  */
-function convertNode(node: ProseMirrorNode): Y.XmlElement | null {
-  // Text nodes are handled specially (they become Y.XmlText inside their parent)
-  if (node.type === 'text') {
-    // Text nodes should be handled by the parent element
-    // This shouldn't be called directly for text nodes at the top level
-    return null;
+function insertNodesIntoParent(
+  parent: Y.XmlFragment | Y.XmlElement,
+  nodes: ProseMirrorNode[]
+): void {
+  // Collect consecutive text nodes to merge into a single Y.XmlText
+  let textBuffer: ProseMirrorNode[] = [];
+  const typesToInsert: (Y.XmlElement | Y.XmlText)[] = [];
+
+  const flushTextBuffer = () => {
+    if (textBuffer.length > 0) {
+      // Create Y.XmlText and populate it BEFORE insertion (y-prosemirror approach)
+      const xmlText = createPopulatedXmlText(textBuffer);
+      typesToInsert.push(xmlText);
+      textBuffer = [];
+    }
+  };
+
+  for (const node of nodes) {
+    if (node.type === 'text') {
+      textBuffer.push(node);
+    } else {
+      // Flush any pending text nodes first
+      flushTextBuffer();
+
+      // Create the element and populate it recursively BEFORE insertion
+      const element = createPopulatedXmlElement(node);
+      typesToInsert.push(element);
+    }
   }
 
-  // Create element for this node type
+  // Flush remaining text nodes
+  flushTextBuffer();
+
+  // Insert all types at once (they're already fully populated)
+  if (typesToInsert.length > 0) {
+    parent.insert(parent.length, typesToInsert);
+  }
+}
+
+/**
+ * Create a fully populated Y.XmlElement from a ProseMirror node.
+ * The element and all its children are created BEFORE being inserted into the document.
+ * This matches y-prosemirror's createTypeFromElementNode approach.
+ */
+function createPopulatedXmlElement(node: ProseMirrorNode): Y.XmlElement {
   const element = new Y.XmlElement(node.type);
 
   // Set attributes
   if (node.attrs) {
     for (const [key, value] of Object.entries(node.attrs)) {
       if (value !== undefined && value !== null) {
-        // Y.XmlElement.setAttribute can handle string, number, boolean, etc.
         element.setAttribute(key, value as string);
       }
     }
   }
 
-  // Process content
+  // Recursively create and insert children
   if (node.content && node.content.length > 0) {
-    const children = processNodeContent(node.content);
+    const children = createChildTypes(node.content);
     if (children.length > 0) {
       element.insert(0, children);
     }
@@ -97,18 +147,16 @@ function convertNode(node: ProseMirrorNode): Y.XmlElement | null {
 }
 
 /**
- * Process an array of child nodes, merging adjacent text nodes into Y.XmlText
+ * Create child types from an array of ProseMirror nodes.
+ * Consecutive text nodes are merged into a single Y.XmlText.
  */
-function processNodeContent(nodes: ProseMirrorNode[]): (Y.XmlElement | Y.XmlText)[] {
-  const result: (Y.XmlElement | Y.XmlText)[] = [];
-
-  // Collect consecutive text nodes to merge into a single Y.XmlText
+function createChildTypes(nodes: ProseMirrorNode[]): (Y.XmlElement | Y.XmlText)[] {
+  const types: (Y.XmlElement | Y.XmlText)[] = [];
   let textBuffer: ProseMirrorNode[] = [];
 
   const flushTextBuffer = () => {
     if (textBuffer.length > 0) {
-      const xmlText = createYXmlTextFromNodes(textBuffer);
-      result.push(xmlText);
+      types.push(createPopulatedXmlText(textBuffer));
       textBuffer = [];
     }
   };
@@ -117,64 +165,39 @@ function processNodeContent(nodes: ProseMirrorNode[]): (Y.XmlElement | Y.XmlText
     if (node.type === 'text') {
       textBuffer.push(node);
     } else {
-      // Flush any pending text nodes
       flushTextBuffer();
-
-      // Convert the element node
-      const element = convertNode(node);
-      if (element) {
-        result.push(element);
-      }
+      types.push(createPopulatedXmlElement(node));
     }
   }
 
-  // Flush remaining text nodes
   flushTextBuffer();
-
-  return result;
+  return types;
 }
 
 /**
- * Create a Y.XmlText from an array of ProseMirror text nodes
- *
- * ProseMirror represents formatted text as multiple text nodes with marks.
- * Y.XmlText uses a delta format where formatting is stored as attributes.
- *
- * Note: We track position manually instead of using xmlText.length because
- * accessing .length on a Y.XmlText that hasn't been added to a Y.Doc triggers warnings.
- *
- * Important: When inserting text with Y.XmlText.insert(), if no attributes are passed,
- * the text inherits attributes from the previous character. To insert plain text after
- * formatted text, we must explicitly pass null for each attribute to clear it.
+ * Create a fully populated Y.XmlText from an array of ProseMirror text nodes.
+ * This matches y-prosemirror's createTypeFromTextNodes approach.
  */
-function createYXmlTextFromNodes(textNodes: ProseMirrorNode[]): Y.XmlText {
+function createPopulatedXmlText(textNodes: ProseMirrorNode[]): Y.XmlText {
   const xmlText = new Y.XmlText();
-  let position = 0;
-  let previousAttributes: Record<string, unknown> = {};
+
+  // Build delta and apply it (same as y-prosemirror)
+  const delta: Array<{ insert: string; attributes?: Record<string, unknown> }> = [];
 
   for (const node of textNodes) {
     if (!node.text) continue;
 
-    const text = node.text;
     const nodeAttributes = marksToAttributes(node.marks || []);
 
-    // Build the attributes to pass to insert()
-    // We need to explicitly null out any previously active attributes
-    const insertAttributes: Record<string, unknown> = { ...nodeAttributes };
-
-    // For any attribute that was active before but isn't now, set to null to clear it
-    for (const key of Object.keys(previousAttributes)) {
-      if (!(key in nodeAttributes)) {
-        insertAttributes[key] = null;
-      }
+    if (Object.keys(nodeAttributes).length > 0) {
+      delta.push({ insert: node.text, attributes: nodeAttributes });
+    } else {
+      delta.push({ insert: node.text });
     }
+  }
 
-    // Always pass attributes to prevent inheritance issues
-    xmlText.insert(position, text, insertAttributes);
-    position += text.length;
-
-    // Track current attributes for next iteration
-    previousAttributes = nodeAttributes;
+  if (delta.length > 0) {
+    xmlText.applyDelta(delta);
   }
 
   return xmlText;

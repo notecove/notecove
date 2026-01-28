@@ -2,7 +2,7 @@
  * Activity Sync Tests
  */
 
-import { ActivitySync, ActivitySyncCallbacks } from '../activity-sync.js';
+import { ActivitySync, ActivitySyncCallbacks, parseActivityFilename } from '../activity-sync.js';
 import { FileSystemAdapter } from '../types.js';
 
 // Helper to sleep for testing
@@ -674,6 +674,140 @@ describe('ActivitySync', () => {
       expect(writtenLines).toContain('note|note-1|200');
       expect(writtenLines).toContain('task|task-1|50');
       expect(writtenLines).toContain('folder|0|10');
+    });
+  });
+});
+
+describe('parseActivityFilename', () => {
+  describe('timestamped format: {profileId}.{instanceId}.{timestamp}.log', () => {
+    it('should parse timestamped filename with 22-char profile and instance IDs', () => {
+      const filename = 'profileabc123xyz789abc.instancexyz789abc12cde.1706123456789.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBe('profileabc123xyz789abc');
+      expect(result?.instanceId).toBe('instancexyz789abc12cde');
+      expect(result?.timestamp).toBe(1706123456789);
+      expect(result?.filename).toBe(filename);
+    });
+
+    it('should parse timestamped filename with 26-char Crockford base32 IDs', () => {
+      const filename = 'c7e4npjzrwiqvjsqpso4a0bcde.suaxpcjkqjknunppdyd8kgfghi.1706123456789.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBe('c7e4npjzrwiqvjsqpso4a0bcde');
+      expect(result?.instanceId).toBe('suaxpcjkqjknunppdyd8kgfghi');
+      expect(result?.timestamp).toBe(1706123456789);
+    });
+
+    it('should prefer timestamped format over non-timestamped when timestamp is valid', () => {
+      // 13-digit timestamp: 1706123456789
+      const filename = 'profileabc123xyz789abc.instancexyz789abc12cde.1706123456789.log';
+      const result = parseActivityFilename(filename);
+
+      // Should be parsed as timestamped format
+      expect(result?.timestamp).toBe(1706123456789);
+      expect(result?.profileId).toBe('profileabc123xyz789abc');
+      expect(result?.instanceId).toBe('instancexyz789abc12cde');
+    });
+
+    it('should reject invalid timestamps (non-13-digit numbers)', () => {
+      // Timestamp must be exactly 13 digits
+      const shortTimestamp = 'profileabc123xyz789abc.instancexyz789abc12cde.123456789.log';
+      const longTimestamp = 'profileabc123xyz789abc.instancexyz789abc12cde.12345678901234.log';
+
+      // These should fall back to non-timestamped parsing
+      const shortResult = parseActivityFilename(shortTimestamp);
+      const longResult = parseActivityFilename(longTimestamp);
+
+      expect(shortResult?.timestamp).toBeNull();
+      expect(longResult?.timestamp).toBeNull();
+    });
+  });
+
+  describe('non-timestamped format: {profileId}.{instanceId}.log', () => {
+    it('should parse dot-separated filename without timestamp', () => {
+      const filename = 'profileabc123xyz789abc.instancexyz789abc12cde.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBe('profileabc123xyz789abc');
+      expect(result?.instanceId).toBe('instancexyz789abc12cde');
+      expect(result?.timestamp).toBeNull();
+    });
+
+    it('should handle IDs containing underscores when using dot separator', () => {
+      const filename = 'profile_with_underscore.instance_with_underscore.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBe('profile_with_underscore');
+      expect(result?.instanceId).toBe('instance_with_underscore');
+      expect(result?.timestamp).toBeNull();
+    });
+  });
+
+  describe('legacy format: {profileId}_{instanceId}.log', () => {
+    it('should parse underscore-separated filename (backward compatibility)', () => {
+      const filename = 'profileabc123xyz789abc_instancexyz789abc12cde.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBe('profileabc123xyz789abc');
+      expect(result?.instanceId).toBe('instancexyz789abc12cde');
+      expect(result?.timestamp).toBeNull();
+    });
+
+    it('should handle profileId with underscores by using last underscore as separator', () => {
+      const filename = 'profile_with_underscore_instancexyz789abc12cde.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBe('profile_with_underscore');
+      expect(result?.instanceId).toBe('instancexyz789abc12cde');
+      expect(result?.timestamp).toBeNull();
+    });
+  });
+
+  describe('oldest format: {instanceId}.log', () => {
+    it('should parse simple instanceId-only filename', () => {
+      const filename = 'test-instance-id-12345678.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBeNull();
+      expect(result?.instanceId).toBe('test-instance-id-12345678');
+      expect(result?.timestamp).toBeNull();
+    });
+  });
+
+  describe('edge cases', () => {
+    it('should return null for non-.log files', () => {
+      expect(parseActivityFilename('somefile.txt')).toBeNull();
+      expect(parseActivityFilename('activity.json')).toBeNull();
+      expect(parseActivityFilename('no-extension')).toBeNull();
+    });
+
+    it('should handle short IDs by falling back to oldest format', () => {
+      // IDs shorter than 10 chars are not considered valid for profileId.instanceId format
+      const filename = 'short.id.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBeNull();
+      expect(result?.instanceId).toBe('short.id');
+    });
+
+    it('should parse iOS legacy format with ios- prefix', () => {
+      // Old iOS format: {profileId}.ios-{hex}-{timestamp}.log
+      const filename = 'c7E4npjzRWiqvjSQPSo4_A.ios-12345678-1706123456789.log';
+      const result = parseActivityFilename(filename);
+
+      expect(result).not.toBeNull();
+      expect(result?.profileId).toBe('c7E4npjzRWiqvjSQPSo4_A');
+      expect(result?.instanceId).toBe('ios-12345678-1706123456789');
+      expect(result?.timestamp).toBeNull(); // Not the new timestamped format
     });
   });
 });

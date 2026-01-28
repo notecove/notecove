@@ -6,7 +6,11 @@
 import { app } from 'electron';
 import { join } from 'path';
 import type { Database, ProfileMode } from '@notecove/shared';
-import { markdownToProsemirror, prosemirrorJsonToYXmlFragment } from '@notecove/shared';
+import {
+  markdownToProsemirror,
+  prosemirrorJsonToYXmlFragment,
+  generateBase32Id,
+} from '@notecove/shared';
 import type { CRDTManager } from './crdt';
 import * as fs from 'fs/promises';
 import * as Y from 'yjs';
@@ -130,58 +134,11 @@ async function getOtherInstanceActivityLogs(sdPath: string, instanceId: string):
 }
 
 /**
- * Check if there are CRDT log files from other instances in a note's logs directory
- * This indicates content from another machine has synced
- * @param logsPath Path to the note's logs directory
- * @param instanceId Our instance ID (to exclude our own logs)
- * @returns Array of other instance IDs that have CRDT log files
- */
-async function getOtherInstanceCRDTLogs(logsPath: string, instanceId: string): Promise<string[]> {
-  try {
-    const files = await fs.readdir(logsPath);
-    const otherInstances = new Set<string>();
-    for (const file of files) {
-      if (file.endsWith('.crdtlog')) {
-        const baseName = file.replace('.crdtlog', '');
-        let fileInstanceId: string | null = null;
-
-        // Try new dot format first: {profileId}.{instanceId}.{timestamp}.crdtlog
-        // The dot format uses the last part before .crdtlog as timestamp,
-        // second-to-last as instanceId, and first part as profileId
-        const dotMatch = /^(.+)\.([^.]+)\.(\d+)$/.exec(baseName);
-        if (dotMatch) {
-          fileInstanceId = dotMatch[2] ?? null; // instanceId is the second captured group
-        } else {
-          // Try old underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
-          // or legacy format: {instanceId}_{timestamp}.crdtlog
-          const parts = baseName.split('_');
-          if (parts.length >= 2) {
-            // The timestamp is always the last part
-            // For legacy format (2 parts): parts[0] is instanceId
-            // For old format (3+ parts): parts[1] is instanceId (or all but last for complex IDs)
-            if (parts.length === 2) {
-              fileInstanceId = parts[0] ?? null;
-            } else {
-              // Assume middle part is instanceId for old format
-              fileInstanceId = parts[parts.length - 2] ?? null;
-            }
-          }
-        }
-
-        if (fileInstanceId && fileInstanceId !== instanceId) {
-          otherInstances.add(fileInstanceId);
-        }
-      }
-    }
-    return Array.from(otherInstances);
-  } catch {
-    // Logs directory might not exist yet
-    return [];
-  }
-}
-
-/**
- * Ensure a default note exists for the user
+ * Ensure a welcome note exists for new users
+ *
+ * This function checks if the user has any notes. If not, it creates a welcome
+ * note with a regular generated ID (not a hardcoded ID).
+ *
  * @param db Database instance
  * @param crdtMgr CRDT manager instance
  * @param instanceId Our instance ID (to avoid checking our own activity logs)
@@ -195,7 +152,6 @@ export async function ensureDefaultNote(
 ): Promise<void> {
   // Use secure mode for paranoid profiles to prevent unfurl/chip nodes
   const secureMode = profileMode === 'paranoid';
-  const DEFAULT_NOTE_ID = 'default-note';
 
   // Get the active/primary SD - it must already exist from profile creation
   const existingSDs = await db.getAllStorageDirs();
@@ -207,121 +163,15 @@ export async function ensureDefaultNote(
   if (!primarySD) {
     throw new Error('No primary SD found after loading storage directories');
   }
-  const DEFAULT_SD_ID = primarySD.id;
-  console.log('[Main] Using existing SD:', DEFAULT_SD_ID);
+  const sdId = primarySD.id;
+  console.log('[Main] Using existing SD:', sdId);
 
-  // Check if the default note exists in ANY SD (not just the default SD)
-  // This is important because the note might have been moved to another SD
-  const defaultNoteInAnySD = await db.getNote(DEFAULT_NOTE_ID);
+  // Check if any non-deleted notes exist
+  const nonDeletedNotes = await db.getActiveNotes();
 
-  if (defaultNoteInAnySD) {
-    // Default note exists somewhere, use it
-    console.log(
-      '[ensureDefaultNote] Found default note in SD:',
-      defaultNoteInAnySD.sdId,
-      '(might have been moved)'
-    );
-
-    // Load the note from CRDT to sync metadata (handles folder moves from other instances)
-    await crdtMgr.loadNote(DEFAULT_NOTE_ID, defaultNoteInAnySD.sdId);
-    const noteDoc = crdtMgr.getNoteDoc(DEFAULT_NOTE_ID);
-    if (noteDoc) {
-      const crdtMetadata = noteDoc.getMetadata();
-      // Defensive fallbacks are handled in getMetadata() itself
-      const folderId = crdtMetadata.folderId;
-      const deleted = crdtMetadata.deleted;
-      const modified = crdtMetadata.modified;
-      // Preserve deleted state: if database says deleted, keep it deleted.
-      // This prevents "undeleting" notes when CRDT writes didn't complete before shutdown.
-      const preservedDeleted = defaultNoteInAnySD.deleted ? true : deleted;
-
-      if (
-        folderId !== defaultNoteInAnySD.folderId ||
-        preservedDeleted !== defaultNoteInAnySD.deleted
-      ) {
-        console.log('[ensureDefaultNote] Syncing CRDT metadata to database:', {
-          folderId,
-          deleted: preservedDeleted,
-        });
-        await db.upsertNote({
-          ...defaultNoteInAnySD,
-          folderId,
-          deleted: preservedDeleted,
-          modified,
-        });
-      }
-    }
-
-    await db.setState('selectedNoteId', DEFAULT_NOTE_ID);
-    return;
-  }
-
-  // Check if other notes exist in the default SD
-  const existingNotes = await db.getNotesBySd(DEFAULT_SD_ID);
-  const defaultNote = existingNotes.find((note) => note.id === DEFAULT_NOTE_ID);
-
-  if (defaultNote) {
-    // Default note exists, check if it has content
-    console.log('[ensureDefaultNote] Found default note, checking content');
-    await crdtMgr.loadNote(DEFAULT_NOTE_ID, DEFAULT_SD_ID);
-    const doc = crdtMgr.getDocument(DEFAULT_NOTE_ID);
-    if (doc) {
-      const content = doc.getXmlFragment('content');
-      if (content.length === 0) {
-        // No content, add the welcome message
-        console.log('[ensureDefaultNote] Default note is empty, adding content');
-        await populateWelcomeContent(content, secureMode);
-      }
-
-      // Sync CRDT metadata to database (handles folder moves from other instances)
-      const noteDoc = crdtMgr.getNoteDoc(DEFAULT_NOTE_ID);
-      if (noteDoc) {
-        const crdtMetadata = noteDoc.getMetadata();
-        // Defensive fallbacks are handled in getMetadata() itself
-        const folderId = crdtMetadata.folderId;
-        const deleted = crdtMetadata.deleted;
-        const modified = crdtMetadata.modified;
-
-        // Preserve deleted state: if database says deleted, keep it deleted.
-        const preservedDeleted = defaultNote.deleted ? true : deleted;
-
-        if (folderId !== defaultNote.folderId || preservedDeleted !== defaultNote.deleted) {
-          console.log('[ensureDefaultNote] Syncing CRDT metadata to database:', {
-            folderId,
-            deleted: preservedDeleted,
-          });
-          await db.upsertNote({
-            ...defaultNote,
-            folderId,
-            deleted: preservedDeleted,
-            modified,
-          });
-        }
-      }
-    }
-    await db.setState('selectedNoteId', DEFAULT_NOTE_ID);
-    return;
-  }
-
-  // Check if user has permanently deleted the default note
-  const defaultNoteDeleted = await db.getState('defaultNoteDeleted');
-  if (defaultNoteDeleted === 'true') {
-    console.log('[ensureDefaultNote] Default note was permanently deleted by user, not recreating');
-    // If other notes exist, select the first one
-    if (existingNotes.length > 0) {
-      const firstNote = existingNotes[0];
-      if (firstNote) {
-        console.log('[ensureDefaultNote] Selecting first available note:', firstNote.id);
-        await db.setState('selectedNoteId', firstNote.id);
-      }
-    }
-    return;
-  }
-
-  // Check if any other notes exist
-  if (existingNotes.length > 0) {
-    // Other notes exist, select the first one
-    const firstNote = existingNotes[0];
+  if (nonDeletedNotes.length > 0) {
+    // Notes exist, select the first one (most recently modified)
+    const firstNote = nonDeletedNotes[0];
     if (firstNote) {
       console.log(
         '[ensureDefaultNote] Found existing note:',
@@ -334,120 +184,110 @@ export async function ensureDefaultNote(
     return;
   }
 
-  console.log('[ensureDefaultNote] No existing notes in database, loading from CRDT');
+  // Check if user has indicated they don't want a welcome note
+  const welcomeNoteDeclined = await db.getState('welcomeNoteDeclined');
+  if (welcomeNoteDeclined === 'true') {
+    console.log('[ensureDefaultNote] User declined welcome note, not creating');
+    return;
+  }
 
-  // Get the SD path to check for activity logs from other instances
-  const sdRecord = await db.getStorageDir(DEFAULT_SD_ID);
+  // Check if there are activity logs from other instances that might have notes coming
+  const sdRecord = await db.getStorageDir(sdId);
   if (!sdRecord) {
-    throw new Error(`SD with id ${DEFAULT_SD_ID} not found in database`);
+    throw new Error(`SD with id ${sdId} not found in database`);
   }
   const sdPath = sdRecord.path;
 
-  // No notes exist in database, but CRDT files might exist
-  // Load the note to check if it already has content from sync directory
+  const otherActivityInstances = instanceId
+    ? await getOtherInstanceActivityLogs(sdPath, instanceId)
+    : [];
 
-  await crdtMgr.loadNote(DEFAULT_NOTE_ID, DEFAULT_SD_ID);
+  if (otherActivityInstances.length > 0) {
+    console.log(
+      `[ensureDefaultNote] Found ${otherActivityInstances.length} other instance(s), waiting for sync...`
+    );
 
-  // Get the document to check/insert initial content
-  const doc = crdtMgr.getDocument(DEFAULT_NOTE_ID);
-  if (doc) {
-    // Check if content already exists (from sync directory)
-    const content = doc.getXmlFragment('content');
-    if (content.length === 0) {
-      // Check if there are activity logs OR CRDT logs from other instances
-      // If so, wait for content to sync before creating welcome content
-      const noteLogsPath = join(sdPath, 'notes', DEFAULT_NOTE_ID, 'logs');
-      const otherActivityInstances = instanceId
-        ? await getOtherInstanceActivityLogs(sdPath, instanceId)
-        : [];
-      const otherCRDTInstances = instanceId
-        ? await getOtherInstanceCRDTLogs(noteLogsPath, instanceId)
-        : [];
+    // Poll for notes to arrive (max 2 seconds in 200ms intervals)
+    const maxWaitMs = 2000;
+    const pollIntervalMs = 200;
+    const startTime = Date.now();
 
-      // Combine both sources of other instance detection
-      const allOtherInstances = [...new Set([...otherActivityInstances, ...otherCRDTInstances])];
-
-      if (allOtherInstances.length > 0) {
-        console.log(
-          `[ensureDefaultNote] Found ${allOtherInstances.length} other instance(s): ${allOtherInstances.join(', ')}`
-        );
-        console.log(
-          `[ensureDefaultNote]   Activity logs: ${otherActivityInstances.length}, CRDT logs: ${otherCRDTInstances.length}`
-        );
-        console.log('[ensureDefaultNote] Waiting for content to sync from other instances...');
-
-        // Poll for content to arrive (max 2 seconds in 200ms intervals)
-        // Keep this short to avoid blocking startup - stale syncs will be handled
-        // by the background sync mechanism
-        const maxWaitMs = 2000;
-        const pollIntervalMs = 200;
-        const startTime = Date.now();
-
-        while (Date.now() - startTime < maxWaitMs) {
-          // Reload the note to check for new content
-          await crdtMgr.loadNote(DEFAULT_NOTE_ID, DEFAULT_SD_ID);
-          const reloadedDoc = crdtMgr.getDocument(DEFAULT_NOTE_ID);
-          if (reloadedDoc) {
-            const reloadedContent = reloadedDoc.getXmlFragment('content');
-            if (reloadedContent.length > 0) {
-              console.log(
-                '[ensureDefaultNote] Content arrived from another instance, skipping welcome content creation'
-              );
-              break;
-            }
-          }
-          await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    while (Date.now() - startTime < maxWaitMs) {
+      const reloadedNotes = await db.getActiveNotes();
+      if (reloadedNotes.length > 0) {
+        const firstNote = reloadedNotes[0];
+        if (firstNote) {
+          console.log('[ensureDefaultNote] Notes arrived from sync, selecting:', firstNote.id);
+          await db.setState('selectedNoteId', firstNote.id);
+          return;
         }
-
-        // Check one more time after waiting
-        const finalDoc = crdtMgr.getDocument(DEFAULT_NOTE_ID);
-        if (finalDoc) {
-          const finalContent = finalDoc.getXmlFragment('content');
-          if (finalContent.length > 0) {
-            console.log('[ensureDefaultNote] Content found after waiting, using synced content');
-          } else {
-            console.log(
-              '[ensureDefaultNote] Timeout waiting for content from other instances, creating welcome content'
-            );
-            // Create welcome content since nothing arrived
-            await populateWelcomeContent(finalContent, secureMode);
-          }
-        }
-      } else {
-        // No other instances, create welcome content immediately
-        console.log('[ensureDefaultNote] CRDT is empty, adding welcome content');
-        await populateWelcomeContent(content, secureMode);
       }
-    } else {
-      console.log(
-        '[ensureDefaultNote] CRDT already has content from sync directory, skipping welcome content'
-      );
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+
+    console.log('[ensureDefaultNote] Timeout waiting for sync, checking again...');
+    const finalNotes = await db.getActiveNotes();
+    if (finalNotes.length > 0) {
+      const firstNote = finalNotes[0];
+      if (firstNote) {
+        console.log('[ensureDefaultNote] Notes found after wait, selecting:', firstNote.id);
+        await db.setState('selectedNoteId', firstNote.id);
+        return;
+      }
     }
   }
 
-  // Read metadata from CRDT (may include synced pinned/folderId/etc from other instance)
-  const noteDoc = crdtMgr.getNoteDoc(DEFAULT_NOTE_ID);
-  const crdtMetadata = noteDoc?.getMetadata();
+  // No notes exist - create a welcome note with a regular generated ID
+  console.log('[ensureDefaultNote] No existing notes, creating welcome note');
 
-  // Create note cache entry in SQLite with metadata from CRDT
-  // Title and content preview will be updated by the IPC handler when the note is first opened
+  const noteId = generateBase32Id();
+  await crdtMgr.loadNote(noteId, sdId);
+
+  const noteDoc = crdtMgr.getNoteDoc(noteId);
+  if (noteDoc) {
+    const now = Date.now();
+    noteDoc.initializeNote({
+      id: noteId,
+      created: now,
+      modified: now,
+      sdId: sdId,
+      folderId: null,
+      deleted: false,
+      pinned: false,
+      isTask: false,
+      projectId: null,
+      stateId: null,
+      priority: null,
+      typeId: null,
+      color: null,
+      parentTaskId: null,
+      boardPositions: null,
+    });
+  }
+
+  // Get the document to add welcome content
+  const doc = crdtMgr.getDocument(noteId);
+  if (doc) {
+    const content = doc.getXmlFragment('content');
+    await populateWelcomeContent(content, secureMode);
+  }
+
+  // Create note cache entry in SQLite
   await db.upsertNote({
-    id: DEFAULT_NOTE_ID,
+    id: noteId,
     title: 'Welcome to NoteCove',
-    sdId: DEFAULT_SD_ID,
-    folderId: crdtMetadata?.folderId ?? null,
-    created: crdtMetadata?.created ?? Date.now(),
-    modified: crdtMetadata?.modified ?? Date.now(),
-    deleted: crdtMetadata?.deleted ?? false,
-    pinned: crdtMetadata?.pinned ?? false,
+    sdId: sdId,
+    folderId: null,
+    created: Date.now(),
+    modified: Date.now(),
+    deleted: false,
+    pinned: false,
     contentPreview: 'Your notes, beautifully organized and always in sync.',
     contentText: 'Welcome to NoteCove Your notes, beautifully organized and always in sync.',
   });
 
-  console.log(
-    `[ensureDefaultNote] Created SQLite entry with metadata: pinned=${crdtMetadata?.pinned}, folderId=${crdtMetadata?.folderId}`
-  );
+  console.log(`[ensureDefaultNote] Created welcome note with ID: ${noteId}`);
 
   // Set as selected note
-  await db.setState('selectedNoteId', DEFAULT_NOTE_ID);
+  await db.setState('selectedNoteId', noteId);
 }

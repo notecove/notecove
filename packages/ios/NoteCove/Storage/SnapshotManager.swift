@@ -1,0 +1,311 @@
+/**
+ * Snapshot Manager
+ *
+ * Manages filesystem snapshots for cross-device synchronization.
+ * Each snapshot captures the full Y.js document state with vector clock
+ * for efficient incremental loading.
+ *
+ * Directory: {SD}/notes/{n1}/{n2}/{noteId}/snapshots/
+ * Filename: {profileId}.{instanceId}.{timestamp}.snapshot.zst
+ *
+ * Benefits:
+ * - Enables sync across devices via iCloud/Google Drive
+ * - Faster note loading (especially large notes)
+ * - Recovery if database is reset
+ */
+
+import Foundation
+import JavaScriptCore
+
+/// Snapshot file metadata
+struct SnapshotFileInfo {
+    let filename: String
+    let profileId: String?
+    let instanceId: String
+    let timestamp: Int
+}
+
+@MainActor
+class SnapshotManager {
+    static let shared = SnapshotManager()
+
+    private var profileId: String = ""
+    private var instanceId: String = ""
+
+    private init() {}
+
+    /// Configure the snapshot manager with profile and instance IDs
+    /// - Parameters:
+    ///   - profileId: The profile ID (SD ID)
+    ///   - instanceId: The instance ID for this device
+    func configure(profileId: String, instanceId: String) {
+        self.profileId = profileId
+        self.instanceId = instanceId
+        print("[SnapshotManager] Configured with profileId=\(profileId), instanceId=\(instanceId)")
+    }
+
+    // MARK: - Snapshot Writing
+
+    /// Save a snapshot for a note to the filesystem
+    /// - Parameters:
+    ///   - noteId: The note ID (must be open in CRDTManager)
+    ///   - sdURL: The storage directory URL
+    /// - Returns: URL of the written snapshot file, or nil on failure
+    func saveSnapshot(noteId: String, sdURL: URL) -> URL? {
+        guard !profileId.isEmpty, !instanceId.isEmpty else {
+            print("[SnapshotManager] Not configured, skipping snapshot save")
+            return nil
+        }
+
+        // Get the JS bridge from CRDTManager
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            print("[SnapshotManager] Bridge not initialized")
+            return nil
+        }
+
+        // Call the JS bridge to create snapshot binary
+        guard let result = bridge.invokeMethod("createSnapshotForFilesystem", withArguments: [noteId, profileId, instanceId]),
+              !result.isNull,
+              !result.isUndefined,
+              let dict = result.toDictionary(),
+              let filename = dict["filename"] as? String,
+              let base64Data = dict["data"] as? String else {
+            print("[SnapshotManager] Failed to create snapshot for note \(noteId)")
+            return nil
+        }
+
+        // Decode base64 to data
+        guard let data = Data(base64Encoded: base64Data) else {
+            print("[SnapshotManager] Failed to decode snapshot data for note \(noteId)")
+            return nil
+        }
+
+        // Get the snapshot directory
+        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
+
+        // Ensure directory exists
+        do {
+            try FileManager.default.createDirectory(at: snapshotDir, withIntermediateDirectories: true)
+        } catch {
+            print("[SnapshotManager] Failed to create snapshot directory: \(error)")
+            return nil
+        }
+
+        // Write the snapshot file
+        let fileURL = snapshotDir.appendingPathComponent(filename)
+        do {
+            try data.write(to: fileURL)
+            print("[SnapshotManager] Saved snapshot: \(filename) (\(data.count) bytes)")
+            return fileURL
+        } catch {
+            print("[SnapshotManager] Failed to write snapshot: \(error)")
+            return nil
+        }
+    }
+
+    // MARK: - Snapshot Reading
+
+    /// Find the best (most recent complete) snapshot for a note
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdURL: The storage directory URL
+    /// - Returns: The best snapshot file info, or nil if none found
+    func findBestSnapshot(noteId: String, sdURL: URL) -> SnapshotFileInfo? {
+        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
+
+        // List files in the directory
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: snapshotDir.path) else {
+            return nil
+        }
+
+        // Get the JS bridge to parse filenames
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            print("[SnapshotManager] Bridge not initialized for listing")
+            return nil
+        }
+
+        // Parse the filenames using the JS bridge
+        guard let result = bridge.invokeMethod("listSnapshotFiles", withArguments: [files]),
+              !result.isNull,
+              !result.isUndefined,
+              let parsed = result.toArray() as? [[String: Any]] else {
+            return nil
+        }
+
+        // Find the first complete snapshot (they're sorted by timestamp descending)
+        for item in parsed {
+            guard let filename = item["filename"] as? String,
+                  let instanceId = item["instanceId"] as? String,
+                  let timestamp = item["timestamp"] as? Int else {
+                continue
+            }
+
+            let profileId = item["profileId"] as? String
+
+            // Check if the snapshot is complete
+            let filePath = snapshotDir.appendingPathComponent(filename)
+            if isSnapshotComplete(fileURL: filePath, bridge: bridge) {
+                return SnapshotFileInfo(
+                    filename: filename,
+                    profileId: profileId,
+                    instanceId: instanceId,
+                    timestamp: timestamp
+                )
+            }
+        }
+
+        return nil
+    }
+
+    /// Read and parse a snapshot file
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - filename: The snapshot filename
+    ///   - sdURL: The storage directory URL
+    /// - Returns: Tuple of (vectorClockJson, documentStateBase64) or nil
+    func readSnapshot(noteId: String, filename: String, sdURL: URL) -> (vectorClock: String, documentState: String)? {
+        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
+        let fileURL = snapshotDir.appendingPathComponent(filename)
+
+        // Read the file
+        guard let data = try? Data(contentsOf: fileURL) else {
+            print("[SnapshotManager] Failed to read snapshot file: \(filename)")
+            return nil
+        }
+
+        // Get the JS bridge to parse the snapshot
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            print("[SnapshotManager] Bridge not initialized for reading")
+            return nil
+        }
+
+        let base64Data = data.base64EncodedString()
+
+        // Parse the snapshot using the JS bridge
+        guard let result = bridge.invokeMethod("parseSnapshotFromFilesystem", withArguments: [base64Data]),
+              !result.isNull,
+              !result.isUndefined,
+              let dict = result.toDictionary(),
+              let vectorClock = dict["vectorClock"] as? String,
+              let documentState = dict["documentState"] as? String,
+              let complete = dict["complete"] as? Bool,
+              complete else {
+            print("[SnapshotManager] Failed to parse snapshot: \(filename)")
+            return nil
+        }
+
+        return (vectorClock, documentState)
+    }
+
+    /// Load a note from a filesystem snapshot
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdURL: The storage directory URL
+    /// - Returns: true if snapshot was loaded, false if no snapshot available
+    func loadNoteFromFilesystemSnapshot(noteId: String, sdURL: URL) -> Bool {
+        // Find the best snapshot
+        guard let snapshotInfo = findBestSnapshot(noteId: noteId, sdURL: sdURL) else {
+            return false
+        }
+
+        // Read the snapshot
+        guard let (vectorClock, documentState) = readSnapshot(
+            noteId: noteId,
+            filename: snapshotInfo.filename,
+            sdURL: sdURL
+        ) else {
+            return false
+        }
+
+        // Get the JS bridge
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            return false
+        }
+
+        // Load the note from cache (same function used for DB cache)
+        guard let result = bridge.invokeMethod("loadNoteFromCache", withArguments: [noteId, documentState, vectorClock]),
+              let success = result.toBool(),
+              success else {
+            print("[SnapshotManager] Failed to load note from filesystem snapshot")
+            return false
+        }
+
+        print("[SnapshotManager] Loaded note \(noteId) from filesystem snapshot: \(snapshotInfo.filename)")
+        return true
+    }
+
+    // MARK: - Helper Methods
+
+    /// Get the snapshot directory for a note using sharding
+    /// Path: {SD}/notes/{n1}/{n2}/{noteId}/snapshots/
+    private func getSnapshotDirectory(noteId: String, sdURL: URL) -> URL {
+        // Sharding: first 2 chars and next 2 chars of note ID
+        let n1 = String(noteId.prefix(2))
+        let n2 = String(noteId.dropFirst(2).prefix(2))
+
+        return sdURL
+            .appendingPathComponent("notes")
+            .appendingPathComponent(n1)
+            .appendingPathComponent(n2)
+            .appendingPathComponent(noteId)
+            .appendingPathComponent("snapshots")
+    }
+
+    /// Check if a snapshot file is complete (has status byte = 0x01)
+    private func isSnapshotComplete(fileURL: URL, bridge: JSValue) -> Bool {
+        // Read the file
+        guard let data = try? Data(contentsOf: fileURL) else {
+            return false
+        }
+
+        let base64Data = data.base64EncodedString()
+
+        // Parse and check complete flag
+        guard let result = bridge.invokeMethod("parseSnapshotFromFilesystem", withArguments: [base64Data]),
+              !result.isNull,
+              !result.isUndefined,
+              let dict = result.toDictionary(),
+              let complete = dict["complete"] as? Bool else {
+            return false
+        }
+
+        return complete
+    }
+
+    // MARK: - Cleanup (optional, can be deferred to Phase 12)
+
+    /// Delete old snapshots, keeping only the most recent N
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdURL: The storage directory URL
+    ///   - keepCount: Number of snapshots to keep (default 3)
+    func cleanupOldSnapshots(noteId: String, sdURL: URL, keepCount: Int = 3) {
+        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
+
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: snapshotDir.path) else {
+            return
+        }
+
+        // Get the JS bridge to parse filenames
+        guard let bridge = CRDTManager.shared.getBridge(),
+              let result = bridge.invokeMethod("listSnapshotFiles", withArguments: [files]),
+              let parsed = result.toArray() as? [[String: Any]] else {
+            return
+        }
+
+        // Files are already sorted by timestamp descending
+        // Delete everything after keepCount
+        if parsed.count > keepCount {
+            for i in keepCount..<parsed.count {
+                if let filename = parsed[i]["filename"] as? String {
+                    let fileURL = snapshotDir.appendingPathComponent(filename)
+                    try? FileManager.default.removeItem(at: fileURL)
+                    print("[SnapshotManager] Deleted old snapshot: \(filename)")
+                }
+            }
+        }
+    }
+}
+
+// Note: SnapshotManager uses CRDTManager.shared.getBridge() which is already
+// implemented in CRDTManager.swift

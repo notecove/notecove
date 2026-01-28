@@ -35,14 +35,9 @@ export class DocumentSnapshot {
     this.doc = doc;
     this.vectorClock = vectorClock;
 
-    // CRITICAL: Create UndoManager to match TipTap's Collaboration extension
-    // TipTap automatically creates a Y.UndoManager on the 'content' fragment.
-    // We need to mirror this in main's Y.Doc, even though we don't use undo/redo here.
-    // This ensures both docs have the same Y.js internal structures.
-    this.undoManager = new Y.UndoManager(doc.getXmlFragment('content'), {
-      trackedOrigins: new Set(),
-      captureTimeout: 500,
-    });
+    // Note: UndoManager is not needed on the main process side.
+    // The renderer's TipTap editor has its own UndoManager for undo/redo.
+    this.undoManager = null;
   }
 
   /**

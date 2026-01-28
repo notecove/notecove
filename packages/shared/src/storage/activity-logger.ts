@@ -20,6 +20,8 @@ export type ItemType = 'note' | 'task' | 'folder' | 'project' | 'media-note' | '
 export class ActivityLogger {
   private activityLogPath: string;
   private profileId = '';
+  private instanceId = '';
+  private timestamp: number | null = null;
 
   constructor(
     private fs: FileSystemAdapter,
@@ -32,16 +34,95 @@ export class ActivityLogger {
   /**
    * Set profile and instance IDs and initialize log path
    *
-   * Filename format: {profileId}.{instanceId}.log
+   * Filename format: {profileId}.{instanceId}.{timestamp}.log
    * Uses '.' as delimiter since profileId can contain '_' (base64url alphabet).
+   * The timestamp is when this activity log file was created.
    *
-   * Old formats ({instanceId}.log or {profileId}_{instanceId}.log) are still
-   * readable for backward compatibility in activity-sync.ts.
+   * Old formats ({instanceId}.log, {profileId}_{instanceId}.log, or
+   * {profileId}.{instanceId}.log without timestamp) are still readable
+   * for backward compatibility in activity-sync.ts.
+   *
+   * Note: Call findOrCreateLogFile() after setIds() to actually initialize
+   * the log path with proper timestamp handling.
    */
   setIds(profileId: string, instanceId: string): void {
     this.profileId = profileId;
-    // instanceId is only used for the filename, not stored separately
+    this.instanceId = instanceId;
+    // For backward compatibility, default to non-timestamped format
+    // Call findOrCreateLogFile() to use timestamped format
     this.activityLogPath = this.fs.joinPath(this.activityDir, `${profileId}.${instanceId}.log`);
+  }
+
+  /**
+   * Find existing activity log file or create new one with timestamp.
+   *
+   * This method:
+   * 1. Scans for existing activity log files for this profile/instance
+   * 2. If found, uses the most recent one (by timestamp)
+   * 3. If not found, creates new file with current timestamp
+   *
+   * Call this after setIds() to enable timestamped filenames.
+   */
+  async findOrCreateLogFile(): Promise<void> {
+    const prefix = `${this.profileId}.${this.instanceId}.`;
+
+    try {
+      const files = await this.fs.listFiles(this.activityDir);
+
+      // Find all activity log files for this profile/instance
+      const matchingFiles: { filename: string; timestamp: number }[] = [];
+
+      for (const file of files) {
+        if (!file.endsWith('.log')) continue;
+
+        // Check for timestamped format: {profileId}.{instanceId}.{timestamp}.log
+        if (file.startsWith(prefix)) {
+          const remainder = file.slice(prefix.length, -4); // Remove prefix and .log
+          if (/^\d{13}$/.test(remainder)) {
+            matchingFiles.push({
+              filename: file,
+              timestamp: parseInt(remainder, 10),
+            });
+          }
+        }
+
+        // Also check for non-timestamped format for migration
+        const nonTimestamped = `${this.profileId}.${this.instanceId}.log`;
+        if (file === nonTimestamped && !matchingFiles.some((f) => f.filename === file)) {
+          // Non-timestamped file exists - continue using it for backward compat
+          this.activityLogPath = this.fs.joinPath(this.activityDir, file);
+          this.timestamp = null;
+          return;
+        }
+      }
+
+      if (matchingFiles.length > 0) {
+        // Use the most recent timestamped file
+        matchingFiles.sort((a, b) => b.timestamp - a.timestamp);
+        const [mostRecent] = matchingFiles;
+        if (mostRecent) {
+          this.activityLogPath = this.fs.joinPath(this.activityDir, mostRecent.filename);
+          this.timestamp = mostRecent.timestamp;
+        }
+      } else {
+        // Create new file with current timestamp
+        this.timestamp = Date.now();
+        const filename = `${this.profileId}.${this.instanceId}.${this.timestamp}.log`;
+        this.activityLogPath = this.fs.joinPath(this.activityDir, filename);
+      }
+    } catch {
+      // Directory might not exist yet, create new file with timestamp
+      this.timestamp = Date.now();
+      const filename = `${this.profileId}.${this.instanceId}.${this.timestamp}.log`;
+      this.activityLogPath = this.fs.joinPath(this.activityDir, filename);
+    }
+  }
+
+  /**
+   * Get the timestamp of the current log file (null if using non-timestamped format)
+   */
+  getTimestamp(): number | null {
+    return this.timestamp;
   }
 
   /**

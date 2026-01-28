@@ -31,6 +31,10 @@ class ActivityLogger {
     private var profileId: String = ""
     private var instanceId: String = ""
     private var activityDir: URL?
+    /// Timestamp for the current activity log file (nil if using legacy non-timestamped format)
+    private var logTimestamp: Int?
+    /// Cached log file URL
+    private var logFileURL: URL?
 
     /// Tracks the last sequence number used for each item
     /// Key: "itemType:itemId", Value: last sequence number
@@ -42,6 +46,10 @@ class ActivityLogger {
     /// - Parameters:
     ///   - profileId: The profile ID (SD ID)
     ///   - instanceId: The instance ID for this device
+    ///
+    /// Filename format: {profileId}.{instanceId}.{timestamp}.log
+    /// For backward compatibility, also checks for non-timestamped format:
+    /// {profileId}.{instanceId}.log
     func configure(profileId: String, instanceId: String) {
         self.profileId = profileId
         self.instanceId = instanceId
@@ -55,21 +63,76 @@ class ActivityLogger {
             // Ensure directory exists
             try? FileManager.default.createDirectory(at: activityDir!, withIntermediateDirectories: true)
 
+            // Find or create the log file
+            findOrCreateLogFile()
+
             // Load existing sequence numbers from our activity log
             loadSequenceNumbers()
         }
 
-        print("[ActivityLogger] Configured with profileId=\(profileId), instanceId=\(instanceId), loaded \(sequenceNumbers.count) sequence numbers")
+        print("[ActivityLogger] Configured with profileId=\(profileId), instanceId=\(instanceId), timestamp=\(logTimestamp ?? 0), loaded \(sequenceNumbers.count) sequence numbers")
+    }
+
+    /// Find existing activity log file or create new one with timestamp
+    private func findOrCreateLogFile() {
+        guard let activityDir = activityDir else { return }
+
+        let prefix = "\(profileId).\(instanceId)."
+
+        do {
+            let files = try FileManager.default.contentsOfDirectory(atPath: activityDir.path)
+
+            // Find all activity log files for this profile/instance
+            var matchingFiles: [(filename: String, timestamp: Int)] = []
+
+            for file in files {
+                guard file.hasSuffix(".log") else { continue }
+
+                // Check for timestamped format: {profileId}.{instanceId}.{timestamp}.log
+                if file.hasPrefix(prefix) {
+                    let remainder = String(file.dropFirst(prefix.count).dropLast(4)) // Remove prefix and .log
+                    if remainder.count == 13, let ts = Int(remainder) {
+                        matchingFiles.append((file, ts))
+                    }
+                }
+
+                // Check for non-timestamped format for backward compatibility
+                let nonTimestamped = "\(profileId).\(instanceId).log"
+                if file == nonTimestamped {
+                    // Non-timestamped file exists - continue using it
+                    self.logFileURL = activityDir.appendingPathComponent(file)
+                    self.logTimestamp = nil
+                    return
+                }
+            }
+
+            if !matchingFiles.isEmpty {
+                // Use the most recent timestamped file
+                matchingFiles.sort { $0.timestamp > $1.timestamp }
+                let mostRecent = matchingFiles[0]
+                self.logFileURL = activityDir.appendingPathComponent(mostRecent.filename)
+                self.logTimestamp = mostRecent.timestamp
+            } else {
+                // Create new file with current timestamp
+                let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+                self.logTimestamp = timestamp
+                let filename = "\(profileId).\(instanceId).\(timestamp).log"
+                self.logFileURL = activityDir.appendingPathComponent(filename)
+            }
+        } catch {
+            // Directory might be empty or not exist, create new file with timestamp
+            let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+            self.logTimestamp = timestamp
+            let filename = "\(profileId).\(instanceId).\(timestamp).log"
+            self.logFileURL = activityDir.appendingPathComponent(filename)
+        }
     }
 
     /// Load sequence numbers from the existing activity log file
     /// This ensures sequences continue from where they left off after app restart
     /// Ignores legacy format lines (old format: noteId|profileId|sequenceNumber)
     private func loadSequenceNumbers() {
-        guard let activityDir = activityDir else { return }
-
-        let filename = "\(profileId).\(instanceId).log"
-        let fileURL = activityDir.appendingPathComponent(filename)
+        guard let fileURL = logFileURL else { return }
 
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             print("[ActivityLogger] No existing activity log to load")
@@ -135,14 +198,10 @@ class ActivityLogger {
             return
         }
 
-        guard let activityDir = activityDir else {
-            print("[ActivityLogger] Activity directory not set")
+        guard let fileURL = logFileURL else {
+            print("[ActivityLogger] Log file URL not set")
             return
         }
-
-        // Filename format: {profileId}.{instanceId}.log
-        let filename = "\(profileId).\(instanceId).log"
-        let fileURL = activityDir.appendingPathComponent(filename)
 
         // Line format: itemType|itemId|sequenceNumber
         let line = "\(itemType.rawValue)|\(itemId)|\(sequenceNumber)\n"
@@ -184,8 +243,6 @@ class ActivityLogger {
 
     /// Get the path to this instance's activity log
     func getLogPath() -> URL? {
-        guard let activityDir = activityDir else { return nil }
-        let filename = "\(profileId).\(instanceId).log"
-        return activityDir.appendingPathComponent(filename)
+        return logFileURL
     }
 }

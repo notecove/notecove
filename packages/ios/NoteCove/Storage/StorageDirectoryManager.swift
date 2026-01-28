@@ -122,6 +122,9 @@ final class StorageDirectoryManager: ObservableObject {
         // Configure activity logger with proper profile ID (not SD ID!)
         ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
 
+        // Configure snapshot manager for filesystem snapshots
+        SnapshotManager.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
+
         // Configure activity monitor to detect changes from other instances
         configureActivityMonitor(sdURL: url, sdId: info.id)
 
@@ -441,9 +444,10 @@ final class StorageDirectoryManager: ObservableObject {
         hasAccess = restoredAny
         accessError = restoredAny ? nil : .bookmarkStale
 
-        // Configure activity logger if we have access
+        // Configure activity logger and snapshot manager if we have access
         if restoredAny {
             ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
+            SnapshotManager.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
         }
 
         // Sync projects for restored SDs

@@ -253,4 +253,131 @@ describe('SnapshotReader', () => {
       expect(isComplete).toBe(false);
     });
   });
+
+  describe('Phase 6: New filename format support', () => {
+    it('should parse new format filenames with profileId', async () => {
+      const fs = createMockFs();
+      const snapshotData = createSnapshotFile([], new Uint8Array([0x01]), true);
+
+      // New format: {profile_id}.{instance_id}.{timestamp}.snapshot.zst
+      fs.files.set('/snapshots/profile-123.inst-abc.1699028345000.snapshot.zst', snapshotData);
+
+      const files = await SnapshotReader.listSnapshotFiles('/snapshots', fs);
+
+      expect(files.length).toBe(1);
+      expect(files[0].profileId).toBe('profile-123');
+      expect(files[0].instanceId).toBe('inst-abc');
+      expect(files[0].timestamp).toBe(1699028345000);
+    });
+
+    it('should parse old format filenames with profileId = null', async () => {
+      const fs = createMockFs();
+      const snapshotData = createSnapshotFile([], new Uint8Array([0x01]), true);
+
+      // Old format: {instanceId}_{timestamp}.snapshot
+      fs.files.set('/snapshots/inst-abc_1699028345000.snapshot', snapshotData);
+
+      const files = await SnapshotReader.listSnapshotFiles('/snapshots', fs);
+
+      expect(files.length).toBe(1);
+      expect(files[0].profileId).toBeNull();
+      expect(files[0].instanceId).toBe('inst-abc');
+      expect(files[0].timestamp).toBe(1699028345000);
+    });
+
+    it('should list both old and new format files', async () => {
+      const fs = createMockFs();
+      const snapshotData = createSnapshotFile([], new Uint8Array([0x01]), true);
+
+      // Old format
+      fs.files.set('/snapshots/inst-abc_1000.snapshot', snapshotData);
+      // New format
+      fs.files.set('/snapshots/profile-123.inst-xyz.2000.snapshot.zst', snapshotData);
+
+      const files = await SnapshotReader.listSnapshotFiles('/snapshots', fs);
+
+      expect(files.length).toBe(2);
+      // Should be sorted by timestamp descending (newest first)
+      expect(files[0].timestamp).toBe(2000);
+      expect(files[0].profileId).toBe('profile-123');
+      expect(files[1].timestamp).toBe(1000);
+      expect(files[1].profileId).toBeNull();
+    });
+
+    it('should decompress zstd compressed snapshots', async () => {
+      const fs = createMockFs();
+      const vectorClock: VectorClockEntry[] = [
+        {
+          instanceId: 'inst-abc',
+          sequence: 100,
+          offset: 5000,
+          filename: 'inst-abc_1699028345123.crdtlog',
+        },
+      ];
+      const documentState = new Uint8Array([0x01, 0x02, 0x03]);
+      const snapshotData = createSnapshotFile(vectorClock, documentState, true);
+
+      // Simulate compressed data with zstd magic
+      const compressedData = new Uint8Array(4 + snapshotData.length);
+      compressedData.set([0x28, 0xb5, 0x2f, 0xfd], 0); // zstd magic
+      compressedData.set(snapshotData, 4);
+
+      fs.files.set('/snapshots/test.snapshot.zst', compressedData);
+
+      // Mock decompress function that strips zstd magic
+      const mockDecompress = async (data: Uint8Array): Promise<Uint8Array> => {
+        // Check for zstd magic and strip it
+        if (
+          data.length >= 4 &&
+          data[0] === 0x28 &&
+          data[1] === 0xb5 &&
+          data[2] === 0x2f &&
+          data[3] === 0xfd
+        ) {
+          return data.slice(4);
+        }
+        return data;
+      };
+
+      const snapshot = await SnapshotReader.readSnapshot('/snapshots/test.snapshot.zst', fs, {
+        decompress: mockDecompress,
+      });
+
+      expect(snapshot.complete).toBe(true);
+      expect(snapshot.vectorClock.length).toBe(1);
+      expect(snapshot.documentState).toEqual(documentState);
+    });
+
+    it('should read uncompressed snapshots without decompress function', async () => {
+      const fs = createMockFs();
+      const documentState = new Uint8Array([0x01, 0x02, 0x03]);
+      const snapshotData = createSnapshotFile([], documentState, true);
+
+      // Old format uncompressed
+      fs.files.set('/snapshots/inst-abc_1000.snapshot', snapshotData);
+
+      const snapshot = await SnapshotReader.readSnapshot('/snapshots/inst-abc_1000.snapshot', fs);
+
+      expect(snapshot.complete).toBe(true);
+      expect(snapshot.documentState).toEqual(documentState);
+    });
+
+    it('should find best snapshot from mixed formats', async () => {
+      const fs = createMockFs();
+      const completeSnapshot = createSnapshotFile([], new Uint8Array([0x01]), true);
+
+      // Old format (oldest)
+      fs.files.set('/snapshots/inst-abc_1000.snapshot', completeSnapshot);
+      // New format (newest)
+      fs.files.set('/snapshots/profile-123.inst-xyz.3000.snapshot.zst', completeSnapshot);
+      // New format (middle)
+      fs.files.set('/snapshots/profile-456.inst-def.2000.snapshot.zst', completeSnapshot);
+
+      const best = await SnapshotReader.findBestSnapshot('/snapshots', fs);
+
+      expect(best).not.toBeNull();
+      expect(best!.timestamp).toBe(3000);
+      expect(best!.profileId).toBe('profile-123');
+    });
+  });
 });

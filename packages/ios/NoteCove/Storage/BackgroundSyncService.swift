@@ -314,10 +314,9 @@ final class BackgroundSyncService: ObservableObject {
             let files = try FileManager.default.contentsOfDirectory(atPath: logsDir.path)
             for file in files {
                 guard file.hasSuffix(".crdtlog") else { continue }
-                // Filename formats:
-                // - iOS: {profileId}_{instanceId}_{timestamp}.crdtlog (uses _ separator)
-                // - Desktop: {profileId}.{instanceId}.{timestamp}.crdtlog (uses . separator)
-                // Check for both formats
+                // Filename format: {profileId}.{instanceId}.{timestamp}.crdtlog
+                // (Legacy iOS files may use underscores: {profileId}_{instanceId}_{timestamp}.crdtlog)
+                // Check for both formats for backward compatibility
                 if file.contains("_\(instanceId)_") || file.contains(".\(instanceId).") {
                     return true
                 }

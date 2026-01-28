@@ -55,9 +55,16 @@ test.describe('Multi-Select Badge Clear', () => {
       });
 
       console.log('[Test] Step 1: Delete welcome note');
-      await window.evaluate(async () => {
-        await window.electronAPI.note.delete('default-note');
-      });
+      await window.evaluate(async (sdId) => {
+        // Find the welcome note by listing notes and looking for it
+        const notes = await window.electronAPI.note.list(sdId);
+        const welcomeNote = notes.find(
+          (n: { title?: string }) => n.title && n.title.includes('Welcome')
+        );
+        if (welcomeNote) {
+          await window.electronAPI.note.delete(welcomeNote.id);
+        }
+      }, sd1Id);
       await window.waitForTimeout(500);
 
       console.log('[Test] Step 2: Create notes a, b, c');

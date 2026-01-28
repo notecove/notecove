@@ -580,6 +580,7 @@ export class SDWatcherManager {
     const activityLogger = new ActivityLogger(fsAdapter, activityDir);
     activityLogger.setIds(profileId, instanceId);
     await activityLogger.initialize();
+    await activityLogger.findOrCreateLogFile();
 
     // Register the activity logger with CRDT Manager
     // Type assertion needed due to TypeScript module resolution quirk between dist and src
@@ -654,7 +655,11 @@ export class SDWatcherManager {
       console.log(`[DeletionWatcher ${sdId}] Detected deletion log change:`, event.filename);
 
       // Ignore our own log file (we write to it, don't need to read it)
-      if (event.filename === `${instanceId}.log`) {
+      // Check both new format (profileId.instanceId.log) and old format (instanceId.log)
+      if (
+        event.filename === `${profileId}.${instanceId}.log` ||
+        event.filename === `${instanceId}.log`
+      ) {
         return;
       }
 

@@ -2,15 +2,22 @@
  * Deletion Logger
  *
  * Tracks item deletions with vector clocks for cross-instance synchronization.
- * Uses JSON format for extensibility and to handle complex vector clock data.
+ * Each instance maintains its own log file to avoid multi-writer conflicts.
  *
- * Log format (one JSON object per line):
- * {
- *   "itemType": "note",
- *   "itemId": "abc123...",
- *   "timestamp": 1234567890,
- *   "vectorClock": {"instance-1": 5, "instance-2": 3}
- * }
+ * Log format (pipe-delimited, matching desktop format):
+ * itemtype|itemid|timestamp|vectorclock
+ * - itemtype: 'note', 'task', 'folder', 'project'
+ * - itemid: UUID of the deleted item (or '0' for singletons)
+ * - timestamp: Unix timestamp (ms) when deletion occurred
+ * - vectorclock: JSON-serialized vector clock for resurrection detection
+ *
+ * Example: note|abc123-def456|1234567890|{"desktop-1":42,"ios-1":17}
+ *
+ * Directory: {SD}/deleted/ (matches desktop)
+ * Filename: {profileId}.{instanceId}.log
+ *
+ * Legacy formats (readable for backward compatibility):
+ * - JSONL format in {SD}/deletion/*.deletions (old iOS format)
  */
 
 import Foundation
@@ -21,6 +28,40 @@ struct DeletionLogEntry: Codable {
     let itemId: String
     let timestamp: Int64
     let vectorClock: [String: Int]
+
+    /// Parse a pipe-delimited deletion log line
+    /// Format: itemtype|itemid|timestamp|vectorclock
+    static func fromPipeDelimited(_ line: String) -> DeletionLogEntry? {
+        let parts = line.split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return nil }
+
+        let itemType = String(parts[0])
+        let itemId = String(parts[1])
+        guard let timestamp = Int64(parts[2]) else { return nil }
+
+        // Parse vector clock JSON
+        let vcJson = String(parts[3])
+        guard let vcData = vcJson.data(using: .utf8),
+              let vectorClock = try? JSONDecoder().decode([String: Int].self, from: vcData) else {
+            return nil
+        }
+
+        return DeletionLogEntry(
+            itemType: itemType,
+            itemId: itemId,
+            timestamp: timestamp,
+            vectorClock: vectorClock
+        )
+    }
+
+    /// Serialize to pipe-delimited format
+    func toPipeDelimited() -> String? {
+        guard let vcData = try? JSONEncoder().encode(vectorClock),
+              let vcJson = String(data: vcData, encoding: .utf8) else {
+            return nil
+        }
+        return "\(itemType)|\(itemId)|\(timestamp)|\(vcJson)"
+    }
 }
 
 @MainActor
@@ -42,10 +83,10 @@ class DeletionLogger {
         self.instanceId = instanceId
 
         // Get the deletion directory from the active SD
-        // IMPORTANT: Must match desktop path: <SD>/deletion/ (not .notecove/deletion/)
+        // IMPORTANT: Must match desktop path: <SD>/deleted/ (not deletion/)
         if let activeDir = StorageDirectoryManager.shared.activeDirectory,
            let sdURL = activeDir.url {
-            self.deletionDir = sdURL.appendingPathComponent("deletion")
+            self.deletionDir = sdURL.appendingPathComponent("deleted")
 
             // Ensure directory exists
             try? FileManager.default.createDirectory(at: deletionDir!, withIntermediateDirectories: true)
@@ -71,11 +112,11 @@ class DeletionLogger {
             return
         }
 
-        // Filename format: {profileId}.{instanceId}.deletions
-        let filename = "\(profileId).\(instanceId).deletions"
+        // Filename format: {profileId}.{instanceId}.log (matches desktop)
+        let filename = "\(profileId).\(instanceId).log"
         let fileURL = deletionDir.appendingPathComponent(filename)
 
-        // Create deletion entry
+        // Create deletion entry and serialize to pipe-delimited format
         let entry = DeletionLogEntry(
             itemType: itemType,
             itemId: itemId,
@@ -83,29 +124,25 @@ class DeletionLogger {
             vectorClock: vectorClock
         )
 
-        do {
-            // Encode to JSON
-            let encoder = JSONEncoder()
-            let jsonData = try encoder.encode(entry)
-            guard var jsonString = String(data: jsonData, encoding: .utf8) else {
-                print("[DeletionLogger] Failed to convert JSON to string")
-                return
-            }
+        guard let line = entry.toPipeDelimited() else {
+            print("[DeletionLogger] Failed to serialize deletion entry")
+            return
+        }
 
-            // Append newline
-            jsonString += "\n"
+        do {
+            let lineWithNewline = line + "\n"
 
             if FileManager.default.fileExists(atPath: fileURL.path) {
                 // Append to existing file
                 let handle = try FileHandle(forWritingTo: fileURL)
                 handle.seekToEndOfFile()
-                if let data = jsonString.data(using: .utf8) {
+                if let data = lineWithNewline.data(using: .utf8) {
                     handle.write(data)
                 }
                 handle.closeFile()
             } else {
                 // Create new file
-                try jsonString.write(to: fileURL, atomically: true, encoding: .utf8)
+                try lineWithNewline.write(to: fileURL, atomically: true, encoding: .utf8)
             }
 
             print("[DeletionLogger] Recorded deletion: \(itemType)|\(itemId) at \(timestamp)")
@@ -117,7 +154,7 @@ class DeletionLogger {
     /// Get the path to this instance's deletion log
     func getLogPath() -> URL? {
         guard let deletionDir = deletionDir else { return nil }
-        let filename = "\(profileId).\(instanceId).deletions"
+        let filename = "\(profileId).\(instanceId).log"
         return deletionDir.appendingPathComponent(filename)
     }
 
@@ -129,71 +166,101 @@ class DeletionLogger {
             return []
         }
 
-        let filename = "\(profileId).\(instanceId).deletions"
-        let fileURL = deletionDir.appendingPathComponent(filename)
+        // Try new format first: {profileId}.{instanceId}.log in deleted/
+        let newFilename = "\(profileId).\(instanceId).log"
+        let newFileURL = deletionDir.appendingPathComponent(newFilename)
 
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            print("[DeletionLogger] No deletion log file found")
-            return []
+        var entries: [DeletionLogEntry] = []
+
+        // Read from new location/format
+        if FileManager.default.fileExists(atPath: newFileURL.path) {
+            entries.append(contentsOf: readEntriesFromFile(newFileURL))
         }
 
+        // Also check legacy location: deletion/*.deletions
+        if let activeDir = StorageDirectoryManager.shared.activeDirectory,
+           let sdURL = activeDir.url {
+            let legacyDir = sdURL.appendingPathComponent("deletion")
+            let legacyFilename = "\(profileId).\(instanceId).deletions"
+            let legacyFileURL = legacyDir.appendingPathComponent(legacyFilename)
+
+            if FileManager.default.fileExists(atPath: legacyFileURL.path) {
+                entries.append(contentsOf: readEntriesFromFile(legacyFileURL))
+            }
+        }
+
+        if entries.isEmpty {
+            print("[DeletionLogger] No deletion log file found")
+        }
+
+        return entries
+    }
+
+    /// Read entries from a file, auto-detecting format (pipe-delimited or JSONL)
+    private func readEntriesFromFile(_ fileURL: URL) -> [DeletionLogEntry] {
         do {
             let content = try String(contentsOf: fileURL, encoding: .utf8)
             let lines = content.split(separator: "\n")
             var entries: [DeletionLogEntry] = []
 
-            let decoder = JSONDecoder()
             for line in lines {
-                guard let data = line.data(using: .utf8) else { continue }
-                do {
-                    let entry = try decoder.decode(DeletionLogEntry.self, from: data)
+                let lineStr = String(line)
+
+                // Try pipe-delimited format first (new format)
+                if let entry = DeletionLogEntry.fromPipeDelimited(lineStr) {
                     entries.append(entry)
-                } catch {
-                    print("[DeletionLogger] Failed to decode deletion entry: \(error)")
+                    continue
+                }
+
+                // Fall back to JSONL format (legacy iOS format)
+                if let data = lineStr.data(using: .utf8),
+                   let entry = try? JSONDecoder().decode(DeletionLogEntry.self, from: data) {
+                    entries.append(entry)
                 }
             }
 
             return entries
         } catch {
-            print("[DeletionLogger] Failed to read deletions: \(error)")
+            print("[DeletionLogger] Failed to read deletions from \(fileURL.lastPathComponent): \(error)")
             return []
         }
     }
 
     /// Read deletion entries from all instances in the SD
+    /// Checks both new location (deleted/*.log) and legacy location (deletion/*.deletions)
     /// - Returns: Array of deletion log entries from all instances
     func readAllDeletions() -> [DeletionLogEntry] {
-        guard let deletionDir = deletionDir else {
-            print("[DeletionLogger] Deletion directory not set")
-            return []
+        var allEntries: [DeletionLogEntry] = []
+
+        // Read from new location: deleted/*.log
+        if let deletionDir = deletionDir {
+            allEntries.append(contentsOf: readAllEntriesFromDirectory(deletionDir, extension: "log"))
         }
 
+        // Also check legacy location: deletion/*.deletions
+        if let activeDir = StorageDirectoryManager.shared.activeDirectory,
+           let sdURL = activeDir.url {
+            let legacyDir = sdURL.appendingPathComponent("deletion")
+            allEntries.append(contentsOf: readAllEntriesFromDirectory(legacyDir, extension: "deletions"))
+        }
+
+        return allEntries
+    }
+
+    /// Read all entries from a directory with the specified file extension
+    private func readAllEntriesFromDirectory(_ directory: URL, extension ext: String) -> [DeletionLogEntry] {
         do {
-            let files = try FileManager.default.contentsOfDirectory(at: deletionDir, includingPropertiesForKeys: nil)
-            var allEntries: [DeletionLogEntry] = []
+            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            var entries: [DeletionLogEntry] = []
 
             for fileURL in files {
-                // Only process .deletions files
-                guard fileURL.pathExtension == "deletions" else { continue }
-
-                let content = try String(contentsOf: fileURL, encoding: .utf8)
-                let lines = content.split(separator: "\n")
-
-                let decoder = JSONDecoder()
-                for line in lines {
-                    guard let data = line.data(using: .utf8) else { continue }
-                    do {
-                        let entry = try decoder.decode(DeletionLogEntry.self, from: data)
-                        allEntries.append(entry)
-                    } catch {
-                        print("[DeletionLogger] Failed to decode deletion entry from \(fileURL.lastPathComponent): \(error)")
-                    }
-                }
+                guard fileURL.pathExtension == ext else { continue }
+                entries.append(contentsOf: readEntriesFromFile(fileURL))
             }
 
-            return allEntries
+            return entries
         } catch {
-            print("[DeletionLogger] Failed to read all deletions: \(error)")
+            // Directory might not exist, that's fine
             return []
         }
     }

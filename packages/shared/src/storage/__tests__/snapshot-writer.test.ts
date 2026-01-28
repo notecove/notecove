@@ -281,4 +281,93 @@ describe('SnapshotWriter', () => {
       expect(parsed.complete).toBe(false);
     });
   });
+
+  describe('Phase 6: New filename format with profileId', () => {
+    it('should use new filename format with profileId when provided', async () => {
+      const fs = createMockFs();
+
+      const filePath = await SnapshotWriter.write(
+        '/snapshots',
+        'inst-abc',
+        [],
+        new Uint8Array([0x01]),
+        fs,
+        { profileId: 'profile-123' }
+      );
+
+      const filename = fs.basename(filePath);
+      // New format: {profile_id}.{instance_id}.{timestamp}.snapshot.zst
+      expect(filename).toMatch(/^profile-123\.inst-abc\.\d+\.snapshot\.zst$/);
+    });
+
+    it('should compress content with zstd when compress function is provided', async () => {
+      const fs = createMockFs();
+      const documentState = new Uint8Array([0x01, 0x02, 0x03]);
+
+      // Mock compress function that prefixes with zstd magic
+      const mockCompress = async (data: Uint8Array): Promise<Uint8Array> => {
+        // zstd magic: 0x28, 0xB5, 0x2F, 0xFD
+        const compressed = new Uint8Array(4 + data.length);
+        compressed.set([0x28, 0xb5, 0x2f, 0xfd], 0);
+        compressed.set(data, 4);
+        return compressed;
+      };
+
+      const filePath = await SnapshotWriter.write('/snapshots', 'inst-abc', [], documentState, fs, {
+        profileId: 'profile-123',
+        compress: mockCompress,
+      });
+
+      const data = fs.files.get(filePath)!;
+      // Check for zstd magic number at start
+      expect(data[0]).toBe(0x28);
+      expect(data[1]).toBe(0xb5);
+      expect(data[2]).toBe(0x2f);
+      expect(data[3]).toBe(0xfd);
+    });
+
+    it('should handle timestamp collision with new filename format', async () => {
+      const fs = createMockFs();
+      const timestamp = 1704067200000;
+
+      // Create existing snapshot with new format
+      fs.files.set(
+        `/snapshots/profile-123.inst-abc.${timestamp}.snapshot.zst`,
+        new Uint8Array([0x28, 0xb5, 0x2f, 0xfd])
+      );
+
+      const originalNow = Date.now;
+      Date.now = () => timestamp;
+      try {
+        const filePath = await SnapshotWriter.write(
+          '/snapshots',
+          'inst-abc',
+          [],
+          new Uint8Array([0x01]),
+          fs,
+          { profileId: 'profile-123' }
+        );
+
+        expect(filePath).toBe(`/snapshots/profile-123.inst-abc.${timestamp + 1}.snapshot.zst`);
+      } finally {
+        Date.now = originalNow;
+      }
+    });
+
+    it('should use old format when profileId is not provided', async () => {
+      const fs = createMockFs();
+
+      const filePath = await SnapshotWriter.write(
+        '/snapshots',
+        'inst-abc',
+        [],
+        new Uint8Array([0x01]),
+        fs
+      );
+
+      const filename = fs.basename(filePath);
+      // Old format: {instanceId}_{timestamp}.snapshot
+      expect(filename).toMatch(/^inst-abc_\d+\.snapshot$/);
+    });
+  });
 });

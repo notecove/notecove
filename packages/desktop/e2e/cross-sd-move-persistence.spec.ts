@@ -135,12 +135,14 @@ test.describe('Cross-SD Move Persistence', () => {
 
       expect(notesInDb.length).toBeGreaterThanOrEqual(1);
 
-      // Try to use the welcome note (default-note) specifically if it exists
-      const welcomeNote = notesInDb.find((n: { id: string }) => n.id === 'default-note');
+      // Try to use the welcome note specifically if it exists (find by title since ID is now generated)
+      const welcomeNote = notesInDb.find(
+        (n: { title?: string }) => n.title && n.title.includes('Welcome')
+      );
       const noteToMove = welcomeNote || notesInDb[0];
       console.log('[Test] Using note:', noteToMove.id, 'title:', noteToMove.title);
 
-      if (noteToMove.id === 'default-note') {
+      if (welcomeNote) {
         console.log('[Test] *** Testing with the WELCOME NOTE specifically ***');
       }
 

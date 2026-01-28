@@ -29,11 +29,21 @@ describe('DeletionSync', () => {
     } as jest.Mocked<DeletionSyncCallbacks>;
 
     sync = new DeletionSync(mockFs, instanceId, deletionDir, mockCallbacks);
+
+    // By default, return empty list for the legacy 'deletion' directory
+    // Tests that need specific behavior for both dirs should override this
+    mockFs.listFiles.mockImplementation(async (dir: string) => {
+      if (dir.includes('deletion')) return []; // Legacy dir empty by default
+      return []; // Default empty
+    });
   });
 
   describe('syncFromOtherInstances', () => {
     it('should skip own instance log file', async () => {
-      mockFs.listFiles.mockResolvedValue(['test-instance.log', 'other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['test-instance.log', 'other-instance.log'];
+        return []; // Empty for legacy dir
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       await sync.syncFromOtherInstances();
@@ -44,7 +54,10 @@ describe('DeletionSync', () => {
     });
 
     it('should skip non-log files', async () => {
-      mockFs.listFiles.mockResolvedValue(['test-instance.log', 'readme.txt']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['test-instance.log', 'readme.txt'];
+        return []; // Empty for legacy dir
+      });
 
       await sync.syncFromOtherInstances();
 
@@ -52,7 +65,10 @@ describe('DeletionSync', () => {
     });
 
     it('should process deletions from other instances', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return []; // Empty for legacy dir
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note-1|1700000000000\nnote-2|1700000001000\n')
       );
@@ -66,7 +82,10 @@ describe('DeletionSync', () => {
     });
 
     it('should not reprocess already-processed deletions', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note-1|1700000000000\nnote-2|1700000001000\n')
       );
@@ -83,7 +102,10 @@ describe('DeletionSync', () => {
     });
 
     it('should skip notes that no longer exist locally', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       // Note already deleted locally
@@ -96,7 +118,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle empty log files', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
 
       const deleted = await sync.syncFromOtherInstances();
@@ -106,7 +131,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle malformed log entries', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode(
           'invalid-line\nnote-1|1700000000000\nmalformed\nnote-2|1700000001000\n'
@@ -132,7 +160,10 @@ describe('DeletionSync', () => {
 
   describe('truncated line handling (partial sync)', () => {
     it('should ignore a line without trailing newline (incomplete/truncated)', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       // Last line 'note-2|1700000001000' has no trailing \n
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note-1|1700000000000\nnote-2|1700000001000')
@@ -146,7 +177,10 @@ describe('DeletionSync', () => {
     });
 
     it('should process truncated line once newline appears', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
 
       // First read: truncated line
       mockFs.readFile.mockResolvedValueOnce(
@@ -172,7 +206,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle file with only truncated content (no complete lines)', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       // No newlines at all
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000'));
 
@@ -184,7 +221,10 @@ describe('DeletionSync', () => {
 
   describe('resetProcessed', () => {
     it('should allow reprocessing after reset', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       // First sync
@@ -220,10 +260,15 @@ describe('DeletionSync', () => {
       ownSync.setProfileId(ownProfileId);
 
       // Create files with different profile IDs
-      mockFs.listFiles.mockResolvedValue([
-        `${ownProfileId}_${ownInstance}.log`, // Should be skipped (our profile + our instance)
-        `${otherProfileId}_${otherInstance}.log`, // Should be processed (different profile)
-      ]);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) {
+          return [
+            `${ownProfileId}_${ownInstance}.log`, // Should be skipped (our profile + our instance)
+            `${otherProfileId}_${otherInstance}.log`, // Should be processed (different profile)
+          ];
+        }
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       await ownSync.syncFromOtherInstances();
@@ -238,7 +283,10 @@ describe('DeletionSync', () => {
 
   describe('getProcessedDeletions', () => {
     it('should return copy of processed deletions', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note-1|1700000000000\nnote-2|1700000001000\n')
       );
@@ -255,7 +303,10 @@ describe('DeletionSync', () => {
     });
 
     it('should return a deep copy (modifications do not affect internal state)', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       await sync.syncFromOtherInstances();
@@ -278,7 +329,10 @@ describe('DeletionSync', () => {
       const otherProfileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
       const otherInstanceId = '1234567890abcdefghijkl'; // 22 chars
 
-      mockFs.listFiles.mockResolvedValue([`${otherProfileId}_${otherInstanceId}.log`]);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return [`${otherProfileId}_${otherInstanceId}.log`];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       await sync.syncFromOtherInstances();
@@ -287,7 +341,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle old format filenames without profile ID', async () => {
-      mockFs.listFiles.mockResolvedValue(['old-instance-format.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['old-instance-format.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       await sync.syncFromOtherInstances();
@@ -300,7 +357,10 @@ describe('DeletionSync', () => {
       const profileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
       const newInstance = '1234567890abcdefghijkl'; // 22 chars
 
-      mockFs.listFiles.mockResolvedValue(['old-instance.log', `${profileId}_${newInstance}.log`]);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['old-instance.log', `${profileId}_${newInstance}.log`];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       await sync.syncFromOtherInstances();
@@ -312,7 +372,10 @@ describe('DeletionSync', () => {
 
   describe('error handling', () => {
     it('should handle processRemoteDeletion throwing error', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note-1|1700000000000\nnote-2|1700000001000\n')
       );
@@ -337,7 +400,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle file read errors gracefully', async () => {
-      mockFs.listFiles.mockResolvedValue(['corrupted.log', 'valid.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['corrupted.log', 'valid.log'];
+        return [];
+      });
       mockFs.readFile.mockRejectedValueOnce(new Error('Read failed'));
       mockFs.readFile.mockResolvedValueOnce(new TextEncoder().encode('note-1|1700000000000\n'));
 
@@ -358,7 +424,10 @@ describe('DeletionSync', () => {
     });
 
     it('should return false from processRemoteDeletion when note does not exist', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|1700000000000\n'));
 
       // Note doesn't exist - processRemoteDeletion returns false
@@ -377,7 +446,10 @@ describe('DeletionSync', () => {
 
   describe('new deletion log format (Phase 2)', () => {
     it('should parse and process new format: itemtype|itemid|timestamp|vectorclock', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode(
           'note|note-123|1700000000000|{"desktop-1":42}\nnote|note-456|1700000001000|{"ios-1":17}\n'
@@ -393,7 +465,10 @@ describe('DeletionSync', () => {
     });
 
     it('should skip non-note items in new format (Phase 2.5 limitation)', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode(
           'note|note-123|1700000000000|{"desktop-1":42}\n' +
@@ -413,7 +488,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle mix of old and new formats in same log', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode(
           'note-1|1700000000000\nnote|note-2|1700000001000|{"desktop-1":42}\nnote-3|1700000002000\n'
@@ -429,7 +507,10 @@ describe('DeletionSync', () => {
     });
 
     it('should detect resurrection using vector clocks', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       // Deletion with vector clock { "desktop-1": 10 }
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note|note-123|1700000000000|{"desktop-1":10}\n')
@@ -446,7 +527,10 @@ describe('DeletionSync', () => {
     });
 
     it('should delete item when local vector clock is older than deletion', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       // Deletion with vector clock { "desktop-1": 10 }
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note|note-123|1700000000000|{"desktop-1":10}\n')
@@ -463,7 +547,10 @@ describe('DeletionSync', () => {
     });
 
     it('should detect resurrection with concurrent vector clocks', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       // Deletion with vector clock { "desktop-1": 10 }
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note|note-123|1700000000000|{"desktop-1":10}\n')
@@ -483,7 +570,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle old format entries (no vector clock) without resurrection detection', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       // Old format has no vector clock
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-123|1700000000000\n'));
 
@@ -498,7 +588,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle empty vector clock in new format', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note|note-123|1700000000000|{}\n')
       );
@@ -510,7 +603,10 @@ describe('DeletionSync', () => {
     });
 
     it('should handle getItemVectorClock throwing error gracefully', async () => {
-      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(
         new TextEncoder().encode('note|note-123|1700000000000|{"desktop-1":10}\n')
       );
@@ -532,12 +628,76 @@ describe('DeletionSync', () => {
       const profileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
       const instanceId = '1234567890abcdefghijkl'; // 22 chars
 
-      mockFs.listFiles.mockResolvedValue([`${profileId}.${instanceId}.log`]);
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return [`${profileId}.${instanceId}.log`];
+        return [];
+      });
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-123|1700000000000\n'));
 
       await sync.syncFromOtherInstances();
 
       expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
+    });
+
+    it('should parse legacy iOS JSONL format', async () => {
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
+      // Legacy iOS format: JSONL
+      const jsonlEntry = JSON.stringify({
+        itemType: 'note',
+        itemId: 'note-jsonl',
+        timestamp: 1700000000000,
+        vectorClock: { 'ios-1': 42 },
+      });
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(jsonlEntry + '\n'));
+
+      await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-jsonl');
+    });
+
+    it('should parse .deletions files from legacy iOS directory', async () => {
+      const legacyDir = '/test/deletion'; // Legacy iOS uses "deletion" not "deleted"
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === legacyDir) return ['other-instance.deletions'];
+        return [];
+      });
+      // Legacy iOS format: JSONL in .deletions file
+      const jsonlEntry = JSON.stringify({
+        itemType: 'note',
+        itemId: 'note-legacy',
+        timestamp: 1700000000000,
+        vectorClock: { 'ios-1': 5 },
+      });
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(jsonlEntry + '\n'));
+
+      await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-legacy');
+    });
+
+    it('should handle mixed pipe-delimited and JSONL in same file', async () => {
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['mixed-format.log'];
+        return [];
+      });
+      // Mix of formats in same file
+      const pipeEntry = 'note|note-pipe|1700000000000|{"desktop-1":10}';
+      const jsonlEntry = JSON.stringify({
+        itemType: 'note',
+        itemId: 'note-json',
+        timestamp: 1700000001000,
+        vectorClock: { 'ios-1': 20 },
+      });
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(`${pipeEntry}\n${jsonlEntry}\n`));
+
+      await sync.syncFromOtherInstances();
+
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(2);
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-pipe');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-json');
     });
   });
 });

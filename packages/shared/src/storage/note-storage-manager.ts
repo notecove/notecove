@@ -344,9 +344,6 @@ export class NoteStorageManager {
           // Apply update to doc
           Y.applyUpdate(doc, record.data);
           recordsApplied++;
-          console.log(
-            `[NoteStorageManager]   Applied record seq=${record.sequence}, offset=${record.offset}, size=${record.data.length}`
-          );
 
           // Track the highest sequence seen and the furthest offset read
           if (record.sequence > maxSequence) {

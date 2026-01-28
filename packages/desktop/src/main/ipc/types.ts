@@ -18,7 +18,11 @@ export interface IPCCommands {
   // Note operations
   'note:load': (noteId: string) => Promise<void>;
   'note:unload': (noteId: string) => Promise<void>;
-  'note:applyUpdate': (noteId: string, update: Uint8Array) => Promise<void>;
+  'note:applyUpdate': (
+    noteId: string,
+    update: Uint8Array,
+    skipTimestampUpdate?: boolean
+  ) => Promise<void>;
   'note:create': (sdId: string, folderId: string, initialContent: string) => Promise<string>;
   'note:delete': (noteId: string) => Promise<void>;
   'note:move': (noteId: string, newFolderId: string) => Promise<void>;

@@ -676,7 +676,17 @@ describe('Note Core Handlers', () => {
 
       await invokeHandler('note:applyUpdate', mockEvent, noteId, update);
 
-      expect(mocks.crdtManager.applyUpdate).toHaveBeenCalledWith(noteId, update);
+      expect(mocks.crdtManager.applyUpdate).toHaveBeenCalledWith(noteId, update, undefined);
+    });
+
+    it('should pass skipTimestampUpdate flag to CRDT manager', async () => {
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const update = new Uint8Array([1, 2, 3]);
+
+      await invokeHandler('note:applyUpdate', mockEvent, noteId, update, true);
+
+      expect(mocks.crdtManager.applyUpdate).toHaveBeenCalledWith(noteId, update, true);
     });
   });
 

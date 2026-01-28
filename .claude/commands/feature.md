@@ -24,6 +24,16 @@ Your task is NOT to implement yet, but to fully understand and prepare.
 - Clearly identify anything unclear or ambiguous in the description or current implementation
 - Write all questions or ambiguities to `plans/{slug}/QUESTIONS-1.md`
 
+**Design Document Identification:**
+
+Identify which design documents are relevant to this feature. Check:
+
+- `ADR/` directory - Architecture Decision Records and implementation tenets
+- `website/technical_documents/` - Technical specifications
+- Other design docs mentioned in CLAUDE.md or the codebase
+
+List relevant documents in QUESTIONS-1.md under a "Relevant Design Documents" section. These will be audited against in Phase 3.
+
 **Website Documentation Check:**
 
 Before planning, check if this feature adds/removes/changes anything in the website's feature documentation (`website/features/`). If so:
@@ -133,6 +143,20 @@ Review the plan in PLAN.md as a staff engineer. Evaluate:
 - **Debug tools**: Do we have debug tools ready when we'll want them if something's not working?
 - **Missing items**: Is there something missing that should be asked about?
 - **Risk assessment**: Have risks been properly assessed? Should we consider additional tests?
+
+**Design Document Compliance Audit:**
+
+For each design document identified in Phase 1, verify the plan complies:
+
+1. **Re-read the design document(s)** - Don't rely on memory; read them fresh
+2. **Check each plan item** - Does it align with the tenets/specifications?
+3. **Look for violations** - File naming conventions, directory structures, ID formats, protocols, etc.
+4. **Document findings** - Add a "Design Compliance" section to PLAN.md listing:
+   - Which documents were checked
+   - Any violations found (and how they're addressed in the plan)
+   - Confirmation that the plan aligns with each relevant tenet
+
+If violations are found that aren't addressed by the plan, add tasks to fix them or ask the user if they should be deferred.
 
 **Additional requirements:**
 

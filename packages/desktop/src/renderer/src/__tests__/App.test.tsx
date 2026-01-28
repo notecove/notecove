@@ -560,6 +560,14 @@ describe('App', () => {
         }
       );
 
+      // Mock appState.get to return 'default-note' as the saved selectedNoteId
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'selectedNoteId') {
+          return Promise.resolve('default-note');
+        }
+        return Promise.resolve(null);
+      });
+
       // Set up note.getMetadata to return a note in the SD that will be deleted
       mockElectronAPI.note.getMetadata.mockResolvedValue({
         noteId: 'note-123',
@@ -616,7 +624,7 @@ describe('App', () => {
       sdUpdatedCallback!({ operation: 'delete', sdId: 'sd-to-delete' });
 
       // The app should call getMetadata to check if selected note belongs to deleted SD
-      // Note: The selectedNoteId is set to 'default-note' on mount via the loadDefaultNote effect
+      // Note: The selectedNoteId is set to 'default-note' from appState.get('selectedNoteId')
       await waitFor(() => {
         expect(mockElectronAPI.note.getMetadata).toHaveBeenCalledWith('default-note');
       });
@@ -949,6 +957,14 @@ describe('App', () => {
         };
       });
 
+      // Mock appState.get to return 'default-note' as the saved selectedNoteId
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'selectedNoteId') {
+          return Promise.resolve('default-note');
+        }
+        return Promise.resolve(null);
+      });
+
       // Set up SD for the test - needed for selectNextNote to work
       mockElectronAPI.sd.list.mockResolvedValue([
         {
@@ -1060,6 +1076,14 @@ describe('App', () => {
           };
         }
       );
+
+      // Mock appState.get to return 'default-note' as the saved selectedNoteId
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'selectedNoteId') {
+          return Promise.resolve('default-note');
+        }
+        return Promise.resolve(null);
+      });
 
       // Set up SD for the test - needed for selectNextNote to work
       mockElectronAPI.sd.list.mockResolvedValue([
@@ -1245,6 +1269,42 @@ describe('App', () => {
         return () => {
           /* unsubscribe */
         };
+      });
+
+      // Mock appState.get to return 'default-note' as the saved selectedNoteId
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'selectedNoteId') {
+          return Promise.resolve('default-note');
+        }
+        return Promise.resolve(null);
+      });
+
+      // Set up note.getInfo to return the selected note
+      mockElectronAPI.note.getInfo.mockResolvedValue({
+        id: 'default-note',
+        title: 'Default Note',
+        sdId: 'test-sd',
+        sdName: 'Test Storage',
+        sdPath: '/test/path',
+        folderId: null,
+        folderName: null,
+        folderPath: null,
+        fullFolderPath: '',
+        created: Date.now(),
+        modified: Date.now(),
+        tags: [],
+        characterCount: 0,
+        wordCount: 0,
+        paragraphCount: 0,
+        vectorClock: {},
+        documentHash: '',
+        crdtUpdateCount: 0,
+        noteDirPath: '/test/notes/default-note',
+        totalFileSize: 0,
+        snapshotCount: 0,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
       });
 
       // Set up initial notes list

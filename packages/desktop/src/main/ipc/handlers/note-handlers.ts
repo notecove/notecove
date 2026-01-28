@@ -161,10 +161,15 @@ function handleGetState(ctx: HandlerContext) {
 }
 
 function handleApplyUpdate(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, noteId: string, update: Uint8Array): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    update: Uint8Array,
+    skipTimestampUpdate?: boolean
+  ): Promise<void> => {
     const { crdtManager, database, broadcastToAll, recordRecentEdit } = ctx;
 
-    await crdtManager.applyUpdate(noteId, update);
+    await crdtManager.applyUpdate(noteId, update, skipTimestampUpdate);
 
     // Sync CRDT metadata back to SQLite cache
     try {
@@ -544,9 +549,14 @@ export async function permanentlyDeleteNote(
     await database.deleteNote(noteId);
     logMsg(`[permanentlyDeleteNote] Deleted note ${noteId} from database`);
 
-    if (noteId === 'default-note') {
-      await database.setState('defaultNoteDeleted', 'true');
-      logMsg(`[permanentlyDeleteNote] Marked default note as permanently deleted`);
+    // If no notes remain, mark that user has declined welcome note to prevent resurrection
+    // This ensures that permanently deleting all notes doesn't cause welcome note to reappear
+    const remainingNotes = await database.getActiveNotes();
+    if (remainingNotes.length === 0) {
+      await database.setState('welcomeNoteDeclined', 'true');
+      logMsg(
+        `[permanentlyDeleteNote] No notes remain, set welcomeNoteDeclined to prevent resurrection`
+      );
     }
 
     broadcastToAll('note:permanentDeleted', noteId);

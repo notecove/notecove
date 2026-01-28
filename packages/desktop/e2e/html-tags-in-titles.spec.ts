@@ -131,7 +131,7 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     console.log(`${E2E_LOG_PREFIX} Note files:`, noteFiles);
 
     // Check what's inside one of the note directories
-    if (noteFiles.length > 0 && noteFiles[0] !== 'default-note') {
+    if (noteFiles.length > 0) {
       const sampleNotePath = `${notesPath}/${noteFiles[0]}`;
       const noteContents = readdirSync(sampleNotePath);
       console.log(`${E2E_LOG_PREFIX} Contents of note directory:`, noteContents);

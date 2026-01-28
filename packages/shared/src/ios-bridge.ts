@@ -31,6 +31,9 @@ import {
   createLogFile,
   writeLogRecord,
   LOG_HEADER_SIZE,
+  createSnapshotFile,
+  parseSnapshotFile,
+  type VectorClockEntry as BinaryVectorClockEntry,
 } from './storage/binary-format.js';
 import { generateCompactId } from './utils/uuid-encoding.js';
 import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync.js';
@@ -334,7 +337,7 @@ interface NoteCoveBridge {
   // Load note from cached state, returns true if cache was used
   loadNoteFromCache(noteId: string, cachedStateBase64: string, vectorClockJson: string): boolean;
   // Apply a log file and update vector clock, returns number of updates applied
-  // filename format: {profileId}_{instanceId}_{timestamp}.crdtlog
+  // filename format: {profileId}.{instanceId}.{timestamp}.crdtlog (also accepts legacy underscore format)
   applyLogFileWithTracking(noteId: string, logFileBase64: string, filename: string): number;
   // Get the current vector clock for a note as JSON (matches desktop VectorClock format)
   getVectorClock(noteId: string): string;
@@ -349,6 +352,30 @@ interface NoteCoveBridge {
   parseLogFilename(
     filename: string
   ): { profileId: string | null; instanceId: string; timestamp: number } | null;
+
+  // Filesystem snapshot operations (for cross-device sync via iCloud/Google Drive)
+  // Create a snapshot binary for writing to filesystem
+  // Returns: { filename: string, data: string } where data is base64-encoded binary
+  createSnapshotForFilesystem(
+    noteId: string,
+    profileId: string,
+    instanceId: string
+  ): { filename: string; data: string } | null;
+  // Parse a snapshot binary from filesystem
+  // Returns: { vectorClock: string, documentState: string } where both are JSON/base64
+  parseSnapshotFromFilesystem(
+    base64Data: string
+  ): { vectorClock: string; documentState: string; complete: boolean } | null;
+  // List snapshot files in a directory and return metadata
+  // Returns array of { filename, profileId, instanceId, timestamp }
+  listSnapshotFiles(files: string[]): Array<{
+    filename: string;
+    profileId: string | null;
+    instanceId: string;
+    timestamp: number;
+  }>;
+  // Generate a snapshot filename with the correct format
+  generateSnapshotFilename(profileId: string, instanceId: string, timestamp: number): string;
 
   // Internal state
   _openNotes: Map<string, Y.Doc>;
@@ -1917,16 +1944,17 @@ const bridge: NoteCoveBridge = {
   /**
    * Generate a log filename for a note update.
    *
-   * Format: {profileId}_{instanceId}_{timestamp}.crdtlog
+   * Format: {profileId}.{instanceId}.{timestamp}.crdtlog
    * This matches the desktop format for cross-platform sync compatibility.
+   * See ADR/Storage_Implementation_Tenets.md for the specification.
    *
-   * @param profileId - The profile ID (typically the SD ID on iOS)
-   * @param instanceId - The instance ID (device identifier)
-   * @param timestamp - Timestamp for the filename
-   * @returns Filename like "profileId_instanceId_timestamp.crdtlog"
+   * @param profileId - The profile ID (26-char Crockford base32)
+   * @param instanceId - The instance ID (26-char Crockford base32)
+   * @param timestamp - Timestamp in milliseconds
+   * @returns Filename like "profileId.instanceId.timestamp.crdtlog"
    */
   generateLogFilename(profileId: string, instanceId: string, timestamp: number): string {
-    return `${profileId}_${instanceId}_${timestamp}.crdtlog`;
+    return `${profileId}.${instanceId}.${timestamp}.crdtlog`;
   },
 
   // ==================== ID Generation ====================
@@ -2450,6 +2478,166 @@ const bridge: NoteCoveBridge = {
     filename: string
   ): { profileId: string | null; instanceId: string; timestamp: number } | null {
     return parseLogFilenameHelper(filename);
+  },
+
+  // ==================== Filesystem Snapshot Operations ====================
+  // For cross-device sync via iCloud/Google Drive
+
+  /**
+   * Create a snapshot binary for writing to the filesystem.
+   * The note must be open. Returns filename and base64-encoded binary data.
+   *
+   * @param noteId - The note ID (must be open)
+   * @param profileId - The profile ID for the filename
+   * @param instanceId - The instance ID for the filename
+   * @returns { filename, data } or null if note is not open
+   */
+  createSnapshotForFilesystem(
+    noteId: string,
+    profileId: string,
+    instanceId: string
+  ): { filename: string; data: string } | null {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      console.log(`[ios-bridge] createSnapshotForFilesystem: note ${noteId} not open`);
+      return null;
+    }
+
+    // Get the document state as Uint8Array
+    const documentState = Y.encodeStateAsUpdate(doc);
+
+    // Get the vector clock for this note
+    const vectorClock = noteVectorClocks.get(noteId) || {};
+
+    // Convert our VectorClock format to BinaryVectorClockEntry[]
+    const vectorClockEntries: BinaryVectorClockEntry[] = Object.entries(vectorClock).map(
+      ([instId, entry]) => ({
+        instanceId: instId,
+        sequence: entry.sequence,
+        offset: entry.offset,
+        filename: entry.file,
+      })
+    );
+
+    // Create the snapshot binary (marked as complete)
+    const snapshotBinary = createSnapshotFile(vectorClockEntries, documentState, true);
+
+    // Generate filename: {profileId}.{instanceId}.{timestamp}.snapshot.zst
+    // Note: We're creating uncompressed snapshots but using .zst extension
+    // iOS can add compression later, or we can write without .zst
+    const timestamp = Date.now();
+    const filename = `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
+
+    // Convert to base64
+    const data = uint8ArrayToBase64(snapshotBinary);
+
+    console.log(
+      `[ios-bridge] createSnapshotForFilesystem: created snapshot for ${noteId}, ` +
+        `size=${snapshotBinary.length} bytes, vectorClock entries=${vectorClockEntries.length}`
+    );
+
+    return { filename, data };
+  },
+
+  /**
+   * Parse a snapshot binary from the filesystem.
+   * Returns the vector clock as JSON and document state as base64.
+   *
+   * @param base64Data - Base64-encoded snapshot binary
+   * @returns { vectorClock, documentState, complete } or null if invalid
+   */
+  parseSnapshotFromFilesystem(
+    base64Data: string
+  ): { vectorClock: string; documentState: string; complete: boolean } | null {
+    try {
+      const data = base64ToUint8Array(base64Data);
+      const parsed = parseSnapshotFile(data);
+
+      // Convert BinaryVectorClockEntry[] to our VectorClock format
+      const vectorClock: VectorClock = {};
+      for (const entry of parsed.vectorClock) {
+        vectorClock[entry.instanceId] = {
+          sequence: entry.sequence,
+          offset: entry.offset,
+          file: entry.filename,
+        };
+      }
+
+      return {
+        vectorClock: JSON.stringify(vectorClock),
+        documentState: uint8ArrayToBase64(parsed.documentState),
+        complete: parsed.complete,
+      };
+    } catch (error) {
+      console.log(`[ios-bridge] parseSnapshotFromFilesystem: failed to parse: ${String(error)}`);
+      return null;
+    }
+  },
+
+  /**
+   * Parse snapshot filenames and return metadata.
+   * Filters out non-snapshot files and parses valid ones.
+   *
+   * @param files - Array of filenames to parse
+   * @returns Array of parsed snapshot metadata
+   */
+  listSnapshotFiles(files: string[]): Array<{
+    filename: string;
+    profileId: string | null;
+    instanceId: string;
+    timestamp: number;
+  }> {
+    const results: Array<{
+      filename: string;
+      profileId: string | null;
+      instanceId: string;
+      timestamp: number;
+    }> = [];
+
+    for (const filename of files) {
+      // Try new format: {profileId}.{instanceId}.{timestamp}.snapshot.zst
+      if (filename.endsWith('.snapshot.zst')) {
+        const match = filename.match(/^(.+)\.(.+)\.(\d+)\.snapshot\.zst$/);
+        if (match && match[1] && match[2] && match[3]) {
+          results.push({
+            filename,
+            profileId: match[1],
+            instanceId: match[2],
+            timestamp: parseInt(match[3], 10),
+          });
+          continue;
+        }
+      }
+
+      // Try old format: {instanceId}_{timestamp}.snapshot
+      if (filename.endsWith('.snapshot')) {
+        const match = filename.match(/^(.+)_(\d+)\.snapshot$/);
+        if (match && match[1] && match[2]) {
+          results.push({
+            filename,
+            profileId: null,
+            instanceId: match[1],
+            timestamp: parseInt(match[2], 10),
+          });
+        }
+      }
+    }
+
+    // Sort by timestamp descending (newest first)
+    results.sort((a, b) => b.timestamp - a.timestamp);
+    return results;
+  },
+
+  /**
+   * Generate a snapshot filename with the correct format.
+   *
+   * @param profileId - The profile ID
+   * @param instanceId - The instance ID
+   * @param timestamp - The timestamp in milliseconds
+   * @returns Formatted filename
+   */
+  generateSnapshotFilename(profileId: string, instanceId: string, timestamp: number): string {
+    return `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
   },
 
   // ==================== Comment Operations ====================

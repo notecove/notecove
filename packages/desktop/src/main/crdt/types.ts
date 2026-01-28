@@ -69,8 +69,9 @@ export interface CRDTManager {
    * Apply an update to a note's CRDT
    * @param noteId Note ID
    * @param update Yjs update bytes
+   * @param skipTimestampUpdate If true, don't update the note's modified timestamp
    */
-  applyUpdate(noteId: string, update: Uint8Array): Promise<void>;
+  applyUpdate(noteId: string, update: Uint8Array, skipTimestampUpdate?: boolean): Promise<void>;
 
   /**
    * Get a note's current CRDT document (if loaded)

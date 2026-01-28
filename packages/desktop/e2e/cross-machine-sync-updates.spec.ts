@@ -121,6 +121,9 @@ test.describe('cross-machine sync - note updates', () => {
     });
 
     window1 = await getFirstWindow(instance1);
+    window1.on('console', (msg) => {
+      console.log('[Instance1 Renderer]:', msg.text());
+    });
     await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
     await window1.waitForTimeout(2000);
     console.log('[LiveTitleSync] Instance 1 ready');
@@ -165,28 +168,36 @@ test.describe('cross-machine sync - note updates', () => {
     console.log('[LiveTitleSync] Changing note title in Instance 1...');
     const editor1 = window1.locator('.ProseMirror');
 
-    // Use a unique title with timestamp
-    const newTitle = `Updated${Date.now().toString().slice(-4)}`;
-    console.log(`[LiveTitleSync] Will set new title: "${newTitle}"`);
+    // Use a unique suffix with timestamp
+    const titleSuffix = `_Upd${Date.now().toString().slice(-4)}`;
+    console.log(`[LiveTitleSync] Will append suffix: "${titleSuffix}"`);
 
     // Wait for editor to stabilize
     await window1.waitForTimeout(2000);
 
-    // Replace the heading content directly using JavaScript
-    // Note: For replacing existing content, using evaluate() is more reliable than
-    // keyboard selection. The CRDT sequence violation fix is demonstrated by the
-    // creation tests which use keyboard.type() on new notes.
-    await editor1.evaluate((el, title) => {
-      const h1 = el.querySelector('h1');
-      if (h1) {
-        h1.innerHTML = title;
-        const event = new InputEvent('input', { bubbles: true });
-        el.dispatchEvent(event);
-      }
-    }, newTitle);
+    // Click at the end of the H1 heading to position cursor there
+    // We must use keyboard input (not DOM manipulation) to properly update the Y.js document
+    const h1 = editor1.locator('h1');
+    await h1.click();
+    await window1.waitForTimeout(500);
+
+    // Go to end of line (end of the H1 content)
+    const isMac = process.platform === 'darwin';
+    if (isMac) {
+      await window1.keyboard.press('Meta+ArrowRight'); // Cmd+Right goes to end of line on Mac
+    } else {
+      await window1.keyboard.press('End');
+    }
+    await window1.waitForTimeout(200);
+
+    // Type the suffix (appending to the title properly updates Y.js)
+    await window1.keyboard.type(titleSuffix);
 
     // Wait for content to be processed by the CRDT system
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2000);
+
+    // The expected title is now "Welcome to NoteCove" + suffix
+    const newTitle = `Welcome to NoteCove${titleSuffix}`;
     console.log(`[LiveTitleSync] New title: ${newTitle}`);
 
     // Verify title changed in Instance 1's note list using retrying assertion
@@ -208,9 +219,11 @@ test.describe('cross-machine sync - note updates', () => {
     await expect(updatedNote2).toBeVisible({ timeout: 60000 });
     console.log('[LiveTitleSync] Instance 2 note list updated');
 
-    // Also verify the old title is gone
-    await expect(welcomeNote2).not.toBeVisible({ timeout: 30000 });
-    console.log('[LiveTitleSync] Old title no longer visible');
+    // Verify the suffix is visible in Instance 2
+    // (Since we're appending, the original title is still there but with suffix)
+    const suffixInNote2 = notesList2.locator(`li:has-text("${titleSuffix}")`);
+    await expect(suffixInNote2).toBeVisible({ timeout: 10000 });
+    console.log('[LiveTitleSync] Suffix visible in Instance 2');
 
     console.log('[LiveTitleSync] ✅ Live title sync test passed!');
   });

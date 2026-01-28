@@ -34,7 +34,11 @@ declare global {
         load: (noteId: string) => Promise<void>;
         unload: (noteId: string) => Promise<void>;
         getState: (noteId: string, stateVector?: Uint8Array) => Promise<Uint8Array>;
-        applyUpdate: (noteId: string, update: Uint8Array) => Promise<void>;
+        applyUpdate: (
+          noteId: string,
+          update: Uint8Array,
+          skipTimestampUpdate?: boolean
+        ) => Promise<void>;
         create: (sdId: string, folderId: string, initialContent: string) => Promise<string>;
         delete: (noteId: string) => Promise<void>;
         restore: (noteId: string) => Promise<void>;

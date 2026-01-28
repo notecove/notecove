@@ -83,30 +83,48 @@ export async function discoverNewNotes(
     console.log(`[discoverNewNotes] Found ${noteIds.length} note directories in SD ${sdId}`);
 
     // Build set of deleted note IDs from all deletion logs
+    // Check both 'deleted/' (standard) and 'deletion/' (legacy) directories
     const deletedNoteIds = new Set<string>();
-    const deletionsPath = join(sdPath, 'deletions');
-    try {
-      const deletionFiles = await fs.readdir(deletionsPath);
-      for (const file of deletionFiles) {
-        if (!file.endsWith('.log')) continue;
-        try {
-          const filePath = join(deletionsPath, file);
-          const content = await fs.readFile(filePath, 'utf-8');
-          const lines = content.split('\n').filter((l) => l.length > 0);
-          for (const line of lines) {
-            const [noteId] = line.split('|');
-            if (noteId) {
-              deletedNoteIds.add(noteId);
+    const deletionDirs = [join(sdPath, 'deleted'), join(sdPath, 'deletion')];
+
+    for (const deletionPath of deletionDirs) {
+      try {
+        const deletionFiles = await fs.readdir(deletionPath);
+        for (const file of deletionFiles) {
+          // Accept both .log and .deletions (legacy iOS) extensions
+          if (!file.endsWith('.log') && !file.endsWith('.deletions')) continue;
+          try {
+            const filePath = join(deletionPath, file);
+            const content = await fs.readFile(filePath, 'utf-8');
+            const lines = content.split('\n').filter((l) => l.length > 0);
+            for (const line of lines) {
+              const parts = line.split('|');
+              // Handle both old format (noteId|timestamp) and new format (itemtype|itemid|timestamp|vectorclock)
+              if (parts.length >= 2) {
+                // New format: first field is item type, second is item ID
+                // Only include 'note' or 'task' type deletions
+                if (parts[0] === 'note' || parts[0] === 'task') {
+                  const itemId = parts[1];
+                  if (itemId) {
+                    deletedNoteIds.add(itemId);
+                  }
+                } else if (!['folder', 'project'].includes(parts[0]!)) {
+                  // Old format: first field is the note ID itself
+                  const noteId = parts[0];
+                  if (noteId) {
+                    deletedNoteIds.add(noteId);
+                  }
+                }
+              }
             }
+          } catch (error: unknown) {
+            // Skip unreadable files
+            console.log(`[discoverNewNotes] Failed to read deletion log ${file}:`, error);
           }
-        } catch (error: unknown) {
-          // Skip unreadable files
-          console.log(`[discoverNewNotes] Failed to read deletion log ${file}:`, error);
         }
+      } catch {
+        // Directory doesn't exist - this is normal for one of the two directories
       }
-    } catch (error: unknown) {
-      // Deletions directory doesn't exist
-      console.log(`[discoverNewNotes] Cannot read deletions directory for SD ${sdId}:`, error);
     }
 
     console.log(`[discoverNewNotes] Found ${deletedNoteIds.size} deleted notes in logs`);

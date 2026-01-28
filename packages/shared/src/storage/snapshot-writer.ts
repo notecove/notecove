@@ -22,6 +22,14 @@ import {
 } from './binary-format.js';
 import type { FileSystemAdapter } from './types.js';
 
+/** Options for snapshot writing */
+export interface SnapshotWriteOptions {
+  /** Profile ID - when provided, uses new filename format */
+  profileId?: string;
+  /** Compression function - when provided, compresses the snapshot with zstd */
+  compress?: (data: Uint8Array) => Promise<Uint8Array>;
+}
+
 export class SnapshotWriter {
   /**
    * Write a snapshot file with crash-safe protocol.
@@ -31,6 +39,7 @@ export class SnapshotWriter {
    * @param vectorClock - Vector clock entries
    * @param documentState - Yjs document state
    * @param fs - File system adapter
+   * @param options - Optional settings (profileId for new format, compress for zstd)
    * @returns Full path to the written snapshot file
    */
   static async write(
@@ -38,16 +47,30 @@ export class SnapshotWriter {
     instanceId: string,
     vectorClock: VectorClockEntry[],
     documentState: Uint8Array,
-    fs: FileSystemAdapter
+    fs: FileSystemAdapter,
+    options?: SnapshotWriteOptions
   ): Promise<string> {
+    const profileId = options?.profileId;
+    const compress = options?.compress;
+    const useNewFormat = !!profileId;
+
     // Ensure directory exists
     if (!(await fs.exists(snapshotDir))) {
       await fs.mkdir(snapshotDir);
     }
 
     // Generate unique filename
-    const timestamp = await this.getUniqueTimestamp(snapshotDir, instanceId, fs);
-    const filename = `${instanceId}_${timestamp}.snapshot`;
+    const timestamp = await this.getUniqueTimestamp(snapshotDir, instanceId, fs, profileId);
+
+    // Generate filename based on format
+    let filename: string;
+    if (useNewFormat) {
+      // New format: {profile_id}.{instance_id}.{timestamp}.snapshot.zst
+      filename = `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
+    } else {
+      // Old format: {instanceId}_{timestamp}.snapshot
+      filename = `${instanceId}_${timestamp}.snapshot`;
+    }
     const filePath = fs.joinPath(snapshotDir, filename);
 
     // Build file content
@@ -68,7 +91,19 @@ export class SnapshotWriter {
 
     fileContent.set(documentState, offset);
 
-    // Write incomplete file
+    // Set status to complete before compression (since we can't seek into compressed data)
+    fileContent[5] = SNAPSHOT_STATUS_COMPLETE;
+
+    // Apply compression if provided (for new format)
+    if (compress && useNewFormat) {
+      const compressedContent = await compress(fileContent);
+      // Write compressed file directly (no status byte update needed)
+      await fs.writeFile(filePath, compressedContent);
+      return filePath;
+    }
+
+    // Write incomplete file (old format crash-safe protocol)
+    fileContent[5] = 0x00; // Reset to incomplete for old protocol
     await fs.writeFile(filePath, fileContent);
 
     // Update status byte to complete (0x01)
@@ -94,7 +129,8 @@ export class SnapshotWriter {
   private static async getUniqueTimestamp(
     snapshotDir: string,
     instanceId: string,
-    fs: FileSystemAdapter
+    fs: FileSystemAdapter,
+    profileId?: string
   ): Promise<number> {
     let timestamp = Date.now();
 
@@ -106,16 +142,29 @@ export class SnapshotWriter {
       return timestamp;
     }
 
-    const ourFiles = files
-      .filter((f) => f.startsWith(`${instanceId}_`) && f.endsWith('.snapshot'))
-      .map((f) => {
-        const match = f.match(/_(\d+)\.snapshot$/);
-        return match ? parseInt(match[1]!, 10) : 0;
-      })
-      .filter((t) => t > 0);
+    const timestamps: number[] = [];
 
-    if (ourFiles.length > 0) {
-      const maxTimestamp = Math.max(...ourFiles);
+    for (const f of files) {
+      // Check new format: {profile_id}.{instance_id}.{timestamp}.snapshot.zst
+      if (profileId && f.startsWith(`${profileId}.${instanceId}.`) && f.endsWith('.snapshot.zst')) {
+        const match = f.match(/\.(\d+)\.snapshot\.zst$/);
+        if (match) {
+          const ts = parseInt(match[1]!, 10);
+          if (ts > 0) timestamps.push(ts);
+        }
+      }
+      // Check old format: {instanceId}_{timestamp}.snapshot
+      else if (f.startsWith(`${instanceId}_`) && f.endsWith('.snapshot')) {
+        const match = f.match(/_(\d+)\.snapshot$/);
+        if (match) {
+          const ts = parseInt(match[1]!, 10);
+          if (ts > 0) timestamps.push(ts);
+        }
+      }
+    }
+
+    if (timestamps.length > 0) {
+      const maxTimestamp = Math.max(...timestamps);
       if (timestamp <= maxTimestamp) {
         timestamp = maxTimestamp + 1;
       }

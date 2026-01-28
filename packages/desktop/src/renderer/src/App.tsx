@@ -752,24 +752,28 @@ function App(): React.ReactElement {
     );
   }, [hasSeenMiddlePaneTooltip, panelSizesLoaded]);
 
-  // Auto-select default note on first load
+  // Auto-select saved note on first load
   useEffect(() => {
-    const loadDefaultNote = async (): Promise<void> => {
+    const loadSavedNote = async (): Promise<void> => {
       try {
-        // Check if default note exists using getInfo (works across all SDs)
-        const noteInfo = await window.electronAPI.note.getInfo('default-note');
-        if (noteInfo) {
-          setSelectedNoteId('default-note');
+        // Read selectedNoteId from database state (set by ensureDefaultNote on startup)
+        const savedNoteId = await window.electronAPI.appState.get('selectedNoteId');
+        if (savedNoteId) {
+          // Verify the note still exists
+          const noteInfo = await window.electronAPI.note.getInfo(savedNoteId);
+          if (noteInfo) {
+            setSelectedNoteId(savedNoteId);
+          }
         }
       } catch (error: unknown) {
         console.error(
-          'Failed to load default note:',
+          'Failed to load saved note:',
           error instanceof Error ? error.message : String(error)
         );
       }
     };
 
-    void loadDefaultNote();
+    void loadSavedNote();
   }, []);
 
   // Keyboard shortcuts:

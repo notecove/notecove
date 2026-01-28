@@ -427,4 +427,112 @@ describe('ActivityLogger', () => {
       expect(mockFs.rename).toHaveBeenCalledWith(tempPath, logger.getLogPath());
     });
   });
+
+  describe('findOrCreateLogFile', () => {
+    beforeEach(async () => {
+      mockFs.exists.mockResolvedValue(false);
+      await logger.initialize();
+      jest.clearAllMocks();
+    });
+
+    it('should create timestamped filename when no existing log files', async () => {
+      mockFs.listFiles.mockResolvedValue([]);
+
+      await logger.findOrCreateLogFile();
+
+      const logPath = logger.getLogPath();
+      // Should match pattern: {profileId}.{instanceId}.{timestamp}.log
+      // Timestamp is 13 digits
+      expect(logPath).toMatch(
+        new RegExp(`^${activityDir}/${profileId}\\.${instanceId}\\.\\d{13}\\.log$`)
+      );
+      expect(logger.getTimestamp()).not.toBeNull();
+      expect(logger.getTimestamp()?.toString()).toMatch(/^\d{13}$/);
+    });
+
+    it('should use existing timestamped log file when present', async () => {
+      const existingTimestamp = 1706123456789;
+      const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([existingFile]);
+
+      await logger.findOrCreateLogFile();
+
+      const logPath = logger.getLogPath();
+      expect(logPath).toBe(`${activityDir}/${existingFile}`);
+      expect(logger.getTimestamp()).toBe(existingTimestamp);
+    });
+
+    it('should use most recent timestamped file when multiple exist', async () => {
+      const olderTimestamp = 1706100000000;
+      const newerTimestamp = 1706200000000;
+      const olderFile = `${profileId}.${instanceId}.${olderTimestamp}.log`;
+      const newerFile = `${profileId}.${instanceId}.${newerTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([olderFile, newerFile]);
+
+      await logger.findOrCreateLogFile();
+
+      const logPath = logger.getLogPath();
+      expect(logPath).toBe(`${activityDir}/${newerFile}`);
+      expect(logger.getTimestamp()).toBe(newerTimestamp);
+    });
+
+    it('should prefer non-timestamped file for backward compatibility', async () => {
+      const timestampedFile = `${profileId}.${instanceId}.1706123456789.log`;
+      const nonTimestampedFile = `${profileId}.${instanceId}.log`;
+      // Non-timestamped file exists alongside timestamped ones
+      mockFs.listFiles.mockResolvedValue([timestampedFile, nonTimestampedFile]);
+
+      await logger.findOrCreateLogFile();
+
+      const logPath = logger.getLogPath();
+      // Should use non-timestamped for backward compatibility
+      expect(logPath).toBe(`${activityDir}/${nonTimestampedFile}`);
+      expect(logger.getTimestamp()).toBeNull();
+    });
+
+    it('should handle listFiles throwing (directory not exist)', async () => {
+      mockFs.listFiles.mockRejectedValue(new Error('ENOENT'));
+
+      await logger.findOrCreateLogFile();
+
+      // Should create new timestamped file
+      const logPath = logger.getLogPath();
+      expect(logPath).toMatch(
+        new RegExp(`^${activityDir}/${profileId}\\.${instanceId}\\.\\d{13}\\.log$`)
+      );
+      expect(logger.getTimestamp()).not.toBeNull();
+    });
+
+    it('should ignore files with invalid timestamp format', async () => {
+      // Invalid: timestamp too short
+      const invalidFile1 = `${profileId}.${instanceId}.12345.log`;
+      // Invalid: timestamp too long
+      const invalidFile2 = `${profileId}.${instanceId}.12345678901234.log`;
+      // Invalid: non-numeric timestamp
+      const invalidFile3 = `${profileId}.${instanceId}.abcdefghijklm.log`;
+      mockFs.listFiles.mockResolvedValue([invalidFile1, invalidFile2, invalidFile3]);
+
+      await logger.findOrCreateLogFile();
+
+      // Should create new file since no valid timestamped files exist
+      const logPath = logger.getLogPath();
+      expect(logPath).toMatch(
+        new RegExp(`^${activityDir}/${profileId}\\.${instanceId}\\.\\d{13}\\.log$`)
+      );
+    });
+
+    it('should ignore files for other profiles or instances', async () => {
+      const otherProfileFile = `other-profile.${instanceId}.1706123456789.log`;
+      const otherInstanceFile = `${profileId}.other-instance.1706123456789.log`;
+      mockFs.listFiles.mockResolvedValue([otherProfileFile, otherInstanceFile]);
+
+      await logger.findOrCreateLogFile();
+
+      // Should create new file for our profile.instance
+      const logPath = logger.getLogPath();
+      expect(logPath).toMatch(
+        new RegExp(`^${activityDir}/${profileId}\\.${instanceId}\\.\\d{13}\\.log$`)
+      );
+    });
+  });
 });

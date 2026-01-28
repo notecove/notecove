@@ -738,7 +738,21 @@ final class CRDTManager: ObservableObject {
             }
         }
 
-        // If no cache, create a fresh note
+        // If no DB cache, try filesystem snapshot
+        if cachedVectorClock == nil {
+            if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
+                // Successfully loaded from filesystem snapshot
+                if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+                   let vcString = vectorClockResult.toString(),
+                   !vcString.isEmpty,
+                   vcString != "{}" {
+                    cachedVectorClock = vcString
+                    print("[\(logTimestamp())] [CRDTManager] Loaded note \(noteId) from filesystem snapshot")
+                }
+            }
+        }
+
+        // If still no cache, create a fresh note
         if cachedVectorClock == nil {
             bridge.invokeMethod("createNote", withArguments: [noteId])
             print("[\(logTimestamp())] [CRDTManager] No cache for note \(noteId), loading from scratch")
@@ -859,6 +873,11 @@ final class CRDTManager: ObservableObject {
             print("[CRDTManager] Saved snapshot for note \(noteId), state size: \(stateData.count) bytes")
         } catch {
             print("[CRDTManager] Failed to save snapshot for \(noteId): \(error)")
+        }
+
+        // Also save to filesystem for cross-device sync
+        if let sdURL = activeDir.url {
+            _ = SnapshotManager.shared.saveSnapshot(noteId: noteId, sdURL: sdURL)
         }
     }
 
@@ -1071,7 +1090,7 @@ final class CRDTManager: ObservableObject {
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
-        // Generate log filename: {profileId}.{instanceId}_{timestamp}.crdtlog
+        // Generate log filename: {profileId}.{instanceId}.{timestamp}.crdtlog
         guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
               let filename = filenameResult.toString() else {
             throw CRDTError.javaScriptError("Failed to generate log filename")
@@ -1392,6 +1411,12 @@ final class CRDTManager: ObservableObject {
             print("[CRDTManager] Saved snapshot for note \(noteId) during sync, state size: \(stateData.count) bytes")
         } catch {
             print("[CRDTManager] Failed to save snapshot for \(noteId) during sync: \(error)")
+        }
+
+        // Also save to filesystem for cross-device sync
+        if let activeDir = storageManager.activeDirectory,
+           let sdURL = activeDir.url {
+            _ = SnapshotManager.shared.saveSnapshot(noteId: noteId, sdURL: sdURL)
         }
     }
 

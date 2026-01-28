@@ -186,9 +186,10 @@ test.describe('CRDT Persistence Debug', () => {
     await expect(editor).toContainText(titleText);
     await expect(editor).toContainText(bodyText);
 
-    // Get the note ID from the URL or data attribute
-    const noteCard = page.locator('.note-card').first();
-    await noteCard.click(); // Click on a different note
+    // Click on a different note (the welcome note) to navigate away
+    // Note items have data-testid="note-item-{id}"
+    const welcomeNote = page.locator('[data-testid^="note-item-"]:has-text("Welcome to NoteCove")');
+    await welcomeNote.click();
 
     // Wait for navigation
     await page.waitForTimeout(1000);

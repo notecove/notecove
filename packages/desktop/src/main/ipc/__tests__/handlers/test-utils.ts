@@ -69,6 +69,7 @@ export interface MockDatabase {
   getNotesBySd: jest.Mock;
   getNotesByFolder: jest.Mock;
   getDeletedNotes: jest.Mock;
+  getActiveNotes: jest.Mock;
   getNoteCountForFolder: jest.Mock;
   getAllNotesCount: jest.Mock;
   getDeletedNoteCount: jest.Mock;
@@ -276,6 +277,7 @@ export function createMockDatabase(): MockDatabase {
     getNotesBySd: jest.fn().mockResolvedValue([]),
     getNotesByFolder: jest.fn().mockResolvedValue([]),
     getDeletedNotes: jest.fn().mockResolvedValue([]),
+    getActiveNotes: jest.fn().mockResolvedValue([]),
     getNoteCountForFolder: jest.fn().mockResolvedValue(0),
     getAllNotesCount: jest.fn().mockResolvedValue(0),
     getDeletedNoteCount: jest.fn().mockResolvedValue(0),

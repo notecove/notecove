@@ -149,19 +149,37 @@ for (const logPath of logFiles) {
       let hasTextInsertions = false;
       let hasIssues = false;
 
+      // NOTE: NULL parent references for text content Items (after the first) are NORMAL
+      // in Y.js. Text Items form a linked list where only the first Item needs a parent
+      // reference. Subsequent Items have parent=null and use left/right pointers instead.
+      //
+      // We only flag as issues:
+      // 1. Non-text content (XmlElement children) with NULL parent
+      // 2. The FIRST text item in a sequence with NULL parent (indicates broken structure)
+
+      // Track if we've seen any text item with a parent (the "first" one)
+      let seenTextWithParent = false;
+
       for (let i = 0; i < decoded.structs.length; i++) {
         const struct = decoded.structs[i];
 
-        // Check if this is a text insertion with null parent
         const isTextInsertion = struct.content && struct.content.str;
         const hasNullParent = struct.parent === null;
 
         if (isTextInsertion) {
           hasTextInsertions = true;
-          if (hasNullParent) {
-            hasIssues = true;
+          if (!hasNullParent) {
+            seenTextWithParent = true;
           }
+          // Only flag NULL parent as issue if we haven't seen ANY text with parent yet
+          // This catches the case where ALL text items have NULL parent (broken)
+          // but allows subsequent items to have NULL parent (normal Y.js behavior)
         }
+      }
+
+      // Only flag as issue if we have text but NONE of them have a parent
+      if (hasTextInsertions && !seenTextWithParent) {
+        hasIssues = true;
       }
 
       // Only print records that have text insertions
@@ -172,16 +190,26 @@ for (const logPath of logFiles) {
           const struct = decoded.structs[i];
           const isTextInsertion = struct.content && struct.content.str;
           const hasNullParent = struct.parent === null;
-          const issue = isTextInsertion && hasNullParent;
 
-          if (issue) {
-            console.log(`  ❌ Struct ${i}: parent=NULL, content="${struct.content.str}" ← BUG!`);
-            totalIssues++;
-          } else if (isTextInsertion) {
-            console.log(
-              `  ✓ Struct ${i}: parent=${JSON.stringify(struct.parent)}, content="${struct.content.str}"`
-            );
+          if (isTextInsertion) {
+            if (hasNullParent) {
+              // NULL parent for text is normal for subsequent items
+              console.log(
+                `  · Struct ${i}: parent=NULL, content="${struct.content.str}" (normal for linked text)`
+              );
+            } else {
+              console.log(
+                `  ✓ Struct ${i}: parent=${JSON.stringify(struct.parent)}, content="${struct.content.str}"`
+              );
+            }
           }
+        }
+
+        if (hasIssues) {
+          console.log(
+            `  ❌ WARNING: No text items have parent references - possible structure issue`
+          );
+          totalIssues++;
         }
       }
     } catch (err) {
@@ -192,8 +220,10 @@ for (const logPath of logFiles) {
 
 console.log(`\n${'='.repeat(80)}`);
 if (totalIssues > 0) {
-  console.log(`❌ Found ${totalIssues} updates with NULL parent (the bug!)`);
+  console.log(
+    `❌ Found ${totalIssues} records where ALL text items have NULL parent (structure issue)`
+  );
 } else {
-  console.log(`✅ All updates have proper parent references`);
+  console.log(`✅ All text content has at least one item with proper parent reference`);
 }
 console.log(`${'='.repeat(80)}\n`);

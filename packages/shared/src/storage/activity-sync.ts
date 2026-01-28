@@ -145,20 +145,24 @@ export interface ParsedActivityFilename {
   profileId: string | null;
   /** Instance ID extracted from filename */
   instanceId: string;
+  /** Timestamp from filename (null for old format files without timestamp) */
+  timestamp: number | null;
 }
 
 /**
- * Parse activity log filename to extract profile and instance IDs.
+ * Parse activity log filename to extract profile, instance IDs, and optional timestamp.
  *
- * Supports three formats:
- * - Oldest: `{instanceId}.log`
- * - Old: `{profileId}_{instanceId}.log` (problematic if profileId contains '_')
+ * Supports four formats (in detection priority order):
+ * - Newest: `{profileId}.{instanceId}.{timestamp}.log` (with timestamp for rollover support)
  * - New: `{profileId}.{instanceId}.log` (uses '.' as delimiter)
+ * - Old: `{profileId}_{instanceId}.log` (problematic if profileId contains '_')
+ * - Oldest: `{instanceId}.log`
  *
  * Detection priority:
- * 1. Check for '.' delimiter first (new format) - safest
- * 2. Fall back to '_' delimiter (old format) - for backward compatibility
- * 3. Assume entire basename is instanceId (oldest format)
+ * 1. Check for timestamp format first (newest format)
+ * 2. Check for two-part '.' delimiter (new format without timestamp)
+ * 3. Fall back to '_' delimiter (old format) - for backward compatibility
+ * 4. Assume entire basename is instanceId (oldest format)
  */
 export function parseActivityFilename(filename: string): ParsedActivityFilename | null {
   if (!filename.endsWith('.log')) return null;
@@ -170,7 +174,32 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
   // Tests: Accept any string >= 10 chars (e.g., 'folder-instance-0001' is 21 chars)
   const isValidIdLength = (s: string) => s.length >= 10;
 
-  // Try new format first: {profileId}.{instanceId}.log
+  // Check if a string looks like a Unix timestamp (13 digits for milliseconds)
+  const isTimestamp = (s: string) => /^\d{13}$/.test(s);
+
+  // Try newest format: {profileId}.{instanceId}.{timestamp}.log
+  // Split by '.' and check if last part is a timestamp
+  const dotParts = baseName.split('.');
+  if (dotParts.length >= 3) {
+    const lastPart = dotParts[dotParts.length - 1];
+    const secondLastPart = dotParts[dotParts.length - 2];
+    if (lastPart && secondLastPart && isTimestamp(lastPart)) {
+      const timestamp = parseInt(lastPart, 10);
+      const instanceId = secondLastPart;
+      const profileId = dotParts.slice(0, -2).join('.');
+
+      if (isValidIdLength(profileId) && isValidIdLength(instanceId)) {
+        return {
+          filename,
+          profileId,
+          instanceId,
+          timestamp,
+        };
+      }
+    }
+  }
+
+  // Try new format without timestamp: {profileId}.{instanceId}.log
   // Find the last '.' which separates profileId from instanceId
   const dotIndex = baseName.lastIndexOf('.');
   if (dotIndex !== -1) {
@@ -182,6 +211,7 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
         filename,
         profileId: firstPart,
         instanceId: secondPart,
+        timestamp: null,
       };
     }
   }
@@ -198,6 +228,7 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
         filename,
         profileId: firstPart,
         instanceId: secondPart,
+        timestamp: null,
       };
     }
   }
@@ -207,6 +238,7 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
     filename,
     profileId: null,
     instanceId: baseName,
+    timestamp: null,
   };
 }
 

@@ -117,47 +117,21 @@ export function useNoteSync(
         return;
       }
 
-      // Ignore updates during the loading phase to prevent spurious updates.
+      // IMPORTANT: We must NOT filter updates during loading!
       //
-      // TipTap's Collaboration extension may generate initialization updates when binding
-      // to the Y.Doc, even though the content hasn't changed. These updates would otherwise:
-      // 1. Write to the CRDT log (unnecessary disk writes)
-      // 2. Update the modified timestamp (misleading to users)
+      // TipTap's Collaboration extension creates initialization structures when binding
+      // to the Y.Doc. These structures use the renderer's clientID. If we filter them out,
+      // subsequent user edits will reference these structures but main won't have them,
+      // causing updates to go into Y.js's pending queue and never be integrated.
       //
-      // This filter is safe because:
-      // - Yjs handles unknown clientIDs automatically when Y.applyUpdate() is called
-      // - There's no need to "pre-register" renderer's clientID with main
-      // - Once loading completes and user types, their edits will be sent normally
-      //
-      // See: plans/yjs-client-doc-id-architecture/GAP-ANALYSIS.md
+      // Instead, we send ALL updates to main. Main will handle them correctly:
+      // - Updates that don't change content won't modify timestamps
+      // - Y.js is idempotent so duplicate updates are harmless
       if (isLoadingRef.current) {
         console.log(
-          `[useNoteSync] Ignoring update during loading (origin=${String(origin)}, size=${update.length})`
+          `[useNoteSync] Update during loading phase (size=${update.length}) - sending to main`
         );
-        return;
-      }
-
-      // DEBUG: Log yDoc content when sending update
-      const content = yDoc.getXmlFragment('content');
-      let contentPreview = '';
-      try {
-        content.forEach((item) => {
-          if (item instanceof Y.XmlText) {
-            contentPreview += item.toString();
-          } else if (item instanceof Y.XmlElement) {
-            const extractText = (el: Y.XmlElement | Y.XmlText): string => {
-              if (el instanceof Y.XmlText) return el.toString();
-              let text = '';
-              el.forEach((child: unknown) => {
-                text += extractText(child as Y.XmlElement | Y.XmlText);
-              });
-              return text;
-            };
-            contentPreview += extractText(item);
-          }
-        });
-      } catch (e) {
-        contentPreview = `[error: ${String(e)}]`;
+        // Fall through to send the update - don't filter!
       }
 
       // Create a hash of the first 32 bytes to identify this update
@@ -172,12 +146,15 @@ export function useNoteSync(
       }, 5000);
 
       console.log(
-        `[useNoteSync] Sending update to main process for note ${noteId}, size: ${update.length} bytes, hash: ${updateHash.substring(0, 16)}..., content: "${contentPreview.substring(0, 50)}"`
+        `[useNoteSync] Sending update to main process for note ${noteId}, size: ${update.length} bytes, skipTimestampUpdate: ${isLoadingRef.current}`
       );
       // Send update to main process for persistence and distribution to other windows
-      window.electronAPI.note.applyUpdate(noteId, update).catch((error: Error) => {
-        console.error(`Failed to apply update for note ${noteId}:`, error);
-      });
+      // During loading, skip timestamp updates so TipTap initialization doesn't mark notes as modified
+      window.electronAPI.note
+        .applyUpdate(noteId, update, isLoadingRef.current)
+        .catch((error: Error) => {
+          console.error(`Failed to apply update for note ${noteId}:`, error);
+        });
     };
 
     // Store reference to handler so we can temporarily disable it during loading

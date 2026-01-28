@@ -24,7 +24,7 @@ export class CRDTManagerImpl implements CRDTManager {
   private activityLoggers = new Map<string, import('@shared/storage').ActivityLogger>();
   private snapshotCheckTimer: NodeJS.Timeout | undefined;
   // Track pending update writes for graceful shutdown
-  private pendingUpdates = new Set<Promise<void>>();
+  private pendingUpdates = new Set<Promise<unknown>>();
   // Callback to broadcast updates to renderer windows
   private broadcastCallback?: (noteId: string, update: Uint8Array) => void;
   // Observer for comment CRDT changes (enables live sync)
@@ -333,18 +333,18 @@ export class CRDTManagerImpl implements CRDTManager {
     this.documents.delete(noteId);
   }
 
-  async applyUpdate(noteId: string, update: Uint8Array): Promise<void> {
+  async applyUpdate(
+    noteId: string,
+    update: Uint8Array,
+    skipTimestampUpdate?: boolean
+  ): Promise<void> {
     const state = this.documents.get(noteId);
 
     if (!state) {
       throw new Error(`Note ${noteId} not loaded`);
     }
 
-    const instanceId = this.storageManager.getInstanceId();
-    const doc = state.snapshot.getDoc();
-    console.log(
-      `[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes, instanceId: ${instanceId}, doc.guid: ${doc.guid}, doc.clientID: ${doc.clientID}`
-    );
+    console.log(`[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes`);
 
     // Chain this operation after any pending operations for this note.
     // This ensures concurrent applyUpdate calls are serialized, preventing
@@ -354,8 +354,8 @@ export class CRDTManagerImpl implements CRDTManager {
     // Create the current operation that chains onto the previous one.
     // Use .then() to ensure previous errors don't break the chain.
     const currentOp = previousOp.then(
-      () => this.executeApplyUpdate(noteId, state, update),
-      () => this.executeApplyUpdate(noteId, state, update)
+      () => this.executeApplyUpdate(noteId, state, update, skipTimestampUpdate),
+      () => this.executeApplyUpdate(noteId, state, update, skipTimestampUpdate)
     );
 
     // Store the "sanitized" version that always resolves (for chaining subsequent operations)
@@ -389,10 +389,18 @@ export class CRDTManagerImpl implements CRDTManager {
   private async executeApplyUpdate(
     noteId: string,
     state: DocumentState,
-    update: Uint8Array
+    update: Uint8Array,
+    skipTimestampUpdate?: boolean
   ): Promise<void> {
+    // Capture state vector BEFORE applying update to detect no-op updates
+    // (e.g., TipTap initialization updates that don't actually change the Y.js document)
+    // State vector comparison is the most reliable way to detect actual changes.
+    const doc = state.snapshot.getDoc();
+    const svBefore = Y.encodeStateVector(doc);
+
     // Write update to disk first to get sequence information
-    const writePromise = (async () => {
+    // Returns true if the update actually changed the document state
+    const writePromise = (async (): Promise<boolean> => {
       try {
         // Determine item type for logging (Phase 4: separate task storage)
         const itemType = state.isTask ? 'task' : 'note';
@@ -414,6 +422,27 @@ export class CRDTManagerImpl implements CRDTManager {
           saveResult.file,
           'ipc' // Origin marker to prevent double writes
         );
+
+        // Check if we should skip the timestamp update:
+        // 1. If explicitly requested (e.g., TipTap initialization during loading)
+        // 2. If the update didn't actually change the Y.js document state
+        if (skipTimestampUpdate) {
+          console.log(
+            `[CRDT Manager] Update for note ${noteId} - skipTimestampUpdate requested, skipping timestamp update`
+          );
+          return false;
+        }
+
+        const svAfter = Y.encodeStateVector(doc);
+        const stateChanged =
+          svBefore.length !== svAfter.length || !svBefore.every((byte, i) => byte === svAfter[i]);
+
+        if (!stateChanged) {
+          console.log(
+            `[CRDT Manager] Update for note ${noteId} was a no-op (state vector unchanged), skipping timestamp update`
+          );
+          return false; // Signal that this was a no-op update
+        }
 
         const now = Date.now();
         state.lastModified = now;
@@ -454,6 +483,8 @@ export class CRDTManagerImpl implements CRDTManager {
             Array.from(this.activityLoggers.keys())
           );
         }
+
+        return true; // Signal that this was a real update
       } catch (error) {
         console.error(`Failed to handle update for note ${noteId}:`, error);
         throw error; // Re-throw to propagate error to caller
@@ -464,17 +495,20 @@ export class CRDTManagerImpl implements CRDTManager {
     this.pendingUpdates.add(writePromise);
 
     try {
-      await writePromise;
+      const stateChanged = await writePromise;
       console.log(`[CRDT Manager] Update written to disk for note ${noteId}`);
 
       // Broadcast update to renderer windows so they can apply it
       // This is critical for web→desktop sync
       this.broadcastUpdate(noteId, update);
 
+      // Only update timestamps for real user edits, not TipTap initialization updates
+      if (!stateChanged) {
+        return;
+      }
+
       // Update modified timestamp
       // This allows the note list to reorder based on recent edits
-      // Since the editor is not editable during loading, any update that reaches
-      // here is a real user edit and should update the timestamp
       const now = Date.now();
 
       // Update CRDT metadata (syncs to other machines)
@@ -533,6 +567,8 @@ export class CRDTManagerImpl implements CRDTManager {
     if (!state) {
       return;
     }
+
+    console.log(`[CRDT Manager] handleUpdate for note ${noteId}, size: ${update.length} bytes`);
 
     // Determine item type for logging (Phase 4: separate task storage)
     const itemType = state.isTask ? 'task' : 'note';
@@ -730,10 +766,6 @@ export class CRDTManagerImpl implements CRDTManager {
     }
 
     try {
-      // Log content before reload
-      const beforeContent = state.snapshot.getDoc().getXmlFragment('content');
-      console.log(`[CRDT Manager] Before reload, content length: ${beforeContent.length}`);
-
       // Load full state from storage and merge with in-memory doc
       // Cache + vector clock system ensures convergence - cached state + new log records
       const loadResult = await this.storageManager.loadNote(state.sdId, noteId);
@@ -790,12 +822,6 @@ export class CRDTManagerImpl implements CRDTManager {
 
       // Broadcast the new state to renderer windows
       this.broadcastUpdate(noteId, encodedState);
-
-      // Log content after reload
-      const afterContent = state.snapshot.getDoc().getXmlFragment('content');
-      console.log(
-        `[CRDT Manager] After reload, content length: ${beforeContent.length} → ${afterContent.length}`
-      );
 
       // Record sync events for each remote instance that had updates
       const myInstanceId = this.storageManager.getInstanceId();
