@@ -4,7 +4,7 @@
  */
 
 import type { DatabaseAdapter, NoteCache, SearchResult, UUID } from '@notecove/shared';
-import { isNoteSlugPattern, parseNoteSlug, normalizeUuid } from '@notecove/shared';
+import { isNoteSlugPattern, parseNoteSlug, normalizeUuid, resolveLinksBatched } from '@notecove/shared';
 
 export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -53,6 +53,44 @@ export class NoteRepository {
     }>('SELECT * FROM notes WHERE id = ?', [noteId]);
 
     return row ? this.mapNoteRow(row) : null;
+  }
+
+  /**
+   * Batch fetch note titles for multiple note IDs.
+   * Used for efficient link resolution in search results.
+   *
+   * @param noteIds - Array of note IDs to fetch titles for
+   * @returns Map of noteId → title (null for deleted/non-existent notes)
+   */
+  async getNotesTitlesBatch(noteIds: string[]): Promise<Map<string, string | null>> {
+    if (noteIds.length === 0) {
+      return new Map();
+    }
+
+    // Build placeholders for SQL IN clause
+    const placeholders = noteIds.map(() => '?').join(',');
+
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      deleted: number;
+    }>(`SELECT id, title, deleted FROM notes WHERE id IN (${placeholders})`, noteIds);
+
+    const titleMap = new Map<string, string | null>();
+
+    // Add found notes to map
+    for (const row of rows) {
+      titleMap.set(row.id, row.deleted === 1 ? null : row.title);
+    }
+
+    // Add null for note IDs that weren't found
+    for (const noteId of noteIds) {
+      if (!titleMap.has(noteId)) {
+        titleMap.set(noteId, null);
+      }
+    }
+
+    return titleMap;
   }
 
   async getNotesByFolder(folderId: UUID | null): Promise<NoteCache[]> {
@@ -312,7 +350,8 @@ export class NoteRepository {
       [fts5Query, limit]
     );
 
-    return rows.map((row) => ({
+    // Map rows to SearchResult objects
+    const searchResults = rows.map((row) => ({
       noteId: row.note_id,
       title: row.title,
       snippet: row.content,
@@ -322,6 +361,21 @@ export class NoteRepository {
       modified: row.modified,
       sdId: row.sd_id,
     }));
+
+    console.log(
+      `[Search] Before resolution: ${searchResults.length} results, first snippet:`,
+      searchResults[0]?.snippet
+    );
+
+    // Batch resolve [[uuid]] links in titles and snippets
+    const resolvedResults = await resolveLinksBatched(searchResults, async (noteIds) => {
+      console.log(`[Search] Resolving ${noteIds.length} note IDs`);
+      return this.getNotesTitlesBatch(noteIds);
+    });
+
+    console.log(`[Search] After resolution: first snippet:`, resolvedResults[0]?.snippet);
+
+    return resolvedResults;
   }
 
   /**
@@ -394,7 +448,8 @@ export class NoteRepository {
       [fts5Query, limit]
     );
 
-    return rows.map((row) => ({
+    // Map rows to SearchResult objects
+    const searchResults = rows.map((row) => ({
       noteId: row.note_id,
       title: row.title,
       snippet: row.content,
@@ -404,6 +459,21 @@ export class NoteRepository {
       modified: row.modified,
       sdId: row.sd_id,
     }));
+
+    console.log(
+      `[Search] Before resolution: ${searchResults.length} results, first snippet:`,
+      searchResults[0]?.snippet
+    );
+
+    // Batch resolve [[uuid]] links in titles and snippets
+    const resolvedResults = await resolveLinksBatched(searchResults, async (noteIds) => {
+      console.log(`[Search] Resolving ${noteIds.length} note IDs`);
+      return this.getNotesTitlesBatch(noteIds);
+    });
+
+    console.log(`[Search] After resolution: first snippet:`, resolvedResults[0]?.snippet);
+
+    return resolvedResults;
   }
 
   /**

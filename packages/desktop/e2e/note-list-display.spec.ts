@@ -41,6 +41,11 @@ test.beforeEach(async () => {
   page = await electronApp.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   await page.waitForTimeout(1000); // Wait for app initialization
+
+  // Listen for console messages from Electron main process
+  electronApp.on('console', (msg) => {
+    console.log('[Electron Console]:', msg.text());
+  });
 });
 
 test.afterEach(async () => {
@@ -319,5 +324,142 @@ test.describe('Note List Display - Snippet Generation', () => {
     // Use unique text to avoid matching other notes
     const snippetContent = notesList.getByText('Unique tutorial content', { exact: false });
     await expect(snippetContent).toBeVisible({ timeout: 10000 });
+  });
+});
+
+test.describe('Note List Display - Search with Link Resolution', () => {
+  test('should display linked note title instead of UUID in search result snippets', async () => {
+    // Step 1: Create a target note that will be linked to
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+
+    let editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type('Search Target Note');
+    await page.waitForTimeout(2500); // Wait for auto-save
+
+    // Get the target note ID
+    const sdId = await getFirstSdId(page);
+    const targetNoteId = await page.evaluate(async (id) => {
+      const notes = await window.electronAPI.note.list(id);
+      const targetNote = notes.find((n) => n.title === 'Search Target Note');
+      return targetNote?.id || 'unknown-id';
+    }, sdId);
+    expect(targetNoteId).not.toBe('unknown-id');
+
+    // Step 2: Create a note with unique content and a link in the body
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+
+    editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type('Searchable Note with Link');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(`This note references [[${targetNoteId}]] for details.`);
+    await page.waitForTimeout(3500); // Wait for auto-save and FTS indexing
+
+    // Step 3: Search for the note
+    const searchInput = page.locator('input[placeholder*="Search"]').first();
+    await searchInput.click();
+    await searchInput.fill('references');
+    await page.waitForTimeout(1000); // Wait for search results
+
+    // Step 4: Verify search results show resolved link title, not UUID
+    const notesList = page.locator('[data-testid="notes-list"]');
+    await expect(notesList).toBeVisible({ timeout: 5000 });
+
+    // Debug: Log what's actually in the notes list
+    const notesListText = await notesList.textContent();
+    console.log('[Test] Notes list content:', notesListText);
+
+    // The snippet should show [[Search Target Note]] NOT the UUID
+    const snippetWithResolvedLink = notesList.getByText('[[Search Target Note]]', {
+      exact: false,
+    });
+    await expect(snippetWithResolvedLink).toBeVisible({ timeout: 5000 });
+
+    // Verify the UUID is NOT visible in search results
+    const snippetWithUuid = notesList.getByText(targetNoteId);
+    await expect(snippetWithUuid).not.toBeVisible();
+  });
+
+  test('should display linked note title instead of UUID in search result titles', async () => {
+    // Step 1: Create a target note that will be linked to
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+
+    let editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type('Title Target Note');
+    await page.waitForTimeout(2500);
+
+    // Get the target note ID
+    const sdId = await getFirstSdId(page);
+    const targetNoteId = await page.evaluate(async (id) => {
+      const notes = await window.electronAPI.note.list(id);
+      const targetNote = notes.find((n) => n.title === 'Title Target Note');
+      return targetNote?.id || 'unknown-id';
+    }, sdId);
+    expect(targetNoteId).not.toBe('unknown-id');
+
+    // Step 2: Create a note with a link in the TITLE
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+
+    editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type(`Meeting about [[${targetNoteId}]]`);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Some body content here');
+    await page.waitForTimeout(3500);
+
+    // Step 3: Search for the note
+    const searchInput = page.locator('input[placeholder*="Search"]').first();
+    await searchInput.click();
+    await searchInput.fill('Meeting');
+    await page.waitForTimeout(1000);
+
+    // Step 4: Verify search result title shows resolved link, not UUID
+    const notesList = page.locator('[data-testid="notes-list"]');
+    await expect(notesList).toBeVisible({ timeout: 5000 });
+
+    const titleWithResolvedLink = notesList.getByText('Meeting about [[Title Target Note]]', {
+      exact: false,
+    });
+    await expect(titleWithResolvedLink).toBeVisible({ timeout: 5000 });
+
+    // Verify UUID is NOT visible
+    const titleWithUuid = notesList.getByText(targetNoteId);
+    await expect(titleWithUuid).not.toBeVisible();
+  });
+
+  test('should display "deleted note" for broken links in search results', async () => {
+    // Create a note with a link to a non-existent note ID
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+
+    const editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type('Note with Broken Link');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('This references [[00000000-0000-0000-0000-000000000000]] which does not exist.');
+    await page.waitForTimeout(3500);
+
+    // Search for the note
+    const searchInput = page.locator('input[placeholder*="Search"]').first();
+    await searchInput.click();
+    await searchInput.fill('Broken');
+    await page.waitForTimeout(1000);
+
+    // Verify search results show [[deleted note]] not the UUID
+    const notesList = page.locator('[data-testid="notes-list"]');
+    await expect(notesList).toBeVisible({ timeout: 5000 });
+
+    const snippetWithDeletedNote = notesList.getByText('[[deleted note]]', { exact: false });
+    await expect(snippetWithDeletedNote).toBeVisible({ timeout: 5000 });
+
+    // Verify raw UUID is NOT visible
+    const snippetWithUuid = notesList.getByText('00000000-0000-0000-0000-000000000000');
+    await expect(snippetWithUuid).not.toBeVisible();
   });
 });

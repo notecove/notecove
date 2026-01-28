@@ -1,0 +1,373 @@
+# Feature Implementation Plan: Fix Inter-Note-Links in Snippets + Searchable Link Titles
+
+**Overall Progress:** `16%` (6/38 steps)
+
+**Original Prompt:** [PROMPT.md](./PROMPT.md)
+**Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-2.md](./QUESTIONS-2.md) | [QUESTIONS-3.md](./QUESTIONS-3.md)
+
+## Problem Statement
+
+Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of the resolved `[[note title]]` text. This affects:
+- Search result snippets (confirmed broken)
+- Search result titles (confirmed broken)
+- Task search snippets (needs fixing)
+- Regular note list display (intermittent - "doesn't appear to be all notes")
+
+## User Requirements (from Q&A)
+
+1. ✅ Fix links in search snippets
+2. ✅ Fix links in search titles
+3. ✅ Fix links in task search snippets
+4. ✅ **Enable searching by link title** (e.g., `[[Some Note Title]]` finds notes linking to it)
+5. ✅ Optimize with batched link resolution
+6. ✅ Add debug logging
+7. ✅ Add tests for broken links in search
+8. ✅ Run tests after each implementation step
+
+## Root Cause Analysis
+
+**Search Results:**
+- Location: `packages/desktop/src/main/database/note-repository.ts:382`
+- Issue: `snippet(notes_fts, 2, '', '', '...', 32)` extracts from FTS5 index
+- FTS5 index contains raw `content_text` with unresolved `[[uuid]]` links
+- `notes_fts.title` also contains raw links from FTS index
+- No `resolveLinks()` call is made before returning to UI
+
+**Task Search:**
+- Location: `packages/desktop/src/main/database/task-repository.ts:921`
+- Same issue: `snippet(tasks_fts, 1, '', '', '...', 32)` returns raw links
+
+**Regular Note List (Intermittent):**
+- Should use `content_preview` from database cache (resolved)
+- User reports it "doesn't appear to be all notes" - suggests some code paths bypass resolution
+- Need to identify and fix the intermittent code paths
+
+## Implementation Approach
+
+### Two-Phase Strategy
+
+**Phase A: Immediate Fix (Post-Processing)**
+- Post-process search results with batched `resolveLinks()` before returning to UI
+- Simple, no database migration required
+- Fixes the display bug immediately
+- Consistent with how regular snippets are resolved
+
+**Phase B: Searchable Link Titles (FTS Schema Change)**
+- Store resolved links in FTS5 index (`content` and `title` columns)
+- Enables searching `[[Some Note Title]]` to find notes that link to it
+- Requires:
+  - Database schema migration (add schema version)
+  - Re-index all notes and tasks with resolved content
+  - Track backlinks and re-index when note titles change
+  - Update all FTS insert/update triggers
+
+---
+
+## Tasks
+
+### Phase 1: Investigation & Tests (TDD)
+
+- [ ] 🟥 **Step 1.1: Check database directly for a failing note**
+  - [ ] 🟥 User to check: `~/Library/Application Support/NoteCove/profiles/.../notecove.db`
+  - [ ] 🟥 Find note showing `[[uuid]]` in UI
+  - [ ] 🟥 Check `content_preview` column - does it have uuid or resolved title?
+  - [ ] 🟥 Document findings in PLAN.md (helps identify if storage or display bug)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [x] 🟩 **Step 1.2: Add E2E test for search result snippets with inter-note-links**
+  - [x] 🟩 Location: `packages/desktop/e2e/note-list-display.spec.ts`
+  - [x] 🟩 Test creates Target Note and Linking Note with `[[target-id]]` in body
+  - [x] 🟩 Perform search that matches Linking Note
+  - [x] 🟩 Verify search snippet shows `[[Target Note]]` NOT `[[uuid]]`
+  - [x] 🟩 Verify test FAILS (confirms bug exists) ✅ All 3 tests failed
+  - [x] 🟩 Update PLAN.md progress
+
+- [x] 🟩 **Step 1.3: Add E2E test for search result titles with inter-note-links**
+  - [x] 🟩 Test creates note with `[[target-id]]` in TITLE
+  - [x] 🟩 Perform search that matches note
+  - [x] 🟩 Verify search title shows `[[Target Note]]` NOT `[[uuid]]`
+  - [x] 🟩 Update PLAN.md progress
+
+- [x] 🟩 **Step 1.4: Add E2E test for broken links in search results**
+  - [x] 🟩 Create note linking to non-existent ID
+  - [x] 🟩 Search for note
+  - [x] 🟩 Verify shows `[[deleted note]]` not raw UUID
+  - [x] 🟩 Update PLAN.md progress
+
+- [ ] 🟥 **Step 1.5: Add E2E test for task search snippets with inter-note-links**
+  - [ ] 🟥 Create task with `[[target-id]]` in content
+  - [ ] 🟥 Search for task
+  - [ ] 🟥 Verify task snippet shows `[[Target Note]]` NOT `[[uuid]]`
+  - [ ] 🟥 Update PLAN.md progress
+
+- [x] 🟩 **Step 1.6: Add E2E test for regular note list with inter-note-links**
+  - [x] 🟩 Create note with link in body, browse "All Notes"
+  - [x] 🟩 Verify snippet shows `[[Note Title]]` not `[[uuid]]`
+  - [x] 🟩 Document whether test passes or fails in PLAN.md
+  - [x] 🟩 Update PLAN.md progress
+  - **Result:** ✅ Existing tests PASS - regular note list correctly resolves links
+  - **Conclusion:** Bug is specific to search results, not regular browsing
+
+### Phase 2: Immediate Fix - Batched Post-Processing
+
+- [x] 🟩 **Step 2.1: Create batched link resolution utility**
+  - [x] 🟩 Location: `packages/shared/src/utils/resolve-links.ts`
+  - [x] 🟩 Add `resolveLinksBatched(items: Array<{title?, snippet?}>, resolver)` function
+  - [x] 🟩 Collects all unique link IDs from all titles and snippets
+  - [x] 🟩 Fetches all titles in one batched query via resolver
+  - [x] 🟩 Resolves all items using the cached title map
+  - [x] 🟩 Add debug logging: count, timing
+  - [x] 🟩 Update PLAN.md progress
+
+- [x] 🟩 **Step 2.2: Add `getNotesTitlesBatch()` to NoteRepository**
+  - [x] 🟩 Location: `packages/desktop/src/main/database/note-repository.ts`
+  - [x] 🟩 `async getNotesTitlesBatch(noteIds: string[]): Promise<Map<string, string>>`
+  - [x] 🟩 Single SQL query with WHERE id IN (...)
+  - [x] 🟩 Returns Map of noteId → title
+  - [x] 🟩 Update PLAN.md progress
+
+- [ ] 🟥 **Step 2.3: Update `searchNotes()` to resolve links in titles and snippets**
+  - [ ] 🟥 Location: `packages/desktop/src/main/database/note-repository.ts`
+  - [ ] 🟥 After query, call `resolveLinksBatched()` on results
+  - [ ] 🟥 Resolve both `title` and `snippet` fields
+  - [ ] 🟥 Add debug logging
+  - [ ] 🟥 Run new E2E tests: `pnpm --filter @notecove/desktop test:e2e note-list-display.spec.ts -g "search.*inter-note-link"`
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 2.4: Update `searchNotesExcludingTasks()` to resolve links**
+  - [ ] 🟥 Same location, apply same fix as Step 2.3
+  - [ ] 🟥 Ensure both search methods have consistent behavior
+  - [ ] 🟥 Run E2E tests
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 2.5: Update `searchByNoteSlug()` to resolve links**
+  - [ ] 🟥 Check if this method returns titles/snippets
+  - [ ] 🟥 Apply fix if needed
+  - [ ] 🟥 Run E2E tests
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 2.6: Update `searchTasksWithSnippet()` to resolve links**
+  - [ ] 🟥 Location: `packages/desktop/src/main/database/task-repository.ts`
+  - [ ] 🟥 Apply batched resolution to task search snippets
+  - [ ] 🟥 Run E2E tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### Phase 3: Fix Regular Note List (Investigate Intermittent Issue)
+
+- [ ] 🟥 **Step 3.1: Investigate failing code paths**
+  - [ ] 🟥 Review test results from Step 1.6
+  - [ ] 🟥 User reports "doesn't appear to be all notes" - intermittent
+  - [ ] 🟥 Check all code paths that populate `content_preview`
+  - [ ] 🟥 Add debug logging to trace which paths are used
+  - [ ] 🟥 Document findings in PLAN.md
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 3.2: Fix identified code paths**
+  - [ ] 🟥 Ensure all paths call `resolveLinks()` before storing `content_preview`
+  - [ ] 🟥 Check: sd-watcher-callbacks, note-edit-handlers, note-init, note-discovery, etc.
+  - [ ] 🟥 Run E2E tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### Phase 4: Enable Searchable Link Titles (FTS Schema Change)
+
+**Note:** This is the complex part - storing resolved links in FTS to enable searching by link title.
+
+- [ ] 🟥 **Step 4.1: Design FTS schema migration strategy**
+  - [ ] 🟥 Current FTS triggers use `content_text` (raw) and `title` (raw)
+  - [ ] 🟥 Need to change to use resolved versions
+  - [ ] 🟥 Design: Add helper function `resolveLinksSync()` or change triggers to call resolution
+  - [ ] 🟥 Problem: SQL triggers can't call async functions
+  - [ ] 🟥 Solution: Application-level FTS updates instead of triggers
+  - [ ] 🟥 Document design decisions in PLAN.md
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.2: Add schema version tracking**
+  - [ ] 🟥 Current: `SCHEMA_VERSION = 17`
+  - [ ] 🟥 Increment to `SCHEMA_VERSION = 18`
+  - [ ] 🟥 Add migration handler in schema-repository.ts
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.3: Create migration: Remove FTS triggers**
+  - [ ] 🟥 Drop triggers: `notes_ai`, `notes_au`, `notes_ad` (and task equivalents)
+  - [ ] 🟥 FTS updates will be application-controlled
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.4: Update `upsertNote()` to update FTS with resolved content**
+  - [ ] 🟥 Location: `packages/desktop/src/main/database/note-repository.ts`
+  - [ ] 🟥 After inserting into `notes` table, also insert/update `notes_fts`
+  - [ ] 🟥 Use resolved `title` and `content_text` (resolve on-the-fly)
+  - [ ] 🟥 Still apply `transform_hashtags()` for search compatibility
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.5: Update `deleteNote()` to update FTS**
+  - [ ] 🟥 Ensure FTS row is deleted when note is deleted
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.6: Create migration: Re-index all notes**
+  - [ ] 🟥 Clear `notes_fts` table
+  - [ ] 🟥 For each note, resolve links in title and content_text
+  - [ ] 🟥 Insert into `notes_fts` with resolved content
+  - [ ] 🟥 Show progress to user (many notes)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.7: Create migration: Re-index all tasks**
+  - [ ] 🟥 Same as Step 4.6 but for tasks_fts
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.8: Implement backlink tracking and re-indexing**
+  - [ ] 🟥 When a note's title changes, find all notes linking to it
+  - [ ] 🟥 Use existing `note_links` table for backlink queries
+  - [ ] 🟥 Re-index all linking notes in FTS with updated resolved links
+  - [ ] 🟥 Add to note update handlers
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.9: Remove post-processing from search functions**
+  - [ ] 🟥 Now that FTS contains resolved links, search can use them directly
+  - [ ] 🟥 Remove `resolveLinksBatched()` calls from Steps 2.3-2.6
+  - [ ] 🟥 Much faster - no post-processing needed!
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 4.10: Add E2E test for searching by link title**
+  - [ ] 🟥 Create "Project Alpha" note
+  - [ ] 🟥 Create "Meeting Notes" note with `[[project-alpha-id]]` in content
+  - [ ] 🟥 Search for `[[Project Alpha]]` or just `Project Alpha`
+  - [ ] 🟥 Verify "Meeting Notes" appears in results
+  - [ ] 🟥 Run test
+  - [ ] 🟥 Update PLAN.md progress
+
+### Phase 5: Verify All Tests Pass
+
+- [ ] 🟥 **Step 5.1: Run all E2E tests for note list display**
+  - [ ] 🟥 Run: `pnpm --filter @notecove/desktop test:e2e note-list-display.spec.ts`
+  - [ ] 🟥 Verify all tests pass including new ones
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 5.2: Run full CI test suite**
+  - [ ] 🟥 Ask user before running (expensive)
+  - [ ] 🟥 Run: `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test`
+  - [ ] 🟥 Fix any issues found
+  - [ ] 🟥 Update PLAN.md progress
+
+### Phase 6: Manual Testing
+
+- [ ] 🟥 **Step 6.1: Test search with various link patterns**
+  - [ ] 🟥 Links in title
+  - [ ] 🟥 Links in snippet
+  - [ ] 🟥 Multiple links in same note
+  - [ ] 🟥 Broken links (deleted notes)
+  - [ ] 🟥 Search by link title: `[[Some Note]]`
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 6.2: Test regular note list browsing**
+  - [ ] 🟥 Browse All Notes
+  - [ ] 🟥 Browse folder
+  - [ ] 🟥 Cross-SD scenarios
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 **Step 6.3: Test title change propagation**
+  - [ ] 🟥 Create Note A and Note B linking to A
+  - [ ] 🟥 Verify B's snippet shows `[[Note A]]`
+  - [ ] 🟥 Rename Note A to "Note A Updated"
+  - [ ] 🟥 Verify B's snippet updates to `[[Note A Updated]]` in search
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Technical Notes
+
+### Batched Resolution Pattern
+```typescript
+// Collect all unique link IDs from all items
+const allLinkIds = new Set<string>();
+for (const item of items) {
+  const matches = item.snippet.matchAll(LINK_PATTERN);
+  for (const match of matches) {
+    allLinkIds.add(normalizeUuid(match[1]));
+  }
+}
+
+// Single batched query for all titles
+const titleMap = await database.getNotesTitlesBatch(Array.from(allLinkIds));
+
+// Resolve all items using cached map
+const resolvedItems = items.map(item => ({
+  ...item,
+  snippet: resolveLinksFast(item.snippet, titleMap),
+  title: resolveLinksFast(item.title, titleMap)
+}));
+```
+
+### Debug Logging
+```typescript
+console.log(`[Search] Resolving ${linkIds.size} unique links across ${rows.length} results`);
+const start = performance.now();
+// ... resolution logic ...
+console.log(`[Search] Link resolution took ${performance.now() - start}ms`);
+```
+
+### FTS Schema Migration Strategy
+
+**Problem:** SQLite triggers can't call async functions, so can't resolve links in triggers.
+
+**Solution:** Application-level FTS management
+1. Remove SQL triggers for FTS updates
+2. Update `upsertNote()` to manually insert/update FTS with resolved content
+3. When note title changes, query backlinks and re-index linking notes
+
+**Trade-offs:**
+- Pro: Full control, can resolve links before indexing
+- Pro: Enables searching by link title
+- Pro: Eventually simpler - no post-processing needed
+- Con: More complex migration
+- Con: Must ensure all code paths update FTS correctly
+
+---
+
+## Definition of Done
+
+- [ ] Search result snippets show `[[note title]]` instead of `[[uuid]]`
+- [ ] Search result titles show `[[note title]]` instead of `[[uuid]]`
+- [ ] Task search snippets show `[[note title]]` instead of `[[uuid]]`
+- [ ] Regular note list snippets show `[[note title]]` (all code paths)
+- [ ] Can search `[[Some Note Title]]` and find notes that link to it
+- [ ] All existing E2E tests pass
+- [ ] New E2E tests pass (search snippets, titles, tasks, broken links, search by title)
+- [ ] CI test suite passes (format, lint, typecheck, unit tests)
+- [ ] Manual testing confirms all scenarios work
+- [ ] Title changes propagate to FTS index of linking notes
+- [ ] No performance degradation in search
+- [ ] Debug logging helps diagnose issues
+
+---
+
+## Notes on User Feedback
+
+From QUESTIONS-2:
+- Bug is intermittent: "doesn't appear to be all notes"
+- Survives restarts (rules out session-only cache issue)
+- Database location confirmed
+
+From QUESTIONS-3:
+- All scope items confirmed: tasks, titles, optimization, logging, tests
+- **Chose Approach B**: Store resolved links in FTS (the complex approach)
+- This enables the "search by link title" feature
+- Run tests after each implementation step for fast feedback
+
+## Risk Assessment
+
+**High Complexity:**
+- Phase 4 (FTS schema change) is complex and risky
+- Database migration on large note collections could be slow
+- Backlink re-indexing adds significant complexity
+- Must ensure no data loss during migration
+
+**Mitigation:**
+- Implement Phase 2 (post-processing) first for immediate bug fix
+- Test Phase 4 migration thoroughly on copy of production database
+- Add progress indicators for long-running migrations
+- Keep backup before migration
+
+**Recommendation:**
+- Complete Phases 1-3 first (immediate bug fix)
+- Get user approval before proceeding to Phase 4 (major schema change)
+- Phase 4 could be a separate feature implementation if desired
