@@ -1,3 +1,9 @@
+---
+status: active
+date: 2025-11-22
+tags: [storage, crdt, yjs, file-format, sync]
+---
+
 # NoteCove Storage Format Design Document
 
 Version: 2.0

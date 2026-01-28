@@ -11,7 +11,6 @@ export default defineConfig({
       { text: 'Getting Started', link: '/guide/getting-started' },
       { text: 'Features', link: '/features/' },
       { text: 'Architecture', link: '/architecture/' },
-      { text: 'Technical Docs', link: '/technical_documents/' },
     ],
 
     sidebar: {
@@ -58,38 +57,6 @@ export default defineConfig({
             { text: 'Data Models', link: '/architecture/data-models' },
             { text: 'Tech Stack', link: '/architecture/tech-stack' },
             { text: 'TLA+ Specification', link: '/architecture/tla-spec' },
-          ],
-        },
-      ],
-      '/technical_documents/': [
-        {
-          text: 'Technical Documents',
-          items: [{ text: 'Overview', link: '/technical_documents/' }],
-        },
-        {
-          text: 'Storage System',
-          items: [
-            { text: 'Storage Format Design', link: '/technical_documents/STORAGE-FORMAT-DESIGN' },
-            { text: 'Storage Supplemental', link: '/technical_documents/STORAGE-SUPPLEMENTAL' },
-          ],
-        },
-        {
-          text: 'Architecture',
-          items: [
-            {
-              text: 'Cross-SD Move State Machine',
-              link: '/technical_documents/cross-sd-move-state-machine',
-            },
-          ],
-        },
-        {
-          text: 'Integration',
-          items: [
-            { text: 'IPC Protocol', link: '/technical_documents/ipc-protocol' },
-            {
-              text: 'TipTap-Yjs Compatibility',
-              link: '/technical_documents/tiptap-yjs-compatibility',
-            },
           ],
         },
       ],

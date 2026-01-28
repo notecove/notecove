@@ -535,4 +535,3 @@ Current schema version: **9**
 
 - [Learn about storage architecture](/architecture/storage-architecture)
 - [Learn about sync mechanism](/architecture/sync-mechanism)
-- [View detailed format specification](/technical_documents/STORAGE-FORMAT-DESIGN)

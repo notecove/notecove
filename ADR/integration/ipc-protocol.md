@@ -1,3 +1,9 @@
+---
+status: active
+date: 2025-11-23
+tags: [ipc, electron, protocol, communication]
+---
+
 # IPC Protocol Documentation
 
 This document describes the Inter-Process Communication (IPC) protocol between NoteCove's main process and renderer processes.

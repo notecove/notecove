@@ -32,6 +32,16 @@ Before planning, check if this feature adds/removes/changes anything in the webs
 - If this is a **new feature**, ask the user: "Should this be added to the feature list on the website? It might not warrant inclusion."
 - Remember that feature lists are **per-platform** (desktop, iOS, Android) - features don't automatically apply to all platforms
 
+**ADR Context Check:**
+
+Before planning, check if this feature relates to documented architecture:
+
+- **Storage/CRDT/Sync work**: Read `ADR/storage/` for context on storage format, sync architecture
+- **Cross-SD operations**: Read `ADR/architecture/cross-sd-move-state-machine.md`
+- **IPC changes**: Read `ADR/integration/ipc-protocol.md`
+- **If unsure**: Use Explore subagent to determine which ADRs are relevant
+- Note any architectural constraints or patterns that must be followed
+
 **Important:**
 
 - Do NOT assume any requirements or scope beyond explicitly described details

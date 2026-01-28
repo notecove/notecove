@@ -85,6 +85,25 @@ This is a FEATURE - it prevents context degradation from causing mistakes.
 - Changes in early phases may cascade to later phases
 - **ALWAYS** reload plan files from disk before modifying (I may have edited)
 
+## Architecture Decision Records (ADRs)
+
+When working on features or fixing bugs, you may need context from our ADRs located in `ADR/`:
+
+**When to read ADRs:**
+
+- **Storage/CRDT/Sync work**: Read `ADR/storage/` (format-design.md, supplemental.md, yjs-sync-architecture.md)
+- **Cross-SD operations** (move, copy): Read `ADR/architecture/cross-sd-move-state-machine.md`
+- **IPC/Electron work**: Read `ADR/integration/ipc-protocol.md`
+- **If unsure**: Spawn an Explore subagent to determine which ADRs are relevant to your work
+
+**When NOT to read ADRs:**
+
+- UI-only changes (unless they affect IPC calls)
+- Simple bug fixes in isolated components
+- Test-only changes
+
+See `ADR/README.md` for a complete index and descriptions.
+
 ## STOP AND ASK BEFORE:
 
 - Rolling back changes (explain the problem in detail first)
