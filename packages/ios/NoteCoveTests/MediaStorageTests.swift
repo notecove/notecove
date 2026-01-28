@@ -53,15 +53,31 @@ final class MediaStorageTests: XCTestCase {
         XCTAssertTrue(taskId.count >= 2)
     }
 
-    // MARK: - Ordinal Assignment Tests
+    // MARK: - Attachment ID Tests (Phase 8)
 
-    func testOrdinalStartsAtZero() throws {
-        // When we save the first media file, it should get ordinal 0
-        // This will be verified through actual save operations
-        let noteId = "test-note-ordinals"
+    func testAttachmentIdGeneration() throws {
+        // Verify that Base32IdGenerator produces valid IDs
+        let id = Base32IdGenerator.generate()
 
-        // We can't directly test this without mocking storage directory manager
-        // But we can verify the ordinal logic through the metadata structure
+        XCTAssertEqual(id.count, 26) // 26-character base32 ID
+        XCTAssertTrue(Base32IdGenerator.isValidBase32Id(id))
+        XCTAssertFalse(Base32IdGenerator.isOrdinalId(id)) // Base32 IDs are not ordinals
+    }
+
+    func testOrdinalIdDetection() throws {
+        // Ordinal strings should be detected as ordinals
+        XCTAssertTrue(Base32IdGenerator.isOrdinalId("0"))
+        XCTAssertTrue(Base32IdGenerator.isOrdinalId("1"))
+        XCTAssertTrue(Base32IdGenerator.isOrdinalId("42"))
+        XCTAssertTrue(Base32IdGenerator.isOrdinalId("123456"))
+
+        // Base32 IDs should not be detected as ordinals
+        XCTAssertFalse(Base32IdGenerator.isOrdinalId("abc123def456ghjk789mnpqrs"))
+        XCTAssertFalse(Base32IdGenerator.isOrdinalId("0abc")) // Contains letters
+    }
+
+    func testMetadataStructure() throws {
+        // Verify metadata structure
         let metadata = MediaMetadata(
             filename: "first-image.jpg",
             mimeType: "image/jpeg",
@@ -103,10 +119,11 @@ final class MediaStorageTests: XCTestCase {
         let jsonString = String(data: jsonData, encoding: .utf8)
 
         XCTAssertNotNil(jsonString)
-        XCTAssertTrue(jsonString!.contains("\"originalFilename\""))
+        // New format uses "filename" and "created"
+        XCTAssertTrue(jsonString!.contains("\"filename\""))
         XCTAssertTrue(jsonString!.contains("\"mimeType\""))
         XCTAssertTrue(jsonString!.contains("\"size\""))
-        XCTAssertTrue(jsonString!.contains("\"createdAt\""))
+        XCTAssertTrue(jsonString!.contains("\"created\""))
     }
 
     func testMediaMetadataDecoding() throws {
@@ -140,6 +157,7 @@ final class MediaStorageTests: XCTestCase {
         )
 
         let mediaInfo = MediaInfo(
+            attachmentId: "0",
             ordinal: 0,
             filename: "0.jpg",
             mimeType: "image/jpeg",
@@ -147,11 +165,35 @@ final class MediaStorageTests: XCTestCase {
             metadata: metadata
         )
 
+        XCTAssertEqual(mediaInfo.attachmentId, "0")
         XCTAssertEqual(mediaInfo.ordinal, 0)
         XCTAssertEqual(mediaInfo.filename, "0.jpg")
         XCTAssertEqual(mediaInfo.mimeType, "image/jpeg")
         XCTAssertEqual(mediaInfo.size, 1024)
         XCTAssertEqual(mediaInfo.metadata.filename, "photo.jpg")
+    }
+
+    func testMediaInfoWithBase32AttachmentId() {
+        let metadata = MediaMetadata(
+            filename: "photo.jpg",
+            mimeType: "image/jpeg",
+            size: 1024,
+            created: 1234567890000
+        )
+
+        let base32Id = "abc123def456ghjk789mnpqrs"
+        let mediaInfo = MediaInfo(
+            attachmentId: base32Id,
+            ordinal: -1, // -1 for base32 IDs
+            filename: "\(base32Id).jpg",
+            mimeType: "image/jpeg",
+            size: 1024,
+            metadata: metadata
+        )
+
+        XCTAssertEqual(mediaInfo.attachmentId, base32Id)
+        XCTAssertEqual(mediaInfo.ordinal, -1) // -1 indicates base32 ID
+        XCTAssertEqual(mediaInfo.filename, "\(base32Id).jpg")
     }
 
     func testMediaInfoWithDifferentOrdinals() {
@@ -169,12 +211,15 @@ final class MediaStorageTests: XCTestCase {
             created: 2000
         )
 
-        let media1 = MediaInfo(ordinal: 0, filename: "0.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata1)
-        let media2 = MediaInfo(ordinal: 1, filename: "1.png", mimeType: "image/png", size: 200, metadata: metadata2)
-        let media3 = MediaInfo(ordinal: 5, filename: "5.jpg", mimeType: "image/jpeg", size: 150, metadata: metadata1)
+        let media1 = MediaInfo(attachmentId: "0", ordinal: 0, filename: "0.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata1)
+        let media2 = MediaInfo(attachmentId: "1", ordinal: 1, filename: "1.png", mimeType: "image/png", size: 200, metadata: metadata2)
+        let media3 = MediaInfo(attachmentId: "5", ordinal: 5, filename: "5.jpg", mimeType: "image/jpeg", size: 150, metadata: metadata1)
 
+        XCTAssertEqual(media1.attachmentId, "0")
         XCTAssertEqual(media1.ordinal, 0)
+        XCTAssertEqual(media2.attachmentId, "1")
         XCTAssertEqual(media2.ordinal, 1)
+        XCTAssertEqual(media3.attachmentId, "5")
         XCTAssertEqual(media3.ordinal, 5) // Non-sequential ordinals are supported
     }
 
@@ -217,16 +262,16 @@ final class MediaStorageTests: XCTestCase {
         // MediaInfo should be sortable by ordinal
         let metadata = MediaMetadata(filename: "test.jpg", mimeType: "image/jpeg", size: 100, created: 1000)
 
-        let media1 = MediaInfo(ordinal: 2, filename: "2.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata)
-        let media2 = MediaInfo(ordinal: 0, filename: "0.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata)
-        let media3 = MediaInfo(ordinal: 1, filename: "1.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata)
+        let media1 = MediaInfo(attachmentId: "2", ordinal: 2, filename: "2.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata)
+        let media2 = MediaInfo(attachmentId: "0", ordinal: 0, filename: "0.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata)
+        let media3 = MediaInfo(attachmentId: "1", ordinal: 1, filename: "1.jpg", mimeType: "image/jpeg", size: 100, metadata: metadata)
 
         let unsorted = [media1, media2, media3]
-        let sorted = unsorted.sorted { $0.ordinal < $1.ordinal }
+        let sorted = unsorted.sorted { $0.attachmentId < $1.attachmentId }
 
-        XCTAssertEqual(sorted[0].ordinal, 0)
-        XCTAssertEqual(sorted[1].ordinal, 1)
-        XCTAssertEqual(sorted[2].ordinal, 2)
+        XCTAssertEqual(sorted[0].attachmentId, "0")
+        XCTAssertEqual(sorted[1].attachmentId, "1")
+        XCTAssertEqual(sorted[2].attachmentId, "2")
     }
 
     // MARK: - Legacy Compatibility Tests

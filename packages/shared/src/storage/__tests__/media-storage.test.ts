@@ -212,7 +212,8 @@ describe('MediaStorage', () => {
   describe('saveMedia', () => {
     const testImageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]); // PNG magic bytes
 
-    it('should save media with auto-assigned ordinal', async () => {
+    it('should save media with auto-generated base32 ID', async () => {
+      // Phase 8: Default behavior is to generate base32 IDs
       const result = await mediaStorage.saveMedia(
         'note',
         'abc123',
@@ -221,33 +222,52 @@ describe('MediaStorage', () => {
         'photo.png'
       );
 
-      expect(result.ordinal).toBe(0);
-      expect(result.filename).toBe('0.png');
-      expect(result.metadataFilename).toBe('0.meta.json');
+      // Phase 8: attachmentId is now a 26-char base32 ID
+      expect(result.attachmentId).toBeDefined();
+      expect(result.attachmentId.length).toBe(26);
+      expect(result.filename).toBe(`${result.attachmentId}.png`);
+      expect(result.metadataFilename).toBe(`${result.attachmentId}.meta.json`);
+      // ordinal is -1 for base32 IDs
+      expect(result.ordinal).toBe(-1);
 
       // Verify file was written
-      const filePath = mediaStorage.getMediaFilePath('note', 'abc123', 0, 'image/png');
+      const filePath = mediaStorage.getMediaFilePath(
+        'note',
+        'abc123',
+        result.attachmentId,
+        'image/png'
+      );
       expect(fs.getFile(filePath)).toEqual(testImageData);
     });
 
-    it('should save media with specified ordinal', async () => {
+    it('should save media with specified attachmentId (ordinal-style)', async () => {
+      // Phase 8: Can still pass explicit ordinal-style IDs for backward compatibility
       const result = await mediaStorage.saveMedia(
         'note',
         'abc123',
         testImageData,
         'image/jpeg',
         'vacation.jpg',
-        5
+        '5'
       );
 
+      expect(result.attachmentId).toBe('5');
       expect(result.ordinal).toBe(5);
       expect(result.filename).toBe('5.jpg');
     });
 
     it('should write metadata file', async () => {
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'my-photo.png');
+      // Pass explicit attachmentId for predictable test
+      await mediaStorage.saveMedia(
+        'note',
+        'abc123',
+        testImageData,
+        'image/png',
+        'my-photo.png',
+        '0'
+      );
 
-      const metadataPath = mediaStorage.getMediaMetadataPath('note', 'abc123', 0);
+      const metadataPath = mediaStorage.getMediaMetadataPath('note', 'abc123', '0');
       const metadataData = fs.getFile(metadataPath);
       expect(metadataData).toBeDefined();
 
@@ -278,7 +298,8 @@ describe('MediaStorage', () => {
       ).rejects.toThrow('Cannot save empty media data');
     });
 
-    it('should auto-increment ordinal for multiple saves', async () => {
+    it('should generate unique base32 IDs for multiple saves', async () => {
+      // Phase 8: Multiple saves get unique base32 IDs
       const result1 = await mediaStorage.saveMedia(
         'note',
         'abc123',
@@ -301,9 +322,12 @@ describe('MediaStorage', () => {
         'third.gif'
       );
 
-      expect(result1.ordinal).toBe(0);
-      expect(result2.ordinal).toBe(1);
-      expect(result3.ordinal).toBe(2);
+      // All should be unique 26-char base32 IDs
+      expect(result1.attachmentId.length).toBe(26);
+      expect(result2.attachmentId.length).toBe(26);
+      expect(result3.attachmentId.length).toBe(26);
+      expect(result1.attachmentId).not.toBe(result2.attachmentId);
+      expect(result2.attachmentId).not.toBe(result3.attachmentId);
     });
 
     it('should work for task media', async () => {
@@ -315,7 +339,8 @@ describe('MediaStorage', () => {
         'attachment.webp'
       );
 
-      expect(result.ordinal).toBe(0);
+      // Phase 8: Gets base32 ID
+      expect(result.attachmentId.length).toBe(26);
       // Phase 19.5: Co-located at {SD}/tasks/{shard}/{id}/attachments/
       expect(fs.getDir('/test/sd/tasks/t/a/task-xyz/attachments')).toBe(true);
     });
@@ -325,38 +350,41 @@ describe('MediaStorage', () => {
     const testImageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
     beforeEach(async () => {
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'photo.png');
+      // Use explicit attachmentId for predictable tests
+      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'photo.png', '0');
     });
 
     it('should read existing media', async () => {
-      const data = await mediaStorage.readMedia('note', 'abc123', 0, 'image/png');
+      const data = await mediaStorage.readMedia('note', 'abc123', '0', 'image/png');
       expect(data).toEqual(testImageData);
     });
 
     it('should return null for non-existent media', async () => {
-      const data = await mediaStorage.readMedia('note', 'abc123', 99, 'image/png');
+      const data = await mediaStorage.readMedia('note', 'abc123', '99', 'image/png');
       expect(data).toBeNull();
     });
 
     it('should return null for non-existent item', async () => {
-      const data = await mediaStorage.readMedia('note', 'nonexistent', 0, 'image/png');
+      const data = await mediaStorage.readMedia('note', 'nonexistent', '0', 'image/png');
       expect(data).toBeNull();
     });
   });
 
   describe('readMediaMetadata', () => {
     beforeEach(async () => {
+      // Use explicit attachmentId for predictable tests
       await mediaStorage.saveMedia(
         'note',
         'abc123',
         new Uint8Array([1, 2, 3]),
         'image/png',
-        'my-photo.png'
+        'my-photo.png',
+        '0'
       );
     });
 
     it('should read existing metadata', async () => {
-      const metadata = await mediaStorage.readMediaMetadata('note', 'abc123', 0);
+      const metadata = await mediaStorage.readMediaMetadata('note', 'abc123', '0');
 
       expect(metadata).not.toBeNull();
       // Phase 19.5: Changed from originalFilename to filename
@@ -366,7 +394,7 @@ describe('MediaStorage', () => {
     });
 
     it('should return null for non-existent metadata', async () => {
-      const metadata = await mediaStorage.readMediaMetadata('note', 'abc123', 99);
+      const metadata = await mediaStorage.readMediaMetadata('note', 'abc123', '99');
       expect(metadata).toBeNull();
     });
   });
@@ -375,22 +403,23 @@ describe('MediaStorage', () => {
     const testImageData = new Uint8Array([1, 2, 3]);
 
     beforeEach(async () => {
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'photo.png');
+      // Use explicit attachmentId for predictable tests
+      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'photo.png', '0');
     });
 
     it('should delete media file and metadata', async () => {
-      await mediaStorage.deleteMedia('note', 'abc123', 0, 'image/png');
+      await mediaStorage.deleteMedia('note', 'abc123', '0', 'image/png');
 
-      const exists = await mediaStorage.mediaExists('note', 'abc123', 0, 'image/png');
+      const exists = await mediaStorage.mediaExists('note', 'abc123', '0', 'image/png');
       expect(exists).toBe(false);
 
-      const metadata = await mediaStorage.readMediaMetadata('note', 'abc123', 0);
+      const metadata = await mediaStorage.readMediaMetadata('note', 'abc123', '0');
       expect(metadata).toBeNull();
     });
 
     it('should not throw for non-existent media', async () => {
       await expect(
-        mediaStorage.deleteMedia('note', 'nonexistent', 99, 'image/png')
+        mediaStorage.deleteMedia('note', 'nonexistent', '99', 'image/png')
       ).resolves.not.toThrow();
     });
   });
@@ -399,16 +428,17 @@ describe('MediaStorage', () => {
     const testImageData = new Uint8Array([1, 2, 3]);
 
     beforeEach(async () => {
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'photo.png');
+      // Use explicit attachmentId for predictable tests
+      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'photo.png', '0');
     });
 
     it('should return true for existing media', async () => {
-      const exists = await mediaStorage.mediaExists('note', 'abc123', 0, 'image/png');
+      const exists = await mediaStorage.mediaExists('note', 'abc123', '0', 'image/png');
       expect(exists).toBe(true);
     });
 
     it('should return false for non-existent media', async () => {
-      const exists = await mediaStorage.mediaExists('note', 'abc123', 99, 'image/png');
+      const exists = await mediaStorage.mediaExists('note', 'abc123', '99', 'image/png');
       expect(exists).toBe(false);
     });
   });
@@ -422,18 +452,28 @@ describe('MediaStorage', () => {
     });
 
     it('should list all media with metadata', async () => {
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'first.png');
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/jpeg', 'second.jpg');
+      // Use explicit attachment IDs for predictable test
+      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'first.png', '0');
+      await mediaStorage.saveMedia(
+        'note',
+        'abc123',
+        testImageData,
+        'image/jpeg',
+        'second.jpg',
+        '1'
+      );
 
       const list = await mediaStorage.listMedia('note', 'abc123');
 
       expect(list).toHaveLength(2);
+      // Phase 8: Check attachmentId instead of ordinal
+      expect(list[0].attachmentId).toBe('0');
       expect(list[0].ordinal).toBe(0);
       expect(list[0].filename).toBe('0.png');
       expect(list[0].mimeType).toBe('image/png');
-      // Phase 19.5: Changed from originalFilename to filename
       expect(list[0].metadata?.filename).toBe('first.png');
 
+      expect(list[1].attachmentId).toBe('1');
       expect(list[1].ordinal).toBe(1);
       expect(list[1].filename).toBe('1.jpg');
       expect(list[1].mimeType).toBe('image/jpeg');
@@ -441,15 +481,18 @@ describe('MediaStorage', () => {
     });
 
     it('should sort by ordinal', async () => {
-      // Save in non-sequential order
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'zero.png', 0);
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'five.png', 5);
-      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'two.png', 2);
+      // Save in non-sequential order using explicit attachment IDs
+      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'zero.png', '0');
+      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'five.png', '5');
+      await mediaStorage.saveMedia('note', 'abc123', testImageData, 'image/png', 'two.png', '2');
 
       const list = await mediaStorage.listMedia('note', 'abc123');
 
+      expect(list[0].attachmentId).toBe('0');
       expect(list[0].ordinal).toBe(0);
+      expect(list[1].attachmentId).toBe('2');
       expect(list[1].ordinal).toBe(2);
+      expect(list[2].attachmentId).toBe('5');
       expect(list[2].ordinal).toBe(5);
     });
   });
@@ -457,28 +500,29 @@ describe('MediaStorage', () => {
   describe('discoverMediaOnDisk', () => {
     const testImageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
-    it('should discover existing media with correct ordinal', async () => {
+    it('should discover existing media with correct attachmentId', async () => {
       // Manually place media file (simulating cloud sync)
       const itemPath = mediaStorage.getItemMediaPath('note', 'abc123');
       await fs.mkdir(itemPath);
       fs.setFile(`${itemPath}/3.jpg`, testImageData);
 
-      const result = await mediaStorage.discoverMediaOnDisk('note', 'abc123', 3);
+      const result = await mediaStorage.discoverMediaOnDisk('note', 'abc123', '3');
 
       expect(result).not.toBeNull();
+      expect(result!.attachmentId).toBe('3');
       expect(result!.ordinal).toBe(3);
       expect(result!.filename).toBe('3.jpg');
       expect(result!.mimeType).toBe('image/jpeg');
       expect(result!.size).toBe(testImageData.length);
     });
 
-    it('should return null for non-existent ordinal', async () => {
-      const result = await mediaStorage.discoverMediaOnDisk('note', 'abc123', 99);
+    it('should return null for non-existent attachmentId', async () => {
+      const result = await mediaStorage.discoverMediaOnDisk('note', 'abc123', '99');
       expect(result).toBeNull();
     });
 
     it('should return null for non-existent item', async () => {
-      const result = await mediaStorage.discoverMediaOnDisk('note', 'nonexistent', 0);
+      const result = await mediaStorage.discoverMediaOnDisk('note', 'nonexistent', '0');
       expect(result).toBeNull();
     });
 
@@ -487,7 +531,7 @@ describe('MediaStorage', () => {
       await fs.mkdir(itemPath);
       fs.setFile(`${itemPath}/0.gif`, testImageData);
 
-      const result = await mediaStorage.discoverMediaOnDisk('note', 'abc123', 0);
+      const result = await mediaStorage.discoverMediaOnDisk('note', 'abc123', '0');
 
       expect(result).not.toBeNull();
       expect(result!.mimeType).toBe('image/gif');

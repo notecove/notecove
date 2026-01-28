@@ -2,22 +2,27 @@
  * Media storage layer
  * Handles file operations for media stored in sync directories
  *
- * Storage structure (Phase 19.5: Co-located with items):
- * - Notes: {SD}/notes/{first}/{second}/{noteId}/attachments/{ordinal}.{ext}
- * - Tasks: {SD}/tasks/{first}/{second}/{taskId}/attachments/{ordinal}.{ext}
- * - Metadata: {ordinal}.meta.json with {"filename": "photo.jpg"}
+ * Storage structure (Phase 8: Base32 attachment IDs):
+ * - Notes: {SD}/notes/{first}/{second}/{noteId}/attachments/{attachmentId}.{ext}
+ * - Tasks: {SD}/tasks/{first}/{second}/{taskId}/attachments/{attachmentId}.{ext}
+ * - Metadata: {attachmentId}.meta.json with {"filename": "photo.jpg"}
+ *
+ * Attachment IDs are 26-character Crockford base32 for concurrency safety.
+ * Legacy ordinal-based attachments (0, 1, 2...) are read-only supported.
  *
  * Legacy format (read-only support):
- * - {SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext} (pre-Phase 19.5)
- * - {SD}/media/tasks/{first}/{second}/{taskId}/{ordinal}.{ext} (pre-Phase 19.5)
- * - {SD}/media/{hash}.{ext} (content-addressable by SHA-256 hash, oldest format)
+ * - Ordinal-based: {SD}/notes/{first}/{second}/{noteId}/attachments/{ordinal}.{ext}
+ * - Pre-Phase 19.5: {SD}/media/notes/{first}/{second}/{noteId}/{ordinal}.{ext}
+ * - Hash-based: {SD}/media/{hash}.{ext} (content-addressable by SHA-256 hash)
  *
+ * @see plans/storage-tenets-audit/PLAN-PHASE-8.md
  * @see plans/separate-task-storage/PLAN.md Phase 19.5
  */
 
 import type { FileSystemAdapter } from './types.js';
 import type { SyncDirectoryStructure } from './sd-structure.js';
 import { getShardedPath } from '../utils/sharding.js';
+import { generateBase32Id } from '../utils/id-generation.js';
 
 /**
  * Item types that can have media attached
@@ -63,32 +68,52 @@ export interface MediaMetadata {
 
 /**
  * Result of saving media
+ * Phase 8: attachmentId is now a 26-char base32 ID instead of ordinal
  */
 export interface SaveMediaResult {
-  ordinal: number;
+  /** The attachment ID (26-char base32 for new, ordinal string for legacy) */
+  attachmentId: string;
   filename: string;
   metadataFilename: string;
+  /** @deprecated Use attachmentId instead. Kept for backward compatibility. */
+  ordinal: number;
 }
 
 /**
  * Media file information
+ * Phase 8: attachmentId replaces ordinal as primary identifier
  */
 export interface MediaInfo {
-  ordinal: number;
+  /** The attachment ID (26-char base32 or ordinal string) */
+  attachmentId: string;
   filename: string;
   mimeType: string;
   size: number;
   metadata: MediaMetadata | null;
+  /** @deprecated Use attachmentId instead. Kept for backward compatibility. */
+  ordinal: number;
 }
 
 /**
  * Result of discovering media on disk (for synced files)
+ * Phase 8: attachmentId replaces ordinal as primary identifier
  */
 export interface DiscoveredMedia {
-  ordinal: number;
+  /** The attachment ID (26-char base32 or ordinal string) */
+  attachmentId: string;
   filename: string;
   mimeType: string;
   size: number;
+  /** @deprecated Use attachmentId instead. Kept for backward compatibility. */
+  ordinal: number;
+}
+
+/**
+ * Check if an attachment ID is an ordinal (legacy format)
+ * Ordinals are numeric strings like "0", "1", "42"
+ */
+export function isOrdinalAttachmentId(id: string): boolean {
+  return /^\d+$/.test(id);
 }
 
 /**
@@ -165,13 +190,13 @@ export class MediaStorage {
    * Get the full path for a media file
    * @param itemType 'note' or 'task'
    * @param itemId The note or task ID
-   * @param ordinal The ordinal number (0, 1, 2, ...)
+   * @param attachmentId The attachment ID (base32 or ordinal string)
    * @param mimeType The MIME type of the media
    */
   getMediaFilePath(
     itemType: MediaItemType,
     itemId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): string {
     const extension = getExtensionFromMimeType(mimeType);
@@ -179,15 +204,19 @@ export class MediaStorage {
       throw new Error(`Unsupported media MIME type: ${mimeType}`);
     }
     const itemPath = this.getItemMediaPath(itemType, itemId);
-    return this.fs.joinPath(itemPath, `${ordinal}.${extension}`);
+    return this.fs.joinPath(itemPath, `${attachmentId}.${extension}`);
   }
 
   /**
    * Get the full path for a media metadata file
    */
-  getMediaMetadataPath(itemType: MediaItemType, itemId: string, ordinal: number): string {
+  getMediaMetadataPath(
+    itemType: MediaItemType,
+    itemId: string,
+    attachmentId: string | number
+  ): string {
     const itemPath = this.getItemMediaPath(itemType, itemId);
-    return this.fs.joinPath(itemPath, `${ordinal}.meta.json`);
+    return this.fs.joinPath(itemPath, `${attachmentId}.meta.json`);
   }
 
   /**
@@ -257,13 +286,17 @@ export class MediaStorage {
   /**
    * Save media to the media directory
    *
+   * Phase 8: New attachments use 26-char Crockford base32 IDs for concurrency safety.
+   * Ordinals are no longer auto-generated; if you need ordinal compatibility,
+   * pass an explicit attachmentId.
+   *
    * @param itemType 'note' or 'task'
    * @param itemId The note or task ID
    * @param data Media binary data
    * @param mimeType MIME type of the media
    * @param originalFilename Original filename from user
-   * @param ordinal Optional specific ordinal (auto-assigned if not provided)
-   * @returns The ordinal and filenames
+   * @param attachmentId Optional specific attachment ID (generates base32 if not provided)
+   * @returns The attachment ID and filenames
    */
   async saveMedia(
     itemType: MediaItemType,
@@ -271,7 +304,7 @@ export class MediaStorage {
     data: Uint8Array,
     mimeType: string,
     originalFilename: string,
-    ordinal?: number
+    attachmentId?: string
   ): Promise<SaveMediaResult> {
     if (!isSupportedMimeType(mimeType)) {
       throw new Error(`Unsupported media MIME type: ${mimeType}`);
@@ -284,15 +317,15 @@ export class MediaStorage {
     // Ensure directory exists
     await this.initializeItemMediaDir(itemType, itemId);
 
-    // Determine ordinal
-    const actualOrdinal = ordinal ?? (await this.getNextOrdinal(itemType, itemId));
+    // Generate base32 ID if not provided (Phase 8: no more ordinals for new saves)
+    const actualAttachmentId = attachmentId ?? generateBase32Id();
 
     // Get paths
     const extension = getExtensionFromMimeType(mimeType)!;
-    const filename = `${actualOrdinal}.${extension}`;
-    const metadataFilename = `${actualOrdinal}.meta.json`;
-    const filePath = this.getMediaFilePath(itemType, itemId, actualOrdinal, mimeType);
-    const metadataPath = this.getMediaMetadataPath(itemType, itemId, actualOrdinal);
+    const filename = `${actualAttachmentId}.${extension}`;
+    const metadataFilename = `${actualAttachmentId}.meta.json`;
+    const filePath = this.getMediaFilePath(itemType, itemId, actualAttachmentId, mimeType);
+    const metadataPath = this.getMediaMetadataPath(itemType, itemId, actualAttachmentId);
 
     // Write media file
     await this.fs.writeFile(filePath, data);
@@ -307,8 +340,15 @@ export class MediaStorage {
     const metadataJson = JSON.stringify(metadata, null, 2);
     await this.fs.writeFile(metadataPath, new TextEncoder().encode(metadataJson));
 
+    // Compute legacy ordinal for backward compatibility
+    // For base32 IDs, use -1 to indicate "no ordinal"
+    const ordinal = isOrdinalAttachmentId(actualAttachmentId)
+      ? parseInt(actualAttachmentId, 10)
+      : -1;
+
     return {
-      ordinal: actualOrdinal,
+      attachmentId: actualAttachmentId,
+      ordinal,
       filename,
       metadataFilename,
     };
@@ -316,16 +356,17 @@ export class MediaStorage {
 
   /**
    * Read media from the media directory
+   * @param attachmentId The attachment ID (base32 or ordinal string)
    * @returns Media data or null if not found
    */
   async readMedia(
     itemType: MediaItemType,
     itemId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<Uint8Array | null> {
     try {
-      const filePath = this.getMediaFilePath(itemType, itemId, ordinal, mimeType);
+      const filePath = this.getMediaFilePath(itemType, itemId, attachmentId, mimeType);
       return await this.fs.readFile(filePath);
     } catch {
       return null;
@@ -334,15 +375,16 @@ export class MediaStorage {
 
   /**
    * Read media metadata
+   * @param attachmentId The attachment ID (base32 or ordinal string)
    * @returns Metadata or null if not found
    */
   async readMediaMetadata(
     itemType: MediaItemType,
     itemId: string,
-    ordinal: number
+    attachmentId: string | number
   ): Promise<MediaMetadata | null> {
     try {
-      const metadataPath = this.getMediaMetadataPath(itemType, itemId, ordinal);
+      const metadataPath = this.getMediaMetadataPath(itemType, itemId, attachmentId);
       const data = await this.fs.readFile(metadataPath);
       const json = new TextDecoder().decode(data);
       return JSON.parse(json) as MediaMetadata;
@@ -353,22 +395,23 @@ export class MediaStorage {
 
   /**
    * Delete media (both file and metadata)
+   * @param attachmentId The attachment ID (base32 or ordinal string)
    */
   async deleteMedia(
     itemType: MediaItemType,
     itemId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<void> {
     try {
-      const filePath = this.getMediaFilePath(itemType, itemId, ordinal, mimeType);
+      const filePath = this.getMediaFilePath(itemType, itemId, attachmentId, mimeType);
       await this.fs.deleteFile(filePath);
     } catch {
       // Ignore errors if file doesn't exist
     }
 
     try {
-      const metadataPath = this.getMediaMetadataPath(itemType, itemId, ordinal);
+      const metadataPath = this.getMediaMetadataPath(itemType, itemId, attachmentId);
       await this.fs.deleteFile(metadataPath);
     } catch {
       // Ignore errors if file doesn't exist
@@ -377,20 +420,22 @@ export class MediaStorage {
 
   /**
    * Check if media exists
+   * @param attachmentId The attachment ID (base32 or ordinal string)
    */
   async mediaExists(
     itemType: MediaItemType,
     itemId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<boolean> {
-    const filePath = this.getMediaFilePath(itemType, itemId, ordinal, mimeType);
+    const filePath = this.getMediaFilePath(itemType, itemId, attachmentId, mimeType);
     return this.fs.exists(filePath);
   }
 
   /**
    * List all media for an item
-   * @returns Array of media info sorted by ordinal
+   * Phase 8: Supports both base32 IDs and legacy ordinals
+   * @returns Array of media info (base32 IDs sorted alphabetically, then ordinals numerically)
    */
   async listMedia(itemType: MediaItemType, itemId: string): Promise<MediaInfo[]> {
     const itemPath = this.getItemMediaPath(itemType, itemId);
@@ -401,9 +446,9 @@ export class MediaStorage {
     }
 
     const files = await this.fs.listFiles(itemPath);
-    const mediaMap = new Map<number, { filename: string; mimeType: string }>();
+    const mediaMap = new Map<string, { filename: string; mimeType: string }>();
 
-    // First pass: collect all media files
+    // First pass: collect all media files (both base32 IDs and ordinals)
     for (const file of files) {
       // Skip metadata files
       if (file.endsWith('.meta.json')) {
@@ -413,25 +458,29 @@ export class MediaStorage {
       const dotIndex = file.lastIndexOf('.');
       if (dotIndex === -1) continue;
 
-      const ordinalStr = file.slice(0, dotIndex);
+      const attachmentId = file.slice(0, dotIndex);
       const extension = file.slice(dotIndex + 1).toLowerCase();
-      const ordinal = parseInt(ordinalStr, 10);
       const mimeType = getMimeTypeFromExtension(extension);
 
-      if (!isNaN(ordinal) && mimeType) {
-        mediaMap.set(ordinal, { filename: file, mimeType });
+      if (mimeType) {
+        // Accept both base32 IDs and ordinals
+        mediaMap.set(attachmentId, { filename: file, mimeType });
       }
     }
 
     // Build result with metadata
     const result: MediaInfo[] = [];
 
-    for (const [ordinal, { filename, mimeType }] of mediaMap.entries()) {
+    for (const [attachmentId, { filename, mimeType }] of mediaMap.entries()) {
       const filePath = this.fs.joinPath(itemPath, filename);
       const stats = await this.fs.stat(filePath);
-      const metadata = await this.readMediaMetadata(itemType, itemId, ordinal);
+      const metadata = await this.readMediaMetadata(itemType, itemId, attachmentId);
+
+      // Compute legacy ordinal for backward compatibility
+      const ordinal = isOrdinalAttachmentId(attachmentId) ? parseInt(attachmentId, 10) : -1;
 
       result.push({
+        attachmentId,
         ordinal,
         filename,
         mimeType,
@@ -440,20 +489,37 @@ export class MediaStorage {
       });
     }
 
-    // Sort by ordinal
-    result.sort((a, b) => a.ordinal - b.ordinal);
+    // Sort: ordinals first (numerically), then base32 IDs (alphabetically)
+    result.sort((a, b) => {
+      const aIsOrdinal = isOrdinalAttachmentId(a.attachmentId);
+      const bIsOrdinal = isOrdinalAttachmentId(b.attachmentId);
+
+      if (aIsOrdinal && bIsOrdinal) {
+        return a.ordinal - b.ordinal;
+      }
+      if (aIsOrdinal && !bIsOrdinal) {
+        return -1; // Ordinals come first
+      }
+      if (!aIsOrdinal && bIsOrdinal) {
+        return 1;
+      }
+      // Both are base32 IDs, sort alphabetically
+      return a.attachmentId.localeCompare(b.attachmentId);
+    });
 
     return result;
   }
 
   /**
-   * Discover media on disk by ordinal
+   * Discover media on disk by attachment ID
    * Used for registering synced media that exists on disk
+   * Phase 8: Supports both base32 IDs and legacy ordinals
+   * @param attachmentId The attachment ID (base32 or ordinal string/number)
    */
   async discoverMediaOnDisk(
     itemType: MediaItemType,
     itemId: string,
-    ordinal: number
+    attachmentId: string | number
   ): Promise<DiscoveredMedia | null> {
     const itemPath = this.getItemMediaPath(itemType, itemId);
 
@@ -462,9 +528,11 @@ export class MediaStorage {
       return null;
     }
 
+    const attachmentIdStr = String(attachmentId);
+
     // Try each supported extension
     for (const ext of SUPPORTED_EXTENSIONS) {
-      const filename = `${ordinal}.${ext}`;
+      const filename = `${attachmentIdStr}.${ext}`;
       const filePath = this.fs.joinPath(itemPath, filename);
 
       try {
@@ -473,7 +541,13 @@ export class MediaStorage {
           const stats = await this.fs.stat(filePath);
           const mimeType = getMimeTypeFromExtension(ext)!;
 
+          // Compute legacy ordinal for backward compatibility
+          const ordinal = isOrdinalAttachmentId(attachmentIdStr)
+            ? parseInt(attachmentIdStr, 10)
+            : -1;
+
           return {
+            attachmentId: attachmentIdStr,
             ordinal,
             filename,
             mimeType,

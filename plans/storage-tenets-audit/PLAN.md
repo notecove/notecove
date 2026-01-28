@@ -1,6 +1,6 @@
 # Storage Tenets Audit & Remediation Plan
 
-**Overall Progress:** `40%` (6/15 phases complete)
+**Overall Progress:** `47%` (7/15 phases complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -145,7 +145,7 @@ Change snapshot filenames to `{profile_id}.{instance_id}.{timestamp}.snapshot.zs
 
 ### Phase 7: Implement iOS Filesystem Snapshots
 
-🟨 **Status:** In Progress (90%)
+🟩 **Status:** Complete
 
 iOS currently only stores snapshots in database. Add filesystem snapshots.
 
@@ -348,20 +348,20 @@ All changes must maintain backward compatibility:
 
 ## Progress Tracking
 
-| Phase | Description                                      | Status         |
-| ----- | ------------------------------------------------ | -------------- |
-| 1     | Update Tenets Document                           | 🟩 Complete    |
-| 2     | Fix iOS CRDT Log Filename Format                 | 🟩 Complete    |
-| 3     | Fix Instance ID Prefix                           | 🟩 Complete    |
-| 4     | Fix Activity Log Filename Format                 | 🟩 Complete    |
-| 5     | Fix Deletion Log Location and Format             | 🟩 Complete    |
-| 6     | Fix Snapshot Filename Format                     | 🟩 Complete    |
-| 7     | Implement iOS Filesystem Snapshots               | 🟨 In Progress |
-| 8     | Fix Attachment ID Format                         | 🟥 To Do       |
-| 9     | Enforce 26-char Crockford Base32 for New IDs     | 🟥 To Do       |
-| 10    | Fix iOS UI Database Reading                      | 🟥 To Do       |
-| 11    | Remove updates/ and yjson Files                  | 🟥 To Do       |
-| 12    | Implement Snapshot Cleanup/Decay                 | 🟥 To Do       |
-| 13    | Implement zstd Compression for CRDT Log Rollover | 🟥 To Do       |
-| 14    | Update Documentation                             | 🟥 To Do       |
-| 15    | Implement Activity Log Compaction                | 🟥 To Do       |
+| Phase | Description                                      | Status      |
+| ----- | ------------------------------------------------ | ----------- |
+| 1     | Update Tenets Document                           | 🟩 Complete |
+| 2     | Fix iOS CRDT Log Filename Format                 | 🟩 Complete |
+| 3     | Fix Instance ID Prefix                           | 🟩 Complete |
+| 4     | Fix Activity Log Filename Format                 | 🟩 Complete |
+| 5     | Fix Deletion Log Location and Format             | 🟩 Complete |
+| 6     | Fix Snapshot Filename Format                     | 🟩 Complete |
+| 7     | Implement iOS Filesystem Snapshots               | 🟩 Complete |
+| 8     | Fix Attachment ID Format                         | 🟥 To Do    |
+| 9     | Enforce 26-char Crockford Base32 for New IDs     | 🟥 To Do    |
+| 10    | Fix iOS UI Database Reading                      | 🟥 To Do    |
+| 11    | Remove updates/ and yjson Files                  | 🟥 To Do    |
+| 12    | Implement Snapshot Cleanup/Decay                 | 🟥 To Do    |
+| 13    | Implement zstd Compression for CRDT Log Rollover | 🟥 To Do    |
+| 14    | Update Documentation                             | 🟥 To Do    |
+| 15    | Implement Activity Log Compaction                | 🟥 To Do    |

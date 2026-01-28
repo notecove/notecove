@@ -3,13 +3,16 @@ import WebKit
 
 /// WKURLSchemeHandler that intercepts notecove:// URLs to load media from storage directory
 ///
-/// Supports two URL formats:
+/// Supports URL formats:
 /// 1. Legacy hash-based: notecove://image/{sdId}/{hashId}
 ///    Loads from {SD}/media/{hashId}.{ext}
 ///
-/// 2. New ordinal-based: notecove://media/{itemType}/{sdId}/{itemId}/{ordinal}
-///    Loads from {SD}/media/{itemType}s/{a}/{b}/{itemId}/{ordinal}.{ext}
+/// 2. Attachment-based (Phase 8): notecove://media/{itemType}/{sdId}/{itemId}/{attachmentId}
+///    Loads from (in order):
+///    - {SD}/{itemType}s/{a}/{b}/{itemId}/attachments/{attachmentId}.{ext}  (new co-located)
+///    - {SD}/media/{itemType}s/{a}/{b}/{itemId}/{attachmentId}.{ext}  (legacy media)
 ///    itemType can be "note" or "task"
+///    attachmentId can be a base32 ID (26 chars) or ordinal string ("0", "1", etc.)
 final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendable {
     /// Shared instance - must be accessed from main actor
     @MainActor static let shared = ImageSchemeHandler()
@@ -48,15 +51,15 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
         }
     }
 
-    // MARK: - Ordinal-Based Media Handler
+    // MARK: - Attachment-Based Media Handler (Phase 8)
 
     private func handleOrdinalBasedMedia(url: URL, urlSchemeTask: WKURLSchemeTask) {
-        // Parse URL: notecove://media/{itemType}/{sdId}/{itemId}/{ordinal}
+        // Parse URL: notecove://media/{itemType}/{sdId}/{itemId}/{attachmentId}
         let pathComponents = url.pathComponents.filter { $0 != "/" }
-        NSLog("[MediaSchemeHandler] Ordinal-based path components: \(pathComponents)")
+        NSLog("[MediaSchemeHandler] Attachment-based path components: \(pathComponents)")
 
         guard pathComponents.count >= 4 else {
-            NSLog("[MediaSchemeHandler] Invalid ordinal-based URL format (need itemType, sdId, itemId, ordinal): \(url)")
+            NSLog("[MediaSchemeHandler] Invalid URL format (need itemType, sdId, itemId, attachmentId): \(url)")
             urlSchemeTask.didFailWithError(ImageSchemeError.invalidURL)
             return
         }
@@ -64,15 +67,9 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
         let itemType = pathComponents[0] // "note" or "task"
         let sdId = pathComponents[1]
         let itemId = pathComponents[2]
-        let ordinalString = pathComponents[3]
+        let attachmentId = pathComponents[3] // Can be base32 ID or ordinal string
 
-        guard let ordinal = Int(ordinalString) else {
-            NSLog("[MediaSchemeHandler] Invalid ordinal (not an integer): \(ordinalString)")
-            urlSchemeTask.didFailWithError(ImageSchemeError.invalidURL)
-            return
-        }
-
-        NSLog("[MediaSchemeHandler] Loading ordinal-based media: itemType=\(itemType), sdId=\(sdId), itemId=\(itemId), ordinal=\(ordinal)")
+        NSLog("[MediaSchemeHandler] Loading attachment-based media: itemType=\(itemType), sdId=\(sdId), itemId=\(itemId), attachmentId=\(attachmentId)")
 
         // Get the storage directory URL
         guard let storageURL = getStorageDirectoryURL() else {
@@ -81,7 +78,7 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
             return
         }
 
-        // Build sharded path: {SD}/media/{itemType}s/{a}/{b}/{itemId}/{ordinal}.{ext}
+        // Build sharded paths
         guard itemId.count >= 2 else {
             NSLog("[MediaSchemeHandler] Item ID too short for sharding: \(itemId)")
             urlSchemeTask.didFailWithError(ImageSchemeError.imageNotFound(itemId))
@@ -91,7 +88,16 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
         let shard1 = String(itemId.prefix(1))
         let shard2 = String(itemId.dropFirst().prefix(1))
 
-        let mediaDir = storageURL
+        // Try new co-located path first: {SD}/{itemType}s/{a}/{b}/{itemId}/attachments/{attachmentId}.{ext}
+        let newDir = storageURL
+            .appendingPathComponent(itemType + "s") // "notes" or "tasks"
+            .appendingPathComponent(shard1)
+            .appendingPathComponent(shard2)
+            .appendingPathComponent(itemId)
+            .appendingPathComponent("attachments")
+
+        // Then try legacy path: {SD}/media/{itemType}s/{a}/{b}/{itemId}/{attachmentId}.{ext}
+        let legacyDir = storageURL
             .appendingPathComponent("media")
             .appendingPathComponent(itemType + "s") // "notes" or "tasks"
             .appendingPathComponent(shard1)
@@ -99,14 +105,23 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
             .appendingPathComponent(itemId)
 
         do {
-            // Find the media file with the given ordinal
-            let mediaURL = try findMediaFile(in: mediaDir, ordinal: ordinal)
+            // Find the media file with the given attachment ID (try new path, then legacy)
+            var mediaURL: URL?
+            if let url = try? findMediaFile(in: newDir, attachmentId: attachmentId) {
+                mediaURL = url
+            } else if let url = try? findMediaFile(in: legacyDir, attachmentId: attachmentId) {
+                mediaURL = url
+            }
+
+            guard let foundURL = mediaURL else {
+                throw ImageSchemeError.imageNotFound(attachmentId)
+            }
 
             // Read the media data
-            let mediaData = try Data(contentsOf: mediaURL)
+            let mediaData = try Data(contentsOf: foundURL)
 
             // Determine MIME type from extension
-            let mimeType = mimeTypeForExtension(mediaURL.pathExtension)
+            let mimeType = mimeTypeForExtension(foundURL.pathExtension)
 
             // Create response
             let response = URLResponse(
@@ -120,10 +135,10 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
             urlSchemeTask.didReceive(mediaData)
             urlSchemeTask.didFinish()
 
-            NSLog("[MediaSchemeHandler] Successfully loaded ordinal-based media: \(mediaURL.lastPathComponent), size: \(mediaData.count) bytes")
+            NSLog("[MediaSchemeHandler] Successfully loaded attachment-based media: \(foundURL.lastPathComponent), size: \(mediaData.count) bytes")
 
         } catch {
-            NSLog("[MediaSchemeHandler] Failed to load ordinal-based media: \(error)")
+            NSLog("[MediaSchemeHandler] Failed to load attachment-based media: \(error)")
             urlSchemeTask.didFailWithError(error)
         }
     }
@@ -231,15 +246,16 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
         throw ImageSchemeError.imageNotFound(imageId)
     }
 
-    /// Find the ordinal-based media file in the sharded media directory
-    /// Media files are stored as {ordinal}.{extension}
-    private func findMediaFile(in mediaDir: URL, ordinal: Int) throws -> URL {
+    /// Find the attachment-based media file in the media directory (Phase 8)
+    /// Media files are stored as {attachmentId}.{extension}
+    /// attachmentId can be a base32 ID (26 chars) or ordinal string ("0", "1", etc.)
+    private func findMediaFile(in mediaDir: URL, attachmentId: String) throws -> URL {
         // Common media extensions to check
         let extensions = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "mp4", "mov", "mp3", "wav"]
 
         // Check for each extension
         for ext in extensions {
-            let fileURL = mediaDir.appendingPathComponent("\(ordinal).\(ext)")
+            let fileURL = mediaDir.appendingPathComponent("\(attachmentId).\(ext)")
             if FileManager.default.fileExists(atPath: fileURL.path) {
                 return fileURL
             }
@@ -253,14 +269,14 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
                 // Skip metadata files
                 guard !filename.hasSuffix(".meta.json") else { continue }
 
-                // Check if this is our ordinal
-                if filename.starts(with: "\(ordinal).") {
+                // Check if this is our attachment ID
+                if filename.starts(with: "\(attachmentId).") {
                     return file
                 }
             }
         }
 
-        throw ImageSchemeError.imageNotFound("\(ordinal)")
+        throw ImageSchemeError.imageNotFound(attachmentId)
     }
 
     /// Get MIME type for file extension

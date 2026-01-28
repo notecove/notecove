@@ -143,8 +143,8 @@ describe('Media Attachment Integration (Phase 10)', () => {
         [noteId, sdId, folderId, 'Test Note', 'Note content', 'Note content', timestamp, timestamp]
       );
 
-      // Act - Attach media to note
-      const ordinal = 0;
+      // Act - Attach media to note (Phase 8: pass attachmentId as string)
+      const attachmentId = '0';
       const originalFilename = 'vacation-photo.jpg';
       await mediaStorage1.saveMedia(
         'note',
@@ -152,7 +152,7 @@ describe('Media Attachment Integration (Phase 10)', () => {
         sampleImageData,
         'image/png',
         originalFilename,
-        ordinal
+        attachmentId
       );
 
       // Assert - Verify sharded path structure
@@ -192,26 +192,26 @@ describe('Media Attachment Integration (Phase 10)', () => {
         [noteId, sdId, folderId, 'Test Note', 'Note content', 'Note content', timestamp, timestamp]
       );
 
-      // Act - Attach media and write activity log
-      const ordinal = 0;
+      // Act - Attach media and write activity log (Phase 8: pass attachmentId as string)
+      const attachmentId = '0';
       await mediaStorage1.saveMedia(
         'note',
         noteId,
         sampleImageData,
         'image/png',
         'photo.jpg',
-        ordinal
+        attachmentId
       );
 
       // Write activity log entry manually (normally done by handlers)
       const activityLogDir = join(sdPath1, 'activity');
       await mkdir(activityLogDir, { recursive: true });
       const activityLogPath = join(activityLogDir, `${Date.now()}.log`);
-      await writeFile(activityLogPath, `media-note|${noteId}|${ordinal}\n`);
+      await writeFile(activityLogPath, `media-note|${noteId}|${attachmentId}\n`);
 
       // Assert - Verify activity log entry
       const activityLogContent = await readFile(activityLogPath, 'utf-8');
-      expect(activityLogContent).toBe(`media-note|${noteId}|${ordinal}\n`);
+      expect(activityLogContent).toBe(`media-note|${noteId}|${attachmentId}\n`);
     });
 
     it('should handle multiple media attachments with incremental ordinals', async () => {
@@ -227,10 +227,31 @@ describe('Media Attachment Integration (Phase 10)', () => {
         [noteId, sdId, folderId, 'Test Note', 'Note content', 'Note content', timestamp, timestamp]
       );
 
-      // Act - Attach multiple media files
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo1.jpg', 0);
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo2.jpg', 1);
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo3.jpg', 2);
+      // Act - Attach multiple media files (Phase 8: pass attachmentId as string)
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/png',
+        'photo1.jpg',
+        '0'
+      );
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/png',
+        'photo2.jpg',
+        '1'
+      );
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/png',
+        'photo3.jpg',
+        '2'
+      );
 
       // Assert - Verify all files exist
       const firstChar = noteId[0]!;
@@ -269,17 +290,31 @@ describe('Media Attachment Integration (Phase 10)', () => {
         [noteId, sdId, folderId, 'Test Note', 'Note content', 'Note content', timestamp, timestamp]
       );
 
-      // Act - Attach media files
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo1.jpg', 0);
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/jpeg', 'photo2.jpg', 1);
+      // Act - Attach media files (Phase 8: pass attachmentId as string)
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/png',
+        'photo1.jpg',
+        '0'
+      );
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/jpeg',
+        'photo2.jpg',
+        '1'
+      );
 
       // List media
       const mediaList = await mediaStorage1.listMedia('note', noteId);
 
-      // Assert
+      // Assert - Phase 8: Added attachmentId field
       expect(mediaList).toHaveLength(2);
-      // Phase 19.5: Changed from originalFilename/createdAt to filename/created
       expect(mediaList).toContainEqual({
+        attachmentId: '0',
         ordinal: 0,
         filename: '0.png',
         mimeType: 'image/png',
@@ -292,6 +327,7 @@ describe('Media Attachment Integration (Phase 10)', () => {
         },
       });
       expect(mediaList).toContainEqual({
+        attachmentId: '1',
         ordinal: 1,
         filename: '1.jpg',
         mimeType: 'image/jpeg',
@@ -322,8 +358,8 @@ describe('Media Attachment Integration (Phase 10)', () => {
         [noteId, sdId, folderId, 'Test Note', 'Note content', 'Note content', timestamp, timestamp]
       );
 
-      // Attach media in instance 1
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo.jpg', 0);
+      // Attach media in instance 1 (Phase 8: pass attachmentId as string)
+      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo.jpg', '0');
 
       // Write activity log in instance 1
       const activityLogDir1 = join(sdPath1, 'activity');
@@ -394,9 +430,23 @@ describe('Media Attachment Integration (Phase 10)', () => {
         [noteId, sdId, folderId, 'Test Note', 'Note content', 'Note content', timestamp, timestamp]
       );
 
-      // Attach media to note in SD1
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo1.jpg', 0);
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/jpeg', 'photo2.jpg', 1);
+      // Attach media to note in SD1 (Phase 8: pass attachmentId as string)
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/png',
+        'photo1.jpg',
+        '0'
+      );
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/jpeg',
+        'photo2.jpg',
+        '1'
+      );
 
       // Act - Move note to SD2 (copy media files)
       // Phase 19.5: Co-located at {SD}/notes/{shard}/{id}/attachments/
@@ -452,16 +502,30 @@ describe('Media Attachment Integration (Phase 10)', () => {
         [noteId, sdId, folderId, 'Test Note', 'Note content', 'Note content', timestamp, timestamp]
       );
 
-      // Attach media with specific ordinals (not necessarily sequential)
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo0.jpg', 0);
-      await mediaStorage1.saveMedia('note', noteId, sampleImageData, 'image/png', 'photo5.jpg', 5);
+      // Attach media with specific attachment IDs (Phase 8: pass as strings)
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/png',
+        'photo0.jpg',
+        '0'
+      );
+      await mediaStorage1.saveMedia(
+        'note',
+        noteId,
+        sampleImageData,
+        'image/png',
+        'photo5.jpg',
+        '5'
+      );
       await mediaStorage1.saveMedia(
         'note',
         noteId,
         sampleImageData,
         'image/png',
         'photo10.jpg',
-        10
+        '10'
       );
 
       // Act - Copy to SD2

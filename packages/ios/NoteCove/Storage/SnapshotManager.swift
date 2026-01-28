@@ -224,8 +224,7 @@ class SnapshotManager {
 
         // Load the note from cache (same function used for DB cache)
         guard let result = bridge.invokeMethod("loadNoteFromCache", withArguments: [noteId, documentState, vectorClock]),
-              let success = result.toBool(),
-              success else {
+              result.toBool() else {
             print("[SnapshotManager] Failed to load note from filesystem snapshot")
             return false
         }

@@ -6,12 +6,13 @@ import CryptoKit
  * Media Storage
  *
  * Handles media file storage in the sync directory with both:
- * - New co-located attachment system: {SD}/notes/{a}/{b}/{noteId}/attachments/{ordinal}.{ext}
+ * - New co-located attachment system: {SD}/notes/{a}/{b}/{noteId}/attachments/{attachmentId}.{ext}
  * - Legacy media system: {SD}/media/notes/{a}/{b}/{noteId}/{ordinal}.{ext} (backward compatible)
  * - Legacy hash-based system: {SD}/media/{hash}.{ext} (backward compatible)
  *
  * The new system co-locates attachments with their parent items for simpler lifecycle management.
- * Ordinals (0, 1, 2, ...) are used with metadata files for each attachment.
+ * Phase 8: Attachment IDs are 26-character Crockford base32 strings with ~130 bits of entropy.
+ * Legacy ordinal-based IDs (0, 1, 2) are still supported for backward compatibility.
  */
 
 /// Media metadata stored alongside each file
@@ -68,9 +69,11 @@ struct MediaMetadata: Codable {
 }
 
 /// Media information including metadata
+/// Phase 8: attachmentId replaces ordinal as primary identifier
 struct MediaInfo {
-    let ordinal: Int
-    let filename: String // e.g. "0.png"
+    let attachmentId: String // Phase 8: Can be base32 ID or ordinal string
+    let ordinal: Int // Deprecated: Use attachmentId instead. -1 for base32 IDs.
+    let filename: String // e.g. "abc123def456.png" or "0.png"
     let mimeType: String
     let size: Int
     let metadata: MediaMetadata
@@ -132,16 +135,17 @@ final class MediaStorage: Sendable {
         }
     }
 
-    /// Save media with ordinal-based reference
+    /// Save media with base32 attachment ID (Phase 8)
     /// - Parameters:
     ///   - image: The UIImage to save
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
     ///   - originalFilename: The original filename (e.g. "photo.jpg")
     ///   - mimeType: The MIME type (defaults to JPEG)
-    /// - Returns: Tuple of (ordinal, sdId) on success
+    ///   - attachmentId: Optional attachment ID (generates base32 if not provided)
+    /// - Returns: Tuple of (attachmentId, sdId) on success
     /// - Throws: MediaStorageError if storage fails
-    func saveMedia(_ image: UIImage, itemType: String, itemId: String, originalFilename: String, mimeType: String = "image/jpeg") throws -> (ordinal: Int, sdId: String) {
+    func saveMedia(_ image: UIImage, itemType: String, itemId: String, originalFilename: String, mimeType: String = "image/jpeg", attachmentId: String? = nil) throws -> (attachmentId: String, sdId: String) {
         guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
               let sdURL = activeDir.url else {
             throw MediaStorageError.noStorageDirectory
@@ -188,11 +192,11 @@ final class MediaStorage: Sendable {
         let mediaDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
         try fileManager.createDirectory(at: mediaDir, withIntermediateDirectories: true)
 
-        // Find next available ordinal
-        let nextOrdinal = try getNextOrdinal(in: mediaDir)
+        // Use provided attachmentId or generate a new base32 ID
+        let finalAttachmentId = attachmentId ?? Base32IdGenerator.generate()
 
         // Save media file
-        let mediaFile = mediaDir.appendingPathComponent("\(nextOrdinal).\(fileExtension)")
+        let mediaFile = mediaDir.appendingPathComponent("\(finalAttachmentId).\(fileExtension)")
         try imageData.write(to: mediaFile)
 
         // Save metadata file
@@ -202,28 +206,29 @@ final class MediaStorage: Sendable {
             size: imageData.count,
             created: Int64(Date().timeIntervalSince1970 * 1000)
         )
-        try saveMetadata(metadata, ordinal: nextOrdinal, in: mediaDir)
+        try saveMetadata(metadata, attachmentId: finalAttachmentId, in: mediaDir)
 
-        print("[MediaStorage] Saved media: \(itemType) \(itemId) ordinal \(nextOrdinal), size: \(imageData.count) bytes")
+        print("[MediaStorage] Saved media: \(itemType) \(itemId) attachmentId \(finalAttachmentId), size: \(imageData.count) bytes")
 
         // Record activity
         let activityItemType: ActivityItemType = itemType == "note" ? .mediaNote : .mediaTask
         let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(itemType: activityItemType, itemId: itemId)
         ActivityLogger.shared.recordActivity(itemType: activityItemType, itemId: itemId, sequenceNumber: sequenceNumber)
 
-        return (ordinal: nextOrdinal, sdId: sdId)
+        return (attachmentId: finalAttachmentId, sdId: sdId)
     }
 
-    /// Save media data directly with ordinal-based reference
+    /// Save media data directly with base32 attachment ID (Phase 8)
     /// - Parameters:
     ///   - data: The raw media data
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
     ///   - originalFilename: The original filename
     ///   - mimeType: The MIME type
-    /// - Returns: Tuple of (ordinal, sdId) on success
+    ///   - attachmentId: Optional attachment ID (generates base32 if not provided)
+    /// - Returns: Tuple of (attachmentId, sdId) on success
     /// - Throws: MediaStorageError if storage fails
-    func saveMediaData(_ data: Data, itemType: String, itemId: String, originalFilename: String, mimeType: String) throws -> (ordinal: Int, sdId: String) {
+    func saveMediaData(_ data: Data, itemType: String, itemId: String, originalFilename: String, mimeType: String, attachmentId: String? = nil) throws -> (attachmentId: String, sdId: String) {
         guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
               let sdURL = activeDir.url else {
             throw MediaStorageError.noStorageDirectory
@@ -251,11 +256,11 @@ final class MediaStorage: Sendable {
         let mediaDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
         try fileManager.createDirectory(at: mediaDir, withIntermediateDirectories: true)
 
-        // Find next available ordinal
-        let nextOrdinal = try getNextOrdinal(in: mediaDir)
+        // Use provided attachmentId or generate a new base32 ID
+        let finalAttachmentId = attachmentId ?? Base32IdGenerator.generate()
 
         // Save media file
-        let mediaFile = mediaDir.appendingPathComponent("\(nextOrdinal).\(fileExtension)")
+        let mediaFile = mediaDir.appendingPathComponent("\(finalAttachmentId).\(fileExtension)")
         try data.write(to: mediaFile)
 
         // Save metadata file
@@ -265,26 +270,27 @@ final class MediaStorage: Sendable {
             size: data.count,
             created: Int64(Date().timeIntervalSince1970 * 1000)
         )
-        try saveMetadata(metadata, ordinal: nextOrdinal, in: mediaDir)
+        try saveMetadata(metadata, attachmentId: finalAttachmentId, in: mediaDir)
 
-        print("[MediaStorage] Saved media data: \(itemType) \(itemId) ordinal \(nextOrdinal), size: \(data.count) bytes")
+        print("[MediaStorage] Saved media data: \(itemType) \(itemId) attachmentId \(finalAttachmentId), size: \(data.count) bytes")
 
         // Record activity
         let activityItemType: ActivityItemType = itemType == "note" ? .mediaNote : .mediaTask
         let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(itemType: activityItemType, itemId: itemId)
         ActivityLogger.shared.recordActivity(itemType: activityItemType, itemId: itemId, sequenceNumber: sequenceNumber)
 
-        return (ordinal: nextOrdinal, sdId: sdId)
+        return (attachmentId: finalAttachmentId, sdId: sdId)
     }
 
-    /// Get media file URL by ordinal
-    /// Checks new co-located location first, then falls back to legacy media location
+    /// Get media file URL by attachment ID (Phase 8)
+    /// Accepts both base32 IDs and ordinal strings for backward compatibility.
+    /// Checks new co-located location first, then falls back to legacy media location.
     /// - Parameters:
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
-    ///   - ordinal: The media ordinal
+    ///   - attachmentId: The attachment ID (base32 or ordinal string)
     /// - Returns: URL to the media file, or nil if not found
-    func getMediaURL(itemType: String, itemId: String, ordinal: Int) -> URL? {
+    func getMediaURL(itemType: String, itemId: String, attachmentId: String) -> URL? {
         guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
               let sdURL = activeDir.url else {
             return nil
@@ -293,7 +299,7 @@ final class MediaStorage: Sendable {
         // Try new co-located location first
         let newDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
         for ext in ["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov", "mp3", "wav"] {
-            let mediaURL = newDir.appendingPathComponent("\(ordinal).\(ext)")
+            let mediaURL = newDir.appendingPathComponent("\(attachmentId).\(ext)")
             if fileManager.fileExists(atPath: mediaURL.path) {
                 return mediaURL
             }
@@ -302,7 +308,7 @@ final class MediaStorage: Sendable {
         // Fall back to legacy media location
         let legacyDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL, legacy: true)
         for ext in ["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov", "mp3", "wav"] {
-            let mediaURL = legacyDir.appendingPathComponent("\(ordinal).\(ext)")
+            let mediaURL = legacyDir.appendingPathComponent("\(attachmentId).\(ext)")
             if fileManager.fileExists(atPath: mediaURL.path) {
                 return mediaURL
             }
@@ -311,14 +317,15 @@ final class MediaStorage: Sendable {
         return nil
     }
 
-    /// Read media metadata
-    /// Checks new co-located location first, then falls back to legacy media location
+    /// Read media metadata (Phase 8)
+    /// Accepts both base32 IDs and ordinal strings for backward compatibility.
+    /// Checks new co-located location first, then falls back to legacy media location.
     /// - Parameters:
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
-    ///   - ordinal: The media ordinal
+    ///   - attachmentId: The attachment ID (base32 or ordinal string)
     /// - Returns: MediaMetadata or nil if not found
-    func readMediaMetadata(itemType: String, itemId: String, ordinal: Int) -> MediaMetadata? {
+    func readMediaMetadata(itemType: String, itemId: String, attachmentId: String) -> MediaMetadata? {
         guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
               let sdURL = activeDir.url else {
             return nil
@@ -326,7 +333,7 @@ final class MediaStorage: Sendable {
 
         // Try new co-located location first
         let newDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
-        let newMetadataFile = newDir.appendingPathComponent("\(ordinal).meta.json")
+        let newMetadataFile = newDir.appendingPathComponent("\(attachmentId).meta.json")
 
         if fileManager.fileExists(atPath: newMetadataFile.path),
            let data = try? Data(contentsOf: newMetadataFile),
@@ -336,7 +343,7 @@ final class MediaStorage: Sendable {
 
         // Fall back to legacy media location
         let legacyDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL, legacy: true)
-        let legacyMetadataFile = legacyDir.appendingPathComponent("\(ordinal).meta.json")
+        let legacyMetadataFile = legacyDir.appendingPathComponent("\(attachmentId).meta.json")
 
         guard fileManager.fileExists(atPath: legacyMetadataFile.path),
               let data = try? Data(contentsOf: legacyMetadataFile),
@@ -347,8 +354,9 @@ final class MediaStorage: Sendable {
         return metadata
     }
 
-    /// List all media attachments for an item
-    /// Checks both new co-located and legacy media locations
+    /// List all media attachments for an item (Phase 8)
+    /// Supports both base32 attachment IDs and legacy ordinals.
+    /// Checks both new co-located and legacy media locations.
     /// - Parameters:
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
@@ -376,7 +384,7 @@ final class MediaStorage: Sendable {
         }
 
         var mediaList: [MediaInfo] = []
-        var seenOrdinals = Set<Int>()
+        var seenAttachmentIds = Set<String>()
 
         // Find all media files (not .meta.json)
         let mediaFiles = allMediaFiles.filter { !$0.lastPathComponent.hasSuffix(".meta.json") }
@@ -385,23 +393,29 @@ final class MediaStorage: Sendable {
             let filename = file.lastPathComponent
             let components = filename.split(separator: ".")
 
-            guard components.count >= 2,
-                  let ordinal = Int(components[0]) else {
+            guard components.count >= 2 else {
                 continue
             }
 
-            // Skip if we already processed this ordinal (prefer new location over legacy)
-            if seenOrdinals.contains(ordinal) {
+            // Extract attachment ID (everything before the extension)
+            let attachmentId = String(components[0])
+
+            // Skip if we already processed this attachment ID (prefer new location over legacy)
+            if seenAttachmentIds.contains(attachmentId) {
                 continue
             }
-            seenOrdinals.insert(ordinal)
+            seenAttachmentIds.insert(attachmentId)
 
             // Read metadata
-            guard let metadata = readMediaMetadata(itemType: itemType, itemId: itemId, ordinal: ordinal) else {
+            guard let metadata = readMediaMetadata(itemType: itemType, itemId: itemId, attachmentId: attachmentId) else {
                 continue
             }
 
+            // Determine ordinal (-1 for base32 IDs, actual number for ordinals)
+            let ordinal = Base32IdGenerator.isOrdinalId(attachmentId) ? (Int(attachmentId) ?? -1) : -1
+
             mediaList.append(MediaInfo(
+                attachmentId: attachmentId,
                 ordinal: ordinal,
                 filename: filename,
                 mimeType: metadata.mimeType,
@@ -410,8 +424,8 @@ final class MediaStorage: Sendable {
             ))
         }
 
-        // Sort by ordinal
-        return mediaList.sorted { $0.ordinal < $1.ordinal }
+        // Sort by attachmentId (ordinals will sort numerically as strings come first)
+        return mediaList.sorted { $0.attachmentId < $1.attachmentId }
     }
 
     // MARK: - Legacy Hash-Based Media Storage (Backward Compatibility)
@@ -502,39 +516,13 @@ final class MediaStorage: Sendable {
 
     // MARK: - Helper Methods
 
-    /// Find the next available ordinal in a media directory
-    private func getNextOrdinal(in directory: URL) throws -> Int {
-        guard fileManager.fileExists(atPath: directory.path) else {
-            return 0
-        }
-
-        let files = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-
-        // Find highest ordinal from existing files (not .meta.json)
-        var maxOrdinal = -1
-        for file in files {
-            let filename = file.lastPathComponent
-            guard !filename.hasSuffix(".meta.json") else { continue }
-
-            let components = filename.split(separator: ".")
-            guard components.count >= 2,
-                  let ordinal = Int(components[0]) else {
-                continue
-            }
-
-            maxOrdinal = max(maxOrdinal, ordinal)
-        }
-
-        return maxOrdinal + 1
-    }
-
-    /// Save metadata file for a media attachment
-    private func saveMetadata(_ metadata: MediaMetadata, ordinal: Int, in directory: URL) throws {
+    /// Save metadata file for a media attachment (Phase 8)
+    private func saveMetadata(_ metadata: MediaMetadata, attachmentId: String, in directory: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 
         let metadataData = try encoder.encode(metadata)
-        let metadataFile = directory.appendingPathComponent("\(ordinal).meta.json")
+        let metadataFile = directory.appendingPathComponent("\(attachmentId).meta.json")
         try metadataData.write(to: metadataFile)
     }
 

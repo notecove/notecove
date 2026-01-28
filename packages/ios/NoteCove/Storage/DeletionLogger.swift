@@ -17,7 +17,7 @@
  * Filename: {profileId}.{instanceId}.log
  *
  * Legacy formats (readable for backward compatibility):
- * - JSONL format in {SD}/deletion/*.deletions (old iOS format)
+ * - JSONL format in {SD}/deletion/{id}.deletions (old iOS format)
  */
 
 import Foundation

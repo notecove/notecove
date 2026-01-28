@@ -47,6 +47,45 @@ final class MediaSchemeHandlerTests: XCTestCase {
         XCTAssertEqual(Int(pathComponents[3]), 42)
     }
 
+    // MARK: - Phase 8: Base32 Attachment ID URL Tests
+
+    func testBase32AttachmentIdURLFormat() {
+        // Test parsing of base32 attachment ID: notecove://media/{itemType}/{sdId}/{itemId}/{attachmentId}
+        let base32Id = "0abc123def456ghjk789mnpqr"
+        let urlString = "notecove://media/note/test-sd-id/test-note-id-abc123/\(base32Id)"
+        let url = URL(string: urlString)!
+
+        XCTAssertEqual(url.scheme, "notecove")
+        XCTAssertEqual(url.host, "media")
+
+        let pathComponents = url.pathComponents.filter { $0 != "/" }
+        XCTAssertEqual(pathComponents.count, 4)
+        XCTAssertEqual(pathComponents[0], "note")
+        XCTAssertEqual(pathComponents[1], "test-sd-id")
+        XCTAssertEqual(pathComponents[2], "test-note-id-abc123")
+        XCTAssertEqual(pathComponents[3], base32Id)
+
+        // Base32 ID should NOT be parseable as Int
+        XCTAssertNil(Int(pathComponents[3]))
+    }
+
+    func testExtractAttachmentIdFromURL() {
+        // Both ordinal strings and base32 IDs should be extractable
+        let urls = [
+            ("notecove://media/note/sd/id/0", "0"),
+            ("notecove://media/note/sd/id/42", "42"),
+            ("notecove://media/note/sd/id/abc123def456ghjk789mnpqrs", "abc123def456ghjk789mnpqrs")
+        ]
+
+        for (urlString, expectedAttachmentId) in urls {
+            let url = URL(string: urlString)!
+            let components = url.pathComponents.filter { $0 != "/" }
+            let attachmentId = components[3]
+
+            XCTAssertEqual(attachmentId, expectedAttachmentId, "Failed to extract attachment ID from \(urlString)")
+        }
+    }
+
     func testLegacyHashBasedURLFormat() {
         // Test parsing of legacy format: notecove://image/{sdId}/{hashId}
         let urlString = "notecove://image/test-sd-id/abc123def456"
@@ -254,6 +293,29 @@ final class MediaSchemeHandlerTests: XCTestCase {
         XCTAssertEqual(components[1], sdId)
         XCTAssertEqual(components[2], itemId)
         XCTAssertEqual(Int(components[3]), ordinal)
+    }
+
+    func testBase32AttachmentIdURLRoundTrip() {
+        // Create URL components with base32 attachment ID
+        let itemType = "note"
+        let sdId = "test-sd-id"
+        let itemId = "abcdef123456789012345678"
+        let attachmentId = "0abc123def456ghjk789mnpqr"
+
+        // Build URL
+        let urlString = "notecove://media/\(itemType)/\(sdId)/\(itemId)/\(attachmentId)"
+        let url = URL(string: urlString)!
+
+        // Parse it back
+        let components = url.pathComponents.filter { $0 != "/" }
+
+        XCTAssertEqual(components[0], itemType)
+        XCTAssertEqual(components[1], sdId)
+        XCTAssertEqual(components[2], itemId)
+        XCTAssertEqual(components[3], attachmentId)
+
+        // Base32 attachment IDs should NOT be parseable as Int
+        XCTAssertNil(Int(components[3]))
     }
 
     func testLegacyURLRoundTrip() {

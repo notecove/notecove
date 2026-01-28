@@ -578,28 +578,30 @@ async function copyNoteMediaToSD(
       const metadata = await sourceMediaStorage.readMediaMetadata('note', noteId, media.ordinal);
       const originalFilename = metadata?.filename ?? `image_${media.ordinal}`;
 
-      // Save to target with the same ordinal (preserves mediaRef)
+      // Save to target with the same attachmentId (preserves mediaRef)
+      // Phase 8: Use attachmentId (which is the ordinal string for legacy media)
       await targetMediaStorage.saveMedia(
         'note',
         noteId,
         data,
         media.mimeType,
         originalFilename,
-        media.ordinal // Preserve the original ordinal
+        media.attachmentId // Preserve the original attachment ID
       );
 
-      console.log(`[IPC] Copied media ordinal=${media.ordinal} for note ${noteId}`);
+      console.log(`[IPC] Copied media attachmentId=${media.attachmentId} for note ${noteId}`);
     } catch (err) {
-      console.error(`[IPC] Failed to copy media ordinal=${media.ordinal} for note ${noteId}:`, err);
+      console.error(
+        `[IPC] Failed to copy media attachmentId=${media.attachmentId} for note ${noteId}:`,
+        err
+      );
       throw new Error(
-        `Failed to copy media ordinal=${media.ordinal} for note ${noteId}: ${err instanceof Error ? err.message : 'Unknown error'}`
+        `Failed to copy media attachmentId=${media.attachmentId} for note ${noteId}: ${err instanceof Error ? err.message : 'Unknown error'}`
       );
     }
   }
 
-  console.log(
-    `[IPC] Successfully copied ${mediaList.length} ordinal-based media files for note ${noteId}`
-  );
+  console.log(`[IPC] Successfully copied ${mediaList.length} media files for note ${noteId}`);
 }
 
 async function moveNoteToSD_Legacy(
