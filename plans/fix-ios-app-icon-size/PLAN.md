@@ -13,11 +13,13 @@ Convert the app icons from having pre-baked rounded corners to full-bleed square
 ## Solution
 
 Used ImageMagick color quantization to:
+
 1. Flatten the original icon on the target green background
 2. Quantize to exactly 2 colors (green + white/cream)
 3. This snapped all anti-aliased edge pixels to exact colors, eliminating the visible outline
 
 Command used:
+
 ```bash
 magick packages/desktop/icons/icon.png \
   -background 'rgb(47,80,67)' -flatten \
