@@ -245,4 +245,17 @@ class ActivityLogger {
     func getLogPath() -> URL? {
         return logFileURL
     }
+
+    // MARK: - Testing Support
+
+    /// Reset all state for testing purposes
+    /// This clears sequence numbers and reconfigures with the same profile/instance
+    func resetForTesting() {
+        sequenceNumbers = [:]
+        logFileURL = nil
+        logTimestamp = nil
+        activityDir = nil
+        profileId = ""
+        instanceId = ""
+    }
 }

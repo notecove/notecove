@@ -671,36 +671,29 @@ struct NoteListView: View {
     // MARK: - Move to Folder
 
     private func loadAvailableFolders() {
+        // Load folders from database (populated by BackgroundSyncService)
+        // Per Storage Tenets #8: "The UI should only read from the database"
         guard let activeDir = storageManager.activeDirectory else {
             availableFolders = []
             return
         }
 
         let sdId = activeDir.id
+        let dbManager = DatabaseManager.shared
 
-        _Concurrency.Task { @MainActor in
-            do {
-                let crdtManager = CRDTManager.shared
+        guard dbManager.isInitialized else {
+            print("[NoteListView] Database not initialized")
+            availableFolders = []
+            return
+        }
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
-                }
-
-                // Load folder tree
-                _ = try crdtManager.loadFolderTreeState(sdId: sdId)
-
-                // Get visible folders
-                let folderInfos = try crdtManager.getVisibleFolders(sdId: sdId)
-                availableFolders = folderInfos.map { Folder(from: $0) }
-
-                // Close the folder tree
-                crdtManager.closeFolderTree(sdId: sdId)
-
-                print("[NoteListView] Loaded \(availableFolders.count) folders for move picker")
-            } catch {
-                print("[NoteListView] Error loading folders: \(error)")
-                availableFolders = []
-            }
+        do {
+            let folderRecords = try dbManager.fetchFolders(sdId: sdId)
+            availableFolders = folderRecords.map { Folder(from: $0) }
+            print("[NoteListView] Loaded \(availableFolders.count) folders for move picker")
+        } catch {
+            print("[NoteListView] Error loading folders: \(error)")
+            availableFolders = []
         }
     }
 

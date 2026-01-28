@@ -549,8 +549,13 @@ final class FeatureParityIntegrationTests: XCTestCase {
         let testNoteId = "snapshot-test-\(UUID().uuidString)"
         let testSdId = "snapshot-sd-\(UUID().uuidString)"
 
-        // Create storage directory structure
-        let notesDir = testStorageURL.appendingPathComponent("notes").appendingPathComponent(testNoteId)
+        // Create storage directory structure with sharding (notes/{first}/{second}/{noteId}/)
+        let firstChar = String(testNoteId.prefix(1))
+        let secondChar = String(testNoteId.dropFirst().prefix(1))
+        let notesDir = testStorageURL.appendingPathComponent("notes")
+            .appendingPathComponent(firstChar)
+            .appendingPathComponent(secondChar)
+            .appendingPathComponent(testNoteId)
         let logsDir = notesDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
@@ -622,8 +627,13 @@ final class FeatureParityIntegrationTests: XCTestCase {
         let testNoteId = "skip-snapshot-test-\(UUID().uuidString)"
         let testSdId = "skip-snapshot-sd-\(UUID().uuidString)"
 
-        // Create storage directory structure
-        let notesDir = testStorageURL.appendingPathComponent("notes").appendingPathComponent(testNoteId)
+        // Create storage directory structure with sharding (notes/{first}/{second}/{noteId}/)
+        let firstChar = String(testNoteId.prefix(1))
+        let secondChar = String(testNoteId.dropFirst().prefix(1))
+        let notesDir = testStorageURL.appendingPathComponent("notes")
+            .appendingPathComponent(firstChar)
+            .appendingPathComponent(secondChar)
+            .appendingPathComponent(testNoteId)
         let logsDir = notesDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 

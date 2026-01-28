@@ -1,6 +1,6 @@
 # Storage Tenets Audit & Remediation Plan
 
-**Overall Progress:** `60%` (9/15 phases complete)
+**Overall Progress:** `67%` (10/15 phases complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -195,14 +195,16 @@ Ensure all new IDs use the 26-char Crockford base32 format.
 
 ### Phase 10: Fix iOS UI Database Reading
 
-🟥 **Status:** To Do
+🟩 **Status:** Complete
 
 iOS reads CRDT data directly in UI (especially at startup). Should read from database.
 
-- [ ] 🟥 Audit iOS code for direct CRDT file reading from UI
-- [ ] 🟥 Refactor startup to sync in background
-- [ ] 🟥 Ensure UI only reads from database
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Audit iOS code for direct CRDT file reading from UI
+- [x] 🟩 Fix FolderTreeView.loadAllFolders() to read from database
+- [x] 🟩 Fix NoteListView.loadAvailableFolders() to read from database
+- [x] 🟩 Update PLAN.md
+
+**Note:** Note list already read from database (compliant). Note editing reads CRDT files (correct - Yjs state needed for editing). Fixed folder loading to read from database instead of CRDT files.
 
 **Detailed plan:** [PLAN-PHASE-10.md](./PLAN-PHASE-10.md)
 
@@ -359,7 +361,7 @@ All changes must maintain backward compatibility:
 | 7     | Implement iOS Filesystem Snapshots               | 🟩 Complete |
 | 8     | Fix Attachment ID Format                         | 🟩 Complete |
 | 9     | Enforce 26-char Crockford Base32 for New IDs     | 🟩 Complete |
-| 10    | Fix iOS UI Database Reading                      | 🟥 To Do    |
+| 10    | Fix iOS UI Database Reading                      | 🟩 Complete |
 | 11    | Remove updates/ and yjson Files                  | 🟥 To Do    |
 | 12    | Implement Snapshot Cleanup/Decay                 | 🟥 To Do    |
 | 13    | Implement zstd Compression for CRDT Log Rollover | 🟥 To Do    |

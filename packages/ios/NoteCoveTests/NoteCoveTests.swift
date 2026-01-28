@@ -48,8 +48,13 @@ final class NoteCoveTests: XCTestCase {
     func testInstanceIdGeneration() throws {
         let appState = AppState()
         XCTAssertFalse(appState.instanceId.isEmpty)
-        // Format: ios-XXXXXXXX-timestamp (e.g., ios-1a2b3c4d-1735612345)
-        XCTAssertTrue(appState.instanceId.hasPrefix("ios-"), "Instance ID should start with 'ios-'")
-        XCTAssertTrue(appState.instanceId.count > 15, "Instance ID should be at least 16 characters")
+        // Format: 26-char Crockford base32 (Phase 3: removed ios- prefix)
+        // Crockford base32 alphabet: 0123456789abcdefghjkmnpqrstvwxyz (excludes i, l, o, u)
+        XCTAssertEqual(appState.instanceId.count, 26, "Instance ID should be 26 characters (Crockford base32)")
+
+        // Verify all characters are valid Crockford base32
+        let crockfordAlphabet = CharacterSet(charactersIn: "0123456789abcdefghjkmnpqrstvwxyz")
+        let idChars = CharacterSet(charactersIn: appState.instanceId)
+        XCTAssertTrue(idChars.isSubset(of: crockfordAlphabet), "Instance ID should contain only Crockford base32 characters")
     }
 }

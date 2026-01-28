@@ -14,9 +14,15 @@ final class DeletionLoggerTests: XCTestCase {
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
-        // Configure DeletionLogger with test directory
+        // Reset DeletionLogger state and configure with test directory
+        // This ensures tests don't see leftover state from other tests
         deletionLogger = DeletionLogger.shared
-        deletionLogger.configure(profileId: "test-profile", instanceId: "test-instance")
+        deletionLogger.resetForTesting()
+        deletionLogger.configureForTesting(
+            profileId: "test-profile",
+            instanceId: "test-instance",
+            storageDir: tempDir
+        )
     }
 
     override func tearDown() async throws {

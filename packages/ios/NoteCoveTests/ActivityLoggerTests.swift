@@ -14,8 +14,10 @@ final class ActivityLoggerTests: XCTestCase {
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
-        // Configure ActivityLogger with test directory
+        // Reset ActivityLogger state before each test
+        // This ensures tests don't see leftover state from other tests
         activityLogger = ActivityLogger.shared
+        activityLogger.resetForTesting()
         activityLogger.configure(profileId: "test-profile", instanceId: "test-instance")
     }
 

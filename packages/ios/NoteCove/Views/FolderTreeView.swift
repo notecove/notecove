@@ -692,47 +692,35 @@ struct FolderTreeView: View {
     }
 
     private func loadAllFolders() {
-        // Load folders from all registered SDs
+        // Load folders from database (populated by BackgroundSyncService)
+        // Per Storage Tenets #8: "The UI should only read from the database"
         isLoading = true
         errorMessage = nil
 
         _Concurrency.Task { @MainActor in
-            var allFolders: [Folder] = []
-
-            do {
-                let crdtManager = CRDTManager.shared
-
-                // Initialize if needed
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
-                }
-
-                // Load folders from each SD
-                for sd in storageManager.registeredDirectories {
-                    do {
-                        // Load folder tree from CRDT
-                        _ = try crdtManager.loadFolderTreeState(sdId: sd.id)
-
-                        // Get visible folders and convert to Folder model
-                        let folderInfos = try crdtManager.getVisibleFolders(sdId: sd.id)
-                        allFolders.append(contentsOf: folderInfos.map { Folder(from: $0) })
-
-                        // Close the folder tree to free memory
-                        crdtManager.closeFolderTree(sdId: sd.id)
-                    } catch {
-                        print("[FolderTreeView] Error loading folders for SD \(sd.id): \(error)")
-                        // Continue with other SDs
-                    }
-                }
-
-                folders = allFolders
-                isLoading = false
-            } catch {
-                print("[FolderTreeView] Error initializing CRDT: \(error)")
-                errorMessage = "Could not load folders"
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                print("[FolderTreeView] Database not initialized")
                 folders = []
                 isLoading = false
+                return
             }
+
+            var allFolders: [Folder] = []
+
+            // Load folders from each SD from database
+            for sd in storageManager.registeredDirectories {
+                do {
+                    let folderRecords = try dbManager.fetchFolders(sdId: sd.id)
+                    allFolders.append(contentsOf: folderRecords.map { Folder(from: $0) })
+                } catch {
+                    print("[FolderTreeView] Error loading folders for SD \(sd.id): \(error)")
+                    // Continue with other SDs
+                }
+            }
+
+            folders = allFolders
+            isLoading = false
         }
     }
 

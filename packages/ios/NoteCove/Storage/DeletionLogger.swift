@@ -264,4 +264,29 @@ class DeletionLogger {
             return []
         }
     }
+
+    // MARK: - Testing Support
+
+    /// Reset all state for testing purposes
+    func resetForTesting() {
+        profileId = ""
+        instanceId = ""
+        deletionDir = nil
+    }
+
+    /// Configure for testing with explicit directory
+    /// - Parameters:
+    ///   - profileId: The profile ID
+    ///   - instanceId: The instance ID
+    ///   - storageDir: The storage directory URL (uses deleted/ subdirectory)
+    func configureForTesting(profileId: String, instanceId: String, storageDir: URL) {
+        self.profileId = profileId
+        self.instanceId = instanceId
+        self.deletionDir = storageDir.appendingPathComponent("deleted")
+
+        // Ensure directory exists
+        try? FileManager.default.createDirectory(at: deletionDir!, withIntermediateDirectories: true)
+
+        print("[DeletionLogger] Configured for testing with profileId=\(profileId), instanceId=\(instanceId), dir=\(deletionDir!.path)")
+    }
 }

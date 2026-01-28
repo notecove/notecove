@@ -44,3 +44,16 @@ extension Folder {
         self.order = folderInfo.order
     }
 }
+
+// MARK: - Database Record Conversion
+
+extension Folder {
+    /// Initialize from database FolderRecord
+    init(from record: FolderRecord) {
+        self.id = record.id
+        self.sdId = record.sdId
+        self.name = record.name
+        self.parentId = record.parentId
+        self.order = record.order
+    }
+}
