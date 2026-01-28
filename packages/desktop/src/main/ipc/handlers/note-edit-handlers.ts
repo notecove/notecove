@@ -792,6 +792,43 @@ function handleUpdateTitle(ctx: HandlerContext) {
       `[IPC] Title${contentText !== undefined ? ' and content' : ''} updated successfully in database`
     );
 
+    // If title changed, re-index all backlinks to update cached link titles
+    if (titleChanged) {
+      console.log(`[IPC] Title changed, re-indexing backlinks for note ${noteId}`);
+      const backlinkIds = await database.getLinksToNote(noteId);
+      console.log(`[IPC] Found ${backlinkIds.length} backlinks to re-index`);
+
+      for (const backlinkId of backlinkIds) {
+        try {
+          const backlinkNote = await database.getNote(backlinkId);
+          if (!backlinkNote) {
+            console.warn(`[IPC] Backlink note ${backlinkId} not found, skipping`);
+            continue;
+          }
+
+          // Re-extract snippet from contentText and resolve links with updated title
+          const backlinkPreview = extractSnippet(backlinkNote.contentText, 200);
+          const resolvedBacklinkPreview = await resolveLinks(backlinkPreview, linkResolver);
+
+          // Also resolve title if it contains links
+          const resolvedBacklinkTitle = await resolveLinks(backlinkNote.title, linkResolver);
+
+          // Update backlink note with resolved preview and title
+          await database.upsertNote({
+            ...backlinkNote,
+            title: resolvedBacklinkTitle,
+            contentPreview: resolvedBacklinkPreview,
+          });
+
+          console.log(`[IPC] Re-indexed backlink ${backlinkId}`);
+        } catch (err) {
+          console.error(`[IPC] Failed to re-index backlink ${backlinkId}:`, err);
+        }
+      }
+
+      console.log(`[IPC] Backlink re-indexing complete for note ${noteId}`);
+    }
+
     // Extract and update tags if content was provided
     if (contentText !== undefined) {
       try {

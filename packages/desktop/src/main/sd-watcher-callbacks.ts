@@ -14,10 +14,13 @@ import type { SqliteDatabase } from './database';
 import {
   extractTitleFromDoc,
   extractTextAndSnippet,
+  extractSnippet,
+  extractLinks,
   resolveLinks,
   type ActivitySyncCallbacks,
   type ActivityItemType,
   type DeletionSyncCallbacks,
+  type UUID,
 } from '@notecove/shared';
 import type { CRDTManager } from './crdt';
 import { getSyncMetrics } from './telemetry/sync-metrics';
@@ -164,6 +167,21 @@ export function createActivitySyncCallbacks(
             contentText,
           });
 
+          // Extract and store inter-note links from content
+          try {
+            const links = extractLinks(contentText);
+            console.log(`[ActivitySync] Extracted ${links.length} inter-note links from new note ${noteId}`);
+
+            for (const linkId of links) {
+              console.log(`[ActivitySync] Adding link ${noteId} -> ${linkId}`);
+              await database.addLink(noteId, linkId);
+            }
+
+            console.log(`[ActivitySync] Links stored successfully for new note ${noteId}`);
+          } catch (err) {
+            console.error(`[ActivitySync] Failed to store links for new note ${noteId}:`, err);
+          }
+
           // Broadcast to all windows
           for (const window of BrowserWindow.getAllWindows()) {
             window.webContents.send('note:created', { sdId: sdIdFromSync, noteId, folderId });
@@ -266,6 +284,71 @@ export function createActivitySyncCallbacks(
               contentPreview: resolvedPreview,
               contentText,
             });
+
+            // If title changed, re-index all backlinks to update cached link titles
+            const titleChanged = existingNote.title !== resolvedTitle;
+            if (titleChanged) {
+              console.log(`[ActivitySync] Title changed for ${noteId}, re-indexing backlinks`);
+              const backlinkIds = await database.getLinksToNote(noteId);
+              console.log(`[ActivitySync] Found ${backlinkIds.length} backlinks to re-index`);
+
+              for (const backlinkId of backlinkIds) {
+                try {
+                  const backlinkNote = await database.getNote(backlinkId);
+                  if (!backlinkNote) {
+                    console.warn(`[ActivitySync] Backlink note ${backlinkId} not found, skipping`);
+                    continue;
+                  }
+
+                  // Re-extract snippet from contentText and resolve links with updated title
+                  const backlinkPreview = extractSnippet(backlinkNote.contentText, 200);
+                  const resolvedBacklinkPreview = await resolveLinks(backlinkPreview, linkResolver);
+
+                  // Also resolve title if it contains links
+                  const resolvedBacklinkTitle = await resolveLinks(backlinkNote.title, linkResolver);
+
+                  // Update backlink note with resolved preview and title
+                  await database.upsertNote({
+                    ...backlinkNote,
+                    title: resolvedBacklinkTitle,
+                    contentPreview: resolvedBacklinkPreview,
+                  });
+
+                  console.log(`[ActivitySync] Re-indexed backlink ${backlinkId}`);
+                } catch (err) {
+                  console.error(`[ActivitySync] Failed to re-index backlink ${backlinkId}:`, err);
+                }
+              }
+
+              console.log(`[ActivitySync] Backlink re-indexing complete for note ${noteId}`);
+            }
+
+            // Extract and update inter-note links from content
+            try {
+              const links = extractLinks(contentText);
+              console.log(`[ActivitySync] Extracted ${links.length} inter-note links from note ${noteId}`);
+
+              const existingLinks: UUID[] = await database.getLinksFromNote(noteId);
+              const existingLinksSet = new Set<UUID>(existingLinks);
+              const newLinksSet = new Set<UUID>(links);
+
+              const linksToRemove: UUID[] = existingLinks.filter((linkId) => !newLinksSet.has(linkId));
+              const linksToAdd: UUID[] = links.filter((linkId) => !existingLinksSet.has(linkId));
+
+              for (const linkId of linksToRemove) {
+                console.log(`[ActivitySync] Removing link ${noteId} -> ${linkId}`);
+                await database.removeLink(noteId, linkId);
+              }
+
+              for (const linkId of linksToAdd) {
+                console.log(`[ActivitySync] Adding link ${noteId} -> ${linkId}`);
+                await database.addLink(noteId, linkId);
+              }
+
+              console.log(`[ActivitySync] Links updated successfully for note ${noteId}`);
+            } catch (err) {
+              console.error(`[ActivitySync] Failed to update links for note ${noteId}:`, err);
+            }
 
             // Broadcast title update to all windows (include modified for list reordering)
             const syncedModified = crdtMetadata?.modified ?? Date.now();
