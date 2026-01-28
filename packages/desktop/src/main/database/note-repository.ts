@@ -15,6 +15,7 @@ export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
 
   async upsertNote(note: NoteCache): Promise<void> {
+    // Insert/update the notes table
     await this.adapter.exec(
       `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -40,6 +41,31 @@ export class NoteRepository {
         note.contentPreview,
         note.contentText,
       ]
+    );
+
+    // Get the rowid for FTS update
+    const row = await this.adapter.get<{ rowid: number }>(
+      'SELECT rowid FROM notes WHERE id = ?',
+      [note.id]
+    );
+    if (!row) {
+      throw new Error(`Failed to get rowid for note ${note.id}`);
+    }
+
+    // Resolve [[uuid]] links to [[title]] for FTS indexing
+    const linkResolver = async (linkNoteId: string) => {
+      const linkedNote = await this.getNote(linkNoteId);
+      return linkedNote?.title ?? null;
+    };
+    const resolvedTitle = await resolveLinks(note.title, linkResolver);
+    const resolvedContent = await resolveLinks(note.contentText, linkResolver);
+
+    // Update FTS table with resolved links
+    // Delete old entry (if exists) and insert new one with resolved content
+    await this.adapter.exec('DELETE FROM notes_fts WHERE rowid = ?', [row.rowid]);
+    await this.adapter.exec(
+      'INSERT INTO notes_fts(rowid, note_id, title, content) VALUES (?, ?, ?, ?)',
+      [row.rowid, note.id, resolvedTitle, resolvedContent]
     );
   }
 
@@ -200,7 +226,19 @@ export class NoteRepository {
   }
 
   async deleteNote(noteId: UUID): Promise<void> {
+    // Get the rowid before deleting
+    const row = await this.adapter.get<{ rowid: number }>(
+      'SELECT rowid FROM notes WHERE id = ?',
+      [noteId]
+    );
+
+    // Delete from notes table
     await this.adapter.exec('DELETE FROM notes WHERE id = ?', [noteId]);
+
+    // Delete from FTS table (application-controlled since v18)
+    if (row) {
+      await this.adapter.exec('DELETE FROM notes_fts WHERE rowid = ?', [row.rowid]);
+    }
   }
 
   /**

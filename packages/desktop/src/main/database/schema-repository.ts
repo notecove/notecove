@@ -208,6 +208,11 @@ export class SchemaRepository {
       await this.migrateToVersion17();
     }
 
+    // Migration v17 -> v18: Remove FTS triggers for application-controlled FTS with resolved links
+    if (fromVersion < 18) {
+      await this.migrateToVersion18();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -458,5 +463,43 @@ export class SchemaRepository {
       'Added task_sync_state table for CRDT sync state tracking of tasks'
     );
     console.log('[Database] Migration to v17 complete');
+  }
+
+  /**
+   * Migration to version 18:
+   * - Remove FTS triggers (notes and tasks)
+   * - Clear FTS tables to force re-indexing with resolved links
+   * - Application will now manage FTS updates with resolved [[uuid]] -> [[title]] links
+   */
+  private async migrateToVersion18(): Promise<void> {
+    console.log('[Database] Migrating to v18: Removing FTS triggers for application-controlled FTS');
+
+    // Drop note FTS triggers
+    await this.adapter.exec('DROP TRIGGER IF EXISTS notes_ai');
+    await this.adapter.exec('DROP TRIGGER IF EXISTS notes_au');
+    await this.adapter.exec('DROP TRIGGER IF EXISTS notes_ad');
+    console.log('[Database] Dropped note FTS triggers');
+
+    // Drop task FTS triggers
+    await this.adapter.exec('DROP TRIGGER IF EXISTS tasks_ai');
+    await this.adapter.exec('DROP TRIGGER IF EXISTS tasks_au');
+    await this.adapter.exec('DROP TRIGGER IF EXISTS tasks_ad');
+    console.log('[Database] Dropped task FTS triggers');
+
+    // Clear FTS tables - they will be repopulated with resolved links
+    // when notes/tasks are discovered on next startup
+    await this.adapter.exec('DELETE FROM notes_fts');
+    await this.adapter.exec('DELETE FROM tasks_fts');
+    console.log('[Database] Cleared FTS tables for re-indexing with resolved links');
+
+    // Record the migration
+    await this.recordVersion(
+      18,
+      'Removed FTS triggers and cleared FTS tables for application-controlled updates with resolved links'
+    );
+    console.log('[Database] Migration to v18 complete');
+    console.log(
+      '[Database] FTS tables will be repopulated with resolved links as notes are discovered'
+    );
   }
 }

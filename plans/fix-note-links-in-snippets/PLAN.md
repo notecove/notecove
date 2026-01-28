@@ -1,9 +1,9 @@
 # Feature Implementation Plan: Fix Inter-Note-Links in Snippets + Searchable Link Titles
 
-**Overall Progress:** `34%` (10/29 steps)
+**Overall Progress:** `62%` (18/29 steps)
 
-**Latest Status:** Task search link resolution COMPLETE ✅ - All search paths now resolve links!
-All tests passing. Ready to commit.
+**Latest Status:** Application-controlled FTS COMPLETE ✅ - upsertNote() now manages FTS with resolved links!
+Next: Remove post-processing from search functions (Step 4.9).
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-2.md](./QUESTIONS-2.md) | [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -225,25 +225,59 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
 
 **Note:** This is the complex part - storing resolved links in FTS to enable searching by link title.
 
-- [ ] 🟥 **Step 4.1: Design FTS schema migration strategy**
-  - [ ] 🟥 Current FTS triggers use `content_text` (raw) and `title` (raw)
-  - [ ] 🟥 Need to change to use resolved versions
-  - [ ] 🟥 Design: Add helper function `resolveLinksSync()` or change triggers to call resolution
-  - [ ] 🟥 Problem: SQL triggers can't call async functions
-  - [ ] 🟥 Solution: Application-level FTS updates instead of triggers
-  - [ ] 🟥 Document design decisions in PLAN.md
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 4.1: Design FTS schema migration strategy**
+  - [x] 🟩 Current FTS triggers use `content_text` (raw) and `title` (raw)
+  - [x] 🟩 Need to change to use resolved versions
+  - [x] 🟩 Design: Add helper function `resolveLinksSync()` or change triggers to call resolution
+  - [x] 🟩 Problem: SQL triggers can't call async functions
+  - [x] 🟩 Solution: Application-level FTS updates instead of triggers
+  - [x] 🟩 Document design decisions in PLAN.md
+  - [x] 🟩 Update PLAN.md progress
+  - **Design Decisions:**
+    1. **Remove SQL triggers** (`notes_ai`, `notes_au`, `notes_ad`, and task equivalents)
+       - Current triggers auto-insert raw `[[uuid]]` into FTS
+       - SQL triggers cannot call async `resolveLinks()` function
+       - Must move to application-controlled FTS updates
+    2. **Application-level FTS management**
+       - `upsertNote()` will manually insert/update FTS with resolved content
+       - `deleteNote()` will manually delete from FTS
+       - Pattern: After notes table operation, resolve links, then update FTS
+    3. **Migration strategy**
+       - Schema v17 → v18
+       - Drop existing triggers
+       - Clear and re-index all existing notes/tasks with resolved links
+       - Show progress to user (may take time for large databases)
+    4. **Backlink re-indexing enhancement**
+       - Current: Updates `content_preview` in notes table
+       - Add: Also re-index in FTS when backlinks change
+       - Keeps FTS synchronized with title changes
+    5. **Performance considerations**
+       - Batched resolution already implemented (`resolveLinksBatched`)
+       - FTS updates will be slightly slower (resolve then insert)
+       - But search will be MUCH faster (no post-processing needed!)
+    6. **Post-migration cleanup**
+       - Remove `resolveLinksBatched()` calls from search functions
+       - FTS now contains resolved links, use them directly
+       - Simpler code, better performance
 
-- [ ] 🟥 **Step 4.2: Add schema version tracking**
-  - [ ] 🟥 Current: `SCHEMA_VERSION = 17`
-  - [ ] 🟥 Increment to `SCHEMA_VERSION = 18`
-  - [ ] 🟥 Add migration handler in schema-repository.ts
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 4.2: Add schema version tracking**
+  - [x] 🟩 Current: `SCHEMA_VERSION = 17`
+  - [x] 🟩 Increment to `SCHEMA_VERSION = 18`
+  - [x] 🟩 Add migration handler in schema-repository.ts
+  - [x] 🟩 Update PLAN.md progress
+  - **Files Modified:**
+    - `packages/shared/src/database/schema.ts`: SCHEMA_VERSION = 18
+    - `packages/desktop/src/main/database/schema-repository.ts`: Added migrateToVersion18()
 
-- [ ] 🟥 **Step 4.3: Create migration: Remove FTS triggers**
-  - [ ] 🟥 Drop triggers: `notes_ai`, `notes_au`, `notes_ad` (and task equivalents)
-  - [ ] 🟥 FTS updates will be application-controlled
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 4.3: Create migration: Remove FTS triggers**
+  - [x] 🟩 Drop triggers: `notes_ai`, `notes_au`, `notes_ad` (and task equivalents)
+  - [x] 🟩 FTS updates will be application-controlled
+  - [x] 🟩 Update PLAN.md progress
+  - **Implementation:**
+    - Drops all 6 FTS triggers (3 for notes, 3 for tasks)
+    - Clears both notes_fts and tasks_fts tables
+    - FTS will be repopulated when notes/tasks are discovered on startup
+    - Migration logs progress to console
 
 - [ ] 🟥 **Step 4.4: Update `upsertNote()` to update FTS with resolved content**
   - [ ] 🟥 Location: `packages/desktop/src/main/database/note-repository.ts`
