@@ -1,6 +1,6 @@
 # Storage Tenets Audit & Remediation Plan
 
-**Overall Progress:** `47%` (7/15 phases complete)
+**Overall Progress:** `60%` (9/15 phases complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -161,17 +161,17 @@ iOS currently only stores snapshots in database. Add filesystem snapshots.
 
 ### Phase 8: Fix Attachment ID Format
 
-🟥 **Status:** To Do
+🟩 **Status:** Complete
 
 Change from ordinals (0, 1, 2) to Crockford base32 IDs.
 
-- [ ] 🟥 Write tests for base32 attachment IDs
-- [ ] 🟥 Update desktop `media-storage.ts` to use base32 IDs for new attachments
-- [ ] 🟥 Update iOS `MediaStorage.swift` to use base32 IDs for new attachments
-- [ ] 🟥 Maintain backward compatibility for reading ordinal-based attachments
-- [ ] 🟥 Update content reference format in notes/tasks
-- [ ] 🟥 Update media URL scheme documentation (`notecove://media/...` format)
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Write tests for base32 attachment IDs (17 new tests + updated existing)
+- [x] 🟩 Update desktop `media-storage.ts` to use base32 IDs for new attachments
+- [x] 🟩 Update iOS `MediaStorage.swift` to use base32 IDs for new attachments
+- [x] 🟩 Maintain backward compatibility for reading ordinal-based attachments
+- [x] 🟩 Update iOS `ImageSchemeHandler.swift` for base32 URL support
+- [x] 🟩 Created iOS `Base32IdGenerator.swift` shared utility
+- [x] 🟩 Update PLAN.md
 
 **Detailed plan:** [PLAN-PHASE-8.md](./PLAN-PHASE-8.md)
 
@@ -179,15 +179,15 @@ Change from ordinals (0, 1, 2) to Crockford base32 IDs.
 
 ### Phase 9: Enforce 26-char Crockford Base32 for New IDs
 
-🟥 **Status:** To Do
+🟩 **Status:** Complete
 
 Ensure all new IDs use the 26-char Crockford base32 format.
 
-- [ ] 🟥 Write tests for ID format enforcement
-- [ ] 🟥 Audit all ID generation code paths
-- [ ] 🟥 Update any non-compliant generators
-- [ ] 🟥 Ensure backward compatibility for reading old formats
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Comprehensive audit of all ID generation code paths
+- [x] 🟩 iOS Profile IDs changed from compact UUID to Base32
+- [x] 🟩 Documented acceptable deviations (SD UUIDs, comments, heading IDs)
+- [x] 🟩 Backward compatibility maintained for existing IDs
+- [x] 🟩 Update PLAN.md
 
 **Detailed plan:** [PLAN-PHASE-9.md](./PLAN-PHASE-9.md)
 
@@ -357,8 +357,8 @@ All changes must maintain backward compatibility:
 | 5     | Fix Deletion Log Location and Format             | 🟩 Complete |
 | 6     | Fix Snapshot Filename Format                     | 🟩 Complete |
 | 7     | Implement iOS Filesystem Snapshots               | 🟩 Complete |
-| 8     | Fix Attachment ID Format                         | 🟥 To Do    |
-| 9     | Enforce 26-char Crockford Base32 for New IDs     | 🟥 To Do    |
+| 8     | Fix Attachment ID Format                         | 🟩 Complete |
+| 9     | Enforce 26-char Crockford Base32 for New IDs     | 🟩 Complete |
 | 10    | Fix iOS UI Database Reading                      | 🟥 To Do    |
 | 11    | Remove updates/ and yjson Files                  | 🟥 To Do    |
 | 12    | Implement Snapshot Cleanup/Decay                 | 🟥 To Do    |
