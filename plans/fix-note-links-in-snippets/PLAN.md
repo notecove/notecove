@@ -1,6 +1,9 @@
 # Feature Implementation Plan: Fix Inter-Note-Links in Snippets + Searchable Link Titles
 
-**Overall Progress:** `16%` (6/38 steps)
+**Overall Progress:** `28%` (8/29 steps)
+
+**Latest Status:** Search link resolution COMPLETE ✅ - All tests pass. Committed as cc64fdc1.
+Next: Investigate regular note list intermittent issue (Phase 3).
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-2.md](./QUESTIONS-2.md) | [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -132,19 +135,19 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
   - [x] 🟩 Returns Map of noteId → title
   - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **Step 2.3: Update `searchNotes()` to resolve links in titles and snippets**
-  - [ ] 🟥 Location: `packages/desktop/src/main/database/note-repository.ts`
-  - [ ] 🟥 After query, call `resolveLinksBatched()` on results
-  - [ ] 🟥 Resolve both `title` and `snippet` fields
-  - [ ] 🟥 Add debug logging
-  - [ ] 🟥 Run new E2E tests: `pnpm --filter @notecove/desktop test:e2e note-list-display.spec.ts -g "search.*inter-note-link"`
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 2.3: Update `searchNotes()` to resolve links in titles and snippets**
+  - [x] 🟩 Location: `packages/desktop/src/main/database/note-repository.ts`
+  - [x] 🟩 After query, call `resolveLinksBatched()` on results
+  - [x] 🟩 Resolve both `title` and `snippet` fields
+  - [x] 🟩 Add debug logging (later removed after testing)
+  - [x] 🟩 Run new E2E tests: All 3 tests pass ✅
+  - [x] 🟩 Update PLAN.md progress
 
-- [ ] 🟥 **Step 2.4: Update `searchNotesExcludingTasks()` to resolve links**
-  - [ ] 🟥 Same location, apply same fix as Step 2.3
-  - [ ] 🟥 Ensure both search methods have consistent behavior
-  - [ ] 🟥 Run E2E tests
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 2.4: Update `searchNotesExcludingTasks()` to resolve links**
+  - [x] 🟩 Same location, apply same fix as Step 2.3
+  - [x] 🟩 Ensure both search methods have consistent behavior
+  - [x] 🟩 Run E2E tests: All pass ✅
+  - [x] 🟩 Update PLAN.md progress
 
 - [ ] 🟥 **Step 2.5: Update `searchByNoteSlug()` to resolve links**
   - [ ] 🟥 Check if this method returns titles/snippets
@@ -160,18 +163,40 @@ Inter-note-links are showing up as `[[noteid]]` in note list snippets instead of
 
 ### Phase 3: Fix Regular Note List (Investigate Intermittent Issue)
 
-- [ ] 🟥 **Step 3.1: Investigate failing code paths**
-  - [ ] 🟥 Review test results from Step 1.6
-  - [ ] 🟥 User reports "doesn't appear to be all notes" - intermittent
-  - [ ] 🟥 Check all code paths that populate `content_preview`
-  - [ ] 🟥 Add debug logging to trace which paths are used
-  - [ ] 🟥 Document findings in PLAN.md
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 **Step 3.1: Investigate failing code paths**
+  - [x] 🟩 Review test results from Step 1.6
+  - [x] 🟩 User reports "doesn't appear to be all notes" - intermittent
+  - [x] 🟩 Check all code paths that populate `content_preview`
+  - [x] 🟩 Add debug logging to trace which paths are used
+  - [x] 🟩 Document findings in PLAN.md
+  - [x] 🟩 Update PLAN.md progress
+  - **Finding:** All code paths properly call `resolveLinks()` when storing notes
+  - **Root Cause Identified:** When a note's title CHANGES, backlinks are not re-indexed!
+    - Example: Note A titled "My Note", Note B contains `[[note-a-id]]`
+    - Note B's contentPreview cached as "See [[My Note]] for details"
+    - User renames Note A to "Updated Note"
+    - Note B's cache STILL shows "[[My Note]]" - never updated!
+  - **Evidence:**
+    - `getLinksToNote()` exists in LinkRepository (for finding backlinks)
+    - No code uses it to re-index when titles change
+    - Explains intermittent nature: only affects notes linking to renamed notes
 
-- [ ] 🟥 **Step 3.2: Fix identified code paths**
-  - [ ] 🟥 Ensure all paths call `resolveLinks()` before storing `content_preview`
-  - [ ] 🟥 Check: sd-watcher-callbacks, note-edit-handlers, note-init, note-discovery, etc.
-  - [ ] 🟥 Run E2E tests
+- [x] 🟩 **Step 3.2: Add test for title change propagation**
+  - [x] 🟩 Create Note A "Original Title"
+  - [x] 🟩 Create Note B with link to A in body: "See [[note-a-id]] for details"
+  - [x] 🟩 Verify Note B snippet shows "See [[Original Title]] for details" ✅ PASSES
+  - [x] 🟩 Rename Note A to "Updated Title"
+  - [x] 🟩 Verify Note B snippet updates to "See [[Updated Title]] for details" ❌ FAILS
+  - [x] 🟩 Test FAILS as expected (confirms the bug)
+  - [x] 🟩 Update PLAN.md progress
+  - **Result:** ✅ Test created and FAILS at the right place - confirms root cause!
+
+- [ ] 🟥 **Step 3.3: Implement backlink re-indexing on title change**
+  - [ ] 🟥 Find where note titles are updated
+  - [ ] 🟥 After title update, call `getLinksToNote()` to find backlinks
+  - [ ] 🟥 For each backlink, re-extract and resolve its contentPreview
+  - [ ] 🟥 Re-store each backlink note with updated preview
+  - [ ] 🟥 Run test from Step 3.2 - should now PASS
   - [ ] 🟥 Update PLAN.md progress
 
 ### Phase 4: Enable Searchable Link Titles (FTS Schema Change)

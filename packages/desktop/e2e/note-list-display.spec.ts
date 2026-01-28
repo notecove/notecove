@@ -461,3 +461,96 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await expect(snippetWithUuid).not.toBeVisible();
   });
 });
+
+test.describe('Note List Display - Title Change Propagation', () => {
+  test('should update link titles in backlinks when note title changes', async () => {
+    // Create first SD if needed
+    await page.waitForTimeout(1000);
+    const createSdButton = page.getByText('Create Storage Directory');
+    if (await createSdButton.isVisible()) {
+      await createSdButton.click();
+      await page.waitForTimeout(1000);
+    }
+
+    // Create target note with original title
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+    let editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type('Original Title');
+    await page.waitForTimeout(2500); // Wait for note to be saved
+
+    // Get target note ID
+    const sdId = await getFirstSdId(page);
+    const targetNoteId = await page.evaluate(async (id) => {
+      const notes = await window.electronAPI.note.list(id);
+      const targetNote = notes.find((n) => n.title === 'Original Title');
+      return targetNote?.id || 'unknown-id';
+    }, sdId);
+
+    console.log('[Test] Created target note with ID:', targetNoteId);
+
+    // Create linking note
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+    editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type('Linking Note');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(`See [[${targetNoteId}]] for details.`);
+    await page.waitForTimeout(3500); // Wait for note to be saved and cache to update
+
+    // Go to "All Notes" view to see the list
+    const allNotesButton = page.getByText('All Notes').first();
+    await allNotesButton.click();
+    await page.waitForTimeout(1000);
+
+    // Browse notes list and verify initial link text
+    const notesList = page.locator('[data-testid="notes-list"]');
+    await expect(notesList).toBeVisible({ timeout: 5000 });
+
+    // Debug: Log what's actually in the notes list
+    const notesListContent = await notesList.textContent();
+    console.log('[Test] Notes list content:', notesListContent);
+
+    let linkingNoteCard = notesList.getByText('See [[Original Title]] for details', { exact: false });
+    await expect(linkingNoteCard).toBeVisible({ timeout: 5000 });
+
+    console.log('[Test] Verified initial link shows "Original Title"');
+
+    // Now rename the target note
+    // Click on the target note to open it
+    const targetNoteCard = notesList.getByText('Original Title').first();
+    await targetNoteCard.click();
+    await page.waitForTimeout(1000);
+
+    // Edit the title
+    editor = page.locator('.ProseMirror');
+    await editor.click();
+
+    // Select all text in first line and replace it
+    await page.keyboard.press('Home'); // Go to start of line
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('End'); // Select to end of line
+    await page.keyboard.up('Shift');
+    await page.keyboard.press('Backspace'); // Delete selected text
+    await page.keyboard.type('Updated Title');
+    await page.waitForTimeout(3500); // Wait for title change to propagate
+
+    console.log('[Test] Renamed note to "Updated Title"');
+
+    // Go back to "All Notes" view
+    await page.getByText('All Notes').first().click();
+    await page.waitForTimeout(1000);
+
+    // Verify the linking note now shows updated title
+    linkingNoteCard = notesList.getByText('See [[Updated Title]] for details', { exact: false });
+    await expect(linkingNoteCard).toBeVisible({ timeout: 5000 });
+
+    console.log('[Test] Verified link updated to "Updated Title"');
+
+    // Verify old title is NOT visible
+    const oldTitleLink = notesList.getByText('[[Original Title]]', { exact: false });
+    await expect(oldTitleLink).not.toBeVisible();
+  });
+});
