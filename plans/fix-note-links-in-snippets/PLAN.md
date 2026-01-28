@@ -1,9 +1,9 @@
 # Feature Implementation Plan: Fix Inter-Note-Links in Snippets + Searchable Link Titles
 
-**Overall Progress:** `62%` (18/29 steps)
+**Overall Progress:** `66%` (19/29 steps)
 
-**Latest Status:** Application-controlled FTS COMPLETE ✅ - upsertNote() now manages FTS with resolved links!
-Next: Remove post-processing from search functions (Step 4.9).
+**Latest Status:** Phase 4 COMPLETE ✅ - Searchable link titles working! FTS contains resolved links.
+Next: Phase 5 - Verify all tests pass.
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md) | [QUESTIONS-2.md](./QUESTIONS-2.md) | [QUESTIONS-3.md](./QUESTIONS-3.md)

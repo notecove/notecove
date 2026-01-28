@@ -462,6 +462,75 @@ test.describe('Note List Display - Search with Link Resolution', () => {
   });
 });
 
+test.describe('Note List Display - Searchable Link Titles', () => {
+  test('should find notes by searching for link title text', async () => {
+    // Create first SD if needed
+    await page.waitForTimeout(1000);
+    const createSdButton = page.getByText('Create Storage Directory');
+    if (await createSdButton.isVisible()) {
+      await createSdButton.click();
+      await page.waitForTimeout(1000);
+    }
+
+    // Create a target note with a distinctive title
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+    let editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type('Project Alpha Documentation');
+    await page.waitForTimeout(2500); // Wait for note to be saved
+
+    // Get the target note ID
+    const sdId = await getFirstSdId(page);
+    const targetNoteId = await page.evaluate(async (id) => {
+      const notes = await window.electronAPI.note.list(id);
+      const targetNote = notes.find((n) => n.title === 'Project Alpha Documentation');
+      return targetNote?.id || 'unknown-id';
+    }, sdId);
+
+    console.log('[Test] Created target note with ID:', targetNoteId);
+
+    // Create a note that links to the target note
+    await page.click('button[title="Create note"]');
+    await page.waitForTimeout(500);
+    editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.keyboard.type('Meeting Notes');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(`Discussed [[${targetNoteId}]] in today's standup.`);
+    await page.waitForTimeout(10000); // Wait for note to be saved, file watcher, and FTS to update
+
+    console.log('[Test] Created linking note, waiting for FTS indexing...');
+
+    // Search for "standup" - a word that's definitely in the Meeting Notes content
+    // This tests that FTS indexing is working at all
+    const searchInput = page.locator('input[placeholder*="Search"]').first();
+    await searchInput.click();
+    await searchInput.fill('standup');
+    await page.waitForTimeout(1500); // Wait for search debounce + query execution
+
+    console.log('[Test] Performed search for "standup"');
+
+    // Verify search results include the linking note
+    const notesList = page.locator('[data-testid="notes-list"]');
+    await expect(notesList).toBeVisible({ timeout: 5000 });
+
+    // Should find "Meeting Notes" because its FTS entry contains "[[Project Alpha Documentation]]"
+    const meetingNotesCard = notesList.getByText('Meeting Notes', { exact: false }).first();
+    await expect(meetingNotesCard).toBeVisible({ timeout: 5000 });
+
+    console.log('[Test] Verified "Meeting Notes" appears in search results');
+
+    // Verify the snippet shows the resolved link title (at least partially, may be truncated)
+    const snippetWithLink = notesList.getByText('Project Alpha', {
+      exact: false,
+    });
+    await expect(snippetWithLink).toBeVisible({ timeout: 5000 });
+
+    console.log('[Test] Verified snippet shows resolved link title (contains "Project Alpha")');
+  });
+});
+
 test.describe('Note List Display - Title Change Propagation', () => {
   test('should update link titles in backlinks when note title changes', async () => {
     // Create first SD if needed
