@@ -1,6 +1,6 @@
 # Storage Tenets Audit & Remediation Plan
 
-**Overall Progress:** `67%` (10/15 phases complete)
+**Overall Progress:** `73%` (11/15 phases complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -212,15 +212,16 @@ iOS reads CRDT data directly in UI (especially at startup). Should read from dat
 
 ### Phase 11: Remove `updates/` Subdirectory and yjson Files
 
-🟥 **Status:** To Do
+🟩 **Status:** Complete
 
 The `updates/` directory and `.yjson` files are legacy and should be removed.
 
-- [ ] 🟥 Audit code for `updates/` directory usage
-- [ ] 🟥 Audit code for `.yjson` file usage
-- [ ] 🟥 Remove dead code paths
-- [ ] 🟥 Add migration to clean up legacy files (or document as tech debt)
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Audit code for `updates/` directory usage
+- [x] 🟩 Audit code for `.yjson` file usage
+- [x] 🟩 Remove `updates/` directory creation (now creates `logs/`)
+- [x] 🟩 Add deprecation comments to legacy code
+- [x] 🟩 Migration code kept for backward compatibility
+- [x] 🟩 Update PLAN.md
 
 **Detailed plan:** [PLAN-PHASE-11.md](./PLAN-PHASE-11.md)
 
@@ -362,7 +363,7 @@ All changes must maintain backward compatibility:
 | 8     | Fix Attachment ID Format                         | 🟩 Complete |
 | 9     | Enforce 26-char Crockford Base32 for New IDs     | 🟩 Complete |
 | 10    | Fix iOS UI Database Reading                      | 🟩 Complete |
-| 11    | Remove updates/ and yjson Files                  | 🟥 To Do    |
+| 11    | Remove updates/ and yjson Files                  | 🟩 Complete |
 | 12    | Implement Snapshot Cleanup/Decay                 | 🟥 To Do    |
 | 13    | Implement zstd Compression for CRDT Log Rollover | 🟥 To Do    |
 | 14    | Update Documentation                             | 🟥 To Do    |

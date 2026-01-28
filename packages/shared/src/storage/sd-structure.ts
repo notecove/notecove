@@ -99,9 +99,10 @@ export class SyncDirectoryStructure {
     const projectRoot = this.fs.joinPath(paths.projects, projectId);
     return {
       root: projectRoot,
-      updates: this.fs.joinPath(projectRoot, 'updates'),
+      updates: this.fs.joinPath(projectRoot, 'updates'), // @deprecated - use logs
       snapshots: this.fs.joinPath(projectRoot, 'snapshots'),
       meta: this.fs.joinPath(projectRoot, 'meta'),
+      logs: this.fs.joinPath(projectRoot, 'logs'),
     };
   }
 
@@ -127,11 +128,13 @@ export class SyncDirectoryStructure {
 
   /**
    * Initialize structure for a specific note
+   * Note: `updates/` directory is legacy and no longer created (Phase 11)
    */
   async initializeNote(noteId: UUID): Promise<void> {
     const notePaths = this.getNotePaths(noteId);
     await this.fs.mkdir(notePaths.root);
-    await this.fs.mkdir(notePaths.updates);
+    // updates/ directory is legacy - new writes go to logs/
+    await this.fs.mkdir(notePaths.logs);
     await this.fs.mkdir(notePaths.snapshots);
     await this.fs.mkdir(notePaths.packs);
     await this.fs.mkdir(notePaths.meta);
@@ -139,11 +142,13 @@ export class SyncDirectoryStructure {
 
   /**
    * Initialize structure for a specific task
+   * Note: `updates/` directory is legacy and no longer created (Phase 11)
    */
   async initializeTask(taskId: UUID): Promise<void> {
     const taskPaths = this.getTaskPaths(taskId);
     await this.fs.mkdir(taskPaths.root);
-    await this.fs.mkdir(taskPaths.updates);
+    // updates/ directory is legacy - new writes go to logs/
+    await this.fs.mkdir(taskPaths.logs);
     await this.fs.mkdir(taskPaths.snapshots);
     await this.fs.mkdir(taskPaths.packs);
     await this.fs.mkdir(taskPaths.meta);
@@ -151,11 +156,13 @@ export class SyncDirectoryStructure {
 
   /**
    * Initialize structure for a specific project
+   * Note: `updates/` directory is legacy and no longer created (Phase 11)
    */
   async initializeProject(projectId: UUID): Promise<void> {
     const projectPaths = this.getProjectPaths(projectId);
     await this.fs.mkdir(projectPaths.root);
-    await this.fs.mkdir(projectPaths.updates);
+    // updates/ directory is legacy - new writes go to logs/
+    await this.fs.mkdir(projectPaths.logs);
     await this.fs.mkdir(projectPaths.snapshots);
     await this.fs.mkdir(projectPaths.meta);
   }

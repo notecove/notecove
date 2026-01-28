@@ -1,11 +1,15 @@
 /**
  * Update file format and versioning
  *
- * Update files are stored in the sync directory as:
- * - Notes: <instance-id>_<note-id>_<timestamp>.yjson
- * - Folders: <instance-id>_folder-tree_<sd-id>_<timestamp>.yjson
+ * @deprecated This format is legacy. New updates use .crdtlog files in logs/ directory.
+ * This module is kept for backward compatibility with migration from old .yjson files.
  *
- * Format version 1: Raw Yjs update as binary data
+ * Legacy format (no longer created):
+ * - Notes: <instance-id>_<note-id>_<timestamp>.yjson in updates/
+ * - Folders: <instance-id>_folder-tree_<sd-id>_<timestamp>.yjson in updates/
+ *
+ * New format (Phase 11):
+ * - All items: {profile}.{instance}.{timestamp}.crdtlog in logs/
  */
 
 export const UPDATE_FORMAT_VERSION = 1;
@@ -121,6 +125,9 @@ export function parseUpdateFilename(filename: string): UpdateFileMetadata | null
 
 /**
  * Generate update filename
+ * @deprecated This function generates legacy .yjson filenames. New code should use LogWriter for .crdtlog files.
+ * Kept for tests and potential migration tools only.
+ *
  * Includes suffix to prevent collisions and track sequence
  * @param sequence - Optional sequence number (new format). If not provided, uses random 4-digit suffix (old format)
  */

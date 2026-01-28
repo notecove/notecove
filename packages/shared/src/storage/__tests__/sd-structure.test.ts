@@ -194,7 +194,8 @@ describe('SyncDirectoryStructure', () => {
 
       // Should create sharded structure: notes/n/o/note-123
       expect(fs.getDir('/test/sd/notes/n/o/note-123')).toBe(true);
-      expect(fs.getDir('/test/sd/notes/n/o/note-123/updates')).toBe(true);
+      // Phase 11: updates/ is legacy, logs/ is the new format
+      expect(fs.getDir('/test/sd/notes/n/o/note-123/logs')).toBe(true);
       expect(fs.getDir('/test/sd/notes/n/o/note-123/snapshots')).toBe(true);
       expect(fs.getDir('/test/sd/notes/n/o/note-123/packs')).toBe(true);
       expect(fs.getDir('/test/sd/notes/n/o/note-123/meta')).toBe(true);
@@ -336,7 +337,8 @@ describe('SyncDirectoryStructure', () => {
 
       // Should create sharded structure: tasks/t/a/task-abc
       expect(fs.getDir('/test/sd/tasks/t/a/task-abc')).toBe(true);
-      expect(fs.getDir('/test/sd/tasks/t/a/task-abc/updates')).toBe(true);
+      // Phase 11: updates/ is legacy, logs/ is the new format
+      expect(fs.getDir('/test/sd/tasks/t/a/task-abc/logs')).toBe(true);
       expect(fs.getDir('/test/sd/tasks/t/a/task-abc/snapshots')).toBe(true);
       expect(fs.getDir('/test/sd/tasks/t/a/task-abc/packs')).toBe(true);
       expect(fs.getDir('/test/sd/tasks/t/a/task-abc/meta')).toBe(true);

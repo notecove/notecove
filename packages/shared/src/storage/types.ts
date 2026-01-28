@@ -26,6 +26,7 @@ export interface SyncDirectoryPaths {
  */
 export interface NotePaths {
   root: string;
+  /** @deprecated Use logs instead - legacy .yjson format */
   updates: string;
   snapshots: string;
   packs: string;
@@ -39,6 +40,7 @@ export interface NotePaths {
  */
 export interface TaskPaths {
   root: string;
+  /** @deprecated Use logs instead - legacy .yjson format */
   updates: string;
   snapshots: string;
   packs: string;
@@ -52,9 +54,12 @@ export interface TaskPaths {
  */
 export interface ProjectPaths {
   root: string;
+  /** @deprecated Use logs instead - legacy .yjson format */
   updates: string;
   snapshots: string;
   meta: string;
+  /** New append-only log format */
+  logs: string;
 }
 
 /**
