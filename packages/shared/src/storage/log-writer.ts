@@ -24,8 +24,12 @@ const DEFAULT_ROTATION_SIZE = 10 * 1024 * 1024;
 export interface LogWriterOptions {
   /** Size in bytes at which to rotate to a new file (default: 10MB) */
   rotationSizeBytes?: number;
-  /** Callback invoked when log rotation occurs (for snapshot creation) */
-  onRotate?: () => Promise<void>;
+  /**
+   * Callback invoked when log rotation occurs.
+   * @param oldFilePath - Full path to the finalized (old) log file that was just rotated out.
+   *                      Use this to compress the old file with zstd (Phase 13).
+   */
+  onRotate?: (oldFilePath?: string) => Promise<void>;
 }
 
 export interface AppendResult {
@@ -41,7 +45,7 @@ export class LogWriter {
   private readonly instanceId: string;
   private readonly fs: FileSystemAdapter;
   private readonly rotationSize: number;
-  private readonly onRotate: (() => Promise<void>) | undefined;
+  private readonly onRotate: ((oldFilePath?: string) => Promise<void>) | undefined;
 
   private currentFile: string | null = null;
   private currentOffset = 0;
@@ -322,6 +326,9 @@ export class LogWriter {
    * Rotate to a new log file.
    */
   private async rotate(): Promise<void> {
+    // Capture old file path before creating new one
+    const oldFilePath = this.currentFile;
+
     // Finalize current file
     if (this.currentFile) {
       const sentinel = writeTerminationSentinel();
@@ -331,9 +338,9 @@ export class LogWriter {
     // Create new file
     await this.createNewFile();
 
-    // Notify listener
+    // Notify listener with the old file path (for compression)
     if (this.onRotate) {
-      await this.onRotate();
+      await this.onRotate(oldFilePath ?? undefined);
     }
   }
 }

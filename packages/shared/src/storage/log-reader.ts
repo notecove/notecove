@@ -2,6 +2,7 @@
  * LogReader - CRDT log file reader
  *
  * Provides static methods for reading and listing .crdtlog files.
+ * Supports both compressed (.crdtlog.zst) and uncompressed (.crdtlog) files.
  *
  * @see STORAGE-FORMAT-DESIGN.md for specification
  */
@@ -11,6 +12,12 @@
 
 import { readLogHeader, readLogRecord, LOG_HEADER_SIZE } from './binary-format.js';
 import type { FileSystemAdapter } from './types.js';
+
+/** Options for reading log files */
+export interface LogReadOptions {
+  /** Decompression function for .crdtlog.zst files */
+  decompress?: (data: Uint8Array) => Promise<Uint8Array>;
+}
 
 /** Information about a log file */
 export interface LogFileInfo {
@@ -44,7 +51,7 @@ export interface LogRecordWithOffset {
 
 export class LogReader {
   /**
-   * List all .crdtlog files in a directory, sorted by timestamp.
+   * List all .crdtlog and .crdtlog.zst files in a directory, sorted by timestamp.
    *
    * @param logDir - Directory to scan
    * @param fs - File system adapter
@@ -61,32 +68,48 @@ export class LogReader {
     const logFiles: LogFileInfo[] = [];
 
     for (const filename of files) {
-      if (!filename.endsWith('.crdtlog')) continue;
+      // Check for both compressed (.crdtlog.zst) and uncompressed (.crdtlog) files
+      const isCompressed = filename.endsWith('.crdtlog.zst');
+      const isUncompressed = filename.endsWith('.crdtlog') && !isCompressed;
+
+      if (!isCompressed && !isUncompressed) continue;
 
       let profileId: string | null = null;
       let instanceId: string;
       let timestamp: number;
 
-      // Try new . format first: {profileId}.{instanceId}.{timestamp}.crdtlog
-      // This format uses . as delimiter since profileId/instanceId can contain underscores (base64url)
-      const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
-      if (dotMatch) {
-        profileId = dotMatch[1]!;
-        instanceId = dotMatch[2]!;
-        timestamp = parseInt(dotMatch[3]!, 10);
-      } else {
-        // Try old _ format: {profileId}_{instanceId}_{timestamp}.crdtlog
-        const underscoreMatch = filename.match(/^(.+)_(.+)_(\d+)\.crdtlog$/);
-        if (underscoreMatch) {
-          profileId = underscoreMatch[1]!;
-          instanceId = underscoreMatch[2]!;
-          timestamp = parseInt(underscoreMatch[3]!, 10);
+      if (isCompressed) {
+        // Compressed format: {profileId}.{instanceId}.{timestamp}.crdtlog.zst
+        const compressedMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog\.zst$/);
+        if (compressedMatch) {
+          profileId = compressedMatch[1]!;
+          instanceId = compressedMatch[2]!;
+          timestamp = parseInt(compressedMatch[3]!, 10);
         } else {
-          // Try legacy format: {instanceId}_{timestamp}.crdtlog
-          const legacyMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
-          if (!legacyMatch) continue;
-          instanceId = legacyMatch[1]!;
-          timestamp = parseInt(legacyMatch[2]!, 10);
+          continue; // Invalid compressed filename format
+        }
+      } else {
+        // Try new . format first: {profileId}.{instanceId}.{timestamp}.crdtlog
+        // This format uses . as delimiter since profileId/instanceId can contain underscores (base64url)
+        const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+        if (dotMatch) {
+          profileId = dotMatch[1]!;
+          instanceId = dotMatch[2]!;
+          timestamp = parseInt(dotMatch[3]!, 10);
+        } else {
+          // Try old _ format: {profileId}_{instanceId}_{timestamp}.crdtlog
+          const underscoreMatch = filename.match(/^(.+)_(.+)_(\d+)\.crdtlog$/);
+          if (underscoreMatch) {
+            profileId = underscoreMatch[1]!;
+            instanceId = underscoreMatch[2]!;
+            timestamp = parseInt(underscoreMatch[3]!, 10);
+          } else {
+            // Try legacy format: {instanceId}_{timestamp}.crdtlog
+            const legacyMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
+            if (!legacyMatch) continue;
+            instanceId = legacyMatch[1]!;
+            timestamp = parseInt(legacyMatch[2]!, 10);
+          }
         }
       }
 
@@ -118,18 +141,29 @@ export class LogReader {
 
   /**
    * Read records from a log file as an async generator.
+   * Supports both compressed (.crdtlog.zst) and uncompressed (.crdtlog) files.
    *
    * @param filePath - Path to the log file
    * @param fs - File system adapter
    * @param startOffset - Optional starting offset (skips header validation if provided)
+   * @param options - Optional read options (decompress function for .zst files)
    * @yields Records with their byte offsets
    */
   static async *readRecords(
     filePath: string,
     fs: FileSystemAdapter,
-    startOffset?: number
+    startOffset?: number,
+    options?: LogReadOptions
   ): AsyncGenerator<LogRecordWithOffset> {
-    const buffer = await fs.readFile(filePath);
+    let buffer = await fs.readFile(filePath);
+
+    // Check if file is compressed and decompress if needed
+    const isCompressed = filePath.endsWith('.crdtlog.zst');
+    if (isCompressed && options?.decompress) {
+      buffer = await options.decompress(buffer);
+    } else if (isCompressed && !options?.decompress) {
+      throw new Error(`Compressed log file '${filePath}' requires decompress option`);
+    }
 
     let offset: number;
 
@@ -167,19 +201,22 @@ export class LogReader {
 
   /**
    * Read all records from a log file as an array.
+   * Supports both compressed (.crdtlog.zst) and uncompressed (.crdtlog) files.
    *
    * @param filePath - Path to the log file
    * @param fs - File system adapter
    * @param startOffset - Optional starting offset
+   * @param options - Optional read options (decompress function for .zst files)
    * @returns Array of records
    */
   static async readAllRecords(
     filePath: string,
     fs: FileSystemAdapter,
-    startOffset?: number
+    startOffset?: number,
+    options?: LogReadOptions
   ): Promise<LogRecordWithOffset[]> {
     const records: LogRecordWithOffset[] = [];
-    for await (const record of this.readRecords(filePath, fs, startOffset)) {
+    for await (const record of this.readRecords(filePath, fs, startOffset, options)) {
       records.push(record);
     }
     return records;
@@ -187,16 +224,28 @@ export class LogReader {
 
   /**
    * Validate a log file's header.
+   * Supports both compressed (.crdtlog.zst) and uncompressed (.crdtlog) files.
    *
    * @param filePath - Path to the log file
    * @param fs - File system adapter
+   * @param options - Optional read options (decompress function for .zst files)
    * @returns Validation result with version info
    */
   static async validateHeader(
     filePath: string,
-    fs: FileSystemAdapter
+    fs: FileSystemAdapter,
+    options?: LogReadOptions
   ): Promise<{ valid: boolean; version: number; error?: string }> {
-    const buffer = await fs.readFile(filePath);
+    let buffer = await fs.readFile(filePath);
+
+    // Check if file is compressed and decompress if needed
+    const isCompressed = filePath.endsWith('.crdtlog.zst');
+    if (isCompressed && options?.decompress) {
+      buffer = await options.decompress(buffer);
+    } else if (isCompressed && !options?.decompress) {
+      return { valid: false, version: 0, error: 'Compressed file requires decompress option' };
+    }
+
     return readLogHeader(buffer);
   }
 }

@@ -50,7 +50,12 @@ export {
 // New append-only log format (Phase 1-5)
 export * from './binary-format.js';
 export { LogWriter, type LogWriterOptions, type AppendResult } from './log-writer.js';
-export { LogReader, type LogFileInfo, type LogRecordWithOffset } from './log-reader.js';
+export {
+  LogReader,
+  type LogFileInfo,
+  type LogRecordWithOffset,
+  type LogReadOptions,
+} from './log-reader.js';
 export { SnapshotWriter } from './snapshot-writer.js';
 export { SnapshotReader, type SnapshotFileInfo, type SnapshotContent } from './snapshot-reader.js';
 export {

@@ -253,15 +253,24 @@ Implement exponential decay cleanup for snapshots (deterministic algorithm).
 
 ### Phase 13: Implement zstd Compression for CRDT Log Rollover
 
-🟥 **Status:** To Do
+🟨 **Status:** In Progress (Infrastructure Complete)
 
 When rolling to new CRDT log, compress the old one with zstd.
 
-- [ ] 🟥 Write tests for CRDT log compression
-- [ ] 🟥 Implement compression on desktop
+- [x] 🟩 Write tests for CRDT log compression (8 tests)
+- [x] 🟩 LogReader: Detect and decompress `.crdtlog.zst` files
+- [x] 🟩 LogWriter: Pass old file path to `onRotate` callback
+- [ ] 🟥 Wire up compression in storage managers (needs compress function passed in)
 - [ ] 🟥 Implement compression on iOS
-- [ ] 🟥 Handle decompression for playback (vector clock references uncompressed offset)
 - [ ] 🟥 Update PLAN.md
+
+**Changes:**
+
+- `log-reader.ts`: Added `LogReadOptions` with `decompress` function, handles `.crdtlog.zst` files
+- `log-writer.ts`: `onRotate` callback now receives `oldFilePath` for compression
+- New test file: `log-compression.test.ts` with 8 tests
+
+**Remaining:** Wire up compression in note/task/folder storage managers by passing compress function from desktop/iOS.
 
 **Detailed plan:** [PLAN-PHASE-13.md](./PLAN-PHASE-13.md)
 
@@ -373,6 +382,6 @@ All changes must maintain backward compatibility:
 | 10    | Fix iOS UI Database Reading                      | 🟩 Complete |
 | 11    | Remove updates/ and yjson Files                  | 🟩 Complete |
 | 12    | Implement Snapshot Cleanup/Decay                 | 🟩 Complete |
-| 13    | Implement zstd Compression for CRDT Log Rollover | 🟥 To Do    |
+| 13    | Implement zstd Compression for CRDT Log Rollover | 🟨 Partial  |
 | 14    | Update Documentation                             | 🟥 To Do    |
 | 15    | Implement Activity Log Compaction                | 🟥 To Do    |
