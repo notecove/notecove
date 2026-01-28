@@ -1,3 +1,9 @@
+---
+status: active
+date: 2025-11-23
+tags: [architecture, state-machine, cross-sd, sync, recovery]
+---
+
 # Cross-SD Move State Machine Architecture
 
 ## Overview

@@ -1,6 +1,12 @@
+---
+status: active
+date: 2025-11-22
+tags: [storage, platform, debug, desktop, ios]
+---
+
 # Storage System - Supplemental Documentation
 
-This document contains supplemental information for the NoteCove storage system that complements the main [Storage Format Design](./STORAGE-FORMAT-DESIGN.md).
+This document contains supplemental information for the NoteCove storage system that complements the main [Storage Format Design](./format-design.md).
 
 ## Platform Architecture
 

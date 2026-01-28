@@ -363,8 +363,6 @@ Append-only log files store incremental Yjs updates:
 - **Sequence numbers**: Start at 1, must be contiguous per file
 - **Update data**: Raw Yjs update bytes
 
-For detailed binary format specifications, see [Storage Format Design](/technical_documents/STORAGE-FORMAT-DESIGN).
-
 ### Snapshot Format (.crdtsnapshot)
 
 Periodic full-state captures for faster loading:
@@ -541,5 +539,4 @@ Note: The `origin='ipc'` parameter prevents double-writes when the Y.Doc's `'upd
 
 - [Learn about sync mechanism](/architecture/sync-mechanism)
 - [Understand data models](/architecture/data-models)
-- [View detailed format specification](/technical_documents/STORAGE-FORMAT-DESIGN)
 - [Explore the tech stack](/architecture/tech-stack)

@@ -1,3 +1,9 @@
+---
+status: active
+date: 2026-01-17
+tags: [sync, coordination, activity-log, deletion-log, polling]
+---
+
 # Sync Coordination Technical Reference
 
 This document provides detailed technical specifications for NoteCove's cross-instance synchronization mechanisms.
@@ -384,4 +390,4 @@ export function getShardedPath(baseDir: string, id: string): string {
 
 - [Learn about storage architecture](/architecture/storage-architecture)
 - [Understand CRDT implementation](/architecture/storage-architecture#crdt-implementation)
-- [View storage format specification](/technical_documents/STORAGE-FORMAT-DESIGN)
+- [View storage format specification](./format-design.md)

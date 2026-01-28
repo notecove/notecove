@@ -457,5 +457,4 @@ This ensures that slow cloud sync services (like overnight syncs when laptops ar
 
 - [Learn about storage architecture](/architecture/storage-architecture)
 - [Understand data models](/architecture/data-models)
-- [View detailed format specification](/technical_documents/STORAGE-FORMAT-DESIGN)
 - [View TLA+ formal specification](/architecture/tla-spec)
