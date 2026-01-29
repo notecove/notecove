@@ -74,6 +74,7 @@ export {
   type LoadNoteResult,
   type SaveUpdateResult,
   type NoteSyncStateDb,
+  type LogCompressionOptions,
 } from './note-storage-manager.js';
 export {
   FolderStorageManager,

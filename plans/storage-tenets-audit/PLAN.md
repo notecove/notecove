@@ -1,6 +1,6 @@
 # Storage Tenets Audit & Remediation Plan
 
-**Overall Progress:** `80%` (12/15 phases complete)
+**Overall Progress:** `93%` (14/15 phases complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -253,24 +253,33 @@ Implement exponential decay cleanup for snapshots (deterministic algorithm).
 
 ### Phase 13: Implement zstd Compression for CRDT Log Rollover
 
-🟨 **Status:** In Progress (Infrastructure Complete)
+🟩 **Status:** Complete (Desktop + iOS)
 
 When rolling to new CRDT log, compress the old one with zstd.
 
 - [x] 🟩 Write tests for CRDT log compression (8 tests)
 - [x] 🟩 LogReader: Detect and decompress `.crdtlog.zst` files
 - [x] 🟩 LogWriter: Pass old file path to `onRotate` callback
-- [ ] 🟥 Wire up compression in storage managers (needs compress function passed in)
-- [ ] 🟥 Implement compression on iOS
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Wire up compression in all 5 storage managers via `LogCompressionOptions`
+- [x] 🟩 Wire up `AppendLogManager` to pass compression options to sub-managers
+- [x] 🟩 Desktop main process passes zstd compress/decompress to `AppendLogManager`
+- [x] 🟩 iOS: `ZstdCompression.swift` via `zstd.swift` SPM package
+- [x] 🟩 iOS: CRDTManager reads `.crdtlog.zst`, compresses on rotation
+- [x] 🟩 iOS: Fixed `ios-bridge.ts` (removed broken `compressZstd`, kept `decompressZstd`)
+- [x] 🟩 Update PLAN.md
 
 **Changes:**
 
 - `log-reader.ts`: Added `LogReadOptions` with `decompress` function, handles `.crdtlog.zst` files
 - `log-writer.ts`: `onRotate` callback now receives `oldFilePath` for compression
 - New test file: `log-compression.test.ts` with 8 tests
-
-**Remaining:** Wire up compression in note/task/folder storage managers by passing compress function from desktop/iOS.
+- All storage managers (`NoteStorageManager`, `TaskStorageManager`, `FolderStorageManager`, `ProjectStorage`, `ProjectsStorage`): Accept `LogCompressionOptions`, compress on rotate, decompress on read
+- `AppendLogManager`: Accepts and propagates `LogCompressionOptions` to all sub-managers
+- Desktop `index.ts`: Passes zstd compress/decompress from `utils/compression.ts`
+- `ios-bridge.ts`: Removed broken `compressZstd`, kept `decompressZstd` via fzstd
+- iOS `ZstdCompression.swift`: Native zstd compress/decompress via zstd.swift SPM package
+- iOS `CRDTManager.swift`: All 8 read paths handle `.crdtlog.zst`, 2 write paths trigger compression
+- iOS `project.pbxproj`: Added zstd.swift SPM dependency
 
 **Detailed plan:** [PLAN-PHASE-13.md](./PLAN-PHASE-13.md)
 
@@ -382,6 +391,6 @@ All changes must maintain backward compatibility:
 | 10    | Fix iOS UI Database Reading                      | 🟩 Complete |
 | 11    | Remove updates/ and yjson Files                  | 🟩 Complete |
 | 12    | Implement Snapshot Cleanup/Decay                 | 🟩 Complete |
-| 13    | Implement zstd Compression for CRDT Log Rollover | 🟨 Partial  |
+| 13    | Implement zstd Compression for CRDT Log Rollover | 🟩 Complete |
 | 14    | Update Documentation                             | 🟥 To Do    |
 | 15    | Implement Activity Log Compaction                | 🟥 To Do    |

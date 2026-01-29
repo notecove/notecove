@@ -15,6 +15,14 @@ import { SnapshotReader } from './snapshot-reader.js';
 import type { FileSystemAdapter } from './types.js';
 import type { FolderSyncState } from '../database/schema.js';
 
+/** Options for log compression/decompression */
+export interface LogCompressionOptions {
+  /** Compress data using zstd. Used to compress old log files on rotation. */
+  compress?: (data: Uint8Array) => Promise<Uint8Array>;
+  /** Decompress data using zstd. Used to read compressed .crdtlog.zst files. */
+  decompress?: (data: Uint8Array) => Promise<Uint8Array>;
+}
+
 /** Vector clock format stored in DB */
 export interface VectorClock {
   [instanceId: string]: {
@@ -54,14 +62,22 @@ export class FolderStorageManager {
   private readonly db: FolderSyncStateDb;
   private readonly profileId: string;
   private readonly instanceId: string;
+  private readonly compressionOptions: LogCompressionOptions | undefined;
   private readonly logWriters: Map<string, LogWriter> = new Map();
   private readonly sequences: Map<string, number> = new Map();
 
-  constructor(fs: FileSystemAdapter, db: FolderSyncStateDb, profileId: string, instanceId: string) {
+  constructor(
+    fs: FileSystemAdapter,
+    db: FolderSyncStateDb,
+    profileId: string,
+    instanceId: string,
+    compressionOptions?: LogCompressionOptions
+  ) {
     this.fs = fs;
     this.db = db;
     this.profileId = profileId;
     this.instanceId = instanceId;
+    this.compressionOptions = compressionOptions;
   }
 
   /**
@@ -176,7 +192,33 @@ export class FolderStorageManager {
       return existing;
     }
 
-    const writer = new LogWriter(paths.logs, this.profileId, this.instanceId, this.fs);
+    const compress = this.compressionOptions?.compress;
+    const writer = new LogWriter(
+      paths.logs,
+      this.profileId,
+      this.instanceId,
+      this.fs,
+      compress
+        ? {
+            onRotate: async (oldFilePath) => {
+              if (oldFilePath) {
+                try {
+                  const data = await this.fs.readFile(oldFilePath);
+                  const compressed = await compress(data);
+                  const compressedPath = oldFilePath + '.zst';
+                  await this.fs.writeFile(compressedPath, compressed);
+                  await this.fs.deleteFile(oldFilePath);
+                  console.log(
+                    `[FolderStorageManager] Compressed ${oldFilePath} -> ${compressedPath}`
+                  );
+                } catch (error) {
+                  console.warn(`[FolderStorageManager] Failed to compress ${oldFilePath}:`, error);
+                }
+              }
+            },
+          }
+        : undefined
+    );
     this.logWriters.set(sdId, writer);
     return writer;
   }
@@ -242,7 +284,13 @@ export class FolderStorageManager {
       let lastOffset = startOffset || 0;
 
       try {
-        for await (const record of LogReader.readRecords(logFile.path, this.fs, startOffset)) {
+        const decompressOpt = this.compressionOptions?.decompress;
+        for await (const record of LogReader.readRecords(
+          logFile.path,
+          this.fs,
+          startOffset,
+          decompressOpt ? { decompress: decompressOpt } : undefined
+        )) {
           if (record.sequence <= startSequence) {
             continue;
           }

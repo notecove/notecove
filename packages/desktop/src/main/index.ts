@@ -28,6 +28,7 @@ import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
 import * as fs from 'fs/promises';
 import { rmSync, existsSync, readdirSync } from 'fs';
 import { ConfigManager } from './config/manager';
+import { compress as zstdCompress, decompress as zstdDecompress } from './utils/compression';
 import { initializeTelemetry } from './telemetry/config';
 import { NoteMoveManager } from './note-move-manager';
 import { DiagnosticsManager } from './diagnostics-manager';
@@ -565,7 +566,11 @@ void app.whenReady().then(async () => {
         },
       },
       profileId,
-      instanceId
+      instanceId,
+      {
+        compress: zstdCompress,
+        decompress: zstdDecompress,
+      }
     );
 
     // Register ALL storage directories from database

@@ -97,6 +97,8 @@ EF5C00E8A66145E096E6D11A /* Base32IdGenerator.swift in Sources */ = {isa = PBXBu
 		IMPS0001234567890ABCDEF /* ImageProxyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = IMPS1001234567890ABCDEF /* ImageProxyService.swift */; };
 		PMOD0001234567890ABCDEF /* ParanoidMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = PMOD1001234567890ABCDEF /* ParanoidMode.swift */; };
 		E1552CCE7B39BD2297F96FBA /* SnapshotManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0257A25DC8EA126C75D716CE /* SnapshotManager.swift */; };
+		A1B2C3D4E5F6A7B8C9D0E1F2 /* ZstdCompression.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2D3C4B5A6978899001122 /* ZstdCompression.swift */; };
+		B2C3D4E5F6A7B8C9D0E1F2A3 /* zstd in Frameworks */ = {isa = PBXBuildFile; productRef = C3D4E5F6A7B8C9D0E1F2A3B4 /* zstd */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -211,6 +213,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 		FBC635389550CEBBF70056C5 /* SampleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleData.swift; sourceTree = "<group>"; };
 		FD5C9038C71C22D0D19579B2 /* OEmbedService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OEmbedService.swift; sourceTree = "<group>"; };
 		FEDF59B5876B5F580178B168 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		F1E2D3C4B5A6978899001122 /* ZstdCompression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZstdCompression.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -219,6 +222,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 			buildActionMask = 2147483647;
 			files = (
 				D3D65EF6683FEA09DCF199D3 /* GRDB in Frameworks */,
+				B2C3D4E5F6A7B8C9D0E1F2A3 /* zstd in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -439,6 +443,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				3576DA9359000F2E8476EED2 /* TagCounter.swift */,
 				E881E6FCA0CC71747979CD92 /* TagExtractor.swift */,
 				4830235D307FF70C8E51FAD6 /* TagFilterer.swift */,
+				F1E2D3C4B5A6978899001122 /* ZstdCompression.swift */,
 			);
 			path = Utilities;
 			sourceTree = "<group>";
@@ -518,6 +523,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 			name = NoteCove;
 			packageProductDependencies = (
 				0C47157B589FE19A8E813B8E /* GRDB */,
+				C3D4E5F6A7B8C9D0E1F2A3B4 /* zstd */,
 			);
 			productName = NoteCove;
 			productReference = 8EDC6C4CECFA6222E0F669EB /* NoteCove.app */;
@@ -553,6 +559,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+				D4E5F6A7B8C9D0E1F2A3B4C5 /* XCRemoteSwiftPackageReference "zstd.swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
@@ -698,6 +705,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				D276E172F68271131242338A /* TaskDetailView.swift in Sources */,
 				1598982C7D9B6D55FEEC00A4 /* TaskListView.swift in Sources */,
 				62771C108E96AB1F90306FC7 /* iCloudFileHelper.swift in Sources */,
+				A1B2C3D4E5F6A7B8C9D0E1F2 /* ZstdCompression.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1039,6 +1047,14 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				version = 7.0.0;
 			};
 		};
+		D4E5F6A7B8C9D0E1F2A3B4C5 /* XCRemoteSwiftPackageReference "zstd.swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/awxkee/zstd.swift";
+			requirement = {
+				kind = exactVersion;
+				version = 1.0.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1046,6 +1062,11 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 			isa = XCSwiftPackageProductDependency;
 			package = 78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
 			productName = GRDB;
+		};
+		C3D4E5F6A7B8C9D0E1F2A3B4 /* zstd */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D4E5F6A7B8C9D0E1F2A3B4C5 /* XCRemoteSwiftPackageReference "zstd.swift" */;
+			productName = zstd;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

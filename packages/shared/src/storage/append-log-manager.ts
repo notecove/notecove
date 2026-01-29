@@ -12,6 +12,7 @@ import {
   NoteStorageManager,
   type VectorClock,
   type NoteSyncStateDb,
+  type LogCompressionOptions,
 } from './note-storage-manager.js';
 import { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager.js';
 import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager.js';
@@ -41,6 +42,7 @@ export class AppendLogManager {
   private readonly db: AppendLogManagerDb;
   private readonly profileId: string;
   private readonly instanceId: string;
+  private readonly compressionOptions: LogCompressionOptions | undefined;
 
   private readonly registeredSDs = new Map<string, SDRegistration>();
   private readonly noteManagers = new Map<string, NoteStorageManager>();
@@ -58,12 +60,14 @@ export class AppendLogManager {
     fs: FileSystemAdapter,
     db: AppendLogManagerDb,
     profileId: string,
-    instanceId: string
+    instanceId: string,
+    compressionOptions?: LogCompressionOptions
   ) {
     this.fs = fs;
     this.db = db;
     this.profileId = profileId;
     this.instanceId = instanceId;
+    this.compressionOptions = compressionOptions;
   }
 
   /**
@@ -174,7 +178,13 @@ export class AppendLogManager {
   private getNoteManager(sdId: string): NoteStorageManager {
     let manager = this.noteManagers.get(sdId);
     if (!manager) {
-      manager = new NoteStorageManager(this.fs, this.db, this.profileId, this.instanceId);
+      manager = new NoteStorageManager(
+        this.fs,
+        this.db,
+        this.profileId,
+        this.instanceId,
+        this.compressionOptions
+      );
       this.noteManagers.set(sdId, manager);
     }
     return manager;
@@ -186,7 +196,13 @@ export class AppendLogManager {
   private getTaskManager(sdId: string): TaskStorageManager {
     let manager = this.taskManagers.get(sdId);
     if (!manager) {
-      manager = new TaskStorageManager(this.fs, this.db, this.profileId, this.instanceId);
+      manager = new TaskStorageManager(
+        this.fs,
+        this.db,
+        this.profileId,
+        this.instanceId,
+        this.compressionOptions
+      );
       this.taskManagers.set(sdId, manager);
     }
     return manager;
@@ -198,7 +214,13 @@ export class AppendLogManager {
   private getFolderManager(sdId: string): FolderStorageManager {
     let manager = this.folderManagers.get(sdId);
     if (!manager) {
-      manager = new FolderStorageManager(this.fs, this.db, this.profileId, this.instanceId);
+      manager = new FolderStorageManager(
+        this.fs,
+        this.db,
+        this.profileId,
+        this.instanceId,
+        this.compressionOptions
+      );
       this.folderManagers.set(sdId, manager);
     }
     return manager;
@@ -210,7 +232,13 @@ export class AppendLogManager {
   private getProjectsManager(sdId: string): ProjectsStorage {
     let manager = this.projectsManagers.get(sdId);
     if (!manager) {
-      manager = new ProjectsStorage(this.fs, this.db, this.profileId, this.instanceId);
+      manager = new ProjectsStorage(
+        this.fs,
+        this.db,
+        this.profileId,
+        this.instanceId,
+        this.compressionOptions
+      );
       this.projectsManagers.set(sdId, manager);
     }
     return manager;

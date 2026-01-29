@@ -523,8 +523,8 @@ final class CRDTManager: ObservableObject {
 
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                // Only process .crdtlog files
-                guard filename.hasSuffix(".crdtlog") else {
+                // Only process .crdtlog and .crdtlog.zst files
+                guard isCrdtLogFile(filename) else {
                     continue
                 }
 
@@ -534,7 +534,7 @@ final class CRDTManager: ObservableObject {
                     continue
                 }
 
-                let data = try Data(contentsOf: file)
+                let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
 
                 bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
@@ -657,11 +657,11 @@ final class CRDTManager: ObservableObject {
 
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                guard filename.hasSuffix(".crdtlog") else {
+                guard isCrdtLogFile(filename) else {
                     continue
                 }
 
-                let data = try Data(contentsOf: file)
+                let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
 
                 bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
@@ -775,11 +775,11 @@ final class CRDTManager: ObservableObject {
 
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                guard filename.hasSuffix(".crdtlog") else {
+                guard isCrdtLogFile(filename) else {
                     continue
                 }
 
-                let data = try Data(contentsOf: file)
+                let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
 
                 // Apply with tracking - the JS side handles the vector clock logic
@@ -1017,6 +1017,9 @@ final class CRDTManager: ObservableObject {
                 sequence: sequenceNumber
             )
             print("[CRDTManager] Created new note log file, seq=\(sequenceNumber)")
+
+            // Compress any finished log files from this profile+instance (rotation)
+            compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
         }
 
         // Record activity for sync - sequence MUST match what we wrote to CRDT log
@@ -1284,11 +1287,11 @@ final class CRDTManager: ObservableObject {
 
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                guard filename.hasSuffix(".crdtlog") else {
+                guard isCrdtLogFile(filename) else {
                     continue
                 }
 
-                let data = try Data(contentsOf: file)
+                let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
 
                 // Use applyLogFileWithTracking to populate the vector clock
@@ -1476,9 +1479,9 @@ final class CRDTManager: ObservableObject {
 
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                guard filename.hasSuffix(".crdtlog") else { continue }
+                guard isCrdtLogFile(filename) else { continue }
 
-                let data = try Data(contentsOf: file)
+                let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
                 bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
 
@@ -1593,9 +1596,9 @@ final class CRDTManager: ObservableObject {
 
                 for file in sortedFiles {
                     let filename = file.lastPathComponent
-                    guard filename.hasSuffix(".crdtlog") else { continue }
+                    guard isCrdtLogFile(filename) else { continue }
 
-                    let data = try Data(contentsOf: file)
+                    let data = try readLogFileData(at: file)
                     let base64 = data.base64EncodedString()
                     bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
 
@@ -1723,11 +1726,11 @@ final class CRDTManager: ObservableObject {
 
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                guard filename.hasSuffix(".crdtlog") else {
+                guard isCrdtLogFile(filename) else {
                     continue
                 }
 
-                let data = try Data(contentsOf: file)
+                let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
 
                 bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
@@ -1806,11 +1809,11 @@ final class CRDTManager: ObservableObject {
 
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                guard filename.hasSuffix(".crdtlog") else {
+                guard isCrdtLogFile(filename) else {
                     continue
                 }
 
-                let data = try Data(contentsOf: file)
+                let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
 
                 bridge.invokeMethod("applyFolderTreeLogFile", withArguments: [sdId, base64])
@@ -2109,6 +2112,9 @@ final class CRDTManager: ObservableObject {
                 updateBase64: updateBase64,
                 sequence: 1
             )
+
+            // Compress any finished folder log files from this profile+instance (rotation)
+            compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
         }
     }
 
@@ -2220,6 +2226,62 @@ final class CRDTManager: ObservableObject {
         }
 
         return (value, bytesRead)
+    }
+
+    // MARK: - Compressed Log File Helpers
+
+    /// Check if a filename is a CRDT log file (compressed or uncompressed)
+    private func isCrdtLogFile(_ filename: String) -> Bool {
+        return filename.hasSuffix(".crdtlog") || filename.hasSuffix(".crdtlog.zst")
+    }
+
+    /// Read a log file, transparently decompressing .crdtlog.zst files
+    private func readLogFileData(at url: URL) throws -> Data {
+        let data = try Data(contentsOf: url)
+        if url.lastPathComponent.hasSuffix(".crdtlog.zst") {
+            return try ZstdCompression.decompress(data)
+        }
+        return data
+    }
+
+    /// Compress any finished (non-appendable) log files in a directory.
+    /// Called after rotation (creating a new log file) to compress old ones.
+    /// Errors are logged but do not propagate — the original file is preserved on failure.
+    internal func compressFinishedLogFiles(in logsDir: URL, profileId: String, instanceId: String) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: logsDir.path) else { return }
+
+        guard let files = try? fm.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.fileSizeKey]) else {
+            return
+        }
+
+        let prefix = "\(profileId)_\(instanceId)_"
+
+        for file in files {
+            let filename = file.lastPathComponent
+
+            // Only compress uncompressed .crdtlog files owned by this profile+instance
+            guard filename.hasSuffix(".crdtlog") && filename.hasPrefix(prefix) else { continue }
+
+            // Skip if a compressed version already exists
+            let compressedURL = URL(fileURLWithPath: file.path + ".zst")
+            guard !fm.fileExists(atPath: compressedURL.path) else { continue }
+
+            // Only compress files that are NOT appendable (terminated or full)
+            guard (try? isLogFileAppendable(file)) == false else { continue }
+
+            do {
+                let data = try Data(contentsOf: file)
+                let compressed = try ZstdCompression.compress(data)
+                try compressed.write(to: compressedURL)
+                try fm.removeItem(at: file)
+                print("[CRDTManager] Compressed log file: \(filename) → \(filename).zst")
+            } catch {
+                // Remove partial compressed file if it was created
+                try? fm.removeItem(at: compressedURL)
+                print("[CRDTManager] Warning: failed to compress \(filename): \(error)")
+            }
+        }
     }
 
     /// Append an update record to an existing log file

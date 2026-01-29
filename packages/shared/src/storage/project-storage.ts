@@ -15,6 +15,14 @@ import type { FileSystemAdapter } from './types.js';
 import type { UUID } from '../types.js';
 import { ProjectDoc } from '../crdt/project-doc.js';
 
+/** Options for log compression/decompression */
+export interface LogCompressionOptions {
+  /** Compress data using zstd. Used to compress old log files on rotation. */
+  compress?: (data: Uint8Array) => Promise<Uint8Array>;
+  /** Decompress data using zstd. Used to read compressed .crdtlog.zst files. */
+  decompress?: (data: Uint8Array) => Promise<Uint8Array>;
+}
+
 /** Paths needed for project storage operations */
 export interface ProjectLogPaths {
   updates: string;
@@ -69,6 +77,7 @@ export class ProjectStorage {
   private readonly db: ProjectSyncStateDb;
   private readonly profileId: string;
   private readonly instanceId: string;
+  private readonly compressionOptions: LogCompressionOptions | undefined;
   private readonly logWriters: Map<string, LogWriter> = new Map();
   private readonly sequences: Map<string, number> = new Map();
   private readonly writeQueues: Map<string, Promise<SaveUpdateResult>> = new Map();
@@ -77,12 +86,14 @@ export class ProjectStorage {
     fs: FileSystemAdapter,
     db: ProjectSyncStateDb,
     profileId: string,
-    instanceId: string
+    instanceId: string,
+    compressionOptions?: LogCompressionOptions
   ) {
     this.fs = fs;
     this.db = db;
     this.profileId = profileId;
     this.instanceId = instanceId;
+    this.compressionOptions = compressionOptions;
   }
 
   /**
@@ -235,7 +246,31 @@ export class ProjectStorage {
       return existing;
     }
 
-    const writer = new LogWriter(paths.updates, this.profileId, this.instanceId, this.fs);
+    const compress = this.compressionOptions?.compress;
+    const writer = new LogWriter(
+      paths.updates,
+      this.profileId,
+      this.instanceId,
+      this.fs,
+      compress
+        ? {
+            onRotate: async (oldFilePath) => {
+              if (oldFilePath) {
+                try {
+                  const data = await this.fs.readFile(oldFilePath);
+                  const compressed = await compress(data);
+                  const compressedPath = oldFilePath + '.zst';
+                  await this.fs.writeFile(compressedPath, compressed);
+                  await this.fs.deleteFile(oldFilePath);
+                  console.log(`[ProjectStorage] Compressed ${oldFilePath} -> ${compressedPath}`);
+                } catch (error) {
+                  console.warn(`[ProjectStorage] Failed to compress ${oldFilePath}:`, error);
+                }
+              }
+            },
+          }
+        : undefined
+    );
     this.logWriters.set(projectId, writer);
     return writer;
   }
@@ -306,7 +341,13 @@ export class ProjectStorage {
       let lastOffset = startOffset || 0;
 
       try {
-        for await (const record of LogReader.readRecords(logFile.path, this.fs, startOffset)) {
+        const decompressOpt = this.compressionOptions?.decompress;
+        for await (const record of LogReader.readRecords(
+          logFile.path,
+          this.fs,
+          startOffset,
+          decompressOpt ? { decompress: decompressOpt } : undefined
+        )) {
           if (record.sequence <= startSequence) {
             continue;
           }

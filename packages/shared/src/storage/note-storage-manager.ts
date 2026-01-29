@@ -14,6 +14,14 @@ import { SnapshotReader } from './snapshot-reader.js';
 import type { FileSystemAdapter } from './types.js';
 import type { NoteSyncState } from '../database/schema.js';
 
+/** Options for log compression/decompression */
+export interface LogCompressionOptions {
+  /** Compress data using zstd. Used to compress old log files on rotation. */
+  compress?: (data: Uint8Array) => Promise<Uint8Array>;
+  /** Decompress data using zstd. Used to read compressed .crdtlog.zst files. */
+  decompress?: (data: Uint8Array) => Promise<Uint8Array>;
+}
+
 /** Paths needed for note storage operations */
 export interface NoteLogPaths {
   logs: string;
@@ -53,16 +61,24 @@ export class NoteStorageManager {
   private readonly db: NoteSyncStateDb;
   private readonly profileId: string;
   private readonly instanceId: string;
+  private readonly compressionOptions: LogCompressionOptions | undefined;
   private readonly logWriters: Map<string, LogWriter> = new Map();
   private readonly sequences: Map<string, number> = new Map();
   // Write queues to serialize writes per note and prevent out-of-order records
   private readonly writeQueues: Map<string, Promise<SaveUpdateResult>> = new Map();
 
-  constructor(fs: FileSystemAdapter, db: NoteSyncStateDb, profileId: string, instanceId: string) {
+  constructor(
+    fs: FileSystemAdapter,
+    db: NoteSyncStateDb,
+    profileId: string,
+    instanceId: string,
+    compressionOptions?: LogCompressionOptions
+  ) {
     this.fs = fs;
     this.db = db;
     this.profileId = profileId;
     this.instanceId = instanceId;
+    this.compressionOptions = compressionOptions;
   }
 
   /**
@@ -225,7 +241,33 @@ export class NoteStorageManager {
       return existing;
     }
 
-    const writer = new LogWriter(paths.logs, this.profileId, this.instanceId, this.fs);
+    const compress = this.compressionOptions?.compress;
+    const writer = new LogWriter(
+      paths.logs,
+      this.profileId,
+      this.instanceId,
+      this.fs,
+      compress
+        ? {
+            onRotate: async (oldFilePath) => {
+              if (oldFilePath) {
+                try {
+                  const data = await this.fs.readFile(oldFilePath);
+                  const compressed = await compress(data);
+                  const compressedPath = oldFilePath + '.zst';
+                  await this.fs.writeFile(compressedPath, compressed);
+                  await this.fs.deleteFile(oldFilePath);
+                  console.log(
+                    `[NoteStorageManager] Compressed ${oldFilePath} -> ${compressedPath}`
+                  );
+                } catch (error) {
+                  console.warn(`[NoteStorageManager] Failed to compress ${oldFilePath}:`, error);
+                }
+              }
+            },
+          }
+        : undefined
+    );
     this.logWriters.set(noteId, writer);
     return writer;
   }
@@ -332,7 +374,13 @@ export class NoteStorageManager {
 
       let recordsApplied = 0;
       try {
-        for await (const record of LogReader.readRecords(logFile.path, this.fs, startOffset)) {
+        const decompressOpt = this.compressionOptions?.decompress;
+        for await (const record of LogReader.readRecords(
+          logFile.path,
+          this.fs,
+          startOffset,
+          decompressOpt ? { decompress: decompressOpt } : undefined
+        )) {
           // Skip records we've already seen (by sequence)
           if (record.sequence <= startSequence) {
             console.log(
