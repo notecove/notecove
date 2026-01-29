@@ -232,15 +232,21 @@ test.describe.serial('deletion sync - vector clocks', () => {
     await deleteTask(window1, task.id);
     console.log('[Deletion Sync Test] Task deleted in instance 1');
 
-    // Wait for deletion to sync
-    await window1.waitForTimeout(15000);
-    await window2.waitForTimeout(15000);
+    // Poll for deletion to sync to instance 2 (up to 30 seconds)
+    let deletedTask: { id: string; deleted: boolean } | undefined;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await window1.waitForTimeout(5000);
+      await window2.waitForTimeout(5000);
 
-    // Verify task is marked deleted in instance 2
-    const tasksAfter = await listTasks(window2, project.id);
-    const deletedTask = tasksAfter.find((t) => t.id === task.id);
+      const tasksAfter = await listTasks(window2, project.id);
+      deletedTask = tasksAfter.find((t) => t.id === task.id);
 
-    console.log('[Deletion Sync Test] Task in instance 2 after deletion:', deletedTask);
+      console.log(`[Deletion Sync Test] Attempt ${attempt + 1}: task in instance 2:`, deletedTask);
+
+      if (!deletedTask || deletedTask.deleted) {
+        break; // Either filtered out or marked deleted
+      }
+    }
 
     if (deletedTask) {
       expect(deletedTask.deleted).toBe(true);

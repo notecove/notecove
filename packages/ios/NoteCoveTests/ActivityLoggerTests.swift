@@ -126,6 +126,18 @@ final class ActivityLoggerTests: XCTestCase {
         XCTAssertEqual(nextSequence, 2, "Should continue sequence from legacy method")
     }
 
+    // MARK: - Compaction State Tests
+
+    func testLineCountStartsAtZeroAfterReset() {
+        activityLogger.resetForTesting()
+        XCTAssertEqual(activityLogger.lineCount, 0, "lineCount should be 0 after reset")
+    }
+
+    func testCompactionThreshold() {
+        XCTAssertEqual(ActivityLogger.compactionThreshold, 100_000,
+                       "Compaction threshold should be 100,000 to match desktop")
+    }
+
     // MARK: - Format Validation Tests
 
     func testActivityItemTypeRawValues() {

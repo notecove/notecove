@@ -111,7 +111,6 @@ let instanceRegistry: InstanceRegistry | null = null;
 let cliServer: Awaited<ReturnType<typeof createCLIServer>> | null = null;
 
 let ipcHandlers: IPCHandlers | null = null;
-let compactionInterval: NodeJS.Timeout | null = null;
 let storageManager: AppendLogManager | null = null;
 let crdtManager: CRDTManager | null = null;
 let noteMoveManager: NoteMoveManager | null = null;
@@ -1140,19 +1139,9 @@ void app.whenReady().then(async () => {
     const allSDPaths = allStorageDirs.map((sd) => sd.path);
     await profilePresenceManager.writePresenceToAllSDs(allSDPaths);
 
-    // Periodic compaction of activity logs for all SDs (every 5 minutes)
-    compactionInterval = setInterval(
-      () => {
-        /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
-        for (const [sdId, logger] of sdWatcherManager?.getActivityLoggers() ?? new Map()) {
-          logger.compact().catch((err: unknown) => {
-            console.error(`[ActivityLogger] Failed to compact log for SD ${sdId}:`, err);
-            /* eslint-enable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
-          });
-        }
-      },
-      5 * 60 * 1000
-    );
+    // Activity log compaction is now triggered automatically when lineCount
+    // reaches the compaction threshold (100,000 entries) inside ActivityLogger.appendLine().
+    // No periodic timer needed.
 
     if (process.env['NODE_ENV'] === 'test') {
       console.log('[TEST MODE] IPC handlers ready, creating window...');
@@ -1608,33 +1597,28 @@ app.on('will-quit', (event) => {
         await sdWatcherManager.cleanupAllWatchers();
       }
 
-      // 6. Clear compaction interval
-      if (compactionInterval) {
-        clearInterval(compactionInterval);
-      }
-
-      // 7. Close database
+      // 6. Close database
       if (database) {
         console.log('[App] Closing database...');
         await database.close();
         console.log('[App] Database closed successfully');
       }
 
-      // 8. Release profile lock
+      // 7. Release profile lock
       if (profileLock) {
         console.log('[App] Releasing profile lock...');
         await profileLock.release();
         console.log('[App] Profile lock released');
       }
 
-      // 9. Stop CLI server
+      // 8. Stop CLI server
       if (cliServer) {
         console.log('[App] Stopping CLI server...');
         await cliServer.close();
         console.log('[App] CLI server stopped');
       }
 
-      // 10. Unregister instance from registry
+      // 9. Unregister instance from registry
       if (instanceRegistry) {
         console.log('[App] Unregistering instance from registry...');
         await instanceRegistry.unregister();

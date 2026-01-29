@@ -11,6 +11,7 @@ import {
   isValidWebUrl,
   balanceUrlParentheses,
   detectUrlFromSelection,
+  hasWebLinks,
 } from '../web-link-utils.js';
 
 describe('WEB_LINK_PATTERN', () => {
@@ -545,6 +546,20 @@ describe('detectUrlFromSelection', () => {
 
     it('should return null for email address', () => {
       expect(detectUrlFromSelection('user@example.com')).toBeNull();
+    });
+  });
+
+  describe('hasWebLinks', () => {
+    it('should return true for text containing a URL', () => {
+      expect(hasWebLinks('Visit https://example.com for more info')).toBe(true);
+    });
+
+    it('should return false for text without URLs', () => {
+      expect(hasWebLinks('No links here')).toBe(false);
+    });
+
+    it('should return false for empty string', () => {
+      expect(hasWebLinks('')).toBe(false);
     });
   });
 });

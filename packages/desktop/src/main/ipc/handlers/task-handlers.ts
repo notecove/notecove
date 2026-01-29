@@ -207,10 +207,55 @@ function handleUpdateTask(ctx: HandlerContext) {
     taskId: UUID,
     updates: UpdateTaskInput
   ): Promise<TaskCache> => {
-    const { broadcastToAll } = ctx;
+    const { crdtManager, broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
     const task = await taskRepo.updateTask(taskId, updates);
+
+    // Update CRDT document to propagate changes to other instances
+    try {
+      await crdtManager.loadNote(taskId, task.sdId, true);
+      const noteDoc = crdtManager.getNoteDoc(taskId);
+      const doc = crdtManager.getDocument(taskId);
+
+      if (noteDoc && doc) {
+        // Update metadata fields in CRDT
+        noteDoc.updateMetadata({
+          modified: task.modified,
+          ...(updates.stateId !== undefined && { stateId: updates.stateId }),
+          ...(updates.priority !== undefined && { priority: updates.priority }),
+          ...(updates.typeId !== undefined && { typeId: updates.typeId }),
+          ...(updates.color !== undefined && { color: updates.color }),
+          ...(updates.parentTaskId !== undefined && { parentTaskId: updates.parentTaskId }),
+          ...(updates.folderId !== undefined && { folderId: updates.folderId }),
+        });
+
+        // Update title in ProseMirror content
+        if (updates.title !== undefined) {
+          doc.transact(() => {
+            const content = doc.getXmlFragment('content');
+            if (content.length > 0) {
+              const firstElement = content.get(0);
+              if (firstElement instanceof Y.XmlElement) {
+                // Clear existing content in first paragraph
+                while (firstElement.length > 0) {
+                  firstElement.delete(0, 1);
+                }
+                // Insert new title text
+                const textNode = new Y.XmlText();
+                textNode.insert(0, updates.title!);
+                firstElement.insert(0, [textNode]);
+              }
+            }
+          });
+        }
+      }
+
+      await crdtManager.unloadNote(taskId);
+    } catch (error) {
+      console.error(`[Task] Failed to update CRDT for task ${taskId}:`, error);
+      // Continue with broadcast even if CRDT update fails
+    }
 
     broadcastToAll('task:updated', {
       task,
@@ -224,7 +269,7 @@ function handleUpdateTask(ctx: HandlerContext) {
 
 function handleDeleteTask(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { crdtManager, broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
     // Get task info before deletion for broadcast
@@ -234,6 +279,20 @@ function handleDeleteTask(ctx: HandlerContext) {
     }
 
     const parentTaskId = task.parentTaskId;
+
+    // Update CRDT document to propagate deletion to other instances
+    // (mirrors handleDeleteNote which calls noteDoc.markDeleted())
+    try {
+      await crdtManager.loadNote(taskId, task.sdId, true);
+      const noteDoc = crdtManager.getNoteDoc(taskId);
+      if (noteDoc) {
+        noteDoc.markDeleted();
+      }
+      await crdtManager.unloadNote(taskId);
+    } catch (error) {
+      console.error(`[Task] Failed to update CRDT for task deletion ${taskId}:`, error);
+      // Continue with local deletion even if CRDT update fails
+    }
 
     await taskRepo.deleteTask(taskId);
 

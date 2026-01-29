@@ -428,6 +428,282 @@ describe('ActivityLogger', () => {
     });
   });
 
+  describe('auto-compaction', () => {
+    // Use small values for testing (instead of 100,000 / 10,000)
+    const THRESHOLD = 100;
+    const MAX_ENTRIES = 50;
+    let autoLogger: ActivityLogger;
+
+    beforeEach(async () => {
+      mockFs.rename = jest.fn();
+
+      autoLogger = new ActivityLogger(mockFs, activityDir, {
+        compactionThreshold: THRESHOLD,
+        compactionMaxEntries: MAX_ENTRIES,
+      });
+      autoLogger.setIds(profileId, instanceId);
+      await autoLogger.initialize();
+      jest.clearAllMocks();
+    });
+
+    it('should initialize lineCount from existing file on findOrCreateLogFile', async () => {
+      const existingTimestamp = 1706123456789;
+      const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([existingFile]);
+
+      // Pre-populate file with 50 lines
+      const logPath = `${activityDir}/${existingFile}`;
+      const content = Array.from({ length: 50 }, (_, i) => `note|note-${i}|${i}`).join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
+
+      await autoLogger.findOrCreateLogFile();
+
+      expect(autoLogger.getLineCount()).toBe(50);
+    });
+
+    it('should start lineCount at 0 for new file', async () => {
+      mockFs.listFiles.mockResolvedValue([]);
+
+      await autoLogger.findOrCreateLogFile();
+
+      expect(autoLogger.getLineCount()).toBe(0);
+    });
+
+    it('should increment lineCount on each recordActivity call', async () => {
+      mockFs.listFiles.mockResolvedValue([]);
+      await autoLogger.findOrCreateLogFile();
+
+      expect(autoLogger.getLineCount()).toBe(0);
+
+      await autoLogger.recordActivity('note', 'note-1', 1);
+      expect(autoLogger.getLineCount()).toBe(1);
+
+      await autoLogger.recordActivity('note', 'note-2', 2);
+      expect(autoLogger.getLineCount()).toBe(2);
+
+      await autoLogger.recordActivity('task', 'task-1', 1);
+      expect(autoLogger.getLineCount()).toBe(3);
+    });
+
+    it('should trigger compaction when lineCount reaches threshold', async () => {
+      const existingTimestamp = 1706123456789;
+      const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([existingFile]);
+
+      // Pre-populate with THRESHOLD - 1 lines (99 lines with threshold=100)
+      const lines = Array.from({ length: THRESHOLD - 1 }, (_, i) => `note|note-${i % 50}|${i}`);
+      const content = lines.join('\n') + '\n';
+      const contentBytes = new TextEncoder().encode(content);
+      mockFs.readFile.mockResolvedValue(contentBytes);
+
+      await autoLogger.findOrCreateLogFile();
+      expect(autoLogger.getLineCount()).toBe(THRESHOLD - 1);
+
+      // Clear only call counts, not implementations (readFile must still work for compact)
+      (mockFs.writeFile as jest.Mock).mockClear();
+      mockFs.rename = jest.fn();
+
+      // One more write should trigger compaction (lineCount becomes THRESHOLD)
+      await autoLogger.recordActivity('note', 'note-trigger', 999);
+
+      // compact() should have been called: writes temp file and renames
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.writeFile).toHaveBeenCalled();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.rename).toHaveBeenCalled();
+    });
+
+    it('should NOT trigger compaction below threshold', async () => {
+      const existingTimestamp = 1706123456789;
+      const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([existingFile]);
+
+      // Pre-populate with THRESHOLD - 2 lines (98 lines with threshold=100)
+      const lines = Array.from({ length: THRESHOLD - 2 }, (_, i) => `note|note-${i}|${i}`);
+      const content = lines.join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
+
+      await autoLogger.findOrCreateLogFile();
+      expect(autoLogger.getLineCount()).toBe(THRESHOLD - 2);
+
+      jest.clearAllMocks();
+      mockFs.rename = jest.fn();
+
+      // One more write: lineCount becomes THRESHOLD - 1, still below
+      await autoLogger.recordActivity('note', 'note-1', 1);
+
+      expect(autoLogger.getLineCount()).toBe(THRESHOLD - 1);
+      // compact should NOT have been called
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('should reset lineCount after compaction to compacted size', async () => {
+      const existingTimestamp = 1706123456789;
+      const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([existingFile]);
+
+      // Pre-populate with THRESHOLD - 1 lines, all unique items
+      // With MAX_ENTRIES=50 and THRESHOLD=100, compact will trim to 50
+      const lines = Array.from({ length: THRESHOLD - 1 }, (_, i) => `note|note-${i}|${i}`);
+      const content = lines.join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
+
+      await autoLogger.findOrCreateLogFile();
+      expect(autoLogger.getLineCount()).toBe(THRESHOLD - 1);
+
+      // Clear only call counts
+      (mockFs.writeFile as jest.Mock).mockClear();
+      mockFs.rename = jest.fn();
+
+      // Trigger compaction (lineCount goes to 100 = THRESHOLD)
+      await autoLogger.recordActivity('note', 'note-trigger', 999);
+
+      // After compaction: 100 unique items trimmed to MAX_ENTRIES (50)
+      expect(autoLogger.getLineCount()).toBe(MAX_ENTRIES);
+    });
+
+    it('should deduplicate and reduce lineCount on compaction', async () => {
+      // Use a logger with both low threshold AND low maxEntries
+      const compactLogger = new ActivityLogger(mockFs, activityDir, {
+        compactionThreshold: 20,
+        compactionMaxEntries: 5,
+      });
+      compactLogger.setIds(profileId, instanceId);
+
+      const existingTimestamp = 1706123456789;
+      const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([existingFile]);
+
+      // Pre-populate with 19 lines: only 3 unique items, heavily duplicated
+      const lines: string[] = [];
+      for (let i = 0; i < 19; i++) {
+        lines.push(`note|note-${i % 3}|${i}`);
+      }
+      const content = lines.join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
+
+      await compactLogger.findOrCreateLogFile();
+      expect(compactLogger.getLineCount()).toBe(19);
+
+      jest.clearAllMocks();
+      mockFs.rename = jest.fn();
+
+      // One more write triggers compaction at threshold=20
+      await compactLogger.recordActivity('note', 'note-0', 999);
+
+      // After dedup: 3 unique items (note-0, note-1, note-2) + the trigger entry
+      // note-0 appears again at line 20, so dedup keeps last occurrence
+      // That's 3 unique items, all within maxEntries=5
+      // lineCount should reflect the compacted size
+      expect(compactLogger.getLineCount()).toBeLessThanOrEqual(5);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.writeFile).toHaveBeenCalled();
+    });
+
+    it('should not double-compact when compaction is already running', async () => {
+      const existingTimestamp = 1706123456789;
+      const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([existingFile]);
+
+      // Pre-populate at threshold - 1
+      const lines = Array.from({ length: THRESHOLD - 1 }, (_, i) => `note|note-${i % 50}|${i}`);
+      const content = lines.join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(content));
+
+      await autoLogger.findOrCreateLogFile();
+
+      jest.clearAllMocks();
+
+      // Make readFile slow to simulate compaction taking time
+      let readFileCallCount = 0;
+      mockFs.readFile.mockImplementation(async () => {
+        readFileCallCount++;
+        // Simulate slow compact read
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return new TextEncoder().encode(content);
+      });
+      mockFs.rename = jest.fn();
+
+      // Fire two rapid recordActivity calls that both cross the threshold
+      const p1 = autoLogger.recordActivity('note', 'note-a', 1000);
+      const p2 = autoLogger.recordActivity('note', 'note-b', 1001);
+
+      await Promise.all([p1, p2]);
+
+      // compact() reads the file once for compaction.
+      // Without concurrent-protection, it would read twice.
+      // With protection, only one compaction should run.
+      // readFile is called: once for compact read (the second recordActivity should NOT trigger another compact)
+      expect(readFileCallCount).toBe(1);
+    });
+  });
+
+  describe('setInstanceId (deprecated)', () => {
+    it('should delegate to setIds with instanceId as both profile and instance', () => {
+      const freshLogger = new ActivityLogger(mockFs, activityDir);
+      freshLogger.setInstanceId('my-instance');
+      // Should set both profile and instance to 'my-instance'
+      expect(freshLogger.getLogPath()).toBe(`${activityDir}/my-instance.my-instance.log`);
+    });
+  });
+
+  describe('compact edge cases', () => {
+    beforeEach(async () => {
+      mockFs.exists.mockResolvedValue(false);
+      await logger.initialize();
+      jest.clearAllMocks();
+    });
+
+    it('should fall back to direct write when rename is not available', async () => {
+      // No rename on the fs adapter
+      delete (mockFs as Partial<FileSystemAdapter>).rename;
+
+      const lines =
+        Array.from({ length: 15000 }, (_, i) => `note|note-${i}|${i}`).join('\n') + '\n';
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(lines));
+
+      await logger.compact();
+
+      // Should write directly to the log path (not via temp+rename)
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.writeFile).toHaveBeenCalledWith(logger.getLogPath(), expect.any(Uint8Array));
+    });
+
+    it('should handle error during compaction gracefully', async () => {
+      mockFs.rename = jest.fn();
+      mockFs.readFile.mockRejectedValue(new Error('disk full'));
+      const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
+
+      await logger.compact();
+
+      expect(consoleSpy).toHaveBeenCalledWith(
+        '[ActivityLogger] Failed to compact:',
+        expect.any(Error)
+      );
+      consoleSpy.mockRestore();
+    });
+  });
+
+  describe('initializeLineCount error handling', () => {
+    it('should set lineCount to 0 when readFile throws', async () => {
+      const freshLogger = new ActivityLogger(mockFs, activityDir, {
+        compactionThreshold: 100,
+        compactionMaxEntries: 50,
+      });
+      freshLogger.setIds(profileId, instanceId);
+
+      const existingTimestamp = 1706123456789;
+      const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+      mockFs.listFiles.mockResolvedValue([existingFile]);
+      mockFs.readFile.mockRejectedValue(new Error('ENOENT'));
+
+      await freshLogger.findOrCreateLogFile();
+
+      expect(freshLogger.getLineCount()).toBe(0);
+    });
+  });
+
   describe('findOrCreateLogFile', () => {
     beforeEach(async () => {
       mockFs.exists.mockResolvedValue(false);

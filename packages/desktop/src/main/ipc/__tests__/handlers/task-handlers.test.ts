@@ -200,6 +200,60 @@ describe('Task Handlers (Phase 5)', () => {
       expect(result.title).toBe('Updated Task Title');
       expect(result.stateId).toBe('in-progress');
     });
+
+    it('should write through to CRDT for cross-instance sync', async () => {
+      const mockEvent = {} as any;
+      const taskId = 'task-456';
+
+      const updates: UpdateTaskInput = {
+        title: 'Synced Title',
+        stateId: 'done',
+        priority: 3 as any,
+      };
+
+      const updatedTask = {
+        id: taskId,
+        sdId: 'test-sd',
+        projectId: 'test-project',
+        folderId: null,
+        stateId: 'done',
+        title: 'Synced Title',
+        created: Date.now(),
+        modified: Date.now(),
+        priority: 3 as any,
+        deleted: false,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        slug: '2',
+        slugPrefix: 'TEST',
+        contentPreview: '',
+        contentText: '',
+        hasUncompletedBlockers: false,
+      };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        updateTask: jest.fn().mockResolvedValue(updatedTask),
+      } as any);
+
+      await invokeHandler('task:update', mockEvent, taskId, updates);
+
+      // Verify CRDT was loaded for the task
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(taskId, 'test-sd', true);
+
+      // Verify metadata was written to CRDT
+      const noteDoc = mocks.crdtManager.getNoteDoc();
+      expect(noteDoc.updateMetadata).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modified: updatedTask.modified,
+          stateId: 'done',
+          priority: 3,
+        })
+      );
+
+      // Verify CRDT was unloaded after update
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(taskId);
+    });
   });
 
   describe('Phase 5.3: Task deletion works correctly', () => {
@@ -236,6 +290,53 @@ describe('Task Handlers (Phase 5)', () => {
       await invokeHandler('task:delete', mockEvent, taskId);
 
       // Verify task was deleted
+      const taskRepo = mocks.database.getTaskRepository();
+      expect(taskRepo.deleteTask).toHaveBeenCalledWith(taskId);
+    });
+
+    it('should write deletion to CRDT for cross-instance sync', async () => {
+      const mockEvent = {} as any;
+      const taskId = 'task-789';
+
+      const mockTask = {
+        id: taskId,
+        sdId: 'test-sd',
+        projectId: 'test-project',
+        folderId: null,
+        stateId: 'backlog',
+        title: 'Task To Delete',
+        created: Date.now(),
+        modified: Date.now(),
+        priority: 'medium' as const,
+        deleted: false,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        slug: '3',
+        slugPrefix: 'TEST',
+        contentPreview: '',
+        contentText: '',
+        hasUncompletedBlockers: false,
+      };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(mockTask),
+        deleteTask: jest.fn().mockResolvedValue(undefined),
+      } as any);
+
+      await invokeHandler('task:delete', mockEvent, taskId);
+
+      // Verify CRDT was loaded for the task
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(taskId, 'test-sd', true);
+
+      // Verify markDeleted was called on the CRDT document
+      const noteDoc = mocks.crdtManager.getNoteDoc();
+      expect(noteDoc.markDeleted).toHaveBeenCalled();
+
+      // Verify CRDT was unloaded after deletion
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(taskId);
+
+      // Verify SQL deletion also happened
       const taskRepo = mocks.database.getTaskRepository();
       expect(taskRepo.deleteTask).toHaveBeenCalledWith(taskId);
     });

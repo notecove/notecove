@@ -382,13 +382,17 @@ export async function createTask(
 export async function listTasks(
   window: Page,
   projectId: string
-): Promise<{ id: string; title: string }[]> {
+): Promise<{ id: string; title: string; deleted: boolean }[]> {
   return window.evaluate(async (projectId) => {
     const api = window as unknown as {
       electronAPI: {
-        task: { list: (projectId: string) => Promise<{ id: string; title: string }[]> };
+        task: {
+          listByProject: (
+            projectId: string
+          ) => Promise<{ id: string; title: string; deleted: boolean }[]>;
+        };
       };
     };
-    return api.electronAPI.task.list(projectId);
+    return api.electronAPI.task.listByProject(projectId);
   }, projectId);
 }

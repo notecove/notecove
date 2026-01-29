@@ -6,6 +6,7 @@
 
 import {
   selectSnapshotsForRetention,
+  previewSnapshotCleanup,
   getWeekBoundary,
   getMonthBoundary,
   getYearBoundary,
@@ -343,6 +344,31 @@ describe('snapshot-cleanup', () => {
       expect(retained.has(`profile1.inst2.${ts('2023-06-15T08:00:00Z')}.snapshot.zst`)).toBe(true);
       // Earliest in 2023 year
       expect(retained.has(`profile1.inst2.${ts('2023-01-10T08:00:00Z')}.snapshot.zst`)).toBe(true);
+    });
+  });
+
+  describe('previewSnapshotCleanup', () => {
+    it('should return filenames that would be deleted', () => {
+      const now = ts('2025-02-01T00:00:00Z');
+      const snapshots: SnapshotFileInfo[] = [
+        makeSnapshot(ts('2025-01-30T10:00:00Z')), // most recent, keep
+        makeSnapshot(ts('2025-01-29T10:00:00Z')), // week 0, keep earliest
+        makeSnapshot(ts('2025-01-28T10:00:00Z')), // week 0, duplicate → delete
+      ];
+
+      const toDelete = previewSnapshotCleanup(snapshots, now);
+
+      // The most recent is always kept, plus the earliest in week-0 bucket
+      // The middle one (Jan 29) is neither most-recent nor earliest-in-bucket
+      expect(toDelete).toHaveLength(1);
+    });
+
+    it('should return empty array when all snapshots are retained', () => {
+      const now = ts('2025-02-01T00:00:00Z');
+      const snapshots: SnapshotFileInfo[] = [makeSnapshot(ts('2025-01-30T10:00:00Z'))];
+
+      const toDelete = previewSnapshotCleanup(snapshots, now);
+      expect(toDelete).toHaveLength(0);
     });
   });
 });

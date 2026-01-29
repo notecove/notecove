@@ -4,6 +4,7 @@ import {
   parseFilter,
   serializeFilter,
   isFilterEmpty,
+  createEmptyFilter,
   countMatchingCriteria,
   type FilterableTask,
   type KanbanColumnFilter,
@@ -338,6 +339,17 @@ describe('kanban-filter', () => {
         expect(countMatchingCriteria(doneBlockedTask, doneFilter)).toBe(1);
         // Equal scores - first column wins (implementation detail)
       });
+    });
+  });
+
+  describe('createEmptyFilter', () => {
+    it('should return an empty object', () => {
+      const filter = createEmptyFilter();
+      expect(filter).toEqual({});
+    });
+
+    it('should be considered empty by isFilterEmpty', () => {
+      expect(isFilterEmpty(createEmptyFilter())).toBe(true);
     });
   });
 });

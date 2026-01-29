@@ -224,7 +224,8 @@ test.describe.serial('media attachment - co-located system', () => {
     await window1.waitForTimeout(2000);
 
     // Verify co-located attachment directory structure
-    // Attachments should be in: {SD}/notes/{a}/{b}/{noteId}/attachments/{ordinal}.png
+    // Attachments should be in: {SD}/notes/{a}/{b}/{noteId}/attachments/{attachmentId}.png
+    // Phase 8: attachmentId is now a 26-char Crockford base32 ID (not ordinal)
     const shard1 = note.id.charAt(0);
     const shard2 = note.id.charAt(1);
     const mediaPath = join(sharedStorageDir, 'notes', shard1, shard2, note.id, 'attachments');
@@ -235,12 +236,20 @@ test.describe.serial('media attachment - co-located system', () => {
       const mediaContents = await readdir(mediaPath);
       console.log('[Media Test] Media directory contents:', mediaContents);
 
-      // Should have: 0.png and 0.meta.json
-      expect(mediaContents).toContain('0.png');
-      expect(mediaContents).toContain('0.meta.json');
+      // Should have: {attachmentId}.png and {attachmentId}.meta.json
+      // attachmentId is a 26-char base32 string (Phase 8)
+      const pngFile = mediaContents.find((f) => f.endsWith('.png'));
+      const metaFile = mediaContents.find((f) => f.endsWith('.meta.json'));
+      expect(pngFile).toBeDefined();
+      expect(metaFile).toBeDefined();
+
+      // Both files should share the same base32 attachment ID
+      const attachmentId = pngFile!.replace('.png', '');
+      expect(metaFile).toBe(`${attachmentId}.meta.json`);
+      expect(attachmentId.length).toBe(26); // Crockford base32 ID
 
       // Verify metadata file
-      const metadataPath = join(mediaPath, '0.meta.json');
+      const metadataPath = join(mediaPath, metaFile!);
       const metadataContent = await readFile(metadataPath, 'utf-8');
       const metadata = JSON.parse(metadataContent);
 

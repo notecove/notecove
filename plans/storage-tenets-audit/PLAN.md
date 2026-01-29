@@ -1,6 +1,6 @@
 # Storage Tenets Audit & Remediation Plan
 
-**Overall Progress:** `97%` (15/15 phases defined; 14 complete, 1 remaining)
+**Overall Progress:** `100%` (15/15 phases defined; 15 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -300,16 +300,27 @@ Updated ADR docs and other documentation to match tenets and implementation real
 
 ---
 
-### Phase 15: Implement Activity Log Compaction (Deferred)
+### Phase 15: Implement Activity Log Compaction
 
-🟥 **Status:** To Do
+🟩 **Status:** Complete
 
-Implement compaction at 100,000 entries per the tenets algorithm.
+Implement automatic compaction at 100,000 entries per the tenets algorithm.
 
-- [ ] 🟥 Write tests for compaction algorithm
-- [ ] 🟥 Implement on desktop
-- [ ] 🟥 Implement on iOS
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Extract `compactActivityLogContent()` as shared pure function
+- [x] 🟩 Add auto-compaction to desktop `ActivityLogger` (lineCount tracking, threshold trigger)
+- [x] 🟩 Add `compactActivityLog()` to iOS JS bridge
+- [x] 🟩 Add compaction to iOS `ActivityLogger.swift` (lineCount tracking, bridge call)
+- [x] 🟩 Remove 5-minute periodic compaction timer from desktop
+- [x] 🟩 Write tests (42 total: 33 desktop + 9 bridge)
+- [x] 🟩 Rebuild iOS bridge bundle
+- [x] 🟩 Update PLAN.md
+
+**Changes:**
+
+- `activity-logger.ts`: Extracted `compactActivityLogContent()` pure function; added `lineCount`, `compacting`, `compactionThreshold`/`compactionMaxEntries` options; `appendLine()` triggers compaction at threshold
+- `ios-bridge.ts`: Added `compactActivityLog()` bridge function wrapping the pure function
+- `ActivityLogger.swift`: Added `lineCount`, `isCompacting`, `compactionThreshold`; `recordActivity()` triggers `compact()` via bridge at threshold
+- `index.ts`: Removed 5-minute `setInterval` compaction timer (replaced by count-based auto-trigger)
 
 **Detailed plan:** [PLAN-PHASE-15.md](./PLAN-PHASE-15.md)
 
@@ -319,7 +330,7 @@ Implement compaction at 100,000 entries per the tenets algorithm.
 
 (Items moved here only with user approval)
 
-- **Activity Log Compaction** - Moved to Phase 15 (end of list) per user request
+- ~~**Activity Log Compaction** - Moved to Phase 15 (end of list) per user request~~ → Completed in Phase 15
 
 ---
 
@@ -393,4 +404,4 @@ All changes must maintain backward compatibility:
 | 12    | Implement Snapshot Cleanup/Decay                 | 🟩 Complete |
 | 13    | Implement zstd Compression for CRDT Log Rollover | 🟩 Complete |
 | 14    | Update Documentation                             | 🟩 Complete |
-| 15    | Implement Activity Log Compaction                | 🟥 To Do    |
+| 15    | Implement Activity Log Compaction                | 🟩 Complete |

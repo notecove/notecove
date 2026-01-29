@@ -1,4 +1,11 @@
-import { ImageStorage, isValidImageId, hashImageContent } from '../image-storage.js';
+import {
+  ImageStorage,
+  isValidImageId,
+  hashImageContent,
+  getMimeTypeFromExtension,
+  isSupportedMimeType,
+  getExtensionFromMimeType,
+} from '../image-storage.js';
 import type { FileSystemAdapter, SyncDirectoryConfig, FileStats } from '../types.js';
 import { SyncDirectoryStructure } from '../sd-structure.js';
 
@@ -682,5 +689,44 @@ describe('hashImageContent', () => {
 
     // The hash should be a valid image ID
     expect(isValidImageId(hash)).toBe(true);
+  });
+});
+
+describe('getMimeTypeFromExtension', () => {
+  it('should return MIME type for known extensions', () => {
+    expect(getMimeTypeFromExtension('png')).toBe('image/png');
+    expect(getMimeTypeFromExtension('jpg')).toBe('image/jpeg');
+    expect(getMimeTypeFromExtension('gif')).toBe('image/gif');
+  });
+
+  it('should be case-insensitive', () => {
+    expect(getMimeTypeFromExtension('PNG')).toBe('image/png');
+    expect(getMimeTypeFromExtension('Jpg')).toBe('image/jpeg');
+  });
+
+  it('should return null for unknown extensions', () => {
+    expect(getMimeTypeFromExtension('xyz')).toBeNull();
+  });
+});
+
+describe('isSupportedMimeType', () => {
+  it('should return true for supported MIME types', () => {
+    expect(isSupportedMimeType('image/png')).toBe(true);
+    expect(isSupportedMimeType('image/jpeg')).toBe(true);
+  });
+
+  it('should return false for unsupported MIME types', () => {
+    expect(isSupportedMimeType('video/mp4')).toBe(false);
+  });
+});
+
+describe('getExtensionFromMimeType', () => {
+  it('should return extension for known MIME types', () => {
+    expect(getExtensionFromMimeType('image/png')).toBe('png');
+    expect(getExtensionFromMimeType('image/jpeg')).toBe('jpg');
+  });
+
+  it('should return null for unknown MIME types', () => {
+    expect(getExtensionFromMimeType('video/mp4')).toBeNull();
   });
 });

@@ -37,6 +37,7 @@ import {
 } from './storage/binary-format.js';
 import { generateCompactId } from './utils/uuid-encoding.js';
 import { parseActivityFilename as sharedParseActivityFilename } from './storage/activity-sync.js';
+import { compactActivityLogContent } from './storage/activity-logger.js';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from './utils/task-slug.js';
 import type { CommentThread, CommentReply, CommentReaction } from './comments/types.js';
 import { extractTags as sharedExtractTags } from './utils/tag-extractor.js';
@@ -318,6 +319,12 @@ interface NoteCoveBridge {
 
   // Get current watermark for an instance (for debugging)
   getActivityWatermark(instanceId: string): number;
+
+  // Compact activity log content (for iOS to call when log reaches 100k entries)
+  compactActivityLog(
+    content: string,
+    maxEntries?: number
+  ): { compacted: string; lineCount: number } | null;
 
   // Parse activity filename to extract profileId and instanceId
   parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null;
@@ -2168,6 +2175,13 @@ const bridge: NoteCoveBridge = {
 
   getActivityWatermark(instanceId: string): number {
     return activityWatermarks.get(instanceId) ?? 0;
+  },
+
+  compactActivityLog(
+    content: string,
+    maxEntries?: number
+  ): { compacted: string; lineCount: number } | null {
+    return compactActivityLogContent(content, maxEntries);
   },
 
   parseActivityFilename(filename: string): { profileId: string | null; instanceId: string } | null {

@@ -40,6 +40,15 @@ class ActivityLogger {
     /// Key: "itemType:itemId", Value: last sequence number
     private var sequenceNumbers: [String: Int] = [:]
 
+    /// Number of lines currently in the activity log file
+    private(set) var lineCount: Int = 0
+
+    /// Whether compaction is currently in progress (prevents concurrent compaction)
+    private var isCompacting: Bool = false
+
+    /// Compaction threshold: compact when line count reaches this value
+    static let compactionThreshold = 100_000
+
     private init() {}
 
     /// Configure the activity logger with profile and instance IDs
@@ -130,18 +139,23 @@ class ActivityLogger {
 
     /// Load sequence numbers from the existing activity log file
     /// This ensures sequences continue from where they left off after app restart
+    /// Also initializes lineCount for auto-compaction threshold tracking
     /// Ignores legacy format lines (old format: noteId|profileId|sequenceNumber)
     private func loadSequenceNumbers() {
         guard let fileURL = logFileURL else { return }
 
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             print("[ActivityLogger] No existing activity log to load")
+            lineCount = 0
             return
         }
 
         do {
             let content = try String(contentsOf: fileURL, encoding: .utf8)
             let lines = content.split(separator: "\n")
+
+            // Initialize lineCount from existing file
+            lineCount = lines.count
 
             for line in lines {
                 // New format: itemType|itemId|sequenceNumber
@@ -168,9 +182,10 @@ class ActivityLogger {
                 }
             }
 
-            print("[ActivityLogger] Loaded \(sequenceNumbers.count) sequence numbers from activity log")
+            print("[ActivityLogger] Loaded \(sequenceNumbers.count) sequence numbers, lineCount=\(lineCount) from activity log")
         } catch {
             print("[ActivityLogger] Failed to load activity log: \(error)")
+            lineCount = 0
         }
     }
 
@@ -192,6 +207,9 @@ class ActivityLogger {
     ///   - itemType: The type of item that was modified
     ///   - itemId: The item ID that was modified
     ///   - sequenceNumber: The sequence number of this update
+    ///
+    /// Auto-compaction: When lineCount reaches compactionThreshold (100,000),
+    /// compaction is triggered via the JS bridge.
     func recordActivity(itemType: ActivityItemType, itemId: String, sequenceNumber: Int) {
         guard !profileId.isEmpty, !instanceId.isEmpty else {
             print("[ActivityLogger] Not configured, skipping activity recording")
@@ -220,7 +238,13 @@ class ActivityLogger {
                 try line.write(to: fileURL, atomically: true, encoding: .utf8)
             }
 
-            print("[ActivityLogger] Recorded activity: \(itemType.rawValue)|\(itemId)|\(sequenceNumber)")
+            lineCount += 1
+            print("[ActivityLogger] Recorded activity: \(itemType.rawValue)|\(itemId)|\(sequenceNumber) (lineCount=\(lineCount))")
+
+            // Auto-compact when threshold reached
+            if lineCount >= ActivityLogger.compactionThreshold && !isCompacting {
+                compact()
+            }
         } catch {
             print("[ActivityLogger] Failed to record activity: \(error)")
         }
@@ -246,6 +270,57 @@ class ActivityLogger {
         return logFileURL
     }
 
+    // MARK: - Compaction
+
+    /// Compact the activity log using the shared JS bridge algorithm.
+    ///
+    /// This calls the bridge's `compactActivityLog(content, maxEntries)` function
+    /// which deduplicates entries by (itemType, itemId), preserves chronological order,
+    /// and trims to maxEntries (default 10,000).
+    ///
+    /// The bridge handles the algorithm; Swift handles file I/O.
+    func compact() {
+        guard let fileURL = logFileURL else {
+            print("[ActivityLogger] Cannot compact: no log file URL")
+            return
+        }
+
+        guard !isCompacting else {
+            print("[ActivityLogger] Compaction already in progress, skipping")
+            return
+        }
+
+        isCompacting = true
+        defer { isCompacting = false }
+
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            print("[ActivityLogger] Cannot compact: bridge not available")
+            return
+        }
+
+        do {
+            let content = try String(contentsOf: fileURL, encoding: .utf8)
+
+            guard let result = bridge.invokeMethod("compactActivityLog", withArguments: [content]),
+                  !result.isNull, !result.isUndefined,
+                  let dict = result.toDictionary() as? [String: Any],
+                  let compacted = dict["compacted"] as? String,
+                  let newLineCount = dict["lineCount"] as? Int else {
+                // null means no compaction needed
+                print("[ActivityLogger] Compaction not needed or bridge returned null")
+                return
+            }
+
+            // Write compacted content atomically
+            try compacted.write(to: fileURL, atomically: true, encoding: .utf8)
+            lineCount = newLineCount
+
+            print("[ActivityLogger] Compacted activity log: lineCount=\(lineCount)")
+        } catch {
+            print("[ActivityLogger] Failed to compact: \(error)")
+        }
+    }
+
     // MARK: - Testing Support
 
     /// Reset all state for testing purposes
@@ -257,5 +332,7 @@ class ActivityLogger {
         activityDir = nil
         profileId = ""
         instanceId = ""
+        lineCount = 0
+        isCompacting = false
     }
 }

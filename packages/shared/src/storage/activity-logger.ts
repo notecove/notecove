@@ -8,6 +8,10 @@
  * - itemtype: 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task'
  * - itemid: UUID for notes/tasks, '0' for singletons (folder/project), '{itemid}' for media
  * - sequenceno: Sequence number for this item type
+ *
+ * Compaction: When the log reaches COMPACTION_THRESHOLD entries (default 100,000),
+ * it is automatically compacted by deduplicating entries and keeping the most recent
+ * 10,000 unique items. See Storage Implementation Tenets for the algorithm.
  */
 
 import type { FileSystemAdapter } from './types.js';
@@ -17,18 +21,115 @@ import type { FileSystemAdapter } from './types.js';
  */
 export type ItemType = 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task';
 
+/** Default compaction threshold: compact when log reaches this many entries */
+export const DEFAULT_COMPACTION_THRESHOLD = 100_000;
+
+/** Default max entries to retain after compaction */
+export const DEFAULT_COMPACTION_MAX_ENTRIES = 10_000;
+
+/**
+ * Options for ActivityLogger construction
+ */
+export interface ActivityLoggerOptions {
+  /** Number of entries before auto-compaction triggers (default: 100,000) */
+  compactionThreshold?: number;
+  /** Max entries to retain after compaction (default: 10,000) */
+  compactionMaxEntries?: number;
+}
+
+/**
+ * Known item types for format detection during compaction
+ */
+const KNOWN_ITEM_TYPES = new Set(['note', 'task', 'folder', 'project', 'media-note', 'media-task']);
+
+/**
+ * Compact activity log content using smart deduplication algorithm.
+ *
+ * This is a pure function that operates on string content, usable from both
+ * the desktop ActivityLogger and the iOS JS bridge.
+ *
+ * Algorithm (from Storage Implementation Tenets):
+ * 1. Parse entire log (format: itemtype|itemid|sequenceno)
+ * 2. Keep only LAST entry per (itemtype, itemid) pair (deduplication)
+ * 3. Sort deduplicated entries by original line number (preserve chronological order)
+ * 4. Keep last maxEntries after deduplication
+ *
+ * @param content - Raw activity log content (newline-separated entries)
+ * @param maxEntries - Maximum entries to retain (default: 10,000)
+ * @returns Compacted content string, or null if no compaction needed
+ */
+export function compactActivityLogContent(
+  content: string,
+  maxEntries: number = DEFAULT_COMPACTION_MAX_ENTRIES
+): { compacted: string; lineCount: number } | null {
+  const lines = content.split('\n').filter((l) => l.length > 0);
+
+  // If fewer lines than max, no compaction needed
+  if (lines.length <= maxEntries) {
+    return null;
+  }
+
+  // Deduplication: Keep only last occurrence of each (itemtype, itemid) pair
+  const items = new Map<string, { lineNo: number; line: string }>();
+
+  for (let lineNo = 0; lineNo < lines.length; lineNo++) {
+    const line = lines[lineNo];
+    if (!line) continue;
+    const parts = line.split('|');
+
+    // Handle both old format (noteId|profileId|seq) and new format (itemtype|itemid|seq)
+    let key: string;
+    if (parts.length === 3) {
+      const possibleItemType = parts[0];
+      if (possibleItemType && KNOWN_ITEM_TYPES.has(possibleItemType)) {
+        // New format: itemtype|itemid|seq
+        key = `${parts[0]}|${parts[1]}`;
+      } else {
+        // Old format: noteId|profileId|seq → treat as note|noteId
+        key = `note|${parts[0]}`;
+      }
+    } else {
+      // Malformed line, skip it
+      continue;
+    }
+
+    // Keep only the LAST occurrence (overwrite previous)
+    items.set(key, { lineNo, line });
+  }
+
+  // Convert map to array and sort by original line number (chronological order)
+  const deduplicatedEntries = Array.from(items.values());
+  deduplicatedEntries.sort((a, b) => a.lineNo - b.lineNo);
+
+  // Keep last maxEntries
+  const trimmed = deduplicatedEntries.slice(-maxEntries);
+
+  // Build compacted content
+  const compactedLines = trimmed.map((entry) => entry.line);
+  const compacted = compactedLines.join('\n') + '\n';
+
+  return { compacted, lineCount: trimmed.length };
+}
+
 export class ActivityLogger {
   private activityLogPath: string;
   private profileId = '';
   private instanceId = '';
   private timestamp: number | null = null;
+  private lineCount = 0;
+  private compacting = false;
+  private readonly compactionThreshold: number;
+  private readonly compactionMaxEntries: number;
 
   constructor(
     private fs: FileSystemAdapter,
-    private activityDir: string
+    private activityDir: string,
+    options?: ActivityLoggerOptions
   ) {
     // IDs will be passed via setIds() after construction
     this.activityLogPath = '';
+    this.compactionThreshold = options?.compactionThreshold ?? DEFAULT_COMPACTION_THRESHOLD;
+    this.compactionMaxEntries = options?.compactionMaxEntries ?? DEFAULT_COMPACTION_MAX_ENTRIES;
   }
 
   /**
@@ -60,6 +161,7 @@ export class ActivityLogger {
    * 1. Scans for existing activity log files for this profile/instance
    * 2. If found, uses the most recent one (by timestamp)
    * 3. If not found, creates new file with current timestamp
+   * 4. Counts existing lines to initialize lineCount for auto-compaction
    *
    * Call this after setIds() to enable timestamped filenames.
    */
@@ -92,6 +194,7 @@ export class ActivityLogger {
           // Non-timestamped file exists - continue using it for backward compat
           this.activityLogPath = this.fs.joinPath(this.activityDir, file);
           this.timestamp = null;
+          await this.initializeLineCount();
           return;
         }
       }
@@ -116,6 +219,28 @@ export class ActivityLogger {
       const filename = `${this.profileId}.${this.instanceId}.${this.timestamp}.log`;
       this.activityLogPath = this.fs.joinPath(this.activityDir, filename);
     }
+
+    await this.initializeLineCount();
+  }
+
+  /**
+   * Count existing lines in the current log file to initialize lineCount.
+   * This ensures auto-compaction works correctly even if the app restarts
+   * with an existing log file.
+   */
+  private async initializeLineCount(): Promise<void> {
+    try {
+      const data = await this.fs.readFile(this.activityLogPath);
+      const content = new TextDecoder().decode(data);
+      if (content.length === 0) {
+        this.lineCount = 0;
+      } else {
+        this.lineCount = content.split('\n').filter((l) => l.length > 0).length;
+      }
+    } catch {
+      // File doesn't exist yet, that's fine
+      this.lineCount = 0;
+    }
   }
 
   /**
@@ -123,6 +248,13 @@ export class ActivityLogger {
    */
   getTimestamp(): number | null {
     return this.timestamp;
+  }
+
+  /**
+   * Get the current line count (for testing and diagnostics)
+   */
+  getLineCount(): number {
+    return this.lineCount;
   }
 
   /**
@@ -151,8 +283,8 @@ export class ActivityLogger {
    * - For singletons: itemtype='folder'|'project', itemid='0'
    * - For media: itemtype='media-note'|'media-task', itemid=parentItemId
    *
-   * Note: The compact() function prevents unbounded growth by deduplicating
-   * and keeping only the last 10,000 entries.
+   * Auto-compaction: When lineCount reaches compactionThreshold (default 100,000),
+   * compact() is called automatically.
    */
   async recordActivity(itemType: ItemType, itemId: string, sequenceNumber: number): Promise<void> {
     const line = `${itemType}|${itemId}|${sequenceNumber}`;
@@ -185,18 +317,24 @@ export class ActivityLogger {
   }
 
   /**
-   * Append a line to the activity log
+   * Append a line to the activity log and check for compaction trigger
    */
   private async appendLine(line: string): Promise<void> {
     const newData = new TextEncoder().encode(line + '\n');
     // Use append mode to avoid reading and rewriting the entire file
     await this.fs.appendFile(this.activityLogPath, newData);
+    this.lineCount++;
+
+    // Auto-compact when threshold reached
+    if (this.lineCount >= this.compactionThreshold && !this.compacting) {
+      await this.compact(this.compactionMaxEntries);
+    }
   }
 
   /**
    * Compact activity log using smart deduplication algorithm
    *
-   * Algorithm:
+   * Algorithm (from Storage Implementation Tenets):
    * 1. Parse entire log (format: itemtype|itemid|sequenceno)
    * 2. Keep only LAST entry per (itemtype, itemid) pair (deduplication)
    * 3. Sort deduplicated entries by original line number (preserve chronological order)
@@ -211,65 +349,20 @@ export class ActivityLogger {
    *
    * Safe to call from any instance because each instance only modifies its own log file.
    */
-  async compact(maxEntries = 10000): Promise<void> {
+  async compact(maxEntries = this.compactionMaxEntries): Promise<void> {
+    this.compacting = true;
     try {
       const data = await this.fs.readFile(this.activityLogPath);
       const content = new TextDecoder().decode(data);
-      const lines = content.split('\n').filter((l) => l.length > 0);
 
-      // If fewer lines than max, no compaction needed
-      if (lines.length <= maxEntries) {
+      const result = compactActivityLogContent(content, maxEntries);
+      if (result === null) {
+        // No compaction needed, but sync lineCount with actual file
+        this.lineCount = content.split('\n').filter((l) => l.length > 0).length;
         return;
       }
 
-      // Deduplication: Keep only last occurrence of each (itemtype, itemid) pair
-      const items = new Map<string, { lineNo: number; line: string }>();
-
-      for (let lineNo = 0; lineNo < lines.length; lineNo++) {
-        const line = lines[lineNo];
-        if (!line) continue;
-        const parts = line.split('|');
-
-        // Handle both old format (noteId|profileId|seq) and new format (itemtype|itemid|seq)
-        let key: string;
-        if (parts.length === 3) {
-          // Try to determine if this is old or new format
-          // New format: itemtype is one of the known types
-          const possibleItemType = parts[0];
-          if (
-            possibleItemType === 'note' ||
-            possibleItemType === 'task' ||
-            possibleItemType === 'folder' ||
-            possibleItemType === 'project' ||
-            possibleItemType === 'media-note' ||
-            possibleItemType === 'media-task'
-          ) {
-            // New format: itemtype|itemid|seq
-            key = `${parts[0]}|${parts[1]}`;
-          } else {
-            // Old format: noteId|profileId|seq → treat as note|noteId
-            key = `note|${parts[0]}`;
-          }
-        } else {
-          // Malformed line, skip it
-          continue;
-        }
-
-        // Keep only the LAST occurrence (overwrite previous)
-        items.set(key, { lineNo, line });
-      }
-
-      // Convert map to array and sort by original line number (chronological order)
-      const deduplicatedEntries = Array.from(items.values());
-      deduplicatedEntries.sort((a, b) => a.lineNo - b.lineNo);
-
-      // Keep last maxEntries
-      const trimmed = deduplicatedEntries.slice(-maxEntries);
-
-      // Build compacted content
-      const compactedLines = trimmed.map((entry) => entry.line);
-      const newContent = compactedLines.join('\n') + '\n';
-      const newData = new TextEncoder().encode(newContent);
+      const newData = new TextEncoder().encode(result.compacted);
 
       // Atomic write: write to temp file, then rename (if rename is available)
       if (this.fs.rename) {
@@ -280,9 +373,14 @@ export class ActivityLogger {
         // Fallback: direct write (not atomic, but better than nothing)
         await this.fs.writeFile(this.activityLogPath, newData);
       }
+
+      // Update lineCount to reflect compacted size
+      this.lineCount = result.lineCount;
     } catch (error) {
       // File might not exist yet, that's fine
       console.error('[ActivityLogger] Failed to compact:', error);
+    } finally {
+      this.compacting = false;
     }
   }
 

@@ -366,14 +366,21 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     console.log('[Task Full Sync Test] Task updated in instance 1');
 
-    // Wait for update to sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
+    // Poll for update to sync to instance 2 (up to 30 seconds)
+    let updatedTask: { id: string; title: string } | undefined;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await window1.waitForTimeout(5000);
+      await window2.waitForTimeout(5000);
 
-    // Verify update appeared in instance 2
-    const tasks2After = await listTasks(window2, project.id);
-    const updatedTask = tasks2After.find((t) => t.id === task.id);
-    console.log('[Task Full Sync Test] Updated task in instance 2:', updatedTask);
+      const tasks2After = await listTasks(window2, project.id);
+      updatedTask = tasks2After.find((t) => t.id === task.id);
+
+      console.log(`[Task Full Sync Test] Attempt ${attempt + 1}: task in instance 2:`, updatedTask);
+
+      if (updatedTask?.title === 'Updated Title') {
+        break;
+      }
+    }
 
     expect(updatedTask?.title).toBe('Updated Title');
 
