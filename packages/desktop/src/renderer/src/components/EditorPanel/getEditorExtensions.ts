@@ -52,6 +52,8 @@ export interface EditorExtensionCallbacks {
   onCommentClick: (threadId: string) => void;
   /** Returns the current note ID for same-note heading autocomplete */
   getCurrentNoteId: () => string | null;
+  /** Called when "Browse all emojis" button is clicked in autocomplete */
+  onEmojiPickerOpen: () => void;
 }
 
 /**
@@ -100,7 +102,9 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     // Add AtMention extension for @date and @mention support
     AtMention,
     // Add Emoji extension for :emoji: support
-    Emoji,
+    Emoji.configure({
+      onEmojiPickerOpen: callbacks.onEmojiPickerOpen,
+    }),
     // Add MentionNode for inline user mention chips
     MentionNode.configure({
       onMentionClick: callbacks.onMentionClick,

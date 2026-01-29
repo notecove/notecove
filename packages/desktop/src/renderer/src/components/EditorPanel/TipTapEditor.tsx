@@ -336,6 +336,10 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         onCommentClick?.(threadId);
       },
       getCurrentNoteId: () => noteIdRef.current,
+      onEmojiPickerOpen: () => {
+        console.log('[Emoji] Opening emoji picker from autocomplete');
+        setEmojiPickerOpen(true);
+      },
     }),
     [onNavigateToNote, onCommentClick]
   );

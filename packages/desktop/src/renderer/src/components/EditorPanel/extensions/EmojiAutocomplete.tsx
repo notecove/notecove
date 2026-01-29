@@ -12,11 +12,15 @@ interface EmojiItem extends BaseEmoji {
   score: number;
 }
 
+interface EmojiAutocompleteProps extends SuggestionProps<EmojiItem> {
+  onBrowseAll?: () => void;
+}
+
 export interface EmojiAutocompleteRef {
   onKeyDown: (props: { event: KeyboardEvent }) => boolean;
 }
 
-export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProps<EmojiItem>>(
+export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, EmojiAutocompleteProps>(
   (props, ref) => {
     const theme = useTheme();
     const [selectedIndex, setSelectedIndex] = useState(0);
@@ -188,8 +192,9 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProp
           <button
             type="button"
             onClick={() => {
-              // TODO: Open full emoji picker
-              console.log('[Emoji] Browse all emojis clicked (not implemented yet)');
+              if (props.onBrowseAll) {
+                props.onBrowseAll();
+              }
             }}
             style={{
               width: '100%',

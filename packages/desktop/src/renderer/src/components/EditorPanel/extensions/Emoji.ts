@@ -33,6 +33,7 @@ export const EMOJI_PATTERN = /:([\w-]+):/g;
 export interface EmojiOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions, 'editor'>;
+  onEmojiPickerOpen?: () => void;
 }
 
 export const Emoji = Extension.create<EmojiOptions>({
@@ -122,8 +123,17 @@ export const Emoji = Extension.create<EmojiOptions>({
 
           return {
             onStart: (props) => {
+              // Get the callback from the extension's options via the editor
+              const emojiExtension = props.editor.extensionManager.extensions.find(
+                (ext) => ext.name === 'emoji'
+              );
+              const onBrowseAll = emojiExtension?.options?.onEmojiPickerOpen;
+
               component = new ReactRenderer(EmojiAutocomplete, {
-                props,
+                props: {
+                  ...props,
+                  onBrowseAll,
+                },
                 editor: props.editor,
               });
 
