@@ -78,7 +78,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
       // Show all emojis (limited for performance)
       emojis = registry.getAll().slice(0, 200);
     } else {
-      // Filter by category
+      // Filter by category - show more emojis for specific categories
       emojis = registry
         .getAll()
         .filter((emoji) => {
@@ -87,7 +87,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
           }
           return emoji.category === selectedCategory;
         })
-        .slice(0, 200);
+        .slice(0, 1000); // Higher limit for specific categories
     }
 
     return emojis;
@@ -191,11 +191,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
           >
             <Tab label="All" value={ALL_TAB} />
             {categories.map((category) => (
-              <Tab
-                key={category}
-                label={CATEGORY_LABELS[category] || category}
-                value={category}
-              />
+              <Tab key={category} label={CATEGORY_LABELS[category] || category} value={category} />
             ))}
             <Tab label={CATEGORY_LABELS['blob']} value="blob" />
           </Tabs>

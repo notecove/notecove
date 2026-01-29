@@ -21,11 +21,7 @@ import { ReactRenderer } from '@tiptap/react';
 import { getChangedRanges, isFullDocumentReload } from './utils/transaction-ranges';
 import { EmojiAutocomplete, type EmojiAutocompleteRef } from './EmojiAutocomplete';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
-import {
-  getEmojiRegistry,
-  handleEmojiImageError,
-  type EmojiSearchResult,
-} from '@notecove/shared';
+import { getEmojiRegistry, handleEmojiImageError, type EmojiSearchResult } from '@notecove/shared';
 
 // Emoji pattern: :shortcode: (letters, numbers, underscores, hyphens)
 export const EMOJI_PATTERN = /:([\w-]+):/g;
@@ -133,6 +129,9 @@ export const Emoji = Extension.create<EmojiOptions>({
                 props: {
                   ...props,
                   onBrowseAll,
+                  onClose: () => {
+                    popup?.hide();
+                  },
                 },
                 editor: props.editor,
               });

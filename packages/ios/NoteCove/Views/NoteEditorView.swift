@@ -36,6 +36,7 @@ struct NoteEditorView: View {
     @State private var mentionPopoverProfileId: String?
     @State private var mentionPopoverHandle: String?
     @State private var mentionPopoverDisplayName: String?
+    @State private var showingEmojiPicker = false
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -79,6 +80,8 @@ struct NoteEditorView: View {
                         if isEditing {
                             EditorFormattingToolbar(webView: editorWebView, onInsertImage: {
                                 showingImagePicker = true
+                            }, onOpenEmojiPicker: {
+                                showingEmojiPicker = true
                             }, onAddComment: {
                                 handleAddComment()
                             })
@@ -257,6 +260,11 @@ struct NoteEditorView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingEmojiPicker) {
+            EmojiPickerSheet { emoji in
+                insertEmoji(emoji)
+            }
+        }
         .confirmationDialog(
             "Move note to Recently Deleted?",
             isPresented: $showingDeleteConfirmation,
@@ -344,6 +352,25 @@ struct NoteEditorView: View {
             object: nil,
             userInfo: ["query": "@\(handle)"]
         )
+    }
+
+    /// Insert emoji into the editor
+    private func insertEmoji(_ emoji: EmojiItem) {
+        guard let webView = editorWebView else {
+            print("[NoteEditorView] insertEmoji: no webView")
+            return
+        }
+
+        // Insert the emoji shortcode with a trailing space
+        let shortcode = emoji.shortcode
+        let js = "NoteCoveEditor.insertContent(':\(shortcode): ')"
+        webView.evaluateJavaScript(js) { _, error in
+            if let error = error {
+                print("[NoteEditorView] insertEmoji: failed to insert: \(error)")
+            } else {
+                print("[NoteEditorView] insertEmoji: inserted :\(shortcode):")
+            }
+        }
     }
 
     private func handleSelectedPhoto(_ photo: PhotosPickerItem) {
@@ -2180,6 +2207,7 @@ struct TipTapWebView: UIViewRepresentable {
 struct EditorFormattingToolbar: View {
     let webView: WKWebView?
     var onInsertImage: (() -> Void)?
+    var onOpenEmojiPicker: (() -> Void)?
     var onAddComment: (() -> Void)?
     @State private var showingHeadingPicker = false
     @State private var showingListPicker = false
@@ -2268,6 +2296,13 @@ struct EditorFormattingToolbar: View {
 
                 // Image
                 toolbarButton(icon: "photo", action: { onInsertImage?() })
+
+                Divider()
+                    .frame(height: 24)
+                    .padding(.horizontal, 4)
+
+                // Emoji
+                toolbarButton(icon: "face.smiling", action: { onOpenEmojiPicker?() })
 
                 Divider()
                     .frame(height: 24)

@@ -1,6 +1,6 @@
 # Emoji Support Implementation Plan - Phase 1: Pre-installed Emojis
 
-**Overall Progress:** `75%` (Phase 0: Complete ✅, Phase A: Complete ✅, Phase B: Complete ✅, Phase C: Mostly Complete ✅)
+**Overall Progress:** `80%` (Phase 0: Complete ✅, Phase A: Complete ✅, Phase B: Complete ✅, Phase C: Complete ✅)
 
 **Original Prompt:** [PROMPT-SCOPED.md](./PROMPT-SCOPED.md)
 
@@ -252,11 +252,11 @@ This feature will be implemented in 5 sub-phases for iterative testing:
   - [x] ✅ Configured electron.vite.config.ts publicDir
   - [x] ✅ Update PLAN.md
 
-- [ ] 🟥 **iOS**: Generate URLs for bundle resources (deferred to iOS implementation)
-  - [ ] 🟥 Use custom URL scheme (e.g., `notecove://emoji/blob-emoji/blobwink.svg`)
-  - [ ] 🟥 Or use file:// URLs with bundle path
-  - [ ] 🟥 Verify WebView can load bundle resources
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ **iOS**: Generate URLs for bundle resources
+  - [x] ✅ Load SVG images from bundle resources via loadBundleImage helper
+  - [x] ✅ Use Bundle.main.url(forResource:) with subdirectory "emojis"
+  - [x] ✅ Verify WebView can load bundle resources
+  - [x] ✅ Update PLAN.md
 
 ### B3. Blob Emoji Integration ✅
 
@@ -316,15 +316,18 @@ This feature will be implemented in 5 sub-phases for iterative testing:
   - [x] ✅ Opens emoji picker dialog
   - [x] ✅ Update PLAN.md
 
-- [ ] 🟥 **iOS**: Add emoji button to EditorFormattingToolbar (deferred to iOS implementation)
-  - [ ] 🟥 Update `EditorFormattingToolbar` in iOS (SwiftUI)
-  - [ ] 🟥 Open emoji picker sheet
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ **iOS**: Add emoji button to EditorFormattingToolbar
+  - [x] ✅ Created `EmojiPickerSheet.swift` with search, category tabs, and grid layout
+  - [x] ✅ Updated `EditorFormattingToolbar` in iOS (SwiftUI) with emoji button
+  - [x] ✅ Opens emoji picker sheet with `showingEmojiPicker` state
+  - [x] ✅ Inserts emoji shortcode via `NoteCoveEditor.insertContent()`
+  - [x] ✅ Update PLAN.md
 
-- [ ] 🟨 Add "Browse all emojis" button to autocomplete (deferred, not critical)
-  - [ ] 🟨 Button at bottom of EmojiAutocomplete component
-  - [ ] 🟨 Opens full emoji picker
-  - [ ] 🟨 Update PLAN.md
+- [x] ✅ Add "Browse all emojis" button to autocomplete
+  - [x] ✅ Button at bottom of EmojiAutocomplete component
+  - [x] ✅ Opens full emoji picker via `onBrowseAll` callback
+  - [x] ✅ Fixed: autocomplete popup now closes when clicking "Browse all emojis"
+  - [x] ✅ Update PLAN.md
 
 - [x] ✅ Add keyboard shortcut Cmd/Ctrl+E
   - [x] ✅ Opens emoji picker
@@ -408,6 +411,25 @@ This feature will be implemented in 5 sub-phases for iterative testing:
   - [ ] 🟥 Update PLAN.md
 
 **Phase C Checkpoint**: Full emoji picker UI working ✅
+
+### Bug Fixes (Post-Rebase) ✅
+
+- [x] ✅ Fixed autocomplete popup z-index issue
+  - [x] ✅ Autocomplete popup now closes when clicking "Browse all emojis" button
+  - [x] ✅ Added `onClose` callback to EmojiAutocomplete component
+  - [x] ✅ Callback calls `popup?.hide()` to dismiss autocomplete before picker opens
+  - [x] ✅ Update PLAN.md
+
+- [x] ✅ Fixed blob emoji category limit
+  - [x] ✅ Increased category emoji limit from 200 to 1,000 in EmojiPicker.tsx
+  - [x] ✅ Blob category now shows significantly more emojis (was only showing 200 of 2,786)
+  - [x] ✅ Update PLAN.md
+
+- [x] ✅ Updated database schema version
+  - [x] ✅ Rebased onto main branch (moved from v17 to v18)
+  - [x] ✅ Emoji preferences migration moved from v16 → v18 to avoid conflict
+  - [x] ✅ All migrations working correctly
+  - [x] ✅ Update PLAN.md
 
 ---
 

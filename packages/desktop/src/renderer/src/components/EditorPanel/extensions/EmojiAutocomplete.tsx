@@ -14,6 +14,7 @@ interface EmojiItem extends BaseEmoji {
 
 interface EmojiAutocompleteProps extends SuggestionProps<EmojiItem> {
   onBrowseAll?: () => void;
+  onClose?: () => void;
 }
 
 export interface EmojiAutocompleteRef {
@@ -194,6 +195,9 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, EmojiAutocompl
             onClick={() => {
               if (props.onBrowseAll) {
                 props.onBrowseAll();
+              }
+              if (props.onClose) {
+                props.onClose();
               }
             }}
             style={{
