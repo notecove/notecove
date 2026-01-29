@@ -36,6 +36,8 @@ import {
   // Comment icons
   AddComment,
   Comment,
+  // Emoji icon
+  EmojiEmotions,
 } from '@mui/icons-material';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { canAddRow, canAddColumn, canDeleteRow, canDeleteColumn } from './extensions/Table';
@@ -63,6 +65,11 @@ export interface EditorToolbarProps {
    * Called with the button element for popover positioning
    */
   onTableButtonClick?: (buttonElement: HTMLElement) => void;
+  /**
+   * Callback when the emoji button is clicked
+   * Opens the emoji picker dialog
+   */
+  onEmojiButtonClick?: () => void;
   /**
    * Callback when the comment button is clicked
    * Called with the current selection info
@@ -118,6 +125,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   onLinkButtonClick,
   onImageButtonClick,
   onTableButtonClick,
+  onEmojiButtonClick,
   onCommentButtonClick,
   onViewCommentsClick,
   hasTextSelection = false,
@@ -409,6 +417,17 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           data-testid="image-button"
         >
           <AddPhotoAlternate fontSize="small" />
+        </IconButton>
+      </Tooltip>
+
+      <Tooltip title="Insert emoji (⌘E)">
+        <IconButton
+          size="small"
+          onClick={onEmojiButtonClick}
+          aria-label="Insert emoji"
+          data-testid="emoji-button"
+        >
+          <EmojiEmotions fontSize="small" />
         </IconButton>
       </Tooltip>
 

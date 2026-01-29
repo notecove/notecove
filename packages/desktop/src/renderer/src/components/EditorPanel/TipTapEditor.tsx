@@ -54,6 +54,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { ImageContextMenu } from './ImageContextMenu';
 import { TableSizePickerDialog } from './TableSizePickerDialog';
+import { EmojiPicker } from './EmojiPicker';
 import { SearchPanel } from './SearchPanel';
 // LinkPopover, LinkInputPopover, TextAndUrlInputPopover, detectUrlFromSelection are used by useEditorLinkPopovers
 // useWindowState and useNoteScrollPosition are used by useEditorStateRestoration
@@ -159,6 +160,9 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
   // Table size picker state
   const [tableSizePickerAnchor, setTableSizePickerAnchor] = useState<HTMLElement | null>(null);
+
+  // Emoji picker dialog state
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
 
   // Date picker dialog state (for clicking date chips or selecting @date)
   const [datePickerState, setDatePickerState] = useState<{
@@ -1105,6 +1109,34 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     };
   }, [editor]);
 
+  // Listen for Cmd/Ctrl+E to open emoji picker
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
+    if (!editor) return;
+
+    const handleEmojiShortcut = (event: KeyboardEvent) => {
+      // Check for Cmd+E (Mac) or Ctrl+E (Windows/Linux)
+      if ((event.metaKey || event.ctrlKey) && event.key === 'e') {
+        event.preventDefault();
+        console.log('[TipTapEditor] Cmd/Ctrl+E pressed, opening emoji picker');
+        setEmojiPickerOpen(true);
+      }
+    };
+
+    // TipTap 3: editor.view throws if not mounted yet
+    let editorDom: HTMLElement;
+    try {
+      editorDom = editor.view.dom;
+    } catch {
+      return; // Editor not mounted yet
+    }
+    editorDom.addEventListener('keydown', handleEmojiShortcut);
+
+    return () => {
+      editorDom.removeEventListener('keydown', handleEmojiShortcut);
+    };
+  }, [editor]);
+
   // Listen for View Note JSON menu event
   useEffect(() => {
     if (!editor || !noteId) return;
@@ -1219,6 +1251,27 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   };
 
   /**
+   * Handle emoji button click from toolbar
+   * Opens the emoji picker dialog
+   */
+  const handleEmojiButtonClick = () => {
+    setEmojiPickerOpen(true);
+  };
+
+  /**
+   * Handle emoji selection from picker
+   * Inserts the emoji shortcode at the cursor position
+   */
+  const handleEmojiSelect = (emoji: { shortcode: string }) => {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
+    if (!editor) return;
+
+    console.log('[TipTapEditor] Inserting emoji:', emoji.shortcode);
+    // Insert emoji as :shortcode: which will be rendered by the Emoji extension
+    editor.chain().focus().insertContent(`:${emoji.shortcode}: `).run();
+  };
+
+  /**
    * Handle date selection from date picker dialog
    * Replaces the date text at the stored position
    */
@@ -1278,6 +1331,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         onLinkButtonClick={handleLinkButtonClick}
         onImageButtonClick={() => void handleImageButtonClick()}
         onTableButtonClick={handleTableButtonClick}
+        onEmojiButtonClick={handleEmojiButtonClick}
         onCommentButtonClick={handleCommentButtonClick}
         {...(onViewComments && { onViewCommentsClick: onViewComments })}
         hasTextSelection={hasTextSelection}
@@ -1401,6 +1455,14 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
           setTableSizePickerAnchor(null);
         }}
         onSelect={handleTableSizeSelect}
+      />
+      {/* Emoji picker dialog */}
+      <EmojiPicker
+        open={emojiPickerOpen}
+        onClose={() => {
+          setEmojiPickerOpen(false);
+        }}
+        onSelect={handleEmojiSelect}
       />
       {/* Date picker dialog for editing dates */}
       <DatePickerDialog
