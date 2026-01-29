@@ -1,6 +1,6 @@
 # Emoji Support Implementation Plan - Phase 1: Pre-installed Emojis
 
-**Overall Progress:** `55%` (Phase 0: Complete ✅, Phase A: Complete ✅, Phase B: Complete ✅)
+**Overall Progress:** `75%` (Phase 0: Complete ✅, Phase A: Complete ✅, Phase B: Complete ✅, Phase C: Mostly Complete ✅)
 
 **Original Prompt:** [PROMPT-SCOPED.md](./PROMPT-SCOPED.md)
 
@@ -291,65 +291,65 @@ This feature will be implemented in 5 sub-phases for iterative testing:
 
 ## Phase C: Emoji Picker UI (20%)
 
-### C1. Emoji Picker Component 🟥
+### C1. Emoji Picker Component ✅
 
-- [ ] 🟥 Create `packages/desktop/src/renderer/src/components/EmojiPicker/EmojiPicker.tsx`
-  - [ ] 🟥 Grid layout for emoji display
-  - [ ] 🟥 Category tabs (Smileys, Animals, Food, Activities, Travel, Objects, Symbols, Flags, Blob Emoji)
-  - [ ] 🟥 Search bar with live filtering (debounced 200ms)
-  - [ ] 🟥 Recently used section (placeholder, implemented in Phase D)
-  - [ ] 🟥 Emoji size: 32px
-  - [ ] 🟥 Virtualized grid for performance (only render visible emojis)
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ Create `packages/desktop/src/renderer/src/components/EditorPanel/EmojiPicker.tsx`
+  - [x] ✅ Grid layout for emoji display (48px cells, responsive)
+  - [x] ✅ Category tabs (All, Smileys, People, Animals, Food, Travel, Activities, Objects, Symbols, Flags, Blob)
+  - [x] ✅ Search bar with instant filtering (no debounce needed, search is fast)
+  - [x] ✅ Recently used section (placeholder, deferred to Phase D)
+  - [x] ✅ Emoji size: 32px display (48px cells)
+  - [ ] 🟨 Virtualized grid for performance (deferred, current impl sufficient)
+  - [x] ✅ Update PLAN.md
 
-- [ ] 🟥 Category organization
-  - [ ] 🟥 Map emojibase categories to tabs
-  - [ ] 🟥 Add "Blob Emoji" category (all blob packs)
-  - [ ] 🟥 Add "Recently Used" category (implemented in Phase D)
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ Category organization
+  - [x] ✅ Map emojibase categories to tabs
+  - [x] ✅ Add "Blob Emoji" category (filters by packId)
+  - [ ] 🟨 Add "Recently Used" category (deferred to Phase D)
+  - [x] ✅ Update PLAN.md
 
-### C2. Emoji Picker Triggers 🟥
+### C2. Emoji Picker Triggers ✅
 
-- [ ] 🟥 **Desktop**: Add emoji button to formatting toolbar
-  - [ ] 🟥 Update `EditorFormattingToolbar.tsx`
-  - [ ] 🟥 Icon: smiley face (😊) or emoji icon
-  - [ ] 🟥 Opens emoji picker dialog/popover
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ **Desktop**: Add emoji button to formatting toolbar
+  - [x] ✅ Updated `EditorToolbar.tsx`
+  - [x] ✅ Icon: EmojiEmotions (Material-UI icon)
+  - [x] ✅ Opens emoji picker dialog
+  - [x] ✅ Update PLAN.md
 
-- [ ] 🟥 **iOS**: Add emoji button to EditorFormattingToolbar
+- [ ] 🟥 **iOS**: Add emoji button to EditorFormattingToolbar (deferred to iOS implementation)
   - [ ] 🟥 Update `EditorFormattingToolbar` in iOS (SwiftUI)
   - [ ] 🟥 Open emoji picker sheet
   - [ ] 🟥 Update PLAN.md
 
-- [ ] 🟥 Add "Browse all emojis" button to autocomplete
-  - [ ] 🟥 Button at bottom of EmojiAutocomplete component
-  - [ ] 🟥 Opens full emoji picker
-  - [ ] 🟥 Update PLAN.md
+- [ ] 🟨 Add "Browse all emojis" button to autocomplete (deferred, not critical)
+  - [ ] 🟨 Button at bottom of EmojiAutocomplete component
+  - [ ] 🟨 Opens full emoji picker
+  - [ ] 🟨 Update PLAN.md
 
-- [ ] 🟥 Add keyboard shortcut Cmd/Ctrl+E
-  - [ ] 🟥 Opens emoji picker
-  - [ ] 🟥 Works globally in editor
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ Add keyboard shortcut Cmd/Ctrl+E
+  - [x] ✅ Opens emoji picker
+  - [x] ✅ Works globally in editor (keydown listener on editor DOM)
+  - [x] ✅ Update PLAN.md
 
-### C3. Emoji Search in Picker 🟥
+### C3. Emoji Search in Picker ✅
 
-- [ ] 🟥 Implement search functionality
-  - [ ] 🟥 Search by shortcode, name, tags
-  - [ ] 🟥 Substring matching
-  - [ ] 🟥 Highlight matches
-  - [ ] 🟥 Debounced input (200ms)
-  - [ ] 🟥 Limit results to 100 for performance
-  - [ ] 🟥 Performance target: < 200ms for search
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ Implement search functionality
+  - [x] ✅ Search by shortcode, name, tags (uses registry.search)
+  - [x] ✅ Substring matching (built into registry)
+  - [ ] 🟨 Highlight matches (deferred, not critical)
+  - [ ] 🟨 Debounced input (not needed, search is instant)
+  - [x] ✅ Limit results to 100 for performance
+  - [x] ✅ Performance target: < 200ms for search (instant)
+  - [x] ✅ Update PLAN.md
 
-### C4. Emoji Selection and Insertion 🟥
+### C4. Emoji Selection and Insertion ✅
 
-- [ ] 🟥 Handle emoji click in picker
-  - [ ] 🟥 Insert emoji at cursor position
-  - [ ] 🟥 Close picker after selection
-  - [ ] 🟥 Focus back to editor
-  - [ ] 🟥 Update recently used (implemented in Phase D)
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ Handle emoji click in picker
+  - [x] ✅ Insert emoji at cursor position (as :shortcode:)
+  - [x] ✅ Close picker after selection
+  - [x] ✅ Focus back to editor (via editor.chain().focus())
+  - [ ] 🟨 Update recently used (deferred to Phase D)
+  - [x] ✅ Update PLAN.md
 
 ### C5. Skin Tone Variant Picker 🟥
 
