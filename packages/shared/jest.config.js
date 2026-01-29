@@ -16,6 +16,7 @@ export default {
   },
   transformIgnorePatterns: ['node_modules/(?!(uuid|marked)/)'],
   testMatch: ['**/__tests__/**/*.test.ts'],
+  testPathIgnorePatterns: ['/node_modules/', '\\.e2e\\.test\\.ts$'],
   collectCoverageFrom: [
     'src/**/*.ts',
     '!src/**/*.d.ts',

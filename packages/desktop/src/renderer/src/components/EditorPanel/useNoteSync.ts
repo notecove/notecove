@@ -211,15 +211,27 @@ export function useNoteSync(
       // unrelated state changes trigger useEffect re-runs)
       if (loadedNoteIdRef.current === noteId) {
         console.log(`[useNoteSync] Note ${noteId} already loaded, skipping duplicate load`);
+        // Even though we skip the full load, we still need to set up editor state
+        // in case this is a remount with a fresh Y.Doc that needs the data
+        if (yDoc.getXmlFragment('content').length === 0) {
+          console.log(
+            `[useNoteSync] Y.Doc is empty on remount, fetching state again for ${noteId}`
+          );
+          try {
+            setLoadingState(true);
+            const state = await window.electronAPI.note.getState(noteId);
+            Y.applyUpdate(yDoc, state, 'load');
+            console.log(`[useNoteSync] Reapplied state to fresh Y.Doc for ${noteId}`);
+            editor.setEditable(!readOnly);
+            setLoadingState(false);
+            onNoteLoaded?.();
+          } catch (error) {
+            console.error(`Failed to reapply state for note ${noteId}:`, error);
+            setLoadingState(false);
+          }
+        }
         return;
       }
-
-      // CRITICAL: Set the ref IMMEDIATELY to prevent duplicate loads from concurrent effect runs
-      // (React StrictMode or fast navigation can trigger multiple effect runs before load completes)
-      console.log(
-        `[useNoteSync] FIX ACTIVE - Setting loadedNoteIdRef to ${noteId} before IPC call`
-      );
-      loadedNoteIdRef.current = noteId;
 
       try {
         setLoadingState(true);
@@ -240,14 +252,25 @@ export function useNoteSync(
         const state = await window.electronAPI.note.getState(noteId);
         console.log(`[useNoteSync] Got state from main process, size: ${state.length} bytes`);
 
+        // Apply the state to our local Yjs document with 'load' origin
+        // This must happen even if component became inactive, since Y.Doc is shared
+        // and subsequent mounts need the data to be present
+        Y.applyUpdate(yDoc, state, 'load');
+        console.log(`[useNoteSync] Applied state to Y.Doc for note ${noteId}`);
+
+        // Mark note as loaded AFTER state is applied (not before)
+        // This ensures subsequent mounts can trust that the note data is available
+        loadedNoteIdRef.current = noteId;
+
+        // If component became inactive during the async operations, skip editor setup
+        // but still clear loading state to prevent stuck spinners
         if (!isActive) {
+          console.log(
+            `[useNoteSync] Component unmounted during load, skipping editor setup but state is applied`
+          );
+          setLoadingState(false);
           return;
         }
-
-        // Apply the state to our local Yjs document with 'load' origin
-        // Since this editor instance is created fresh for each note (via key prop),
-        // the yDoc is empty and we don't need to clear it first
-        Y.applyUpdate(yDoc, state, 'load');
 
         // Check if this is a newly created note and set up initial formatting
         // Only apply H1 formatting to notes that were just created, not existing empty notes

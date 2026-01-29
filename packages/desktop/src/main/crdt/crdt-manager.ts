@@ -42,6 +42,9 @@ export class CRDTManagerImpl implements CRDTManager {
   // Operation queues for serializing folder tree reloads per SD
   // Prevents concurrent reloads from interfering with each other
   private folderReloadQueues = new Map<string, Promise<void>>();
+  // Operation queues for serializing loadNote() calls per note
+  // Prevents concurrent loads of the same note
+  private loadNoteQueues = new Map<string, Promise<Y.Doc>>();
 
   constructor(
     private storageManager: AppendLogManager,
@@ -165,87 +168,110 @@ export class CRDTManagerImpl implements CRDTManager {
       return existing.snapshot.getDoc();
     }
 
-    console.log(`[CRDT Manager] Cold loading note ${noteId} from storage`);
-    // Track cold load time
-    const loadStartTime = Date.now();
-
-    // If sdId not provided, try to determine it from existing updates
-    const noteSdId = sdId ?? (await this.getNoteSdId(noteId));
-
-    // Check if this is a task (Phase 4: separate task storage)
-    // If caller provided isTask hint, use it (avoids database query during first-time sync)
-    // Otherwise query database to determine item type
-    const itemIsTask = isTask ?? (await this.isTask(noteId));
-
-    // Load from storage with retry logic for transient errors
-    // (e.g., truncated files during cloud sync)
-    const snapshot = await this.loadNoteWithRetry(noteSdId, noteId, itemIsTask);
-
-    // Create NoteDoc wrapper using the snapshot's doc
-    const noteDoc = new NoteDoc(noteId, snapshot.getDoc());
-    const doc = snapshot.getDoc();
-
-    // Store document state
-    const now = Date.now();
-    this.documents.set(noteId, {
-      snapshot,
-      noteDoc,
-      noteId,
-      sdId: noteSdId,
-      isTask: itemIsTask,
-      refCount: 1,
-      lastModified: now,
-      editCount: 0,
-      lastSnapshotCheck: now,
-      lastSnapshotCreated: now,
-      snapshotInProgress: false, // Prevents concurrent snapshots
-    });
-
-    // Register with comment observer for live sync
-    if (this.commentObserver) {
-      this.commentObserver.registerNote(noteId, noteDoc);
+    // Check if there's already a load in progress for this note
+    const existingLoad = this.loadNoteQueues.get(noteId);
+    if (existingLoad) {
+      console.log(
+        `[CRDT Manager] Note ${noteId} is already being loaded, waiting for in-progress load...`
+      );
+      return await existingLoad;
     }
 
-    // Set up update listener to write changes to disk
-    doc.on('update', (update: Uint8Array, origin: unknown) => {
-      // Skip handling if this update came from reload (to avoid duplicate writes)
-      // The updates from reload are already on disk, we just need to broadcast them
-      if (origin === 'reload') {
-        // Broadcast to renderer windows
-        this.broadcastUpdate(noteId, update);
-        return;
-      }
+    console.log(`[CRDT Manager] Cold loading note ${noteId} from storage`);
 
-      // Skip handling if this update came from applyUpdate() via IPC
-      // The update was already written to disk by applyUpdate(), so we don't need to
-      // call handleUpdate() which would write it again (double-write bug fix)
-      if (origin === 'ipc') {
-        // Don't broadcast here - applyUpdate() handles broadcasting after the write completes
-        return;
-      }
+    // Create a promise for the load operation and store it in the queue
+    const loadPromise = (async (): Promise<Y.Doc> => {
+      try {
+        // Track cold load time
+        const loadStartTime = Date.now();
 
-      const updatePromise = this.handleUpdate(noteId, update)
-        .then(() => {
-          // Broadcast to all windows and web clients after successful disk write
-          this.broadcastUpdate(noteId, update);
-        })
-        .catch((error: Error) => {
-          console.error(`Failed to handle update for note ${noteId}:`, error);
-        })
-        .finally(() => {
-          // Remove from pending set when complete
-          this.pendingUpdates.delete(updatePromise);
+        // If sdId not provided, try to determine it from existing updates
+        const noteSdId = sdId ?? (await this.getNoteSdId(noteId));
+
+        // Check if this is a task (Phase 4: separate task storage)
+        // If caller provided isTask hint, use it (avoids database query during first-time sync)
+        // Otherwise query database to determine item type
+        const itemIsTask = isTask ?? (await this.isTask(noteId));
+
+        // Load from storage with retry logic for transient errors
+        // (e.g., truncated files during cloud sync)
+        const snapshot = await this.loadNoteWithRetry(noteSdId, noteId, itemIsTask);
+
+        // Create NoteDoc wrapper using the snapshot's doc
+        const noteDoc = new NoteDoc(noteId, snapshot.getDoc());
+        const doc = snapshot.getDoc();
+
+        // Store document state
+        const now = Date.now();
+        this.documents.set(noteId, {
+          snapshot,
+          noteDoc,
+          noteId,
+          sdId: noteSdId,
+          isTask: itemIsTask,
+          refCount: 1,
+          lastModified: now,
+          editCount: 0,
+          lastSnapshotCheck: now,
+          lastSnapshotCreated: now,
+          snapshotInProgress: false, // Prevents concurrent snapshots
         });
 
-      // Track this update for graceful shutdown
-      this.pendingUpdates.add(updatePromise);
-    });
+        // Register with comment observer for live sync
+        if (this.commentObserver) {
+          this.commentObserver.registerNote(noteId, noteDoc);
+        }
 
-    // Record cold load metrics
-    const loadDuration = Date.now() - loadStartTime;
-    getCRDTMetrics().recordColdLoad(loadDuration, { note_id: noteId, sd_id: noteSdId });
+        // Set up update listener to write changes to disk
+        doc.on('update', (update: Uint8Array, origin: unknown) => {
+          // Skip handling if this update came from reload (to avoid duplicate writes)
+          // The updates from reload are already on disk, we just need to broadcast them
+          if (origin === 'reload') {
+            // Broadcast to renderer windows
+            this.broadcastUpdate(noteId, update);
+            return;
+          }
 
-    return doc;
+          // Skip handling if this update came from applyUpdate() via IPC
+          // The update was already written to disk by applyUpdate(), so we don't need to
+          // call handleUpdate() which would write it again (double-write bug fix)
+          if (origin === 'ipc') {
+            // Don't broadcast here - applyUpdate() handles broadcasting after the write completes
+            return;
+          }
+
+          const updatePromise = this.handleUpdate(noteId, update)
+            .then(() => {
+              // Broadcast to all windows and web clients after successful disk write
+              this.broadcastUpdate(noteId, update);
+            })
+            .catch((error: Error) => {
+              console.error(`Failed to handle update for note ${noteId}:`, error);
+            })
+            .finally(() => {
+              // Remove from pending set when complete
+              this.pendingUpdates.delete(updatePromise);
+            });
+
+          // Track this update for graceful shutdown
+          this.pendingUpdates.add(updatePromise);
+        });
+
+        // Record cold load metrics
+        const loadDuration = Date.now() - loadStartTime;
+        getCRDTMetrics().recordColdLoad(loadDuration, { note_id: noteId, sd_id: noteSdId });
+
+        return doc;
+      } finally {
+        // Clean up queue entry when done (success or error)
+        this.loadNoteQueues.delete(noteId);
+      }
+    })();
+
+    // Store the load promise so concurrent calls wait for it
+    this.loadNoteQueues.set(noteId, loadPromise);
+
+    return loadPromise;
   }
 
   async unloadNote(noteId: string): Promise<void> {

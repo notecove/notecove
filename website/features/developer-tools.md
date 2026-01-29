@@ -507,6 +507,6 @@ These tools are for debugging and understanding, not for making changes.
 ## Related Documentation
 
 - [Storage Architecture](/architecture/storage-architecture) - How data is stored
-- [Sync Coordination](/technical_documents/sync-coordination) - Activity and deletion logs
+- [Sync Mechanism](/architecture/sync-mechanism) - Activity and deletion logs
 - [Storage Migration](/guide/storage-migration) - Migration process and verification
 - [Backup & Recovery](/guide/backup-recovery) - Protecting your data

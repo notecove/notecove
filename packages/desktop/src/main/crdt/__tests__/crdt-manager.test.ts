@@ -297,6 +297,93 @@ describe('CRDTManagerImpl', () => {
     });
   });
 
+  describe('loadNote', () => {
+    // Use real timers for these tests since they involve real async operations
+    beforeEach(() => {
+      jest.useRealTimers();
+    });
+
+    afterEach(() => {
+      jest.useFakeTimers();
+    });
+
+    it('should deduplicate concurrent loads of the same note', async () => {
+      // Track how many times loadNote is called on the storage manager
+      let loadCallCount = 0;
+      mockStorageManager.loadNote = jest.fn().mockImplementation(async () => {
+        loadCallCount++;
+        // Simulate async disk read with a delay
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        const doc = new Y.Doc();
+        return {
+          doc,
+          vectorClock: {},
+        };
+      });
+
+      // Call loadNote 5 times concurrently for the same note
+      const loadPromises = [
+        manager.loadNote('concurrent-note', 'test-sd'),
+        manager.loadNote('concurrent-note', 'test-sd'),
+        manager.loadNote('concurrent-note', 'test-sd'),
+        manager.loadNote('concurrent-note', 'test-sd'),
+        manager.loadNote('concurrent-note', 'test-sd'),
+      ];
+
+      // Wait for all loads to complete
+      const docs = await Promise.all(loadPromises);
+
+      // All 5 calls should return the same Y.Doc instance
+      expect(docs[0]).toBe(docs[1]);
+      expect(docs[1]).toBe(docs[2]);
+      expect(docs[2]).toBe(docs[3]);
+      expect(docs[3]).toBe(docs[4]);
+
+      // Storage manager should only be called ONCE (not 5 times)
+      expect(loadCallCount).toBe(1);
+      expect(mockStorageManager.loadNote).toHaveBeenCalledTimes(1);
+
+      // Note should have refCount of 5 (all 5 loads registered)
+      expect(manager.getLoadedNotes()).toContain('concurrent-note');
+    });
+
+    it('should handle concurrent loads of different notes independently', async () => {
+      let loadCallCount = 0;
+      mockStorageManager.loadNote = jest.fn().mockImplementation(async (_sdId, _noteId) => {
+        loadCallCount++;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        const doc = new Y.Doc();
+        return {
+          doc,
+          vectorClock: {},
+        };
+      });
+
+      // Load 3 different notes concurrently
+      const loadPromises = [
+        manager.loadNote('note-1', 'test-sd'),
+        manager.loadNote('note-2', 'test-sd'),
+        manager.loadNote('note-3', 'test-sd'),
+      ];
+
+      const docs = await Promise.all(loadPromises);
+
+      // Each note should get its own Y.Doc instance
+      expect(docs[0]).not.toBe(docs[1]);
+      expect(docs[1]).not.toBe(docs[2]);
+      expect(docs[0]).not.toBe(docs[2]);
+
+      // Storage manager should be called 3 times (once per unique note)
+      expect(loadCallCount).toBe(3);
+      expect(mockStorageManager.loadNote).toHaveBeenCalledTimes(3);
+
+      // All 3 notes should be loaded
+      expect(manager.getLoadedNotes()).toContain('note-1');
+      expect(manager.getLoadedNotes()).toContain('note-2');
+      expect(manager.getLoadedNotes()).toContain('note-3');
+    });
+  });
+
   describe('applyUpdate', () => {
     it('should throw for non-loaded notes', async () => {
       const update = Y.encodeStateAsUpdate(new Y.Doc());

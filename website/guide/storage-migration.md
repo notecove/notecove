@@ -353,6 +353,6 @@ When asking for help, include:
 ## Related Documentation
 
 - [Storage Architecture](/architecture/storage-architecture)
-- [Sync Coordination](/technical_documents/sync-coordination)
+- [Sync Mechanism](/architecture/sync-mechanism)
 - [Backup and Recovery](/guide/backup-recovery)
 - [Sync Configuration](/guide/sync-configuration)
