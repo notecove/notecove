@@ -515,6 +515,7 @@ export interface OEmbedFetchCache {
  * - v15: Added task_board_positions table for per-board task positioning in custom boards
  * - v16: Added projects_sync_state table (singleton per SD) for generalized config entity storage
  * - v17: Added task_sync_state table for CRDT sync state tracking of tasks
+ * - v18: Added emoji preference columns to users table (emoji_recently_used, emoji_skin_tone_preference, emoji_animations_disabled)
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -522,7 +523,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 /**
  * SQL schema definitions
@@ -666,6 +667,10 @@ export const SCHEMA_SQL = {
 
   /**
    * Users table
+   *
+   * Note: emoji_recently_used, emoji_skin_tone_preference, and emoji_animations_disabled
+   * columns are added via migration v16 for existing databases. For new databases,
+   * the migration also runs to ensure these columns are created.
    */
   users: `
     CREATE TABLE IF NOT EXISTS users (

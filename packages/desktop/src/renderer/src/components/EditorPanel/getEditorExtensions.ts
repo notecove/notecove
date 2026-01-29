@@ -12,6 +12,7 @@ import { SearchAndReplace } from './extensions/SearchAndReplace';
 import * as Y from 'yjs';
 import { Hashtag } from './extensions/Hashtag';
 import { AtMention } from './extensions/AtMention';
+import { Emoji } from './extensions/Emoji';
 import { MentionNode, type MentionNodeAttributes } from './extensions/MentionNode';
 import { DateChip } from './extensions/DateChip';
 import { InterNoteLink } from './extensions/InterNoteLink';
@@ -98,6 +99,8 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     Hashtag,
     // Add AtMention extension for @date and @mention support
     AtMention,
+    // Add Emoji extension for :emoji: support
+    Emoji,
     // Add MentionNode for inline user mention chips
     MentionNode.configure({
       onMentionClick: callbacks.onMentionClick,

@@ -213,6 +213,11 @@ export class SchemaRepository {
       await this.migrateToVersion18();
     }
 
+    // Migration v18 -> v19: Add emoji preference columns to users table
+    if (fromVersion < 19) {
+      await this.migrateToVersion19();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -503,5 +508,51 @@ export class SchemaRepository {
     console.log(
       '[Database] FTS tables will be repopulated with resolved links as notes are discovered'
     );
+  }
+
+  /**
+   * Migration to version 19:
+   * - Add emoji preference columns to users table
+   *   - emoji_recently_used: JSON array of recently used emoji shortcodes
+   *   - emoji_skin_tone_preference: Integer 0-5 (0=neutral, 1-5=skin tones)
+   *   - emoji_animations_disabled: Boolean flag to disable animated emojis
+   */
+  private async migrateToVersion19(): Promise<void> {
+    console.log('[Database] Migrating to v19: Adding emoji preference columns to users table');
+
+    // Check if columns already exist (idempotent migration)
+    const tableInfo = await this.adapter.all<{ name: string }>("PRAGMA table_info('users')");
+    const columnNames = tableInfo.map((col) => col.name);
+
+    // Add emoji_recently_used column if it doesn't exist
+    if (!columnNames.includes('emoji_recently_used')) {
+      await this.adapter.exec('ALTER TABLE users ADD COLUMN emoji_recently_used TEXT');
+      console.log('[Database] Added emoji_recently_used column to users');
+    }
+
+    // Add emoji_skin_tone_preference column if it doesn't exist
+    if (!columnNames.includes('emoji_skin_tone_preference')) {
+      await this.adapter.exec(
+        'ALTER TABLE users ADD COLUMN emoji_skin_tone_preference INTEGER DEFAULT 0'
+      );
+      console.log(
+        '[Database] Added emoji_skin_tone_preference column to users (default 0=neutral)'
+      );
+    }
+
+    // Add emoji_animations_disabled column if it doesn't exist
+    if (!columnNames.includes('emoji_animations_disabled')) {
+      await this.adapter.exec(
+        'ALTER TABLE users ADD COLUMN emoji_animations_disabled INTEGER DEFAULT 0'
+      );
+      console.log('[Database] Added emoji_animations_disabled column to users (default 0=enabled)');
+    }
+
+    // Record the migration
+    await this.recordVersion(
+      19,
+      'Added emoji preference columns to users table (emoji_recently_used, emoji_skin_tone_preference, emoji_animations_disabled)'
+    );
+    console.log('[Database] Migration to v19 complete');
   }
 }

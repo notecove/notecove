@@ -1,0 +1,220 @@
+/**
+ * Emoji Autocomplete Component
+ * Grid-based emoji picker for autocomplete (5 wide × 4 tall = 20 emojis)
+ */
+
+import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import type { SuggestionProps } from '@tiptap/suggestion';
+import type { Emoji as BaseEmoji } from '@notecove/shared';
+
+interface EmojiItem extends BaseEmoji {
+  score: number;
+}
+
+export interface EmojiAutocompleteRef {
+  onKeyDown: (props: { event: KeyboardEvent }) => boolean;
+}
+
+export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProps<EmojiItem>>(
+  (props, ref) => {
+    const [selectedIndex, setSelectedIndex] = useState(0);
+
+    const items = props.items as EmojiItem[];
+
+    useEffect(() => {
+      setSelectedIndex(0);
+    }, [items]);
+
+    const selectItem = (index: number) => {
+      const item = items[index];
+      if (item) {
+        props.command({ shortcode: item.shortcode } as any);
+      }
+    };
+
+    const upHandler = () => {
+      // Move up in grid (5 columns)
+      const newIndex = selectedIndex - 5;
+      setSelectedIndex(newIndex >= 0 ? newIndex : selectedIndex);
+    };
+
+    const downHandler = () => {
+      // Move down in grid (5 columns)
+      const newIndex = selectedIndex + 5;
+      setSelectedIndex(newIndex < items.length ? newIndex : selectedIndex);
+    };
+
+    const leftHandler = () => {
+      const newIndex = selectedIndex - 1;
+      setSelectedIndex(newIndex >= 0 ? newIndex : items.length - 1);
+    };
+
+    const rightHandler = () => {
+      const newIndex = selectedIndex + 1;
+      setSelectedIndex(newIndex < items.length ? newIndex : 0);
+    };
+
+    const enterHandler = () => {
+      selectItem(selectedIndex);
+    };
+
+    useImperativeHandle(ref, () => ({
+      onKeyDown: ({ event }) => {
+        if (event.key === 'ArrowUp') {
+          upHandler();
+          return true;
+        }
+
+        if (event.key === 'ArrowDown') {
+          downHandler();
+          return true;
+        }
+
+        if (event.key === 'ArrowLeft') {
+          leftHandler();
+          return true;
+        }
+
+        if (event.key === 'ArrowRight') {
+          rightHandler();
+          return true;
+        }
+
+        if (event.key === 'Enter' || event.key === 'Tab') {
+          enterHandler();
+          return true;
+        }
+
+        return false;
+      },
+    }));
+
+    if (items.length === 0) {
+      return (
+        <div
+          className="emoji-autocomplete"
+          style={{
+            padding: '8px',
+            backgroundColor: 'var(--background-paper)',
+            border: '1px solid var(--divider)',
+            borderRadius: '4px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+          }}
+        >
+          <div style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>No emojis found</div>
+        </div>
+      );
+    }
+
+    // Take up to 20 emojis (5 wide × 4 tall)
+    const displayItems = items.slice(0, 20);
+
+    return (
+      <div
+        className="emoji-autocomplete"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(5, 1fr)',
+          gap: '4px',
+          padding: '8px',
+          backgroundColor: 'var(--background-paper)',
+          border: '1px solid var(--divider)',
+          borderRadius: '4px',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+          maxWidth: '240px', // 5 emojis × ~40px each + padding
+        }}
+      >
+        {displayItems.map((item, index) => (
+          <button
+            key={`${item.shortcode}-${index}`}
+            type="button"
+            className={`emoji-autocomplete-item${index === selectedIndex ? ' selected' : ''}`}
+            onClick={() => selectItem(index)}
+            onMouseEnter={() => setSelectedIndex(index)}
+            style={{
+              width: '40px',
+              height: '40px',
+              padding: '4px',
+              border: 'none',
+              borderRadius: '4px',
+              backgroundColor:
+                index === selectedIndex
+                  ? 'var(--action-hover, rgba(0, 0, 0, 0.08))'
+                  : 'transparent',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '24px',
+              transition: 'background-color 0.1s',
+            }}
+            title={`:${item.shortcode}:`}
+          >
+            {item.unicode ? (
+              // Unicode emoji
+              <span
+                style={{
+                  fontSize: '24px',
+                  lineHeight: '1',
+                }}
+              >
+                {item.unicode}
+              </span>
+            ) : item.imageUrl ? (
+              // Custom emoji
+              <img
+                src={item.imageUrl}
+                alt={`:${item.shortcode}:`}
+                style={{
+                  width: '24px',
+                  height: '24px',
+                  objectFit: 'contain',
+                }}
+              />
+            ) : null}
+          </button>
+        ))}
+
+        {/* "Browse all emojis" button at the bottom */}
+        <div
+          style={{
+            gridColumn: '1 / -1',
+            paddingTop: '4px',
+            borderTop: '1px solid var(--divider)',
+            marginTop: '4px',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              // TODO: Open full emoji picker
+              console.log('[Emoji] Browse all emojis clicked (not implemented yet)');
+            }}
+            style={{
+              width: '100%',
+              padding: '6px 8px',
+              border: 'none',
+              borderRadius: '4px',
+              backgroundColor: 'transparent',
+              color: 'var(--text-secondary)',
+              fontSize: '12px',
+              cursor: 'pointer',
+              textAlign: 'center',
+              transition: 'background-color 0.1s',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = 'var(--action-hover, rgba(0, 0, 0, 0.08))';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = 'transparent';
+            }}
+          >
+            Browse all emojis
+          </button>
+        </div>
+      </div>
+    );
+  }
+);
+
+EmojiAutocomplete.displayName = 'EmojiAutocomplete';

@@ -221,6 +221,42 @@ export function getTipTapEditorStyles(
           borderBottomStyle: 'solid',
         },
       },
+      // Emoji styling
+      '& .emoji': {
+        display: 'inline-block',
+        verticalAlign: 'middle',
+        fontSize: '1.25em',
+        lineHeight: '1',
+        margin: '0 0.05em',
+      },
+      '& .emoji-unicode': {
+        // Unicode emojis render as native text - just need sizing
+        fontFamily:
+          'Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, Android Emoji, EmojiSymbols',
+      },
+      '& .emoji-custom': {
+        // Custom emojis render as images
+        width: '1.25em',
+        height: '1.25em',
+        objectFit: 'contain',
+      },
+      '& .emoji-animated': {
+        // Animated emojis (WebP, SVG with animation, etc.)
+        // Animations can be disabled via .disable-animations class on parent
+      },
+      '& .emoji-hidden': {
+        // Hide the original :shortcode: text when rendered as emoji
+        display: 'none',
+      },
+      '& .emoji-error': {
+        // Fallback styling when emoji image fails to load
+        color: theme.palette.error.main,
+        fontStyle: 'italic',
+      },
+      // Disable emoji animations when preference is set
+      '&.disable-animations .emoji-animated': {
+        animationPlayState: 'paused !important',
+      },
       // Hide the original [[note-id]] text when displaying title
       // Using font-size: 0 instead of display: none to keep the element in document flow.
       // This prevents scroll jumping when cursor moves through the hidden text,
