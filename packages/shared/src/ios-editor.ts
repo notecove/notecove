@@ -1267,7 +1267,8 @@ function renderAtMentionItems() {
   } else if (dateItems.length > 0) {
     // Show hint if there are no users but there are dates
     const hint = document.createElement('div');
-    hint.style.cssText = 'padding: 12px; font-size: 12px; color: #666; font-style: italic; text-align: center;';
+    hint.style.cssText =
+      'padding: 12px; font-size: 12px; color: #666; font-style: italic; text-align: center;';
     hint.textContent = 'Set up your @handle in Settings to mention people';
     atMentionPopup.appendChild(hint);
   }
@@ -1471,14 +1472,16 @@ function createAtMentionSuggestion(): Partial<SuggestionOptions<MentionItem>> {
           }
 
           if (props.event.key === 'ArrowDown') {
-            atMentionSelectedIndex = (atMentionSelectedIndex + 1) % Math.max(1, atMentionItems.length);
+            atMentionSelectedIndex =
+              (atMentionSelectedIndex + 1) % Math.max(1, atMentionItems.length);
             renderAtMentionItems();
             return true;
           }
 
           if (props.event.key === 'ArrowUp') {
             atMentionSelectedIndex =
-              (atMentionSelectedIndex - 1 + atMentionItems.length) % Math.max(1, atMentionItems.length);
+              (atMentionSelectedIndex - 1 + atMentionItems.length) %
+              Math.max(1, atMentionItems.length);
             renderAtMentionItems();
             return true;
           }
@@ -4664,7 +4667,9 @@ const NoteCoveEditor = {
    * Inserts the selected date at the stored position.
    */
   handleDatePickerResult(requestId: string, selectedDate: string) {
-    console.log(`[NoteCoveEditor] handleDatePickerResult: requestId=${requestId}, date=${selectedDate}`);
+    console.log(
+      `[NoteCoveEditor] handleDatePickerResult: requestId=${requestId}, date=${selectedDate}`
+    );
 
     const callback = datePickerCallbacks.get(requestId);
     if (!callback) {
@@ -4703,7 +4708,9 @@ const NoteCoveEditor = {
             // Replace the old date with the new one
             tr.replaceWith(from, to, state.schema.text(selectedDate));
             dispatch(tr);
-            console.log(`[NoteCoveEditor] Replaced date at ${from}-${to}: ${match.date} -> ${selectedDate}`);
+            console.log(
+              `[NoteCoveEditor] Replaced date at ${from}-${to}: ${match.date} -> ${selectedDate}`
+            );
             break;
           }
         }

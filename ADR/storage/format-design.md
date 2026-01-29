@@ -1,13 +1,13 @@
 ---
 status: active
-date: 2025-11-22
+date: 2026-01-29
 tags: [storage, crdt, yjs, file-format, sync]
 ---
 
 # NoteCove Storage Format Design Document
 
-Version: 2.0
-Date: 2025-11-22
+Version: 3.0
+Date: 2026-01-29
 Status: Final Design
 
 ## Overview
@@ -32,48 +32,83 @@ NoteCove uses a file-based CRDT storage system designed for reliable sync across
 {SD_ROOT}/
 ├── SD_ID                           # UUID identifying this storage directory
 ├── SD_VERSION                      # Format version (currently "1")
+├── profiles/
+│   └── {profileId}.json            # Profile presence announcement
 ├── notes/
-│   └── {noteId}/
+│   └── {first}/{second}/{noteId}/  # Two-level sharding by ID prefix
 │       ├── logs/
-│       │   ├── {instanceId}_{timestamp}.crdtlog
-│       │   └── {instanceId}_{timestamp}.crdtlog.zst  (future: compressed)
-│       └── snapshots/
-│           ├── {instanceId}_{timestamp}.snapshot
-│           └── {instanceId}_{timestamp}.snapshot.zst (future: compressed)
-├── folders/
+│       │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
+│       │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
+│       ├── snapshots/
+│       │   └── {profileId}.{instanceId}.{timestamp}.snapshot.zst
+│       └── attachments/
+│           ├── {attachmentId}.meta.json
+│           └── {attachmentId}.{ext}
+├── tasks/
+│   └── {first}/{second}/{taskId}/  # Two-level sharding by ID prefix
+│       ├── logs/
+│       │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
+│       │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
+│       ├── snapshots/
+│       │   └── {profileId}.{instanceId}.{timestamp}.snapshot.zst
+│       └── attachments/
+│           ├── {attachmentId}.meta.json
+│           └── {attachmentId}.{ext}
+├── folders/                        # Singleton (one CRDT doc per SD)
 │   ├── logs/
-│   │   ├── {instanceId}_{timestamp}.crdtlog
-│   │   └── {instanceId}_{timestamp}.crdtlog.zst
+│   │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
+│   │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
 │   └── snapshots/
-│       ├── {instanceId}_{timestamp}.snapshot
-│       └── {instanceId}_{timestamp}.snapshot.zst
-└── activity/
-    ├── {instanceId}.log
-    └── {instanceId}.log.1          (rolled logs)
+│       └── {profileId}.{instanceId}.{timestamp}.snapshot.zst
+├── projects/                       # Singleton (one CRDT doc per SD)
+│   ├── logs/
+│   │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
+│   │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
+│   └── snapshots/
+│       └── {profileId}.{instanceId}.{timestamp}.snapshot.zst
+├── activity/
+│   └── {profileId}.{instanceId}.{timestamp}.log
+└── deleted/
+    └── {profileId}.{instanceId}.{timestamp}.log
 ```
 
 ### Path Conventions
 
-| Component  | Format                  | Example                                |
-| ---------- | ----------------------- | -------------------------------------- |
-| SD_ID      | UUID v4                 | `550e8400-e29b-41d4-a716-446655440000` |
-| noteId     | UUID v4                 | `a1b2c3d4-e5f6-7890-abcd-ef1234567890` |
-| instanceId | UUID v4                 | `inst-abc123-def456-...`               |
-| timestamp  | Unix milliseconds (UTC) | `1699028345123`                        |
+| Component    | Format                       | Example                                |
+| ------------ | ---------------------------- | -------------------------------------- |
+| SD_ID        | UUID v4                      | `550e8400-e29b-41d4-a716-446655440000` |
+| profileId    | 26-char Crockford base32     | `01h5t3e7k2m4n6p8q0r2s4t6v8`           |
+| instanceId   | 26-char Crockford base32     | `01h9a3b5c7d9e1f3g5h7j9k1m3`           |
+| noteId       | 26-char Crockford base32     | `01hx2y4z6a8b0c2d4e6f8g0h2j`           |
+| attachmentId | 26-char Crockford base32     | `01j3k5m7n9p1q3r5s7t9v1w3x5`           |
+| timestamp    | Unix milliseconds (UTC)      | `1699028345123`                        |
+| first/second | First/second char of item ID | `0/1` (from `01hx...`)                 |
 
 ### Filename Format
 
-**Log files:** `{instanceId}_{timestamp}.crdtlog`
+**Log files:** `{profileId}.{instanceId}.{timestamp}.crdtlog`
 
+- `profileId`: The profile that owns this log
 - `instanceId`: The app instance that created/owns this log
 - `timestamp`: Creation time in milliseconds since Unix epoch (UTC)
+- Dot-separated (not underscore-separated)
 
-**Snapshot files:** `{instanceId}_{timestamp}.snapshot`
+**Snapshot files:** `{profileId}.{instanceId}.{timestamp}.snapshot.zst`
 
-- Same convention as log files
+- Same convention as log files, with `.zst` extension for zstd compression
 - Timestamp indicates when snapshot was created
 
-**Timestamp collision handling:** If an instance would create a file with a timestamp ≤ any existing file it created, use `max(existing_timestamps) + 1`.
+**Activity log files:** `{profileId}.{instanceId}.{timestamp}.log`
+
+- Plain text, one entry per line
+- Timestamped to support rollover
+
+**Deletion log files:** `{profileId}.{instanceId}.{timestamp}.log`
+
+- Stored in `{SD}/deleted/`
+- Pipe-delimited format (see Deletion Log section)
+
+**Timestamp collision handling:** If an instance would create a file with a timestamp <= any existing file it created, use `max(existing_timestamps) + 1`.
 
 ---
 
@@ -131,11 +166,32 @@ When a log file exceeds **10 MB**, the instance:
 
 1. Writes termination sentinel (length = 0)
 2. Creates a new log file with current timestamp
-3. (Future) Compresses old log to `.crdtlog.zst`
+3. Compresses the old log to `.crdtlog.zst` using zstd
 
 ---
 
-### Snapshot File Format (.snapshot)
+### Compressed CRDT Log File Format (.crdtlog.zst)
+
+A `.crdtlog.zst` file is a standard zstd-compressed `.crdtlog` file. When decompressed, it contains the exact same binary format as `.crdtlog` (header + records + termination sentinel).
+
+**Compression details:**
+
+- Compression occurs after log rotation (old log finalized, new log created)
+- Desktop uses native `zstd` Node.js bindings
+- iOS uses `zstd.swift` SPM package (wraps facebook/zstd C library, iOS 13+)
+- Original `.crdtlog` file is deleted after successful compression
+- Compressed files are never appended to (they are read-only)
+
+**Reading compressed files:**
+
+1. Detect `.crdtlog.zst` extension
+2. Read entire file into memory
+3. Decompress with zstd
+4. Parse decompressed bytes as standard `.crdtlog` format
+
+---
+
+### Snapshot File Format (.snapshot / .snapshot.zst)
 
 Full document state at a point in time, with vector clock.
 
@@ -155,20 +211,24 @@ Full document state at a point in time, with vector clock.
 
 For each entry:
 
-| Field           | Encoding    | Description                                     |
-| --------------- | ----------- | ----------------------------------------------- |
-| instance_id_len | varint      | Length of instance ID string                    |
-| instance_id     | UTF-8 bytes | Instance UUID                                   |
-| sequence        | varint      | Highest sequence number seen from this instance |
-| offset          | varint      | Byte offset in that instance's log file         |
-| filename_len    | varint      | Length of log filename                          |
-| filename        | UTF-8 bytes | Log filename (e.g., `inst-abc_1699028345123`)   |
+| Field           | Encoding    | Description                                        |
+| --------------- | ----------- | -------------------------------------------------- |
+| instance_id_len | varint      | Length of instance ID string                       |
+| instance_id     | UTF-8 bytes | Instance ID (26-char Crockford base32)             |
+| sequence        | varint      | Highest sequence number seen from this instance    |
+| offset          | varint      | Byte offset in that instance's log file            |
+| filename_len    | varint      | Length of log filename                             |
+| filename        | UTF-8 bytes | Log filename (e.g., `abc123.def456.1699028345123`) |
 
 #### Document State Section
 
 | Field           | Encoding | Description                                       |
 | --------------- | -------- | ------------------------------------------------- |
 | remaining bytes | raw      | Yjs document state (`Y.encodeStateAsUpdate(doc)`) |
+
+#### Snapshot Compression
+
+New snapshots are written with zstd compression (`.snapshot.zst`). The entire file (header + vector clock + document state) is compressed as a single zstd frame. Uncompressed `.snapshot` files are supported for backward compatibility.
 
 #### Write Protocol
 
@@ -178,22 +238,36 @@ For each entry:
 4. `fsync()` to disk
 5. Seek to offset 5, write status = `0x01`
 6. `fsync()` to disk
+7. If compressed: compress the complete file to `.snapshot.zst`, delete uncompressed
 
 **Readers MUST skip snapshots with status = `0x00`** (incomplete write).
 
 #### Snapshot Selection Algorithm
 
-When loading a note, select the best snapshot:
+When loading a document, select the best snapshot:
 
-1. List all snapshot files in `snapshots/` directory
+1. List all snapshot files in `snapshots/` directory (both `.snapshot` and `.snapshot.zst`)
 2. Sort by timestamp (extracted from filename) descending (newest first)
 3. For each snapshot in order:
-   - Read header
+   - Read header (decompress first if `.zst`)
    - If status = `0x01` (complete), use this snapshot
    - If status = `0x00` (incomplete), skip and try next
 4. If no complete snapshots found, load from logs only
 
-**Rationale:** Most recent timestamp correlates with highest vector clock coverage (more changes incorporated). Filename-based sorting is fast—no need to read file contents to rank candidates.
+**Rationale:** Most recent timestamp correlates with highest vector clock coverage (more changes incorporated). Filename-based sorting is fast -- no need to read file contents to rank candidates.
+
+#### Snapshot Cleanup (Exponential Decay)
+
+Snapshots are retained with exponential decay -- more recent snapshots are kept at higher frequency, older ones are thinned out:
+
+- Most recent snapshot from each instance
+- One snapshot every ~7 days for the past 4 weeks
+- One snapshot per month for the past 12 months
+- One snapshot per year beyond that
+
+**Critical:** The cleanup algorithm is **deterministic** -- given the same set of snapshot files, all instances must independently select the same files for deletion. This prevents race conditions since snapshot cleanup is an exception to the single-writer rule (any instance may delete any snapshot).
+
+Implementation uses consistent time boundaries (ISO week numbers, month starts) and always selects the earliest snapshot per bucket.
 
 ---
 
@@ -201,51 +275,97 @@ When loading a note, select the best snapshot:
 
 Plain text, one entry per line. Each instance writes only to its own log file.
 
+#### File Location
+
+```
+{SD}/activity/{profileId}.{instanceId}.{timestamp}.log
+```
+
 #### Entry Format
 
 ```
-{noteId}|{instanceId}_{sequenceNumber}\n
+{itemtype}|{itemid}|{sequenceno}\n
 ```
 
-| Field          | Description                               |
-| -------------- | ----------------------------------------- |
-| noteId         | UUID of the note that was modified        |
-| instanceId     | UUID of the instance that made the change |
-| sequenceNumber | The sequence number of the change         |
+| Field      | Description                                                      |
+| ---------- | ---------------------------------------------------------------- |
+| itemtype   | Type of item modified (see Item Types below)                     |
+| itemid     | Base32 ID of the item, or `0` for singletons (folders, projects) |
+| sequenceno | CRDT sequence number for this update                             |
+
+#### Item Types
+
+| Item Type    | Description                        | Item ID Format   | Example Entry              |
+| ------------ | ---------------------------------- | ---------------- | -------------------------- |
+| `note`       | Note CRDT update                   | Note ID (base32) | `note\|a1b2c3...\|1`       |
+| `task`       | Task CRDT update                   | Task ID (base32) | `task\|z9y8x7...\|1`       |
+| `folder`     | Folder tree update (singleton)     | `0`              | `folder\|0\|1`             |
+| `project`    | Projects config update (singleton) | `0`              | `project\|0\|1`            |
+| `media-note` | Media attached to note             | Note ID          | `media-note\|a1b2c3...\|0` |
+| `media-task` | Media attached to task             | Task ID          | `media-task\|z9y8x7...\|1` |
 
 #### Write Behavior
 
 To prevent unbounded growth during continuous typing:
 
-- **Different note than last write:** Append new line
-- **Same note as last write:** Replace the last line with updated sequence number
+- **Different item than last write:** Append new line
+- **Same item as last write:** Replace the last line with updated sequence number
 
-This optimization means consecutive edits to the same note produce only one entry (with the latest sequence), rather than thousands of entries during active typing.
+This optimization means consecutive edits to the same item produce only one entry (with the latest sequence), rather than thousands of entries during active typing.
 
-**Implementation:** The writer tracks `lastNoteWritten` in memory. When replacing, it reads the file, replaces the last line, and rewrites. This is safe because each instance writes only to its own file (no multi-writer conflicts).
+**Implementation:** The writer tracks `lastItemWritten` in memory. When replacing, it reads the file, replaces the last line, and rewrites. This is safe because each instance writes only to its own file (no multi-writer conflicts).
 
 #### Example
 
-User edits note A (seq 1), then note A (seq 2), then note B (seq 1), then note A (seq 3):
+User edits note A (seq 1), then note A (seq 2), then task B (seq 1), then note A (seq 3):
 
 ```
-a1b2c3d4-...|inst-abc123-..._2    # Note A, seq 2 (seq 1 was replaced)
-f5e6d7c8-...|inst-abc123-..._1    # Note B, seq 1 (new line, different note)
-a1b2c3d4-...|inst-abc123-..._3    # Note A, seq 3 (new line, different from last)
+note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|2     # Note A, seq 2 (seq 1 was replaced)
+task|z9y8x7w6v5u4t3s2r1q0p9n8m7k6|1      # Task B, seq 1 (new line, different item)
+note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|3      # Note A, seq 3 (new line, different from last)
 ```
 
 #### Compaction
 
-When activity log exceeds **1 MB** (or ~1000 entries, whichever is checked):
+When activity log reaches **100,000 entries**, compact the file:
 
-1. Keep only the last 1000 entries
-2. Rewrite file with kept entries
+1. For each `(item_id, type_name)` pair, retain only the line with the highest `sequence_no`
+2. Sort retained entries by original line number
+3. Keep the most recent 10,000 entries
+4. Write to a new file, then delete the prior activity file
 
-Alternatively, rolling can be used:
+See `ADR/Storage_Implementation_Tenets.md` for the full compaction algorithm.
 
-1. Rename current log to `{instanceId}.log.1`
-2. Start new `{instanceId}.log`
-3. Delete `.log.2` if it exists (keep at most 2 files)
+---
+
+### Deletion Log Format
+
+Stored in `{SD}/deleted/{profileId}.{instanceId}.{timestamp}.log`
+
+#### Entry Format
+
+Pipe-delimited, one entry per line:
+
+```
+{type}|{type_id}|{timestamp}|{vector_clock_json}
+```
+
+| Field             | Description                                        |
+| ----------------- | -------------------------------------------------- |
+| type              | Item type (`note`, `task`, `folder`, `project`)    |
+| type_id           | Item ID (base32), or `0` for singletons            |
+| timestamp         | Unix milliseconds when deletion occurred           |
+| vector_clock_json | JSON object with the vector clock at deletion time |
+
+#### Example
+
+```
+note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|1702234567890|{"macbook-abc123":{"sequence":42,"offset":8192,"file":"macbook-abc123.1702234567890.crdtlog"}}
+```
+
+#### Vector Clock Conflict Resolution
+
+See `ADR/Storage_Implementation_Tenets.md` for the full deletion conflict resolution algorithm, including the decision tree for concurrent delete-vs-update scenarios.
 
 ---
 
@@ -309,15 +429,15 @@ type VectorClock = {
 
 ```json
 {
-  "inst-abc123-def456-7890": {
+  "01h5t3e7k2m4n6p8q0r2s4t6v8": {
     "sequence": 150,
     "offset": 48230,
-    "file": "inst-abc123-def456-7890_1699028345123"
+    "file": "abc123.01h5t3e7k2m4n6p8q0r2s4t6v8.1699028345123"
   },
-  "inst-xyz789-uvw012-3456": {
+  "01h9a3b5c7d9e1f3g5h7j9k1m3": {
     "sequence": 42,
     "offset": 12500,
-    "file": "inst-xyz789-uvw012-3456_1699100000000"
+    "file": "def456.01h9a3b5c7d9e1f3g5h7j9k1m3.1699100000000"
   }
 }
 ```
@@ -336,9 +456,9 @@ This allows an instance to resume reading from exactly where it left off without
 
 ### Startup Sequence
 
-1. **Load from database** - Display cached note states immediately
+1. **Load from database** - Display cached states immediately
 2. **Scan activity logs** - Check for changes since last run
-3. **For each changed note:**
+3. **For each changed item:**
    - Read new log entries (using stored vector clock to skip already-seen)
    - Apply Yjs updates to in-memory document
    - Update display
@@ -352,26 +472,26 @@ every POLL_INTERVAL (e.g., 5 seconds):
         scan activity/ directory for all .log files
         for each activity log:
             read entries after last_seen_offset
-            for each new entry (noteId, instanceId, seq):
-                if noteId is open or cached:
-                    check log files for that note
+            for each new entry (itemtype, itemid, seq):
+                if item is open or cached:
+                    check log files for that item
                     apply any new updates
         update last_seen_offset for each activity log
 ```
 
 ### Writing Changes
 
-When the user edits a note:
+When the user edits an item:
 
 1. Generate Yjs update (`Y.encodeStateAsUpdate(doc, prevState)`)
-2. Increment sequence number for this note
+2. Increment sequence number for this item
 3. Append record to current log file:
    - If no current log file, create one
-   - If current log file exceeds 10MB, finalize and create new
+   - If current log file exceeds 10MB, finalize, compress old, and create new
 4. Update activity log:
-   - If same note as last activity write: replace last line
+   - If same item as last activity write: replace last line
    - Otherwise: append new line
-5. Update database snapshot (debounced, or on note close)
+5. Update database snapshot (debounced, or on item close)
 
 ### Cross-Instance Coordination
 
@@ -396,6 +516,7 @@ Instances coordinate via activity logs:
 - Stop reading at the incomplete record
 - Record the offset of the incomplete record
 - Check back later (record may complete after sync)
+- For truncated files during cloud sync, throw error to trigger retry with exponential backoff
 
 **Handling (writing instance on restart):**
 
@@ -426,7 +547,7 @@ Instances coordinate via activity logs:
 **Handling:**
 
 1. Show progress bar explaining rescan needed
-2. Scan all notes directories to rebuild state
+2. Scan all item directories to rebuild state
 3. Update recorded offsets
 
 ### Corrupt Magic Number
@@ -448,7 +569,7 @@ Instances coordinate via activity logs:
 ```sql
 -- Stored in app_state table
 -- Key: 'instance_id'
--- Value: UUID string, generated on first run
+-- Value: 26-char Crockford base32 string, generated on first run
 ```
 
 ### Note Sync State
@@ -476,6 +597,43 @@ CREATE TABLE folder_sync_state (
 );
 ```
 
+### Task Sync State
+
+```sql
+CREATE TABLE task_sync_state (
+  task_id TEXT NOT NULL,
+  sd_id TEXT NOT NULL,
+  vector_clock TEXT NOT NULL,
+  document_state BLOB NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (task_id, sd_id)
+);
+```
+
+### Projects Sync State
+
+```sql
+CREATE TABLE projects_sync_state (
+  sd_id TEXT PRIMARY KEY,
+  vector_clock TEXT NOT NULL,
+  document_state BLOB NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+```
+
+### Project Sync State
+
+```sql
+CREATE TABLE project_sync_state (
+  project_id TEXT NOT NULL,
+  sd_id TEXT NOT NULL,
+  vector_clock TEXT NOT NULL,
+  document_state BLOB NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (project_id, sd_id)
+);
+```
+
 ### Activity Log Tracking
 
 ```sql
@@ -490,12 +648,12 @@ CREATE TABLE activity_log_state (
 
 ### Sequence Number Tracking
 
-Tracks per-instance sequence numbers for each document (note or folder tree).
+Tracks per-instance sequence numbers for each document.
 
 ```sql
 CREATE TABLE sequence_state (
   sd_id TEXT NOT NULL,
-  document_id TEXT NOT NULL,       -- noteId or 'folder-tree'
+  document_id TEXT NOT NULL,       -- noteId, taskId, 'folder-tree', 'projects', or projectId
   current_sequence INTEGER NOT NULL,
   current_file TEXT NOT NULL,      -- Log filename we're writing to
   current_offset INTEGER NOT NULL, -- Byte offset after last write
@@ -521,15 +679,15 @@ Created when:
 - Log file is rotated (exceeds 10MB) - snapshot captures all changes seen so far
 - Manual trigger (future feature)
 
-Note: Snapshots are written at 10MB rotation regardless of compression status. Compression is deferred but snapshots provide value for fast loading.
+Snapshots are compressed with zstd on both desktop and iOS.
 
 ### Database Snapshots
 
 Updated when:
 
-- Note is closed after editing
+- Item is closed after editing
 - Periodically during editing (debounced, e.g., every 30 seconds of idle)
-- App shutdown (with progress bar if >5 notes pending)
+- App shutdown (with progress bar if >5 items pending)
 
 ---
 
@@ -537,8 +695,8 @@ Updated when:
 
 ### Timeline Reconstruction
 
-1. List all log files for note (all instances)
-2. Parse all records, extract: instance, timestamp, sequence, data
+1. List all log files for item (all instances), including `.crdtlog.zst`
+2. Parse all records (decompress if needed), extract: instance, timestamp, sequence, data
 3. Sort by timestamp
 4. Group into sessions (gaps > 5 minutes = new session)
 
@@ -562,16 +720,36 @@ Temporary snapshots generated on-demand for history viewer:
 
 ---
 
+## Implemented Features
+
+### zstd Compression
+
+Finalized CRDT log files are compressed to `.crdtlog.zst` on log rotation:
+
+- **Desktop**: Uses native `zstd` Node.js bindings (`compress` / `decompress`)
+- **iOS**: Uses `zstd.swift` SPM package (wraps facebook/zstd C library, iOS 13+)
+  - Compression: Native Swift via `ZstdCompression.swift`
+  - Decompression: Pure JS via `fzstd` library in JavaScriptCore bridge
+
+Snapshot files are written as `.snapshot.zst` (zstd compressed).
+
+### Snapshot Cleanup (Exponential Decay)
+
+All platforms implement deterministic snapshot cleanup:
+
+- `snapshot-cleanup.ts` in shared package
+- iOS calls via JS bridge (`SnapshotManager.cleanupSnapshotsWithDecay()`)
+- Retention: most recent per instance, weekly (4w), monthly (12m), yearly
+
+### iOS Filesystem Snapshots
+
+iOS writes filesystem snapshots (not just database snapshots):
+
+- `SnapshotManager.swift` handles writing and reading
+- Triggered on log rotation and periodic intervals
+- Cleanup integrated automatically after snapshot write
+
 ## Future Considerations
-
-### Compression (Deferred)
-
-When implemented:
-
-- Finalized log files compressed to `.crdtlog.zst`
-- Snapshots compressed to `.snapshot.zst`
-- Use zstd streaming compression
-- Original file deleted after successful compression verification
 
 ### Garbage Collection (Deferred)
 
@@ -581,13 +759,9 @@ Possible future options:
 - User-initiated archival
 - Configurable retention period
 
-### iOS Implementation Notes
+### Activity Log Compaction (Phase 15)
 
-- Use same file formats exactly
-- Instance ID generated per device/installation, stored in app container
-- File I/O via standard iOS APIs (FileManager)
-- Consider background refresh for polling when app is backgrounded
-- SQLite via native iOS SQLite or a wrapper library
+Implement the 100,000-entry compaction algorithm described in the Activity Log section. Currently activity logs grow without compaction.
 
 ---
 
@@ -602,21 +776,21 @@ Possible future options:
 
 ### File Extensions
 
-| Extension       | Purpose                       |
-| --------------- | ----------------------------- |
-| `.crdtlog`      | CRDT update log (append-only) |
-| `.crdtlog.zst`  | Compressed CRDT log (future)  |
-| `.snapshot`     | Document state snapshot       |
-| `.snapshot.zst` | Compressed snapshot (future)  |
-| `.log`          | Activity log (plain text)     |
+| Extension       | Purpose                            |
+| --------------- | ---------------------------------- |
+| `.crdtlog`      | CRDT update log (append-only)      |
+| `.crdtlog.zst`  | Compressed CRDT log (zstd)         |
+| `.snapshot`     | Document state snapshot (legacy)   |
+| `.snapshot.zst` | Compressed document state snapshot |
+| `.log`          | Activity or deletion log (text)    |
 
 ### Size Limits
 
-| Item                       | Limit      |
-| -------------------------- | ---------- |
-| Log file rotation          | 10 MB      |
-| Activity log rolling       | 1 MB       |
-| Database snapshot debounce | 30 seconds |
+| Item                       | Limit           |
+| -------------------------- | --------------- |
+| Log file rotation          | 10 MB           |
+| Activity log compaction    | 100,000 entries |
+| Database snapshot debounce | 30 seconds      |
 
 ### Byte Order
 
@@ -632,26 +806,33 @@ Possible future options:
 
 ### Completed (packages/shared/src/storage/)
 
-| Module                 | File                        | Description                                           |
-| ---------------------- | --------------------------- | ----------------------------------------------------- |
-| Binary Format          | `binary-format.ts`          | Varint encoding, log/snapshot headers, record parsing |
-| Log Writer             | `log-writer.ts`             | Append-only log writer with 10MB rotation             |
-| Log Reader             | `log-reader.ts`             | Log file reader with async generator API              |
-| Snapshot Writer        | `snapshot-writer.ts`        | Crash-safe snapshot writing (0x00/0x01 protocol)      |
-| Snapshot Reader        | `snapshot-reader.ts`        | Snapshot reading and selection                        |
-| Note Storage Manager   | `note-storage-manager.ts`   | High-level note loading/saving                        |
-| Folder Storage Manager | `folder-storage-manager.ts` | Folder tree storage manager                           |
-| Crash Recovery         | `crash-recovery.ts`         | Cleanup and recovery utilities                        |
-| Log Sync               | `log-sync.ts`               | Multi-instance sync from logs                         |
-| Append Log Manager     | `append-log-manager.ts`     | High-level API (UpdateManager replacement)            |
-| Migration              | `migration.ts`              | Convert old .yjson format to new .crdtlog             |
+| Module                 | File                        | Description                                            |
+| ---------------------- | --------------------------- | ------------------------------------------------------ |
+| Binary Format          | `binary-format.ts`          | Varint encoding, log/snapshot headers, record parsing  |
+| Log Writer             | `log-writer.ts`             | Append-only log writer with 10MB rotation              |
+| Log Reader             | `log-reader.ts`             | Log file reader with async generator API, zstd support |
+| Snapshot Writer        | `snapshot-writer.ts`        | Crash-safe snapshot writing with zstd compression      |
+| Snapshot Reader        | `snapshot-reader.ts`        | Snapshot reading, selection, and decompression         |
+| Snapshot Cleanup       | `snapshot-cleanup.ts`       | Deterministic exponential decay cleanup                |
+| Note Storage Manager   | `note-storage-manager.ts`   | High-level note loading/saving with compression        |
+| Folder Storage Manager | `folder-storage-manager.ts` | Folder tree storage manager with compression           |
+| Task Storage Manager   | `task-storage-manager.ts`   | Task storage manager with compression                  |
+| Project Storage        | `project-storage.ts`        | Per-project storage manager with compression           |
+| Projects Storage       | `projects-storage.ts`       | Shared projects config storage with compression        |
+| Crash Recovery         | `crash-recovery.ts`         | Cleanup and recovery utilities                         |
+| Log Sync               | `log-sync.ts`               | Multi-instance sync from logs                          |
+| Append Log Manager     | `append-log-manager.ts`     | High-level API orchestrating all storage managers      |
+| Migration              | `migration.ts`              | Convert old .yjson format to new .crdtlog              |
 
 ### Database Schema (packages/shared/src/database/)
 
-Schema version bumped to 6 with new tables:
+Tables:
 
 - `note_sync_state` - Per-note vector clock and document state
 - `folder_sync_state` - Folder tree sync state
+- `task_sync_state` - Per-task vector clock and document state
+- `projects_sync_state` - Shared projects config sync state
+- `project_sync_state` - Per-project sync state
 - `activity_log_state` - Activity log consumption tracking
 - `sequence_state` - Per-document sequence tracking
 
@@ -664,13 +845,16 @@ Schema version bumped to 6 with new tables:
 
 ### Integration Guide
 
-To use the new storage format in the desktop app:
+To use the storage format in the desktop app:
 
 ```typescript
 import { AppendLogManager } from '@notecove/shared/storage';
 
-// Create manager (similar to UpdateManager)
-const manager = new AppendLogManager(fsAdapter, database, instanceId);
+// Create manager with compression support
+const manager = new AppendLogManager(fsAdapter, database, instanceId, {
+  compress: zstdCompress,
+  decompress: zstdDecompress,
+});
 
 // Register storage directories
 manager.registerSD('sd-123', '/path/to/storage');
@@ -688,32 +872,15 @@ await manager.saveNoteSnapshot('sd-123', 'note-id', doc);
 await manager.shutdown();
 ```
 
-### Migration from Old Format
-
-```typescript
-import { StorageMigration } from '@notecove/shared/storage';
-
-const migration = new StorageMigration(fsAdapter, instanceId);
-
-// Check if migration needed
-if (await migration.checkMigrationNeeded(updatesDir)) {
-  // Migrate note
-  const result = await migration.migrateNote(updatesDir, logsDir, noteId);
-
-  // Clean up old files after successful migration
-  if (result.success) {
-    await migration.cleanupOldFiles(updatesDir);
-  }
-}
-```
-
 ### Test Coverage
 
-618 tests covering:
+2200+ tests covering:
 
 - Binary format encoding/decoding
-- Log file reading/writing
-- Snapshot creation and selection
-- Storage managers
+- Log file reading/writing (including compressed)
+- Snapshot creation, selection, compression, and cleanup
+- Storage managers (notes, folders, tasks, projects)
 - Crash recovery
 - Migration utilities
+- zstd compression round-trips
+- Exponential decay snapshot retention

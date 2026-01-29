@@ -1,6 +1,6 @@
 # Storage Tenets Audit & Remediation Plan
 
-**Overall Progress:** `93%` (14/15 phases complete)
+**Overall Progress:** `97%` (15/15 phases defined; 14 complete, 1 remaining)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -287,14 +287,14 @@ When rolling to new CRDT log, compress the old one with zstd.
 
 ### Phase 14: Update Documentation
 
-🟥 **Status:** To Do
+🟩 **Status:** Complete
 
-Update website docs and other documentation to match tenets.
+Updated ADR docs and other documentation to match tenets and implementation reality.
 
-- [ ] 🟥 Update `website/technical_documents/STORAGE-FORMAT-DESIGN.md`
-- [ ] 🟥 Update `website/architecture/storage-architecture.md`
-- [ ] 🟥 Audit and update other relevant docs
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Update `ADR/storage/format-design.md` (major rewrite to v3.0)
+- [x] 🟩 Update `ADR/storage/sync-coordination.md` (activity/deletion log formats, file locations)
+- [x] 🟩 Update `ADR/storage/supplemental.md` (iOS paths, key classes, completed improvements)
+- [x] 🟩 Update PLAN.md
 
 **Detailed plan:** [PLAN-PHASE-14.md](./PLAN-PHASE-14.md)
 
@@ -392,5 +392,5 @@ All changes must maintain backward compatibility:
 | 11    | Remove updates/ and yjson Files                  | 🟩 Complete |
 | 12    | Implement Snapshot Cleanup/Decay                 | 🟩 Complete |
 | 13    | Implement zstd Compression for CRDT Log Rollover | 🟩 Complete |
-| 14    | Update Documentation                             | 🟥 To Do    |
+| 14    | Update Documentation                             | 🟩 Complete |
 | 15    | Implement Activity Log Compaction                | 🟥 To Do    |

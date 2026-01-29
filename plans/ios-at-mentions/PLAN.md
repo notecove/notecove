@@ -444,6 +444,7 @@ User selects item:
    - Cleans up callback
 
 **Build Status:**
+
 - ✅ iOS editor bundle: 556.1 KB (built successfully)
 - ✅ E2E tests: 32/32 passing (Chromium + WebKit)
 - ✅ iOS app: BUILD SUCCEEDED (Xcode)
@@ -494,12 +495,14 @@ User selects item:
    - Enables e2e tests to access editor instance
 
 **E2E Tests Added** (4 new tests × 2 browsers = 8 test cases):
+
 1. `should insert mention node with correct attributes` - verifies data attributes
 2. `should render mention chip with display name visible` - checks DOM structure
 3. `should be clickable` - verifies click handler
 4. `should support multiple mentions in same note` - tests multiple instances
 
 **Build Status:**
+
 - ✅ iOS editor bundle: 557.7 KB (built successfully)
 - ✅ E2E tests: 40/40 passing (Chromium + WebKit)
 - ✅ iOS app: BUILD SUCCEEDED (Xcode)
@@ -557,6 +560,7 @@ User selects item:
    - Included in build sources
 
 **Avatar Color Algorithm**:
+
 ```swift
 let hash = abs(profileId.hashValue)
 let hue = Double(hash % 360) / 360.0
@@ -564,16 +568,19 @@ Color(hue: hue, saturation: 0.7, brightness: 0.5)
 ```
 
 **Build Status:**
+
 - ✅ iOS app: BUILD SUCCEEDED (Xcode)
 
 ### Phase 5.5 (Completed in Phase 5.3)
 
 Phase 5.5 was already completed during Phase 5.3 implementation. The click handler in iOSMentionNode's `addProseMirrorPlugins()` method already:
+
 - Detects clicks on `[data-mention-node]` elements
 - Extracts profileId, handle, displayName from data attributes
 - Calls `postToSwift('showMentionPopover', {...})`
 
 With Phase 5.4's popover implementation complete, the full flow now works:
+
 1. User types @ and selects a user → MentionNode inserted
 2. User clicks/taps mention chip → click handler fires
 3. Click handler calls Swift bridge → showMentionPopover message sent
@@ -611,6 +618,7 @@ With Phase 5.4's popover implementation complete, the full flow now works:
    - Logs error but continues functioning
 
 **Manual Testing Required:**
+
 - [ ] Test @today/@yesterday/@tomorrow insertion on device
 - [ ] Test @date picker flow on device
 - [ ] Test @user mention insertion on device
@@ -624,6 +632,7 @@ With Phase 5.4's popover implementation complete, the full flow now works:
 - [ ] Verify styling matches desktop
 
 **Build Status:**
+
 - ✅ iOS editor bundle: 557.9 KB (built successfully)
 - ✅ E2E tests: 40/40 passing (Chromium + WebKit)
 - ✅ iOS app: BUILD SUCCEEDED (Xcode)
@@ -631,6 +640,7 @@ With Phase 5.4's popover implementation complete, the full flow now works:
 ### Phase 7: E2E Testing (Complete)
 
 Phase 7.1-7.5 were completed earlier in the project:
+
 - ✅ 7.1: Set up iOS editor e2e test framework with Playwright
 - ✅ 7.2: Smoke tests for basic editor functionality (5 tests)
 - ✅ 7.3: @Mention extension tests (5 tests)
@@ -648,6 +658,7 @@ E2E tests were already integrated into the CI system. The file `tools/ci-local.j
 This runs as the final step in the CI pipeline (after unit tests and build), ensuring all e2e tests pass before allowing commits.
 
 **CI Integration:**
+
 - Command: `pnpm ci-local` (full mode with coverage)
 - Command: `pnpm ci-local-fast` (fast mode, skips coverage)
 - E2E tests run in both modes
@@ -655,6 +666,7 @@ This runs as the final step in the CI pipeline (after unit tests and build), ens
 - Required before merging to main
 
 **Test Status:**
+
 - ✅ 40 e2e tests passing (Chromium + WebKit)
 - ✅ Covers editor, @mentions, date chips, mention nodes, link autocomplete
 
@@ -720,6 +732,7 @@ All 8 phases of the iOS @mentions feature are now complete:
 - ✅ **Phase 8**: Documentation
 
 **Final Status:**
+
 - ✅ iOS app builds successfully
 - ✅ All 40 e2e tests passing
 - ✅ Comprehensive documentation published
@@ -729,6 +742,7 @@ All 8 phases of the iOS @mentions feature are now complete:
 **What Was Built:**
 
 A complete @mentions system for iOS that includes:
+
 - Natural language date insertion (@today, @yesterday, @tomorrow, @date)
 - Native iOS date picker integration
 - User mention autocomplete with profile presence

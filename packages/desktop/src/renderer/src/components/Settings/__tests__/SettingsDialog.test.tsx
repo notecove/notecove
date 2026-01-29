@@ -225,9 +225,7 @@ describe('SettingsDialog', () => {
     });
   });
 
-  it(
-    'should reset to first tab when closed and reopened',
-    async () => {
+  it('should reset to first tab when closed and reopened', async () => {
     const onClose = jest.fn();
     mockElectronAPI.sd.list.mockResolvedValue([]);
 
@@ -276,14 +274,12 @@ describe('SettingsDialog', () => {
       />
     );
 
-      // Should be back on Storage Directories tab
-      await waitFor(() => {
-        const sdTab = screen.getByRole('tab', { name: 'Storage Directories' });
-        expect(sdTab).toHaveAttribute('aria-selected', 'true');
-      });
-    },
-    10000
-  );
+    // Should be back on Storage Directories tab
+    await waitFor(() => {
+      const sdTab = screen.getByRole('tab', { name: 'Storage Directories' });
+      expect(sdTab).toHaveAttribute('aria-selected', 'true');
+    });
+  }, 10000);
 
   describe('Theme Broadcasting', () => {
     it('should call theme.set IPC when dark mode is toggled', async () => {

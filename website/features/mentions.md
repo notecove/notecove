@@ -130,17 +130,17 @@ Type dates in YYYY-MM-DD format in search to find:
 
 ## Platform Support
 
-| Feature               | Desktop | iOS          |
-| --------------------- | ------- | ------------ |
-| Date keywords         | ✅      | ✅           |
-| Date picker           | ✅      | ✅ (native)  |
-| Date chips            | ✅      | ✅           |
-| User mentions         | ✅      | ✅           |
-| Mention suggestions   | ✅      | ✅           |
-| Profile setup         | ✅      | ✅           |
-| Mention popover       | ✅      | ✅           |
-| Mention search        | ✅      | ✅           |
-| Profile presence sync | ✅      | ✅           |
+| Feature               | Desktop | iOS         |
+| --------------------- | ------- | ----------- |
+| Date keywords         | ✅      | ✅          |
+| Date picker           | ✅      | ✅ (native) |
+| Date chips            | ✅      | ✅          |
+| User mentions         | ✅      | ✅          |
+| Mention suggestions   | ✅      | ✅          |
+| Profile setup         | ✅      | ✅          |
+| Mention popover       | ✅      | ✅          |
+| Mention search        | ✅      | ✅          |
+| Profile presence sync | ✅      | ✅          |
 
 ## Keyboard Shortcuts
 

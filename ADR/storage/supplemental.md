@@ -1,6 +1,6 @@
 ---
 status: active
-date: 2025-11-22
+date: 2026-01-29
 tags: [storage, platform, debug, desktop, ios]
 ---
 
@@ -37,19 +37,29 @@ This document contains supplemental information for the NoteCove storage system 
 - JavaScriptCore to run bundled JavaScript
 - Shared TypeScript code compiled to single-file bundle
 - Bridge pattern for Swift <-> JavaScript communication
+- zstd.swift SPM package for native zstd compression
 
 **Key Classes:**
 
+- `CRDTManager` (Swift) - Manages CRDT operations (read/write logs, apply updates)
 - `CRDTBridge` (Swift) - Manages JavaScriptCore context
 - `NoteCoveBridge` (JS) - Global object exposed to Swift
+- `SnapshotManager` (Swift) - Writes and reads filesystem snapshots
+- `ZstdCompression` (Swift) - Native zstd compress/decompress via zstd.swift
+- `Base32IdGenerator` (Swift) - Generates 26-char Crockford base32 IDs
 - `FileChangeProcessor` (Swift) - Discovers and processes new notes
 - `ActivityWatcher` (Swift) - Monitors activity logs for changes
 
 **File Locations:**
 
-- Swift bridge: `packages/ios/Sources/CRDT/CRDTBridge.swift`
+- CRDT manager: `packages/ios/NoteCove/CRDT/CRDTManager.swift`
+- Swift bridge: `packages/ios/NoteCove/CRDT/CRDTBridge.swift`
 - JavaScript bridge: `packages/shared/src/ios-bridge.ts`
-- File processor: `packages/ios/Sources/Storage/FileChangeProcessor.swift`
+- JS bundle: `packages/ios/NoteCove/CRDT/ios-bridge-bundle.js`
+- Snapshot manager: `packages/ios/NoteCove/Storage/SnapshotManager.swift`
+- Compression: `packages/ios/NoteCove/Utilities/ZstdCompression.swift`
+- ID generator: `packages/ios/NoteCove/Utilities/Base32IdGenerator.swift`
+- File processor: `packages/ios/NoteCove/Storage/FileChangeProcessor.swift`
 
 ---
 
@@ -356,13 +366,21 @@ print("Extracted title:", title)
 
 **Potential Optimizations:**
 
-1. iOS could use snapshots (currently only Desktop does at startup)
-2. Incremental title extraction (cache title, only update on content change)
-3. Differential sync (only transfer changed updates, not full state)
-4. Background sync workers to avoid blocking main thread
+1. Incremental title extraction (cache title, only update on content change)
+2. Differential sync (only transfer changed updates, not full state)
+3. Background sync workers to avoid blocking main thread
+4. Activity log compaction at 100,000 entries (Phase 15)
 
 **Architectural Considerations:**
 
 1. Consider consolidating Desktop's CRDTManager pattern into shared package
 2. iOS could benefit from in-memory document caching like Desktop
 3. Unified activity sync implementation for both platforms
+
+**Completed Improvements (Storage Tenets Audit):**
+
+1. iOS filesystem snapshots (Phase 7) - iOS now writes `.snapshot.zst` files, not just DB snapshots
+2. zstd compression on both platforms (Phase 13) - finalized logs compressed to `.crdtlog.zst`
+3. Deterministic snapshot cleanup with exponential decay (Phase 12)
+4. Base32 attachment IDs for concurrency safety (Phase 8)
+5. Consistent filename formats across platforms (Phases 2-6)

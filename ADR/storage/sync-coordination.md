@@ -1,6 +1,6 @@
 ---
 status: active
-date: 2026-01-17
+date: 2026-01-29
 tags: [sync, coordination, activity-log, deletion-log, polling]
 ---
 
@@ -23,7 +23,7 @@ NoteCove uses three primary mechanisms for cross-instance coordination:
 Each instance maintains its own activity log:
 
 ```
-{SD}/activity/{instanceId}.log
+{SD}/activity/{profileId}.{instanceId}.{timestamp}.log
 ```
 
 ### Format Specification
@@ -63,26 +63,21 @@ This indicates "the folder tree changed" or "the projects config changed" withou
 
 ### Media Activity Format
 
-Media attachments use a special format where the sequence number is actually the **ordinal** of the media file:
+Media attachments use a special format where the third field is the **attachment ID**:
 
 ```
-media-note|{noteId}|{ordinal}
-media-task|{taskId}|{ordinal}
+media-note|{noteId}|{attachmentId}
+media-task|{taskId}|{attachmentId}
 ```
+
+New attachments use 26-character Crockford base32 IDs. Legacy ordinal-based IDs (0, 1, 2...) are still accepted for backward compatibility.
 
 **Example**:
 
 ```
-media-note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|0
-media-note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|1
-media-note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|2
+media-note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|01j3k5m7n9p1q3r5s7t9v1w3x5
+media-note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|01j4l6n8p0q2r4s6t8v0w2x4y6
 ```
-
-This means:
-
-- Ordinal 0 media added to note
-- Ordinal 1 media added to note
-- Ordinal 2 media added to note
 
 ### Example Activity Log
 
@@ -114,23 +109,27 @@ media-note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|1
 Each instance maintains its own deletion log:
 
 ```
-{SD}/deletion/{instanceId}.jsonl
+{SD}/deleted/{profileId}.{instanceId}.{timestamp}.log
 ```
+
+Note: Legacy locations (`{SD}/deletion/`) and formats (`.jsonl`, `.deletions`) are also read for backward compatibility.
 
 ### Format Specification
 
-**Encoding**: JSON Lines (JSONL) - one JSON object per line
+**Encoding**: Pipe-delimited text, one entry per line
 
-**Schema**:
+**Pattern**: `{type}|{type_id}|{timestamp}|{vector_clock_json}`
+
+**Components**:
+
+- `type`: Item type (`note`, `task`, `folder`, `project`)
+- `type_id`: Base32 ID of the item (or `0` for singletons)
+- `timestamp`: Unix milliseconds when deletion occurred
+- `vector_clock_json`: JSON object with the vector clock at deletion time
+
+**Vector Clock Structure**:
 
 ```typescript
-interface DeletionLogEntry {
-  itemType: 'note' | 'task' | 'folder' | 'project';
-  itemId: string; // Base32 ID
-  timestamp: number; // Unix milliseconds
-  vectorClock: VectorClock; // Tracks which updates were included
-}
-
 interface VectorClock {
   [instanceId: string]: {
     sequence: number; // Highest applied sequence number
@@ -142,9 +141,9 @@ interface VectorClock {
 
 ### Example Deletion Log
 
-```jsonl
-{"itemType":"note","itemId":"a1b2c3d4e5f6g7h8j9k0m1n2p3q4","timestamp":1702234567890,"vectorClock":{"macbook-abc123":{"sequence":42,"offset":8192,"file":"macbook-abc123.1702234567890.crdtlog"}}}
-{"itemType":"task","itemId":"z9y8x7w6v5u4t3s2r1q0p9n8m7k6","timestamp":1702234600000,"vectorClock":{"macbook-abc123":{"sequence":17,"offset":2048,"file":"macbook-abc123.1702234600000.crdtlog"},"iphone-xyz789":{"sequence":5,"offset":1024,"file":"iphone-xyz789.1702234590000.crdtlog"}}}
+```
+note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|1702234567890|{"macbook-abc123":{"sequence":42,"offset":8192,"file":"macbook-abc123.1702234567890.crdtlog"}}
+task|z9y8x7w6v5u4t3s2r1q0p9n8m7k6|1702234600000|{"macbook-abc123":{"sequence":17,"offset":2048,"file":"macbook-abc123.1702234600000.crdtlog"},"iphone-xyz789":{"sequence":5,"offset":1024,"file":"iphone-xyz789.1702234590000.crdtlog"}}
 ```
 
 ### Vector Clock Conflict Resolution
@@ -324,13 +323,25 @@ export function getShardedPath(baseDir: string, id: string): string {
 | `sd-watcher-manager.ts`       | File system watching coordination |
 | `polling-group-manager.ts`    | Polling group orchestration       |
 
-### Shared (packages/shared/src/)
+### Shared (packages/shared/src/storage/)
 
-| File                      | Purpose                        |
-| ------------------------- | ------------------------------ |
-| `storage/activity-log.ts` | Activity log parsing utilities |
-| `storage/deletion-log.ts` | Deletion log parsing utilities |
-| `utils/index.ts`          | `getShardedPath()` helper      |
+| File                        | Purpose                                   |
+| --------------------------- | ----------------------------------------- |
+| `activity-log.ts`           | Activity log parsing utilities            |
+| `deletion-log.ts`           | Deletion log parsing utilities            |
+| `note-storage-manager.ts`   | Note CRDT storage with compression        |
+| `folder-storage-manager.ts` | Folder tree CRDT storage with compression |
+| `task-storage-manager.ts`   | Task CRDT storage with compression        |
+| `project-storage.ts`        | Per-project CRDT storage with compression |
+| `projects-storage.ts`       | Projects config CRDT storage              |
+| `snapshot-cleanup.ts`       | Deterministic exponential decay cleanup   |
+| `append-log-manager.ts`     | High-level orchestrator for all managers  |
+
+### Shared (packages/shared/src/utils/)
+
+| File       | Purpose                   |
+| ---------- | ------------------------- |
+| `index.ts` | `getShardedPath()` helper |
 
 ## Testing Recommendations
 
