@@ -1701,10 +1701,12 @@ describe('NotesListPanel', () => {
       projectSlugPrefix: 'TEST',
     };
 
-    it('should render date filter dropdown', async () => {
-      jest.useRealTimers();
-      mockElectronAPI.note.list.mockResolvedValue([]);
-      mockElectronAPI.task.list.mockResolvedValue([]);
+    it(
+      'should render date filter dropdown',
+      async () => {
+        jest.useRealTimers();
+        mockElectronAPI.note.list.mockResolvedValue([]);
+        mockElectronAPI.task.list.mockResolvedValue([]);
 
       const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
         wrapper: TestWrapper,

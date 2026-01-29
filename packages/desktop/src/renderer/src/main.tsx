@@ -6,7 +6,12 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { initApi } from './api';
 import App from './App';
-import { getEmojiRegistry, loadUnicodeEmojis } from '@notecove/shared';
+import {
+  getEmojiRegistry,
+  loadUnicodeEmojis,
+  loadBlobEmojis,
+  type EmojiPack,
+} from '@notecove/shared';
 
 // Set dev mode flag for debug tooling (used by Image extension, etc.)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -21,8 +26,26 @@ async function initEmojis() {
   try {
     const registry = getEmojiRegistry();
     console.log('[Main] Initializing emoji registry...');
+
+    // Load Unicode emojis from emojibase
     await loadUnicodeEmojis(registry);
-    console.log('[Main] Emoji registry initialized:', registry.getStats());
+    console.log('[Main] Unicode emojis loaded:', registry.getStats());
+
+    // Load Blob emoji pack
+    try {
+      const manifestResponse = await fetch('/emojis/blob-emoji/manifest.json');
+      const blobPack = (await manifestResponse.json()) as EmojiPack;
+
+      // Platform-specific URL generator for Desktop (Electron/Vite)
+      const getImageUrl = (filename: string) => `/emojis/blob-emoji/${filename}`;
+
+      loadBlobEmojis(registry, blobPack, getImageUrl);
+      console.log('[Main] Blob emojis loaded:', registry.getStats());
+    } catch (error) {
+      console.error('[Main] Failed to load Blob emojis (non-fatal):', error);
+    }
+
+    console.log('[Main] Emoji registry fully initialized:', registry.getStats());
 
     // Expose debug commands in dev mode
     if (import.meta.env.DEV) {

@@ -50,6 +50,9 @@ export interface Emoji {
   /** Display name (human-readable) */
   name?: string;
 
+  /** Unicode hexcode (e.g., "1f600", "1f468-1f3fb-200d-1f9bd") */
+  hexcode?: string;
+
   /** Skin tone variants (for Unicode emojis with skin tone support) */
   variants?: Emoji[];
 }

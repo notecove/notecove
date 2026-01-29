@@ -37,7 +37,7 @@ describe('SqliteDatabase', () => {
     it('should initialize database schema', async () => {
       // Database is initialized in beforeEach
       const version = await db.getCurrentVersion();
-      expect(version).toBeGreaterThanOrEqual(15); // At least version 15 (board positions table)
+      expect(version).toBeGreaterThanOrEqual(18); // At least version 18 (emoji support)
     });
 
     it('should create all required tables', async () => {

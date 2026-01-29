@@ -4,6 +4,7 @@
  */
 
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import { useTheme } from '@mui/material/styles';
 import type { SuggestionProps } from '@tiptap/suggestion';
 import type { Emoji as BaseEmoji } from '@notecove/shared';
 
@@ -17,9 +18,10 @@ export interface EmojiAutocompleteRef {
 
 export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProps<EmojiItem>>(
   (props, ref) => {
+    const theme = useTheme();
     const [selectedIndex, setSelectedIndex] = useState(0);
 
-    const items = props.items as EmojiItem[];
+    const items = props.items;
 
     useEffect(() => {
       setSelectedIndex(0);
@@ -28,7 +30,7 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProp
     const selectItem = (index: number) => {
       const item = items[index];
       if (item) {
-        props.command({ shortcode: item.shortcode } as any);
+        props.command({ shortcode: item.shortcode });
       }
     };
 
@@ -95,13 +97,15 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProp
           className="emoji-autocomplete"
           style={{
             padding: '8px',
-            backgroundColor: 'var(--background-paper)',
-            border: '1px solid var(--divider)',
+            backgroundColor: theme.palette.background.paper,
+            border: `1px solid ${theme.palette.divider}`,
             borderRadius: '4px',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            boxShadow: theme.shadows[3],
           }}
         >
-          <div style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>No emojis found</div>
+          <div style={{ color: theme.palette.text.secondary, fontSize: '14px' }}>
+            No emojis found
+          </div>
         </div>
       );
     }
@@ -117,10 +121,10 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProp
           gridTemplateColumns: 'repeat(5, 1fr)',
           gap: '4px',
           padding: '8px',
-          backgroundColor: 'var(--background-paper)',
-          border: '1px solid var(--divider)',
+          backgroundColor: theme.palette.background.paper,
+          border: `1px solid ${theme.palette.divider}`,
           borderRadius: '4px',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+          boxShadow: theme.shadows[3],
           maxWidth: '240px', // 5 emojis × ~40px each + padding
         }}
       >
@@ -137,10 +141,7 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProp
               padding: '4px',
               border: 'none',
               borderRadius: '4px',
-              backgroundColor:
-                index === selectedIndex
-                  ? 'var(--action-hover, rgba(0, 0, 0, 0.08))'
-                  : 'transparent',
+              backgroundColor: index === selectedIndex ? theme.palette.action.hover : 'transparent',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -180,7 +181,7 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProp
           style={{
             gridColumn: '1 / -1',
             paddingTop: '4px',
-            borderTop: '1px solid var(--divider)',
+            borderTop: `1px solid ${theme.palette.divider}`,
             marginTop: '4px',
           }}
         >
@@ -196,14 +197,14 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, SuggestionProp
               border: 'none',
               borderRadius: '4px',
               backgroundColor: 'transparent',
-              color: 'var(--text-secondary)',
+              color: theme.palette.text.secondary,
               fontSize: '12px',
               cursor: 'pointer',
               textAlign: 'center',
               transition: 'background-color 0.1s',
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = 'var(--action-hover, rgba(0, 0, 0, 0.08))';
+              e.currentTarget.style.backgroundColor = theme.palette.action.hover;
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.backgroundColor = 'transparent';

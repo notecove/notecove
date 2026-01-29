@@ -12,7 +12,7 @@
  */
 
 import { Extension } from '@tiptap/react';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Suggestion from '@tiptap/suggestion';
@@ -21,7 +21,11 @@ import { ReactRenderer } from '@tiptap/react';
 import { getChangedRanges, isFullDocumentReload } from './utils/transaction-ranges';
 import { EmojiAutocomplete, type EmojiAutocompleteRef } from './EmojiAutocomplete';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
-import { getEmojiRegistry, handleEmojiImageError } from '@notecove/shared';
+import {
+  getEmojiRegistry,
+  handleEmojiImageError,
+  type EmojiSearchResult,
+} from '@notecove/shared';
 
 // Emoji pattern: :shortcode: (letters, numbers, underscores, hyphens)
 export const EMOJI_PATTERN = /:([\w-]+):/g;
@@ -33,6 +37,50 @@ export interface EmojiOptions {
 
 export const Emoji = Extension.create<EmojiOptions>({
   name: 'emoji',
+
+  addKeyboardShortcuts() {
+    return {
+      Backspace: () => {
+        const { state, dispatch } = this.editor.view;
+        const { selection } = state;
+        const { $from } = selection;
+
+        // Check if we're at a text position
+        if (selection.empty && $from.parent.isTextblock) {
+          const textBefore = $from.parent.textContent.slice(0, $from.parentOffset);
+
+          // Case 1: Cursor is right after an emoji shortcode (e.g., ":emoji:|")
+          const emojiMatch = textBefore.match(/:([\w-]+):$/);
+          if (emojiMatch) {
+            // Delete the entire emoji shortcode
+            const from = $from.pos - emojiMatch[0].length;
+            const to = $from.pos;
+
+            if (dispatch) {
+              dispatch(state.tr.delete(from, to));
+            }
+            return true;
+          }
+
+          // Case 2: Cursor is after a space that follows an emoji (e.g., ":emoji: |")
+          // This handles the case where autocomplete adds a trailing space
+          const emojiWithSpaceMatch = textBefore.match(/:([\w-]+): $/);
+          if (emojiWithSpaceMatch) {
+            // Delete both the space and the emoji shortcode
+            const from = $from.pos - emojiWithSpaceMatch[0].length;
+            const to = $from.pos;
+
+            if (dispatch) {
+              dispatch(state.tr.delete(from, to));
+            }
+            return true;
+          }
+        }
+
+        return false;
+      },
+    };
+  },
 
   addOptions() {
     return {
@@ -47,7 +95,7 @@ export const Emoji = Extension.create<EmojiOptions>({
           const shortcode = (props as { shortcode: string }).shortcode;
           editor.chain().focus().deleteRange(range).insertContent(`:${shortcode}: `).run();
         },
-        items: async ({ query }) => {
+        items: ({ query }) => {
           try {
             const registry = getEmojiRegistry();
 
@@ -59,7 +107,7 @@ export const Emoji = Extension.create<EmojiOptions>({
             // Search emojis
             const results = registry.search(query, 20); // Limit to 20 for autocomplete grid
 
-            return results.map((result: { emoji: any; score: number }) => ({
+            return results.map((result: EmojiSearchResult) => ({
               ...result.emoji,
               score: result.score,
             }));
@@ -285,7 +333,10 @@ function findEmojisInRange(doc: PMNode, rangeFrom: number, rangeTo: number): Dec
 /**
  * Update emojis incrementally based on transaction changes
  */
-function updateEmojisIncrementally(transaction: any, oldState: DecorationSet): DecorationSet {
+function updateEmojisIncrementally(
+  transaction: Transaction,
+  oldState: DecorationSet
+): DecorationSet {
   // Get changed ranges
   const changedRanges = getChangedRanges(transaction);
 

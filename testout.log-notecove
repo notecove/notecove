@@ -1,0 +1,43 @@
+[2026-01-28T18:54:05.379112+01:00]: 
+[2026-01-28T18:54:05.379516+01:00]: > notecove@0.2.2 ci-local /Users/drew/devel/notecove
+[2026-01-28T18:54:05.379528+01:00]: > node tools/ci-local.js
+[2026-01-28T18:54:05.379537+01:00]: 
+[2026-01-28T18:54:05.523263+01:00]: 🚀 Running local CI checks (FULL MODE - with coverage)...
+[2026-01-28T18:54:05.523331+01:00]: 
+[2026-01-28T18:54:05.523356+01:00]: 
+[2026-01-28T18:54:05.523366+01:00]: 📋 Cleanup...
+[2026-01-28T18:54:05.523375+01:00]:    $ find . -name "*.log" -type f -delete && rm -rf packages/*/coverage packages/*/.nyc_output
+[2026-01-28T18:54:05.523382+01:00]: 
+[2026-01-28T18:54:07.860119+01:00]: ✅ Cleanup passed
+[2026-01-28T18:54:07.860179+01:00]: 
+[2026-01-28T18:54:07.860197+01:00]: 
+[2026-01-28T18:54:07.860206+01:00]: 📋 Format Check...
+[2026-01-28T18:54:07.860214+01:00]:    $ pnpm format:check
+[2026-01-28T18:54:07.860221+01:00]: 
+[2026-01-28T18:54:08.085893+01:00]: 
+[2026-01-28T18:54:08.085956+01:00]: > notecove@0.2.2 format:check /Users/drew/devel/notecove
+[2026-01-28T18:54:08.085980+01:00]: > prettier --check "**/*.{ts,tsx,js,jsx,json,md}"
+[2026-01-28T18:54:08.085988+01:00]: 
+[2026-01-28T18:54:08.641768+01:00]: Checking formatting...
+[2026-01-28T18:54:11.019530+01:00]: [warn] packages/desktop/public/emojis/blob-emoji/manifest.json
+[2026-01-28T18:54:11.611968+01:00]: [warn] packages/desktop/src/main/database/schema-repository.ts
+[2026-01-28T18:54:13.620202+01:00]: [warn] packages/desktop/src/renderer/src/components/EditorPanel/extensions/__tests__/Emoji.test.ts
+[2026-01-28T18:54:13.843755+01:00]: [warn] packages/desktop/src/renderer/src/components/EditorPanel/extensions/Emoji.ts
+[2026-01-28T18:54:13.853160+01:00]: [warn] packages/desktop/src/renderer/src/components/EditorPanel/extensions/EmojiAutocomplete.tsx
+[2026-01-28T18:54:15.822716+01:00]: [warn] packages/ios/NoteCove/Resources/emojis/blob-emoji/manifest.json
+[2026-01-28T18:54:16.300754+01:00]: [warn] packages/shared/src/emojis/emoji-loader.ts
+[2026-01-28T18:54:16.307419+01:00]: [warn] packages/shared/src/emojis/emoji-registry.ts
+[2026-01-28T18:54:18.467286+01:00]: [warn] plans/emoji-support/FEATURE-PROMPT.md
+[2026-01-28T18:54:18.514301+01:00]: [warn] plans/emoji-support/PLAN.md
+[2026-01-28T18:54:18.527659+01:00]: [warn] plans/emoji-support/PROMPT-SCOPED.md
+[2026-01-28T18:54:18.546194+01:00]: [warn] plans/emoji-support/QUESTIONS-PLAN-1.md
+[2026-01-28T18:54:18.558835+01:00]: [warn] plans/emoji-support/QUESTIONS-SCOPED-1.md
+[2026-01-28T18:54:21.583045+01:00]: [warn] scripts/generate-blob-emoji-manifest.js
+[2026-01-28T18:54:22.041976+01:00]: [warn] Code style issues found in 14 files. Run Prettier with --write to fix.
+[2026-01-28T18:54:22.091940+01:00]:  ELIFECYCLE  Command failed with exit code 1.
+[2026-01-28T18:54:22.152766+01:00]: ❌ Format Check failed
+[2026-01-28T18:54:22.152877+01:00]: 
+[2026-01-28T18:54:22.152931+01:00]: 
+[2026-01-28T18:54:22.152943+01:00]: ❌ Local CI failed. Please fix the errors before committing.
+[2026-01-28T18:54:22.152952+01:00]: 
+[2026-01-28T18:54:22.162764+01:00]:  ELIFECYCLE  Command failed with exit code 1.

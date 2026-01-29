@@ -38,6 +38,7 @@ export default defineConfig({
     },
   },
   renderer: {
+    publicDir: resolve(__dirname, 'public'),
     build: {
       outDir: 'dist-electron/renderer',
       rollupOptions: {

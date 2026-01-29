@@ -7,7 +7,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Emoji, EMOJI_PATTERN } from '../Emoji';
-import { getEmojiRegistry, loadUnicodeEmojis } from '@notecove/shared';
+import { getEmojiRegistry } from '@notecove/shared';
 
 describe('Emoji Extension', () => {
   describe('EMOJI_PATTERN', () => {
