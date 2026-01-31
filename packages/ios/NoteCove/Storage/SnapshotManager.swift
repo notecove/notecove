@@ -212,39 +212,86 @@ class SnapshotManager {
         return (vectorClock, documentState)
     }
 
+    /// Find the best snapshot and return its parsed data in a single file read.
+    /// Eliminates the double-read of findBestSnapshot() + readSnapshot():
+    /// - .snapshot.zst files: always complete, skip status check entirely
+    /// - .snapshot files: check status byte natively (byte 5), no JS bridge needed
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdURL: The storage directory URL
+    /// - Returns: Tuple of (vectorClockJson, documentStateBase64) or nil
+    func findAndReadBestSnapshot(noteId: String, sdURL: URL) -> (vectorClock: String, documentState: String)? {
+        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
+
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: snapshotDir.path) else {
+            return nil
+        }
+
+        guard let bridge = CRDTManager.shared.getBridge() else {
+            print("[SnapshotManager] Bridge not initialized for reading")
+            return nil
+        }
+
+        // Parse filenames and sort by timestamp (descending) via JS bridge
+        guard let result = bridge.invokeMethod("listSnapshotFiles", withArguments: [files]),
+              !result.isNull,
+              !result.isUndefined,
+              let parsed = result.toArray() as? [[String: Any]] else {
+            return nil
+        }
+
+        for item in parsed {
+            guard let filename = item["filename"] as? String else { continue }
+            let fileURL = snapshotDir.appendingPathComponent(filename)
+
+            // Read file once (decompresses zstd if needed)
+            guard let data = readSnapshotData(from: fileURL) else { continue }
+
+            // For .snapshot.zst: always complete (both desktop and iOS set status=0x01 before writing)
+            // For old .snapshot: check status byte natively (byte 5 == 0x01)
+            if filename.hasSuffix(".snapshot") && !filename.hasSuffix(".snapshot.zst") {
+                guard data.count >= 6, data[5] == 0x01 else { continue }
+            }
+
+            // Parse via JS bridge (only once, only for the winning file)
+            let base64Data = data.base64EncodedString()
+            guard let parseResult = bridge.invokeMethod("parseSnapshotFromFilesystem", withArguments: [base64Data]),
+                  !parseResult.isNull,
+                  !parseResult.isUndefined,
+                  let dict = parseResult.toDictionary(),
+                  let vectorClock = dict["vectorClock"] as? String,
+                  let documentState = dict["documentState"] as? String,
+                  let complete = dict["complete"] as? Bool,
+                  complete else { continue }
+
+            print("[SnapshotManager] Found best snapshot: \(filename)")
+            return (vectorClock, documentState)
+        }
+
+        return nil
+    }
+
     /// Load a note from a filesystem snapshot
     /// - Parameters:
     ///   - noteId: The note ID
     ///   - sdURL: The storage directory URL
     /// - Returns: true if snapshot was loaded, false if no snapshot available
     func loadNoteFromFilesystemSnapshot(noteId: String, sdURL: URL) -> Bool {
-        // Find the best snapshot
-        guard let snapshotInfo = findBestSnapshot(noteId: noteId, sdURL: sdURL) else {
+        guard let (vectorClock, documentState) = findAndReadBestSnapshot(noteId: noteId, sdURL: sdURL) else {
             return false
         }
 
-        // Read the snapshot
-        guard let (vectorClock, documentState) = readSnapshot(
-            noteId: noteId,
-            filename: snapshotInfo.filename,
-            sdURL: sdURL
-        ) else {
-            return false
-        }
-
-        // Get the JS bridge
         guard let bridge = CRDTManager.shared.getBridge() else {
             return false
         }
 
-        // Load the note from cache (same function used for DB cache)
         guard let result = bridge.invokeMethod("loadNoteFromCache", withArguments: [noteId, documentState, vectorClock]),
               result.toBool() else {
             print("[SnapshotManager] Failed to load note from filesystem snapshot")
             return false
         }
 
-        print("[SnapshotManager] Loaded note \(noteId) from filesystem snapshot: \(snapshotInfo.filename)")
+        print("[SnapshotManager] Loaded note \(noteId) from filesystem snapshot")
         return true
     }
 

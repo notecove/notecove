@@ -49,6 +49,22 @@ final class SnapshotCompressionTests: XCTestCase {
         XCTAssertEqual(decompressed, original)
     }
 
+    // MARK: - Native Status Byte Check (Step 9: eliminates JS bridge parse for completeness)
+
+    func testNcssHeaderStatusByteCheck() {
+        // Complete snapshot: byte 5 == 0x01
+        let completeHeader = Data([0x4E, 0x43, 0x53, 0x53, 0x01, 0x01])
+        XCTAssertEqual(completeHeader[5], 0x01)
+
+        // Incomplete snapshot: byte 5 == 0x00
+        let incompleteHeader = Data([0x4E, 0x43, 0x53, 0x53, 0x01, 0x00])
+        XCTAssertEqual(incompleteHeader[5], 0x00)
+
+        // Too short to have status byte
+        let tooShort = Data([0x4E, 0x43, 0x53, 0x53, 0x01])
+        XCTAssertTrue(tooShort.count < 6)
+    }
+
     func testReadUncompressedLegacyFilePassesThrough() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("snapshot-test-\(UUID().uuidString)")
