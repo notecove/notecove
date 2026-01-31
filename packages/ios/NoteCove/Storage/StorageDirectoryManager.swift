@@ -491,6 +491,8 @@ final class StorageDirectoryManager: ObservableObject {
     /// Stop accessing security-scoped resources for all SDs
     /// Call this when the app goes to background
     func releaseAccess() {
+        NSLog("[StorageDirectoryManager] Releasing access to %d SDs (backgrounding)", registeredDirectories.count)
+
         // Release access to all registered SDs
         for info in registeredDirectories {
             if let url = info.url, accessingSDs.contains(info.id) {
@@ -498,7 +500,9 @@ final class StorageDirectoryManager: ObservableObject {
             }
         }
         accessingSDs.removeAll()
-        hasAccess = false
+
+        // Don't set hasAccess = false here to avoid UI flash when resuming
+        // hasAccess will be updated by resumeAccess() based on actual resume success/failure
 
         // Stop activity monitoring when releasing access
         ActivityMonitor.shared.stopPolling()
@@ -535,6 +539,7 @@ final class StorageDirectoryManager: ObservableObject {
 
     /// Resume access after app returns to foreground
     func resumeAccess() {
+        NSLog("[StorageDirectoryManager] Resuming access to %d SDs (foregrounding)", registeredDirectories.count)
         var resumedAny = false
 
         // Resume access to all registered SDs
@@ -547,6 +552,7 @@ final class StorageDirectoryManager: ObservableObject {
 
         hasAccess = resumedAny
         accessError = resumedAny ? nil : .accessDenied
+        NSLog("[StorageDirectoryManager] Resume result: hasAccess=%@", resumedAny ? "true" : "false")
 
         // Resume activity monitoring for active SD
         if let activeSD = activeDirectory, let url = activeSD.url {
