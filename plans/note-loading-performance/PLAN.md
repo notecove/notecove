@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase B, Step 5 complete (unified polling group)`
+**Overall Progress:** `Phase B, Step 6 complete (reconciliation)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -145,11 +145,15 @@ Notes list now appears from DB cache before `restoreAccess()` completes, decoupl
 
 ### Step 6: Staleness detection and reconciliation
 
-- [ ] 🟥 Implement staleness detection: on warm start, check if the activity log watermarks suggest potential missed items (design TBD per ADR — user noted compaction boundary is not necessarily the right trigger)
-- [ ] 🟥 If stale: show a non-blocking notification ("Your notes view may be out of date, syncing in background...")
-- [ ] 🟥 Implement background reconciliation: compare item IDs on disk (notes + tasks) vs item IDs in DB, sync only the delta. Must not block UI.
-- [ ] 🟥 Test: app launches after long gap, shows cached notes immediately, stale notification appears, reconciliation runs in background
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ **Design change:** Replaced heuristic staleness detection with always-reconcile approach — set-difference is cheap even for empty deltas, and catches edge case where counts match but items differ
+- [x] ✅ Add `getNoteIds(sdId:)` and `getTaskIds()` lightweight ID-only queries to DatabaseManager
+- [x] ✅ Add `ReconciliationState` enum and `reconcile()` method to BackgroundSyncService
+- [x] ✅ Reconciliation runs automatically after `incrementalSync()` completes (launched as separate Task)
+- [x] ✅ One-direction only: disk→DB (does not remove DB items missing from disk — could be cloud-pending)
+- [x] ✅ Non-blocking banner in ContentView: material pill at bottom, auto-dismisses after 3s
+- [x] ✅ Yields every 5 items during sync to keep UI responsive
+- [x] ✅ Write 4 TDD tests for DB ID queries (ReconciliationTests.swift)
+- [x] ✅ Update PLAN.md
 
 ### Step 7: User-triggered full re-sync (iOS Settings)
 
