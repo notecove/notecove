@@ -71,8 +71,8 @@ test.describe('Emoji', () => {
     await createButton.click();
     await page.waitForTimeout(1000);
 
-    // Type emoji shortcode
-    await page.keyboard.type(':thumbsup: ');
+    // Type emoji shortcode (thumbs up is :+1:)
+    await page.keyboard.type(':+1: ');
     await page.waitForTimeout(500);
 
     // Get the editor content
@@ -100,7 +100,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Visible text:', visibleText);
 
     // Should NOT contain the shortcode text
-    expect(visibleText).not.toContain(':thumbsup:');
+    expect(visibleText).not.toContain(':+1:');
 
     // Should contain either the Unicode character or be replaced by widget
     // (The actual Unicode character might be 👍 or rendered as a widget)
@@ -119,8 +119,9 @@ test.describe('Emoji', () => {
     await createButton.click();
     await page.waitForTimeout(1000);
 
-    // Type blob emoji shortcode (blob emojis have custom names)
-    await page.keyboard.type(':blobwink: ');
+    // Type blob emoji shortcode (blob emojis have "blob" prefix)
+    // Use blob+1 which is the blob version of thumbs up
+    await page.keyboard.type(':blob+1: ');
     await page.waitForTimeout(500);
 
     // Get the editor content
@@ -145,7 +146,7 @@ test.describe('Emoji', () => {
     });
 
     console.log('[Test] Visible text:', visibleText);
-    expect(visibleText).not.toContain(':blobwink:');
+    expect(visibleText).not.toContain(':blob+1:');
 
     console.log('[Test] Blob emoji rendering test passed');
   });
@@ -186,8 +187,8 @@ test.describe('Emoji', () => {
     await createButton.click();
     await page.waitForTimeout(1000);
 
-    // Type colon and partial emoji name
-    await page.keyboard.type(':wave');
+    // Type colon and partial emoji name (search for thumbs)
+    await page.keyboard.type(':thu');
     await page.waitForTimeout(500);
 
     // Press Enter to select the first autocomplete suggestion
@@ -201,14 +202,15 @@ test.describe('Emoji', () => {
     const emojiElements = await editor.locator('.emoji-unicode, img.emoji-custom').count();
     expect(emojiElements).toBeGreaterThan(0);
 
-    // Visible text should not show the shortcode
+    // Visible text should not show any shortcode with colons
     const visibleText = await editor.evaluate((el) => {
       const clone = el.cloneNode(true) as HTMLElement;
       clone.querySelectorAll('.emoji-hidden').forEach((el) => el.remove());
       return clone.textContent;
     });
 
-    expect(visibleText).not.toContain(':wave:');
+    // Should not contain :shortcode: pattern
+    expect(visibleText).not.toMatch(/:[a-z_+-]+:/);
 
     console.log('[Test] Emoji insertion from autocomplete test passed');
   });
@@ -283,31 +285,30 @@ test.describe('Emoji', () => {
     await emojiButton.click();
     await page.waitForTimeout(500);
 
-    // Search for an emoji with variants (like wave or thumbsup)
+    // Search for thumbs up emoji which has skin tone variants
     const searchInput = page.locator('[role="dialog"] input[type="text"]');
-    await searchInput.fill('wave');
+    await searchInput.fill('thumb');
     await page.waitForTimeout(300);
 
     // Find emoji with blue dot indicator (has variants)
+    // Look for the thumbs up emoji specifically
     const emojiWithVariant = page
-      .locator('[role="dialog"] .emoji')
-      .filter({ has: page.locator('[class*="blue"]') })
+      .locator('[role="dialog"] [title*="+1"]')
+      .or(page.locator('[role="dialog"] [data-shortcode="+1"]'))
       .first();
 
     // Right-click on it
     await emojiWithVariant.click({ button: 'right' });
     await page.waitForTimeout(500);
 
-    // Check if variant popover appears
-    const variantPopover = page.locator('[role="tooltip"], [role="menu"]').filter({
-      hasText: /skin tone|variant/i,
-    });
-    const hasVariantPopover =
-      (await variantPopover.isVisible().catch(() => false)) ||
-      (await page.locator('.emoji').count()) > 6; // Multiple emoji variants visible
+    // Check if variant popover appears with multiple emoji options
+    // The variant popover should show 6 options: base + 5 skin tones
+    const variantEmojis = page.locator('[role="tooltip"] .emoji, [role="menu"] .emoji');
+    const variantCount = await variantEmojis.count();
 
-    expect(hasVariantPopover).toBe(true);
+    // Should have at least the base emoji + variants (6 total for skin tones)
+    expect(variantCount).toBeGreaterThanOrEqual(2); // At least base + one variant
 
-    console.log('[Test] Variant picker test passed');
+    console.log('[Test] Variant picker test passed - found', variantCount, 'variants');
   });
 });

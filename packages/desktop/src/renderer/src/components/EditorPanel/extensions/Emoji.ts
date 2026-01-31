@@ -256,6 +256,15 @@ function findEmojisInRange(doc: PMNode, rangeFrom: number, rangeTo: number): Dec
       // Look up emoji in registry
       const emoji = registry.get(shortcode);
 
+      // Debug logging for emoji lookup failures
+      if (!emoji && shortcode) {
+        console.log('[Emoji] Failed to find emoji for shortcode:', shortcode);
+        console.log('[Emoji] Registry stats:', registry.getStats());
+        // Try searching to see if there are similar emojis
+        const similar = registry.search(shortcode, 5);
+        console.log('[Emoji] Similar emojis:', similar.map((r) => r.emoji.shortcode));
+      }
+
       if (emoji) {
         if (emoji.unicode) {
           // Unicode emoji - render as native text with styling
