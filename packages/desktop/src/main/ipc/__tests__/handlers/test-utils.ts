@@ -130,6 +130,7 @@ export interface MockAppendLogManager {
   getNoteVectorClock: jest.Mock;
   writeNoteSnapshot: jest.Mock;
   loadNote: jest.Mock;
+  loadTask: jest.Mock;
 }
 
 export interface MockNoteMoveManager {
@@ -346,6 +347,7 @@ export function createMockAppendLogManager(): MockAppendLogManager {
     getNoteVectorClock: jest.fn(),
     writeNoteSnapshot: jest.fn(),
     loadNote: jest.fn(),
+    loadTask: jest.fn(),
   };
 }
 

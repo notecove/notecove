@@ -246,17 +246,14 @@ function handleGetNoteInfo(ctx: HandlerContext) {
   } | null> => {
     const { crdtManager, database, storageManager } = ctx;
 
-    // Try to get as a note first, then as a task
-    let noteData = await database.getNote(noteId);
-    let itemBaseDir: 'notes' | 'tasks' = 'notes';
+    // Try to get as a task first (tasks have priority over notes to handle any overlap in IDs)
+    const taskRepo = (database as SqliteDatabase).getTaskRepository();
+    const task = await taskRepo.getTask(noteId);
+    let noteData;
+    let itemBaseDir: 'notes' | 'tasks';
 
-    if (!noteData) {
-      // Try as a task
-      const taskRepo = (database as SqliteDatabase).getTaskRepository();
-      const task = await taskRepo.getTask(noteId);
-      if (!task) {
-        return null;
-      }
+    if (task) {
+      console.log(`[NoteInfo] Found as task: ${noteId}`);
       // Convert task to note-like object for processing
       noteData = {
         id: task.id,
@@ -271,7 +268,19 @@ function handleGetNoteInfo(ctx: HandlerContext) {
         contentText: '', // Tasks don't store full content text in cache
       };
       itemBaseDir = 'tasks';
+    } else {
+      // Try as a note
+      console.log(`[NoteInfo] Not found as task, checking as note: ${noteId}`);
+      noteData = await database.getNote(noteId);
+      if (!noteData) {
+        console.log(`[NoteInfo] Not found as note either: ${noteId}`);
+        return null;
+      }
+      console.log(`[NoteInfo] Found as note: ${noteId}`);
+      itemBaseDir = 'notes';
     }
+
+    console.log(`[NoteInfo] itemBaseDir set to: ${itemBaseDir}`);
 
     // At this point noteData is guaranteed to be non-null
     const note = noteData;
@@ -421,7 +430,10 @@ function handleGetNoteInfo(ctx: HandlerContext) {
       } else {
         console.log(`[NoteInfo] No DB cache for note ${noteId}, loading from disk`);
         try {
-          const loadResult = await storageManager.loadNote(note.sdId, noteId);
+          const loadResult =
+            itemBaseDir === 'tasks'
+              ? await storageManager.loadTask(note.sdId, noteId)
+              : await storageManager.loadNote(note.sdId, noteId);
           vectorClock = loadResult.vectorClock;
           console.log(`[NoteInfo] Loaded from disk, vectorClock:`, JSON.stringify(vectorClock));
 

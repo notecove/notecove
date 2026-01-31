@@ -48,6 +48,7 @@ jest.mock('fs/promises', () => ({
   unlink: jest.fn().mockResolvedValue(undefined),
   mkdir: jest.fn().mockResolvedValue(undefined),
   access: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  stat: jest.fn().mockResolvedValue({ size: 0 }),
 }));
 jest.mock('../../../storage/node-fs-adapter', () => {
   const path = jest.requireActual('path');
@@ -72,6 +73,8 @@ jest.mock('../../../storage/node-fs-adapter', () => {
 });
 
 import { IPCHandlers } from '../../handlers';
+import * as Y from 'yjs';
+import * as fs from 'fs/promises';
 
 describe('Note Query Handlers', () => {
   let handlers: IPCHandlers;
@@ -217,6 +220,209 @@ describe('Note Query Handlers', () => {
       mocks.database.getNoteCountForFolder.mockResolvedValue(5);
       const result = await invokeHandler('note:getCountForFolder', mockEvent, folderId);
       expect(result).toBe(5);
+    });
+  });
+
+  describe('note:getInfo', () => {
+    it('should return task info with correct directory path and file size', async () => {
+      const mockEvent = {} as any;
+      const taskId = 'task-test-123';
+      const sdId = 'test-sd';
+      const sdPath = '/mock/sd/path';
+
+      // Mock task data
+      const mockTask = {
+        id: taskId,
+        title: 'Test Task',
+        sdId: sdId,
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Test task content',
+      };
+
+      // Mock storage directory
+      const mockSD = {
+        id: sdId,
+        name: 'Test SD',
+        path: sdPath,
+        syncEnabled: false,
+      };
+
+      // Mock task repository
+      const mockTaskRepository = {
+        getTask: jest.fn().mockResolvedValue(mockTask),
+      };
+
+      // Create mock Y.Doc with some content
+      const mockDoc = new Y.Doc();
+      const content = mockDoc.getXmlFragment('content');
+      const textNode = new Y.XmlText();
+      textNode.insert(0, 'Test task content');
+      content.insert(0, [textNode]);
+
+      // Mock vector clock
+      const vectorClock = {
+        'instance-1': { sequence: 10, offset: 100, file: 'test.crdtlog' },
+      };
+
+      // Set up mocks
+      mocks.database.getNote.mockResolvedValue(null); // Not a note
+      mocks.database.getTaskRepository.mockReturnValue(mockTaskRepository);
+      mocks.database.getStorageDir.mockResolvedValue(mockSD);
+      mocks.database.getTagsForNote.mockResolvedValue([]);
+      mocks.crdtManager.getDocument.mockReturnValue(null);
+      mocks.crdtManager.getNoteDoc.mockReturnValue(null);
+      mocks.crdtManager.loadNote.mockResolvedValue(undefined);
+
+      // Mock loadTask to return the task data
+      mocks.appendLogManager.loadTask.mockResolvedValue({
+        doc: mockDoc,
+        vectorClock: vectorClock,
+      });
+
+      // Mock fs.readdir to return some log and snapshot files
+      (fs.readdir as jest.Mock).mockImplementation(async (dirPath: string) => {
+        if (dirPath.includes('/logs')) {
+          return ['001.crdtlog', '002.crdtlog'];
+        } else if (dirPath.includes('/snapshots')) {
+          return ['001.snapshot'];
+        }
+        return [];
+      });
+
+      // Mock fs.stat to return file sizes
+      (fs.stat as jest.Mock).mockResolvedValue({ size: 1024 });
+
+      const result = await invokeHandler<{
+        id: string;
+        noteDirPath: string;
+        totalFileSize: number;
+      }>('note:getInfo', mockEvent, taskId);
+
+      // Verify the result
+      expect(result).toBeDefined();
+      if (!result) return; // Type guard for TypeScript
+      expect(result.id).toBe(taskId);
+
+      // CRITICAL: Verify the directory path contains 'tasks' not 'notes'
+      expect(result.noteDirPath).toContain('tasks');
+      expect(result.noteDirPath).not.toContain('/notes/');
+
+      // CRITICAL: Verify file size is non-zero
+      expect(result.totalFileSize).toBeGreaterThan(0);
+
+      // Verify loadTask was called (not loadNote)
+      expect(mocks.appendLogManager.loadTask).toHaveBeenCalledWith(sdId, taskId);
+    });
+
+    it('should prioritize task table when ID exists in both notes and tasks tables', async () => {
+      const mockEvent = {} as any;
+      const itemId = 'conflict-id-123';
+      const sdId = 'test-sd';
+      const sdPath = '/mock/sd/path';
+
+      // Mock note data (same ID in notes table - wrong!)
+      const mockNote = {
+        id: itemId,
+        title: 'This is actually a task but cached as note',
+        sdId: sdId,
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Note content',
+        contentText: 'Note content',
+      };
+
+      // Mock task data (correct - this should take priority)
+      const mockTask = {
+        id: itemId,
+        title: 'Correct task title',
+        sdId: sdId,
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Task content',
+      };
+
+      // Mock storage directory
+      const mockSD = {
+        id: sdId,
+        name: 'Test SD',
+        path: sdPath,
+        syncEnabled: false,
+      };
+
+      // Mock task repository
+      const mockTaskRepository = {
+        getTask: jest.fn().mockResolvedValue(mockTask),
+      };
+
+      // Create mock Y.Doc
+      const mockDoc = new Y.Doc();
+      const content = mockDoc.getXmlFragment('content');
+      const textNode = new Y.XmlText();
+      textNode.insert(0, 'Task content');
+      content.insert(0, [textNode]);
+
+      // Mock vector clock
+      const vectorClock = {
+        'instance-1': { sequence: 5, offset: 50, file: 'test.crdtlog' },
+      };
+
+      // CRITICAL: Set up both getNote and getTask to return data
+      // This simulates the bug where an item exists in both tables
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getTaskRepository.mockReturnValue(mockTaskRepository);
+      mocks.database.getStorageDir.mockResolvedValue(mockSD);
+      mocks.database.getTagsForNote.mockResolvedValue([]);
+      mocks.crdtManager.getDocument.mockReturnValue(null);
+      mocks.crdtManager.getNoteDoc.mockReturnValue(null);
+      mocks.crdtManager.loadNote.mockResolvedValue(undefined);
+
+      // Mock loadTask to return the task data
+      mocks.appendLogManager.loadTask.mockResolvedValue({
+        doc: mockDoc,
+        vectorClock: vectorClock,
+      });
+
+      // Mock fs.readdir to return some log files
+      (fs.readdir as jest.Mock).mockImplementation(async (dirPath: string) => {
+        if (dirPath.includes('/logs')) {
+          return ['001.crdtlog'];
+        } else if (dirPath.includes('/snapshots')) {
+          return ['001.snapshot'];
+        }
+        return [];
+      });
+
+      const result = await invokeHandler<{
+        id: string;
+        title: string;
+        noteDirPath: string;
+        totalFileSize: number;
+      }>('note:getInfo', mockEvent, itemId);
+
+      // Verify the result
+      expect(result).toBeDefined();
+      if (!result) return;
+
+      // CRITICAL: Should use task title, not note title
+      expect(result.title).toBe('Correct task title');
+
+      // CRITICAL: Should use tasks directory, not notes directory
+      expect(result.noteDirPath).toContain('tasks');
+      expect(result.noteDirPath).not.toContain('/notes/');
+
+      // CRITICAL: Should call loadTask, not loadNote
+      expect(mocks.appendLogManager.loadTask).toHaveBeenCalledWith(sdId, itemId);
+      expect(mocks.appendLogManager.loadNote).not.toHaveBeenCalled();
     });
   });
 });

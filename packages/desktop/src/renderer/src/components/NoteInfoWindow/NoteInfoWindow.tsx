@@ -66,6 +66,96 @@ export interface NoteInfoWindowProps {
   noteId: string;
 }
 
+/**
+ * Memoized sync event item component to prevent unnecessary re-renders
+ */
+const SyncEventItem = React.memo<{ event: SyncEvent }>(({ event }) => (
+  <Box
+    sx={{
+      display: 'flex',
+      alignItems: 'flex-start',
+      gap: 1,
+      p: 1,
+      borderBottom: '1px solid',
+      borderColor: 'divider',
+      '&:last-child': {
+        borderBottom: 'none',
+      },
+    }}
+  >
+    {/* Direction indicator */}
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 24,
+        height: 24,
+        borderRadius: '50%',
+        backgroundColor: event.direction === 'outgoing' ? 'primary.main' : 'success.main',
+        color: 'white',
+        flexShrink: 0,
+      }}
+      title={event.direction === 'outgoing' ? 'Local edit sent' : 'Remote edit received'}
+    >
+      {event.direction === 'outgoing' ? (
+        <ArrowUpwardIcon sx={{ fontSize: 14 }} />
+      ) : (
+        <ArrowDownwardIcon sx={{ fontSize: 14 }} />
+      )}
+    </Box>
+
+    {/* Event details */}
+    <Box sx={{ flex: 1, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+          {event.summary}
+        </Typography>
+        <Chip
+          label={event.direction === 'outgoing' ? 'OUT' : 'IN'}
+          size="small"
+          sx={{
+            height: 18,
+            fontSize: '0.65rem',
+            backgroundColor: event.direction === 'outgoing' ? 'primary.light' : 'success.light',
+            color: event.direction === 'outgoing' ? 'primary.contrastText' : 'success.contrastText',
+          }}
+        />
+      </Box>
+      <Typography
+        variant="caption"
+        sx={{
+          display: 'block',
+          fontFamily: 'monospace',
+          fontSize: '0.65rem',
+          color: 'text.secondary',
+          wordBreak: 'break-all',
+        }}
+      >
+        Instance: {event.instanceId.slice(0, 8)}...
+      </Typography>
+      <Box
+        sx={{
+          display: 'flex',
+          gap: 2,
+          mt: 0.5,
+        }}
+      >
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
+          {new Date(event.timestamp).toLocaleTimeString()}
+        </Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
+          Seq: {event.sequence}
+        </Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
+          {event.updateSize.toLocaleString()} bytes
+        </Typography>
+      </Box>
+    </Box>
+  </Box>
+));
+SyncEventItem.displayName = 'SyncEventItem';
+
 export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
   const [noteInfo, setNoteInfo] = useState<NoteInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -186,7 +276,7 @@ export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
           </TableRow>
           <TableRow>
             <TableCell component="th" sx={{ fontWeight: 'bold' }}>
-              Note ID
+              Item ID
             </TableCell>
             <TableCell>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -196,7 +286,7 @@ export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
                 <IconButton
                   size="small"
                   onClick={() => {
-                    void copyToClipboard(noteInfo.id, 'Note ID');
+                    void copyToClipboard(noteInfo.id, 'Item ID');
                   }}
                   title="Copy to clipboard"
                 >
@@ -409,7 +499,7 @@ export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
           </TableRow>
           <TableRow>
             <TableCell component="th" sx={{ fontWeight: 'bold' }}>
-              Note Directory
+              Item Directory
             </TableCell>
             <TableCell>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -426,7 +516,7 @@ export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
                 <IconButton
                   size="small"
                   onClick={() => {
-                    void copyToClipboard(noteInfo.noteDirPath, 'Note Directory');
+                    void copyToClipboard(noteInfo.noteDirPath, 'Item Directory');
                   }}
                   title="Copy to clipboard"
                 >
@@ -487,106 +577,7 @@ export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
         ) : (
           <Box sx={{ p: 1 }}>
             {syncEvents.map((event) => (
-              <Box
-                key={event.id}
-                sx={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 1,
-                  p: 1,
-                  borderBottom: '1px solid',
-                  borderColor: 'divider',
-                  '&:last-child': {
-                    borderBottom: 'none',
-                  },
-                }}
-              >
-                {/* Direction indicator */}
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: 24,
-                    height: 24,
-                    borderRadius: '50%',
-                    backgroundColor:
-                      event.direction === 'outgoing' ? 'primary.main' : 'success.main',
-                    color: 'white',
-                    flexShrink: 0,
-                  }}
-                  title={
-                    event.direction === 'outgoing' ? 'Local edit sent' : 'Remote edit received'
-                  }
-                >
-                  {event.direction === 'outgoing' ? (
-                    <ArrowUpwardIcon sx={{ fontSize: 14 }} />
-                  ) : (
-                    <ArrowDownwardIcon sx={{ fontSize: 14 }} />
-                  )}
-                </Box>
-
-                {/* Event details */}
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
-                      {event.summary}
-                    </Typography>
-                    <Chip
-                      label={event.direction === 'outgoing' ? 'OUT' : 'IN'}
-                      size="small"
-                      sx={{
-                        height: 18,
-                        fontSize: '0.65rem',
-                        backgroundColor:
-                          event.direction === 'outgoing' ? 'primary.light' : 'success.light',
-                        color:
-                          event.direction === 'outgoing'
-                            ? 'primary.contrastText'
-                            : 'success.contrastText',
-                      }}
-                    />
-                  </Box>
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      display: 'block',
-                      fontFamily: 'monospace',
-                      fontSize: '0.65rem',
-                      color: 'text.secondary',
-                      wordBreak: 'break-all',
-                    }}
-                  >
-                    Instance: {event.instanceId.slice(0, 8)}...
-                  </Typography>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      gap: 2,
-                      mt: 0.5,
-                    }}
-                  >
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'text.secondary', fontSize: '0.65rem' }}
-                    >
-                      {new Date(event.timestamp).toLocaleTimeString()}
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'text.secondary', fontSize: '0.65rem' }}
-                    >
-                      Seq: {event.sequence}
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'text.secondary', fontSize: '0.65rem' }}
-                    >
-                      {event.updateSize.toLocaleString()} bytes
-                    </Typography>
-                  </Box>
-                </Box>
-              </Box>
+              <SyncEventItem key={event.id} event={event} />
             ))}
             <div ref={syncEventsEndRef} />
           </Box>
