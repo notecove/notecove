@@ -194,9 +194,20 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     noteId: string;
   } | null>(null);
 
+  // Task context menu state
+  const [taskContextMenu, setTaskContextMenu] = useState<{
+    mouseX: number;
+    mouseY: number;
+    taskId: string;
+  } | null>(null);
+
   // Delete confirmation dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<string | null>(null);
+
+  // Task delete confirmation dialog state
+  const [taskDeleteDialogOpen, setTaskDeleteDialogOpen] = useState(false);
+  const [taskToDelete, setTaskToDelete] = useState<string | null>(null);
 
   // Permanent delete confirmation dialog state
   const [permanentDeleteDialogOpen, setPermanentDeleteDialogOpen] = useState(false);
@@ -1472,6 +1483,48 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
   }, [contextMenu, handleContextMenuClose, activeSdId, notes]);
 
+  // Task context menu handlers
+  const handleTaskContextMenu = useCallback(
+    (event: React.MouseEvent, taskId: string) => {
+      event.preventDefault();
+      setTaskContextMenu({
+        mouseX: event.clientX - 2,
+        mouseY: event.clientY - 4,
+        taskId,
+      });
+    },
+    []
+  );
+
+  const handleTaskContextMenuClose = useCallback(() => {
+    setTaskContextMenu(null);
+  }, []);
+
+  const handleDeleteTaskFromMenu = useCallback(() => {
+    if (taskContextMenu) {
+      setTaskToDelete(taskContextMenu.taskId);
+      setTaskDeleteDialogOpen(true);
+      handleTaskContextMenuClose();
+    }
+  }, [taskContextMenu, handleTaskContextMenuClose]);
+
+  const handleConfirmTaskDelete = useCallback(async () => {
+    if (!taskToDelete) return;
+
+    try {
+      await window.electronAPI.task.delete(taskToDelete);
+      setTaskDeleteDialogOpen(false);
+      setTaskToDelete(null);
+    } catch (err) {
+      console.error('[NotesListPanel] Failed to delete task:', err);
+    }
+  }, [taskToDelete]);
+
+  const handleCancelTaskDelete = useCallback(() => {
+    setTaskDeleteDialogOpen(false);
+    setTaskToDelete(null);
+  }, []);
+
   // Handle move confirmation via FolderPickerDialog
   const handleConfirmMove = useCallback(
     async (_sdId: string, folderId: string | null) => {
@@ -1817,6 +1870,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           onClick={() => {
                             handleTaskClick(task);
                           }}
+                          onContextMenu={(e) => {
+                            handleTaskContextMenu(e, task.id);
+                          }}
                         />
                       </Box>
                     ))}
@@ -1911,6 +1967,18 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         </Menu>
       )}
 
+      {/* Task Context Menu */}
+      {taskContextMenu && (
+        <Menu
+          open={true}
+          onClose={handleTaskContextMenuClose}
+          anchorReference="anchorPosition"
+          anchorPosition={{ top: taskContextMenu.mouseY, left: taskContextMenu.mouseX }}
+        >
+          <MenuItem onClick={handleDeleteTaskFromMenu}>Delete</MenuItem>
+        </Menu>
+      )}
+
       {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onClose={handleCancelDelete}>
         <DialogTitle>
@@ -1926,6 +1994,23 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         <DialogActions>
           <Button onClick={handleCancelDelete}>Cancel</Button>
           <Button onClick={() => void handleConfirmDelete()} color="error" autoFocus>
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Task Delete Confirmation Dialog */}
+      <Dialog open={taskDeleteDialogOpen} onClose={handleCancelTaskDelete}>
+        <DialogTitle>Delete Task?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This task will be moved to Recently Deleted. You can restore it later or permanently
+            delete it from there.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCancelTaskDelete}>Cancel</Button>
+          <Button onClick={() => void handleConfirmTaskDelete()} color="error" autoFocus>
             Delete
           </Button>
         </DialogActions>

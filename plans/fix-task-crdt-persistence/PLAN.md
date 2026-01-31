@@ -149,20 +149,19 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
 - `packages/desktop/src/renderer/src/components/TaskDetailPanel/__tests__/TaskDetailHeader.test.tsx`
 - `packages/desktop/src/main/ipc/handlers/task-handlers.ts` (update handleDeleteTask to use soft delete)
 
-### B2: 🟥 Desktop: Context Menu Delete Option
+### B2: ✅ Desktop: Context Menu Delete Option
 
-- [ ] 🟥 Find or create task context menu component (check TaskCard.tsx or NotesListPanel)
-- [ ] 🟥 Add "Delete Task" menu item to context menu
-- [ ] 🟥 Add confirmation dialog: "Move task to Recently Deleted?"
-- [ ] 🟥 Implement soft delete (reuse handler from B1)
-- [ ] 🟥 Write test for context menu deletion
-- [ ] 🟥 Update PLAN.md with progress
+- [x] ✅ Added task context menu to NotesListPanel (where TaskCard is rendered)
+- [x] ✅ Add "Delete Task" menu item to context menu
+- [x] ✅ Add confirmation dialog: "Move task to Recently Deleted?"
+- [x] ✅ Implement soft delete (uses same `task:delete` IPC handler as B1)
+- [x] ✅ Wire up onContextMenu to TaskCard component
+- [ ] 🟥 Write test for context menu deletion (deferred)
+- [x] ✅ Update PLAN.md with progress
 
-**Files to modify:**
+**Files modified:**
 
-- `packages/desktop/src/renderer/src/components/TaskCard/TaskCard.tsx` (or create TaskContextMenu.tsx)
-- `packages/desktop/src/renderer/src/components/NotesListPanel/NotesListPanel.tsx` (if context menu is here)
-- Test file for context menu
+- `packages/desktop/src/renderer/src/components/NotesListPanel/NotesListPanel.tsx` (added task context menu state, handlers, UI)
 
 ### B3: 🟥 Desktop: Empty Trash for Tasks
 
