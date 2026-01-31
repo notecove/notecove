@@ -163,6 +163,10 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
   // Emoji picker dialog state
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [emojiAutocompleteRange, setEmojiAutocompleteRange] = useState<{
+    from: number;
+    to: number;
+  } | null>(null);
 
   // Date picker dialog state (for clicking date chips or selecting @date)
   const [datePickerState, setDatePickerState] = useState<{
@@ -336,9 +340,13 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         onCommentClick?.(threadId);
       },
       getCurrentNoteId: () => noteIdRef.current,
-      onEmojiPickerOpen: () => {
-        console.log('[Emoji] Opening emoji picker from autocomplete');
+      onEmojiPickerOpen: (range?: { from: number; to: number }) => {
+        console.log('[Emoji] Opening emoji picker from autocomplete', range);
         setEmojiPickerOpen(true);
+        // Save the autocomplete range so we can delete it when an emoji is selected
+        if (range) {
+          setEmojiAutocompleteRange(range);
+        }
       },
     }),
     [onNavigateToNote, onCommentClick]
@@ -1271,8 +1279,20 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     if (!editor) return;
 
     console.log('[TipTapEditor] Inserting emoji:', emoji.shortcode);
-    // Insert emoji as :shortcode: which will be rendered by the Emoji extension
-    editor.chain().focus().insertContent(`:${emoji.shortcode}: `).run();
+
+    // If opened from autocomplete, delete the autocomplete trigger text first
+    if (emojiAutocompleteRange) {
+      editor
+        .chain()
+        .focus()
+        .deleteRange(emojiAutocompleteRange)
+        .insertContent(`:${emoji.shortcode}: `)
+        .run();
+      setEmojiAutocompleteRange(null); // Clear the range
+    } else {
+      // Insert emoji as :shortcode: which will be rendered by the Emoji extension
+      editor.chain().focus().insertContent(`:${emoji.shortcode}: `).run();
+    }
   };
 
   /**
@@ -1465,6 +1485,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         open={emojiPickerOpen}
         onClose={() => {
           setEmojiPickerOpen(false);
+          setEmojiAutocompleteRange(null); // Clear autocomplete range on close
         }}
         onSelect={handleEmojiSelect}
       />

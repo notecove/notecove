@@ -28,6 +28,8 @@
 		2CF383D2573DE4A28AAFC0AE /* DeletionLoggerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5883FAFEE9A56046AF79197E /* DeletionLoggerTests.swift */; };
 		3151CEFB67EE6299D9CB351C /* Note.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66FA11B67F6593B58F1D1544 /* Note.swift */; };
 		35308C91F9FB5404E8B3DF76 /* NoteCoveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 255C548184391C53FB2DFA6F /* NoteCoveApp.swift */; };
+		7C8D150B21F84B868788AB26 /* EmojiItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BD0028A7A7D4B25A2E6DD78 /* EmojiItem.swift */; };
+		B7A699FF0B404EEF9BBF1B5E /* EmojiPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F80248B42745979EBE4589 /* EmojiPickerSheet.swift */; };
 		3BE3FAD8F20C285D45A9B3C7 /* DatabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753B754BA2E1B24FA88ACF63 /* DatabaseManager.swift */; };
 		3E343150EFE2C941340F9337 /* StandaloneLegalAcceptanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F09CFE82DED30D37BF9D0A69 /* StandaloneLegalAcceptanceView.swift */; };
 		3FEE1BF66093E75748FFF30B /* NoteCoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565C5B989A781C0043491970 /* NoteCoveTests.swift */; };
@@ -159,6 +161,8 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 		656D96A8BA21514177DBB7EF /* CRDTManager+Projects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Projects.swift"; sourceTree = "<group>"; };
 		663C47D9E5EA43068BEF60EF /* DebugView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugView.swift; sourceTree = "<group>"; };
 		66FA11B67F6593B58F1D1544 /* Note.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Note.swift; sourceTree = "<group>"; };
+		4BD0028A7A7D4B25A2E6DD78 /* EmojiItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiItem.swift; sourceTree = "<group>"; };
+		F3F80248B42745979EBE4589 /* EmojiPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiPickerSheet.swift; sourceTree = "<group>"; };
 		6895CF976AD63B9823C0AED4 /* TaskListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListView.swift; sourceTree = "<group>"; };
 		68FE2FB0A9EB4603248BAD46 /* CRDTManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRDTManager.swift; sourceTree = "<group>"; };
 		6AF9E5075BF6E1CD05CFE504 /* TaskStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskStorageTests.swift; sourceTree = "<group>"; };
@@ -334,6 +338,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 		73A0A7A7B9FCF82A8965B0B2 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				4BD0028A7A7D4B25A2E6DD78 /* EmojiItem.swift */,
 				9764E24E7D5F2C7D7F556884 /* Folder.swift */,
 				66FA11B67F6593B58F1D1544 /* Note.swift */,
 				FA14E60C2B3674AE57AA32EC /* ProfilePresence.swift */,
@@ -420,6 +425,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				36383232336163662D383033642D343937622D393230622D /* MentionPopoverView.swift */,
 				7CBC856D03F2F5FC227A34F9 /* DebugUtilitiesView.swift */,
 				663C47D9E5EA43068BEF60EF /* DebugView.swift */,
+				F3F80248B42745979EBE4589 /* EmojiPickerSheet.swift */,
 				9321BEDA245CC75B1AE6EF74 /* FolderTreeView.swift */,
 				11AC84A0C9392B539550442E /* LegalAcceptanceView.swift */,
 				A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */,
@@ -677,6 +683,8 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				C553E5714F8D93736FF5A891 /* LegalConfig.swift in Sources */,
 				7254A586B3BBA5EB9AF255DE /* LegalConstants.swift in Sources */,
 				8A1D481DDDDA494ECAEC97F3 /* MediaStorage.swift in Sources */,
+				7C8D150B21F84B868788AB26 /* EmojiItem.swift in Sources */,
+				B7A699FF0B404EEF9BBF1B5E /* EmojiPickerSheet.swift in Sources */,
 				3151CEFB67EE6299D9CB351C /* Note.swift in Sources */,
 				35308C91F9FB5404E8B3DF76 /* NoteCoveApp.swift in Sources */,
 				DD582CD7FF958A3B0F0D1732 /* NoteEditorBridge.swift in Sources */,

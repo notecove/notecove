@@ -93,6 +93,10 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
         .slice(0, 1000); // Higher limit for specific categories
     }
 
+    // Filter out skin tone variants - they should only appear via right-click variant picker
+    // Skin tone variants have shortcodes ending with _tone1, _tone2, _tone3, _tone4, _tone5
+    emojis = emojis.filter((emoji) => !/_tone[1-5]$/.test(emoji.shortcode));
+
     return emojis;
   }, [registry, searchQuery, selectedCategory]);
 

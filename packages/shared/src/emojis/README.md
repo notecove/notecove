@@ -21,6 +21,7 @@ src/emojis/
 ## Data Flow
 
 ### Shared Package (Source of Truth)
+
 - **Location**: `packages/shared/src/emojis/data/blob-emoji/`
 - **Contents**: manifest.json + 3,591 SVG files
 - **Size**: ~20 MB (577 KB manifest + ~19 MB SVGs)
@@ -29,12 +30,14 @@ src/emojis/
 ### Platform Integration
 
 #### Desktop
+
 - **Location**: `packages/desktop/public/emojis/blob-emoji/`
 - **Build**: Copy from shared during desktop build
 - **Access**: Loaded via HTTP from public directory
 - **Path**: `/emojis/blob-emoji/[filename].svg`
 
 #### iOS
+
 - **Location**: `packages/ios/NoteCove/Resources/emojis/blob-emoji/`
 - **Build**: Copy from shared using `pnpm --filter @notecove/shared copy:emoji-data-ios`
 - **Access**: Loaded from app bundle via `Bundle.main`
@@ -87,7 +90,9 @@ guard let imageURL = Bundle.main.url(
 ## Build Process
 
 ### Initial Setup
+
 The blob emoji assets were copied to shared package:
+
 ```bash
 # From packages/desktop/public/emojis/blob-emoji/
 cp -r ../desktop/public/emojis/blob-emoji/*.svg packages/shared/src/emojis/data/blob-emoji/
@@ -96,7 +101,9 @@ cp -r ../desktop/public/emojis/blob-emoji/*.svg packages/shared/src/emojis/data/
 ### iOS Build
 
 #### Manual Copy
+
 To update iOS with latest emoji data from shared:
+
 ```bash
 cd packages/shared
 pnpm copy:emoji-data-ios
@@ -105,6 +112,7 @@ pnpm copy:emoji-data-ios
 This copies the entire `src/emojis/data/blob-emoji` directory to `packages/ios/NoteCove/Resources/emojis/blob-emoji/`.
 
 #### Automatic Build Integration (Xcode)
+
 To automatically copy emoji data during Xcode builds:
 
 1. Open `packages/ios/NoteCove.xcodeproj` in Xcode
@@ -137,6 +145,7 @@ Desktop automatically copies emoji data before building via a `prebuild` script 
 The emoji assets are copied to `public/emojis/blob-emoji/` and served via HTTP in development and included in the app bundle for production.
 
 #### Manual Copy (if needed)
+
 ```bash
 cd packages/shared
 pnpm copy:emoji-data-desktop
@@ -171,12 +180,14 @@ The `manifest.json` file contains metadata for all blob emojis:
 ## Emoji Types
 
 ### Unicode Emojis
+
 - Loaded from `emojibase` library
 - Rendered as Unicode characters
 - ~1,800+ emojis supported
 - No external files required
 
 ### Blob Emojis (Custom Pack)
+
 - 2,786 base emojis
 - 805 skin tone variants (empty placeholder files)
 - SVG format
@@ -185,11 +196,13 @@ The `manifest.json` file contains metadata for all blob emojis:
 ## Performance
 
 ### Registry Performance
+
 - **Search**: O(n) where n = emojis starting with same first character
 - **Lookup**: O(1) using Map data structure
 - **Memory**: ~2-3 MB for Unicode + Blob emojis in registry
 
 ### Asset Size
+
 - **Manifest**: 577 KB JSON
 - **SVG Files**: ~19 MB total (3,591 files)
 - **Average SVG**: ~5-10 KB per file
@@ -207,19 +220,23 @@ The `manifest.json` file contains metadata for all blob emojis:
 ## Maintenance
 
 ### Updating Blob Emojis
+
 To update to a newer version of blob emojis:
 
 1. Clone the latest version:
+
    ```bash
    git clone https://github.com/C1710/blobmoji /tmp/blobmoji
    ```
 
 2. Copy updated assets:
+
    ```bash
    cp /tmp/blobmoji/svg/*.svg packages/shared/src/emojis/data/blob-emoji/
    ```
 
 3. Regenerate manifest (if structure changed):
+
    ```bash
    # Run manifest generation script
    node scripts/generate-blob-emoji-manifest.js
@@ -232,6 +249,7 @@ To update to a newer version of blob emojis:
    ```
 
 ### Adding New Emoji Packs
+
 To add a new custom emoji pack:
 
 1. Create pack directory in `src/emojis/data/[pack-id]/`

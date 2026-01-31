@@ -23,8 +23,9 @@ import { EmojiAutocomplete, type EmojiAutocompleteRef } from './EmojiAutocomplet
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 import { getEmojiRegistry, handleEmojiImageError, type EmojiSearchResult } from '@notecove/shared';
 
-// Emoji pattern: :shortcode: (letters, numbers, underscores, hyphens)
-export const EMOJI_PATTERN = /:([\w-]+):/g;
+// Emoji pattern: :shortcode: (any non-whitespace, non-colon characters)
+// Supports symbols like +1, -1, etc.
+export const EMOJI_PATTERN = /:([^\s:]+):/g;
 
 export interface EmojiOptions {
   HTMLAttributes: Record<string, unknown>;
@@ -47,7 +48,7 @@ export const Emoji = Extension.create<EmojiOptions>({
           const textBefore = $from.parent.textContent.slice(0, $from.parentOffset);
 
           // Case 1: Cursor is right after an emoji shortcode (e.g., ":emoji:|")
-          const emojiMatch = textBefore.match(/:([\w-]+):$/);
+          const emojiMatch = textBefore.match(/:([^\s:]+):$/);
           if (emojiMatch) {
             // Delete the entire emoji shortcode
             const from = $from.pos - emojiMatch[0].length;
@@ -61,7 +62,7 @@ export const Emoji = Extension.create<EmojiOptions>({
 
           // Case 2: Cursor is after a space that follows an emoji (e.g., ":emoji: |")
           // This handles the case where autocomplete adds a trailing space
-          const emojiWithSpaceMatch = textBefore.match(/:([\w-]+): $/);
+          const emojiWithSpaceMatch = textBefore.match(/:([^\s:]+): $/);
           if (emojiWithSpaceMatch) {
             // Delete both the space and the emoji shortcode
             const from = $from.pos - emojiWithSpaceMatch[0].length;
@@ -102,9 +103,15 @@ export const Emoji = Extension.create<EmojiOptions>({
             }
 
             // Search emojis
-            const results = registry.search(query, 20); // Limit to 20 for autocomplete grid
+            const results = registry.search(query, 100); // Search more, then filter and limit
 
-            return results.map((result: EmojiSearchResult) => ({
+            // Filter out skin tone variants (they should only appear via right-click variant picker)
+            const filteredResults = results.filter(
+              (result) => !/_tone[1-5]$/.test(result.emoji.shortcode)
+            );
+
+            // Take top 20 after filtering
+            return filteredResults.slice(0, 20).map((result: EmojiSearchResult) => ({
               ...result.emoji,
               score: result.score,
             }));
@@ -123,12 +130,12 @@ export const Emoji = Extension.create<EmojiOptions>({
               const emojiExtension = props.editor.extensionManager.extensions.find(
                 (ext) => ext.name === 'emoji'
               );
-              const onBrowseAll = emojiExtension?.options?.onEmojiPickerOpen;
+              const onEmojiPickerOpen = emojiExtension?.options?.onEmojiPickerOpen;
 
               component = new ReactRenderer(EmojiAutocomplete, {
                 props: {
                   ...props,
-                  onBrowseAll,
+                  onBrowseAll: onEmojiPickerOpen ? () => onEmojiPickerOpen(props.range) : undefined,
                   onClose: () => {
                     popup?.hide();
                   },
@@ -255,15 +262,6 @@ function findEmojisInRange(doc: PMNode, rangeFrom: number, rangeTo: number): Dec
 
       // Look up emoji in registry
       const emoji = registry.get(shortcode);
-
-      // Debug logging for emoji lookup failures
-      if (!emoji && shortcode) {
-        console.log('[Emoji] Failed to find emoji for shortcode:', shortcode);
-        console.log('[Emoji] Registry stats:', registry.getStats());
-        // Try searching to see if there are similar emojis
-        const similar = registry.search(shortcode, 5);
-        console.log('[Emoji] Similar emojis:', similar.map((r) => r.emoji.shortcode));
-      }
 
       if (emoji) {
         if (emoji.unicode) {

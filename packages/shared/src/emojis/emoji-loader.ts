@@ -79,9 +79,24 @@ export async function loadUnicodeEmojis(registry: EmojiRegistry): Promise<void> 
     const emojis: Emoji[] = [];
 
     for (const emojibaseEmoji of emojiData) {
+      // Skip regional indicator letters (1F1E6-1F1FF)
+      // These are building blocks for flag emojis, not standalone emojis
+      const hexcode = emojibaseEmoji.hexcode;
+      if (/^1F1[E-F][6-9A-F]$/i.test(hexcode)) {
+        continue;
+      }
+
       // Get shortcodes for this emoji
-      const unicodeKey = emojibaseEmoji.hexcode;
-      const shortcodes = shortcodeData[unicodeKey] || [];
+      const unicodeKey = hexcode;
+      const rawShortcodes = shortcodeData[unicodeKey];
+
+      // Normalize shortcodes to always be an array
+      // Sometimes emojibase returns a string, sometimes an array
+      const shortcodes = rawShortcodes
+        ? Array.isArray(rawShortcodes)
+          ? rawShortcodes
+          : [rawShortcodes]
+        : [];
 
       // Skip if no shortcodes (can't be typed with :shortcode:)
       if (shortcodes.length === 0) {
@@ -104,7 +119,13 @@ export async function loadUnicodeEmojis(registry: EmojiRegistry): Promise<void> 
       let variants: Emoji[] | undefined;
       if (emojibaseEmoji.skins && emojibaseEmoji.skins.length > 0) {
         variants = emojibaseEmoji.skins.map((skin) => {
-          const variantShortcodes = shortcodeData[skin.hexcode] || [primaryShortcode];
+          const rawVariantShortcodes = shortcodeData[skin.hexcode];
+          // Normalize to array, fallback to base shortcode
+          const variantShortcodes = rawVariantShortcodes
+            ? Array.isArray(rawVariantShortcodes)
+              ? rawVariantShortcodes
+              : [rawVariantShortcodes]
+            : [primaryShortcode];
           const toneName = getToneName(skin.tone);
           return {
             shortcode: variantShortcodes[0],
@@ -129,6 +150,14 @@ export async function loadUnicodeEmojis(registry: EmojiRegistry): Promise<void> 
       };
 
       emojis.push(emoji);
+
+      // Also register skin tone variants as standalone emojis
+      // so they can be typed directly with :shortcode_tone1:
+      if (variants) {
+        for (const variant of variants) {
+          emojis.push(variant);
+        }
+      }
     }
 
     // Register all emojis

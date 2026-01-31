@@ -80,11 +80,13 @@ Successfully implemented skin tone variant picker functionality for both Desktop
 ## Visual Indicators
 
 ### Desktop
+
 - Small blue dot (6px) in bottom-right corner of emoji cells
 - Dot has white outline for visibility
 - Tooltip shows "(right-click for variants)" hint
 
 ### iOS
+
 - Small blue dot (6px) in bottom-right corner of emoji cells
 - Dot has background-colored stroke for visibility
 - Long-press duration: 0.5 seconds
@@ -92,6 +94,7 @@ Successfully implemented skin tone variant picker functionality for both Desktop
 ## How It Works
 
 ### Desktop Flow
+
 1. User opens emoji picker
 2. Emojis with variants show blue dot indicator
 3. Right-click on emoji with variants
@@ -101,6 +104,7 @@ Successfully implemented skin tone variant picker functionality for both Desktop
 7. Picker closes
 
 ### iOS Flow
+
 1. User opens emoji picker sheet
 2. Emojis with variants show blue dot indicator
 3. Long-press (0.5s) on emoji with variants
@@ -113,6 +117,7 @@ Successfully implemented skin tone variant picker functionality for both Desktop
 ## Example Variants
 
 Unicode emojis that support skin tones typically include:
+
 - 👋 Waving Hand (5 variants)
 - 👍 Thumbs Up (5 variants)
 - 🤚 Raised Back of Hand (5 variants)
@@ -123,6 +128,7 @@ Unicode emojis that support skin tones typically include:
 ## Technical Details
 
 ### Data Flow
+
 1. **Emojibase fetch**: `loadUnicodeEmojis()` fetches emoji data with `skins` arrays
 2. **Variant processing**: Each skin is converted to an `Emoji` object with unique shortcode
 3. **Registry storage**: Variants are stored in parent emoji's `variants` array
@@ -130,6 +136,7 @@ Unicode emojis that support skin tones typically include:
 5. **Selection**: Variant selection uses same flow as base emoji selection
 
 ### Performance
+
 - Variants are loaded once at startup (part of Unicode emoji loading)
 - No additional network requests for variants
 - Memory impact: ~100-200 KB for all variant data
@@ -138,12 +145,14 @@ Unicode emojis that support skin tones typically include:
 ## Current Limitations
 
 ### iOS
+
 - **No Unicode Emoji Loading Yet**: iOS currently only loads blob emojis from manifest
 - Blob emojis don't have skin tone variants (they're custom SVG files)
 - Variant picker UI is implemented but won't show variants until Unicode emoji loading is added
 - Future work: Integrate emojibase loading on iOS to enable full variant support
 
 ### Desktop
+
 - ✅ Fully functional - Unicode emojis loaded with variants
 - ✅ Right-click variant picker working
 - ✅ Visual indicators showing
@@ -153,6 +162,7 @@ Unicode emojis that support skin tones typically include:
 ### Manual Testing Checklist
 
 **Desktop**:
+
 - [x] Build succeeds
 - [x] Emoji picker opens
 - [ ] Unicode emojis show blue dot indicator (those with variants)
@@ -163,6 +173,7 @@ Unicode emojis that support skin tones typically include:
 - [ ] Variants render correctly (proper skin tones)
 
 **iOS**:
+
 - [ ] Build succeeds
 - [ ] Emoji picker opens
 - [ ] Blue dot indicator shows for emojis with variants (once Unicode loading added)
@@ -172,6 +183,7 @@ Unicode emojis that support skin tones typically include:
 - [ ] Cancel button works
 
 ### Automated Tests
+
 - [ ] TODO: Add unit tests for `hasVariants()` helper
 - [ ] TODO: Add unit tests for variant loading in emoji loader
 - [ ] TODO: Add component tests for EmojiVariantPopover (Desktop)
@@ -180,28 +192,34 @@ Unicode emojis that support skin tones typically include:
 ## Files Modified
 
 ### Shared Package
+
 - `src/emojis/emoji-loader.ts` - Added variant loading logic
 - `src/emojis/emoji-types.ts` - Added `hasVariants()` helper
 
 ### Desktop Package
+
 - `src/renderer/src/components/EditorPanel/EmojiPicker.tsx` - Integrated variant picker
 - `src/renderer/src/components/EditorPanel/EmojiVariantPopover.tsx` - NEW FILE
 
 ### iOS Package
+
 - `NoteCove/Views/EmojiPickerSheet.swift` - Added variant picker UI
 
 ### Documentation
+
 - `plans/emoji-support/PLAN.md` - Updated Phase C5 status
 - `plans/emoji-support/C5-COMPLETED.md` - This file
 
 ## Next Steps
 
 ### Immediate (Phase C6+)
+
 1. Style emoji picker for dark/light themes
 2. Add keyboard navigation in picker
 3. Add automated tests
 
 ### Future (Phase E)
+
 1. **iOS Unicode Emoji Loading**: Integrate emojibase on iOS to load Unicode emojis with variants
 2. **iOS WebView Bridge**: Pass emoji data from Swift to JavaScript for editor integration
 3. **Variant Caching**: Cache selected variants in user preferences
@@ -210,6 +228,7 @@ Unicode emojis that support skin tones typically include:
 ## Screenshots
 
 (TODO: Add screenshots showing:
+
 - Desktop emoji picker with blue dot indicators
 - Desktop variant popover in action
 - iOS emoji picker with indicators
@@ -218,6 +237,7 @@ Unicode emojis that support skin tones typically include:
 ## Approval
 
 Phase C5 is complete and ready for:
+
 - [ ] Manual testing on Desktop
 - [ ] Manual testing on iOS (UI only, variants won't work until Unicode loading added)
 - [ ] Code review

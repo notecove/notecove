@@ -7,11 +7,13 @@ Successfully migrated blob emoji assets from platform-specific locations to the 
 ## What Changed
 
 ### Before
+
 - **Desktop**: Emoji SVGs in `packages/desktop/public/emojis/blob-emoji/` (3,591 files)
 - **iOS**: Emoji SVGs in `packages/ios/NoteCove/Resources/emojis/blob-emoji/` (3,591 placeholder files, 0 bytes)
 - **No shared source**: Each platform maintained its own copy
 
 ### After
+
 - **Shared (Source of Truth)**: `packages/shared/src/emojis/data/blob-emoji/`
   - manifest.json (577 KB)
   - 3,591 SVG files (~20 MB total)
@@ -21,6 +23,7 @@ Successfully migrated blob emoji assets from platform-specific locations to the 
 ## Files Created/Modified
 
 ### New Files
+
 1. `packages/shared/src/emojis/blob-emoji-pack.ts` - TypeScript module to load blob emoji manifest
 2. `packages/shared/src/emojis/data/blob-emoji/manifest.json` - Copied from desktop
 3. `packages/shared/src/emojis/data/blob-emoji/*.svg` - 3,591 SVG files copied from desktop
@@ -30,6 +33,7 @@ Successfully migrated blob emoji assets from platform-specific locations to the 
 7. `packages/shared/scripts/copy-emoji-data-to-desktop.mjs` - Build script for Desktop
 
 ### Modified Files
+
 1. `packages/shared/src/emojis/index.ts` - Added export for `blob-emoji-pack`
 2. `packages/shared/package.json` - Added emoji copy scripts and export paths
 3. `packages/desktop/package.json` - Added `prebuild` script to auto-copy emojis
@@ -39,6 +43,7 @@ Successfully migrated blob emoji assets from platform-specific locations to the 
 ## Build Process Integration
 
 ### Desktop (Automatic)
+
 Desktop automatically copies emoji data before each build:
 
 ```json
@@ -54,13 +59,16 @@ When you run `pnpm build` in desktop, it automatically runs the prebuild script 
 ### iOS (Manual or Xcode Integration)
 
 #### Option 1: Manual (Current)
+
 Run before building iOS app:
+
 ```bash
 cd packages/shared
 pnpm copy:emoji-data-ios
 ```
 
 #### Option 2: Xcode Run Script Phase (Recommended)
+
 Add a Run Script build phase in Xcode (see README.md for instructions) to automatically copy emoji data before each build.
 
 ## Package Exports
@@ -86,12 +94,15 @@ import manifest from '@notecove/shared/emojis/blob-emoji-manifest';
 ## Architecture Benefits
 
 ### 1. Single Source of Truth
+
 - Emoji data lives in one place: `packages/shared/src/emojis/data/`
 - Platforms copy from shared during build
 - No divergence between platforms
 
 ### 2. Simplified Updates
+
 To update blob emojis:
+
 ```bash
 # 1. Update shared package
 cp new-emoji-files/* packages/shared/src/emojis/data/blob-emoji/
@@ -102,18 +113,22 @@ pnpm copy:emoji-data-all
 ```
 
 ### 3. Smaller Git Diffs
+
 - Platform emoji directories are build artifacts (can be gitignored in future)
 - Only need to update shared package in version control
 
 ### 4. Type Safety
+
 TypeScript can import and validate emoji manifest structure across platforms.
 
 ### 5. Consistent Behavior
+
 Both platforms use identical emoji data, ensuring consistent user experience.
 
 ## Verification
 
 ### Check Shared Package
+
 ```bash
 cd packages/shared
 ls -la src/emojis/data/blob-emoji/
@@ -121,6 +136,7 @@ ls -la src/emojis/data/blob-emoji/
 ```
 
 ### Check Desktop
+
 ```bash
 cd packages/desktop
 ls -la public/emojis/blob-emoji/
@@ -128,6 +144,7 @@ ls -la public/emojis/blob-emoji/
 ```
 
 ### Check iOS
+
 ```bash
 cd packages/ios
 ls -la NoteCove/Resources/emojis/blob-emoji/
@@ -135,6 +152,7 @@ ls -la NoteCove/Resources/emojis/blob-emoji/
 ```
 
 ### Build Tests
+
 ```bash
 # Test shared package builds
 cd packages/shared
@@ -162,12 +180,14 @@ pnpm build      # Should auto-copy emojis in prebuild
 ## Next Steps
 
 ### Recommended
+
 1. **Add Xcode Run Script**: Automate iOS emoji copy in Xcode build phases
 2. **Update .gitignore**: Consider gitignoring platform emoji directories since they're build artifacts
 3. **CI/CD Integration**: Ensure CI builds run emoji copy scripts
 4. **Documentation**: Update developer docs with new emoji architecture
 
 ### Optional
+
 1. **Compression**: Pre-compress SVGs or convert to WebP for smaller bundles
 2. **Lazy Loading**: Load emoji SVGs on-demand instead of bundling all
 3. **CDN**: Serve emojis from CDN in desktop app (not applicable for iOS)

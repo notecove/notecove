@@ -34,7 +34,13 @@ describe('Emoji Extension', () => {
       expect(':smile'.match(EMOJI_PATTERN)).toBeFalsy(); // Missing trailing :
       // Note: '::smile::' will match ':smile:' in the middle, which is correct
       expect(':smile with space:'.match(EMOJI_PATTERN)).toBeFalsy(); // Spaces not allowed
-      expect(':smile!:'.match(EMOJI_PATTERN)).toBeFalsy(); // Special chars not allowed
+      expect('::'.match(EMOJI_PATTERN)).toBeFalsy(); // Empty shortcode not allowed
+    });
+
+    it('should match emojis with special characters', () => {
+      // Support for emojis like thumbs up/down which use + and - in their shortcodes
+      expect(':+1:'.match(EMOJI_PATTERN)).toEqual([':+1:']);
+      expect(':-1:'.match(EMOJI_PATTERN)).toEqual([':-1:']);
     });
 
     it('should match multiple emojis in text', () => {
