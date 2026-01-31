@@ -342,6 +342,7 @@ final class StorageDirectoryManager: ObservableObject {
     /// Restore access to all registered storage directories
     /// Call this on app launch
     func restoreAccess() {
+        let tTotal = CFAbsoluteTimeGetCurrent()
         NSLog("[StorageDirectoryManager] restoreAccess called, DB initialized: %@", DatabaseManager.shared.isInitialized ? "YES" : "NO")
 
         // Load all registered SDs from database
@@ -365,6 +366,8 @@ final class StorageDirectoryManager: ObservableObject {
 
         // Restore each SD
         for sdRecord in sdRecords {
+            let tSD = CFAbsoluteTimeGetCurrent()
+
             guard let bookmarkData = loadBookmark(for: sdRecord.id) else {
                 NSLog("[StorageDirectoryManager] No bookmark for SD: %@", sdRecord.id)
                 continue
@@ -399,7 +402,8 @@ final class StorageDirectoryManager: ObservableObject {
                 registeredDirectories.append(info)
                 restoredAny = true
 
-                NSLog("[StorageDirectoryManager] Restored SD: %@ (%@)", info.id, info.name)
+                let sdMs = (CFAbsoluteTimeGetCurrent() - tSD) * 1000
+                NSLog("[Startup] Restored SD: %@ (%@) in %.1fms", info.id, info.name, sdMs)
 
                 // If this is the active SD, set it
                 if info.id == activeId {
@@ -449,6 +453,9 @@ final class StorageDirectoryManager: ObservableObject {
             ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
             SnapshotManager.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
         }
+
+        let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
+        NSLog("[Startup] restoreAccess=%.1fms (%d SDs)", totalMs, sdRecords.count)
 
         // Sync projects for restored SDs
         if restoredAny {

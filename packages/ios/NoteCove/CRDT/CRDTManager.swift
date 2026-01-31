@@ -701,6 +701,8 @@ final class CRDTManager: ObservableObject {
     ///   - sdId: The storage directory ID where the note is located
     /// - Returns: Base64-encoded Yjs state
     func loadNoteStateForEditor(noteId: String, sdId: String) throws -> String {
+        let tTotal = CFAbsoluteTimeGetCurrent()
+
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -722,6 +724,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Try to load from DB cache first
+        let tCache = CFAbsoluteTimeGetCurrent()
         var cachedVectorClock: String?
         let dbManager = DatabaseManager.shared
         if dbManager.isInitialized,
@@ -737,8 +740,10 @@ final class CRDTManager: ObservableObject {
                 print("[\(logTimestamp())] [CRDTManager] Loaded note \(noteId) from DB cache")
             }
         }
+        let cacheMs = (CFAbsoluteTimeGetCurrent() - tCache) * 1000
 
         // If no DB cache, try filesystem snapshot
+        let tSnapshot = CFAbsoluteTimeGetCurrent()
         if cachedVectorClock == nil {
             if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
                 // Successfully loaded from filesystem snapshot
@@ -751,6 +756,7 @@ final class CRDTManager: ObservableObject {
                 }
             }
         }
+        let snapshotMs = (CFAbsoluteTimeGetCurrent() - tSnapshot) * 1000
 
         // If still no cache, create a fresh note
         if cachedVectorClock == nil {
@@ -759,6 +765,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Look for log files and apply only new ones (matches desktop's applyLogRecords logic)
+        let tLogs = CFAbsoluteTimeGetCurrent()
         let logsDir = notesDir.appendingPathComponent("logs")
         var newRecordsApplied = 0
         var filesProcessed = 0
@@ -800,6 +807,7 @@ final class CRDTManager: ObservableObject {
                 }
             }
         }
+        let logsMs = (CFAbsoluteTimeGetCurrent() - tLogs) * 1000
 
         let totalFiles = filesProcessed + filesSkipped
         if cachedVectorClock != nil {
@@ -809,11 +817,13 @@ final class CRDTManager: ObservableObject {
         }
 
         // Get the document state as base64
+        let tState = CFAbsoluteTimeGetCurrent()
         guard let result = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
               let stateBase64 = result.toString() else {
             bridge.invokeMethod("closeNote", withArguments: [noteId])
             throw CRDTError.javaScriptError("Failed to get document state")
         }
+        let stateMs = (CFAbsoluteTimeGetCurrent() - tState) * 1000
 
         if let exception = jsContext?.exception {
             let message = exception.toString() ?? "Unknown error"
@@ -821,6 +831,10 @@ final class CRDTManager: ObservableObject {
             bridge.invokeMethod("closeNote", withArguments: [noteId])
             throw CRDTError.javaScriptError(message)
         }
+
+        let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
+        NSLog("[NoteLoad] note %@: cache=%.1fms, snapshot=%.1fms, logs=%.1fms (%d files), state=%.1fms, total=%.1fms",
+              noteId, cacheMs, snapshotMs, logsMs, totalFiles, stateMs, totalMs)
 
         // Note: We don't close the note here - it stays open for editing
         return stateBase64

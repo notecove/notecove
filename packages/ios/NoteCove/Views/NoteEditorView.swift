@@ -484,11 +484,15 @@ struct NoteEditorView: View {
         errorMessage = nil
 
         _Concurrency.Task { @MainActor in
+            let tTotal = CFAbsoluteTimeGetCurrent()
+
             // Small delay to allow any pending auto-saves from the previous note to complete.
             // WKWebView message delivery is async - even after evaluateJavaScript returns,
             // the message might not have been delivered yet. 50ms is enough for the message
             // to be delivered and handleAutoSave to run synchronously.
+            let tSleep = CFAbsoluteTimeGetCurrent()
             try? await _Concurrency.Task.sleep(nanoseconds: 50_000_000) // 50ms
+            let sleepMs = (CFAbsoluteTimeGetCurrent() - tSleep) * 1000
 
             do {
                 let crdtManager = CRDTManager.shared
@@ -500,6 +504,10 @@ struct NoteEditorView: View {
                 let state = try crdtManager.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
                 yjsStateBase64 = state
                 isLoading = false
+
+                let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
+                NSLog("[NoteLoad] note %@: sleep=%.1fms, loadTotal=%.1fms (see CRDTManager breakdown above)",
+                      note.id, sleepMs, totalMs)
 
                 // Build breadcrumb path
                 buildBreadcrumbPath()

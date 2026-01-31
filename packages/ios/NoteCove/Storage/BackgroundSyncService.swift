@@ -94,6 +94,7 @@ final class BackgroundSyncService: ObservableObject {
     /// - Returns: Number of notes successfully synced
     @discardableResult
     func fullSync() async throws -> Int {
+        let tTotal = CFAbsoluteTimeGetCurrent()
         NSLog("🔄 [BackgroundSyncService] fullSync starting...")
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
@@ -105,12 +106,15 @@ final class BackgroundSyncService: ObservableObject {
         NSLog("📁 [BackgroundSyncService] Active SD: %@ at %@", sdId, sdURL.path)
 
         // Initialize CRDT manager if needed
+        let tCRDTInit = CFAbsoluteTimeGetCurrent()
         if !crdtManager.isInitialized {
             NSLog("⚙️ [BackgroundSyncService] Initializing CRDT manager...")
             try crdtManager.initialize()
         }
+        let crdtInitMs = (CFAbsoluteTimeGetCurrent() - tCRDTInit) * 1000
 
         // Sync folders first
+        let tFolders = CFAbsoluteTimeGetCurrent()
         do {
             try await syncFolders(sdId: sdId)
         } catch {
@@ -118,8 +122,10 @@ final class BackgroundSyncService: ObservableObject {
             print("[BackgroundSyncService] Error syncing folders: \(error)")
             // Continue with notes even if folders fail
         }
+        let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000
 
         // Sync projects
+        let tProjects = CFAbsoluteTimeGetCurrent()
         do {
             try await projectsSyncManager.syncProjects(sdId: sdId)
         } catch {
@@ -127,6 +133,7 @@ final class BackgroundSyncService: ObservableObject {
             print("[BackgroundSyncService] Error syncing projects: \(error)")
             // Continue with notes even if projects fail
         }
+        let projectsMs = (CFAbsoluteTimeGetCurrent() - tProjects) * 1000
 
         // Get list of all note IDs
         let noteIds = try listNoteIds(in: sdURL)
@@ -145,6 +152,7 @@ final class BackgroundSyncService: ObservableObject {
         ))
 
         // Sync each note
+        let tNotes = CFAbsoluteTimeGetCurrent()
         for noteId in noteIds {
             do {
                 let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
@@ -169,6 +177,8 @@ final class BackgroundSyncService: ObservableObject {
                 isDownloadingFromCloud: pendingDownloadCount > 0
             ))
         }
+        let notesMs = (CFAbsoluteTimeGetCurrent() - tNotes) * 1000
+        let noteAvgMs = totalNotes > 0 ? notesMs / Double(totalNotes) : 0
 
         // Sync task metadata for all tasks (notes with isTask=true)
         do {
@@ -186,6 +196,10 @@ final class BackgroundSyncService: ObservableObject {
         } else {
             syncState = .complete
         }
+
+        let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
+        NSLog("[Startup] fullSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, noteSync=%.1fms (%d notes, avg=%.1fms/note), total=%.1fms",
+              crdtInitMs, foldersMs, projectsMs, notesMs, totalNotes, noteAvgMs, totalMs)
 
         print("[BackgroundSyncService] Full sync complete: \(syncedCount)/\(totalNotes) synced, \(pendingDownloadCount) pending")
         return syncedCount
