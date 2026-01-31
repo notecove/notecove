@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase C in progress (Step 8 complete — snapshot compression fix)`
+**Overall Progress:** `Phase C in progress (Step 9 complete — eliminate snapshot double-read)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -178,13 +178,13 @@ Notes list now appears from DB cache before `restoreAccess()` completes, decoupl
 
 ### Step 9: Eliminate snapshot double-read
 
-- [ ] 🟥 Write test: snapshot loading returns correct state (behavior preservation)
-- [ ] 🟥 Short-circuit `isSnapshotComplete` for `.snapshot.zst` files — both desktop (`snapshot-writer.ts:94-95`) and iOS (`ios-bridge.ts:2558`) set status=0x01 before writing. Only old-format `.snapshot` files need the status byte check.
-- [ ] 🟥 For old-format `.snapshot` files: read just the 6-byte header natively in Swift to check the status byte
-- [ ] 🟥 Combine `findBestSnapshot` + `readSnapshot` into a single operation — currently reads the same file twice. Cache the parse result or merge the two methods.
-- [ ] 🟥 Verify existing tests pass
-- [ ] 🟥 Re-run on device, compare to baseline
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ Write test: native NCSS header status byte check (testNcssHeaderStatusByteCheck)
+- [x] ✅ Short-circuit `isSnapshotComplete` for `.snapshot.zst` files — new `findAndReadBestSnapshot()` skips completeness check for `.zst` files entirely
+- [x] ✅ For old-format `.snapshot` files: check status byte natively (byte 5 == 0x01), no JS bridge parse needed
+- [x] ✅ Combine `findBestSnapshot` + `readSnapshot` into single `findAndReadBestSnapshot()` — reads each candidate file at most once, parses only the winning file
+- [x] ✅ Verify existing tests pass (6 snapshot tests + full CI)
+- [ ] 🟥 Re-run on device, compare to baseline (deferred to Step 13 final measurement)
+- [x] ✅ Update PLAN.md
 
 ### Step 10: Batch log file application via new JS bridge method
 
