@@ -2587,8 +2587,7 @@ const bridge: NoteCoveBridge = {
     const snapshotBinary = createSnapshotFile(vectorClockEntries, documentState, true);
 
     // Generate filename: {profileId}.{instanceId}.{timestamp}.snapshot.zst
-    // Note: We're creating uncompressed snapshots but using .zst extension
-    // iOS can add compression later, or we can write without .zst
+    // Swift SnapshotManager compresses this data with zstd before writing to disk
     const timestamp = Date.now();
     const filename = `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
 

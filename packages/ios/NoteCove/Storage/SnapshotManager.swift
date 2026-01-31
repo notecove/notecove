@@ -80,6 +80,15 @@ class SnapshotManager {
             return nil
         }
 
+        // Compress with zstd for .snapshot.zst format compliance
+        let dataToWrite: Data
+        do {
+            dataToWrite = try ZstdCompression.compress(data)
+        } catch {
+            print("[SnapshotManager] Compression failed, writing uncompressed: \(error)")
+            dataToWrite = data
+        }
+
         // Get the snapshot directory
         let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
 
@@ -94,8 +103,8 @@ class SnapshotManager {
         // Write the snapshot file
         let fileURL = snapshotDir.appendingPathComponent(filename)
         do {
-            try data.write(to: fileURL)
-            print("[SnapshotManager] Saved snapshot: \(filename) (\(data.count) bytes)")
+            try dataToWrite.write(to: fileURL)
+            print("[SnapshotManager] Saved snapshot: \(filename) (\(data.count) → \(dataToWrite.count) bytes)")
 
             // Opportunistically clean up old snapshots after writing
             _Concurrency.Task.detached(priority: .utility) { [weak self] in
@@ -173,8 +182,8 @@ class SnapshotManager {
         let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
         let fileURL = snapshotDir.appendingPathComponent(filename)
 
-        // Read the file
-        guard let data = try? Data(contentsOf: fileURL) else {
+        // Read the file (decompresses zstd if needed, handles legacy uncompressed)
+        guard let data = readSnapshotData(from: fileURL) else {
             print("[SnapshotManager] Failed to read snapshot file: \(filename)")
             return nil
         }
@@ -241,6 +250,16 @@ class SnapshotManager {
 
     // MARK: - Helper Methods
 
+    /// Read snapshot data from disk, decompressing if zstd-compressed.
+    /// Handles both compressed and legacy uncompressed .snapshot.zst files.
+    private func readSnapshotData(from fileURL: URL) -> Data? {
+        guard let rawData = try? Data(contentsOf: fileURL) else { return nil }
+        if ZstdCompression.isZstdCompressed(rawData) {
+            return try? ZstdCompression.decompress(rawData)
+        }
+        return rawData // Legacy uncompressed
+    }
+
     /// Get the snapshot directory for a note using sharding
     /// Path: {SD}/notes/{n1}/{n2}/{noteId}/snapshots/
     private func getSnapshotDirectory(noteId: String, sdURL: URL) -> URL {
@@ -258,8 +277,8 @@ class SnapshotManager {
 
     /// Check if a snapshot file is complete (has status byte = 0x01)
     private func isSnapshotComplete(fileURL: URL, bridge: JSValue) -> Bool {
-        // Read the file
-        guard let data = try? Data(contentsOf: fileURL) else {
+        // Read the file (decompresses zstd if needed, handles legacy uncompressed)
+        guard let data = readSnapshotData(from: fileURL) else {
             return false
         }
 

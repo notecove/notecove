@@ -241,3 +241,4 @@ Performance improvement + bug fix. No website documentation changes needed.
 ## Deferred Items
 
 - **Desktop "Reindex Notes" should do full re-sync from disk** — currently only rebuilds FTS5 index. Noted for separate work.
+- **Investigate iOS editing stalls on notes with long CRDT log history** — suspected periodic log replay during editing. Investigate after Phase D.
