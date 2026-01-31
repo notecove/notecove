@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase B, Step 4 complete (warm start incremental sync)`
+**Overall Progress:** `Phase B, Step 5 complete (unified polling group)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -121,25 +121,27 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 
 #### Step 4 Results (230 notes, 1 SD, iPhone)
 
-| Stage | Baseline | After Step 4 | Improvement |
-| --- | --- | --- | --- |
-| restoreAccess | 1025ms | 1074ms | (unchanged) |
-| sync | 51,643ms (fullSync) | 85ms (incrementalSync) | **99.8% faster** |
-| firstListRender | 53,434ms | 1,416ms | **97.3% faster** |
-| **Total to notes visible** | **~53s** | **~1s** | **~53x faster** |
+| Stage                      | Baseline            | After Step 4           | Improvement      |
+| -------------------------- | ------------------- | ---------------------- | ---------------- |
+| restoreAccess              | 1025ms              | 1074ms                 | (unchanged)      |
+| sync                       | 51,643ms (fullSync) | 85ms (incrementalSync) | **99.8% faster** |
+| firstListRender            | 53,434ms            | 1,416ms                | **97.3% faster** |
+| **Total to notes visible** | **~53s**            | **~1s**                | **~53x faster**  |
 
 Notes list now appears from DB cache before `restoreAccess()` completes, decoupled via `hasStorageDirectories` early signal.
 
 ### Step 5: Unify iOS polling group with desktop implementation
 
-- [ ] 🟥 Import `PollingGroup` from `packages/shared/src/storage/polling-group.ts` into the iOS bridge bundle
-- [ ] 🟥 Add bridge methods: `addToPollingGroup`, `getNextPollBatch`, `markPolled`, `setOpenItems`, `setItemsInLists`, `removeFromPollingGroup`
-- [ ] 🟥 Refactor `BackgroundSyncService.swift` polling group: replace flat dictionary with bridge calls to the shared `PollingGroup` class
-- [ ] 🟥 Set iOS tick interval to 3 seconds (vs desktop 500ms)
-- [ ] 🟥 Wire up priority tracking: open note → `setOpenItems`, visible notes → `setItemsInLists`
-- [ ] 🟥 Remove the old `PollingGroupEntry` struct and related Swift-side state
-- [ ] 🟥 Verify existing tests pass
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ Import `PollingGroup` from `packages/shared/src/storage/polling-group.ts` into the iOS bridge bundle
+- [x] ✅ Add 10 bridge methods: `pollingGroupAdd`, `pollingGroupRemove`, `pollingGroupGetNextBatch`, `pollingGroupMarkPolled`, `pollingGroupCheckExitCriteria`, `pollingGroupSetOpenItems`, `pollingGroupSetItemsInLists`, `pollingGroupGetStatus`, `pollingGroupClear`, `pollingGroupRunFullRepoll`
+- [x] ✅ Refactor `BackgroundSyncService.swift` polling group: replace flat dictionary with bridge calls to the shared `PollingGroup` class
+- [x] ✅ Set iOS tick interval to 3 seconds (vs desktop 500ms), pollRatePerMinute=40, maxBurstPerSecond=5
+- [x] ✅ Wire up priority tracking: open note → `setOpenItems` (NoteEditorBridge), visible notes → `setItemsInLists` (NoteListView GRDB callback)
+- [x] ✅ Remove the old `PollingGroupEntry` struct and related Swift-side state
+- [x] ✅ Add 30-minute full repoll timer (queries all notes + tasks, adds with `full-repoll` reason)
+- [x] ✅ Write 18 TDD tests for bridge method JSON serialization patterns
+- [x] ✅ Verify existing tests pass (2260 shared, 182 iOS — 6 pre-existing TaskTrackingIntegration failures)
+- [x] ✅ Update PLAN.md
 
 ### Step 6: Staleness detection and reconciliation
 
