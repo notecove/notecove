@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase B complete (Step 7 — user-triggered re-sync)`
+**Overall Progress:** `Phase C in progress (Step 8 complete — snapshot compression fix)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -169,12 +169,12 @@ Notes list now appears from DB cache before `restoreAccess()` completes, decoupl
 
 ### Step 8: Fix iOS snapshot compression bug
 
-- [ ] 🟥 In `SnapshotManager.saveSnapshot()`: compress with `ZstdCompression.compress()` before writing to disk
-- [ ] 🟥 In `SnapshotManager.readSnapshot()` and `isSnapshotComplete()`: decompress with `ZstdCompression.decompress()` before passing to JS bridge
-- [ ] 🟥 Backward compatibility: detect old uncompressed `.snapshot.zst` files (check for zstd magic bytes `0xFD2FB528` to decide whether to decompress)
-- [ ] 🟥 Write test for compress-on-write / decompress-on-read roundtrip
-- [ ] 🟥 Verify existing tests pass
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ In `SnapshotManager.saveSnapshot()`: compress with `ZstdCompression.compress()` before writing to disk
+- [x] ✅ In `SnapshotManager.readSnapshot()` and `isSnapshotComplete()`: decompress via shared `readSnapshotData(from:)` helper
+- [x] ✅ Backward compatibility: detect old uncompressed `.snapshot.zst` files (check for zstd magic bytes `0x28B52FFD` to decide whether to decompress)
+- [x] ✅ Write 5 TDD tests for compression roundtrip, magic detection, and file I/O patterns (SnapshotCompressionTests.swift)
+- [x] ✅ Verify existing tests pass
+- [x] ✅ Update PLAN.md
 
 ### Step 9: Eliminate snapshot double-read
 
