@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase B, Step 3 complete (ADR written)`
+**Overall Progress:** `Phase B, Step 4 complete (warm start incremental sync)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -114,9 +114,21 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
   - Sync only the notes/folders/tasks that appear in new activity entries
   - Start polling group timer for items with pending files
   - Must yield to main thread before expensive work so GRDB callback can deliver cached notes
-- [ ] 🟥 Test: app launches with populated DB, notes list appears immediately from cache, only changed notes are synced
-- [ ] 🟥 Re-run startup instrumentation, compare to baseline
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ Test: app launches with populated DB, notes list appears immediately from cache, only changed notes are synced
+- [x] ✅ Re-run startup instrumentation, compare to baseline
+- [x] ✅ Additional fix: decouple notes list from `restoreAccess()` via `hasStorageDirectories` early signal
+- [x] ✅ Update PLAN.md
+
+#### Step 4 Results (230 notes, 1 SD, iPhone)
+
+| Stage | Baseline | After Step 4 | Improvement |
+| --- | --- | --- | --- |
+| restoreAccess | 1025ms | 1074ms | (unchanged) |
+| sync | 51,643ms (fullSync) | 85ms (incrementalSync) | **99.8% faster** |
+| firstListRender | 53,434ms | 1,416ms | **97.3% faster** |
+| **Total to notes visible** | **~53s** | **~1s** | **~53x faster** |
+
+Notes list now appears from DB cache before `restoreAccess()` completes, decoupled via `hasStorageDirectories` early signal.
 
 ### Step 5: Unify iOS polling group with desktop implementation
 
