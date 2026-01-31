@@ -534,6 +534,28 @@ final class DatabaseManager: ObservableObject {
         }
     }
 
+    /// Fetch all note IDs for a storage directory (lightweight, for reconciliation)
+    func getNoteIds(sdId: String) throws -> Set<String> {
+        try pool.read { db in
+            let ids = try String.fetchAll(db, sql: """
+                SELECT id FROM notes WHERE sd_id = ? AND deleted = 0
+            """, arguments: [sdId])
+            return Set(ids)
+        }
+    }
+
+    /// Fetch all task IDs (lightweight, for reconciliation)
+    func getTaskIds() throws -> Set<String> {
+        try pool.read { db in
+            let ids = try String.fetchAll(db, sql: """
+                SELECT t.id FROM tasks t
+                INNER JOIN notes n ON t.id = n.id
+                WHERE n.deleted = 0
+            """)
+            return Set(ids)
+        }
+    }
+
     /// Legacy method - use getNotesByFolder, getNotesBySd, or getAllNotes instead
     func fetchNotes(folderId: String? = nil, sdId: String? = nil, includeDeleted: Bool = false) throws -> [NoteRecord] {
         try pool.read { db in

@@ -12,6 +12,13 @@ private func logTimestamp() -> String {
     return logDateFormatter.string(from: Date())
 }
 
+/// State for background reconciliation (Layer 3 backstop per ADR/storage/startup-sync-strategy.md)
+enum ReconciliationState: Equatable {
+    case idle
+    case reconciling(found: Int)
+    case completed(synced: Int)
+}
+
 /// Sync state for tracking progress
 enum SyncState: Equatable {
     case notStarted
@@ -44,6 +51,9 @@ final class BackgroundSyncService: ObservableObject {
 
     /// Error from last sync attempt
     @Published private(set) var lastError: Error?
+
+    /// Reconciliation state (separate from syncState per ADR)
+    @Published private(set) var reconciliationState: ReconciliationState = .idle
 
     private let crdtManager = CRDTManager.shared
     private let dbManager = DatabaseManager.shared
@@ -340,6 +350,10 @@ final class BackgroundSyncService: ObservableObject {
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
         NSLog("[Startup] incrementalSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, activityLog=%.1fms (%d entries), noteSync=%.1fms (%d notes), taskSync=%.1fms (%d tasks), total=%.1fms",
               crdtInitMs, foldersMs, projectsMs, activityMs, entries.count, notesMs, noteEntriesById.count, tasksMs, taskSyncCount, totalMs)
+
+        // Layer 3: Reconciliation backstop (ADR/storage/startup-sync-strategy.md)
+        // Compare items on disk vs DB to catch anything missed by activity log
+        _Concurrency.Task { await self.reconcile() }
     }
 
     /// Sync folders from disk to the database
@@ -1050,9 +1064,118 @@ final class BackgroundSyncService: ObservableObject {
         return syncedCount
     }
 
+    // MARK: - Reconciliation (Layer 3 backstop)
+
+    /// Compare items on disk vs items in DB and sync any missing items.
+    /// Always runs after incremental sync on warm start.
+    /// Only syncs disk→DB (items on disk but not in DB).
+    /// Does NOT remove DB items missing from disk (could be cloud-pending).
+    func reconcile() async {
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            return
+        }
+
+        let sdId = activeDir.id
+        let tStart = CFAbsoluteTimeGetCurrent()
+
+        NSLog("[Reconciliation] Starting for SD: %@", sdId)
+
+        // --- Compute deltas ---
+        let diskNoteIds: Set<String>
+        let dbNoteIds: Set<String>
+        let diskTaskIds: Set<String>
+        let dbTaskIds: Set<String>
+
+        do {
+            diskNoteIds = Set(try listNoteIds(in: sdURL))
+            dbNoteIds = try dbManager.getNoteIds(sdId: sdId)
+            diskTaskIds = Set(try crdtManager.listTaskIds())
+            dbTaskIds = try dbManager.getTaskIds()
+        } catch {
+            NSLog("[Reconciliation] Error listing IDs: %@", error.localizedDescription)
+            return
+        }
+
+        let missingNoteIds = diskNoteIds.subtracting(dbNoteIds)
+        let missingTaskIds = diskTaskIds.subtracting(dbTaskIds)
+        let totalMissing = missingNoteIds.count + missingTaskIds.count
+
+        NSLog("[Reconciliation] Notes: %d on disk, %d in DB, %d missing. Tasks: %d on disk, %d in DB, %d missing.",
+              diskNoteIds.count, dbNoteIds.count, missingNoteIds.count,
+              diskTaskIds.count, dbTaskIds.count, missingTaskIds.count)
+
+        guard totalMissing > 0 else {
+            let checkMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000
+            NSLog("[Reconciliation] No missing items, completed in %.1fms", checkMs)
+            return
+        }
+
+        reconciliationState = .reconciling(found: totalMissing)
+
+        var syncedCount = 0
+
+        // Sync missing notes
+        for (index, noteId) in missingNoteIds.enumerated() {
+            do {
+                let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                if success { syncedCount += 1 }
+            } catch {
+                NSLog("[Reconciliation] Error syncing note %@: %@", noteId, error.localizedDescription)
+            }
+
+            if (index + 1) % 5 == 0 {
+                await _Concurrency.Task.yield()
+            }
+        }
+
+        // Sync missing tasks
+        if !missingTaskIds.isEmpty {
+            let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
+            var projectSlugPrefixes: [String: String] = [:]
+            for project in projectRecords {
+                projectSlugPrefixes[project.id] = project.slugPrefix
+            }
+
+            for (index, taskId) in missingTaskIds.enumerated() {
+                do {
+                    let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+                    var task = Task(from: taskInfo, sdId: sdId)
+
+                    if let projectId = taskInfo.projectId,
+                       let slugPrefix = projectSlugPrefixes[projectId],
+                       let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
+                        task.slugShort = slug.short
+                        task.slugFull = slug.full
+                    }
+
+                    try dbManager.saveTask(task)
+                    syncedCount += 1
+                } catch {
+                    NSLog("[Reconciliation] Error syncing task %@: %@", taskId, error.localizedDescription)
+                }
+
+                if (index + 1) % 5 == 0 {
+                    await _Concurrency.Task.yield()
+                }
+            }
+        }
+
+        reconciliationState = .completed(synced: syncedCount)
+
+        let totalMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000
+        NSLog("[Reconciliation] Completed: synced %d/%d missing items in %.1fms",
+              syncedCount, totalMissing, totalMs)
+
+        // Auto-dismiss after 3 seconds
+        try? await _Concurrency.Task.sleep(nanoseconds: 3_000_000_000)
+        reconciliationState = .idle
+    }
+
     /// Reset sync state (e.g., when switching storage directories)
     func reset() {
         syncState = .notStarted
+        reconciliationState = .idle
         pendingNotes.removeAll()
         failedNotes.removeAll()
         recentlySyncedFromOther.removeAll()
