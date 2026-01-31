@@ -18,9 +18,11 @@ interface TaskDetailPanelProps {
   taskId: string;
   /** Callback when a related task is clicked */
   onTaskClick?: (taskId: string) => void;
+  /** Callback when the panel should close (e.g., after deletion) */
+  onClose?: () => void;
 }
 
-export function TaskDetailPanel({ taskId, onTaskClick }: TaskDetailPanelProps) {
+export function TaskDetailPanel({ taskId, onTaskClick, onClose }: TaskDetailPanelProps) {
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -86,7 +88,7 @@ export function TaskDetailPanel({ taskId, onTaskClick }: TaskDetailPanelProps) {
         bgcolor: 'background.paper',
       }}
     >
-      <TaskDetailHeader task={task} project={project} />
+      <TaskDetailHeader task={task} project={project} {...(onClose ? { onDelete: onClose } : {})} />
 
       <Box
         sx={{

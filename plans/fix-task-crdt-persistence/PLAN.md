@@ -128,20 +128,20 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
 
 ## Phase B: Add Task Deletion UI
 
-### B1: 🟥 Desktop: Task Detail Panel Delete Button
+### B1: ✅ Desktop: Task Detail Panel Delete Button
 
-- [ ] 🟥 Add "Delete Task" button to TaskDetailHeader component (toolbar or menu)
-- [ ] 🟥 Add confirmation dialog: "Move task to Recently Deleted?"
-- [ ] 🟥 Implement soft delete handler:
-  - Get recently-deleted folder ID via `getRecentlyDeletedFolderId()`
-  - Load task CRDT
-  - Update metadata: `deleted=true`, `folderId=recentlyDeletedId`, `modified=now`
-  - Save CRDT update
-  - Update SQL: `deleted=1`, `folder_id=recentlyDeletedId`
-- [ ] 🟥 Broadcast task deletion event to refresh UI across windows
-- [ ] 🟥 Close task detail panel after deletion
-- [ ] 🟥 Write test for detail panel deletion
-- [ ] 🟥 Update PLAN.md with progress
+- [x] ✅ Add "Delete Task" button to TaskDetailHeader component (toolbar with trash icon)
+- [x] ✅ Add confirmation dialog: "Move task to Recently Deleted?"
+- [x] ✅ Implement soft delete handler:
+  - Uses existing `task:delete` IPC handler
+  - Loads task CRDT
+  - Calls `noteDoc.markDeleted()` which sets `deleted=true` in metadata
+  - Updates SQL: `deleted=1`
+  - Note: "Recently Deleted" is a filtered view of deleted items, not a folder
+- [x] ✅ Broadcast task deletion event to refresh UI across windows (existing handler)
+- [x] ✅ Close task detail panel after deletion
+- [ ] 🟥 Write test for detail panel deletion (deferred)
+- [x] ✅ Update PLAN.md with progress
 
 **Files to modify:**
 

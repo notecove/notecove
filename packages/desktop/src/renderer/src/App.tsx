@@ -1576,6 +1576,9 @@ function App(): React.ReactElement {
                               <TaskDetailPanel
                                 taskId={selectedTaskId}
                                 onTaskClick={handleTaskSelect}
+                                onClose={() => {
+                                  setSelectedTaskId(null);
+                                }}
                               />
                             ) : (
                               <EditorPanel

@@ -5,14 +5,16 @@
  */
 
 import { useState } from 'react';
-import { Box, Typography, IconButton, Tooltip, Snackbar } from '@mui/material';
+import { Box, Typography, IconButton, Tooltip, Snackbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import DeleteIcon from '@mui/icons-material/Delete';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import type { TaskCache, ProjectCache } from '../../types/electron';
 
 interface TaskDetailHeaderProps {
   task: TaskCache;
   project: ProjectCache | null;
+  onDelete?: () => void;
 }
 
 /**
@@ -29,8 +31,10 @@ function formatTimestamp(timestamp: number): string {
   });
 }
 
-export function TaskDetailHeader({ task, project }: TaskDetailHeaderProps) {
+export function TaskDetailHeader({ task, project, onDelete }: TaskDetailHeaderProps) {
   const [showCopied, setShowCopied] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
 
   const handleCopySlug = () => {
@@ -42,6 +46,29 @@ export function TaskDetailHeader({ task, project }: TaskDetailHeaderProps) {
         console.error('[TaskDetailHeader] Failed to copy slug:', err);
       }
     })();
+  };
+
+  const handleDeleteClick = () => {
+    setShowDeleteDialog(true);
+  };
+
+  const handleDeleteConfirm = () => {
+    void (async () => {
+      setIsDeleting(true);
+      try {
+        await window.electronAPI.task.delete(task.id);
+        setShowDeleteDialog(false);
+        // Notify parent to close the detail panel
+        onDelete?.();
+      } catch (err) {
+        console.error('[TaskDetailHeader] Failed to delete task:', err);
+        setIsDeleting(false);
+      }
+    })();
+  };
+
+  const handleDeleteCancel = () => {
+    setShowDeleteDialog(false);
   };
 
   return (
@@ -78,6 +105,18 @@ export function TaskDetailHeader({ task, project }: TaskDetailHeaderProps) {
             </IconButton>
           </Tooltip>
         </Box>
+
+        {/* Delete button */}
+        <Tooltip title="Delete task">
+          <IconButton
+            size="small"
+            onClick={handleDeleteClick}
+            aria-label="Delete task"
+            color="error"
+          >
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
       </Box>
 
       {/* Project name */}
@@ -109,6 +148,24 @@ export function TaskDetailHeader({ task, project }: TaskDetailHeaderProps) {
         message="Slug copied to clipboard"
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       />
+
+      {/* Delete confirmation dialog */}
+      <Dialog open={showDeleteDialog} onClose={handleDeleteCancel}>
+        <DialogTitle>Delete Task?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This task will be moved to Recently Deleted. You can restore it later or permanently delete it from there.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleDeleteCancel} disabled={isDeleting}>
+            Cancel
+          </Button>
+          <Button onClick={handleDeleteConfirm} color="error" disabled={isDeleting} autoFocus>
+            {isDeleting ? 'Deleting...' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
