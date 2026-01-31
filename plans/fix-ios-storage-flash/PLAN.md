@@ -46,8 +46,8 @@ Don't update `hasAccess` when backgrounding. Only update it based on the actual 
   - [x] 🟩 Run typecheck: `pnpm typecheck` - ✅ **PASSED**
   - [x] 🟩 Run tests: `pnpm test` - ✅ **PASSED**
   - [x] 🟩 Fix any issues found - Fixed formatting in plan files
-  - [ ] 🟨 Commit with message: "fix(ios): prevent storage access screen flash on app resume"
-  - [ ] 🟨 Update PLAN.md with final status
+  - [x] 🟩 Commit with message: "fix(ios): prevent storage access screen flash on app resume"
+  - [x] 🟩 Update PLAN.md with final status
 
 ## Files Modified
 
