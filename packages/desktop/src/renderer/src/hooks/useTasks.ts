@@ -56,6 +56,11 @@ export function useTask(taskId: string | null) {
 
     // Subscribe to task updates
     const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      // Guard against undefined task data
+      if (!data || !data.task || !data.task.id) {
+        console.warn('[useTask] Received onUpdated event with invalid task data:', data);
+        return;
+      }
       if (data.task.id === taskId && isActive) {
         setTask(data.task);
       }
@@ -137,8 +142,13 @@ export function useFolderTasks(folderId: string | null) {
 
     const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
       if (!isActive) return;
+      // Guard against undefined task data
+      if (!data || !data.task || !data.task.id) {
+        console.warn('[useFolderTasks] Received onUpdated event with invalid task data:', data);
+        return;
+      }
       setTasks((prev) => {
-        const index = prev.findIndex((t) => t.id === data.task.id);
+        const index = prev.findIndex((t) => t && t.id === data.task.id);
         if (index >= 0) {
           // Task was in this folder
           if (data.task.folderId === folderId) {
@@ -148,7 +158,7 @@ export function useFolderTasks(folderId: string | null) {
             return newTasks;
           } else {
             // Moved to different folder - remove it
-            return prev.filter((t) => t.id !== data.task.id);
+            return prev.filter((t) => t && t.id !== data.task.id);
           }
         } else if (data.task.folderId === folderId) {
           // Task moved to this folder - add it
@@ -225,8 +235,13 @@ export function useAllTasks(sdId: string | null) {
 
     const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
       if (!isActive) return;
+      // Guard against undefined task data (cross-instance sync issue)
+      if (!data || !data.task || !data.task.id) {
+        console.warn('[useAllTasks] Received onUpdated event with invalid task data:', data);
+        return;
+      }
       setTasks((prev) => {
-        const index = prev.findIndex((t) => t.id === data.task.id);
+        const index = prev.findIndex((t) => t && t.id === data.task.id);
         if (index >= 0) {
           // Update existing task
           const newTasks = [...prev];
@@ -306,15 +321,20 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
 
     const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
       if (!isActive) return;
+      // Guard against undefined task data
+      if (!data || !data.task || !data.task.id) {
+        console.warn('[useProjectTasks] Received onUpdated event with invalid task data:', data);
+        return;
+      }
       setTasks((prev) => {
-        const index = prev.findIndex((t) => t.id === data.task.id);
+        const index = prev.findIndex((t) => t && t.id === data.task.id);
         if (index >= 0) {
           if (data.task.projectId === projectId) {
             const newTasks = [...prev];
             newTasks[index] = data.task;
             return newTasks;
           } else {
-            return prev.filter((t) => t.id !== data.task.id);
+            return prev.filter((t) => t && t.id !== data.task.id);
           }
         } else if (data.task.projectId === projectId) {
           return [...prev, data.task];

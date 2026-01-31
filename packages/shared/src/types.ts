@@ -38,6 +38,8 @@ export interface NoteMetadata {
   // Task-specific fields (meaningful when isTask=true)
   /** True if this note is a task */
   isTask: boolean;
+  /** Task title - stored in metadata for tasks, extracted from content for notes */
+  title: string | null;
   /** Project ID - required for tasks, null for regular notes */
   projectId: UUID | null;
   /** State ID from project's state configuration */

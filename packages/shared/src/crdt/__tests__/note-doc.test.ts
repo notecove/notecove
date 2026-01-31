@@ -685,4 +685,293 @@ describe('NoteDoc', () => {
       noteDoc.destroy();
     });
   });
+
+  describe('task relationships', () => {
+    const taskMetadata: NoteMetadata = {
+      ...mockMetadata,
+      isTask: true,
+      projectId: 'project-123' as UUID,
+      stateId: 'state-456',
+      priority: 3,
+      typeId: null,
+      color: null,
+      parentTaskId: null,
+      boardPositions: null,
+    };
+
+    it('should initialize relationships map when creating a task', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      // Relationships map should exist
+      const relationships = noteDoc.relationships;
+      expect(relationships).toBeDefined();
+      expect(relationships.has('blockers')).toBe(true);
+      expect(relationships.has('discoveredFrom')).toBe(true);
+
+      // Arrays should be empty initially
+      const { blockers, discoveredFrom } = noteDoc.getRelationships();
+      expect(blockers).toEqual([]);
+      expect(discoveredFrom).toEqual([]);
+
+      noteDoc.destroy();
+    });
+
+    it('should not initialize relationships map for regular notes', () => {
+      const regularNoteMetadata: NoteMetadata = {
+        ...mockMetadata,
+        isTask: false,
+      };
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(regularNoteMetadata);
+
+      // Relationships map should not have blockers/discoveredFrom
+      const relationships = noteDoc.relationships;
+      expect(relationships.has('blockers')).toBe(false);
+      expect(relationships.has('discoveredFrom')).toBe(false);
+
+      // getRelationships should return empty arrays for non-tasks
+      const { blockers, discoveredFrom } = noteDoc.getRelationships();
+      expect(blockers).toEqual([]);
+      expect(discoveredFrom).toEqual([]);
+
+      noteDoc.destroy();
+    });
+
+    it('should add a blocker task', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      const blockerId = 'blocker-task-123' as UUID;
+      noteDoc.addBlocker(blockerId);
+
+      const { blockers } = noteDoc.getRelationships();
+      expect(blockers).toEqual([blockerId]);
+
+      noteDoc.destroy();
+    });
+
+    it('should add multiple blockers', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      const blocker1 = 'blocker-1' as UUID;
+      const blocker2 = 'blocker-2' as UUID;
+      noteDoc.addBlocker(blocker1);
+      noteDoc.addBlocker(blocker2);
+
+      const { blockers } = noteDoc.getRelationships();
+      expect(blockers).toEqual([blocker1, blocker2]);
+
+      noteDoc.destroy();
+    });
+
+    it('should not duplicate blockers', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      const blockerId = 'blocker-task-123' as UUID;
+      noteDoc.addBlocker(blockerId);
+      noteDoc.addBlocker(blockerId);
+      noteDoc.addBlocker(blockerId);
+
+      const { blockers } = noteDoc.getRelationships();
+      expect(blockers).toEqual([blockerId]);
+
+      noteDoc.destroy();
+    });
+
+    it('should remove a blocker', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      const blocker1 = 'blocker-1' as UUID;
+      const blocker2 = 'blocker-2' as UUID;
+      noteDoc.addBlocker(blocker1);
+      noteDoc.addBlocker(blocker2);
+
+      noteDoc.removeBlocker(blocker1);
+
+      const { blockers } = noteDoc.getRelationships();
+      expect(blockers).toEqual([blocker2]);
+
+      noteDoc.destroy();
+    });
+
+    it('should handle removing non-existent blocker', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      // Should not throw
+      noteDoc.removeBlocker('non-existent' as UUID);
+
+      const { blockers } = noteDoc.getRelationships();
+      expect(blockers).toEqual([]);
+
+      noteDoc.destroy();
+    });
+
+    it('should add a discoveredFrom task', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      const sourceTaskId = 'source-task-123' as UUID;
+      noteDoc.addDiscoveredFrom(sourceTaskId);
+
+      const { discoveredFrom } = noteDoc.getRelationships();
+      expect(discoveredFrom).toEqual([sourceTaskId]);
+
+      noteDoc.destroy();
+    });
+
+    it('should add multiple discoveredFrom tasks', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      const source1 = 'source-1' as UUID;
+      const source2 = 'source-2' as UUID;
+      noteDoc.addDiscoveredFrom(source1);
+      noteDoc.addDiscoveredFrom(source2);
+
+      const { discoveredFrom } = noteDoc.getRelationships();
+      expect(discoveredFrom).toEqual([source1, source2]);
+
+      noteDoc.destroy();
+    });
+
+    it('should not duplicate discoveredFrom tasks', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      const sourceTaskId = 'source-task-123' as UUID;
+      noteDoc.addDiscoveredFrom(sourceTaskId);
+      noteDoc.addDiscoveredFrom(sourceTaskId);
+      noteDoc.addDiscoveredFrom(sourceTaskId);
+
+      const { discoveredFrom } = noteDoc.getRelationships();
+      expect(discoveredFrom).toEqual([sourceTaskId]);
+
+      noteDoc.destroy();
+    });
+
+    it('should remove a discoveredFrom task', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      const source1 = 'source-1' as UUID;
+      const source2 = 'source-2' as UUID;
+      noteDoc.addDiscoveredFrom(source1);
+      noteDoc.addDiscoveredFrom(source2);
+
+      noteDoc.removeDiscoveredFrom(source1);
+
+      const { discoveredFrom } = noteDoc.getRelationships();
+      expect(discoveredFrom).toEqual([source2]);
+
+      noteDoc.destroy();
+    });
+
+    it('should handle removing non-existent discoveredFrom task', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      // Should not throw
+      noteDoc.removeDiscoveredFrom('non-existent' as UUID);
+
+      const { discoveredFrom } = noteDoc.getRelationships();
+      expect(discoveredFrom).toEqual([]);
+
+      noteDoc.destroy();
+    });
+
+    it('should sync relationships across instances', () => {
+      const doc1 = new NoteDoc(noteId);
+      const doc2 = new NoteDoc(noteId);
+
+      // Initialize first doc
+      doc1.initializeNote(taskMetadata);
+      const initialUpdate = doc1.encodeStateAsUpdate();
+      doc2.applyUpdate(initialUpdate);
+
+      // Add relationships in doc1
+      const blocker1 = 'blocker-1' as UUID;
+      const blocker2 = 'blocker-2' as UUID;
+      const source1 = 'source-1' as UUID;
+      doc1.addBlocker(blocker1);
+      doc1.addBlocker(blocker2);
+      doc1.addDiscoveredFrom(source1);
+
+      // Sync to doc2
+      const update = doc1.encodeStateAsUpdate();
+      doc2.applyUpdate(update);
+
+      // Verify doc2 has the relationships
+      const { blockers: blockers2, discoveredFrom: discoveredFrom2 } = doc2.getRelationships();
+      expect(blockers2).toEqual([blocker1, blocker2]);
+      expect(discoveredFrom2).toEqual([source1]);
+
+      doc1.destroy();
+      doc2.destroy();
+    });
+
+    it('should merge concurrent relationship additions', () => {
+      const doc1 = new NoteDoc(noteId);
+      const doc2 = new NoteDoc(noteId);
+
+      // Initialize both docs
+      doc1.initializeNote(taskMetadata);
+      const initialUpdate = doc1.encodeStateAsUpdate();
+      doc2.applyUpdate(initialUpdate);
+
+      // Concurrent additions
+      const blocker1 = 'blocker-1' as UUID;
+      const blocker2 = 'blocker-2' as UUID;
+      doc1.addBlocker(blocker1);
+      doc2.addBlocker(blocker2);
+
+      // Sync bidirectionally
+      const update1 = doc1.encodeStateAsUpdate();
+      const update2 = doc2.encodeStateAsUpdate();
+      doc1.applyUpdate(update2);
+      doc2.applyUpdate(update1);
+
+      // Both should have both blockers
+      const { blockers: blockers1 } = doc1.getRelationships();
+      const { blockers: blockers2 } = doc2.getRelationships();
+
+      expect(blockers1).toContain(blocker1);
+      expect(blockers1).toContain(blocker2);
+      expect(blockers2).toContain(blocker1);
+      expect(blockers2).toContain(blocker2);
+      expect(blockers1).toEqual(blockers2);
+
+      doc1.destroy();
+      doc2.destroy();
+    });
+
+    it('should handle lazy initialization of relationships', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(taskMetadata);
+
+      // Clear relationships (simulate legacy task)
+      const relationships = noteDoc.relationships;
+      relationships.delete('blockers');
+      relationships.delete('discoveredFrom');
+
+      // getRelationships should return empty arrays
+      const { blockers, discoveredFrom } = noteDoc.getRelationships();
+      expect(blockers).toEqual([]);
+      expect(discoveredFrom).toEqual([]);
+
+      // Adding should work even without initialization
+      const blockerId = 'blocker-1' as UUID;
+      noteDoc.addBlocker(blockerId);
+
+      // Should have created the array
+      const { blockers: newBlockers } = noteDoc.getRelationships();
+      expect(newBlockers).toEqual([blockerId]);
+
+      noteDoc.destroy();
+    });
+  });
 });

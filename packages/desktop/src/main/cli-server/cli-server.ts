@@ -181,6 +181,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           deleted: false,
           pinned: false,
           isTask: true,
+          title: task.title,
           projectId: task.projectId,
           stateId: task.stateId,
           priority: task.priority,

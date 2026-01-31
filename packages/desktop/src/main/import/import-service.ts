@@ -549,6 +549,7 @@ export class ImportService {
       pinned: metadata?.pinned ?? false,
       // Task fields (not a task by default)
       isTask: false,
+      title: null, // Notes extract title from content
       projectId: null,
       stateId: null,
       priority: null,

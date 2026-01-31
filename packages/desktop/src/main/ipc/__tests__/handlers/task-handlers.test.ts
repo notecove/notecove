@@ -189,6 +189,7 @@ describe('Task Handlers (Phase 5)', () => {
       };
 
       mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(updatedTask),
         updateTask: jest.fn().mockResolvedValue(updatedTask),
       } as any);
 
@@ -232,6 +233,7 @@ describe('Task Handlers (Phase 5)', () => {
       };
 
       mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(updatedTask),
         updateTask: jest.fn().mockResolvedValue(updatedTask),
       } as any);
 
@@ -244,9 +246,10 @@ describe('Task Handlers (Phase 5)', () => {
       const noteDoc = mocks.crdtManager.getNoteDoc();
       expect(noteDoc.updateMetadata).toHaveBeenCalledWith(
         expect.objectContaining({
-          modified: updatedTask.modified,
+          modified: expect.any(Number),
           stateId: 'done',
           priority: 3,
+          title: 'Synced Title',
         })
       );
 

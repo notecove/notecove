@@ -571,8 +571,8 @@ export function createActivitySyncCallbacks(
             }
 
             const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
-            let taskTitle = extractTitleFromDoc(doc, 'content');
-            taskTitle = taskTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled Task';
+            // Read title from CRDT metadata (tasks store title separately from content)
+            const taskTitle = crdtMetadata?.title ?? 'Untitled Task';
 
             // Resolve [[uuid]] links
             const linkResolver = async (linkNoteId: string) => {
@@ -601,6 +601,10 @@ export function createActivitySyncCallbacks(
               color: crdtMetadata.color,
               parentTaskId: crdtMetadata.parentTaskId,
             });
+
+            // Sync task relationships from CRDT to SQL
+            const { blockers, discoveredFrom } = noteDoc!.getRelationships();
+            await taskRepo.syncRelationshipsFromCRDT(itemId, blockers, discoveredFrom);
 
             if (syncedTask) {
               // Broadcast task:created event
@@ -635,8 +639,8 @@ export function createActivitySyncCallbacks(
               }
 
               const crdtMetadata = noteDoc?.getMetadata();
-              let newTitle = extractTitleFromDoc(doc, 'content');
-              newTitle = newTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled Task';
+              // Read title from CRDT metadata (tasks store title separately from content)
+              const newTitle = crdtMetadata?.title ?? 'Untitled Task';
 
               const content = doc.getXmlFragment('content');
               const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
@@ -667,6 +671,12 @@ export function createActivitySyncCallbacks(
                 color: crdtMetadata?.color ?? existingTask.color,
                 parentTaskId: crdtMetadata?.parentTaskId ?? existingTask.parentTaskId,
               });
+
+              // Sync task relationships from CRDT to SQL
+              if (noteDoc) {
+                const { blockers, discoveredFrom } = noteDoc.getRelationships();
+                await taskRepo.syncRelationshipsFromCRDT(itemId, blockers, discoveredFrom);
+              }
 
               // Broadcast title update
               for (const window of BrowserWindow.getAllWindows()) {

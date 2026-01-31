@@ -1402,6 +1402,62 @@ export class TaskRepository {
   }
 
   /**
+   * Sync task relationships from CRDT to SQL database.
+   * Used during cross-instance sync to ensure SQL matches CRDT state.
+   * @param taskId The task whose relationships to sync
+   * @param blockers Array of blocker task IDs from CRDT
+   * @param discoveredFrom Array of discoveredFrom task IDs from CRDT
+   */
+  async syncRelationshipsFromCRDT(
+    taskId: UUID,
+    blockers: UUID[],
+    discoveredFrom: UUID[]
+  ): Promise<void> {
+    // Delete all existing relationships for this task
+    await this.adapter.exec(`DELETE FROM task_relationships WHERE task_id = ?`, [taskId]);
+
+    const now = Date.now();
+
+    // Insert blockers
+    for (const blockerId of blockers) {
+      // Verify blocker task exists
+      const blockerTask = await this.getTask(blockerId);
+      if (blockerTask) {
+        await this.adapter.exec(
+          `INSERT OR IGNORE INTO task_relationships (task_id, related_task_id, relationship_type, created)
+           VALUES (?, ?, 'blocks', ?)`,
+          [taskId, blockerId, now]
+        );
+      } else {
+        console.warn(
+          `[TaskRepository] Blocker task ${blockerId} not found, skipping relationship sync`
+        );
+      }
+    }
+
+    // Insert discoveredFrom
+    for (const sourceId of discoveredFrom) {
+      // Verify source task exists
+      const sourceTask = await this.getTask(sourceId);
+      if (sourceTask) {
+        await this.adapter.exec(
+          `INSERT OR IGNORE INTO task_relationships (task_id, related_task_id, relationship_type, created)
+           VALUES (?, ?, 'discovered_from', ?)`,
+          [taskId, sourceId, now]
+        );
+      } else {
+        console.warn(
+          `[TaskRepository] Source task ${sourceId} not found, skipping relationship sync`
+        );
+      }
+    }
+
+    console.log(
+      `[TaskRepository] Synced relationships for task ${taskId}: ${blockers.length} blockers, ${discoveredFrom.length} discoveredFrom`
+    );
+  }
+
+  /**
    * Get tasks that are ready to work on (not terminal, no uncompleted blockers)
    */
   async getReadyTasks(filter: TaskFilter = {}): Promise<TaskCache[]> {

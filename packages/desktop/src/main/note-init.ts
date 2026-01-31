@@ -255,6 +255,7 @@ export async function ensureDefaultNote(
       deleted: false,
       pinned: false,
       isTask: false,
+      title: null, // Notes extract title from content
       projectId: null,
       stateId: null,
       priority: null,

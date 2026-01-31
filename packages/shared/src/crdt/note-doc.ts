@@ -63,6 +63,7 @@ export class NoteDoc {
 
       // Task-specific fields
       this.metadata.set('isTask', meta.isTask);
+      this.metadata.set('title', meta.title);
       this.metadata.set('projectId', meta.projectId);
       this.metadata.set('stateId', meta.stateId);
       this.metadata.set('priority', meta.priority);
@@ -70,6 +71,17 @@ export class NoteDoc {
       this.metadata.set('color', meta.color);
       this.metadata.set('parentTaskId', meta.parentTaskId);
       this.metadata.set('boardPositions', meta.boardPositions);
+
+      // Initialize task relationships (if this is a task)
+      if (meta.isTask) {
+        const relationships = this.doc.getMap('relationships');
+        if (!relationships.has('blockers')) {
+          relationships.set('blockers', new Y.Array<string>());
+        }
+        if (!relationships.has('discoveredFrom')) {
+          relationships.set('discoveredFrom', new Y.Array<string>());
+        }
+      }
 
       // Initialize empty ProseMirror structure
       // This ensures iOS can extract a title (even if empty) instead of "Untitled"
@@ -106,6 +118,7 @@ export class NoteDoc {
 
       // Task-specific fields with defaults for backward compatibility
       isTask: (this.metadata.get('isTask') as boolean | undefined) ?? false,
+      title: (this.metadata.get('title') as string | null | undefined) ?? null,
       projectId: (this.metadata.get('projectId') as UUID | null | undefined) ?? null,
       stateId: (this.metadata.get('stateId') as string | null | undefined) ?? null,
       priority: (this.metadata.get('priority') as TaskPriority | null | undefined) ?? null,
@@ -139,6 +152,25 @@ export class NoteDoc {
    * @param origin Optional origin to pass to the transaction (for preventing double writes)
    */
   updateMetadata(updates: Partial<Omit<NoteMetadata, 'id' | 'created'>>, origin?: unknown): void {
+    // Debug logging: show what fields are being updated
+    const noteId = this.metadata.get('id') as string | undefined;
+    const updatedFields = Object.keys(updates).filter(
+      (key) => updates[key as keyof typeof updates] !== undefined
+    );
+    console.log(
+      `[NoteDoc] updateMetadata(${noteId?.substring(0, 8)}...) updating fields:`,
+      updatedFields
+    );
+    if (updates.isTask) {
+      console.log(`[NoteDoc] Task metadata update:`, {
+        stateId: updates.stateId,
+        priority: updates.priority,
+        typeId: updates.typeId,
+        color: updates.color,
+        parentTaskId: updates.parentTaskId?.substring(0, 8),
+      });
+    }
+
     this.doc.transact(() => {
       if (updates.modified !== undefined) {
         this.metadata.set('modified', updates.modified);
@@ -159,6 +191,9 @@ export class NoteDoc {
       // Task-specific fields
       if (updates.isTask !== undefined) {
         this.metadata.set('isTask', updates.isTask);
+      }
+      if (updates.title !== undefined) {
+        this.metadata.set('title', updates.title);
       }
       if (updates.projectId !== undefined) {
         this.metadata.set('projectId', updates.projectId);
@@ -737,5 +772,101 @@ export class NoteDoc {
       });
       threadObservers.clear();
     };
+  }
+
+  // ============================================================================
+  // TASK RELATIONSHIPS
+  // ============================================================================
+
+  /**
+   * Get the relationships Y.Map (lazily initialized).
+   * Structure: Map with 'blockers' and 'discoveredFrom' Y.Arrays
+   */
+  get relationships(): Y.Map<Y.Array<string>> {
+    return this.doc.getMap('relationships');
+  }
+
+  /**
+   * Get task relationships (blockers and discoveredFrom).
+   * Returns empty arrays if not a task or relationships not initialized.
+   */
+  getRelationships(): { blockers: string[]; discoveredFrom: string[] } {
+    const blockersArray = this.relationships.get('blockers');
+    const discoveredFromArray = this.relationships.get('discoveredFrom');
+
+    return {
+      blockers: blockersArray ? blockersArray.toArray() : [],
+      discoveredFrom: discoveredFromArray ? discoveredFromArray.toArray() : [],
+    };
+  }
+
+  /**
+   * Add a blocker task ID to this task's blockers list.
+   * @param blockerId The task ID that blocks this task
+   */
+  addBlocker(blockerId: UUID): void {
+    this.doc.transact(() => {
+      let blockersArray = this.relationships.get('blockers');
+      if (!blockersArray) {
+        blockersArray = new Y.Array<string>();
+        this.relationships.set('blockers', blockersArray);
+      }
+
+      // Only add if not already present
+      const blockers = blockersArray.toArray();
+      if (!blockers.includes(blockerId)) {
+        blockersArray.push([blockerId]);
+      }
+    });
+  }
+
+  /**
+   * Remove a blocker task ID from this task's blockers list.
+   * @param blockerId The task ID to remove
+   */
+  removeBlocker(blockerId: UUID): void {
+    const blockersArray = this.relationships.get('blockers');
+    if (!blockersArray) return;
+
+    const blockers = blockersArray.toArray();
+    const index = blockers.indexOf(blockerId);
+    if (index !== -1) {
+      blockersArray.delete(index, 1);
+    }
+  }
+
+  /**
+   * Add a discoveredFrom task ID to this task's discoveredFrom list.
+   * @param sourceTaskId The task ID where this task was discovered from
+   */
+  addDiscoveredFrom(sourceTaskId: UUID): void {
+    this.doc.transact(() => {
+      let discoveredFromArray = this.relationships.get('discoveredFrom');
+      if (!discoveredFromArray) {
+        discoveredFromArray = new Y.Array<string>();
+        this.relationships.set('discoveredFrom', discoveredFromArray);
+      }
+
+      // Only add if not already present
+      const discoveredFrom = discoveredFromArray.toArray();
+      if (!discoveredFrom.includes(sourceTaskId)) {
+        discoveredFromArray.push([sourceTaskId]);
+      }
+    });
+  }
+
+  /**
+   * Remove a discoveredFrom task ID from this task's discoveredFrom list.
+   * @param sourceTaskId The task ID to remove
+   */
+  removeDiscoveredFrom(sourceTaskId: UUID): void {
+    const discoveredFromArray = this.relationships.get('discoveredFrom');
+    if (!discoveredFromArray) return;
+
+    const discoveredFrom = discoveredFromArray.toArray();
+    const index = discoveredFrom.indexOf(sourceTaskId);
+    if (index !== -1) {
+      discoveredFromArray.delete(index, 1);
+    }
   }
 }

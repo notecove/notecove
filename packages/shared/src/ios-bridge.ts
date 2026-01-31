@@ -1938,15 +1938,20 @@ const bridge: NoteCoveBridge = {
     // Extract relationship counts from CRDT
     // These are managed by the task system and stored in the CRDT
     const relationships = doc.getMap('relationships');
-    const children = relationships?.get('children') as string[] | undefined;
-    const blockers = relationships?.get('blockers') as string[] | undefined;
-    const discoveredFrom = relationships?.get('discoveredFrom') as string[] | undefined;
+
+    // Relationships are stored as Y.Arrays, not plain arrays
+    const blockersArray = relationships?.get('blockers') as Y.Array<string> | undefined;
+    const blockers = blockersArray?.toArray() ?? [];
+    const discoveredFromArray = relationships?.get('discoveredFrom') as Y.Array<string> | undefined;
+    const discoveredFrom = discoveredFromArray?.toArray() ?? [];
+
+    // Note: childCount is computed from parentTaskId in SQL, not stored in CRDT
+    // iOS will need to compute this from the database
 
     console.log(`[ios-bridge] Task relationships:`, {
       hasRelationshipsMap: !!relationships,
-      children: children?.length ?? 0,
-      blockers: blockers?.length ?? 0,
-      discoveredFrom: discoveredFrom?.length ?? 0,
+      blockers: blockers.length,
+      discoveredFrom: discoveredFrom.length,
     });
 
     return {
@@ -1959,9 +1964,9 @@ const bridge: NoteCoveBridge = {
       color,
       parentTaskId,
       slug,
-      childCount: children?.length ?? 0,
-      blockerCount: blockers?.length ?? 0,
-      discoveredFromCount: discoveredFrom?.length ?? 0,
+      childCount: 0, // Computed from SQL on iOS side
+      blockerCount: blockers.length,
+      discoveredFromCount: discoveredFrom.length,
     };
   },
 

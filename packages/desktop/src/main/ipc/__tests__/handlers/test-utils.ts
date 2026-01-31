@@ -40,6 +40,7 @@ export interface MockNoteDoc {
   markDeleted?: jest.Mock;
   markRestored?: jest.Mock;
   updateMetadata?: jest.Mock;
+  hasMetadata?: jest.Mock;
   doc?: any;
   content?: any;
 }
@@ -202,6 +203,7 @@ export function createMockNoteDoc(overrides?: Partial<MockNoteDoc>): MockNoteDoc
     markRestored: jest.fn(),
     updateMetadata: jest.fn(),
     initializeNote: jest.fn(),
+    hasMetadata: jest.fn().mockReturnValue(true), // Default to true (metadata exists)
     doc: {},
     content: mockContent,
     ...overrides,

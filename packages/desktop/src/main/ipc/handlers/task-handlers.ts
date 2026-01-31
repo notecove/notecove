@@ -6,7 +6,6 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import * as Y from 'yjs';
 import type { HandlerContext } from './types';
 import type { UUID, CreateTaskInput, UpdateTaskInput, TaskPriority } from '@notecove/shared';
 import { SyncDirectoryStructure } from '@notecove/shared';
@@ -133,6 +132,7 @@ function handleCreateTask(ctx: HandlerContext) {
         pinned: false,
         // Task fields
         isTask: true,
+        title: task.title, // Store title in metadata for tasks
         projectId: task.projectId,
         stateId: task.stateId,
         priority: task.priority,
@@ -142,20 +142,9 @@ function handleCreateTask(ctx: HandlerContext) {
         boardPositions: null,
       });
 
-      // Add the task title to the CRDT content so it can be extracted later
-      // Tasks don't have a UI editor, so we set the title programmatically
-      // CRITICAL: Wrap in transaction to ensure proper Y.js parent references
-      doc.transact(() => {
-        const content = doc.getXmlFragment('content');
-        if (content.length > 0 && task.title) {
-          const firstElement = content.get(0);
-          if (firstElement instanceof Y.XmlElement) {
-            const textNode = new Y.XmlText();
-            textNode.insert(0, task.title);
-            firstElement.insert(0, [textNode]);
-          }
-        }
-      });
+      // Note: Task title is stored in metadata, content is for description only
+      // If the task has initial content/description, it would be set here via doc.transact()
+      // For now, tasks start with empty content (description)
     } else {
       console.error(`[Task] Failed to get NoteDoc/Document for ${task.id} after loading`);
     }
@@ -224,52 +213,105 @@ function handleUpdateTask(ctx: HandlerContext) {
     const { crdtManager, broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
-    const task = await taskRepo.updateTask(taskId, updates);
+    console.log(`[Task] updateTask(${taskId.substring(0, 8)}...) - Starting update`, updates);
 
-    // Update CRDT document to propagate changes to other instances
-    try {
-      await crdtManager.loadNote(taskId, task.sdId, true);
-      const noteDoc = crdtManager.getNoteDoc(taskId);
-      const doc = crdtManager.getDocument(taskId);
-
-      if (noteDoc && doc) {
-        // Update metadata fields in CRDT
-        noteDoc.updateMetadata({
-          modified: task.modified,
-          ...(updates.stateId !== undefined && { stateId: updates.stateId }),
-          ...(updates.priority !== undefined && { priority: updates.priority }),
-          ...(updates.typeId !== undefined && { typeId: updates.typeId }),
-          ...(updates.color !== undefined && { color: updates.color }),
-          ...(updates.parentTaskId !== undefined && { parentTaskId: updates.parentTaskId }),
-          ...(updates.folderId !== undefined && { folderId: updates.folderId }),
-        });
-
-        // Update title in ProseMirror content
-        if (updates.title !== undefined) {
-          doc.transact(() => {
-            const content = doc.getXmlFragment('content');
-            if (content.length > 0) {
-              const firstElement = content.get(0);
-              if (firstElement instanceof Y.XmlElement) {
-                // Clear existing content in first paragraph
-                while (firstElement.length > 0) {
-                  firstElement.delete(0, 1);
-                }
-                // Insert new title text
-                const textNode = new Y.XmlText();
-                textNode.insert(0, updates.title!);
-                firstElement.insert(0, [textNode]);
-              }
-            }
-          });
-        }
-      }
-
-      await crdtManager.unloadNote(taskId);
-    } catch (error) {
-      console.error(`[Task] Failed to update CRDT for task ${taskId}:`, error);
-      // Continue with broadcast even if CRDT update fails
+    // Get existing task for CRDT initialization if needed
+    const existingTask = await taskRepo.getTask(taskId);
+    if (!existingTask) {
+      throw new Error(`Task not found: ${taskId}`);
     }
+
+    // Load task CRDT to update metadata
+    console.log(`[Task] Loading CRDT for task ${taskId.substring(0, 8)}...`);
+    await crdtManager.loadNote(taskId, existingTask.sdId, true);
+
+    const noteDoc = crdtManager.getNoteDoc(taskId);
+    const doc = crdtManager.getDocument(taskId);
+    if (!noteDoc || !doc) {
+      console.error(`[Task] Failed to get NoteDoc for ${taskId.substring(0, 8)}`);
+      throw new Error(`Failed to load task CRDT: ${taskId}`);
+    }
+
+    // Check if task has CRDT metadata (handle legacy tasks with lazy initialization)
+    if (!noteDoc.hasMetadata()) {
+      console.warn(
+        `[Task] Task ${taskId.substring(0, 8)} has no CRDT metadata - initializing from SQL (lazy init)`
+      );
+      noteDoc.initializeNote({
+        id: existingTask.id,
+        created: existingTask.created,
+        modified: existingTask.modified,
+        sdId: existingTask.sdId,
+        folderId: existingTask.folderId,
+        deleted: existingTask.deleted,
+        pinned: existingTask.pinned,
+        isTask: true,
+        title: existingTask.title,
+        projectId: existingTask.projectId,
+        stateId: existingTask.stateId,
+        priority: existingTask.priority,
+        typeId: existingTask.typeId,
+        color: existingTask.color,
+        parentTaskId: existingTask.parentTaskId,
+        boardPositions: null,
+      });
+    }
+
+    // Prepare CRDT metadata updates
+    const crdtUpdates: Parameters<typeof noteDoc.updateMetadata>[0] = {
+      modified: Date.now(),
+    };
+
+    // Map SQL updates to CRDT metadata fields
+    if (updates.folderId !== undefined) {
+      crdtUpdates.folderId = updates.folderId;
+    }
+    if (updates.stateId !== undefined) {
+      crdtUpdates.stateId = updates.stateId;
+    }
+    if (updates.priority !== undefined) {
+      crdtUpdates.priority = updates.priority;
+    }
+    if (updates.typeId !== undefined) {
+      crdtUpdates.typeId = updates.typeId;
+    }
+    if (updates.color !== undefined) {
+      crdtUpdates.color = updates.color;
+    }
+    if (updates.parentTaskId !== undefined) {
+      crdtUpdates.parentTaskId = updates.parentTaskId;
+    }
+    if (updates.title !== undefined) {
+      crdtUpdates.title = updates.title;
+    }
+
+    // Update CRDT metadata
+    console.log(`[Task] Updating CRDT metadata for ${taskId.substring(0, 8)}`);
+    noteDoc.updateMetadata(crdtUpdates);
+
+    // Note: Title is stored in metadata for tasks, not in content
+    // Content is for task description only
+
+    // Save CRDT update (this will fail if disk is full, etc.)
+    try {
+      console.log(`[Task] Saving CRDT update to disk for ${taskId.substring(0, 8)}`);
+      // Note: crdtManager.unloadNote will automatically save the changes
+      await crdtManager.unloadNote(taskId);
+      console.log(`[Task] CRDT update saved successfully for ${taskId.substring(0, 8)}`);
+    } catch (error) {
+      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      // Note: We don't rollback SQL here because the CRDT update is in memory
+      // and will be lost when we unload. The SQL update is the source of truth
+      // until CRDT save succeeds.
+      throw new Error(
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+
+    // Update SQL database (after CRDT save succeeds)
+    console.log(`[Task] Updating SQL database for ${taskId.substring(0, 8)}`);
+    const task = await taskRepo.updateTask(taskId, updates);
+    console.log(`[Task] SQL update complete for ${taskId.substring(0, 8)}`);
 
     broadcastToAll('task:updated', {
       task,
@@ -438,9 +480,45 @@ function handleUpdateTaskPriority(ctx: HandlerContext) {
 
 function handleAddBlocker(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, taskId: UUID, blockerTaskId: UUID): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
+    // Get existing task for CRDT update
+    const existingTask = await taskRepo.getTask(taskId);
+    if (!existingTask) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    console.log(
+      `[Task] addBlocker(${taskId.substring(0, 8)}..., ${blockerTaskId.substring(0, 8)}...) - Loading CRDT`
+    );
+
+    // Load task CRDT to update relationships
+    await crdtManager.loadNote(taskId, existingTask.sdId, true);
+    const noteDoc = crdtManager.getNoteDoc(taskId);
+    if (!noteDoc) {
+      throw new Error(`Failed to load task CRDT: ${taskId}`);
+    }
+
+    // Update CRDT relationships
+    console.log(`[Task] Adding blocker ${blockerTaskId.substring(0, 8)}... to CRDT`);
+    noteDoc.addBlocker(blockerTaskId);
+    noteDoc.updateMetadata({ modified: Date.now() });
+
+    // Save CRDT update
+    try {
+      console.log(`[Task] Saving CRDT update for ${taskId.substring(0, 8)}`);
+      await crdtManager.unloadNote(taskId);
+      console.log(`[Task] CRDT update saved successfully`);
+    } catch (error) {
+      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      throw new Error(
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+
+    // Update SQL database (after CRDT save succeeds)
+    console.log(`[Task] Updating SQL for addBlocker`);
     await taskRepo.addBlockingTask(taskId, blockerTaskId);
 
     // Refresh task to get updated hasUncompletedBlockers
@@ -461,9 +539,45 @@ function handleAddBlocker(ctx: HandlerContext) {
 
 function handleRemoveBlocker(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, taskId: UUID, blockerTaskId: UUID): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
+    // Get existing task for CRDT update
+    const existingTask = await taskRepo.getTask(taskId);
+    if (!existingTask) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    console.log(
+      `[Task] removeBlocker(${taskId.substring(0, 8)}..., ${blockerTaskId.substring(0, 8)}...) - Loading CRDT`
+    );
+
+    // Load task CRDT to update relationships
+    await crdtManager.loadNote(taskId, existingTask.sdId, true);
+    const noteDoc = crdtManager.getNoteDoc(taskId);
+    if (!noteDoc) {
+      throw new Error(`Failed to load task CRDT: ${taskId}`);
+    }
+
+    // Update CRDT relationships
+    console.log(`[Task] Removing blocker ${blockerTaskId.substring(0, 8)}... from CRDT`);
+    noteDoc.removeBlocker(blockerTaskId);
+    noteDoc.updateMetadata({ modified: Date.now() });
+
+    // Save CRDT update
+    try {
+      console.log(`[Task] Saving CRDT update for ${taskId.substring(0, 8)}`);
+      await crdtManager.unloadNote(taskId);
+      console.log(`[Task] CRDT update saved successfully`);
+    } catch (error) {
+      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      throw new Error(
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+
+    // Update SQL database (after CRDT save succeeds)
+    console.log(`[Task] Updating SQL for removeBlocker`);
     await taskRepo.removeBlockingTask(taskId, blockerTaskId);
 
     // Refresh task to get updated hasUncompletedBlockers
@@ -502,9 +616,45 @@ function handleGetBlockedBy(ctx: HandlerContext) {
 
 function handleAddDiscoveredFrom(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, taskId: UUID, sourceTaskId: UUID): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
+    // Get existing task for CRDT update
+    const existingTask = await taskRepo.getTask(taskId);
+    if (!existingTask) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    console.log(
+      `[Task] addDiscoveredFrom(${taskId.substring(0, 8)}..., ${sourceTaskId.substring(0, 8)}...) - Loading CRDT`
+    );
+
+    // Load task CRDT to update relationships
+    await crdtManager.loadNote(taskId, existingTask.sdId, true);
+    const noteDoc = crdtManager.getNoteDoc(taskId);
+    if (!noteDoc) {
+      throw new Error(`Failed to load task CRDT: ${taskId}`);
+    }
+
+    // Update CRDT relationships
+    console.log(`[Task] Adding discoveredFrom ${sourceTaskId.substring(0, 8)}... to CRDT`);
+    noteDoc.addDiscoveredFrom(sourceTaskId);
+    noteDoc.updateMetadata({ modified: Date.now() });
+
+    // Save CRDT update
+    try {
+      console.log(`[Task] Saving CRDT update for ${taskId.substring(0, 8)}`);
+      await crdtManager.unloadNote(taskId);
+      console.log(`[Task] CRDT update saved successfully`);
+    } catch (error) {
+      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      throw new Error(
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+
+    // Update SQL database (after CRDT save succeeds)
+    console.log(`[Task] Updating SQL for addDiscoveredFrom`);
     await taskRepo.addDiscoveredFrom(taskId, sourceTaskId);
 
     broadcastToAll('task:discoveredFromAdded', {
@@ -516,9 +666,45 @@ function handleAddDiscoveredFrom(ctx: HandlerContext) {
 
 function handleRemoveDiscoveredFrom(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, taskId: UUID, sourceTaskId: UUID): Promise<void> => {
-    const { broadcastToAll } = ctx;
+    const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
+    // Get existing task for CRDT update
+    const existingTask = await taskRepo.getTask(taskId);
+    if (!existingTask) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    console.log(
+      `[Task] removeDiscoveredFrom(${taskId.substring(0, 8)}..., ${sourceTaskId.substring(0, 8)}...) - Loading CRDT`
+    );
+
+    // Load task CRDT to update relationships
+    await crdtManager.loadNote(taskId, existingTask.sdId, true);
+    const noteDoc = crdtManager.getNoteDoc(taskId);
+    if (!noteDoc) {
+      throw new Error(`Failed to load task CRDT: ${taskId}`);
+    }
+
+    // Update CRDT relationships
+    console.log(`[Task] Removing discoveredFrom ${sourceTaskId.substring(0, 8)}... from CRDT`);
+    noteDoc.removeDiscoveredFrom(sourceTaskId);
+    noteDoc.updateMetadata({ modified: Date.now() });
+
+    // Save CRDT update
+    try {
+      console.log(`[Task] Saving CRDT update for ${taskId.substring(0, 8)}`);
+      await crdtManager.unloadNote(taskId);
+      console.log(`[Task] CRDT update saved successfully`);
+    } catch (error) {
+      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      throw new Error(
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+
+    // Update SQL database (after CRDT save succeeds)
+    console.log(`[Task] Updating SQL for removeDiscoveredFrom`);
     await taskRepo.removeDiscoveredFrom(taskId, sourceTaskId);
 
     broadcastToAll('task:discoveredFromRemoved', {
