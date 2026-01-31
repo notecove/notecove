@@ -294,5 +294,4 @@ NoteCove's task system is built for scale:
 ## Technical Details
 
 - [Storage Architecture](/architecture/storage-architecture) - How tasks are stored
-- [Sync Mechanism](/architecture/sync-mechanism) - Activity and deletion logs
 - [Storage Migration Guide](/guide/storage-migration) - Migrating to new task storage format

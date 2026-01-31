@@ -13,6 +13,14 @@ interface EmojibaseData {
   hexcode: string;
   label?: string;
   group?: number;
+  skins?: EmojibaseSkin[];
+}
+
+// Type for emojibase skin tone variant
+interface EmojibaseSkin {
+  emoji: string;
+  hexcode: string;
+  tone?: number; // 1-5 for skin tones (light to dark)
 }
 
 /**
@@ -35,6 +43,21 @@ function mapEmojibaseGroupToCategory(group: number): EmojiCategory | string {
   };
 
   return groupMap[group] ?? 'other';
+}
+
+/**
+ * Get human-readable name for skin tone
+ */
+function getToneName(tone?: number): string {
+  const toneMap: { [key: number]: string } = {
+    1: 'light skin tone',
+    2: 'medium-light skin tone',
+    3: 'medium skin tone',
+    4: 'medium-dark skin tone',
+    5: 'dark skin tone',
+  };
+
+  return tone ? toneMap[tone] || 'skin tone' : 'skin tone';
 }
 
 /**
@@ -77,6 +100,24 @@ export async function loadUnicodeEmojis(registry: EmojiRegistry): Promise<void> 
       // Remove duplicates from tags
       const uniqueTags = [...new Set(tags)];
 
+      // Process skin tone variants if available
+      let variants: Emoji[] | undefined;
+      if (emojibaseEmoji.skins && emojibaseEmoji.skins.length > 0) {
+        variants = emojibaseEmoji.skins.map((skin) => {
+          const variantShortcodes = shortcodeData[skin.hexcode] || [primaryShortcode];
+          const toneName = getToneName(skin.tone);
+          return {
+            shortcode: variantShortcodes[0],
+            unicode: skin.emoji,
+            category: mapEmojibaseGroupToCategory(emojibaseEmoji.group ?? 0),
+            tags: [...uniqueTags, toneName],
+            name: emojibaseEmoji.label ? `${emojibaseEmoji.label} (${toneName})` : undefined,
+            hexcode: skin.hexcode,
+            variants: undefined, // Variants don't have sub-variants
+          };
+        });
+      }
+
       const emoji: Emoji = {
         shortcode: primaryShortcode,
         unicode: emojibaseEmoji.emoji,
@@ -84,8 +125,7 @@ export async function loadUnicodeEmojis(registry: EmojiRegistry): Promise<void> 
         tags: uniqueTags,
         name: emojibaseEmoji.label,
         hexcode: emojibaseEmoji.hexcode,
-        // Skin tone variants will be handled separately if needed
-        variants: undefined,
+        variants,
       };
 
       emojis.push(emoji);

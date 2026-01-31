@@ -122,3 +122,10 @@ export interface RecentlyUsedEmoji {
   lastUsed: number; // Timestamp
   useCount: number;
 }
+
+/**
+ * Helper function to check if an emoji has skin tone variants
+ */
+export function hasVariants(emoji: Emoji): boolean {
+  return Boolean(emoji.variants && emoji.variants.length > 0);
+}

@@ -64,6 +64,14 @@
       "types": "./dist/esm/mention-utils.d.ts",
       "require": "./dist/cjs/mention-utils.js",
       "import": "./dist/esm/mention-utils.js"
+    },
+    "./emojis": {
+      "types": "./dist/esm/emojis/index.d.ts",
+      "require": "./dist/cjs/emojis/index.js",
+      "import": "./dist/esm/emojis/index.js"
+    },
+    "./emojis/blob-emoji-manifest": {
+      "default": "./src/emojis/data/blob-emoji/manifest.json"
     }
   },
   "scripts": {
@@ -72,6 +80,10 @@
     "build:cjs": "tsc -p tsconfig.cjs.json",
     "build:ios": "node scripts/build-ios-bridge.mjs",
     "build:ios-editor": "node scripts/build-ios-editor.mjs",
+    "copy:emoji-data-ios": "node scripts/copy-emoji-data-to-ios.mjs",
+    "copy:emoji-data-desktop": "node scripts/copy-emoji-data-to-desktop.mjs",
+    "copy:emoji-data-all": "pnpm copy:emoji-data-ios && pnpm copy:emoji-data-desktop",
+    "export:unicode-emojis": "node scripts/export-unicode-emojis.mjs",
     "dev": "tsc --watch",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",

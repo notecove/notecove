@@ -8,6 +8,7 @@
   "private": true,
   "scripts": {
     "dev": "electron-vite dev",
+    "prebuild": "pnpm --filter @notecove/shared copy:emoji-data-desktop",
     "build": "electron-vite build",
     "build:browser": "vite build --config vite.browser.config.ts && mv dist-browser/index-browser.html dist-browser/index.html",
     "build:all": "pnpm build && pnpm build:browser && electron-builder --mac --win --linux",

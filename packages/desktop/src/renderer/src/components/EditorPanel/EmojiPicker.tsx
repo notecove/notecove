@@ -20,7 +20,8 @@ import {
   Typography,
 } from '@mui/material';
 import { Search, Close } from '@mui/icons-material';
-import { getEmojiRegistry, type Emoji, EmojiCategory } from '@notecove/shared';
+import { getEmojiRegistry, type Emoji, EmojiCategory, hasVariants } from '@notecove/shared';
+import { EmojiVariantPopover } from './EmojiVariantPopover';
 
 export interface EmojiPickerProps {
   /** Whether the picker is open */
@@ -54,6 +55,8 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
   const registry = getEmojiRegistry();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL_TAB);
+  const [variantAnchor, setVariantAnchor] = useState<HTMLElement | null>(null);
+  const [variantEmoji, setVariantEmoji] = useState<Emoji | null>(null);
 
   /**
    * Get all available categories from the registry
@@ -126,7 +129,45 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
     onClose();
     setSearchQuery('');
     setSelectedCategory(ALL_TAB);
+    setVariantAnchor(null);
+    setVariantEmoji(null);
   }, [onClose]);
+
+  /**
+   * Handle right-click on emoji (show variants if available)
+   */
+  const handleEmojiRightClick = useCallback(
+    (event: React.MouseEvent<HTMLElement>, emoji: Emoji) => {
+      if (hasVariants(emoji)) {
+        event.preventDefault();
+        setVariantAnchor(event.currentTarget);
+        setVariantEmoji(emoji);
+      }
+    },
+    []
+  );
+
+  /**
+   * Handle variant popover close
+   */
+  const handleVariantClose = useCallback(() => {
+    setVariantAnchor(null);
+    setVariantEmoji(null);
+  }, []);
+
+  /**
+   * Handle variant selection
+   */
+  const handleVariantSelect = useCallback(
+    (variant: Emoji) => {
+      onSelect(variant);
+      onClose();
+      setSearchQuery('');
+      setVariantAnchor(null);
+      setVariantEmoji(null);
+    },
+    [onSelect, onClose]
+  );
 
   return (
     <Dialog
@@ -232,6 +273,9 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
                   onClick={() => {
                     handleEmojiClick(emoji);
                   }}
+                  onContextMenu={(e) => {
+                    handleEmojiRightClick(e, emoji);
+                  }}
                   sx={{
                     width: 48,
                     height: 48,
@@ -241,12 +285,13 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
                     cursor: 'pointer',
                     borderRadius: 1,
                     fontSize: '28px',
+                    position: 'relative',
                     transition: 'background-color 0.2s',
                     '&:hover': {
                       backgroundColor: theme.palette.action.hover,
                     },
                   }}
-                  title={`:${emoji.shortcode}:`}
+                  title={`:${emoji.shortcode}:${hasVariants(emoji) ? ' (right-click for variants)' : ''}`}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
@@ -280,12 +325,36 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
                   ) : (
                     <Typography variant="caption">:{emoji.shortcode}:</Typography>
                   )}
+                  {/* Visual indicator for emojis with variants */}
+                  {hasVariants(emoji) && (
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        bottom: 4,
+                        right: 4,
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        backgroundColor: theme.palette.primary.main,
+                        boxShadow: `0 0 0 2px ${theme.palette.background.paper}`,
+                      }}
+                      aria-label="Has variants"
+                    />
+                  )}
                 </Box>
               ))}
             </Box>
           )}
         </Box>
       </DialogContent>
+
+      {/* Variant picker popover */}
+      <EmojiVariantPopover
+        anchorEl={variantAnchor}
+        onClose={handleVariantClose}
+        emoji={variantEmoji}
+        onSelectVariant={handleVariantSelect}
+      />
     </Dialog>
   );
 };
