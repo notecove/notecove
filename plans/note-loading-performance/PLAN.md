@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase B, Step 6 complete (reconciliation)`
+**Overall Progress:** `Phase B complete (Step 7 — user-triggered re-sync)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -157,11 +157,11 @@ Notes list now appears from DB cache before `restoreAccess()` completes, decoupl
 
 ### Step 7: User-triggered full re-sync (iOS Settings)
 
-- [ ] 🟥 Add "Re-sync All Notes" option in iOS Settings pane
-- [ ] 🟥 Shows confirmation dialog, then runs `fullSync()` with progress indicator (non-blocking — user can dismiss and continue using the app)
-- [ ] 🟥 Resets activity watermarks so incremental sync starts fresh after re-sync completes
-- [ ] 🟥 Test: user triggers re-sync, progress shows, can be dismissed, all notes are refreshed from disk
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ Add "Re-sync All Notes" option in iOS Settings pane
+- [x] ✅ Shows confirmation dialog, then runs `fullSync()` with progress indicator (non-blocking — user can dismiss and continue using the app)
+- [x] ✅ Resets activity watermarks so incremental sync starts fresh after re-sync completes
+- [x] ✅ Test: user triggers re-sync, progress shows, can be dismissed, all notes are refreshed from disk
+- [x] ✅ Update PLAN.md
 
 ---
 
