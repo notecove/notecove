@@ -33,6 +33,7 @@ It definitely seems to be note specific
 ### 2. Instrumentation approach
 
 Before optimizing, I'd like to add timing instrumentation to the iOS loading path so we can see exactly where the time goes. This would be `NSLog` statements with timestamps at each stage:
+
 - Pre-sleep / post-sleep
 - DB cache lookup
 - Snapshot loading (find + read + parse)
@@ -40,6 +41,7 @@ Before optimizing, I'd like to add timing instrumentation to the iOS loading pat
 - Final state retrieval
 
 This would produce a single log output per note load like:
+
 ```
 [NoteLoad] note abc123: sleep=50ms, cache=5ms, snapshot=120ms, logs=850ms (12 files), state=15ms, total=1040ms
 ```
@@ -53,14 +55,17 @@ yes, I'm willing
 I see several optimization opportunities of varying complexity:
 
 **Quick wins (low risk):**
+
 - Remove the double-read in `isSnapshotComplete` — check the completion byte natively in Swift instead of full JS parse
 - Cache the snapshot data between `isSnapshotComplete` and `readSnapshot` so we don't read the same file twice
 
 **Medium effort (moderate risk):**
+
 - Create a batch JS bridge method `applyMultipleLogFiles` that accepts all log file data at once, eliminating per-file bridge call overhead
 - Move file I/O (read + decompress + base64 encode) to a background thread, then apply on main thread
 
 **Larger effort (higher risk):**
+
 - Re-evaluate whether the 50ms sleep is still necessary, or if it can be replaced with a more targeted coordination mechanism
 
 Should I pursue all of these, or start with the quick/medium wins and measure before going further?

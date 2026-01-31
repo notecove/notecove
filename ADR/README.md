@@ -17,12 +17,13 @@ ADR/
 
 ### Storage
 
-| Document                                                       | Description                                                                                                                  | Status | Tags                                                    |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------- |
-| [format-design.md](./storage/format-design.md)                 | Authoritative specification for CRDT-based storage format, including binary file formats, sync behavior, and database schema | Active | storage, crdt, yjs, file-format, sync                   |
-| [supplemental.md](./storage/supplemental.md)                   | Platform-specific implementation details, debugging tips, and cross-platform sync patterns                                   | Active | storage, platform, debug, desktop, ios                  |
-| [sync-coordination.md](./storage/sync-coordination.md)         | Technical specifications for cross-instance synchronization including activity logs, deletion logs, and polling mechanisms   | Active | sync, coordination, activity-log, deletion-log, polling |
-| [yjs-sync-architecture.md](./storage/yjs-sync-architecture.md) | Comprehensive documentation for Yjs sync architecture including desktop and iOS sync flows                                   | Active | yjs, sync, crdt, desktop, ios                           |
+| Document                                                       | Description                                                                                                                  | Status | Tags                                                       |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------- |
+| [format-design.md](./storage/format-design.md)                 | Authoritative specification for CRDT-based storage format, including binary file formats, sync behavior, and database schema | Active | storage, crdt, yjs, file-format, sync                      |
+| [supplemental.md](./storage/supplemental.md)                   | Platform-specific implementation details, debugging tips, and cross-platform sync patterns                                   | Active | storage, platform, debug, desktop, ios                     |
+| [sync-coordination.md](./storage/sync-coordination.md)         | Technical specifications for cross-instance synchronization including activity logs, deletion logs, and polling mechanisms   | Active | sync, coordination, activity-log, deletion-log, polling    |
+| [yjs-sync-architecture.md](./storage/yjs-sync-architecture.md) | Comprehensive documentation for Yjs sync architecture including desktop and iOS sync flows                                   | Active | yjs, sync, crdt, desktop, ios                              |
+| [startup-sync-strategy.md](./storage/startup-sync-strategy.md) | Startup sync behavior: cold vs warm start, incremental sync, staleness detection, and reconciliation                         | Active | sync, startup, performance, activity-log, incremental-sync |
 
 ### Architecture
 

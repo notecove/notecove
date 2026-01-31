@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase A complete (instrumentation + baseline collected)`
+**Overall Progress:** `Phase B, Step 3 complete (ADR written)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -11,15 +11,19 @@
 Three issues discovered through investigating iOS note loading performance:
 
 ### A. Individual note loading (1-2 seconds for certain notes)
+
 Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge multiple times with base64-encoded data.
 
 ### B. App startup — fullSync on every launch
+
 `startInitialSync()` calls `fullSync()` on every app launch, re-syncing every note from CRDT files — even when the DB is populated and activity log watermarks (persisted in SQLite) support incremental sync. This blocks the main thread and delays displaying the notes list.
 
 ### C. iOS snapshots not compressed (bug)
+
 `createSnapshotForFilesystem` names files `.snapshot.zst` but doesn't actually compress them (`ios-bridge.ts:2561`).
 
 ### D. Desktop "reindex notes" doesn't do what was intended
+
 `Tools > Advanced > Reindex Notes` only rebuilds the FTS5 index (`note-repository.ts:531-560`). It doesn't re-sync from CRDT files on disk. Out of scope for this branch but noted.
 
 **Note:** Timing instrumentation added in Phase A must be preserved through all optimization phases. Only cleaned up in the final step.
@@ -31,11 +35,13 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 ### Step 1: Add timing instrumentation
 
 #### 1a: Note loading instrumentation
+
 - [x] ✅ Add `CFAbsoluteTimeGetCurrent()` timing around each stage of `loadNoteStateForEditor` in `CRDTManager.swift`: DB cache lookup, snapshot find+read, log file processing (count + total), final state retrieval
 - [x] ✅ Add timing around the sleep and overall `loadNote()` in `NoteEditorView.swift`
 - [x] ✅ Emit structured log line per note load: `[NoteLoad] note {id}: sleep=Xms, cache=Xms, snapshot=Xms, logs=Xms (N files), state=Xms, total=Xms`
 
 #### 1b: Startup instrumentation
+
 - [x] ✅ Add timing to `restoreAccess()` in `StorageDirectoryManager.swift` (total + per-SD)
 - [x] ✅ Add timing to `fullSync()` in `BackgroundSyncService.swift`: CRDT init, folder sync, project sync, note sync loop (count + total + per-note average)
 - [x] ✅ Add timing to `startObservingNotes()` in `NoteListView.swift` (time from observation start to first callback delivery)
@@ -45,6 +51,7 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 - [x] ✅ Update PLAN.md
 
 ### Step 2: Collect baseline measurements
+
 - [x] ✅ Build and deploy to device
 - [x] ✅ User tests: cold start (app killed + relaunched), loads several slow and fast notes, captures log output
 - [x] ✅ Analyze results to confirm which stages dominate for both startup and note loading
@@ -85,38 +92,53 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 ## Phase B: Startup Sync Architecture
 
 ### Step 3: Write ADR for startup sync strategy
-- [ ] 🟥 Create `ADR/storage/startup-sync-strategy.md` — **platform-agnostic** (covers desktop, iOS, future Android). Documenting:
+
+- [x] ✅ Create `ADR/storage/startup-sync-strategy.md` — **platform-agnostic** (covers desktop, iOS, future Android). Documenting:
   - **Cold start (empty DB):** `fullSync()` — enumerate all notes, load CRDT, extract metadata, populate DB. Show SyncProgressView.
   - **Warm start (populated DB):** Incremental sync only — show notes list from DB cache immediately, process activity logs since last watermark, start ActivityMonitor polling.
   - **When fullSync is appropriate:** First SD attachment, DB reset/corruption, user-triggered re-sync.
   - **Warm start contract:** DB cache is trusted for display; only activity log deltas are processed to catch up.
   - **Staleness detection:** How to detect when incremental sync may have missed items (compaction, long gap). Show non-blocking notification and reconcile in background.
   - **Reconciliation:** Lightweight pass that compares note IDs on disk vs DB. Syncs only missing/extra notes. Does not block UI.
-- [ ] 🟥 Update `ADR/README.md` index
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ Update `ADR/README.md` index
+- [x] ✅ Update PLAN.md
 
 ### Step 4: Implement warm start incremental sync
-- [ ] 🟥 Refactor `startInitialSync()` in `ContentView.swift`:
+
+- [x] ✅ Refactor `startInitialSync()` in `ContentView.swift`:
   - Empty DB → `fullSync()` with SyncProgressView (unchanged)
   - Populated DB → `incrementalSync()` (new): init CRDT bridge, process activity logs since watermark, start ActivityMonitor
-- [ ] 🟥 Implement `incrementalSync()` in `BackgroundSyncService.swift`:
+- [x] ✅ Implement `incrementalSync()` in `BackgroundSyncService.swift`:
   - Initialize CRDT manager if needed
   - Call `syncFromOtherInstances()` via ActivitySync to process only new activity entries
   - Sync only the notes/folders/tasks that appear in new activity entries
-  - Start ActivityMonitor polling for ongoing changes
+  - Start polling group timer for items with pending files
   - Must yield to main thread before expensive work so GRDB callback can deliver cached notes
 - [ ] 🟥 Test: app launches with populated DB, notes list appears immediately from cache, only changed notes are synced
 - [ ] 🟥 Re-run startup instrumentation, compare to baseline
 - [ ] 🟥 Update PLAN.md
 
-### Step 5: Staleness detection and reconciliation
+### Step 5: Unify iOS polling group with desktop implementation
+
+- [ ] 🟥 Import `PollingGroup` from `packages/shared/src/storage/polling-group.ts` into the iOS bridge bundle
+- [ ] 🟥 Add bridge methods: `addToPollingGroup`, `getNextPollBatch`, `markPolled`, `setOpenItems`, `setItemsInLists`, `removeFromPollingGroup`
+- [ ] 🟥 Refactor `BackgroundSyncService.swift` polling group: replace flat dictionary with bridge calls to the shared `PollingGroup` class
+- [ ] 🟥 Set iOS tick interval to 3 seconds (vs desktop 500ms)
+- [ ] 🟥 Wire up priority tracking: open note → `setOpenItems`, visible notes → `setItemsInLists`
+- [ ] 🟥 Remove the old `PollingGroupEntry` struct and related Swift-side state
+- [ ] 🟥 Verify existing tests pass
+- [ ] 🟥 Update PLAN.md
+
+### Step 6: Staleness detection and reconciliation
+
 - [ ] 🟥 Implement staleness detection: on warm start, check if the activity log watermarks suggest potential missed items (design TBD per ADR — user noted compaction boundary is not necessarily the right trigger)
 - [ ] 🟥 If stale: show a non-blocking notification ("Your notes view may be out of date, syncing in background...")
-- [ ] 🟥 Implement background reconciliation: compare note IDs on disk vs note IDs in DB, sync only the delta. Must not block UI.
+- [ ] 🟥 Implement background reconciliation: compare item IDs on disk (notes + tasks) vs item IDs in DB, sync only the delta. Must not block UI.
 - [ ] 🟥 Test: app launches after long gap, shows cached notes immediately, stale notification appears, reconciliation runs in background
 - [ ] 🟥 Update PLAN.md
 
-### Step 6: User-triggered full re-sync (iOS Settings)
+### Step 7: User-triggered full re-sync (iOS Settings)
+
 - [ ] 🟥 Add "Re-sync All Notes" option in iOS Settings pane
 - [ ] 🟥 Shows confirmation dialog, then runs `fullSync()` with progress indicator (non-blocking — user can dismiss and continue using the app)
 - [ ] 🟥 Resets activity watermarks so incremental sync starts fresh after re-sync completes
@@ -127,7 +149,8 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 
 ## Phase C: Note Loading Optimizations
 
-### Step 7: Fix iOS snapshot compression bug
+### Step 8: Fix iOS snapshot compression bug
+
 - [ ] 🟥 In `SnapshotManager.saveSnapshot()`: compress with `ZstdCompression.compress()` before writing to disk
 - [ ] 🟥 In `SnapshotManager.readSnapshot()` and `isSnapshotComplete()`: decompress with `ZstdCompression.decompress()` before passing to JS bridge
 - [ ] 🟥 Backward compatibility: detect old uncompressed `.snapshot.zst` files (check for zstd magic bytes `0xFD2FB528` to decide whether to decompress)
@@ -135,7 +158,8 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 - [ ] 🟥 Verify existing tests pass
 - [ ] 🟥 Update PLAN.md
 
-### Step 8: Eliminate snapshot double-read
+### Step 9: Eliminate snapshot double-read
+
 - [ ] 🟥 Write test: snapshot loading returns correct state (behavior preservation)
 - [ ] 🟥 Short-circuit `isSnapshotComplete` for `.snapshot.zst` files — both desktop (`snapshot-writer.ts:94-95`) and iOS (`ios-bridge.ts:2558`) set status=0x01 before writing. Only old-format `.snapshot` files need the status byte check.
 - [ ] 🟥 For old-format `.snapshot` files: read just the 6-byte header natively in Swift to check the status byte
@@ -144,7 +168,8 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 - [ ] 🟥 Re-run on device, compare to baseline
 - [ ] 🟥 Update PLAN.md
 
-### Step 9: Batch log file application via new JS bridge method
+### Step 10: Batch log file application via new JS bridge method
+
 - [ ] 🟥 Write test for `applyMultipleLogFiles` in `ios-bridge.ts` (TDD) — empty array, single file, multiple files, files with errors (skip + continue)
 - [ ] 🟥 Implement `applyMultipleLogFiles` — accepts noteId + array of `{base64Data, filename}`, applies all in one bridge call, returns total applied count. On per-file errors: log warning, continue.
 - [ ] 🟥 Update `CRDTManager.loadNoteStateForEditor` to use batch method
@@ -152,7 +177,8 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 - [ ] 🟥 Re-run on device, compare to previous
 - [ ] 🟥 Update PLAN.md
 
-### Step 10: Move file I/O off main thread
+### Step 11: Move file I/O off main thread
+
 - [ ] 🟥 Move file enumeration, reading, decompression, and base64 encoding to a background task. **Constraint:** JSContext/bridge operations must stay on main thread.
 - [ ] 🟥 Return prepared data to main thread for the single batch bridge call
 - [ ] 🟥 Make `loadNoteStateForEditor` async
@@ -160,7 +186,8 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 - [ ] 🟥 Re-run on device, compare to previous
 - [ ] 🟥 Update PLAN.md
 
-### Step 11: Replace 50ms sleep with proper auto-save coordination
+### Step 12: Replace 50ms sleep with proper auto-save coordination
+
 - [ ] 🟥 Implement completion-based coordination: track pending flush state. `loadNote()` proceeds immediately if no flush pending; awaits completion with safety timeout if pending.
 - [ ] 🟥 Test edge cases: rapid switching, edited note, unedited note (zero wait), mid-typing
 - [ ] 🟥 Verify existing tests pass
@@ -171,7 +198,8 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 
 ## Phase D: Final
 
-### Step 12: Final measurement and cleanup
+### Step 13: Final measurement and cleanup
+
 - [ ] 🟥 Re-run full instrumentation with all optimizations (startup + note loading)
 - [ ] 🟥 Compare cumulative before/after timings, document results
 - [ ] 🟥 Gate instrumentation behind `#if DEBUG`
@@ -181,12 +209,12 @@ Synchronous loading pipeline on `@MainActor`, crossing the JavaScriptCore bridge
 
 ## Design Compliance
 
-| Document | Status | Notes |
-|----------|--------|-------|
-| `ADR/storage/format-design.md` | Compliant | Snapshot compression fix (Step 7) brings iOS into compliance. |
+| Document                               | Status    | Notes                                                                             |
+| -------------------------------------- | --------- | --------------------------------------------------------------------------------- |
+| `ADR/storage/format-design.md`         | Compliant | Snapshot compression fix (Step 8) brings iOS into compliance.                     |
 | `ADR/storage/yjs-sync-architecture.md` | Compliant | Sync flow unchanged. "Applying same update twice is safe" provides safety margin. |
-| `ADR/storage/supplemental.md` | Compliant | iOS bridge architecture preserved. |
-| `ADR/storage/startup-sync-strategy.md` | **New** | Created in Step 3 to document warm/cold start behavior. |
+| `ADR/storage/supplemental.md`          | Compliant | iOS bridge architecture preserved.                                                |
+| `ADR/storage/startup-sync-strategy.md` | **New**   | Created in Step 3 to document warm/cold start behavior.                           |
 
 ## Website Documentation
 

@@ -20,6 +20,10 @@ final class StorageDirectoryManager: ObservableObject {
     /// Whether we currently have access to at least one storage directory
     @Published private(set) var hasAccess: Bool = false
 
+    /// Whether DB has storage directory records (set early, before access is restored).
+    /// Used to show the notes list from DB cache while bookmark access is being restored.
+    @Published private(set) var hasStorageDirectories: Bool = false
+
     /// Error state if access failed
     @Published private(set) var accessError: StorageDirectoryError?
 
@@ -357,8 +361,13 @@ final class StorageDirectoryManager: ObservableObject {
         if sdRecords.isEmpty {
             NSLog("[StorageDirectoryManager] No storage directories registered")
             hasAccess = false
+            hasStorageDirectories = false
             return
         }
+
+        // Signal immediately that DB has SDs — allows notes list to render
+        // from DB cache while bookmark resolution proceeds below
+        hasStorageDirectories = true
 
         let activeId = UserDefaults.standard.string(forKey: "activeStorageDirectoryId")
         var restoredActive = false

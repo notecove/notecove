@@ -11,10 +11,13 @@ The iOS app calls `fullSync()` on every launch — which iterates over every not
 ## Proposed Startup Behavior
 
 ### Cold start with empty DB (first SD attachment)
+
 → `fullSync()` — enumerate all notes, load CRDT, extract metadata, populate DB. Show `SyncProgressView`.
 
 ### Warm start with populated DB (normal app launch)
+
 → **Incremental sync only:**
+
 1. Show notes list from DB cache immediately
 2. Initialize CRDT bridge (needed for activity processing)
 3. Process activity logs since last watermark (only changed notes)
@@ -22,6 +25,7 @@ The iOS app calls `fullSync()` on every launch — which iterates over every not
 5. Let polling group handle files still arriving from cloud
 
 ### Explicit full re-sync (user-triggered or after DB reset)
+
 → `fullSync()` as above
 
 ## ADR Updates Needed
@@ -40,6 +44,7 @@ Should the ADR update be a separate step in the plan (done before implementation
 Separate step in the plan
 
 Also: are there edge cases where a warm start should fall back to fullSync? For example:
+
 - App was updated to a new version (schema migration might invalidate cached data)
 - SD directory structure changed externally (notes added/removed outside NoteCove)
 - DB exists but is very stale (app hasn't been opened in weeks — activity logs may have been compacted)
@@ -49,4 +54,3 @@ For the stale case: activity log compaction keeps the last 10,000 entries. If wa
 If we detect that we're not current enough with respect to the activity log where we may have missed things (I'd want to see what you come up with, as observing across a activity compaction boundary isn't a priori the trigger -- I have thoughts here), I think a reconciliation phase makes sense. But even stale, we should be able to come up quickly, but maybe it makes sense to have a little popup notifying the user that "wow, you're way behind, your view may be stale", and then in the background, not blocking the view, we bring things up to date in a more brute-force manner.
 
 I would like something to just do a full resync triggered by the user. In desktop, there is a menu item tools>advanced>reindex notes that I had intended for this, but I don't know what it actually does, but this is what I intended it for. I'd want something similar (maybe in the settings pane) for ios.
-

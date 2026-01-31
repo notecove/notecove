@@ -26,8 +26,8 @@ struct ContentView: View {
                 StandaloneLegalAcceptanceView()
             } else if !appState.hasCompletedOnboarding {
                 OnboardingView()
-            } else if !storageManager.hasAccess {
-                // Storage directory not accessible - show appropriate UI
+            } else if !storageManager.hasAccess && !storageManager.hasStorageDirectories {
+                // No storage directories configured - show onboarding/error UI
                 accessErrorView
             } else if showingSyncProgress {
                 // Show sync progress during initial sync
@@ -79,15 +79,15 @@ struct ContentView: View {
                 }
             }
         } else {
-            // Database has notes - do background sync without showing progress
-            NSLog("🔄 [ContentView] Starting background sync")
+            // Database has notes - incremental sync only (warm start per ADR/storage/startup-sync-strategy.md)
+            NSLog("🔄 [ContentView] Starting incremental sync (warm start, %d cached notes)", existingNotes.count)
             _Concurrency.Task {
                 do {
-                    let synced = try await syncService.fullSync()
-                    NSLog("✅ [ContentView] Background sync complete: %d notes", synced)
+                    try await syncService.incrementalSync()
+                    NSLog("✅ [ContentView] Incremental sync complete")
                 } catch {
-                    NSLog("❌ [ContentView] Background sync failed: %@", error.localizedDescription)
-                    print("[ContentView] Background sync failed: \(error)")
+                    NSLog("❌ [ContentView] Incremental sync failed: %@", error.localizedDescription)
+                    print("[ContentView] Incremental sync failed: \(error)")
                 }
             }
         }

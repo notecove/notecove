@@ -41,6 +41,7 @@ Distinguish between "access not yet restored" (temporary, app just launched) and
 - If DB has no storage directory records → show onboarding/access error (current behavior)
 
 This requires:
+
 1. A new state like `isRestoringAccess` on `StorageDirectoryManager`
 2. ContentView shows `mainNavigationView` when `isRestoringAccess` (DB has SDs) even before `hasAccess = true`
 3. Certain actions (edit, create note, sync) are disabled/deferred until access is restored

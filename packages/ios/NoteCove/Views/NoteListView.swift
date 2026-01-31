@@ -469,8 +469,11 @@ struct NoteListView: View {
         // Cancel any existing observation
         observationCancellable?.cancel()
 
-        // Check if we have an active storage directory
-        guard storageManager.activeDirectory != nil else {
+        // Check if we have storage directories configured
+        // Use hasStorageDirectories (set early from DB) rather than activeDirectory
+        // (set after slow bookmark resolution) so GRDB observation can deliver
+        // cached notes before restoreAccess() finishes.
+        guard storageManager.hasStorageDirectories else {
             // Fall back to sample data when no storage directory
             notes = SampleData.notes
             return

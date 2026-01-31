@@ -42,6 +42,7 @@ This eliminates the most expensive part of the snapshot double-read for the comm
 ### 2. Error handling in batch bridge method
 
 Step 4 needs to define: what happens if one log file in the batch fails to parse? Options:
+
 - Skip the bad file and continue (log a warning)
 - Abort the entire batch
 
@@ -53,12 +54,12 @@ Step 5 must note that `JSContext` operations (bridge calls) MUST stay on the thr
 
 ## Risk Assessment
 
-| Step | Risk | Notes |
-|------|------|-------|
-| 3 | Low | Caching/short-circuit is straightforward |
-| 4 | Medium | New bridge method, but Yjs re-application is safe (idempotent) |
-| 5 | Medium | Threading with JSContext requires care |
-| 6 | **High** | Sleep exists to prevent data loss; must verify coordination is watertight |
+| Step | Risk     | Notes                                                                     |
+| ---- | -------- | ------------------------------------------------------------------------- |
+| 3    | Low      | Caching/short-circuit is straightforward                                  |
+| 4    | Medium   | New bridge method, but Yjs re-application is safe (idempotent)            |
+| 5    | Medium   | Threading with JSContext requires care                                    |
+| 6    | **High** | Sleep exists to prevent data loss; must verify coordination is watertight |
 
 Step 6 has the highest risk. The plan's approach (completion-based coordination with safety timeout) is sound, but the testing sub-item should be more specific about edge cases.
 

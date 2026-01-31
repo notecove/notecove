@@ -82,9 +82,6 @@ final class BackgroundSyncService: ObservableObject {
     /// How often to check the polling group (seconds)
     private let pollingGroupInterval: TimeInterval = 10.0
 
-    /// Maximum time to keep a note in the polling group before giving up (seconds)
-    private let pollingGroupMaxAge: TimeInterval = 120.0
-
     private init() {}
 
     // MARK: - Full Sync
@@ -203,6 +200,149 @@ final class BackgroundSyncService: ObservableObject {
 
         print("[BackgroundSyncService] Full sync complete: \(syncedCount)/\(totalNotes) synced, \(pendingDownloadCount) pending")
         return syncedCount
+    }
+
+    // MARK: - Incremental Sync (Warm Start)
+
+    /// Perform incremental sync using activity log watermarks.
+    /// Only processes items that changed since last session.
+    /// Per ADR/storage/startup-sync-strategy.md — used on warm start when DB is populated.
+    func incrementalSync() async throws {
+        let tTotal = CFAbsoluteTimeGetCurrent()
+        NSLog("🔄 [BackgroundSyncService] incrementalSync starting...")
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            NSLog("❌ [BackgroundSyncService] No active storage directory!")
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        let sdId = activeDir.id
+
+        // Initialize CRDT manager if needed (loads JS bridge + restores watermarks from DB)
+        let tCRDTInit = CFAbsoluteTimeGetCurrent()
+        if !crdtManager.isInitialized {
+            NSLog("⚙️ [BackgroundSyncService] Initializing CRDT manager...")
+            try crdtManager.initialize()
+        }
+        let crdtInitMs = (CFAbsoluteTimeGetCurrent() - tCRDTInit) * 1000
+
+        // Yield to main thread so GRDB observation callbacks can deliver
+        // cached notes to the UI before we start any expensive work
+        await _Concurrency.Task.yield()
+
+        // Always sync low-cardinality singletons (cheap, no watermark needed)
+        let tFolders = CFAbsoluteTimeGetCurrent()
+        do {
+            try await syncFolders(sdId: sdId)
+        } catch {
+            NSLog("⚠️ [BackgroundSyncService] Error syncing folders: %@", error.localizedDescription)
+        }
+        let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000
+
+        let tProjects = CFAbsoluteTimeGetCurrent()
+        do {
+            try await projectsSyncManager.syncProjects(sdId: sdId)
+        } catch {
+            NSLog("⚠️ [BackgroundSyncService] Error syncing projects: %@", error.localizedDescription)
+        }
+        let projectsMs = (CFAbsoluteTimeGetCurrent() - tProjects) * 1000
+
+        // Process activity logs since last watermark
+        let tActivity = CFAbsoluteTimeGetCurrent()
+        let activityDir = sdURL.appendingPathComponent("activity")
+        let activitySync = ActivitySync(
+            activityDir: activityDir,
+            ownInstanceId: InstanceID.shared.id,
+            ownProfileId: ProfileID.shared.id
+        )
+        let entries = activitySync.syncFromOtherInstances()
+        let activityMs = (CFAbsoluteTimeGetCurrent() - tActivity) * 1000
+
+        // Sync changed notes from activity entries
+        let tNotes = CFAbsoluteTimeGetCurrent()
+        let noteEntries = entries.filter { $0.itemType == "note" }
+        var noteSyncCount = 0
+
+        // Deduplicate: keep highest sequence per noteId
+        var noteEntriesById: [String: ActivityEntry] = [:]
+        for entry in noteEntries {
+            if let existing = noteEntriesById[entry.itemId] {
+                if entry.sequence > existing.sequence {
+                    noteEntriesById[entry.itemId] = entry
+                }
+            } else {
+                noteEntriesById[entry.itemId] = entry
+            }
+        }
+
+        for (noteId, entry) in noteEntriesById {
+            do {
+                let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                if success {
+                    noteSyncCount += 1
+                }
+
+                // Check if source instance files have arrived, add to polling group if not
+                let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
+                if !hasFiles {
+                    addToPollingGroup(
+                        noteId: noteId,
+                        sdId: sdId,
+                        sdURL: sdURL,
+                        instanceId: entry.instanceId,
+                        expectedSequence: entry.sequence
+                    )
+                }
+            } catch {
+                print("[BackgroundSyncService] Error syncing note \(noteId) during incremental sync: \(error)")
+            }
+        }
+        let notesMs = (CFAbsoluteTimeGetCurrent() - tNotes) * 1000
+
+        // Sync changed tasks from activity entries
+        let tTasks = CFAbsoluteTimeGetCurrent()
+        let taskEntries = entries.filter { $0.itemType == "task" }
+        var taskSyncCount = 0
+
+        if !taskEntries.isEmpty {
+            // Deduplicate task entries
+            let uniqueTaskIds = Set(taskEntries.map { $0.itemId })
+            let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
+            var projectSlugPrefixes: [String: String] = [:]
+            for project in projectRecords {
+                projectSlugPrefixes[project.id] = project.slugPrefix
+            }
+
+            for taskId in uniqueTaskIds {
+                do {
+                    let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+                    var task = Task(from: taskInfo, sdId: sdId)
+
+                    if let projectId = taskInfo.projectId,
+                       let slugPrefix = projectSlugPrefixes[projectId],
+                       let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
+                        task.slugShort = slug.short
+                        task.slugFull = slug.full
+                    }
+
+                    try dbManager.saveTask(task)
+                    taskSyncCount += 1
+                } catch {
+                    print("[BackgroundSyncService] Error syncing task \(taskId) during incremental sync: \(error)")
+                }
+            }
+        }
+        let tasksMs = (CFAbsoluteTimeGetCurrent() - tTasks) * 1000
+
+        // Start polling group timer for any items with pending files
+        startPollingGroupTimer()
+
+        syncState = .complete
+
+        let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
+        NSLog("[Startup] incrementalSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, activityLog=%.1fms (%d entries), noteSync=%.1fms (%d notes), taskSync=%.1fms (%d tasks), total=%.1fms",
+              crdtInitMs, foldersMs, projectsMs, activityMs, entries.count, notesMs, noteEntriesById.count, tasksMs, taskSyncCount, totalMs)
     }
 
     /// Sync folders from disk to the database
@@ -460,19 +600,10 @@ final class BackgroundSyncService: ObservableObject {
 
         let now = Date()
         var syncedNotes: [String] = []
-        var expiredNotes: [String] = []
 
         print("[BackgroundSyncService] Checking polling group with \(pollingGroup.count) notes")
 
         for (noteId, entry) in pollingGroup {
-            // Check if note has expired
-            let age = now.timeIntervalSince(entry.addedTime)
-            if age > pollingGroupMaxAge {
-                print("[BackgroundSyncService] Note \(noteId) expired in polling group after \(Int(age))s")
-                expiredNotes.append(noteId)
-                continue
-            }
-
             // Check if files from the expected instance have arrived
             if hasFilesFromInstance(noteId: noteId, sdURL: entry.sdURL, instanceId: entry.instanceId) {
                 print("[BackgroundSyncService] Found files from \(entry.instanceId) for \(noteId) in polling group, syncing")
@@ -506,8 +637,8 @@ final class BackgroundSyncService: ObservableObject {
             }
         }
 
-        // Remove synced and expired notes from polling group
-        for noteId in syncedNotes + expiredNotes {
+        // Remove synced notes from polling group
+        for noteId in syncedNotes {
             removeFromPollingGroup(noteId: noteId)
         }
 
