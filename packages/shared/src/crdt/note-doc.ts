@@ -613,6 +613,10 @@ export class NoteDoc {
   observeComments(callback: (event: CommentChangeEvent) => void): () => void {
     const cleanupFns: (() => void)[] = [];
 
+    // Helper: check if a Y.js transaction origin represents a remote change.
+    // 'remote' = standard Y.js remote origin; 'sync' = from syncFromOtherInstances().
+    const isRemoteOrigin = (origin: unknown): boolean => origin === 'remote' || origin === 'sync';
+
     // Track thread-level observers so we can clean them up
     const threadObservers = new Map<string, (() => void)[]>();
 
@@ -632,7 +636,7 @@ export class NoteDoc {
         );
 
         if (isContentChange) {
-          const isRemote = events.transaction.origin === 'remote';
+          const isRemote = isRemoteOrigin(events.transaction.origin);
           callback({ type: 'thread-update', threadId, isRemote });
         }
       };
@@ -643,7 +647,7 @@ export class NoteDoc {
       const repliesArray = threadMap.get('replies') as Y.Array<Y.Map<unknown>> | undefined;
       if (repliesArray) {
         const repliesObserver = (events: Y.YArrayEvent<Y.Map<unknown>>) => {
-          const isRemote = events.transaction.origin === 'remote';
+          const isRemote = isRemoteOrigin(events.transaction.origin);
 
           // Process deletions (items removed from array)
           for (const delta of events.changes.delta) {
@@ -668,7 +672,7 @@ export class NoteDoc {
       const reactionsArray = threadMap.get('reactions') as Y.Array<Y.Map<unknown>> | undefined;
       if (reactionsArray) {
         const reactionsObserver = (events: Y.YArrayEvent<Y.Map<unknown>>) => {
-          const isRemote = events.transaction.origin === 'remote';
+          const isRemote = isRemoteOrigin(events.transaction.origin);
 
           for (const delta of events.changes.delta) {
             if ('delete' in delta && delta.delete) {
@@ -692,7 +696,7 @@ export class NoteDoc {
 
     // Observe the main comments map for thread additions/deletions
     const commentsObserver = (events: Y.YMapEvent<Y.Map<unknown>>) => {
-      const isRemote = events.transaction.origin === 'remote';
+      const isRemote = isRemoteOrigin(events.transaction.origin);
 
       events.changes.keys.forEach((change, key) => {
         if (change.action === 'add') {

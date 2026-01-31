@@ -267,7 +267,7 @@ test.describe.serial('media attachment - co-located system', () => {
     }
   });
 
-  test('multiple media attachments use incremental ordinals', async () => {
+  test('multiple media attachments use unique base32 IDs', async () => {
     const sdId = await getFirstSdId(window1);
     const note = await createNote(window1, sdId, null, 'Note with Multiple Images');
 
@@ -282,7 +282,8 @@ test.describe.serial('media attachment - co-located system', () => {
       { data: testImage3, filename: 'image3.png' },
     ];
 
-    const ordinals: number[] = [];
+    // Phase 8: attachmentId is now a 26-char Crockford base32 ID (not ordinal)
+    const attachmentIds: string[] = [];
 
     for (const image of images) {
       const result = await window1.evaluate(
@@ -312,15 +313,20 @@ test.describe.serial('media attachment - co-located system', () => {
         { sdId, noteId: note.id, imageData: Array.from(image.data), filename: image.filename }
       );
 
-      ordinals.push(result.ordinal);
-      console.log('[Media Test] Added image with ordinal:', result.ordinal);
+      // Extract base32 attachment ID from the filename (e.g., "abc123.png" → "abc123")
+      const attachmentId = result.filename.replace('.png', '');
+      attachmentIds.push(attachmentId);
+      console.log('[Media Test] Added image with attachmentId:', attachmentId);
     }
 
     // Wait for files to be written
     await window1.waitForTimeout(2000);
 
-    // Verify ordinals are sequential: 0, 1, 2
-    expect(ordinals).toEqual([0, 1, 2]);
+    // Verify all attachment IDs are unique 26-char base32 strings
+    expect(new Set(attachmentIds).size).toBe(3);
+    for (const id of attachmentIds) {
+      expect(id.length).toBe(26);
+    }
 
     // Verify all files exist
     const shard1 = note.id.charAt(0);
@@ -330,21 +336,19 @@ test.describe.serial('media attachment - co-located system', () => {
     const mediaContents = await readdir(mediaPath);
     console.log('[Media Test] Media directory contents:', mediaContents);
 
-    expect(mediaContents).toContain('0.png');
-    expect(mediaContents).toContain('0.meta.json');
-    expect(mediaContents).toContain('1.png');
-    expect(mediaContents).toContain('1.meta.json');
-    expect(mediaContents).toContain('2.png');
-    expect(mediaContents).toContain('2.meta.json');
+    for (const id of attachmentIds) {
+      expect(mediaContents).toContain(`${id}.png`);
+      expect(mediaContents).toContain(`${id}.meta.json`);
+    }
 
     // Verify metadata for each image
     for (let i = 0; i < 3; i++) {
-      const metadataPath = join(mediaPath, `${i}.meta.json`);
+      const metadataPath = join(mediaPath, `${attachmentIds[i]}.meta.json`);
       const metadata = JSON.parse(await readFile(metadataPath, 'utf-8'));
       expect(metadata.filename).toBe(images[i]!.filename);
     }
 
-    console.log('[Media Test] ✅ Multiple media attachments with incremental ordinals');
+    console.log('[Media Test] ✅ Multiple media attachments with unique base32 IDs');
   });
 
   test('media references in note content use ordinal format', async () => {

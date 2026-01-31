@@ -240,6 +240,15 @@ export class CRDTManagerImpl implements CRDTManager {
             return;
           }
 
+          // Skip handling if this update came from syncFromOtherInstances()
+          // The update was loaded from storage (already on disk) and applied incrementally.
+          // handleUpdate() would fail with sequence violations because the incremental update
+          // is a combined Y.js update, not individual log records with valid sequence numbers.
+          // Broadcasting is handled by syncFromOtherInstances() itself.
+          if (origin === 'sync') {
+            return;
+          }
+
           const updatePromise = this.handleUpdate(noteId, update)
             .then(() => {
               // Broadcast to all windows and web clients after successful disk write
@@ -392,11 +401,14 @@ export class CRDTManagerImpl implements CRDTManager {
     update: Uint8Array,
     skipTimestampUpdate?: boolean
   ): Promise<void> {
-    // Capture state vector BEFORE applying update to detect no-op updates
+    // Capture snapshot BEFORE applying update to detect no-op updates
     // (e.g., TipTap initialization updates that don't actually change the Y.js document)
-    // State vector comparison is the most reliable way to detect actual changes.
+    // We use Y.snapshot() (not Y.encodeStateVector()) because the state vector only
+    // tracks insertions. Deletions in Y.js mark existing items as deleted (tombstones)
+    // without changing the state vector. Y.snapshot() includes both the state vector
+    // AND the delete set, so it correctly detects deletions as real changes.
     const doc = state.snapshot.getDoc();
-    const svBefore = Y.encodeStateVector(doc);
+    const snapBefore = Y.encodeSnapshot(Y.snapshot(doc));
 
     // Write update to disk first to get sequence information
     // Returns true if the update actually changed the document state
@@ -433,13 +445,14 @@ export class CRDTManagerImpl implements CRDTManager {
           return false;
         }
 
-        const svAfter = Y.encodeStateVector(doc);
+        const snapAfter = Y.encodeSnapshot(Y.snapshot(doc));
         const stateChanged =
-          svBefore.length !== svAfter.length || !svBefore.every((byte, i) => byte === svAfter[i]);
+          snapBefore.length !== snapAfter.length ||
+          !snapBefore.every((byte, i) => byte === snapAfter[i]);
 
         if (!stateChanged) {
           console.log(
-            `[CRDT Manager] Update for note ${noteId} was a no-op (state vector unchanged), skipping timestamp update`
+            `[CRDT Manager] Update for note ${noteId} was a no-op (snapshot unchanged), skipping timestamp update`
           );
           return false; // Signal that this was a no-op update
         }
@@ -809,6 +822,11 @@ export class CRDTManagerImpl implements CRDTManager {
           return;
         }
 
+        // Skip handling if this update came from incremental sync (already on disk)
+        if (origin === 'sync') {
+          return;
+        }
+
         const updatePromise = this.handleUpdate(noteId, update)
           .catch((error: Error) => {
             console.error(`Failed to handle update for note ${noteId}:`, error);
@@ -839,8 +857,122 @@ export class CRDTManagerImpl implements CRDTManager {
       }
 
       state.lastModified = Date.now();
+
+      // CRITICAL: Save DB snapshot after reload to cache this work
+      // Without this, every reload processes all CRDT logs from scratch (expensive for large notes)
+      // Queue the snapshot save (don't await - let it run in background)
+      void (async () => {
+        try {
+          const { state: snapshotState, vectorClock } = await state.snapshot.getSnapshot();
+          await this.storageManager.saveNoteSnapshot(
+            state.sdId,
+            noteId,
+            snapshotState,
+            vectorClock
+          );
+          console.log(
+            `[CRDT Manager] Saved post-reload snapshot for ${noteId} (vector clock has ${Object.keys(vectorClock).length} instances)`
+          );
+        } catch (snapshotError) {
+          console.error(
+            `[CRDT Manager] Failed to save post-reload snapshot for ${noteId}:`,
+            snapshotError
+          );
+          // Non-fatal - just means next reload will be slower
+        }
+      })();
     } catch (error) {
       console.error(`Failed to reload note ${noteId}:`, error);
+      // Re-throw so ActivitySync can retry with exponential backoff
+      throw error;
+    }
+  }
+
+  /**
+   * Sync from other instances by applying incremental CRDT updates.
+   * This is more efficient than reloadNote() because it:
+   * - Doesn't destroy/recreate the document
+   * - Only applies new updates (based on vector clock)
+   * - Doesn't re-register observers
+   *
+   * @param noteId The note ID
+   * @param sdId The storage directory ID
+   */
+  async syncFromOtherInstances(noteId: string, sdId?: string): Promise<void> {
+    console.log(`[CRDT Manager] syncFromOtherInstances called for ${noteId}`);
+
+    const state = this.documents.get(noteId);
+    if (!state) {
+      // Note not loaded, nothing to do
+      console.log(`[CRDT Manager] Note ${noteId} not in documents, skipping sync`);
+      return;
+    }
+
+    const noteSdId = sdId ?? state.sdId;
+
+    try {
+      // Get our current state vector (shows what we already have)
+      const currentDoc = state.snapshot.getDoc();
+      const currentStateVector = Y.encodeStateVector(currentDoc);
+
+      // Load from storage - this uses vector clock to only read new log files
+      const loadResult = await this.storageManager.loadNote(noteSdId, noteId);
+
+      // Encode the new state as an update, excluding what we already have
+      // This gives us ONLY the incremental changes
+      const incrementalUpdate = Y.encodeStateAsUpdate(loadResult.doc, currentStateVector);
+
+      // Clean up the temporary doc from storage
+      loadResult.doc.destroy();
+
+      // If there's actual new content (update not empty), apply it
+      if (incrementalUpdate.length > 0) {
+        console.log(
+          `[CRDT Manager] Applying ${incrementalUpdate.length} bytes of incremental updates to ${noteId}`
+        );
+
+        // Apply the incremental update to our existing doc
+        // Using 'sync' origin to distinguish from local edits
+        Y.applyUpdate(currentDoc, incrementalUpdate, 'sync');
+
+        // Broadcast the incremental update to renderer
+        this.broadcastUpdate(noteId, incrementalUpdate);
+      } else {
+        console.log(`[CRDT Manager] No new updates for ${noteId}, vector clock already current`);
+      }
+
+      // Update our vector clock to match what's in storage
+      // This is important even if there were no updates (in case files were compacted)
+      // Use updateVectorClock() to update just the vector clock without touching the doc
+      state.snapshot.updateVectorClock(loadResult.vectorClock);
+
+      // Save DB snapshot with updated state and vector clock
+      const { state: snapshotState, vectorClock } = await state.snapshot.getSnapshot();
+      await this.storageManager.saveNoteSnapshot(noteSdId, noteId, snapshotState, vectorClock);
+
+      console.log(
+        `[CRDT Manager] Synced ${noteId} from other instances (vector clock has ${Object.keys(vectorClock).length} instances)`
+      );
+
+      // Update last modified time
+      state.lastModified = Date.now();
+
+      // Record sync events for each remote instance that had updates
+      const myInstanceId = this.storageManager.getInstanceId();
+      for (const [instanceId, entry] of Object.entries(loadResult.vectorClock)) {
+        if (instanceId !== myInstanceId) {
+          this.recordSyncEvent(
+            noteId,
+            'incoming',
+            instanceId,
+            `Incremental sync (seq ${entry.sequence})`,
+            entry.sequence,
+            incrementalUpdate.length
+          );
+        }
+      }
+    } catch (error) {
+      console.error(`Failed to sync note ${noteId} from other instances:`, error);
       // Re-throw so ActivitySync can retry with exponential backoff
       throw error;
     }

@@ -155,4 +155,137 @@ describe('SDWatcherManager Active Sync Tracking', () => {
       }).not.toThrow();
     });
   });
+
+  describe('debounced removal', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('should accumulate syncs when happening in quick succession', () => {
+      const callback = jest.fn();
+      manager.setOnActiveSyncsChanged(callback);
+
+      // Add syncs multiple times
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      manager.addActiveSyncs('sd1', new Set(['note2']));
+      manager.addActiveSyncs('sd1', new Set(['note3']));
+
+      // All should be accumulated
+      const activeSyncs = manager.getActiveSyncs();
+      expect(activeSyncs).toHaveLength(3);
+      expect(activeSyncs).toContainEqual({ sdId: 'sd1', noteId: 'note1' });
+      expect(activeSyncs).toContainEqual({ sdId: 'sd1', noteId: 'note2' });
+      expect(activeSyncs).toContainEqual({ sdId: 'sd1', noteId: 'note3' });
+    });
+
+    it('should remove syncs after quiet period (2 seconds)', () => {
+      const callback = jest.fn();
+      manager.setOnActiveSyncsChanged(callback);
+
+      // Add syncs
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      expect(manager.getActiveSyncs()).toHaveLength(1);
+
+      // Fast forward less than 2 seconds - should still be present
+      jest.advanceTimersByTime(1000);
+      expect(manager.getActiveSyncs()).toHaveLength(1);
+
+      // Fast forward to 2 seconds total - should be removed
+      jest.advanceTimersByTime(1000);
+      expect(manager.getActiveSyncs()).toHaveLength(0);
+
+      // Callback should be called: once for add, once for timer removal
+      expect(callback).toHaveBeenCalledTimes(2);
+    });
+
+    it('should reset removal timer when new syncs arrive', () => {
+      const callback = jest.fn();
+      manager.setOnActiveSyncsChanged(callback);
+
+      // Add initial sync
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      expect(manager.getActiveSyncs()).toHaveLength(1);
+
+      // Advance 1.5 seconds
+      jest.advanceTimersByTime(1500);
+
+      // Add another sync - this should reset the timer
+      manager.addActiveSyncs('sd1', new Set(['note2']));
+      expect(manager.getActiveSyncs()).toHaveLength(2);
+
+      // Advance another 1.5 seconds (total 3 seconds from first add, but only 1.5 from second)
+      jest.advanceTimersByTime(1500);
+      // Should still be present because timer was reset
+      expect(manager.getActiveSyncs()).toHaveLength(2);
+
+      // Advance another 0.5 seconds (2 seconds from second add)
+      jest.advanceTimersByTime(500);
+      // Now should be removed
+      expect(manager.getActiveSyncs()).toHaveLength(0);
+    });
+
+    it('should keep indicator visible during continuous sync activity', () => {
+      const callback = jest.fn();
+      manager.setOnActiveSyncsChanged(callback);
+
+      // Simulate continuous syncs every 500ms for 5 seconds
+      for (let i = 0; i < 10; i++) {
+        manager.addActiveSyncs('sd1', new Set([`note${i}`]));
+        jest.advanceTimersByTime(500);
+        // Syncs should always be present during active syncing
+        expect(manager.getActiveSyncs().length).toBeGreaterThan(0);
+      }
+
+      // After activity stops, wait 2 seconds
+      jest.advanceTimersByTime(2000);
+      // Now should be cleared
+      expect(manager.getActiveSyncs()).toHaveLength(0);
+    });
+
+    it('should handle multiple SDs with separate timers', () => {
+      const callback = jest.fn();
+      manager.setOnActiveSyncsChanged(callback);
+
+      // Add syncs for sd1
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      expect(manager.getActiveSyncs()).toHaveLength(1);
+
+      // Advance 1 second
+      jest.advanceTimersByTime(1000);
+
+      // Add syncs for sd2
+      manager.addActiveSyncs('sd2', new Set(['note2']));
+      expect(manager.getActiveSyncs()).toHaveLength(2);
+
+      // Advance 1 more second (total 2 seconds for sd1, 1 second for sd2)
+      jest.advanceTimersByTime(1000);
+      // sd1 should be removed, sd2 should remain
+      const activeSyncs = manager.getActiveSyncs();
+      expect(activeSyncs).toHaveLength(1);
+      expect(activeSyncs[0]?.sdId).toBe('sd2');
+
+      // Advance 1 more second (total 2 seconds for sd2)
+      jest.advanceTimersByTime(1000);
+      // Now sd2 should also be removed
+      expect(manager.getActiveSyncs()).toHaveLength(0);
+    });
+
+    it('should cleanup timers on stopPollingGroup', () => {
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      expect(manager.getActiveSyncs()).toHaveLength(1);
+
+      // Stop polling should clear timers
+      manager.stopPollingGroup();
+
+      // Advance time - syncs should remain (timer was cleared)
+      jest.advanceTimersByTime(3000);
+      // Note: After stopPollingGroup, the syncs remain because we only cleared the timer,
+      // not the active syncs themselves. This is acceptable as the manager is stopping.
+      // If this behavior needs to change, we can update the implementation.
+    });
+  });
 });

@@ -98,6 +98,15 @@ export interface CRDTManager {
   ): Record<string, { sequence: number; offset: number; file: string }> | undefined;
 
   /**
+   * Sync a note from other instances using incremental CRDT updates
+   * This is much faster than reloadNote() because it only applies new changes
+   * without destroying/recreating the document
+   * @param noteId Note ID
+   * @param sdId Storage Directory ID (optional, will use note's existing SD if not provided)
+   */
+  syncFromOtherInstances(noteId: string, sdId?: string): Promise<void>;
+
+  /**
    * Load a folder tree document for an SD
    * @param sdId Sync Directory ID
    * @returns Promise resolving to the FolderTreeDoc instance

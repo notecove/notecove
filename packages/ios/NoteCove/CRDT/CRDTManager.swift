@@ -1269,42 +1269,14 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound(notesDir.path)
         }
 
-        // Create the note in JS
-        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): creating note in JS...")
-        bridge.invokeMethod("createNote", withArguments: [noteId])
-
-        // Look for log files in the logs subdirectory
-        let logsDir = notesDir.appendingPathComponent("logs")
-        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): loading log files...")
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            let files = try FileManager.default.contentsOfDirectory(
-                at: logsDir,
-                includingPropertiesForKeys: nil
-            )
-
-            // Sort by filename to apply in order
-            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
-
-            for file in sortedFiles {
-                let filename = file.lastPathComponent
-                guard isCrdtLogFile(filename) else {
-                    continue
-                }
-
-                let data = try readLogFileData(at: file)
-                let base64 = data.base64EncodedString()
-
-                // Use applyLogFileWithTracking to populate the vector clock
-                // This is needed so that saved snapshots have accurate vector clocks
-                bridge.invokeMethod("applyLogFileWithTracking", withArguments: [noteId, base64, filename])
-
-                if let exception = jsContext?.exception {
-                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
-                    jsContext?.exception = nil
-                }
-            }
-        }
-        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): extracting metadata...")
+        // CRITICAL: Use loadNoteState() which implements the full caching strategy:
+        // 1. Try DB cache first
+        // 2. Fall back to filesystem snapshot
+        // 3. Only apply new CRDT logs (not already in cache)
+        // This is much faster than the old approach of processing all CRDT logs from scratch
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): loading via cached path...")
+        _ = try loadNoteState(noteId: noteId, sdId: sdId)
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): note loaded, extracting metadata...")
 
         // Extract metadata using the bridge
         guard let result = bridge.invokeMethod("extractNoteMetadata", withArguments: [noteId]) else {

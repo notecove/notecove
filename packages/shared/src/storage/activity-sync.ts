@@ -338,12 +338,15 @@ function parseActivityLine(line: string): ParsedActivityLine | null {
 }
 
 export class ActivitySync {
-  // Track line count per instance's activity log file
+  // Track line count per activity log filename
+  // CRITICAL: Must track by FILENAME, not instanceId, because activity log rollover
+  // can create multiple files for the same instance (one with timestamp, one without).
+  // Using instanceId as key causes watermark confusion when multiple files exist.
   // This is more robust than tracking sequence numbers because:
   // 1. Sequence numbers are per-note, not per-instance
   // 2. A single activity log file contains entries for multiple notes with independent sequences
   // 3. Using line count ensures we process ALL new entries regardless of their sequence numbers
-  private lastSeenLineCount = new Map<string, number>(); // instanceId -> line count processed
+  private lastSeenLineCount = new Map<string, number>(); // filename -> line count processed
   private pendingSyncs = new Map<string, Promise<void>>(); // noteId -> pending sync promise
   // noteId -> highest sequence info including the actual instanceId from filename
   private highestPendingSequence = new Map<
@@ -420,10 +423,16 @@ export class ActivitySync {
         const parsed = parseActivityFilename(file);
         if (!parsed) continue;
 
-        // Skip our own log file - check both instance ID and profile ID
+        // Skip our own log file — require BOTH instanceId AND profileId to match.
+        // Using AND (not OR) is critical because:
+        //  - Same instance, different profile → different profileId → must process
+        //    (two profiles on same app instance sharing an SD)
+        //  - Same profile, different instance → different instanceId → must process
+        //    (same profile on two machines via cloud sync)
+        // For old-format files without profileId, fall back to instanceId-only check.
         const isOwnFile =
-          parsed.instanceId === this.instanceId ||
-          (parsed.profileId !== null && parsed.profileId === this.profileId);
+          parsed.instanceId === this.instanceId &&
+          (parsed.profileId === null || parsed.profileId === this.profileId);
         if (isOwnFile) continue;
 
         const otherInstanceId = parsed.instanceId;
@@ -447,7 +456,7 @@ export class ActivitySync {
 
           if (lines.length === 0) continue;
 
-          const lastSeenCount = this.lastSeenLineCount.get(otherInstanceId) ?? 0;
+          const lastSeenCount = this.lastSeenLineCount.get(file) ?? 0;
 
           console.log(
             `[ActivitySync] Reading ${file}: ${lines.length} lines, lastSeenCount=${lastSeenCount}, newLines=${lines.length - lastSeenCount}`
@@ -457,14 +466,14 @@ export class ActivitySync {
           // This means we may have missed entries, so do a full scan
           if (lines.length < lastSeenCount && lastSeenCount > 0) {
             console.warn(
-              `[ActivitySync] File compaction detected for ${otherInstanceId} (current: ${lines.length} lines, last seen: ${lastSeenCount}), performing full scan`
+              `[ActivitySync] File compaction detected for ${file} (current: ${lines.length} lines, last seen: ${lastSeenCount}), performing full scan`
             );
             const reloadedNotes = await this.fullScanAllNotes();
             for (const noteId of reloadedNotes) {
               affectedNotes.add(noteId);
             }
             // Reset line count to current file size
-            this.lastSeenLineCount.set(otherInstanceId, lines.length);
+            this.lastSeenLineCount.set(file, lines.length);
             continue;
           }
 
@@ -537,7 +546,7 @@ export class ActivitySync {
           // of whether the CRDT files have synced yet. The pollAndReload will handle
           // waiting for CRDT files to arrive.
           if (lines.length > lastSeenCount) {
-            this.lastSeenLineCount.set(otherInstanceId, lines.length);
+            this.lastSeenLineCount.set(file, lines.length);
           }
         } catch (error) {
           // File might have been deleted or is corrupted

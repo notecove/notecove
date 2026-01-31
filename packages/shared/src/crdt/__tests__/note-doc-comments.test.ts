@@ -463,6 +463,55 @@ describe('NoteDoc Comments', () => {
       remoteDoc.destroy();
     });
 
+    it('should detect remote changes applied with sync origin (syncFromOtherInstances path)', () => {
+      // Regression test: syncFromOtherInstances() applies updates with 'sync' origin
+      // instead of 'remote'. The observer must treat both as remote.
+      const remoteDoc = new NoteDoc(noteId);
+      remoteDoc.initializeNote({
+        id: noteId,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: 'test-sd',
+        folderId: null,
+        deleted: false,
+        pinned: false,
+      });
+
+      // Set up observer on local doc
+      const events: Parameters<Parameters<typeof noteDoc.observeComments>[0]>[0][] = [];
+      const unsubscribe = noteDoc.observeComments((event) => {
+        events.push(event);
+      });
+
+      // Add comment on remote doc
+      remoteDoc.addCommentThread({
+        noteId,
+        anchorStart: new Uint8Array([1, 2, 3]),
+        anchorEnd: new Uint8Array([4, 5, 6]),
+        originalText: 'selected text',
+        authorId: 'remote-author',
+        authorName: 'Remote Author',
+        authorHandle: '@remoteauthor',
+        content: 'Synced comment',
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      });
+
+      // Apply with 'sync' origin, matching what syncFromOtherInstances() does
+      const update = Y.encodeStateAsUpdate(remoteDoc.doc);
+      Y.applyUpdate(noteDoc.doc, update, 'sync');
+
+      // Should see a thread-add event with isRemote=true
+      expect(events.length).toBeGreaterThanOrEqual(1);
+      const addEvent = events.find((e) => e.type === 'thread-add');
+      expect(addEvent).toBeDefined();
+      expect(addEvent!.isRemote).toBe(true); // 'sync' origin should be treated as remote
+
+      unsubscribe();
+      remoteDoc.destroy();
+    });
+
     it('should stop notifying after unsubscribe', () => {
       const events: Parameters<Parameters<typeof noteDoc.observeComments>[0]>[0][] = [];
       const unsubscribe = noteDoc.observeComments((event) => {

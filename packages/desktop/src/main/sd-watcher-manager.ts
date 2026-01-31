@@ -33,6 +33,12 @@ import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from './sd-w
 import type { SqliteDatabase } from './database';
 
 /**
+ * Quiet period (in ms) before clearing active syncs after no new syncs arrive.
+ * This prevents the sync indicator from flickering during continuous sync activity.
+ */
+const SYNC_INDICATOR_QUIET_PERIOD_MS = 2000;
+
+/**
  * Result of setting up SD watchers
  */
 export interface SetupSDWatchersResult {
@@ -76,6 +82,7 @@ export class SDWatcherManager {
 
   // Active sync tracking: notes currently being synced (remote changes detected)
   private activeSyncs = new Map<string, Set<string>>(); // sdId -> Set<noteId>
+  private activeSyncTimers = new Map<string, NodeJS.Timeout>(); // sdId -> timer for clearing syncs
   private onActiveSyncsChangedCallback: (() => void) | null = null;
 
   constructor(profilePresenceReader: ProfilePresenceReader | null = null) {
@@ -90,7 +97,8 @@ export class SDWatcherManager {
   }
 
   /**
-   * Add notes to active syncs (called when remote changes detected)
+   * Add notes to active syncs (called when remote changes detected).
+   * Starts a debounced timer that will clear these syncs after a quiet period.
    */
   addActiveSyncs(sdId: string, noteIds: Set<string>): void {
     if (noteIds.size === 0) return;
@@ -104,6 +112,23 @@ export class SDWatcherManager {
     for (const noteId of noteIds) {
       sdSyncs.add(noteId);
     }
+
+    // Clear any existing timer for this SD
+    const existingTimer = this.activeSyncTimers.get(sdId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+
+    // Start a new timer to clear syncs after quiet period
+    const timer = setTimeout(() => {
+      this.clearActiveSyncsForSD(sdId);
+    }, SYNC_INDICATOR_QUIET_PERIOD_MS);
+
+    this.activeSyncTimers.set(sdId, timer);
+
+    console.log(
+      `[SDWatcherManager] Active syncs added for SD: ${sdId}, notes: ${Array.from(noteIds).join(', ')}, timer reset`
+    );
 
     this.onActiveSyncsChangedCallback?.();
   }
@@ -125,6 +150,25 @@ export class SDWatcherManager {
       this.activeSyncs.delete(sdId);
     }
 
+    this.onActiveSyncsChangedCallback?.();
+  }
+
+  /**
+   * Clear all active syncs for an SD (called by debounced timer after quiet period)
+   */
+  private clearActiveSyncsForSD(sdId: string): void {
+    const sdSyncs = this.activeSyncs.get(sdId);
+    if (!sdSyncs || sdSyncs.size === 0) return;
+
+    // Clear the syncs
+    this.activeSyncs.delete(sdId);
+
+    // Clear the timer reference
+    this.activeSyncTimers.delete(sdId);
+
+    console.log(`[SDWatcherManager] Active syncs cleared for SD: ${sdId} (quiet period elapsed)`);
+
+    // Notify listeners
     this.onActiveSyncsChangedCallback?.();
   }
 
@@ -247,6 +291,12 @@ export class SDWatcherManager {
     }
     // Also stop the full repoll timer
     this.stopFullRepollTimer();
+
+    // Clear all active sync timers
+    for (const timer of this.activeSyncTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.activeSyncTimers.clear();
   }
 
   /**
@@ -419,10 +469,7 @@ export class SDWatcherManager {
           this.pollingGroup.checkExitCriteria(entry.itemId, entry.itemType, entry.sdId);
         }
 
-        // Remove from active syncs after processing
-        if (reloadedItems.size > 0) {
-          this.removeActiveSyncs(sdId, reloadedItems);
-        }
+        // Active syncs will be cleared automatically after quiet period (debounced timer)
       } catch (err) {
         console.error(`[SDWatcherManager] Failed to poll SD ${sdId}:`, err);
       }
@@ -774,9 +821,14 @@ export class SDWatcherManager {
       // Format: {profileId}_{instanceId}.log or {instanceId}.log (old format)
       const parsed = parseActivityFilename(event.filename);
       if (parsed) {
+        // Require BOTH instanceId AND profileId to match before skipping.
+        // Using AND (not OR) is critical because:
+        //  - Same instance, different profile → different profileId → must process
+        //  - Same profile, different instance → different instanceId → must process
+        // For old-format files without profileId, fall back to instanceId-only.
         const isOwnFile =
-          parsed.instanceId === instanceId ||
-          (parsed.profileId !== null && parsed.profileId === profileId);
+          parsed.instanceId === instanceId &&
+          (parsed.profileId === null || parsed.profileId === profileId);
         if (isOwnFile) {
           console.log(
             `[ActivityWatcher ${sdId}] Ignoring own log file:`,
@@ -854,8 +906,7 @@ export class SDWatcherManager {
               });
             }
 
-            // Remove from active syncs after processing
-            this.removeActiveSyncs(sdId, affectedNotes);
+            // Active syncs will be cleared automatically after quiet period (debounced timer)
           } else {
             console.log(`[ActivitySync ${sdId}] No affected notes to broadcast`);
             // Broadcast that there were no affected notes
@@ -1013,8 +1064,7 @@ export class SDWatcherManager {
               });
             }
 
-            // Remove from active syncs after processing
-            this.removeActiveSyncs(sdId, affectedNotes);
+            // Active syncs will be cleared automatically after quiet period (debounced timer)
           }
         } catch (error) {
           console.error(`[Init] Failed to perform initial sync for SD: ${sdId}:`, error);
@@ -1099,8 +1149,7 @@ export class SDWatcherManager {
                   });
                 }
 
-                // Remove from active syncs after processing
-                this.removeActiveSyncs(sdId, affectedNotes);
+                // Active syncs will be cleared automatically after quiet period (debounced timer)
               }
             } catch (error) {
               // Don't log every poll failure, just errors
@@ -1211,6 +1260,12 @@ export class SDWatcherManager {
    */
   async cleanupAllWatchers(): Promise<void> {
     console.log('[Cleanup] Cleaning up all SD watchers');
+
+    // Clear all active sync timers
+    for (const timer of this.activeSyncTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.activeSyncTimers.clear();
 
     const sdIds = [
       ...new Set([

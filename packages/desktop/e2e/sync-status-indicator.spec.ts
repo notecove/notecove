@@ -3,6 +3,11 @@
  *
  * Tests the sync status indicator component and IPC methods.
  * @see plans/stale-sync-ux/PLAN.md - Step 2
+ * @see plans/fix-sync-status-bar-flicker/PLAN.md - Step 6
+ *
+ * Note: Debouncing is now handled at the backend level (SDWatcherManager)
+ * with a 2-second quiet period. The indicator shows immediately when syncs
+ * are detected and hides after the quiet period elapses.
  */
 
 import { test, expect, _electron as electron } from '@playwright/test';

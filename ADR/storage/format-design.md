@@ -35,8 +35,8 @@ NoteCove uses a file-based CRDT storage system designed for reliable sync across
 ├── profiles/
 │   └── {profileId}.json            # Profile presence announcement
 ├── notes/
-│   └── {first}/{second}/{noteId}/  # Two-level sharding by ID prefix
-│       ├── logs/
+│   └── {first}/{second}/{noteId}/  # Two-level sharding: first=noteId[0], second=noteId[1]
+│       ├── logs/                    # Example: "5Xwulp..." → notes/5/x/5Xwulp.../
 │       │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
 │       │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
 │       ├── snapshots/
@@ -45,7 +45,7 @@ NoteCove uses a file-based CRDT storage system designed for reliable sync across
 │           ├── {attachmentId}.meta.json
 │           └── {attachmentId}.{ext}
 ├── tasks/
-│   └── {first}/{second}/{taskId}/  # Two-level sharding by ID prefix
+│   └── {first}/{second}/{taskId}/  # Two-level sharding: first=taskId[0], second=taskId[1]
 │       ├── logs/
 │       │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
 │       │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
@@ -83,6 +83,34 @@ NoteCove uses a file-based CRDT storage system designed for reliable sync across
 | attachmentId | 26-char Crockford base32     | `01j3k5m7n9p1q3r5s7t9v1w3x5`           |
 | timestamp    | Unix milliseconds (UTC)      | `1699028345123`                        |
 | first/second | First/second char of item ID | `0/1` (from `01hx...`)                 |
+
+#### Directory Sharding Convention
+
+**CRITICAL**: Sharding uses **single characters**, not multi-character prefixes.
+
+Notes and tasks use two-level directory sharding to avoid filesystem performance issues with large numbers of items in a single directory:
+
+- **Pattern**: `{baseDir}/{firstChar}/{secondChar}/{itemId}/`
+- **firstChar**: The first character of the item ID (index 0), lowercased
+- **secondChar**: The second character of the item ID (index 1), lowercased
+
+**Examples**:
+
+| Item ID                      | Sharded Path                            |
+| ---------------------------- | --------------------------------------- |
+| `5Xwulp7vQOCoGo-BCzIxFA`     | `notes/5/x/5Xwulp7vQOCoGo-BCzIxFA/`     |
+| `1vf4rw7mqj4zjwmqw41ym2nh0c` | `notes/1/v/1vf4rw7mqj4zjwmqw41ym2nh0c/` |
+| `AUFfEd1mRyiqGN7PLsSE8w`     | `notes/a/u/AUFfEd1mRyiqGN7PLsSE8w/`     |
+| `task-abc123`                | `tasks/t/a/task-abc123/`                |
+
+**Implementation Reference**:
+
+- TypeScript: `packages/shared/src/utils/sharding.ts` (`getShardedPath()`)
+- iOS Swift: `packages/ios/NoteCove/Storage/StorageDirectoryManager.swift` (various path methods)
+
+This distributes items across up to 36×36 = 1,296 directories (for alphanumeric IDs), keeping directory sizes manageable even with millions of items.
+
+**Common Implementation Error**: Using multi-character prefixes (e.g., `notes/1v/f4/`) is INCORRECT and will cause files to be written to different locations than expected, breaking snapshot loading and cross-platform sync.
 
 ### Filename Format
 

@@ -205,8 +205,9 @@ export function createActivitySyncCallbacks(
           const wasLoaded = crdtManager.getNoteDoc(noteId) !== undefined;
 
           if (wasLoaded) {
-            // Note is open - reload it in place
-            await crdtManager.reloadNote(noteId);
+            // Note is open - sync incrementally from other instances
+            // This is much faster than reloadNote() because it doesn't destroy/recreate the doc
+            await crdtManager.syncFromOtherInstances(noteId, sdIdFromSync);
           } else {
             // Note is NOT open - temporarily load it to sync metadata
             // This is critical for syncing title/folder/pin changes on unopened notes
@@ -468,7 +469,8 @@ export function createActivitySyncCallbacks(
           // Note exists - reload and update
           const wasLoaded = crdtManager.getNoteDoc(itemId) !== undefined;
           if (wasLoaded) {
-            await crdtManager.reloadNote(itemId);
+            // Sync incrementally from other instances
+            await crdtManager.syncFromOtherInstances(itemId);
           } else {
             await crdtManager.loadNote(itemId, existingNote.sdId);
           }
@@ -616,7 +618,8 @@ export function createActivitySyncCallbacks(
             const wasLoaded = crdtManager.getNoteDoc(itemId) !== undefined;
 
             if (wasLoaded) {
-              await crdtManager.reloadNote(itemId);
+              // Sync incrementally from other instances
+              await crdtManager.syncFromOtherInstances(itemId);
             } else {
               await crdtManager.loadNote(itemId, existingTask.sdId, true); // Pass isTask=true
             }

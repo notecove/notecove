@@ -158,6 +158,64 @@ describe('ActivitySync', () => {
       expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-3', 'test-sd');
     });
 
+    it('should track watermarks per filename, not per instanceId (prevents false compaction detection)', async () => {
+      // Regression test for bug where activity log rollover creates two files for same instance:
+      // - profile.instance.timestamp.log (new, with timestamp)
+      // - profile.instance.log (old, without timestamp)
+      //
+      // Before fix: watermarks tracked by instanceId caused both files to share watermark,
+      // triggering false "compaction detected" and infinite full scan loops.
+      //
+      // After fix: watermarks track by filename, so each file has independent watermark.
+
+      // Simulate two files for same instance (rollover scenario)
+      mockFs.listFiles.mockResolvedValue([
+        'profile.instance-id.1769699324353.log', // New timestamped file
+        'profile.instance-id.log', // Old file (same instanceId)
+      ]);
+
+      // First sync - read both files
+      mockFs.readFile.mockImplementation(async (path: string) => {
+        if (path.includes('1769699324353.log')) {
+          // Timestamped file has 1 line (newly created after rollover)
+          return new TextEncoder().encode('note|note-1|100\n');
+        } else {
+          // Old file has 19 lines (pre-rollover content)
+          const lines =
+            Array.from({ length: 19 }, (_, i) => `note|note-${i}|${i}`).join('\n') + '\n';
+          return new TextEncoder().encode(lines);
+        }
+      });
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      // First sync should process 1 + 19 = 20 lines total (both files)
+      // Should NOT trigger "compaction detected" because each file has its own watermark
+      expect(mockCallbacks.reloadNote).toHaveBeenCalled();
+      const firstSyncCalls = mockCallbacks.reloadNote.mock.calls.length;
+
+      jest.clearAllMocks();
+
+      // Second sync - same files, no changes
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      // Should process NO new lines (watermarks prevent re-reading)
+      // Should NOT trigger "compaction detected" (bug was here: it compared
+      // timestamped file's 1 line against old file's 19-line watermark)
+      expect(mockCallbacks.reloadNote).not.toHaveBeenCalled();
+
+      jest.clearAllMocks();
+
+      // Third sync - verify watermarks are still working independently
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      expect(mockCallbacks.reloadNote).not.toHaveBeenCalled();
+    });
+
     it('should handle empty log files', async () => {
       mockFs.listFiles.mockResolvedValue(['other-instance.log']);
       mockFs.readFile.mockResolvedValue(new TextEncoder().encode(''));
@@ -385,8 +443,9 @@ describe('ActivitySync', () => {
 
       // Watermark is now line-count based, not sequence-based
       // Only 1 complete line was processed, so watermark should be 1
+      // NOTE: Watermarks are keyed by filename, not instanceId
       const watermarks = sync.getWatermarks();
-      expect(watermarks.get('other-instance')).toBe(1);
+      expect(watermarks.get('other-instance.log')).toBe(1);
     });
   });
 
@@ -449,6 +508,105 @@ describe('ActivitySync', () => {
         5,
         'note'
       );
+    });
+  });
+
+  describe('isOwnFile check (AND logic regression)', () => {
+    // Regression tests for the OR→AND fix in the isOwnFile check.
+    // Bug: OR logic skipped files when EITHER instanceId or profileId matched,
+    // causing cross-profile sync failures on the same app instance.
+    // Fix: AND logic only skips when BOTH match (truly our own file).
+
+    const myProfileId = 'myprofileabc123xyz789a'; // 22 chars
+    const myInstanceId = 'test-instance';
+    const otherProfileId = 'otherprofiledef456uvw'; // 22 chars
+    const otherInstanceId = 'otherinst789abc123xyz'; // 22 chars
+
+    beforeEach(() => {
+      sync.setProfileId(myProfileId);
+    });
+
+    it('should skip own file (same instanceId AND same profileId)', async () => {
+      // File from our own profile on our own instance → truly our own → skip
+      const filename = `${myProfileId}.${myInstanceId}.log`;
+      mockFs.listFiles.mockResolvedValue([filename]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|note-1|100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      // Should NOT process — this is our own file
+      expect(mockCallbacks.reloadNote).not.toHaveBeenCalled();
+    });
+
+    it('should process file from different profileId on same instanceId', async () => {
+      // Different profile on same app instance → must process, not skip
+      // This is the exact scenario the OR→AND fix addresses
+      const filename = `${otherProfileId}.${myInstanceId}.log`;
+      mockFs.listFiles.mockResolvedValue([filename]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|note-1|100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      // MUST process — different profile, even though same instance
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-1', 'test-sd');
+    });
+
+    it('should process file from different instanceId with same profileId', async () => {
+      // Same profile on different machine → must process
+      const filename = `${myProfileId}.${otherInstanceId}.log`;
+      mockFs.listFiles.mockResolvedValue([filename]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|note-1|100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      // MUST process — different instance, even though same profile
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-1', 'test-sd');
+    });
+
+    it('should process file from different instanceId AND different profileId', async () => {
+      // Completely different instance and profile → must process
+      const filename = `${otherProfileId}.${otherInstanceId}.log`;
+      mockFs.listFiles.mockResolvedValue([filename]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|note-1|100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-1', 'test-sd');
+    });
+
+    it('should skip old-format file (no profileId) with same instanceId', async () => {
+      // Old format: {instanceId}.log — no profileId → null profileId → skip if instanceId matches
+      const filename = `${myInstanceId}.log`;
+      mockFs.listFiles.mockResolvedValue([filename]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|note-1|100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      // Should skip — old format with matching instanceId, profileId is null
+      expect(mockCallbacks.reloadNote).not.toHaveBeenCalled();
+    });
+
+    it('should process old-format file (no profileId) with different instanceId', async () => {
+      // Old format from a different instance → must process
+      const filename = 'other-instance.log';
+      mockFs.listFiles.mockResolvedValue([filename]);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|note-1|100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      await sleep(50);
+
+      expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-1', 'test-sd');
     });
   });
 

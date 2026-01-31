@@ -19,6 +19,7 @@ import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import {
   getFirstSdId,
+  getFirstWindow,
   createNote,
   listNotes,
   deleteNote,
@@ -151,18 +152,21 @@ test.describe.serial('deletion sync - vector clocks', () => {
     }, taskId);
   }
 
-  async function deleteFolder(window: Page, folderId: string): Promise<void> {
-    return window.evaluate(async (folderId) => {
-      return (
-        window as unknown as {
-          electronAPI: {
-            folder: {
-              delete: (folderId: string) => Promise<void>;
+  async function deleteFolder(window: Page, sdId: string, folderId: string): Promise<void> {
+    return window.evaluate(
+      async ({ sdId, folderId }) => {
+        return (
+          window as unknown as {
+            electronAPI: {
+              folder: {
+                delete: (sdId: string, folderId: string, mode: string) => Promise<void>;
+              };
             };
-          };
-        }
-      ).electronAPI.folder.delete(folderId);
-    }, folderId);
+          }
+        ).electronAPI.folder.delete(sdId, folderId, 'simple');
+      },
+      { sdId, folderId }
+    );
   }
 
   test('note deletion in instance 1 syncs to instance 2', async () => {
@@ -335,7 +339,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
     expect(folderInInstance2?.deleted).toBe(false);
 
     // Delete folder in instance 1
-    await deleteFolder(window1, folder.id);
+    await deleteFolder(window1, sdId, folder.id);
     console.log('[Deletion Sync Test] Folder deleted in instance 1');
 
     // Wait for deletion to sync

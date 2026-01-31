@@ -24,6 +24,7 @@ jest.mock('@shared/storage', () => {
       createEmpty: jest.fn(() => {
         // Create one doc that persists for this snapshot instance
         const doc = new (jest.requireActual('yjs').Doc)() as Y.Doc;
+        let vectorClock: Record<string, { sequence: number; offset: number; file: string }> = {};
         return {
           getDoc: jest.fn(() => doc),
           destroy: jest.fn(),
@@ -41,13 +42,31 @@ jest.mock('@shared/storage', () => {
             }
           ),
           getSnapshot: jest.fn().mockResolvedValue({ state: new Uint8Array(), vectorClock: {} }),
-          replaceWith: jest.fn(),
+          getVectorClock: jest.fn(() => ({ ...vectorClock })),
+          updateVectorClock: jest.fn(
+            (
+              newVectorClock: Record<string, { sequence: number; offset: number; file: string }>
+            ) => {
+              vectorClock = { ...newVectorClock };
+            }
+          ),
+          replaceWith: jest.fn(
+            (
+              _state: Uint8Array,
+              newVectorClock: Record<string, { sequence: number; offset: number; file: string }>
+            ) => {
+              vectorClock = { ...newVectorClock };
+            }
+          ),
         };
       }),
-      fromStorage: jest.fn((state: Uint8Array, _vectorClock: NoteVectorClock) => {
+      fromStorage: jest.fn((state: Uint8Array, initialVectorClock: NoteVectorClock) => {
         // Create one doc that persists for this snapshot instance
         const doc = new (jest.requireActual('yjs').Doc)() as Y.Doc;
         Y.applyUpdate(doc, state);
+        let vectorClock: Record<string, { sequence: number; offset: number; file: string }> = {
+          ...initialVectorClock,
+        };
         return {
           getDoc: jest.fn(() => doc),
           destroy: jest.fn(),
@@ -65,7 +84,22 @@ jest.mock('@shared/storage', () => {
             }
           ),
           getSnapshot: jest.fn().mockResolvedValue({ state: new Uint8Array(), vectorClock: {} }),
-          replaceWith: jest.fn(),
+          getVectorClock: jest.fn(() => ({ ...vectorClock })),
+          updateVectorClock: jest.fn(
+            (
+              newVectorClock: Record<string, { sequence: number; offset: number; file: string }>
+            ) => {
+              vectorClock = { ...newVectorClock };
+            }
+          ),
+          replaceWith: jest.fn(
+            (
+              _state: Uint8Array,
+              newVectorClock: Record<string, { sequence: number; offset: number; file: string }>
+            ) => {
+              vectorClock = { ...newVectorClock };
+            }
+          ),
         };
       }),
     },
@@ -398,6 +432,216 @@ describe('CRDTManagerImpl', () => {
       await expect(manager.reloadNote('non-existent')).resolves.toBeUndefined();
     });
   });
+
+  describe('syncFromOtherInstances', () => {
+    it('should skip if note is not loaded', async () => {
+      const result = await manager.syncFromOtherInstances('non-existent-note', 'test-sd');
+      expect(result).toBeUndefined();
+      expect(mockStorageManager.loadNote).not.toHaveBeenCalled();
+    });
+
+    it('should read only new CRDT log files based on vector clock', async () => {
+      // Create a note with initial content
+      const noteId = 'test-note-vc';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      // Simulate the note has vector clock showing instance-1 at seq 5
+      const state = (manager as any).documents.get(noteId);
+      const currentDoc = state.snapshot.getDoc() as Y.Doc;
+      const currentState = Y.encodeStateAsUpdate(currentDoc);
+      state.snapshot.replaceWith(currentState, {
+        'instance-1': { sequence: 5, offset: 1000, file: 'old.crdtlog' },
+      });
+
+      // Mock storage to return doc with new content and updated vector clock
+      mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+        doc: (() => {
+          const doc = new Y.Doc();
+          const text = doc.getText('test-content');
+          text.insert(0, 'new content');
+          return doc;
+        })(),
+        vectorClock: {
+          'instance-1': { sequence: 7, offset: 2000, file: 'new1.crdtlog' },
+          'instance-2': { sequence: 3, offset: 500, file: 'new2.crdtlog' },
+        },
+      });
+
+      await manager.syncFromOtherInstances(noteId, sdId);
+
+      // Should have called loadNote to get new records
+      expect(mockStorageManager.loadNote).toHaveBeenCalledWith(sdId, noteId);
+
+      // Vector clock should be updated
+      const vectorClock = state.snapshot.getVectorClock();
+      expect(vectorClock['instance-1'].sequence).toBe(7);
+      expect(vectorClock['instance-2']).toBeDefined();
+    });
+
+    it('should apply updates incrementally without destroying the doc', async () => {
+      const noteId = 'test-note-incremental';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      const state = (manager as any).documents.get(noteId);
+      const originalDoc = state.snapshot.getDoc();
+      const originalDocId = originalDoc.guid;
+
+      // Add some initial content
+      const text = originalDoc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      text.insert(0, [para]);
+
+      // Mock new updates from storage
+      mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+        doc: (() => {
+          const doc = new Y.Doc();
+          const fragment = doc.getXmlFragment('content');
+          const p = new Y.XmlElement('paragraph');
+          const t = new Y.XmlText();
+          t.insert(0, 'New content');
+          p.insert(0, [t]);
+          fragment.insert(0, [p]);
+          return doc;
+        })(),
+        vectorClock: {
+          'instance-2': { sequence: 1, offset: 100, file: 'new.crdtlog' },
+        },
+      });
+
+      await manager.syncFromOtherInstances(noteId, sdId);
+
+      // Doc should NOT be destroyed/recreated
+      const afterDoc = state.snapshot.getDoc();
+      expect(afterDoc.guid).toBe(originalDocId);
+
+      // Should still reference the same doc object
+      expect(afterDoc).toBe(originalDoc);
+    });
+
+    it('should save DB snapshot after sync', async () => {
+      const noteId = 'test-note-snapshot';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+        doc: (() => {
+          const doc = new Y.Doc();
+          const fragment = doc.getXmlFragment('content');
+          const para = new Y.XmlElement('paragraph');
+          fragment.insert(0, [para]);
+          return doc;
+        })(),
+        vectorClock: {
+          'instance-2': { sequence: 1, offset: 100, file: 'new.crdtlog' },
+        },
+      });
+
+      // Verify snapshot is saved after sync
+      const saveSnapshotSpy = jest.spyOn(mockStorageManager, 'saveNoteSnapshot');
+
+      await manager.syncFromOtherInstances(noteId, sdId);
+
+      // Should have called saveNoteSnapshot with the note's sdId and noteId
+      expect(saveSnapshotSpy).toHaveBeenCalledWith(
+        sdId,
+        noteId,
+        expect.any(Uint8Array),
+        expect.any(Object)
+      );
+
+      // Verify vector clock was updated
+      const state = (manager as any).documents.get(noteId);
+      const vectorClock = state.snapshot.getVectorClock();
+      expect(vectorClock['instance-2']).toBeDefined();
+      expect(vectorClock['instance-2'].sequence).toBe(1);
+    });
+
+    it('should do nothing if no new updates (vector clock already current)', async () => {
+      const noteId = 'test-note-noupdate';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      const state = (manager as any).documents.get(noteId);
+      const currentDoc = state.snapshot.getDoc() as Y.Doc;
+      const currentState = Y.encodeStateAsUpdate(currentDoc);
+      state.snapshot.replaceWith(currentState, {
+        'instance-1': { sequence: 5, offset: 1000, file: 'current.crdtlog' },
+      });
+
+      // Mock storage returns same vector clock (no new updates)
+      mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+        doc: new Y.Doc(),
+        vectorClock: {
+          'instance-1': { sequence: 5, offset: 1000, file: 'current.crdtlog' },
+        },
+      });
+
+      const saveSnapshotSpy = jest.spyOn(mockStorageManager, 'saveNoteSnapshot');
+
+      await manager.syncFromOtherInstances(noteId, sdId);
+
+      // Should still save snapshot (defensive), but doc shouldn't change
+      expect(saveSnapshotSpy).toHaveBeenCalled();
+    });
+
+    it('should broadcast incremental updates to renderer', async () => {
+      const noteId = 'test-note-broadcast';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      const broadcastSpy = jest.spyOn(manager as any, 'broadcastUpdate');
+
+      mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+        doc: (() => {
+          const doc = new Y.Doc();
+          const text = doc.getText('broadcast-content');
+          text.insert(0, 'New');
+          return doc;
+        })(),
+        vectorClock: {
+          'instance-2': { sequence: 1, offset: 100, file: 'new.crdtlog' },
+        },
+      });
+
+      await manager.syncFromOtherInstances(noteId, sdId);
+
+      // Should broadcast update
+      expect(broadcastSpy).toHaveBeenCalled();
+    });
+
+    it('should handle multiple instances with different sequences', async () => {
+      const noteId = 'test-note-multi';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      const state = (manager as any).documents.get(noteId);
+      const currentDoc = state.snapshot.getDoc() as Y.Doc;
+      const currentState = Y.encodeStateAsUpdate(currentDoc);
+      state.snapshot.replaceWith(currentState, {
+        'instance-1': { sequence: 3, offset: 500, file: 'old1.crdtlog' },
+        'instance-2': { sequence: 1, offset: 200, file: 'old2.crdtlog' },
+      });
+
+      mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+        doc: new Y.Doc(),
+        vectorClock: {
+          'instance-1': { sequence: 5, offset: 800, file: 'new1.crdtlog' },
+          'instance-2': { sequence: 4, offset: 600, file: 'new2.crdtlog' },
+          'instance-3': { sequence: 2, offset: 300, file: 'new3.crdtlog' },
+        },
+      });
+
+      await manager.syncFromOtherInstances(noteId, sdId);
+
+      // All vector clocks should be updated
+      const vectorClock = state.snapshot.getVectorClock();
+      expect(vectorClock['instance-1'].sequence).toBe(5);
+      expect(vectorClock['instance-2'].sequence).toBe(4);
+      expect(vectorClock['instance-3'].sequence).toBe(2);
+    });
+  });
 });
 
 describe('CRDTManagerImpl - Integration', () => {
@@ -562,6 +806,108 @@ describe('CRDTManagerImpl - Integration', () => {
       expect(realisticMockStorageManager.writeNoteUpdate).toHaveBeenCalledTimes(2);
 
       sourceDoc.destroy();
+    });
+  });
+
+  describe('applyUpdate - deletion activity logging', () => {
+    // Regression test: Y.js deletions must trigger activity log recording.
+    // Bug: The no-op check used Y.encodeStateVector() which only tracks insertions.
+    // Deletions mark existing items as tombstones without changing the state vector,
+    // causing them to be incorrectly treated as no-ops and skipping activity logging.
+    // Fix: Use Y.snapshot() which includes both state vector AND delete set.
+
+    let deletionManager: CRDTManagerImpl;
+    let deletionMockStorageManager: jest.Mocked<AppendLogManager>;
+    let deletionDoc: Y.Doc;
+    let writeCallCount: number;
+
+    beforeEach(() => {
+      jest.useRealTimers();
+      writeCallCount = 0;
+      deletionDoc = new Y.Doc();
+
+      deletionMockStorageManager = {
+        getInstanceId: jest.fn().mockReturnValue('test-instance'),
+        getSDPath: jest.fn((sdId: string) => `/mock/storage/${sdId}`),
+        loadNote: jest.fn().mockImplementation(() => {
+          return Promise.resolve({
+            doc: deletionDoc,
+            vectorClock: {},
+          });
+        }),
+        writeNoteUpdate: jest.fn().mockImplementation(() => {
+          writeCallCount++;
+          return Promise.resolve({
+            sequence: writeCallCount,
+            offset: 0,
+            file: `test_${writeCallCount}.crdtlog`,
+          });
+        }),
+        loadFolderTree: jest.fn().mockResolvedValue({ doc: new Y.Doc() }),
+        writeFolderUpdate: jest.fn().mockResolvedValue(undefined),
+        saveNoteSnapshot: jest.fn().mockResolvedValue(undefined),
+      } as unknown as jest.Mocked<AppendLogManager>;
+
+      deletionManager = new CRDTManagerImpl(deletionMockStorageManager);
+    });
+
+    afterEach(() => {
+      deletionManager.destroy();
+      deletionDoc.destroy();
+    });
+
+    it('should record activity log for deletion updates (not treat them as no-ops)', async () => {
+      // Set up activity logger with recordActivity (the method actually called by the code)
+      const mockLogger = {
+        recordActivity: jest.fn().mockResolvedValue(undefined),
+        recordNoteActivity: jest.fn().mockResolvedValue(undefined),
+      } as unknown as jest.Mocked<ActivityLogger>;
+      deletionManager.setActivityLogger('test-sd', mockLogger);
+
+      // Load a note
+      await deletionManager.loadNote('test-note', 'test-sd');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      // Insert some text first via IPC (so the state vector reflects our client)
+      const insertDoc = new Y.Doc();
+      const insertContent = insertDoc.getXmlFragment('content');
+      const text = new Y.XmlText();
+      text.insert(0, 'Hello World');
+      insertContent.insert(0, [text]);
+      const insertUpdate = Y.encodeStateAsUpdate(insertDoc);
+
+      await deletionManager.applyUpdate('test-note', insertUpdate);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Clear mocks to track only the deletion
+      (mockLogger.recordActivity as jest.Mock).mockClear();
+      writeCallCount = 0;
+      deletionMockStorageManager.writeNoteUpdate.mockClear();
+
+      // Now DELETE the text — this is the critical operation
+      // We need to create a deletion update from the same doc context
+      const loadedDoc = deletionManager.getDocument('test-note')!;
+
+      // Create a source doc that has the same state, then delete from it
+      const sourceDoc = new Y.Doc();
+      Y.applyUpdate(sourceDoc, Y.encodeStateAsUpdate(loadedDoc));
+      const sourceFragment = sourceDoc.getXmlFragment('content');
+      if (sourceFragment.length > 0) {
+        sourceFragment.delete(0, sourceFragment.length);
+      }
+
+      // Get just the deletion update (diff from loaded state)
+      const deleteUpdate = Y.encodeStateAsUpdate(sourceDoc, Y.encodeStateVector(loadedDoc));
+
+      // Apply the deletion via IPC path
+      await deletionManager.applyUpdate('test-note', deleteUpdate);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // The deletion MUST record activity (not be treated as no-op)
+      expect(mockLogger.recordActivity).toHaveBeenCalled();
+
+      sourceDoc.destroy();
+      insertDoc.destroy();
     });
   });
 

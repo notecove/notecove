@@ -61,4 +61,21 @@ describe('BottomStatusbar', () => {
 
     expect(screen.getByTestId('bottom-statusbar')).toBeInTheDocument();
   });
+
+  it('should have consistent minimum height', () => {
+    const { container } = renderWithTheme(<BottomStatusbar />);
+
+    const statusbar = container.firstChild as HTMLElement;
+    // Status bar should have minHeight of 24px to prevent layout shifts
+    expect(statusbar).toHaveStyle({ minHeight: '24px' });
+  });
+
+  it('should have border-top to separate from content above', () => {
+    const { container } = renderWithTheme(<BottomStatusbar />);
+
+    const statusbar = container.firstChild as HTMLElement;
+    // Container should have border-top (not its children)
+    const computedStyle = window.getComputedStyle(statusbar);
+    expect(computedStyle.borderTopWidth).not.toBe('0px');
+  });
 });

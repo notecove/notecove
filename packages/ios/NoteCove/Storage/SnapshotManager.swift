@@ -244,9 +244,9 @@ class SnapshotManager {
     /// Get the snapshot directory for a note using sharding
     /// Path: {SD}/notes/{n1}/{n2}/{noteId}/snapshots/
     private func getSnapshotDirectory(noteId: String, sdURL: URL) -> URL {
-        // Sharding: first 2 chars and next 2 chars of note ID
-        let n1 = String(noteId.prefix(2))
-        let n2 = String(noteId.dropFirst(2).prefix(2))
+        // Sharding: first char and second char of note ID
+        let n1 = String(noteId.prefix(1))
+        let n2 = String(noteId.dropFirst().prefix(1))
 
         return sdURL
             .appendingPathComponent("notes")

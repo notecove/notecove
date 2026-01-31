@@ -164,6 +164,16 @@ export class DocumentSnapshot {
   }
 
   /**
+   * Update the vector clock without modifying the document
+   * Used after applying incremental updates directly to the doc
+   * CRITICAL: Only call this when you're certain the doc state matches the vector clock
+   * @param vectorClock The new vector clock to set
+   */
+  updateVectorClock(vectorClock: VectorClock): void {
+    this.vectorClock = { ...vectorClock };
+  }
+
+  /**
    * Record that an update was applied externally to the document
    * Used when the Y.Doc was modified via its 'update' event (already applied)
    *

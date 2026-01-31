@@ -7,30 +7,18 @@
  *
  * Features:
  * - Event-driven updates (reacts to sync:activeSyncsChanged)
- * - 1 second minimum display time to prevent flickering
+ * - Debounced removal prevents flickering (handled by SDWatcherManager)
+ * - Shows immediately when syncs are added, hides after quiet period
  */
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Box, Typography, Tooltip, useTheme } from '@mui/material';
 import SyncIcon from '@mui/icons-material/Sync';
 
-/** Minimum time to show the indicator (prevents flickering for fast syncs) */
-const MIN_DISPLAY_TIME_MS = 1000;
-
-export interface SyncStatusIndicatorProps {
-  /** Optional: minimum display time in ms (default: 1000) */
-  minDisplayTime?: number;
-}
-
-export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
-  minDisplayTime = MIN_DISPLAY_TIME_MS,
-}) => {
+export const SyncStatusIndicator: React.FC = () => {
   const theme = useTheme();
   const [activeSyncCount, setActiveSyncCount] = useState(0);
-  const [visible, setVisible] = useState(false);
   const mountedRef = useRef(true);
-  const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const showStartTimeRef = useRef<number | null>(null);
 
   // Handle active syncs change
   const handleActiveSyncsChanged = useCallback(
@@ -39,43 +27,8 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
 
       const count = activeSyncs.length;
       setActiveSyncCount(count);
-
-      if (count > 0) {
-        // Clear any pending hide timeout
-        if (hideTimeoutRef.current) {
-          clearTimeout(hideTimeoutRef.current);
-          hideTimeoutRef.current = null;
-        }
-
-        // Show immediately and record start time
-        if (!visible) {
-          showStartTimeRef.current = Date.now();
-        }
-        setVisible(true);
-      } else {
-        // When syncs finish, respect minimum display time
-        const showStartTime = showStartTimeRef.current;
-        if (showStartTime && visible) {
-          const elapsedTime = Date.now() - showStartTime;
-          const remainingTime = Math.max(0, minDisplayTime - elapsedTime);
-
-          if (remainingTime > 0) {
-            // Schedule hide after remaining time
-            hideTimeoutRef.current = setTimeout(() => {
-              if (mountedRef.current) {
-                setVisible(false);
-                showStartTimeRef.current = null;
-              }
-            }, remainingTime);
-          } else {
-            // Minimum time already passed, hide immediately
-            setVisible(false);
-            showStartTimeRef.current = null;
-          }
-        }
-      }
     },
-    [visible, minDisplayTime]
+    []
   );
 
   useEffect(() => {
@@ -96,20 +49,16 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
 
     return () => {
       mountedRef.current = false;
-      if (hideTimeoutRef.current) {
-        clearTimeout(hideTimeoutRef.current);
-      }
       unsubscribe();
     };
   }, [handleActiveSyncsChanged]);
 
-  // Don't render anything if not visible
-  if (!visible) {
+  // Don't render anything if no active syncs
+  if (activeSyncCount === 0) {
     return null;
   }
 
-  // Use the count from when we started showing, or current count
-  const displayCount = activeSyncCount > 0 ? activeSyncCount : 1;
+  const displayCount = activeSyncCount;
   const tooltipContent = `Syncing ${displayCount} note${displayCount > 1 ? 's' : ''}`;
 
   return (
@@ -122,8 +71,6 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
           gap: 0.5,
           px: 1.5,
           py: 0.75,
-          borderTop: `1px solid ${theme.palette.divider}`,
-          backgroundColor: theme.palette.background.paper,
           cursor: 'default',
           opacity: 0.8,
           transition: 'opacity 0.2s',

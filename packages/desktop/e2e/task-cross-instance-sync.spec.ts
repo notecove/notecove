@@ -20,7 +20,13 @@ import { ElectronApplication, Page } from 'playwright';
 import { resolve, join } from 'path';
 import { mkdtemp, rm, readdir } from 'fs/promises';
 import { tmpdir } from 'os';
-import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
+import {
+  getFirstSdId,
+  getFirstWindow,
+  createProject,
+  createTask,
+  listTasks,
+} from './cross-machine-sync-helpers';
 
 test.describe.serial('task cross-instance sync - full workflow', () => {
   test.setTimeout(300000); // 5 minutes for cross-instance tests
