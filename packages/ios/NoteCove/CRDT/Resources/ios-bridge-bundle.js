@@ -142,7 +142,7 @@ var __iosBridgeModule = (() => {
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // src/ios-bridge.ts
+  // packages/shared/src/ios-bridge.ts
   var ios_bridge_exports = {};
   __export(ios_bridge_exports, {
     createDirectory: () => createDirectory,
@@ -154,7 +154,7 @@ var __iosBridgeModule = (() => {
     writeFile: () => writeFile
   });
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/map.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/map.js
   var create = () => /* @__PURE__ */ new Map();
   var copy = (m) => {
     const r = create();
@@ -186,10 +186,10 @@ var __iosBridgeModule = (() => {
     return false;
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/set.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/set.js
   var create2 = () => /* @__PURE__ */ new Set();
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/array.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/array.js
   var last = (arr) => arr[arr.length - 1];
   var appendTo = (dest, src) => {
     for (let i = 0; i < src.length; i++) {
@@ -222,7 +222,7 @@ var __iosBridgeModule = (() => {
   };
   var isArray = Array.isArray;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/observable.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/observable.js
   var ObservableV2 = class {
     constructor() {
       this._observers = create();
@@ -293,7 +293,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/math.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/math.js
   var floor = Math.floor;
   var abs = Math.abs;
   var min = (a, b) => a < b ? a : b;
@@ -301,7 +301,7 @@ var __iosBridgeModule = (() => {
   var isNaN2 = Number.isNaN;
   var isNegativeZero = (n) => n !== 0 ? n < 0 : 1 / n < 0;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/binary.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/binary.js
   var BIT1 = 1;
   var BIT2 = 2;
   var BIT3 = 4;
@@ -343,7 +343,7 @@ var __iosBridgeModule = (() => {
   var BITS30 = BIT31 - 1;
   var BITS31 = 2147483647;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/number.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/number.js
   var MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
   var MIN_SAFE_INTEGER = Number.MIN_SAFE_INTEGER;
   var LOWEST_INT32 = 1 << 31;
@@ -351,7 +351,7 @@ var __iosBridgeModule = (() => {
   var isNaN3 = Number.isNaN;
   var parseInt2 = Number.parseInt;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/string.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/string.js
   var fromCharCode = String.fromCharCode;
   var fromCodePoint = String.fromCodePoint;
   var MAX_UTF16_CHARACTER = fromCharCode(65535);
@@ -404,7 +404,7 @@ var __iosBridgeModule = (() => {
   var decodeUtf8 = utf8TextDecoder ? _decodeUtf8Native : _decodeUtf8Polyfill;
   var repeat = (source, n) => unfold(n, () => source).join("");
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/encoding.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/encoding.js
   var Encoder = class {
     constructor() {
       this.cpos = 0;
@@ -711,7 +711,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
   var decoding_exports = {};
   __export(decoding_exports, {
     Decoder: () => Decoder,
@@ -754,7 +754,7 @@ var __iosBridgeModule = (() => {
     skip8: () => skip8
   });
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/error.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/error.js
   var create3 = (s) => new Error(s);
   var methodUnimplemented = () => {
     throw create3("Method unimplemented");
@@ -763,7 +763,7 @@ var __iosBridgeModule = (() => {
     throw create3("Unexpected case");
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
   var errorUnexpectedEndOfArray = create3("Unexpected end of array");
   var errorIntegerOutOfRange = create3("Integer out of Range");
   var Decoder = class {
@@ -1140,11 +1140,11 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/webcrypto.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/webcrypto.js
   var subtle = crypto.subtle;
   var getRandomValues = crypto.getRandomValues.bind(crypto);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/random.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/random.js
   var uint32 = () => getRandomValues(new Uint32Array(1))[0];
   var uuidv4Template = "10000000-1000-4000-8000" + -1e11;
   var uuidv4 = () => uuidv4Template.replace(
@@ -1153,20 +1153,20 @@ var __iosBridgeModule = (() => {
     (c) => (c ^ uint32() & 15 >> c / 4).toString(16)
   );
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/time.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/time.js
   var getUnixTime = Date.now;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/promise.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/promise.js
   var create4 = (f) => (
     /** @type {Promise<T>} */
     new Promise(f)
   );
   var all = Promise.all.bind(Promise);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/conditions.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/conditions.js
   var undefinedToNull = (v) => v === void 0 ? null : v;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/storage.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/storage.js
   var VarStoragePolyfill = class {
     constructor() {
       this.map = /* @__PURE__ */ new Map();
@@ -1196,11 +1196,11 @@ var __iosBridgeModule = (() => {
   }
   var varStorage = _localStorage;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/trait/equality.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/trait/equality.js
   var EqualityTraitSymbol = /* @__PURE__ */ Symbol("Equality");
   var equals = (a, b) => a === b || a[EqualityTraitSymbol]?.(b) || false;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/object.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/object.js
   var isObject = (o) => typeof o === "object";
   var assign = Object.assign;
   var keys = Object.keys;
@@ -1237,7 +1237,7 @@ var __iosBridgeModule = (() => {
     return freeze(o);
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/function.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/function.js
   var callAll = (fs, args2, i = 0) => {
     try {
       for (; i < fs.length; i++) {
@@ -1326,7 +1326,7 @@ var __iosBridgeModule = (() => {
   };
   var isOneOf = (value, options) => options.includes(value);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/environment.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/environment.js
   var isNode = typeof process !== "undefined" && process.release && /node|io\.js/.test(process.release.name) && Object.prototype.toString.call(typeof process !== "undefined" ? process : 0) === "[object process]";
   var isMac = typeof navigator !== "undefined" ? /Mac/.test(navigator.platform) : false;
   var params;
@@ -1379,7 +1379,7 @@ var __iosBridgeModule = (() => {
   var supportsColor = forceColor || !hasParam("--no-colors") && // @todo deprecate --no-colors
   !hasConf("no-color") && (!isNode || process.stdout.isTTY) && (!isNode || hasParam("--color") || getVariable("COLORTERM") !== null || (getVariable("TERM") || "").includes("color"));
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/buffer.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/buffer.js
   var createUint8ArrayFromLen = (len) => new Uint8Array(len);
   var copyUint8Array = (uint8Array) => {
     const newBuf = createUint8ArrayFromLen(uint8Array.byteLength);
@@ -1387,7 +1387,7 @@ var __iosBridgeModule = (() => {
     return newBuf;
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/pair.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/pair.js
   var Pair = class {
     /**
      * @param {L} left
@@ -1400,7 +1400,7 @@ var __iosBridgeModule = (() => {
   };
   var create5 = (left, right) => new Pair(left, right);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/prng.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/prng.js
   var bool = (gen) => gen.next() >= 0.5;
   var int53 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
   var int32 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
@@ -1416,7 +1416,7 @@ var __iosBridgeModule = (() => {
   };
   var oneOf = (gen, array) => array[int31(gen, 0, array.length - 1)];
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/schema.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/schema.js
   var schemaSymbol = /* @__PURE__ */ Symbol("0schema");
   var ValidationError = class {
     constructor() {
@@ -2153,7 +2153,7 @@ ${err2.toString()}`);
     _random($(schema), gen)
   );
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/dom.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/dom.js
   var doc = (
     /** @type {Document} */
     typeof document !== "undefined" ? document : {}
@@ -2175,10 +2175,10 @@ ${err2.toString()}`);
   var DOCUMENT_FRAGMENT_NODE = doc.DOCUMENT_FRAGMENT_NODE;
   var $node = $custom((el) => el.nodeType === DOCUMENT_NODE);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/symbol.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/symbol.js
   var create6 = Symbol;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.common.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.common.js
   var BOLD = create6();
   var UNBOLD = create6();
   var BLUE = create6();
@@ -2220,7 +2220,7 @@ ${err2.toString()}`);
   };
   var lastLoggingTime = getUnixTime();
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.js
   var _browserStyleMap = {
     [BOLD]: create5("font-weight", "bold"),
     [UNBOLD]: create5("font-weight", "normal"),
@@ -2290,7 +2290,7 @@ ${err2.toString()}`);
   };
   var vconsoles = create2();
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/iterator.js
+  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/iterator.js
   var createIterator = (next) => ({
     /**
      * @return {IterableIterator<T>}
@@ -2313,7 +2313,7 @@ ${err2.toString()}`);
     return { done, value: done ? void 0 : fmap(value) };
   });
 
-  // ../../node_modules/.pnpm/yjs@13.6.28/node_modules/yjs/dist/yjs.mjs
+  // node_modules/.pnpm/yjs@13.6.28/node_modules/yjs/dist/yjs.mjs
   var DeleteItem = class {
     /**
      * @param {number} clock
@@ -8726,7 +8726,7 @@ ${err2.toString()}`);
   }
   glo[importIdentifier] = true;
 
-  // src/utils/id-generation.ts
+  // packages/shared/src/utils/id-generation.ts
   var CROCKFORD_BASE32_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
   function generateBase32Id() {
     const bytes = new Uint8Array(17);
@@ -8761,7 +8761,7 @@ ${err2.toString()}`);
     return true;
   }
 
-  // src/utils/uuid-encoding.ts
+  // packages/shared/src/utils/uuid-encoding.ts
   var BASE64URL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   var BASE64URL_LOOKUP = {};
   for (let i = 0; i < BASE64URL_CHARS.length; i++) {
@@ -8820,12 +8820,12 @@ ${err2.toString()}`);
     return result;
   }
 
-  // src/comments/types.ts
+  // packages/shared/src/comments/types.ts
   function generateCommentId() {
     return generateCompactId();
   }
 
-  // src/utils/heading-extractor.ts
+  // packages/shared/src/utils/heading-extractor.ts
   function generateHeadingId() {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
     let id2 = "h_";
@@ -8873,7 +8873,7 @@ ${err2.toString()}`);
     return text2;
   }
 
-  // src/crdt/note-doc.ts
+  // packages/shared/src/crdt/note-doc.ts
   var NoteDoc = class _NoteDoc {
     constructor(noteId, existingDoc) {
       __publicField(this, "doc");
@@ -9451,7 +9451,7 @@ ${err2.toString()}`);
     }
   };
 
-  // src/crdt/folder-tree-doc.ts
+  // packages/shared/src/crdt/folder-tree-doc.ts
   var FolderTreeDoc = class _FolderTreeDoc {
     constructor(sdId) {
       __publicField(this, "doc");
@@ -9696,7 +9696,7 @@ ${err2.toString()}`);
     }
   };
 
-  // src/types/project-types.ts
+  // packages/shared/src/types/project-types.ts
   var DEFAULT_STATES = [
     { id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, order: 0 },
     { id: "doing", name: "Doing", color: "#3B82F6", isTerminal: false, order: 1 },
@@ -9708,7 +9708,7 @@ ${err2.toString()}`);
     { id: "chore", name: "Chore", icon: "\u{1F527}", order: 2 }
   ];
 
-  // src/crdt/projects-doc.ts
+  // packages/shared/src/crdt/projects-doc.ts
   var ProjectsDoc = class _ProjectsDoc {
     constructor(_sdId, existingDoc) {
       __publicField(this, "doc");
@@ -10500,7 +10500,7 @@ ${err2.toString()}`);
     }
   };
 
-  // src/crdt/update-format.ts
+  // packages/shared/src/crdt/update-format.ts
   var UPDATE_FORMAT_VERSION = 1;
   function parseUpdateFilename(filename) {
     if (!filename.endsWith(".yjson")) {
@@ -10576,7 +10576,7 @@ ${err2.toString()}`);
     }
   }
 
-  // src/crdt/snapshot-format.ts
+  // packages/shared/src/crdt/snapshot-format.ts
   function parseSnapshotFilename(filename) {
     let baseName;
     if (filename.endsWith(".yjson.zst")) {
@@ -10606,7 +10606,7 @@ ${err2.toString()}`);
     };
   }
 
-  // src/crdt/pack-format.ts
+  // packages/shared/src/crdt/pack-format.ts
   function parsePackFilename(filename) {
     let base;
     if (filename.endsWith(".yjson.zst")) {
@@ -10645,7 +10645,7 @@ ${err2.toString()}`);
     };
   }
 
-  // src/crdt/gc-config.ts
+  // packages/shared/src/crdt/gc-config.ts
   var DEFAULT_GC_CONFIG = {
     snapshotRetentionCount: 3,
     minimumHistoryDuration: 24 * 60 * 60 * 1e3,
@@ -10654,7 +10654,7 @@ ${err2.toString()}`);
     // 30 minutes
   };
 
-  // src/crdt/title-extractor.ts
+  // packages/shared/src/crdt/title-extractor.ts
   function extractTitleFromFragment(fragment) {
     console.log("[TitleExtractor] ========== Extracting title from fragment ==========");
     console.log("[TitleExtractor] Fragment length:", fragment.length);
@@ -10706,7 +10706,7 @@ ${err2.toString()}`);
     return text2;
   }
 
-  // src/storage/binary-format.ts
+  // packages/shared/src/storage/binary-format.ts
   var LOG_MAGIC = 1313033287;
   var LOG_VERSION = 1;
   var LOG_HEADER_SIZE = 5;
@@ -11043,7 +11043,7 @@ ${err2.toString()}`);
     };
   }
 
-  // src/storage/activity-sync.ts
+  // packages/shared/src/storage/activity-sync.ts
   function parseActivityFilename(filename) {
     if (!filename.endsWith(".log")) return null;
     const baseName = filename.slice(0, -4);
@@ -11101,7 +11101,7 @@ ${err2.toString()}`);
     };
   }
 
-  // src/storage/activity-logger.ts
+  // packages/shared/src/storage/activity-logger.ts
   var DEFAULT_COMPACTION_MAX_ENTRIES = 1e4;
   var KNOWN_ITEM_TYPES = /* @__PURE__ */ new Set(["note", "task", "folder", "project", "media-note", "media-task"]);
   function compactActivityLogContent(content, maxEntries = DEFAULT_COMPACTION_MAX_ENTRIES) {
@@ -11135,7 +11135,7 @@ ${err2.toString()}`);
     return { compacted, lineCount: trimmed.length };
   }
 
-  // src/utils/task-slug.ts
+  // packages/shared/src/utils/task-slug.ts
   var MIN_UNIQUE_PREFIX_LENGTH = 3;
   function formatTaskSlug(projectSlugPrefix, taskId, uniquePrefixLength) {
     const encoded = normalizeUuid(taskId);
@@ -11150,7 +11150,7 @@ ${err2.toString()}`);
     };
   }
 
-  // src/utils/web-link-utils.ts
+  // packages/shared/src/utils/web-link-utils.ts
   var WEB_LINK_PATTERN = /https?:\/\/[^\s<>]+/gi;
   function balanceUrlParentheses(url) {
     let openCount = 0;
@@ -11188,7 +11188,7 @@ ${err2.toString()}`);
     return ranges;
   }
 
-  // src/utils/tag-extractor.ts
+  // packages/shared/src/utils/tag-extractor.ts
   var MAX_TAG_LENGTH = 50;
   var HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_]*/g;
   function isPositionInUrl(position, urlRanges) {
@@ -11225,7 +11225,7 @@ ${err2.toString()}`);
     return Array.from(tags);
   }
 
-  // src/utils/folder-path.ts
+  // packages/shared/src/utils/folder-path.ts
   function buildFolderPath(folderId, folders) {
     const folder = folders.find((f) => f.id === folderId);
     if (!folder) return "";
@@ -11249,7 +11249,7 @@ ${err2.toString()}`);
     }
   }
 
-  // src/database/types.ts
+  // packages/shared/src/database/types.ts
   var RECENTLY_DELETED_FOLDER_ID = "recently-deleted";
   var RECENTLY_DELETED_FOLDER_PREFIX = "recently-deleted:";
   function getRecentlyDeletedFolderId(sdId) {
@@ -11259,7 +11259,7 @@ ${err2.toString()}`);
     return folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX);
   }
 
-  // src/storage/snapshot-cleanup.ts
+  // packages/shared/src/storage/snapshot-cleanup.ts
   var DEFAULT_POLICY = {
     weeklyForWeeks: 4,
     monthlyForMonths: 12
@@ -11339,7 +11339,7 @@ ${err2.toString()}`);
     return retained;
   }
 
-  // ../../node_modules/.pnpm/fzstd@0.1.1/node_modules/fzstd/esm/index.mjs
+  // node_modules/.pnpm/fzstd@0.1.1/node_modules/fzstd/esm/index.mjs
   var ab = ArrayBuffer;
   var u8 = Uint8Array;
   var u16 = Uint16Array;
@@ -11960,13 +11960,549 @@ ${err2.toString()}`);
     return cct(bufs, ol);
   }
 
-  // src/ios-bridge.ts
+  // packages/shared/src/storage/polling-group.ts
+  var DEFAULT_POLLING_GROUP_SETTINGS = {
+    pollRatePerMinute: 120,
+    hitRateMultiplier: 0.25,
+    maxBurstPerSecond: 10,
+    normalPriorityReserve: 0.2,
+    recentEditWindowMs: 5 * 60 * 1e3,
+    // 5 minutes
+    fullRepollIntervalMs: 30 * 60 * 1e3,
+    // 30 minutes
+    fastPathMaxDelayMs: 60 * 1e3
+    // 60 seconds
+  };
+  function mergePollingSettings(base, override) {
+    return {
+      ...DEFAULT_POLLING_GROUP_SETTINGS,
+      ...base,
+      ...override
+    };
+  }
+  function entryKey(itemId, itemType, sdId) {
+    return `${sdId}:${itemType}:${itemId}`;
+  }
+  function priorityForReason(reason) {
+    switch (reason) {
+      case "open-item":
+      case "items-list":
+      case "recent-edit":
+        return "high";
+      case "fast-path-handoff":
+      case "full-repoll":
+        return "normal";
+    }
+  }
+  var PollingGroup = class {
+    // entry keys
+    constructor(settings) {
+      __publicField(this, "entries", /* @__PURE__ */ new Map());
+      __publicField(this, "settings");
+      // Track open items per SD and type (union of all windows)
+      // Structure: sdId -> itemType -> Set<itemId>
+      __publicField(this, "openItems", /* @__PURE__ */ new Map());
+      __publicField(this, "itemsInLists", /* @__PURE__ */ new Map());
+      // Track open items per window for multi-window support
+      // Structure: windowId -> sdId -> itemType -> Set<itemId>
+      __publicField(this, "openItemsPerWindow", /* @__PURE__ */ new Map());
+      __publicField(this, "itemsInListsPerWindow", /* @__PURE__ */ new Map());
+      // Rate limiting state
+      __publicField(this, "recentPolls", []);
+      __publicField(this, "RATE_WINDOW_MS", 6e4);
+      // 1 minute window for rate calculation
+      // FIFO queue for ordering within priority levels
+      __publicField(this, "highPriorityQueue", []);
+      // entry keys
+      __publicField(this, "normalPriorityQueue", []);
+      this.settings = settings;
+    }
+    /**
+     * Update settings (e.g., when user changes preferences)
+     */
+    updateSettings(settings) {
+      this.settings = { ...this.settings, ...settings };
+    }
+    /**
+     * Get current settings
+     */
+    getSettings() {
+      return this.settings;
+    }
+    /**
+     * Add an item to the polling group
+     */
+    add(input) {
+      const key = entryKey(input.itemId, input.itemType, input.sdId);
+      const existing = this.entries.get(key);
+      if (existing) {
+        for (const [instanceId, seq] of input.expectedSequences) {
+          const existingSeq = existing.expectedSequences.get(instanceId) ?? 0;
+          if (seq > existingSeq) {
+            existing.expectedSequences.set(instanceId, seq);
+          }
+        }
+        if (priorityForReason(input.reason) === "high" && existing.priority === "normal") {
+          existing.reason = input.reason;
+          existing.priority = "high";
+          this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+          if (!this.highPriorityQueue.includes(key)) {
+            this.highPriorityQueue.push(key);
+          }
+        }
+        return;
+      }
+      const now = Date.now();
+      const priority = this.calculatePriority(input.itemId, input.itemType, input.sdId, input.reason);
+      const entry = {
+        itemId: input.itemId,
+        itemType: input.itemType,
+        sdId: input.sdId,
+        expectedSequences: new Map(input.expectedSequences),
+        caughtUpSequences: /* @__PURE__ */ new Set(),
+        addedAt: now,
+        lastPolledAt: 0,
+        reason: input.reason,
+        priority,
+        hasBeenPolled: false
+      };
+      this.entries.set(key, entry);
+      if (priority === "high") {
+        this.highPriorityQueue.push(key);
+      } else {
+        this.normalPriorityQueue.push(key);
+      }
+    }
+    /**
+     * Remove an item from the polling group
+     */
+    remove(itemId, itemType, sdId) {
+      const key = entryKey(itemId, itemType, sdId);
+      this.entries.delete(key);
+      this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
+      this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+    }
+    /**
+     * Get an entry by itemId, itemType, and sdId
+     */
+    getEntry(itemId, itemType, sdId) {
+      return this.entries.get(entryKey(itemId, itemType, sdId));
+    }
+    /**
+     * Calculate priority based on reason and current state
+     */
+    calculatePriority(itemId, itemType, sdId, reason) {
+      const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
+      if (openItemsForSd?.has(itemId)) {
+        return "high";
+      }
+      const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
+      if (itemsInListsForSd?.has(itemId)) {
+        return "high";
+      }
+      return priorityForReason(reason);
+    }
+    /**
+     * Get the next batch of notes to poll, respecting rate limits and priorities
+     */
+    getNextBatch(maxCount) {
+      const availableCapacity = this.calculateAvailableCapacity();
+      const batchSize = Math.min(maxCount, availableCapacity);
+      if (batchSize <= 0) {
+        return [];
+      }
+      const result = [];
+      const highAvailable = this.highPriorityQueue.length;
+      const normalAvailable = this.normalPriorityQueue.length;
+      let highCapacity;
+      if (normalAvailable === 0) {
+        highCapacity = batchSize;
+      } else if (highAvailable === 0) {
+        highCapacity = 0;
+      } else {
+        const reserveRatio = this.settings.normalPriorityReserve;
+        const maxHighCapacity = Math.ceil(batchSize * (1 - reserveRatio));
+        if (highAvailable >= maxHighCapacity) {
+          highCapacity = maxHighCapacity;
+        } else {
+          highCapacity = Math.min(highAvailable, batchSize);
+        }
+      }
+      let highCount = 0;
+      const highToRemove = [];
+      for (let i = 0; i < this.highPriorityQueue.length && highCount < highCapacity; i++) {
+        const key = this.highPriorityQueue[i];
+        const entry = key ? this.entries.get(key) : void 0;
+        if (entry) {
+          result.push(entry);
+          highCount++;
+          highToRemove.push(i);
+        }
+      }
+      for (let i = highToRemove.length - 1; i >= 0; i--) {
+        const idx = highToRemove[i];
+        if (idx !== void 0) {
+          const [removed] = this.highPriorityQueue.splice(idx, 1);
+          if (removed) {
+            this.highPriorityQueue.push(removed);
+          }
+        }
+      }
+      const normalCapacity = batchSize - result.length;
+      let normalCount = 0;
+      const normalToRemove = [];
+      for (let i = 0; i < this.normalPriorityQueue.length && normalCount < normalCapacity; i++) {
+        const key = this.normalPriorityQueue[i];
+        const entry = key ? this.entries.get(key) : void 0;
+        if (entry) {
+          result.push(entry);
+          normalCount++;
+          normalToRemove.push(i);
+        }
+      }
+      for (let i = normalToRemove.length - 1; i >= 0; i--) {
+        const idx = normalToRemove[i];
+        if (idx !== void 0) {
+          const [removed] = this.normalPriorityQueue.splice(idx, 1);
+          if (removed) {
+            this.normalPriorityQueue.push(removed);
+          }
+        }
+      }
+      return result;
+    }
+    /**
+     * Calculate available polling capacity based on rate limit and recent hits
+     */
+    calculateAvailableCapacity() {
+      const now = Date.now();
+      this.recentPolls = this.recentPolls.filter((p) => now - p.timestamp < this.RATE_WINDOW_MS);
+      let effectivePolls = 0;
+      for (const poll of this.recentPolls) {
+        if (poll.wasHit) {
+          effectivePolls += this.settings.hitRateMultiplier;
+        } else {
+          effectivePolls += 1;
+        }
+      }
+      const remaining = this.settings.pollRatePerMinute - effectivePolls;
+      return Math.min(Math.max(0, Math.floor(remaining)), this.settings.maxBurstPerSecond);
+    }
+    /**
+     * Mark an item as polled
+     */
+    markPolled(itemId, itemType, sdId, wasHit) {
+      const key = entryKey(itemId, itemType, sdId);
+      const entry = this.entries.get(key);
+      if (entry) {
+        entry.lastPolledAt = Date.now();
+        entry.hasBeenPolled = true;
+      }
+      this.recentPolls.push({
+        timestamp: Date.now(),
+        wasHit
+      });
+    }
+    /**
+     * Update the actual sequence we received for an instance.
+     * If the actual sequence >= expected, marks the instance as caught up.
+     *
+     * @param itemId Item ID
+     * @param itemType Item type
+     * @param sdId Storage directory ID
+     * @param instanceId Source instance ID
+     * @param actualSequence The sequence we actually received from CRDT log
+     */
+    updateSequence(itemId, itemType, sdId, instanceId, actualSequence) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        const expectedSeq = entry.expectedSequences.get(instanceId);
+        if (expectedSeq !== void 0 && actualSequence >= expectedSeq) {
+          if (!entry.caughtUpSequences) {
+            entry.caughtUpSequences = /* @__PURE__ */ new Set();
+          }
+          entry.caughtUpSequences.add(instanceId);
+        }
+      }
+    }
+    /**
+     * Add or update expected sequence for an instance
+     */
+    addExpectedSequence(itemId, itemType, sdId, instanceId, sequence) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        const existing = entry.expectedSequences.get(instanceId) ?? 0;
+        if (sequence > existing) {
+          entry.expectedSequences.set(instanceId, sequence);
+        }
+      }
+    }
+    /**
+     * Mark a sequence as caught up (CRDT log has expected sequence)
+     */
+    markSequenceCaughtUp(itemId, itemType, sdId, instanceId) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        if (!entry.caughtUpSequences) {
+          entry.caughtUpSequences = /* @__PURE__ */ new Set();
+        }
+        entry.caughtUpSequences.add(instanceId);
+      }
+    }
+    /**
+     * Check if an item should exit the polling group based on its reason
+     */
+    checkExitCriteria(itemId, itemType, sdId) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (!entry) {
+        return true;
+      }
+      switch (entry.reason) {
+        case "fast-path-handoff": {
+          if (entry.expectedSequences.size === 0) {
+            return true;
+          }
+          for (const instanceId of entry.expectedSequences.keys()) {
+            if (!entry.caughtUpSequences?.has(instanceId)) {
+              return false;
+            }
+          }
+          return true;
+        }
+        case "full-repoll": {
+          return entry.hasBeenPolled;
+        }
+        case "open-item": {
+          const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
+          return !openItemsForSd?.has(itemId);
+        }
+        case "items-list": {
+          const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
+          return !itemsInListsForSd?.has(itemId);
+        }
+        case "recent-edit": {
+          const elapsed = Date.now() - entry.addedAt;
+          return elapsed > this.settings.recentEditWindowMs;
+        }
+      }
+    }
+    /**
+     * Set open items for an SD and item type (union of all windows)
+     */
+    setOpenItems(sdId, itemType, itemIds) {
+      if (!this.openItems.has(sdId)) {
+        this.openItems.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.openItems.get(sdId).set(itemType, itemIds);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Set items in lists for an SD and item type (union of all windows)
+     */
+    setItemsInLists(sdId, itemType, itemIds) {
+      if (!this.itemsInLists.has(sdId)) {
+        this.itemsInLists.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.itemsInLists.get(sdId).set(itemType, itemIds);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Set open items for a specific window
+     */
+    setOpenItemsForWindow(windowId, sdId, itemType, itemIds) {
+      if (!this.openItemsPerWindow.has(windowId)) {
+        this.openItemsPerWindow.set(windowId, /* @__PURE__ */ new Map());
+      }
+      const windowMap = this.openItemsPerWindow.get(windowId);
+      if (!windowMap.has(sdId)) {
+        windowMap.set(sdId, /* @__PURE__ */ new Map());
+      }
+      windowMap.get(sdId).set(itemType, itemIds);
+      this.rebuildOpenItemsUnion(sdId, itemType);
+    }
+    /**
+     * Set items in lists for a specific window
+     */
+    setItemsInListsForWindow(windowId, sdId, itemType, itemIds) {
+      if (!this.itemsInListsPerWindow.has(windowId)) {
+        this.itemsInListsPerWindow.set(windowId, /* @__PURE__ */ new Map());
+      }
+      const windowMap = this.itemsInListsPerWindow.get(windowId);
+      if (!windowMap.has(sdId)) {
+        windowMap.set(sdId, /* @__PURE__ */ new Map());
+      }
+      windowMap.get(sdId).set(itemType, itemIds);
+      this.rebuildItemsInListsUnion(sdId, itemType);
+    }
+    /**
+     * Remove a window (when it closes)
+     */
+    removeWindow(windowId) {
+      const openItemsForWindow = this.openItemsPerWindow.get(windowId);
+      const itemsInListsForWindow = this.itemsInListsPerWindow.get(windowId);
+      const affectedCombinations = /* @__PURE__ */ new Map();
+      if (openItemsForWindow) {
+        for (const [sdId, typeMap] of openItemsForWindow.entries()) {
+          if (!affectedCombinations.has(sdId)) {
+            affectedCombinations.set(sdId, /* @__PURE__ */ new Set());
+          }
+          for (const itemType of typeMap.keys()) {
+            affectedCombinations.get(sdId).add(itemType);
+          }
+        }
+      }
+      if (itemsInListsForWindow) {
+        for (const [sdId, typeMap] of itemsInListsForWindow.entries()) {
+          if (!affectedCombinations.has(sdId)) {
+            affectedCombinations.set(sdId, /* @__PURE__ */ new Set());
+          }
+          for (const itemType of typeMap.keys()) {
+            affectedCombinations.get(sdId).add(itemType);
+          }
+        }
+      }
+      this.openItemsPerWindow.delete(windowId);
+      this.itemsInListsPerWindow.delete(windowId);
+      for (const [sdId, itemTypes] of affectedCombinations.entries()) {
+        for (const itemType of itemTypes) {
+          this.rebuildOpenItemsUnion(sdId, itemType);
+          this.rebuildItemsInListsUnion(sdId, itemType);
+        }
+      }
+    }
+    /**
+     * Rebuild the open items union for an SD and item type from all windows
+     */
+    rebuildOpenItemsUnion(sdId, itemType) {
+      const union = /* @__PURE__ */ new Set();
+      for (const windowItems of this.openItemsPerWindow.values()) {
+        const itemsForSd = windowItems.get(sdId)?.get(itemType);
+        if (itemsForSd) {
+          for (const itemId of itemsForSd) {
+            union.add(itemId);
+          }
+        }
+      }
+      if (!this.openItems.has(sdId)) {
+        this.openItems.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.openItems.get(sdId).set(itemType, union);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Rebuild the items-in-lists union for an SD and item type from all windows
+     */
+    rebuildItemsInListsUnion(sdId, itemType) {
+      const union = /* @__PURE__ */ new Set();
+      for (const windowItems of this.itemsInListsPerWindow.values()) {
+        const itemsForSd = windowItems.get(sdId)?.get(itemType);
+        if (itemsForSd) {
+          for (const itemId of itemsForSd) {
+            union.add(itemId);
+          }
+        }
+      }
+      if (!this.itemsInLists.has(sdId)) {
+        this.itemsInLists.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.itemsInLists.get(sdId).set(itemType, union);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Update priorities for entries in an SD and item type based on open items / items-in-lists
+     */
+    updatePriorities(sdId, itemType) {
+      const openItemsForSd = this.openItems.get(sdId)?.get(itemType) ?? /* @__PURE__ */ new Set();
+      const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType) ?? /* @__PURE__ */ new Set();
+      for (const [key, entry] of this.entries) {
+        if (entry.sdId !== sdId || entry.itemType !== itemType) continue;
+        const shouldBeHigh = openItemsForSd.has(entry.itemId) || itemsInListsForSd.has(entry.itemId);
+        if (shouldBeHigh && entry.priority === "normal") {
+          entry.priority = "high";
+          this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+          if (!this.highPriorityQueue.includes(key)) {
+            this.highPriorityQueue.push(key);
+          }
+        } else if (!shouldBeHigh && entry.priority === "high") {
+          const reasonPriority = priorityForReason(entry.reason);
+          if (reasonPriority === "normal") {
+            entry.priority = "normal";
+            this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
+            if (!this.normalPriorityQueue.includes(key)) {
+              this.normalPriorityQueue.push(key);
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Get status for UI display (with serializable entries for IPC transport)
+     */
+    getStatus(nextFullRepollIn = null) {
+      const entries = Array.from(this.entries.values());
+      const highPriorityCount = entries.filter((e) => e.priority === "high").length;
+      const normalPriorityCount = entries.filter((e) => e.priority === "normal").length;
+      const now = Date.now();
+      const recentPollsInWindow = this.recentPolls.filter(
+        (p) => now - p.timestamp < this.RATE_WINDOW_MS
+      );
+      const recentHits = recentPollsInWindow.filter((p) => p.wasHit).length;
+      const recentMisses = recentPollsInWindow.filter((p) => !p.wasHit).length;
+      let effectivePolls = 0;
+      for (const poll of recentPollsInWindow) {
+        effectivePolls += poll.wasHit ? this.settings.hitRateMultiplier : 1;
+      }
+      const serializedEntries = entries.map((entry) => ({
+        itemId: entry.itemId,
+        itemType: entry.itemType,
+        sdId: entry.sdId,
+        expectedSequences: Object.fromEntries(entry.expectedSequences),
+        caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
+        addedAt: entry.addedAt,
+        lastPolledAt: entry.lastPolledAt,
+        reason: entry.reason,
+        priority: entry.priority,
+        hasBeenPolled: entry.hasBeenPolled
+      }));
+      return {
+        totalEntries: entries.length,
+        highPriorityCount,
+        normalPriorityCount,
+        entries: serializedEntries,
+        currentRatePerMinute: effectivePolls,
+        recentHits,
+        recentMisses,
+        nextFullRepollIn
+      };
+    }
+    /**
+     * Clear all entries (for testing or reset)
+     */
+    clear() {
+      this.entries.clear();
+      this.highPriorityQueue = [];
+      this.normalPriorityQueue = [];
+      this.recentPolls = [];
+      this.openItems.clear();
+      this.itemsInLists.clear();
+      this.openItemsPerWindow.clear();
+      this.itemsInListsPerWindow.clear();
+    }
+  };
+
+  // packages/shared/src/ios-bridge.ts
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
   var openProjectsDocs = /* @__PURE__ */ new Map();
   var activityWatermarks = /* @__PURE__ */ new Map();
   var noteRefCounts = /* @__PURE__ */ new Map();
   var noteVectorClocks = /* @__PURE__ */ new Map();
+  var pollingGroup = new PollingGroup(
+    mergePollingSettings({
+      pollRatePerMinute: 40,
+      maxBurstPerSecond: 5
+    })
+  );
   function parseLogFilenameHelper(filename) {
     const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
     if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
@@ -13864,6 +14400,75 @@ ${err2.toString()}`);
       const data = base64ToUint8Array(base64Data);
       if (data.length < 4) return false;
       return data[0] === 40 && data[1] === 181 && data[2] === 47 && data[3] === 253;
+    },
+    // MARK: - Polling Group
+    pollingGroupAdd(inputJson) {
+      const parsed = JSON.parse(inputJson);
+      const input = {
+        itemId: parsed.itemId,
+        itemType: parsed.itemType,
+        sdId: parsed.sdId,
+        expectedSequences: new Map(
+          Object.entries(parsed.expectedSequences ?? {}).map(([k, v]) => [k, v])
+        ),
+        reason: parsed.reason
+      };
+      pollingGroup.add(input);
+    },
+    pollingGroupRemove(itemId, itemType, sdId) {
+      pollingGroup.remove(itemId, itemType, sdId);
+    },
+    pollingGroupGetNextBatch(maxCount) {
+      const batch = pollingGroup.getNextBatch(maxCount);
+      const serialized = batch.map((entry) => ({
+        itemId: entry.itemId,
+        itemType: entry.itemType,
+        sdId: entry.sdId,
+        expectedSequences: Object.fromEntries(entry.expectedSequences),
+        caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
+        addedAt: entry.addedAt,
+        lastPolledAt: entry.lastPolledAt,
+        reason: entry.reason,
+        priority: entry.priority,
+        hasBeenPolled: entry.hasBeenPolled
+      }));
+      return JSON.stringify(serialized);
+    },
+    pollingGroupMarkPolled(itemId, itemType, sdId, wasHit) {
+      pollingGroup.markPolled(itemId, itemType, sdId, wasHit);
+    },
+    pollingGroupCheckExitCriteria(itemId, itemType, sdId) {
+      const shouldExit = pollingGroup.checkExitCriteria(itemId, itemType, sdId);
+      if (shouldExit) {
+        pollingGroup.remove(itemId, itemType, sdId);
+      }
+      return shouldExit;
+    },
+    pollingGroupSetOpenItems(sdId, itemType, itemIdsJson) {
+      const itemIds = JSON.parse(itemIdsJson);
+      pollingGroup.setOpenItems(sdId, itemType, new Set(itemIds));
+    },
+    pollingGroupSetItemsInLists(sdId, itemType, itemIdsJson) {
+      const itemIds = JSON.parse(itemIdsJson);
+      pollingGroup.setItemsInLists(sdId, itemType, new Set(itemIds));
+    },
+    pollingGroupGetStatus() {
+      return JSON.stringify(pollingGroup.getStatus());
+    },
+    pollingGroupClear() {
+      pollingGroup.clear();
+    },
+    pollingGroupRunFullRepoll(itemsJson) {
+      const items = JSON.parse(itemsJson);
+      for (const item of items) {
+        pollingGroup.add({
+          itemId: item.itemId,
+          itemType: item.itemType,
+          sdId: item.sdId,
+          expectedSequences: /* @__PURE__ */ new Map(),
+          reason: "full-repoll"
+        });
+      }
     },
     // Internal state (exposed for debugging)
     _openNotes: openNotes,

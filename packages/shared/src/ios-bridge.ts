@@ -55,6 +55,13 @@ import {
 } from './storage/snapshot-cleanup.js';
 import type { SnapshotFileInfo } from './storage/snapshot-reader.js';
 import { decompress as zstdDecompress } from 'fzstd';
+import {
+  PollingGroup,
+  mergePollingSettings,
+  type PollingGroupAddInput,
+  type PollingItemType,
+  type PollingGroupReason,
+} from './storage/polling-group.js';
 
 // Types for folder data exposed to Swift
 interface FolderInfo {
@@ -405,6 +412,18 @@ interface NoteCoveBridge {
   decompressZstd(base64Data: string): string;
   isZstdCompressed(base64Data: string): boolean;
 
+  // Polling Group operations (shared PollingGroup class, iOS-tuned settings)
+  pollingGroupAdd(inputJson: string): void;
+  pollingGroupRemove(itemId: string, itemType: string, sdId: string): void;
+  pollingGroupGetNextBatch(maxCount: number): string;
+  pollingGroupMarkPolled(itemId: string, itemType: string, sdId: string, wasHit: boolean): void;
+  pollingGroupCheckExitCriteria(itemId: string, itemType: string, sdId: string): boolean;
+  pollingGroupSetOpenItems(sdId: string, itemType: string, itemIdsJson: string): void;
+  pollingGroupSetItemsInLists(sdId: string, itemType: string, itemIdsJson: string): void;
+  pollingGroupGetStatus(): string;
+  pollingGroupClear(): void;
+  pollingGroupRunFullRepoll(itemsJson: string): void;
+
   // Internal state
   _openNotes: Map<string, Y.Doc>;
   _openFolderTrees: Map<string, FolderTreeDoc>;
@@ -452,6 +471,16 @@ interface VectorClockEntry {
 }
 type VectorClock = Record<string, VectorClockEntry>;
 const noteVectorClocks = new Map<string, VectorClock>();
+
+// Polling group instance with iOS-tuned settings
+// - Lower poll rate (iOS has 3s tick vs desktop 500ms)
+// - Lower burst cap for battery conservation
+const pollingGroup = new PollingGroup(
+  mergePollingSettings({
+    pollRatePerMinute: 40,
+    maxBurstPerSecond: 5,
+  })
+);
 
 /**
  * Parse a log filename to extract components.
@@ -2986,6 +3015,96 @@ const bridge: NoteCoveBridge = {
     if (data.length < 4) return false;
     // zstd magic: 0x28 0xB5 0x2F 0xFD
     return data[0] === 0x28 && data[1] === 0xb5 && data[2] === 0x2f && data[3] === 0xfd;
+  },
+
+  // MARK: - Polling Group
+
+  pollingGroupAdd(inputJson: string): void {
+    const parsed = JSON.parse(inputJson) as {
+      itemId: string;
+      itemType: string;
+      sdId: string;
+      expectedSequences?: Record<string, number>;
+      reason: string;
+    };
+    const input: PollingGroupAddInput = {
+      itemId: parsed.itemId,
+      itemType: parsed.itemType as PollingItemType,
+      sdId: parsed.sdId,
+      expectedSequences: new Map(
+        Object.entries(parsed.expectedSequences ?? {}).map(([k, v]) => [k, v])
+      ),
+      reason: parsed.reason as PollingGroupReason,
+    };
+    pollingGroup.add(input);
+  },
+
+  pollingGroupRemove(itemId: string, itemType: string, sdId: string): void {
+    pollingGroup.remove(itemId, itemType as PollingItemType, sdId);
+  },
+
+  pollingGroupGetNextBatch(maxCount: number): string {
+    const batch = pollingGroup.getNextBatch(maxCount);
+    const serialized = batch.map((entry) => ({
+      itemId: entry.itemId,
+      itemType: entry.itemType,
+      sdId: entry.sdId,
+      expectedSequences: Object.fromEntries(entry.expectedSequences),
+      caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
+      addedAt: entry.addedAt,
+      lastPolledAt: entry.lastPolledAt,
+      reason: entry.reason,
+      priority: entry.priority,
+      hasBeenPolled: entry.hasBeenPolled,
+    }));
+    return JSON.stringify(serialized);
+  },
+
+  pollingGroupMarkPolled(itemId: string, itemType: string, sdId: string, wasHit: boolean): void {
+    pollingGroup.markPolled(itemId, itemType as PollingItemType, sdId, wasHit);
+  },
+
+  pollingGroupCheckExitCriteria(itemId: string, itemType: string, sdId: string): boolean {
+    const shouldExit = pollingGroup.checkExitCriteria(itemId, itemType as PollingItemType, sdId);
+    if (shouldExit) {
+      pollingGroup.remove(itemId, itemType as PollingItemType, sdId);
+    }
+    return shouldExit;
+  },
+
+  pollingGroupSetOpenItems(sdId: string, itemType: string, itemIdsJson: string): void {
+    const itemIds = JSON.parse(itemIdsJson) as string[];
+    pollingGroup.setOpenItems(sdId, itemType as PollingItemType, new Set(itemIds));
+  },
+
+  pollingGroupSetItemsInLists(sdId: string, itemType: string, itemIdsJson: string): void {
+    const itemIds = JSON.parse(itemIdsJson) as string[];
+    pollingGroup.setItemsInLists(sdId, itemType as PollingItemType, new Set(itemIds));
+  },
+
+  pollingGroupGetStatus(): string {
+    return JSON.stringify(pollingGroup.getStatus());
+  },
+
+  pollingGroupClear(): void {
+    pollingGroup.clear();
+  },
+
+  pollingGroupRunFullRepoll(itemsJson: string): void {
+    const items = JSON.parse(itemsJson) as Array<{
+      itemId: string;
+      itemType: string;
+      sdId: string;
+    }>;
+    for (const item of items) {
+      pollingGroup.add({
+        itemId: item.itemId,
+        itemType: item.itemType as PollingItemType,
+        sdId: item.sdId,
+        expectedSequences: new Map(),
+        reason: 'full-repoll',
+      });
+    }
   },
 
   // Internal state (exposed for debugging)

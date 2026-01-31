@@ -63,24 +63,16 @@ final class BackgroundSyncService: ObservableObject {
     /// How long to protect notes from being overwritten after sync from other instance
     private let recentSyncProtectionSeconds: TimeInterval = 10.0
 
-    /// Polling group: notes waiting for CRDT files to sync from other instances
-    /// Maps noteId -> (sdId, sdURL, instanceId, expectedSequence, addedTime)
-    private var pollingGroup: [String: PollingGroupEntry] = [:]
-
-    /// Polling group entry
-    private struct PollingGroupEntry {
-        let sdId: String
-        let sdURL: URL
-        let instanceId: String
-        let expectedSequence: Int
-        let addedTime: Date
-    }
-
-    /// Polling group timer
+    /// Polling group timer (3-second tick per ADR)
     private var pollingGroupTimer: Timer?
 
     /// How often to check the polling group (seconds)
-    private let pollingGroupInterval: TimeInterval = 10.0
+    /// Per ADR/storage/startup-sync-strategy.md: iOS tick every 3 seconds (vs desktop 500ms)
+    private let pollingGroupInterval: TimeInterval = 3.0
+
+    /// Full repoll timer (30 minutes)
+    private var fullRepollTimer: Timer?
+    private let fullRepollInterval: TimeInterval = 30 * 60
 
     private init() {}
 
@@ -194,6 +186,10 @@ final class BackgroundSyncService: ObservableObject {
             syncState = .complete
         }
 
+        // Start polling group and full repoll timers
+        startPollingGroupTimer()
+        startFullRepollTimer()
+
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
         NSLog("[Startup] fullSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, noteSync=%.1fms (%d notes, avg=%.1fms/note), total=%.1fms",
               crdtInitMs, foldersMs, projectsMs, notesMs, totalNotes, noteAvgMs, totalMs)
@@ -287,11 +283,11 @@ final class BackgroundSyncService: ObservableObject {
                 let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
                 if !hasFiles {
                     addToPollingGroup(
-                        noteId: noteId,
+                        itemId: noteId,
+                        itemType: "note",
                         sdId: sdId,
-                        sdURL: sdURL,
-                        instanceId: entry.instanceId,
-                        expectedSequence: entry.sequence
+                        expectedSequences: [entry.instanceId: entry.sequence],
+                        reason: "fast-path-handoff"
                     )
                 }
             } catch {
@@ -335,8 +331,9 @@ final class BackgroundSyncService: ObservableObject {
         }
         let tasksMs = (CFAbsoluteTimeGetCurrent() - tTasks) * 1000
 
-        // Start polling group timer for any items with pending files
+        // Start polling group and full repoll timers
         startPollingGroupTimer()
+        startFullRepollTimer()
 
         syncState = .complete
 
@@ -529,11 +526,11 @@ final class BackgroundSyncService: ObservableObject {
                 if !hasFiles {
                     print("[BackgroundSyncService] No files from \(entry.instanceId) for \(noteId) yet, adding to polling group")
                     addToPollingGroup(
-                        noteId: noteId,
+                        itemId: noteId,
+                        itemType: "note",
                         sdId: sdId,
-                        sdURL: sdURL,
-                        instanceId: entry.instanceId,
-                        expectedSequence: entry.sequence
+                        expectedSequences: [entry.instanceId: entry.sequence],
+                        reason: "fast-path-handoff"
                     )
                 }
 
@@ -553,27 +550,65 @@ final class BackgroundSyncService: ObservableObject {
         }
     }
 
-    // MARK: - Polling Group
+    // MARK: - Polling Group (Bridge-backed)
+    // Uses shared PollingGroup class via JS bridge for priority-based, rate-limited polling.
+    // Per ADR/storage/startup-sync-strategy.md — same model as desktop, iOS tick every 3 seconds.
 
-    /// Add a note to the polling group for persistent polling
-    private func addToPollingGroup(noteId: String, sdId: String, sdURL: URL, instanceId: String, expectedSequence: Int) {
-        pollingGroup[noteId] = PollingGroupEntry(
-            sdId: sdId,
-            sdURL: sdURL,
-            instanceId: instanceId,
-            expectedSequence: expectedSequence,
-            addedTime: Date()
-        )
+    /// Add an item to the polling group via the JS bridge
+    private func addToPollingGroup(
+        itemId: String,
+        itemType: String,
+        sdId: String,
+        expectedSequences: [String: Int] = [:],
+        reason: String
+    ) {
+        let input: [String: Any] = [
+            "itemId": itemId,
+            "itemType": itemType,
+            "sdId": sdId,
+            "expectedSequences": expectedSequences,
+            "reason": reason
+        ]
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: input),
+              let jsonString = String(data: jsonData, encoding: .utf8) else {
+            print("[BackgroundSyncService] Failed to serialize polling group input")
+            return
+        }
+        crdtManager.getBridge()?.invokeMethod("pollingGroupAdd", withArguments: [jsonString])
         startPollingGroupTimer()
-        print("[BackgroundSyncService] Added \(noteId) to polling group (waiting for \(instanceId)), now tracking \(pollingGroup.count) notes")
+        print("[BackgroundSyncService] Added \(itemId) (\(itemType)) to polling group, reason: \(reason)")
     }
 
-    /// Remove a note from the polling group
-    private func removeFromPollingGroup(noteId: String) {
-        pollingGroup.removeValue(forKey: noteId)
-        if pollingGroup.isEmpty {
-            stopPollingGroupTimer()
+    /// Get the next batch of items to poll from the JS bridge
+    private func getNextPollingBatch(maxCount: Int) -> [[String: Any]] {
+        guard let result = crdtManager.getBridge()?.invokeMethod(
+            "pollingGroupGetNextBatch",
+            withArguments: [maxCount]
+        ),
+        let jsonString = result.toString(),
+        let data = jsonString.data(using: .utf8),
+        let entries = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
         }
+        return entries
+    }
+
+    /// Mark an item as polled and check if it should exit the polling group
+    private func markPolledAndCheckExit(
+        itemId: String,
+        itemType: String,
+        sdId: String,
+        wasHit: Bool
+    ) {
+        crdtManager.getBridge()?.invokeMethod(
+            "pollingGroupMarkPolled",
+            withArguments: [itemId, itemType, sdId, wasHit]
+        )
+        // checkExitCriteria also removes the entry if it should exit
+        crdtManager.getBridge()?.invokeMethod(
+            "pollingGroupCheckExitCriteria",
+            withArguments: [itemId, itemType, sdId]
+        )
     }
 
     /// Start the polling group timer if not already running
@@ -581,7 +616,7 @@ final class BackgroundSyncService: ObservableObject {
         guard pollingGroupTimer == nil else { return }
         pollingGroupTimer = Timer.scheduledTimer(withTimeInterval: pollingGroupInterval, repeats: true) { [weak self] _ in
             _Concurrency.Task { @MainActor in
-                await self?.checkPollingGroup()
+                await self?.pollingGroupTick()
             }
         }
         print("[BackgroundSyncService] Started polling group timer (interval: \(pollingGroupInterval)s)")
@@ -594,59 +629,161 @@ final class BackgroundSyncService: ObservableObject {
         print("[BackgroundSyncService] Stopped polling group timer")
     }
 
-    /// Check notes in the polling group
-    private func checkPollingGroup() async {
-        guard !pollingGroup.isEmpty else { return }
+    /// Run one tick of the polling group — get batch, check filesystem, sync, mark polled
+    private func pollingGroupTick() async {
+        let batch = getNextPollingBatch(maxCount: 5)
+        guard !batch.isEmpty else { return }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else { return }
 
         let now = Date()
-        var syncedNotes: [String] = []
+        var syncedAny = false
 
-        print("[BackgroundSyncService] Checking polling group with \(pollingGroup.count) notes")
+        for entry in batch {
+            guard let itemId = entry["itemId"] as? String,
+                  let itemType = entry["itemType"] as? String,
+                  let sdId = entry["sdId"] as? String else { continue }
 
-        for (noteId, entry) in pollingGroup {
-            // Check if files from the expected instance have arrived
-            if hasFilesFromInstance(noteId: noteId, sdURL: entry.sdURL, instanceId: entry.instanceId) {
-                print("[BackgroundSyncService] Found files from \(entry.instanceId) for \(noteId) in polling group, syncing")
-                do {
-                    _ = try await syncNote(noteId: noteId, sdId: entry.sdId, sdURL: entry.sdURL)
-                    syncedNotes.append(noteId)
+            if itemType == "note" {
+                let expectedSeqs = entry["expectedSequences"] as? [String: Any] ?? [:]
+                var wasHit = false
 
-                    // Track sync and push to editor
-                    recentlySyncedFromOther[noteId] = now
-                    if NoteEditorBridge.shared.currentNoteId == noteId {
-                        // Close the note first - it may be open from editor's initial load
-                        crdtManager.closeNote(noteId: noteId)
+                if expectedSeqs.isEmpty {
+                    // full-repoll or other reason without specific expectations — just sync
+                    do {
+                        let success = try await syncNote(noteId: itemId, sdId: sdId, sdURL: sdURL)
+                        wasHit = success
+                        if success { syncedAny = true }
+                    } catch {
+                        print("[BackgroundSyncService] Polling tick error syncing \(itemId): \(error)")
+                    }
+                } else {
+                    // Check if files from expected instances have arrived
+                    for (instanceId, _) in expectedSeqs {
+                        if hasFilesFromInstance(noteId: itemId, sdURL: sdURL, instanceId: instanceId) {
+                            do {
+                                let success = try await syncNote(noteId: itemId, sdId: sdId, sdURL: sdURL)
+                                wasHit = success
+                                if success {
+                                    syncedAny = true
 
-                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: entry.sdId) {
-                            print("[BackgroundSyncService] Pushing update to editor for note \(noteId) from polling group")
-                            NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
-                            crdtManager.closeNote(noteId: noteId)
-                        } else {
-                            print("[BackgroundSyncService] Failed to load state for editor push of note \(noteId) from polling group")
+                                    // Track sync and push to editor if open
+                                    recentlySyncedFromOther[itemId] = now
+                                    if NoteEditorBridge.shared.currentNoteId == itemId {
+                                        crdtManager.closeNote(noteId: itemId)
+                                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: itemId, sdId: sdId) {
+                                            NoteEditorBridge.shared.pushUpdate(noteId: itemId, updateBase64: stateBase64)
+                                            crdtManager.closeNote(noteId: itemId)
+                                        }
+                                    }
+
+                                    NotificationCenter.default.post(
+                                        name: .noteDidSyncFromOtherInstance,
+                                        object: nil,
+                                        userInfo: ["noteId": itemId]
+                                    )
+                                }
+                            } catch {
+                                print("[BackgroundSyncService] Polling tick error syncing \(itemId): \(error)")
+                            }
+                            break
                         }
                     }
-
-                    NotificationCenter.default.post(
-                        name: .noteDidSyncFromOtherInstance,
-                        object: nil,
-                        userInfo: ["noteId": noteId]
-                    )
-                } catch {
-                    print("[BackgroundSyncService] Error syncing note \(noteId) from polling group: \(error)")
                 }
+
+                markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
+            }
+            // Future: handle "task" itemType similarly
+        }
+
+        if syncedAny {
+            NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        }
+    }
+
+    // MARK: - Polling Group Priority Tracking
+
+    /// Update the open note in the polling group for priority tracking
+    func updateOpenNote(noteId: String?, sdId: String) {
+        let itemIdsJson: String
+        if let noteId = noteId {
+            itemIdsJson = "[\"\(noteId)\"]"
+        } else {
+            itemIdsJson = "[]"
+        }
+        crdtManager.getBridge()?.invokeMethod(
+            "pollingGroupSetOpenItems",
+            withArguments: [sdId, "note", itemIdsJson]
+        )
+    }
+
+    /// Update visible notes in the list for priority tracking
+    func updateVisibleNotes(_ noteIds: [String], sdId: String) {
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: noteIds),
+              let jsonString = String(data: jsonData, encoding: .utf8) else { return }
+        crdtManager.getBridge()?.invokeMethod(
+            "pollingGroupSetItemsInLists",
+            withArguments: [sdId, "note", jsonString]
+        )
+    }
+
+    // MARK: - Full Repoll
+
+    /// Start the full repoll timer (30 minutes)
+    private func startFullRepollTimer() {
+        guard fullRepollTimer == nil else { return }
+        fullRepollTimer = Timer.scheduledTimer(withTimeInterval: fullRepollInterval, repeats: true) { [weak self] _ in
+            _Concurrency.Task { @MainActor in
+                await self?.runFullRepoll()
+            }
+        }
+        print("[BackgroundSyncService] Started full repoll timer (interval: \(fullRepollInterval)s)")
+    }
+
+    /// Stop the full repoll timer
+    private func stopFullRepollTimer() {
+        fullRepollTimer?.invalidate()
+        fullRepollTimer = nil
+    }
+
+    /// Add all known items to the polling group for a single poll pass
+    private func runFullRepoll() async {
+        guard let activeDir = storageManager.activeDirectory else { return }
+        let sdId = activeDir.id
+
+        var items: [[String: String]] = []
+
+        // Get all non-deleted notes from DB
+        if let noteRecords = try? dbManager.getAllNotes() {
+            for record in noteRecords {
+                items.append([
+                    "itemId": record.id,
+                    "itemType": "note",
+                    "sdId": record.sdId
+                ])
             }
         }
 
-        // Remove synced notes from polling group
-        for noteId in syncedNotes {
-            removeFromPollingGroup(noteId: noteId)
+        // Get all tasks from DB
+        if let taskRecords = try? dbManager.getAllTasks() {
+            for record in taskRecords {
+                items.append([
+                    "itemId": record.id,
+                    "itemType": "task",
+                    "sdId": sdId
+                ])
+            }
         }
 
-        // Notify UI if we synced anything
-        if !syncedNotes.isEmpty {
-            NotificationCenter.default.post(name: .notesDidChange, object: nil)
-            print("[BackgroundSyncService] Polling group synced \(syncedNotes.count) notes: \(syncedNotes)")
-        }
+        guard !items.isEmpty else { return }
+
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: items),
+              let jsonString = String(data: jsonData, encoding: .utf8) else { return }
+
+        crdtManager.getBridge()?.invokeMethod("pollingGroupRunFullRepoll", withArguments: [jsonString])
+        startPollingGroupTimer()
+        print("[BackgroundSyncService] Full repoll queued \(items.count) items")
     }
 
     /// Sync notes that changed (detected by SyncMonitor, ActivityMonitor, or local auto-save)
@@ -920,5 +1057,8 @@ final class BackgroundSyncService: ObservableObject {
         failedNotes.removeAll()
         recentlySyncedFromOther.removeAll()
         lastError = nil
+        stopPollingGroupTimer()
+        stopFullRepollTimer()
+        crdtManager.getBridge()?.invokeMethod("pollingGroupClear", withArguments: [])
     }
 }

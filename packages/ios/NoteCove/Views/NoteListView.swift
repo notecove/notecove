@@ -538,6 +538,14 @@ struct NoteListView: View {
                     notes = newNotes
                     print("[NoteListView] Set notes state variable to \(newNotes.count) notes")
 
+                    // Update polling group with visible note IDs for priority tracking
+                    if let activeSdId = storageManager.activeDirectory?.id {
+                        BackgroundSyncService.shared.updateVisibleNotes(
+                            newNotes.map { $0.id },
+                            sdId: activeSdId
+                        )
+                    }
+
                     // Update selectedNote if it exists in the new data
                     // This ensures title/preview updates propagate to the editor
                     if let currentSelected = selectedNote,

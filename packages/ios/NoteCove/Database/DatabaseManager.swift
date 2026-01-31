@@ -1184,6 +1184,23 @@ final class DatabaseManager: ObservableObject {
 
     // MARK: - Task Operations
 
+    /// Fetch all tasks (for polling group full repoll)
+    func getAllTasks() throws -> [TaskRecord] {
+        try pool.read { db in
+            try TaskRecord.fetchAll(db, sql: """
+                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       n.created, n.modified, t.color
+                FROM tasks t
+                INNER JOIN notes n ON t.id = n.id
+                WHERE n.deleted = 0
+                ORDER BY n.modified DESC
+            """)
+        }
+    }
+
     /// Fetch tasks for a project
     func getTasks(projectId: String) throws -> [TaskRecord] {
         try pool.read { db in

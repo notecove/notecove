@@ -31,11 +31,22 @@ class NoteEditorBridge: ObservableObject {
         currentWebView = webView
         currentNoteId = noteId
         print("[NoteEditorBridge] Registered editor for note \(noteId)")
+
+        // Update polling group priority — open note gets high priority
+        if let sdId = StorageDirectoryManager.shared.activeDirectory?.id {
+            BackgroundSyncService.shared.updateOpenNote(noteId: noteId, sdId: sdId)
+        }
     }
 
     /// Called by NoteEditorView when editor closes
     func unregisterEditor() {
         print("[NoteEditorBridge] Unregistered editor for note \(currentNoteId ?? "nil")")
+
+        // Clear open note priority before nilling out the state
+        if let sdId = StorageDirectoryManager.shared.activeDirectory?.id {
+            BackgroundSyncService.shared.updateOpenNote(noteId: nil, sdId: sdId)
+        }
+
         currentWebView = nil
         currentNoteId = nil
     }
