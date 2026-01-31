@@ -1172,6 +1172,31 @@ final class BackgroundSyncService: ObservableObject {
         reconciliationState = .idle
     }
 
+    // MARK: - User-triggered Re-sync
+
+    /// Re-sync all notes from disk. Resets activity watermarks so incremental sync
+    /// starts fresh afterward. Called from Settings > Re-sync All Notes.
+    func resync() async throws {
+        NSLog("[Resync] User-triggered full re-sync starting")
+
+        // Reset activity watermarks so next incremental sync starts fresh
+        if let activeDir = storageManager.activeDirectory,
+           let sdURL = activeDir.url {
+            let activityDir = sdURL.appendingPathComponent("activity")
+            let activitySync = ActivitySync(
+                activityDir: activityDir,
+                ownInstanceId: InstanceID.shared.id,
+                ownProfileId: ProfileID.shared.id
+            )
+            activitySync.resetWatermarks()
+            NSLog("[Resync] Activity watermarks reset")
+        }
+
+        // Run full sync (updates syncState with progress)
+        let synced = try await fullSync()
+        NSLog("[Resync] Full re-sync complete: %d notes synced", synced)
+    }
+
     /// Reset sync state (e.g., when switching storage directories)
     func reset() {
         syncState = .notStarted

@@ -106,6 +106,11 @@ struct SettingsView: View {
     @State private var showingRemoveConfirmation = false
     @State private var sdToRemove: StorageDirectoryInfo?
 
+    // Re-sync
+    @ObservedObject private var syncService = BackgroundSyncService.shared
+    @State private var showingResyncConfirmation = false
+    @State private var showingResyncProgress = false
+
     // User settings
     @State private var username: String = ""
     @State private var userHandle: String = ""
@@ -293,6 +298,19 @@ struct SettingsView: View {
                     Text("Swipe left on a storage location to rename or remove it. The active location is used for new notes.")
                 }
 
+                // Data section
+                Section {
+                    Button(role: .destructive) {
+                        showingResyncConfirmation = true
+                    } label: {
+                        Label("Re-sync All Notes", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                } header: {
+                    Text("Data")
+                } footer: {
+                    Text("Re-syncs all notes from storage files. Use this if notes appear out of date or missing.")
+                }
+
                 #if DEBUG
                 // Debug utilities (DEBUG builds only)
                 Section {
@@ -388,6 +406,37 @@ struct SettingsView: View {
                 }
             } message: {
                 Text("This will remove the storage location from NoteCove. Your notes will not be deleted and you can add this location again later.")
+            }
+            .alert("Re-sync All Notes?", isPresented: $showingResyncConfirmation) {
+                Button("Cancel", role: .cancel) { }
+                Button("Re-sync", role: .destructive) {
+                    showingResyncProgress = true
+                    _Concurrency.Task {
+                        do {
+                            try await syncService.resync()
+                        } catch {
+                            NSLog("[Settings] Re-sync failed: %@", error.localizedDescription)
+                        }
+                    }
+                }
+            } message: {
+                Text("This will re-read all notes from storage files. The app will remain usable during the sync.")
+            }
+            .sheet(isPresented: $showingResyncProgress) {
+                NavigationStack {
+                    SyncProgressView(syncService: syncService) {
+                        showingResyncProgress = false
+                    }
+                    .navigationTitle("Re-syncing")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Dismiss") {
+                                showingResyncProgress = false
+                            }
+                        }
+                    }
+                }
             }
         }
         .onAppear {
