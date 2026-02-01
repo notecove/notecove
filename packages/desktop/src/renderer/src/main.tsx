@@ -28,7 +28,7 @@ async function initEmojis() {
     console.log('[Main] Initializing emoji registry...');
 
     // Load Unicode emojis from emojibase
-    await loadUnicodeEmojis(registry);
+    loadUnicodeEmojis(registry);
     console.log('[Main] Unicode emojis loaded:', registry.getStats());
 
     // Load Blob emoji pack

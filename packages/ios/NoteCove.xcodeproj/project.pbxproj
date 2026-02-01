@@ -104,7 +104,6 @@ EF5C00E8A66145E096E6D11A /* Base32IdGenerator.swift in Sources */ = {isa = PBXBu
 		E1552CCE7B39BD2297F96FBA /* SnapshotManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0257A25DC8EA126C75D716CE /* SnapshotManager.swift */; };
 		A1B2C3D4E5F6A7B8C9D0E1F2 /* ZstdCompression.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2D3C4B5A6978899001122 /* ZstdCompression.swift */; };
 		B2C3D4E5F6A7B8C9D0E1F2A3 /* zstd in Frameworks */ = {isa = PBXBuildFile; productRef = C3D4E5F6A7B8C9D0E1F2A3B4 /* zstd */; };
-		28CEAE8EFEC3858B16D601E0 /* Resources in Resources */ = {isa = PBXBuildFile; fileRef = 28CEAE8EFEC3858B16D601F0 /* Resources */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -530,6 +529,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 			buildPhases = (
 				43EC99A4F005535DA2034520 /* Build iOS Bridge */,
 				F4F92EB874E6A6BDB9FF87DA /* SwiftLint */,
+				28CEAE8EFEC3858B16D601D0 /* Copy Emoji Resources */,
 				334BBB5C790C3F587D8407DC /* Sources */,
 				22307F784C454FE03ED88E05 /* Resources */,
 				C7ED617FC240221E9A1F9D66 /* Frameworks */,
@@ -608,7 +608,6 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				506097A920F8B9AFDD3C2173 /* ios-editor-bundle.js in Resources */,
 				99BD7EACC1F2164596950FFD /* ios-editor.html in Resources */,
 				AF802C2C53232EB2E538502A /* legal-version.json in Resources */,
-				28CEAE8EFEC3858B16D601E0 /* Resources in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -652,6 +651,24 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "if which swiftlint >/dev/null; then\n  swiftlint\nelse\n  echo \"warning: SwiftLint not installed, download from https://github.com/realm/SwiftLint\"\nfi\n";
+		};
+		28CEAE8EFEC3858B16D601D0 /* Copy Emoji Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy Emoji Resources";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Copy emoji resources to app bundle\necho \"Copying emoji resources...\"\n\nSOURCE_DIR=\"${PROJECT_DIR}/NoteCove/Resources/emojis\"\nDEST_DIR=\"${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/emojis\"\n\nif [ -d \"$SOURCE_DIR\" ]; then\n  mkdir -p \"$DEST_DIR\"\n  cp -R \"$SOURCE_DIR/\" \"$DEST_DIR/\"\n  echo \"Copied emoji resources from $SOURCE_DIR to $DEST_DIR\"\nelse\n  echo \"warning: Emoji resources not found at $SOURCE_DIR\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
