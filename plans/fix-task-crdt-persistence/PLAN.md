@@ -1,6 +1,6 @@
 # Task CRDT Persistence Fix - Implementation Plan
 
-**Overall Progress:** `40%` (Phase A complete. Phase B: B1-B3 complete (desktop task deletion UI, empty trash). Added Phase D for iOS CRUD.)
+**Overall Progress:** `60%` (Phase A complete. Phase B: B1-B3 complete with E2E tests (desktop task deletion UI, empty trash). Added Phase D for iOS CRUD.)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-PLAN-1.md](./QUESTIONS-PLAN-1.md)
@@ -179,8 +179,8 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
 - [x] ✅ Updated trash UI to show combined note + task counts
 - [x] ✅ Added `task.onPermanentDeleted` event listener
 - [x] ✅ Updated browser stubs and web client to include new methods
-- [ ] 🟥 Write test for permanent task deletion (deferred)
-- [ ] 🟥 Write test for relationship cleanup on hard delete (deferred)
+- [x] ✅ Write test for permanent task deletion (task-deletion.spec.ts)
+- [x] ✅ Write test for relationship cleanup on hard delete (task-deletion.spec.ts)
 - [x] ✅ Update PLAN.md with progress
 
 **Files to modify:**
