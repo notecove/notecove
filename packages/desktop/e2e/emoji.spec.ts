@@ -296,8 +296,8 @@ test.describe('Emoji', () => {
     await emojiButton.click();
     await page.waitForTimeout(500);
 
-    // Check if emoji picker dialog appears
-    const emojiPicker = page.locator('[role="dialog"]').filter({ hasText: 'Emojis' });
+    // Check if emoji picker dialog appears (title is "Select Emoji")
+    const emojiPicker = page.locator('[role="dialog"]').filter({ hasText: 'Select Emoji' });
     const isVisible = await emojiPicker.isVisible();
 
     expect(isVisible).toBe(true);
@@ -328,34 +328,18 @@ test.describe('Emoji', () => {
     // Take a screenshot for debugging
     await page.screenshot({ path: '/tmp/emoji-picker-debug.png' });
 
-    // Get the emoji grid container
-    const emojiGrid = emojiPicker.locator('div[style*="grid"]').or(
-      emojiPicker.locator('[role="button"][title*=":"]')
-    );
+    // Count emoji buttons in the grid
+    // The emoji grid shows emoji buttons with role="button"
+    const emojiButtons = await emojiPicker.locator('[role="button"]').count();
 
-    // Count emoji elements in the picker
-    // Emojis can be rendered as:
-    // - <span> with Unicode character
-    // - <img> for custom emojis
-    // - [role="button"] with title containing shortcode
-    const unicodeEmojis = await emojiPicker.locator('span').filter({ hasText: /[\u{1F300}-\u{1F9FF}]/u }).count();
-    const customEmojiImages = await emojiPicker.locator('img').count();
-    const emojiButtons = await emojiPicker.locator('[role="button"][title*=":"]').count();
-
-    console.log('[Test] Found emojis:', {
-      unicodeEmojis,
-      customEmojiImages,
-      emojiButtons,
-      total: unicodeEmojis + customEmojiImages + emojiButtons,
-    });
+    console.log('[Test] Found emoji buttons:', emojiButtons);
 
     // Check the HTML content for debugging
     const pickerHTML = await emojiPicker.innerHTML();
     console.log('[Test] Emoji picker HTML (first 1000 chars):', pickerHTML.substring(0, 1000));
 
-    // There should be emojis in the picker
-    const totalEmojis = unicodeEmojis + customEmojiImages + emojiButtons;
-    expect(totalEmojis).toBeGreaterThan(0);
+    // There should be many emoji buttons (we load 200 by default on "All" tab)
+    expect(emojiButtons).toBeGreaterThan(50); // At least 50 emojis
 
     console.log('[Test] Emoji picker contains emojis test passed');
   });
