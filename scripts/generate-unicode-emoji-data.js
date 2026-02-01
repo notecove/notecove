@@ -137,7 +137,9 @@ async function generateEmojiData() {
       }
     }
 
-    console.log(`[Generate] Processed ${emojis.length} emojis (${skippedRegionalIndicator} regional indicators, ${skippedNoShortcode} without shortcodes skipped)`);
+    console.log(
+      `[Generate] Processed ${emojis.length} emojis (${skippedRegionalIndicator} regional indicators, ${skippedNoShortcode} without shortcodes skipped)`
+    );
 
     // Create output object
     const output = {
@@ -149,21 +151,26 @@ async function generateEmojiData() {
     };
 
     // Write to file
-    const outputPath = path.join(__dirname, '../packages/shared/src/emojis/data/unicode/emojis.json');
+    const outputPath = path.join(
+      __dirname,
+      '../packages/shared/src/emojis/data/unicode/emojis.json'
+    );
     fs.writeFileSync(outputPath, JSON.stringify(output, null, 2));
 
     const elapsed = Date.now() - startTime;
     console.log(`[Generate] ✓ Generated ${outputPath} (${emojis.length} emojis) in ${elapsed}ms`);
 
     // Also copy to iOS
-    const iosPath = path.join(__dirname, '../packages/ios/NoteCove/Resources/emojis/unicode/emojis.json');
+    const iosPath = path.join(
+      __dirname,
+      '../packages/ios/NoteCove/Resources/emojis/unicode/emojis.json'
+    );
     const iosDir = path.dirname(iosPath);
     if (!fs.existsSync(iosDir)) {
       fs.mkdirSync(iosDir, { recursive: true });
     }
     fs.writeFileSync(iosPath, JSON.stringify(output, null, 2));
     console.log(`[Generate] ✓ Copied to ${iosPath}`);
-
   } catch (error) {
     console.error('[Generate] Failed to generate emoji data:', error);
     process.exit(1);

@@ -104,6 +104,7 @@ EF5C00E8A66145E096E6D11A /* Base32IdGenerator.swift in Sources */ = {isa = PBXBu
 		E1552CCE7B39BD2297F96FBA /* SnapshotManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0257A25DC8EA126C75D716CE /* SnapshotManager.swift */; };
 		A1B2C3D4E5F6A7B8C9D0E1F2 /* ZstdCompression.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2D3C4B5A6978899001122 /* ZstdCompression.swift */; };
 		B2C3D4E5F6A7B8C9D0E1F2A3 /* zstd in Frameworks */ = {isa = PBXBuildFile; productRef = C3D4E5F6A7B8C9D0E1F2A3B4 /* zstd */; };
+		28CEAE8EFEC3858B16D601E0 /* Resources in Resources */ = {isa = PBXBuildFile; fileRef = 28CEAE8EFEC3858B16D601F0 /* Resources */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -142,6 +143,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 		255C548184391C53FB2DFA6F /* NoteCoveApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveApp.swift; sourceTree = "<group>"; };
 		26ADFF95122C4217035DF32A /* StorageDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageDirectory.swift; sourceTree = "<group>"; };
 		28CEAE8EFEC3858B16D601FF /* legal-version.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "legal-version.json"; sourceTree = "<group>"; };
+		28CEAE8EFEC3858B16D601F0 /* Resources */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources; sourceTree = "<group>"; };
 		2BCAB6C69E69622ADD045FF2 /* SharedUtilitiesBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedUtilitiesBridgeTests.swift; sourceTree = "<group>"; };
 		2D0B57504566AEF4FF6CC883 /* SharedUtilitiesBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedUtilitiesBridge.swift; sourceTree = "<group>"; };
 		2D450CBEAE62F71D27E77F11 /* TaskDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDetailView.swift; sourceTree = "<group>"; };
@@ -393,6 +395,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				5ED8093F271DB84E91994310 /* Storage */,
 				DFC54AF6DF542081FDEB925B /* Utilities */,
 				C39565999605D5783CD86012 /* Views */,
+				28CEAE8EFEC3858B16D601F0 /* Resources */,
 			);
 			path = NoteCove;
 			sourceTree = "<group>";
@@ -605,6 +608,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				506097A920F8B9AFDD3C2173 /* ios-editor-bundle.js in Resources */,
 				99BD7EACC1F2164596950FFD /* ios-editor.html in Resources */,
 				AF802C2C53232EB2E538502A /* legal-version.json in Resources */,
+				28CEAE8EFEC3858B16D601E0 /* Resources in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

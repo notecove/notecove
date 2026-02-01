@@ -26,6 +26,21 @@ interface EmojibaseSkin {
   tone?: number; // 1-5 for skin tones (light to dark)
 }
 
+// Type for shortcode data returned from emojibase
+// Maps hexcode to shortcode(s) - can be a string or array of strings
+type ShortcodeData = Record<string, string | string[]>;
+
+// Type for generated emoji object
+interface GeneratedEmoji {
+  shortcode: string;
+  unicode: string;
+  category: string;
+  tags: string[];
+  name: string;
+  hexcode: string;
+  variants?: GeneratedEmoji[];
+}
+
 // Map emojibase group number to our category
 function mapEmojibaseGroupToCategory(group: number): string {
   const groupMap: { [key: number]: string } = {
@@ -67,9 +82,10 @@ async function generateEmojiData() {
     ]);
 
     const emojiData = rawEmojiData as EmojibaseData[];
+    const shortcodes = shortcodeData as ShortcodeData;
     console.log(`[Generate] Fetched ${emojiData.length} emojis from emojibase`);
 
-    const emojis: any[] = [];
+    const emojis: GeneratedEmoji[] = [];
     let skippedRegionalIndicator = 0;
     let skippedNoShortcode = 0;
 
@@ -84,36 +100,36 @@ async function generateEmojiData() {
 
       // Get shortcodes for this emoji
       const unicodeKey = hexcode;
-      const rawShortcodes = (shortcodeData as any)[unicodeKey];
+      const rawShortcodes = shortcodes[unicodeKey];
 
       // Normalize shortcodes to always be an array
       // Sometimes emojibase returns a string, sometimes an array
-      const shortcodes = rawShortcodes
+      const normalizedShortcodes = rawShortcodes
         ? Array.isArray(rawShortcodes)
           ? rawShortcodes
           : [rawShortcodes]
         : [];
 
       // Skip if no shortcodes (can't be typed with :shortcode:)
-      if (shortcodes.length === 0) {
+      if (normalizedShortcodes.length === 0) {
         skippedNoShortcode++;
         continue;
       }
 
       // Get primary shortcode
-      const primaryShortcode = shortcodes[0];
+      const primaryShortcode = normalizedShortcodes[0];
 
       // Tags are all shortcodes + label words
       const tags = [
-        ...shortcodes,
+        ...normalizedShortcodes,
         ...(emojibaseEmoji.label ? emojibaseEmoji.label.toLowerCase().split(/\s+/) : []),
       ];
 
       // Process skin tone variants
-      let variants: any[] | undefined;
+      let variants: GeneratedEmoji[] | undefined;
       if (emojibaseEmoji.skins && emojibaseEmoji.skins.length > 0) {
         variants = emojibaseEmoji.skins.map((skin) => {
-          const rawVariantShortcodes = (shortcodeData as any)[skin.hexcode];
+          const rawVariantShortcodes = shortcodes[skin.hexcode];
           // Normalize to array, fallback to base shortcode
           const variantShortcodes = rawVariantShortcodes
             ? Array.isArray(rawVariantShortcodes)
@@ -177,7 +193,7 @@ async function generateEmojiData() {
     // Also copy to iOS
     const iosPath = join(
       __dirname,
-      '../../../../../ios/NoteCove/Resources/emojis/unicode/emojis.json'
+      '../../../../../packages/ios/NoteCove/Resources/emojis/unicode/emojis.json'
     );
     const iosDir = dirname(iosPath);
     if (!existsSync(iosDir)) {
