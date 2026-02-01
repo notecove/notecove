@@ -117,7 +117,7 @@ struct NoteEditorView: View {
             // Custom title with breadcrumb subtitle
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 2) {
-                    Text(displayTitle)
+                    Text(EmojiRenderer.render(displayTitle))
                         .font(.headline)
                         .lineLimit(1)
 
@@ -309,6 +309,9 @@ struct NoteEditorView: View {
         if let webView = editorWebView {
             NoteEditorBridge.shared.registerEditor(webView: webView, noteId: note.id)
         }
+
+        // Load emoji data from bundled files and pass to JavaScript
+        loadAndInjectEmojis()
     }
 
     private func handleEditorError(_ error: String) {
@@ -369,6 +372,67 @@ struct NoteEditorView: View {
                 print("[NoteEditorView] insertEmoji: failed to insert: \(error)")
             } else {
                 print("[NoteEditorView] insertEmoji: inserted :\(shortcode):")
+            }
+        }
+    }
+
+    /// Load emoji data from bundle and inject into JavaScript
+    private func loadAndInjectEmojis() {
+        guard let webView = editorWebView else {
+            print("[NoteEditorView] loadAndInjectEmojis: no webView")
+            return
+        }
+
+        // Load Unicode emojis JSON
+        var unicodeJSON = ""
+        if let unicodeURL = Bundle.main.url(forResource: "emojis/unicode/emojis", withExtension: "json"),
+           let unicodeData = try? Data(contentsOf: unicodeURL),
+           let unicodeString = String(data: unicodeData, encoding: .utf8) {
+            unicodeJSON = unicodeString
+            print("[NoteEditorView] Loaded Unicode emoji JSON (\(unicodeData.count) bytes)")
+        } else {
+            print("[NoteEditorView] Warning: Could not load Unicode emoji JSON")
+        }
+
+        // Load Blob emoji manifest JSON
+        var blobJSON = ""
+        if let blobURL = Bundle.main.url(forResource: "emojis/blob-emoji/manifest", withExtension: "json"),
+           let blobData = try? Data(contentsOf: blobURL),
+           let blobString = String(data: blobData, encoding: .utf8) {
+            blobJSON = blobString
+            print("[NoteEditorView] Loaded Blob emoji JSON (\(blobData.count) bytes)")
+        } else {
+            print("[NoteEditorView] Warning: Could not load Blob emoji JSON")
+        }
+
+        // Escape the JSON strings for JavaScript
+        let escapedUnicodeJSON = unicodeJSON
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "`", with: "\\`")
+            .replacingOccurrences(of: "$", with: "\\$")
+        let escapedBlobJSON = blobJSON
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "`", with: "\\`")
+            .replacingOccurrences(of: "$", with: "\\$")
+
+        // Inject emoji data into JavaScript
+        let js = """
+        (function() {
+            try {
+                const unicodeData = `\(escapedUnicodeJSON)`;
+                const blobData = `\(escapedBlobJSON)`;
+                NoteCoveEditor.loadEmojisFromJSON(unicodeData, blobData);
+            } catch (error) {
+                console.error('[NoteEditorView] Failed to inject emoji data:', error);
+            }
+        })();
+        """
+
+        webView.evaluateJavaScript(js) { result, error in
+            if let error = error {
+                print("[NoteEditorView] Failed to inject emoji data: \(error)")
+            } else {
+                print("[NoteEditorView] Emoji data injected successfully")
             }
         }
     }

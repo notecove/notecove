@@ -30,6 +30,7 @@
 		35308C91F9FB5404E8B3DF76 /* NoteCoveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 255C548184391C53FB2DFA6F /* NoteCoveApp.swift */; };
 		7C8D150B21F84B868788AB26 /* EmojiItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BD0028A7A7D4B25A2E6DD78 /* EmojiItem.swift */; };
 		B7A699FF0B404EEF9BBF1B5E /* EmojiPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F80248B42745979EBE4589 /* EmojiPickerSheet.swift */; };
+		7a71684b46194d3197efc365 /* EmojiRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = f3f89deb3adf4d23bc16e9c2 /* EmojiRenderer.swift */; };
 		3BE3FAD8F20C285D45A9B3C7 /* DatabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753B754BA2E1B24FA88ACF63 /* DatabaseManager.swift */; };
 		3E343150EFE2C941340F9337 /* StandaloneLegalAcceptanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F09CFE82DED30D37BF9D0A69 /* StandaloneLegalAcceptanceView.swift */; };
 		3FEE1BF66093E75748FFF30B /* NoteCoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565C5B989A781C0043491970 /* NoteCoveTests.swift */; };
@@ -164,6 +165,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 		66FA11B67F6593B58F1D1544 /* Note.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Note.swift; sourceTree = "<group>"; };
 		4BD0028A7A7D4B25A2E6DD78 /* EmojiItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiItem.swift; sourceTree = "<group>"; };
 		F3F80248B42745979EBE4589 /* EmojiPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiPickerSheet.swift; sourceTree = "<group>"; };
+		f3f89deb3adf4d23bc16e9c2 /* EmojiRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiRenderer.swift; sourceTree = "<group>"; };
 		6895CF976AD63B9823C0AED4 /* TaskListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListView.swift; sourceTree = "<group>"; };
 		68FE2FB0A9EB4603248BAD46 /* CRDTManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRDTManager.swift; sourceTree = "<group>"; };
 		6AF9E5075BF6E1CD05CFE504 /* TaskStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskStorageTests.swift; sourceTree = "<group>"; };
@@ -452,6 +454,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 			children = (
 				C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */,
 				31165E472DE16D02F4178935 /* DebugLogger.swift */,
+				f3f89deb3adf4d23bc16e9c2 /* EmojiRenderer.swift */,
 				16F5C35C1FB68795A41FFB1F /* InstanceID.swift */,
 				PMOD1001234567890ABCDEF /* ParanoidMode.swift */,
 				1A75355B0A2AC1D54908F339 /* ProfileID.swift */,
@@ -706,6 +709,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				8A1D481DDDDA494ECAEC97F3 /* MediaStorage.swift in Sources */,
 				7C8D150B21F84B868788AB26 /* EmojiItem.swift in Sources */,
 				B7A699FF0B404EEF9BBF1B5E /* EmojiPickerSheet.swift in Sources */,
+				7a71684b46194d3197efc365 /* EmojiRenderer.swift in Sources */,
 				3151CEFB67EE6299D9CB351C /* Note.swift in Sources */,
 				35308C91F9FB5404E8B3DF76 /* NoteCoveApp.swift in Sources */,
 				DD582CD7FF958A3B0F0D1732 /* NoteEditorBridge.swift in Sources */,

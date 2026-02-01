@@ -27,6 +27,13 @@ import { normalizeNoteId } from './utils/id-utils.js';
 import { CollapsibleHeading } from './extensions/ios-collapsible-heading.js';
 import { CollapseDecorations } from './extensions/ios-collapse-decorations.js';
 import {
+  getEmojiRegistry,
+  handleEmojiImageError,
+  loadUnicodeEmojis,
+  loadBlobEmojis,
+  type EmojiPack,
+} from './emojis/index.js';
+import {
   getDateKeywords,
   resolveDateKeyword,
   DATE_PATTERN,
@@ -2996,6 +3003,374 @@ const iOSCommentMark = Mark.create({
 });
 
 /**
+ * iOS Emoji Extension
+ *
+ * Renders emoji shortcodes (e.g., :smile:, :blobwink:) as emojis in the editor.
+ * - Unicode emojis render as native text (😊)
+ * - Custom emojis render as <img> tags
+ *
+ * Uses ProseMirror decorations to replace :shortcode: with rendered emojis
+ * without modifying the document structure itself (keeps :shortcode: in CRDT).
+ */
+
+// Emoji pattern: :shortcode: (any non-whitespace, non-colon characters)
+// Supports symbols like +1, -1, etc.
+const EMOJI_PATTERN = /:([^\s:]+):/g;
+
+const iOSEmoji = Extension.create({
+  name: 'emoji',
+
+  addOptions() {
+    return {
+      suggestion: {
+        char: ':',
+        allowSpaces: false,
+        startOfLine: false,
+        items: ({ query }: { query: string }) => {
+          const registry = getEmojiRegistry();
+
+          if (!query) {
+            // Show popular emojis when no query
+            return registry.getAll().slice(0, 20);
+          }
+
+          try {
+            // Search and filter out skin tone variants for cleaner results
+            const results = registry
+              .search(query)
+              .filter((result) => !/_tone[1-5]$/.test(result.emoji.shortcode));
+
+            // Take top 20 results
+            return results.slice(0, 20).map((result) => result.emoji);
+          } catch (error) {
+            console.error('[iOSEmoji] Search error:', error);
+            return [];
+          }
+        },
+        render: () => {
+          let popup: HTMLElement | null = null;
+          let selectedIndex = 0;
+
+          return {
+            onStart(props: SuggestionProps) {
+              selectedIndex = 0;
+
+              // Create popup
+              popup = document.createElement('div');
+              popup.className = 'emoji-suggestion-popup';
+
+              // Position fixed at bottom (above keyboard area)
+              popup.style.cssText = `
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                background: var(--bg-color, #fff);
+                border-top: 1px solid var(--border-color, #e0e0e0);
+                max-height: 200px;
+                overflow-y: auto;
+                z-index: 10000;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                padding: 12px;
+                box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.1);
+              `;
+
+              renderItems(props);
+              document.body.appendChild(popup);
+            },
+
+            onUpdate(props: SuggestionProps) {
+              if (!popup) return;
+              renderItems(props);
+            },
+
+            onKeyDown(props: SuggestionProps) {
+              if (!popup) return false;
+
+              const items = props.items as any[];
+
+              if (props.event.key === 'ArrowUp') {
+                selectedIndex = (selectedIndex - 1 + items.length) % items.length;
+                renderItems(props);
+                return true;
+              }
+
+              if (props.event.key === 'ArrowDown') {
+                selectedIndex = (selectedIndex + 1) % items.length;
+                renderItems(props);
+                return true;
+              }
+
+              if (props.event.key === 'Enter') {
+                const item = items[selectedIndex];
+                if (item) {
+                  props.command({ id: item.shortcode, label: item.shortcode });
+                }
+                return true;
+              }
+
+              return false;
+            },
+
+            onExit() {
+              if (popup) {
+                popup.remove();
+                popup = null;
+              }
+            },
+          };
+
+          function renderItems(props: SuggestionProps) {
+            if (!popup) return;
+
+            const items = props.items as any[];
+            popup.innerHTML = '';
+
+            if (items.length === 0) {
+              const emptyDiv = document.createElement('div');
+              emptyDiv.textContent = 'No emojis found';
+              emptyDiv.style.cssText = `
+                color: var(--placeholder-color, #999);
+                padding: 8px;
+                width: 100%;
+                text-align: center;
+              `;
+              popup.appendChild(emptyDiv);
+              return;
+            }
+
+            items.forEach((item, index) => {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'emoji-suggestion-item';
+
+              // Display emoji (unicode) or shortcode for custom emojis
+              if (item.unicode) {
+                button.textContent = item.unicode;
+              } else if (item.imageUrl) {
+                const img = document.createElement('img');
+                img.src = item.imageUrl;
+                img.alt = `:${item.shortcode}:`;
+                img.style.cssText = 'width: 32px; height: 32px;';
+                button.appendChild(img);
+              } else {
+                button.textContent = `:${item.shortcode}:`;
+              }
+
+              button.style.cssText = `
+                width: 48px;
+                height: 48px;
+                border: 2px solid ${index === selectedIndex ? 'var(--link-color, #007aff)' : 'transparent'};
+                border-radius: 8px;
+                background: ${index === selectedIndex ? 'rgba(0, 122, 255, 0.1)' : 'transparent'};
+                cursor: pointer;
+                font-size: 32px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+                transition: background-color 0.15s ease, border-color 0.15s ease;
+              `;
+
+              button.addEventListener('click', () => {
+                props.command({ id: item.shortcode, label: item.shortcode });
+              });
+
+              popup!.appendChild(button);
+            });
+          }
+        },
+        command: ({ editor, range, props }: any) => {
+          // Insert :shortcode: at the trigger position
+          editor.chain().focus().deleteRange(range).insertContent(`:${props.id}: `).run();
+        },
+      } as SuggestionOptions,
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      Backspace: () => {
+        const { state, dispatch } = this.editor.view;
+        const { selection } = state;
+        const { $from } = selection;
+
+        // Check if we're at a text position
+        if (selection.empty && $from.parent.isTextblock) {
+          const textBefore = $from.parent.textContent.slice(0, $from.parentOffset);
+
+          // Case 1: Cursor is right after an emoji shortcode (e.g., ":emoji:|")
+          const emojiMatch = textBefore.match(/:([^\s:]+):$/);
+          if (emojiMatch) {
+            // Delete the entire emoji shortcode
+            const from = $from.pos - emojiMatch[0].length;
+            const to = $from.pos;
+
+            if (dispatch) {
+              dispatch(state.tr.delete(from, to));
+            }
+            return true;
+          }
+
+          // Case 2: Cursor is after a space that follows an emoji (e.g., ":emoji: |")
+          // This handles the common case of selecting emoji from picker (which adds trailing space)
+          const emojiWithSpaceMatch = textBefore.match(/:([^\s:]+): $/);
+          if (emojiWithSpaceMatch) {
+            // Delete both the space and the emoji shortcode
+            const from = $from.pos - emojiWithSpaceMatch[0].length;
+            const to = $from.pos;
+
+            if (dispatch) {
+              dispatch(state.tr.delete(from, to));
+            }
+            return true;
+          }
+        }
+
+        // Default backspace behavior
+        return false;
+      },
+    };
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      // Decoration plugin for rendering emojis
+      new Plugin({
+        key: new PluginKey('emoji'),
+        state: {
+          init(_, { doc }) {
+            return findEmojis(doc);
+          },
+          apply(transaction, oldState) {
+            // No document change - return old state
+            if (!transaction.docChanged) {
+              return oldState;
+            }
+
+            // For simplicity, always do a full re-scan on iOS
+            // (incremental updates can be added later if needed for performance)
+            return findEmojis(transaction.doc);
+          },
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state);
+          },
+        },
+      }),
+      // Suggestion plugin for autocomplete
+      Suggestion({
+        editor: this.editor,
+        ...this.options.suggestion,
+      }),
+    ];
+  },
+});
+
+/**
+ * Find all emojis in the document and create decorations
+ */
+function findEmojis(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  const registry = getEmojiRegistry();
+
+  doc.descendants((node, pos) => {
+    // Only process text nodes
+    if (!node.isText || !node.text) {
+      return;
+    }
+
+    const text = node.text;
+    const regex = new RegExp(EMOJI_PATTERN.source, EMOJI_PATTERN.flags);
+    let match: RegExpExecArray | null;
+
+    while ((match = regex.exec(text)) !== null) {
+      const shortcode = match[1];
+      if (!shortcode) continue;
+
+      const from = pos + match.index;
+      const to = from + match[0].length;
+
+      // Look up emoji in registry
+      const emoji = registry.get(shortcode);
+
+      if (emoji) {
+        if (emoji.unicode) {
+          // Unicode emoji - render as native text with styling
+          const unicode = emoji.unicode;
+          const emojiName = emoji.name;
+
+          // Replace the :shortcode: with the actual Unicode emoji
+          decorations.push(
+            Decoration.widget(
+              from,
+              () => {
+                const span = document.createElement('span');
+                span.textContent = unicode;
+                span.className = 'emoji emoji-unicode';
+                span.setAttribute('data-shortcode', shortcode);
+                span.setAttribute('aria-label', emojiName || shortcode);
+                return span;
+              },
+              {
+                side: 0,
+              }
+            )
+          );
+
+          // Hide the original :shortcode: text
+          decorations.push(
+            Decoration.inline(from, to, {
+              class: 'emoji-hidden',
+            })
+          );
+        } else if (emoji.imageUrl) {
+          // Custom emoji - render as <img>
+          const imageUrl = emoji.imageUrl;
+          const emojiName = emoji.name;
+          decorations.push(
+            Decoration.widget(
+              from,
+              () => {
+                const img = document.createElement('img');
+                img.src = imageUrl;
+                img.alt = `:${shortcode}:`;
+                img.className = `emoji emoji-custom${emoji.animated ? ' emoji-animated' : ''}`;
+                img.setAttribute('data-shortcode', shortcode);
+                img.setAttribute('aria-label', emojiName || shortcode);
+                img.loading = 'lazy';
+
+                // Error handling: fallback to :shortcode: if image fails to load
+                img.onerror = () => {
+                  handleEmojiImageError(shortcode, img);
+                };
+
+                return img;
+              },
+              {
+                side: 0,
+              }
+            )
+          );
+
+          // Hide the original :shortcode: text
+          decorations.push(
+            Decoration.inline(from, to, {
+              class: 'emoji-hidden',
+            })
+          );
+        }
+      }
+    }
+  });
+
+  return DecorationSet.create(doc, decorations);
+}
+
+/**
  * Link Context Detection Utilities
  *
  * Determines how web links should be displayed based on their context in the document.
@@ -3825,6 +4200,45 @@ const NoteCoveEditor = {
       return false;
     }
 
+    // Initialize emoji registry
+    try {
+      const registry = getEmojiRegistry();
+      console.log('[NoteCoveEditor] Emoji registry initialized:', registry.getStats());
+    } catch (error) {
+      console.error('[NoteCoveEditor] Failed to initialize emoji registry:', error);
+    }
+
+    // Inject emoji CSS (in case HTML file gets reverted by linters)
+    if (!document.getElementById('emoji-styles')) {
+      const style = document.createElement('style');
+      style.id = 'emoji-styles';
+      style.textContent = `
+        .ProseMirror .emoji {
+          display: inline-block;
+          vertical-align: middle;
+          font-size: 1.25em;
+          line-height: 1;
+        }
+        .ProseMirror .emoji-unicode {
+          font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Android Emoji', 'EmojiSymbols';
+        }
+        .ProseMirror .emoji-custom {
+          width: 1.25em;
+          height: 1.25em;
+          object-fit: contain;
+        }
+        .ProseMirror .emoji-hidden {
+          display: none;
+        }
+        .ProseMirror .emoji-error {
+          color: #ff3b30;
+          font-style: italic;
+          font-size: 0.8em;
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
     // Create Y.Doc BEFORE editor - Collaboration extension needs it at init time
     ydoc = new Y.Doc();
 
@@ -3881,6 +4295,8 @@ const NoteCoveEditor = {
         iOSOEmbedUnfurl,
         // Comment mark extension for comment thread highlighting
         iOSCommentMark,
+        // Emoji extension for :shortcode: rendering
+        iOSEmoji,
       ],
       editorProps: {
         attributes: {
@@ -3946,6 +4362,61 @@ const NoteCoveEditor = {
 
     postToSwift('ready');
     return true;
+  },
+
+  /**
+   * Load emoji data from JSON strings provided by Swift
+   * Called from Swift after loading emoji files from Bundle
+   *
+   * @param unicodeJSON - JSON string containing Unicode emoji data
+   * @param blobJSON - JSON string containing Blob emoji pack manifest
+   */
+  loadEmojisFromJSON(unicodeJSON: string, blobJSON: string) {
+    try {
+      const registry = getEmojiRegistry();
+      console.log('[NoteCoveEditor] Loading emojis from JSON...');
+
+      // Load Unicode emojis
+      try {
+        if (unicodeJSON) {
+          const data = JSON.parse(unicodeJSON);
+          if (data && data.emojis) {
+            registry.registerMany(data.emojis);
+            console.log(`[NoteCoveEditor] Loaded ${data.emojis.length} Unicode emojis`);
+          }
+        } else {
+          console.warn('[NoteCoveEditor] Unicode emoji JSON is empty (non-fatal)');
+        }
+      } catch (error) {
+        console.error('[NoteCoveEditor] Failed to parse Unicode emoji JSON:', error);
+      }
+
+      // Load Blob emoji pack
+      try {
+        if (blobJSON) {
+          const blobPack = JSON.parse(blobJSON) as EmojiPack;
+
+          // Platform-specific URL generator for iOS
+          // Since we're using loadHTMLString with baseURL: nil, we need to use the bundle path
+          const getImageUrl = (filename: string) => `emojis/blob-emoji/${filename}`;
+
+          loadBlobEmojis(registry, blobPack, getImageUrl);
+          console.log(`[NoteCoveEditor] Loaded ${blobPack.emojis.length} Blob emojis`);
+        } else {
+          console.warn('[NoteCoveEditor] Blob emoji JSON is empty (non-fatal)');
+        }
+      } catch (error) {
+        console.error('[NoteCoveEditor] Failed to parse Blob emoji JSON:', error);
+      }
+
+      const stats = registry.getStats();
+      console.log('[NoteCoveEditor] Emoji loading complete:', stats);
+      postToSwift('emojisLoaded', { stats });
+      return true;
+    } catch (error) {
+      console.error('[NoteCoveEditor] Failed to load emojis from JSON:', error);
+      return false;
+    }
   },
 
   /**
@@ -4380,6 +4851,20 @@ const NoteCoveEditor = {
       });
     }, 100);
     postToSwift('imageInserted', { imageId, sdId });
+  },
+
+  // MARK: - Generic Content Insertion
+
+  /**
+   * Insert arbitrary content at the current cursor position
+   * Used by emoji picker and other components that need to insert text/nodes
+   */
+  insertContent(content: string) {
+    if (!editor) {
+      console.error('[NoteCoveEditor] insertContent: editor not initialized');
+      return;
+    }
+    editor.chain().focus().insertContent(content).run();
   },
 
   // MARK: - Table Commands

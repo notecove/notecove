@@ -1036,7 +1036,7 @@ struct NoteRowView: View {
                         .foregroundStyle(.orange)
                 }
 
-                Text(note.title)
+                Text(EmojiRenderer.render(note.title))
                     .font(.headline)
                     .lineLimit(1)
             }
