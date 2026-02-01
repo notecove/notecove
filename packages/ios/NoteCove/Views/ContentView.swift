@@ -43,13 +43,20 @@ struct ContentView: View {
             }
         }
         .onChange(of: storageManager.hasAccess) { _, hasAccess in
-            if hasAccess && needsInitialSync {
+            // Only start sync after onboarding completes, otherwise fullSync
+            // blocks the main actor (~190ms per note) making onboarding UI laggy
+            if hasAccess && needsInitialSync && appState.hasCompletedOnboarding {
+                startInitialSync()
+            }
+        }
+        .onChange(of: appState.hasCompletedOnboarding) { _, completed in
+            if completed && storageManager.hasAccess && needsInitialSync {
                 startInitialSync()
             }
         }
         .onAppear {
-            // Start initial sync if we have access but haven't synced yet
-            if storageManager.hasAccess && needsInitialSync {
+            // Start initial sync if we have access and onboarding is done
+            if storageManager.hasAccess && needsInitialSync && appState.hasCompletedOnboarding {
                 startInitialSync()
             }
         }

@@ -136,15 +136,8 @@ final class StorageDirectoryManager: ObservableObject {
         // Write profile presence file to SD
         await writeProfilePresence(to: url, sdId: info.id)
 
-        // Sync projects from CRDT to database cache
-        NSLog("[StorageDirectoryManager] Starting full project sync for new SD: %@", info.id)
-        do {
-            try await ProjectsSyncManager.shared.fullSync(sdId: info.id)
-            NSLog("[StorageDirectoryManager] Project sync completed for SD: %@", info.id)
-        } catch {
-            NSLog("[StorageDirectoryManager] Project sync failed: %@", error.localizedDescription)
-            // Don't fail registration if sync fails - user can retry later
-        }
+        // Project sync is handled by fullSync (which initializes the CRDT bridge first).
+        // Attempting it here always fails because the bridge isn't initialized yet.
 
         // Read profile presence files from the newly registered SD
         NSLog("[StorageDirectoryManager] Reading profile presence files for new SD: %@", info.id)

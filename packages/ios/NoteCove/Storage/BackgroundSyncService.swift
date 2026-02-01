@@ -60,6 +60,9 @@ final class BackgroundSyncService: ObservableObject {
     private let storageManager = StorageDirectoryManager.shared
     private let projectsSyncManager = ProjectsSyncManager.shared
 
+    /// Whether fullSync is currently running (prevents concurrent syncChangedNotes)
+    private var isFullSyncRunning = false
+
     /// Notes that are pending download
     private var pendingNotes: Set<String> = []
 
@@ -101,6 +104,8 @@ final class BackgroundSyncService: ObservableObject {
     func fullSync() async throws -> Int {
         let tTotal = CFAbsoluteTimeGetCurrent()
         NSLog("🔄 [BackgroundSyncService] fullSync starting...")
+        isFullSyncRunning = true
+        defer { isFullSyncRunning = false }
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
             NSLog("❌ [BackgroundSyncService] No active storage directory!")
@@ -819,6 +824,14 @@ final class BackgroundSyncService: ObservableObject {
         // Log the caller for debugging
         let caller = fromOtherInstance ? "ActivityMonitor" : (fromLocalAutoSave ? "LocalAutoSave" : "SyncMonitor")
         print("[\(logTimestamp())] [BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
+
+        // Skip ALL non-activity syncs while fullSync is running.
+        // SyncMonitor discovers all notes as "changed" and would sync them concurrently with fullSync,
+        // doubling the work and the time (both interleave on the main actor).
+        if isFullSyncRunning && !fromOtherInstance {
+            print("[\(logTimestamp())] [BackgroundSyncService] Skipping syncChangedNotes (\(noteIds.count) notes) - fullSync in progress")
+            return
+        }
 
         // Skip SyncMonitor-triggered re-syncs shortly after fullSync.
         // After fullSync, ActivitySync processes all activity logs (watermarks start at 0 on fresh install)
