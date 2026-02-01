@@ -55,6 +55,7 @@ This is a FEATURE - it prevents context degradation from causing mistakes.
 - **NEVER EVER** skip tests without asking first
 - If tests are broken: FIX THEM, even if unrelated to current work
 - **ALWAYS** ask before running CI, it's expensive in time and CPU and there may be other CI runs going at the same time.
+- When running any form of test, typecheck, format, etc., **ALWAYS** redirect its output to a file. If it passes, you don't need to look at it. if it fails, you don't know what part of the log you need, so better to have all of it.
 
 ## Test-Driven Development - MANDATORY
 
@@ -76,7 +77,6 @@ This is a FEATURE - it prevents context degradation from causing mistakes.
 - **DO NOT** push to GitHub unless I explicitly tell you to
 - Create feature branch for all work
 - Only merge to main after I approve
-- Commit only after ci-runner passes
 
 ## Plans
 
