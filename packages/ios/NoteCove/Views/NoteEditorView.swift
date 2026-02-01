@@ -484,16 +484,22 @@ struct NoteEditorView: View {
         errorMessage = nil
 
         _Concurrency.Task { @MainActor in
+            #if DEBUG
             let tTotal = CFAbsoluteTimeGetCurrent()
+            #endif
 
             // Flush pending auto-saves from previous note if needed.
             // Waits for JS flushComplete signal rather than a fixed 50ms sleep.
             // On first load (onAppear), flushFirst is false so this is skipped.
             if flushFirst, let webView = editorWebView {
+                #if DEBUG
                 let tFlush = CFAbsoluteTimeGetCurrent()
+                #endif
                 await NoteEditorBridge.shared.flushPendingChanges(webView: webView)
+                #if DEBUG
                 let flushMs = (CFAbsoluteTimeGetCurrent() - tFlush) * 1000
                 NSLog("[NoteLoad] flush=%.1fms", flushMs)
+                #endif
             }
 
             do {
@@ -507,9 +513,11 @@ struct NoteEditorView: View {
                 yjsStateBase64 = state
                 isLoading = false
 
+                #if DEBUG
                 let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
                 NSLog("[NoteLoad] note %@: loadTotal=%.1fms (see CRDTManager breakdown above)",
                       note.id, totalMs)
+                #endif
 
                 // Build breadcrumb path
                 buildBreadcrumbPath()

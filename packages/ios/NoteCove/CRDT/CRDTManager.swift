@@ -701,7 +701,9 @@ final class CRDTManager: ObservableObject {
     ///   - sdId: The storage directory ID where the note is located
     /// - Returns: Base64-encoded Yjs state
     func loadNoteStateForEditor(noteId: String, sdId: String) async throws -> String {
+        #if DEBUG
         let tTotal = CFAbsoluteTimeGetCurrent()
+        #endif
 
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
@@ -724,7 +726,9 @@ final class CRDTManager: ObservableObject {
         }
 
         // Try to load from DB cache first (bridge call — must be main thread)
+        #if DEBUG
         let tCache = CFAbsoluteTimeGetCurrent()
+        #endif
         var cachedVectorClock: String?
         let dbManager = DatabaseManager.shared
         if dbManager.isInitialized,
@@ -739,10 +743,14 @@ final class CRDTManager: ObservableObject {
                 print("[\(logTimestamp())] [CRDTManager] Loaded note \(noteId) from DB cache")
             }
         }
+        #if DEBUG
         let cacheMs = (CFAbsoluteTimeGetCurrent() - tCache) * 1000
+        #endif
 
         // If no DB cache, try filesystem snapshot (bridge calls — must be main thread)
+        #if DEBUG
         let tSnapshot = CFAbsoluteTimeGetCurrent()
+        #endif
         if cachedVectorClock == nil {
             if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
                 if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
@@ -754,7 +762,9 @@ final class CRDTManager: ObservableObject {
                 }
             }
         }
+        #if DEBUG
         let snapshotMs = (CFAbsoluteTimeGetCurrent() - tSnapshot) * 1000
+        #endif
 
         // If still no cache, create a fresh note (bridge call — must be main thread)
         if cachedVectorClock == nil {
@@ -764,14 +774,20 @@ final class CRDTManager: ObservableObject {
 
         // Read log files on a background thread (file I/O: enumerate, read, decompress, base64 encode)
         let logsDir = notesDir.appendingPathComponent("logs")
+        #if DEBUG
         let tLogIO = CFAbsoluteTimeGetCurrent()
+        #endif
         let preparedLogs = try await _Concurrency.Task.detached(priority: .userInitiated) {
             try prepareLogFilesForBridge(logsDir: logsDir)
         }.value
+        #if DEBUG
         let logIOMs = (CFAbsoluteTimeGetCurrent() - tLogIO) * 1000
+        #endif
 
         // Apply log files via bridge on main thread
+        #if DEBUG
         let tBridge = CFAbsoluteTimeGetCurrent()
+        #endif
         let jsCtx = jsContext  // capture for MainActor.run closure
         let (newRecordsApplied, filesProcessed, stateBase64) = try await MainActor.run {
             var newRecords = 0
@@ -809,11 +825,12 @@ final class CRDTManager: ObservableObject {
 
             return (newRecords, fileCount, state)
         }
+        #if DEBUG
         let bridgeMs = (CFAbsoluteTimeGetCurrent() - tBridge) * 1000
-
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
         NSLog("[NoteLoad] note %@: cache=%.1fms, snapshot=%.1fms, logIO=%.1fms, bridge=%.1fms (%d files), total=%.1fms",
               noteId, cacheMs, snapshotMs, logIOMs, bridgeMs, filesProcessed, totalMs)
+        #endif
 
         // Note: We don't close the note here - it stays open for editing
         return stateBase64

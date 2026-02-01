@@ -102,7 +102,9 @@ final class BackgroundSyncService: ObservableObject {
     /// - Returns: Number of notes successfully synced
     @discardableResult
     func fullSync() async throws -> Int {
+        #if DEBUG
         let tTotal = CFAbsoluteTimeGetCurrent()
+        #endif
         NSLog("🔄 [BackgroundSyncService] fullSync starting...")
         isFullSyncRunning = true
         defer { isFullSyncRunning = false }
@@ -116,15 +118,21 @@ final class BackgroundSyncService: ObservableObject {
         NSLog("📁 [BackgroundSyncService] Active SD: %@ at %@", sdId, sdURL.path)
 
         // Initialize CRDT manager if needed
+        #if DEBUG
         let tCRDTInit = CFAbsoluteTimeGetCurrent()
+        #endif
         if !crdtManager.isInitialized {
             NSLog("⚙️ [BackgroundSyncService] Initializing CRDT manager...")
             try crdtManager.initialize()
         }
+        #if DEBUG
         let crdtInitMs = (CFAbsoluteTimeGetCurrent() - tCRDTInit) * 1000
+        #endif
 
         // Sync folders first
+        #if DEBUG
         let tFolders = CFAbsoluteTimeGetCurrent()
+        #endif
         do {
             try await syncFolders(sdId: sdId)
         } catch {
@@ -132,10 +140,14 @@ final class BackgroundSyncService: ObservableObject {
             print("[BackgroundSyncService] Error syncing folders: \(error)")
             // Continue with notes even if folders fail
         }
+        #if DEBUG
         let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000
+        #endif
 
         // Sync projects
+        #if DEBUG
         let tProjects = CFAbsoluteTimeGetCurrent()
+        #endif
         do {
             try await projectsSyncManager.syncProjects(sdId: sdId)
         } catch {
@@ -143,7 +155,9 @@ final class BackgroundSyncService: ObservableObject {
             print("[BackgroundSyncService] Error syncing projects: \(error)")
             // Continue with notes even if projects fail
         }
+        #if DEBUG
         let projectsMs = (CFAbsoluteTimeGetCurrent() - tProjects) * 1000
+        #endif
 
         // Get list of all note IDs
         let noteIds = try listNoteIds(in: sdURL)
@@ -162,7 +176,9 @@ final class BackgroundSyncService: ObservableObject {
         ))
 
         // Sync each note (skip filesystem snapshot writes — they already exist on disk)
+        #if DEBUG
         let tNotes = CFAbsoluteTimeGetCurrent()
+        #endif
         var processedCount = 0
         for noteId in noteIds {
             do {
@@ -190,8 +206,10 @@ final class BackgroundSyncService: ObservableObject {
             ))
             try? await _Concurrency.Task.sleep(nanoseconds: 1_000_000) // 1ms yield for UI updates
         }
+        #if DEBUG
         let notesMs = (CFAbsoluteTimeGetCurrent() - tNotes) * 1000
         let noteAvgMs = totalNotes > 0 ? notesMs / Double(totalNotes) : 0
+        #endif
 
         // Sync task metadata for all tasks (notes with isTask=true)
         do {
@@ -215,9 +233,11 @@ final class BackgroundSyncService: ObservableObject {
         startPollingGroupTimer()
         startFullRepollTimer()
 
+        #if DEBUG
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
         NSLog("[Startup] fullSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, noteSync=%.1fms (%d notes, avg=%.1fms/note), total=%.1fms",
               crdtInitMs, foldersMs, projectsMs, notesMs, totalNotes, noteAvgMs, totalMs)
+        #endif
 
         print("[BackgroundSyncService] Full sync complete: \(syncedCount)/\(totalNotes) synced, \(pendingDownloadCount) pending")
         return syncedCount
@@ -229,7 +249,9 @@ final class BackgroundSyncService: ObservableObject {
     /// Only processes items that changed since last session.
     /// Per ADR/storage/startup-sync-strategy.md — used on warm start when DB is populated.
     func incrementalSync() async throws {
+        #if DEBUG
         let tTotal = CFAbsoluteTimeGetCurrent()
+        #endif
         NSLog("🔄 [BackgroundSyncService] incrementalSync starting...")
 
         guard let activeDir = storageManager.activeDirectory,
@@ -241,36 +263,50 @@ final class BackgroundSyncService: ObservableObject {
         let sdId = activeDir.id
 
         // Initialize CRDT manager if needed (loads JS bridge + restores watermarks from DB)
+        #if DEBUG
         let tCRDTInit = CFAbsoluteTimeGetCurrent()
+        #endif
         if !crdtManager.isInitialized {
             NSLog("⚙️ [BackgroundSyncService] Initializing CRDT manager...")
             try crdtManager.initialize()
         }
+        #if DEBUG
         let crdtInitMs = (CFAbsoluteTimeGetCurrent() - tCRDTInit) * 1000
+        #endif
 
         // Yield to main thread so GRDB observation callbacks can deliver
         // cached notes to the UI before we start any expensive work
         await _Concurrency.Task.yield()
 
         // Always sync low-cardinality singletons (cheap, no watermark needed)
+        #if DEBUG
         let tFolders = CFAbsoluteTimeGetCurrent()
+        #endif
         do {
             try await syncFolders(sdId: sdId)
         } catch {
             NSLog("⚠️ [BackgroundSyncService] Error syncing folders: %@", error.localizedDescription)
         }
+        #if DEBUG
         let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000
+        #endif
 
+        #if DEBUG
         let tProjects = CFAbsoluteTimeGetCurrent()
+        #endif
         do {
             try await projectsSyncManager.syncProjects(sdId: sdId)
         } catch {
             NSLog("⚠️ [BackgroundSyncService] Error syncing projects: %@", error.localizedDescription)
         }
+        #if DEBUG
         let projectsMs = (CFAbsoluteTimeGetCurrent() - tProjects) * 1000
+        #endif
 
         // Process activity logs since last watermark
+        #if DEBUG
         let tActivity = CFAbsoluteTimeGetCurrent()
+        #endif
         let activityDir = sdURL.appendingPathComponent("activity")
         let activitySync = ActivitySync(
             activityDir: activityDir,
@@ -278,10 +314,14 @@ final class BackgroundSyncService: ObservableObject {
             ownProfileId: ProfileID.shared.id
         )
         let entries = activitySync.syncFromOtherInstances()
+        #if DEBUG
         let activityMs = (CFAbsoluteTimeGetCurrent() - tActivity) * 1000
+        #endif
 
         // Sync changed notes from activity entries
+        #if DEBUG
         let tNotes = CFAbsoluteTimeGetCurrent()
+        #endif
         let noteEntries = entries.filter { $0.itemType == "note" }
         var noteSyncCount = 0
 
@@ -319,10 +359,14 @@ final class BackgroundSyncService: ObservableObject {
                 print("[BackgroundSyncService] Error syncing note \(noteId) during incremental sync: \(error)")
             }
         }
+        #if DEBUG
         let notesMs = (CFAbsoluteTimeGetCurrent() - tNotes) * 1000
+        #endif
 
         // Sync changed tasks from activity entries
+        #if DEBUG
         let tTasks = CFAbsoluteTimeGetCurrent()
+        #endif
         let taskEntries = entries.filter { $0.itemType == "task" }
         var taskSyncCount = 0
 
@@ -354,7 +398,9 @@ final class BackgroundSyncService: ObservableObject {
                 }
             }
         }
+        #if DEBUG
         let tasksMs = (CFAbsoluteTimeGetCurrent() - tTasks) * 1000
+        #endif
 
         // Start polling group and full repoll timers
         startPollingGroupTimer()
@@ -362,9 +408,11 @@ final class BackgroundSyncService: ObservableObject {
 
         syncState = .complete
 
+        #if DEBUG
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
         NSLog("[Startup] incrementalSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, activityLog=%.1fms (%d entries), noteSync=%.1fms (%d notes), taskSync=%.1fms (%d tasks), total=%.1fms",
               crdtInitMs, foldersMs, projectsMs, activityMs, entries.count, notesMs, noteEntriesById.count, tasksMs, taskSyncCount, totalMs)
+        #endif
 
         // Layer 3: Reconciliation backstop (ADR/storage/startup-sync-strategy.md)
         // Compare items on disk vs DB to catch anything missed by activity log
@@ -1119,7 +1167,9 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         let sdId = activeDir.id
+        #if DEBUG
         let tStart = CFAbsoluteTimeGetCurrent()
+        #endif
 
         NSLog("[Reconciliation] Starting for SD: %@", sdId)
 
@@ -1148,8 +1198,10 @@ final class BackgroundSyncService: ObservableObject {
               diskTaskIds.count, dbTaskIds.count, missingTaskIds.count)
 
         guard totalMissing > 0 else {
+            #if DEBUG
             let checkMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000
             NSLog("[Reconciliation] No missing items, completed in %.1fms", checkMs)
+            #endif
             return
         }
 
@@ -1205,9 +1257,11 @@ final class BackgroundSyncService: ObservableObject {
 
         reconciliationState = .completed(synced: syncedCount)
 
+        #if DEBUG
         let totalMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000
         NSLog("[Reconciliation] Completed: synced %d/%d missing items in %.1fms",
               syncedCount, totalMissing, totalMs)
+        #endif
 
         // Auto-dismiss after 3 seconds
         try? await _Concurrency.Task.sleep(nanoseconds: 3_000_000_000)

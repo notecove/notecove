@@ -470,7 +470,9 @@ struct NoteListView: View {
     }
 
     private func startObservingNotes() {
+        #if DEBUG
         let tObserve = CFAbsoluteTimeGetCurrent()
+        #endif
         var firstCallbackReceived = false
 
         // Cancel any existing observation
@@ -534,8 +536,10 @@ struct NoteListView: View {
                 _Concurrency.Task { @MainActor in
                     if !firstCallbackReceived {
                         firstCallbackReceived = true
+                        #if DEBUG
                         let firstCallbackMs = (CFAbsoluteTimeGetCurrent() - tObserve) * 1000
                         NSLog("[Startup] firstListRender=%.1fms (%d notes)", firstCallbackMs, noteRecords.count)
+                        #endif
                     }
 
                     let newNotes = noteRecords.map { Note(from: $0) }
@@ -887,22 +891,30 @@ struct NoteListView: View {
 
     private func loadFolderData() {
         _Concurrency.Task { @MainActor in
+            #if DEBUG
             let tTotal = CFAbsoluteTimeGetCurrent()
+            #endif
             do {
                 let crdtManager = CRDTManager.shared
 
+                #if DEBUG
                 let tInit = CFAbsoluteTimeGetCurrent()
+                #endif
                 if !crdtManager.isInitialized {
                     try crdtManager.initialize()
                 }
+                #if DEBUG
                 let initMs = (CFAbsoluteTimeGetCurrent() - tInit) * 1000
+                #endif
 
                 // Get all storage directories from StorageDirectoryManager
                 let storageDirs = storageManager.registeredDirectories
                 storageDirectoryNames = Dictionary(uniqueKeysWithValues: storageDirs.map { ($0.id, $0.name) })
 
                 // Load folders from all SDs
+                #if DEBUG
                 let tFolders = CFAbsoluteTimeGetCurrent()
+                #endif
                 var allFolders: [FolderInfo] = []
                 for sd in storageDirs {
                     _ = try crdtManager.loadFolderTreeState(sdId: sd.id)
@@ -910,13 +922,17 @@ struct NoteListView: View {
                     allFolders.append(contentsOf: folders)
                     crdtManager.closeFolderTree(sdId: sd.id)
                 }
+                #if DEBUG
                 let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000
+                #endif
 
                 allFolderInfos = allFolders
 
+                #if DEBUG
                 let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
                 NSLog("[Startup] loadFolderData: crdtInit=%.1fms, folderTreeLoad=%.1fms, total=%.1fms (%d SDs, %d folders)",
                       initMs, foldersMs, totalMs, storageDirs.count, allFolders.count)
+                #endif
             } catch {
                 print("[NoteListView] Error loading folder data: \(error)")
             }

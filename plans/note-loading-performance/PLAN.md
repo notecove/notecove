@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase C complete (Step 12 complete — auto-save coordination replaces 50ms sleep)`
+**Overall Progress:** `Phase D complete (Step 13 — final measurement and cleanup done)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -222,10 +222,47 @@ Notes list now appears from DB cache before `restoreAccess()` completes, decoupl
 
 ### Step 13: Final measurement and cleanup
 
-- [ ] 🟥 Re-run full instrumentation with all optimizations (startup + note loading)
-- [ ] 🟥 Compare cumulative before/after timings, document results
-- [ ] 🟥 Gate instrumentation behind `#if DEBUG`
-- [ ] 🟥 Update PLAN.md with final status
+- [x] ✅ Re-run full instrumentation with all optimizations (startup + note loading)
+- [x] ✅ Compare cumulative before/after timings, document results (see below)
+- [x] ✅ Gate instrumentation behind `#if DEBUG` — All timing variables and NSLog calls in CRDTManager.swift, StorageDirectoryManager.swift, BackgroundSyncService.swift (fullSync, incrementalSync, reconcile), NoteListView.swift (startObservingNotes, loadFolderData), NoteEditorView.swift (loadNote)
+- [x] ✅ Update PLAN.md with final status
+
+#### Final Results — Startup (95 notes, 1 SD, iPhone)
+
+| Stage                      | Baseline (230 notes) | Step 4 (230 notes) | Final (95 notes)    | Improvement      |
+| -------------------------- | -------------------- | ------------------ | ------------------- | ---------------- |
+| restoreAccess              | 1,025ms              | 1,074ms            | 1,151ms             | unchanged        |
+| sync                       | 51,643ms (fullSync)  | 85ms (incremental) | 137ms (incremental) | **99.7% faster** |
+| loadFolderData             | 15ms                 | —                  | 20ms                | unchanged        |
+| firstListRender            | 53,434ms             | 1,416ms            | **394ms**           | **99.3% faster** |
+| **Total to notes visible** | **~53s**             | **~1.4s**          | **~0.4s**           | **~130x faster** |
+
+Note: 95 notes vs 230 partially explains the faster firstListRender compared to Step 4. The sync architecture change (Steps 3-7) is the primary driver of the startup improvement.
+
+#### Final Results — Note Loading (per note)
+
+| Note       | Log files | Total     | Bridge  | logIO | Context               |
+| ---------- | --------- | --------- | ------- | ----- | --------------------- |
+| `8f8efr8v` | 41        | 984ms     | 946ms   | 17ms  | 1st load              |
+| `8f8efr8v` | 41        | 971ms     | 936ms   | 16ms  | 2nd load              |
+| `8f8efr8v` | 41        | 967ms     | 932ms   | 17ms  | 3rd load              |
+| `xar82x0x` | 39        | 1,641ms   | 1,616ms | 11ms  | 1st load (cold Y.Doc) |
+| `xar82x0x` | 39        | **156ms** | 133ms   | 10ms  | 2nd load (warm Y.Doc) |
+| `qnen9e6r` | 6         | 620ms     | 587ms   | 4ms   | 1st load              |
+| `qd96bjnx` | 9         | 120ms     | 97ms    | 3ms   |                       |
+| `rmdx7zvq` | 2         | **9ms**   | 4ms     | 3ms   |                       |
+
+**Baseline comparison** (17 log files): sleep=53ms, logs=933ms, total=1,045ms (55ms/file sequential)
+
+**Key findings:**
+
+- **File I/O off main thread**: 17ms for 41 files vs 933ms for 17 files in baseline → **~55x faster per file** (Steps 10-11)
+- **Sleep eliminated**: 53ms → 0ms via signal-based flush coordination (Step 12)
+- **Small/warm notes near-instant**: 9ms (2 files), 120ms (9 files), 156ms (39 files warm)
+- **Bridge time is now the bottleneck**: Yjs update application dominates for notes with many log files. The 41-file note consistently takes ~935ms in the bridge call regardless of load order.
+- **Snapshot compression fixed**: iOS now correctly compresses `.snapshot.zst` files (Step 8), matching the desktop format spec.
+
+**Remaining bottleneck**: Bridge time (Yjs applying log file updates) is proportional to log file count. More aggressive snapshot compaction (creating snapshots after N log files) would directly reduce bridge time for heavy notes. This is noted in Deferred Items.
 
 ---
 
@@ -246,3 +283,4 @@ Performance improvement + bug fix. No website documentation changes needed.
 
 - **Desktop "Reindex Notes" should do full re-sync from disk** — currently only rebuilds FTS5 index. Noted for separate work.
 - **Investigate iOS editing stalls on notes with long CRDT log history** — suspected periodic log replay during editing. Investigate after Phase D.
+- **Aggressive snapshot compaction for heavy notes** — Notes with 39-41 log files take 130-1600ms in the bridge due to Yjs applying many updates. Creating snapshots more frequently (e.g., after 10 log files) would cap bridge time. Related to editing stalls item above.
