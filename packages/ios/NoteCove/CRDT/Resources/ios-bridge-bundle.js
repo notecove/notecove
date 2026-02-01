@@ -12705,6 +12705,28 @@ ${err2.toString()}`);
       }
       return applied;
     },
+    applyMultipleLogFiles(noteId, files, withTracking) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        throw new Error(`Note ${noteId} is not open`);
+      }
+      let totalApplied = 0;
+      for (const file of files) {
+        try {
+          if (withTracking) {
+            totalApplied += bridge.applyLogFileWithTracking(noteId, file.base64Data, file.filename);
+          } else {
+            totalApplied += bridge.applyLogFile(noteId, file.base64Data);
+          }
+        } catch (e) {
+          console.warn(
+            `[ios-bridge] Error applying log file ${file.filename}:`,
+            e instanceof Error ? e.message : e
+          );
+        }
+      }
+      return totalApplied;
+    },
     getDocumentState(noteId) {
       const doc2 = openNotes.get(noteId);
       if (!doc2) {

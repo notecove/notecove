@@ -825,6 +825,12 @@ final class BackgroundSyncService: ObservableObject {
         let caller = fromOtherInstance ? "ActivityMonitor" : (fromLocalAutoSave ? "LocalAutoSave" : "SyncMonitor")
         print("[\(logTimestamp())] [BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
 
+        // Skip if CRDT bridge isn't initialized yet (e.g., SyncMonitor fires before fullSync starts)
+        if !CRDTManager.shared.isInitialized {
+            print("[\(logTimestamp())] [BackgroundSyncService] Skipping syncChangedNotes (\(noteIds.count) notes) - CRDT bridge not initialized")
+            return
+        }
+
         // Skip ALL non-activity syncs while fullSync is running.
         // SyncMonitor discovers all notes as "changed" and would sync them concurrently with fullSync,
         // doubling the work and the time (both interleave on the main actor).
@@ -968,7 +974,8 @@ final class BackgroundSyncService: ObservableObject {
 
     /// List all note IDs from a storage directory
     /// Handles both flat (legacy) and two-level sharded structure
-    /// Sharded: {SD}/notes/{a}/{b}/{noteId}/
+    /// Sharded: {SD}/notes/{a}/{b}/{noteId}/  (1-char shards, canonical)
+    /// Also handles: {SD}/notes/{ab}/{cd}/{noteId}/  (2-char shards, from other code paths)
     /// Flat: {SD}/notes/{noteId}/
     private func listNoteIds(in sdURL: URL) throws -> [String] {
         let notesDir = sdURL.appendingPathComponent("notes")
@@ -977,7 +984,7 @@ final class BackgroundSyncService: ObservableObject {
             return []
         }
 
-        var noteIds: [String] = []
+        var noteIdSet = Set<String>()
 
         let contents = try FileManager.default.contentsOfDirectory(
             at: notesDir,
@@ -992,22 +999,22 @@ final class BackgroundSyncService: ObservableObject {
 
             let name = url.lastPathComponent
 
-            // Check if this is a sharded directory (single character) or a note directory
-            if name.count == 1 {
+            // Shard directories have 1 or 2 character names; note IDs are always longer
+            if name.count <= 2 {
                 // This is a first-level shard directory - scan recursively
                 let shardedNotes = try scanShardedNotes(firstLevelDir: url)
-                noteIds.append(contentsOf: shardedNotes)
+                noteIdSet.formUnion(shardedNotes)
             } else {
                 // This is a direct note directory (flat structure)
-                noteIds.append(name)
+                noteIdSet.insert(name)
             }
         }
 
-        return noteIds
+        return Array(noteIdSet)
     }
 
     /// Scan two-level sharded notes directory structure
-    /// {firstLevelDir}/{b}/{noteId}/
+    /// {firstLevelDir}/{b}/{noteId}/  (1-char or 2-char second-level shards)
     private func scanShardedNotes(firstLevelDir: URL) throws -> [String] {
         var noteIds: [String] = []
 
@@ -1019,7 +1026,7 @@ final class BackgroundSyncService: ObservableObject {
         for secondLevelURL in secondLevelDirs {
             guard let values = try? secondLevelURL.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true,
-                  secondLevelURL.lastPathComponent.count == 1 else {
+                  secondLevelURL.lastPathComponent.count <= 2 else {
                 continue
             }
 

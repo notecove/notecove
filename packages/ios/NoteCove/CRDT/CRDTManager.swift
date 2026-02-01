@@ -769,7 +769,6 @@ final class CRDTManager: ObservableObject {
         let logsDir = notesDir.appendingPathComponent("logs")
         var newRecordsApplied = 0
         var filesProcessed = 0
-        var filesSkipped = 0
 
         if FileManager.default.fileExists(atPath: logsDir.path) {
             let files = try FileManager.default.contentsOfDirectory(
@@ -780,40 +779,34 @@ final class CRDTManager: ObservableObject {
             // Sort by filename (contains timestamp, so lexicographic sort gives chronological order)
             let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
 
+            // Batch: read all log files, then apply in a single bridge call
+            var logFilesArray: [[String: String]] = []
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                guard isCrdtLogFile(filename) else {
-                    continue
-                }
+                guard isCrdtLogFile(filename) else { continue }
 
                 let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
+                logFilesArray.append(["base64Data": base64, "filename": filename])
+            }
 
-                // Apply with tracking - the JS side handles the vector clock logic
-                // It uses sequence numbers to skip already-applied records (matches desktop)
-                let result = bridge.invokeMethod("applyLogFileWithTracking", withArguments: [noteId, base64, filename])
-                let appliedCount = result?.toInt32() ?? 0
-
-                if appliedCount > 0 {
-                    newRecordsApplied += Int(appliedCount)
-                    filesProcessed += 1
-                } else {
-                    filesSkipped += 1
-                }
+            filesProcessed = logFilesArray.count
+            if !logFilesArray.isEmpty {
+                let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, logFilesArray, true])
+                newRecordsApplied = Int(result?.toInt32() ?? 0)
 
                 if let exception = jsContext?.exception {
-                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
+                    print("[CRDTManager] Error in batch log application for \(noteId): \(exception)")
                     jsContext?.exception = nil
                 }
             }
         }
         let logsMs = (CFAbsoluteTimeGetCurrent() - tLogs) * 1000
 
-        let totalFiles = filesProcessed + filesSkipped
         if cachedVectorClock != nil {
-            print("[\(logTimestamp())] [CRDTManager] Note \(noteId): \(newRecordsApplied) new records from \(filesProcessed) files, skipped \(filesSkipped) already-processed files (\(totalFiles) total)")
+            print("[\(logTimestamp())] [CRDTManager] Note \(noteId): \(newRecordsApplied) new records from \(filesProcessed) log files (batch, with tracking)")
         } else {
-            print("[\(logTimestamp())] [CRDTManager] Note \(noteId): loaded \(newRecordsApplied) records from \(totalFiles) files (no cache)")
+            print("[\(logTimestamp())] [CRDTManager] Note \(noteId): loaded \(newRecordsApplied) records from \(filesProcessed) log files (batch, no cache)")
         }
 
         // Get the document state as base64
@@ -834,7 +827,7 @@ final class CRDTManager: ObservableObject {
 
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
         NSLog("[NoteLoad] note %@: cache=%.1fms, snapshot=%.1fms, logs=%.1fms (%d files), state=%.1fms, total=%.1fms",
-              noteId, cacheMs, snapshotMs, logsMs, totalFiles, stateMs, totalMs)
+              noteId, cacheMs, snapshotMs, logsMs, filesProcessed, stateMs, totalMs)
 
         // Note: We don't close the note here - it stays open for editing
         return stateBase64
@@ -1322,6 +1315,8 @@ final class CRDTManager: ObservableObject {
             )
             let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
 
+            // Batch: read all log files, then apply in a single bridge call
+            var logFilesArray: [[String: String]] = []
             for file in sortedFiles {
                 let filename = file.lastPathComponent
                 guard isCrdtLogFile(filename) else { continue }
@@ -1329,17 +1324,15 @@ final class CRDTManager: ObservableObject {
 
                 let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
+                logFilesArray.append(["base64Data": base64, "filename": filename])
+            }
 
-                if cachedVectorClock != nil {
-                    // Incremental: skip already-applied records via vector clock tracking
-                    bridge.invokeMethod("applyLogFileWithTracking", withArguments: [noteId, base64, filename])
-                } else {
-                    // Full: apply all records
-                    bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
-                }
+            if !logFilesArray.isEmpty {
+                let withTracking = cachedVectorClock != nil
+                bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, logFilesArray, withTracking])
 
                 if let exception = jsContext?.exception {
-                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
+                    print("[CRDTManager] Error in batch log application for \(noteId): \(exception)")
                     jsContext?.exception = nil
                 }
             }

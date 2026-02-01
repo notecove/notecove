@@ -197,8 +197,8 @@ final class SyncMonitor: ObservableObject {
 
             let name = itemURL.lastPathComponent
 
-            // Check if this is a sharded directory (single character) or a note directory
-            if name.count == 1 {
+            // Shard directories have 1 or 2 character names; note IDs are always longer
+            if name.count <= 2 {
                 // This is a first-level shard directory - scan recursively
                 try scanShardedNotesForChanges(
                     firstLevelDir: itemURL,
@@ -253,7 +253,7 @@ final class SyncMonitor: ObservableObject {
         for secondLevelURL in secondLevelDirs {
             guard let values = try? secondLevelURL.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true,
-                  secondLevelURL.lastPathComponent.count == 1 else {
+                  secondLevelURL.lastPathComponent.count <= 2 else {
                 continue
             }
 

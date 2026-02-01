@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase C in progress (Step 9 complete — eliminate snapshot double-read)`
+**Overall Progress:** `Phase C in progress (Step 10 complete — batch log file application)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -188,12 +188,14 @@ Notes list now appears from DB cache before `restoreAccess()` completes, decoupl
 
 ### Step 10: Batch log file application via new JS bridge method
 
-- [ ] 🟥 Write test for `applyMultipleLogFiles` in `ios-bridge.ts` (TDD) — empty array, single file, multiple files, files with errors (skip + continue)
-- [ ] 🟥 Implement `applyMultipleLogFiles` — accepts noteId + array of `{base64Data, filename}`, applies all in one bridge call, returns total applied count. On per-file errors: log warning, continue.
-- [ ] 🟥 Update `CRDTManager.loadNoteStateForEditor` to use batch method
-- [ ] 🟥 Verify existing tests pass
-- [ ] 🟥 Re-run on device, compare to previous
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ Write test for `applyMultipleLogFiles` in `ios-bridge.ts` (TDD) — 7 tests: empty array, valid log file creation, single file apply, multiple files accumulation, error handling (skip + continue), multi-record log files, individual vs batch equivalence
+- [x] ✅ Implement `applyMultipleLogFiles` in `ios-bridge.ts` — accepts noteId + array of `{base64Data, filename}` + `withTracking` boolean, applies all in one bridge call, returns total applied count. On per-file errors: logs warning, continues.
+- [x] ✅ Update `CRDTManager.loadNoteInfo` (fullSync path) to use batch method — reads all log files, then single bridge call
+- [x] ✅ Update `CRDTManager.loadNoteStateForEditor` (editor path) to use batch method — same pattern
+- [x] ✅ Rebuild iOS bridge bundle and copy to Xcode resources
+- [x] ✅ Verify existing tests pass (49 iOS bridge tests, 192 iOS tests — same pre-existing failures only)
+- [ ] 🟥 Re-run on device, compare to previous (deferred to Step 13 final measurement)
+- [x] ✅ Update PLAN.md
 
 ### Step 11: Move file I/O off main thread
 

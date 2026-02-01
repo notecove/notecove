@@ -200,6 +200,12 @@ interface NoteCoveBridge {
   createNote(noteId: string): void;
   applyUpdate(noteId: string, updateBase64: string): void;
   applyLogFile(noteId: string, logFileBase64: string): number; // Returns number of updates applied
+  // Apply multiple log files in a single bridge call (reduces Swift↔JS overhead)
+  applyMultipleLogFiles(
+    noteId: string,
+    files: Array<{ base64Data: string; filename: string }>,
+    withTracking: boolean
+  ): number;
   getDocumentState(noteId: string): string;
   extractTitle(stateBase64: string): string;
   extractContent(stateBase64: string): string;
@@ -791,6 +797,37 @@ const bridge: NoteCoveBridge = {
     }
 
     return applied;
+  },
+
+  applyMultipleLogFiles(
+    noteId: string,
+    files: Array<{ base64Data: string; filename: string }>,
+    withTracking: boolean
+  ): number {
+    const doc = openNotes.get(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+
+    let totalApplied = 0;
+
+    for (const file of files) {
+      try {
+        if (withTracking) {
+          totalApplied += bridge.applyLogFileWithTracking(noteId, file.base64Data, file.filename);
+        } else {
+          totalApplied += bridge.applyLogFile(noteId, file.base64Data);
+        }
+      } catch (e) {
+        console.warn(
+          `[ios-bridge] Error applying log file ${file.filename}:`,
+          e instanceof Error ? e.message : e
+        );
+        // Continue with next file
+      }
+    }
+
+    return totalApplied;
   },
 
   getDocumentState(noteId: string): string {
