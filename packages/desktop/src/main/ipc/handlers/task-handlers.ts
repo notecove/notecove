@@ -12,6 +12,7 @@ import { SyncDirectoryStructure } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import type { TaskCache, TaskFilter } from '../../database/task-repository';
 import type { SqliteDatabase } from '../../database';
+import { getShardedPath } from '@notecove/shared';
 
 // Helper to get task repository from database
 function getTaskRepo(ctx: HandlerContext) {
@@ -439,7 +440,10 @@ async function permanentlyDeleteTask(
     } else {
       const path = await import('path');
       const fs = await import('fs/promises');
-      const taskDir = path.join(sd.path, 'notes', taskId);
+      // Tasks use sharded directory structure: tasks/{first}/{second}/{taskId}/
+      const shardedRelativePath = getShardedPath('tasks', taskId);
+      // Remove trailing slash
+      const taskDir = path.join(sd.path, shardedRelativePath.slice(0, -1));
       logMsg(`[permanentlyDeleteTask] Deleting task directory: ${taskDir}`);
 
       try {
