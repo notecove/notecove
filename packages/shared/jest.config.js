@@ -24,8 +24,11 @@ export default {
     '!src/**/index.ts',
     '!src/__manual__/**',
     '!src/ios-editor.ts', // Runs in WKWebView, not testable in Node.js
+    '!src/ios-bridge.ts', // Runs in JavaScriptCore on iOS, not testable in Node.js
     '!src/extensions/ios-collapse-decorations.ts', // Runs in WKWebView, not testable in Node.js
     '!src/extensions/ios-collapsible-heading.ts', // Runs in WKWebView, not testable in Node.js
+    '!src/editor/extensions/**', // Browser-only TipTap extensions, not testable in Node.js
+    '!src/emojis/scripts/**', // Build-time data generation scripts, not runtime code
   ],
   coverageThreshold: {
     global: {

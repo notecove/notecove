@@ -15,6 +15,7 @@ On a fresh install, the user sees the T&C screen **twice** because:
 5. `OnboardingView` starts at `.legalAcceptance` step → shows `LegalAcceptanceView` again
 
 The two views look different because they are completely separate SwiftUI views:
+
 - `LegalAcceptanceView` (used in onboarding): has doc.text icon, `.title` font, background box around summary, custom link buttons
 - `LegalAcceptanceContentView` (used in standalone): `.largeTitle` font, no icon, no background box, different link styling
 
@@ -23,6 +24,7 @@ The two views look different because they are completely separate SwiftUI views:
 The priority check in `ContentView` should be smarter: if the user hasn't completed onboarding, let the onboarding flow handle legal acceptance (it already has a `.legalAcceptance` step). The `StandaloneLegalAcceptanceView` should only appear for users who **have** completed onboarding but need to re-accept.
 
 This means changing `ContentView`'s conditional from:
+
 ```swift
 if appState.needsLegalAcceptance {
     StandaloneLegalAcceptanceView()
@@ -32,6 +34,7 @@ if appState.needsLegalAcceptance {
 ```
 
 To:
+
 ```swift
 if appState.needsLegalAcceptance && appState.hasCompletedOnboarding {
     StandaloneLegalAcceptanceView()

@@ -4,7 +4,12 @@
  * Tests for resolving [[uuid]] links to [[title]] in text.
  */
 
-import { resolveLinks, type NoteTitleResolver } from '../resolve-links.js';
+import {
+  resolveLinks,
+  resolveLinksBatched,
+  type NoteTitleResolver,
+  type BatchNoteTitleResolver,
+} from '../resolve-links.js';
 
 describe('resolveLinks', () => {
   // Mock resolver that returns predictable titles
@@ -150,5 +155,129 @@ describe('resolveLinks', () => {
     const text = 'Link to [[550e8400-e29b-41d4-a716-446655440000]] and [[VQ6EAOI5QdSnFkRmVUQAAA]]';
     const result = await resolveLinks(text, nullResolver);
     expect(result).toBe('Link to [[deleted note]] and [[deleted note]]');
+  });
+});
+
+describe('resolveLinksBatched', () => {
+  const mockBatchResolver: BatchNoteTitleResolver = async (noteIds: string[]) => {
+    const titles: Record<string, string | null> = {
+      '550e8400-e29b-41d4-a716-446655440000': 'My First Note',
+      'a1b2c3d4-e5f6-7890-abcd-ef1234567890': 'Another Note',
+      'd7fb06b1-8a33-44b8-bf4d-b067f4ed43c5': 'Welcome to NoteCove',
+      'deadbeef-dead-beef-dead-beefdeadbeef': null,
+    };
+    const result = new Map<string, string | null>();
+    for (const id of noteIds) {
+      result.set(id, titles[id] ?? null);
+    }
+    return result;
+  };
+
+  it('should return empty array for empty input', async () => {
+    const result = await resolveLinksBatched([], mockBatchResolver);
+    expect(result).toEqual([]);
+  });
+
+  it('should resolve links in title and snippet fields', async () => {
+    const items = [
+      {
+        title: 'See [[550e8400-e29b-41d4-a716-446655440000]]',
+        snippet: 'Also [[a1b2c3d4-e5f6-7890-abcd-ef1234567890]]',
+      },
+    ];
+    const result = await resolveLinksBatched(items, mockBatchResolver);
+    expect(result[0].title).toBe('See [[My First Note]]');
+    expect(result[0].snippet).toBe('Also [[Another Note]]');
+  });
+
+  it('should handle items with no links', async () => {
+    const items = [{ title: 'Plain title', snippet: 'Plain snippet' }];
+    const result = await resolveLinksBatched(items, mockBatchResolver);
+    expect(result[0].title).toBe('Plain title');
+    expect(result[0].snippet).toBe('Plain snippet');
+  });
+
+  it('should handle deleted notes as broken links', async () => {
+    const items = [
+      {
+        title: 'Link to [[deadbeef-dead-beef-dead-beefdeadbeef]]',
+        snippet: 'some text',
+      },
+    ];
+    const result = await resolveLinksBatched(items, mockBatchResolver);
+    expect(result[0].title).toBe('Link to [[deleted note]]');
+  });
+
+  it('should handle multiple items with shared link IDs', async () => {
+    const spy = jest.fn(mockBatchResolver);
+    const items = [
+      { title: 'First [[550e8400-e29b-41d4-a716-446655440000]]' },
+      { title: 'Second [[550e8400-e29b-41d4-a716-446655440000]]' },
+    ];
+    const result = await resolveLinksBatched(items, spy);
+    expect(result[0].title).toBe('First [[My First Note]]');
+    expect(result[1].title).toBe('Second [[My First Note]]');
+    // Should batch-resolve, calling resolver only once
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should preserve other fields on items', async () => {
+    const items = [
+      {
+        title: '[[550e8400-e29b-41d4-a716-446655440000]]',
+        snippet: 'text',
+        rank: 0.95,
+        folderId: 'abc',
+      },
+    ];
+    const result = await resolveLinksBatched(items, mockBatchResolver);
+    expect(result[0].rank).toBe(0.95);
+    expect(result[0].folderId).toBe('abc');
+    expect(result[0].title).toBe('[[My First Note]]');
+  });
+
+  it('should handle items with undefined title or snippet', async () => {
+    const items = [
+      { title: undefined, snippet: '[[550e8400-e29b-41d4-a716-446655440000]]' },
+      { title: '[[a1b2c3d4-e5f6-7890-abcd-ef1234567890]]', snippet: undefined },
+    ];
+    const result = await resolveLinksBatched(items, mockBatchResolver);
+    expect(result[0].title).toBeUndefined();
+    expect(result[0].snippet).toBe('[[My First Note]]');
+    expect(result[1].title).toBe('[[Another Note]]');
+    expect(result[1].snippet).toBeUndefined();
+  });
+
+  it('should handle compact (base64url) UUIDs case-sensitively', async () => {
+    const compactResolver: BatchNoteTitleResolver = async (noteIds: string[]) => {
+      const titles: Record<string, string> = {
+        VQ6EAOI5QdSnFkRmVUQAAA: 'Compact Note',
+      };
+      const result = new Map<string, string | null>();
+      for (const id of noteIds) {
+        result.set(id, titles[id] ?? null);
+      }
+      return result;
+    };
+
+    const items = [{ title: 'See [[VQ6EAOI5QdSnFkRmVUQAAA]]' }];
+    const result = await resolveLinksBatched(items, compactResolver);
+    expect(result[0].title).toBe('See [[Compact Note]]');
+  });
+
+  it('should collect link IDs from both title and snippet', async () => {
+    const spy = jest.fn(mockBatchResolver);
+    const items = [
+      {
+        title: '[[550e8400-e29b-41d4-a716-446655440000]]',
+        snippet: '[[a1b2c3d4-e5f6-7890-abcd-ef1234567890]]',
+      },
+    ];
+    await resolveLinksBatched(items, spy);
+    // Should have both IDs in a single call
+    expect(spy).toHaveBeenCalledTimes(1);
+    const calledWith = spy.mock.calls[0][0] as string[];
+    expect(calledWith).toContain('550e8400-e29b-41d4-a716-446655440000');
+    expect(calledWith).toContain('a1b2c3d4-e5f6-7890-abcd-ef1234567890');
   });
 });
