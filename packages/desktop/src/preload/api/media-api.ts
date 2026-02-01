@@ -1,8 +1,9 @@
 /**
- * Media API (Phase 12)
+ * Media API (Phase 12, updated Phase 8 base32 IDs)
  *
- * Preload API for new ordinal-based media storage.
- * Media is stored per-note or per-task with auto-incrementing ordinals.
+ * Preload API for media storage, co-located with notes/tasks.
+ * Attachment IDs are 26-char Crockford base32 for concurrency safety.
+ * Legacy ordinal-based attachments are supported for backward compatibility.
  *
  * @see packages/desktop/src/main/ipc/handlers/media-handlers.ts
  */
@@ -13,6 +14,8 @@ import { ipcRenderer } from 'electron';
  * Media info returned from list operations
  */
 export interface MediaInfo {
+  attachmentId: string;
+  /** @deprecated Use attachmentId instead */
   ordinal: number;
   filename: string;
   mimeType: string;
@@ -34,10 +37,12 @@ export interface MediaMetadata {
  * Result of saving media
  */
 export interface SaveMediaResult {
+  attachmentId: string;
+  /** @deprecated Use attachmentId instead */
   ordinal: number;
   filename: string;
   metadataFilename: string;
-  mediaRef: string; // "notes_{noteId}_{ordinal}" or "tasks_{taskId}_{ordinal}"
+  mediaRef: string; // "notes_{noteId}_{attachmentId}" or "tasks_{taskId}_{attachmentId}"
 }
 
 /**
@@ -57,7 +62,7 @@ export const mediaApi = {
    * @param data Media binary data
    * @param mimeType MIME type (e.g., 'image/png', 'image/jpeg')
    * @param originalFilename Original filename from user
-   * @returns { ordinal, filename, metadataFilename, mediaRef }
+   * @returns { attachmentId, filename, metadataFilename, mediaRef }
    */
   saveForNote: (
     sdId: string,
@@ -82,7 +87,7 @@ export const mediaApi = {
    * @param data Media binary data
    * @param mimeType MIME type (e.g., 'image/png', 'image/jpeg')
    * @param originalFilename Original filename from user
-   * @returns { ordinal, filename, metadataFilename, mediaRef }
+   * @returns { attachmentId, filename, metadataFilename, mediaRef }
    */
   saveForTask: (
     sdId: string,
@@ -104,79 +109,95 @@ export const mediaApi = {
    * Get media data URL for a note
    * @param sdId Storage directory ID
    * @param noteId Note ID
-   * @param ordinal Media ordinal (0, 1, 2, ...)
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
    * @param mimeType MIME type (e.g., 'image/png', 'image/jpeg')
    * @returns Base64 data URL or null if not found
    */
   getDataUrlForNote: (
     sdId: string,
     noteId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke('media:getDataUrlForNote', sdId, noteId, ordinal, mimeType) as Promise<
-      string | null
-    >,
+    ipcRenderer.invoke(
+      'media:getDataUrlForNote',
+      sdId,
+      noteId,
+      attachmentId,
+      mimeType
+    ) as Promise<string | null>,
 
   /**
    * Get media data URL for a task
    * @param sdId Storage directory ID
    * @param taskId Task ID
-   * @param ordinal Media ordinal (0, 1, 2, ...)
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
    * @param mimeType MIME type (e.g., 'image/png', 'image/jpeg')
    * @returns Base64 data URL or null if not found
    */
   getDataUrlForTask: (
     sdId: string,
     taskId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke('media:getDataUrlForTask', sdId, taskId, ordinal, mimeType) as Promise<
-      string | null
-    >,
+    ipcRenderer.invoke(
+      'media:getDataUrlForTask',
+      sdId,
+      taskId,
+      attachmentId,
+      mimeType
+    ) as Promise<string | null>,
 
   /**
    * Get media file path for a note
    * @param sdId Storage directory ID
    * @param noteId Note ID
-   * @param ordinal Media ordinal (0, 1, 2, ...)
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
    * @param mimeType MIME type
    * @returns File path or null if not found
    */
   getPathForNote: (
     sdId: string,
     noteId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke('media:getPathForNote', sdId, noteId, ordinal, mimeType) as Promise<
-      string | null
-    >,
+    ipcRenderer.invoke(
+      'media:getPathForNote',
+      sdId,
+      noteId,
+      attachmentId,
+      mimeType
+    ) as Promise<string | null>,
 
   /**
    * Get media file path for a task
    * @param sdId Storage directory ID
    * @param taskId Task ID
-   * @param ordinal Media ordinal (0, 1, 2, ...)
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
    * @param mimeType MIME type
    * @returns File path or null if not found
    */
   getPathForTask: (
     sdId: string,
     taskId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke('media:getPathForTask', sdId, taskId, ordinal, mimeType) as Promise<
-      string | null
-    >,
+    ipcRenderer.invoke(
+      'media:getPathForTask',
+      sdId,
+      taskId,
+      attachmentId,
+      mimeType
+    ) as Promise<string | null>,
 
   /**
    * List all media for a note
    * @param sdId Storage directory ID
    * @param noteId Note ID
-   * @returns Array of media info sorted by ordinal
+   * @returns Array of media info
    */
   listForNote: (sdId: string, noteId: string): Promise<MediaInfo[]> =>
     ipcRenderer.invoke('media:listForNote', sdId, noteId) as Promise<MediaInfo[]>,
@@ -185,7 +206,7 @@ export const mediaApi = {
    * List all media for a task
    * @param sdId Storage directory ID
    * @param taskId Task ID
-   * @returns Array of media info sorted by ordinal
+   * @returns Array of media info
    */
   listForTask: (sdId: string, taskId: string): Promise<MediaInfo[]> =>
     ipcRenderer.invoke('media:listForTask', sdId, taskId) as Promise<MediaInfo[]>,
@@ -194,25 +215,47 @@ export const mediaApi = {
    * Delete media for a note
    * @param sdId Storage directory ID
    * @param noteId Note ID
-   * @param ordinal Media ordinal
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
    * @param mimeType MIME type
    */
-  deleteForNote: (sdId: string, noteId: string, ordinal: number, mimeType: string): Promise<void> =>
-    ipcRenderer.invoke('media:deleteForNote', sdId, noteId, ordinal, mimeType) as Promise<void>,
+  deleteForNote: (
+    sdId: string,
+    noteId: string,
+    attachmentId: string | number,
+    mimeType: string
+  ): Promise<void> =>
+    ipcRenderer.invoke(
+      'media:deleteForNote',
+      sdId,
+      noteId,
+      attachmentId,
+      mimeType
+    ) as Promise<void>,
 
   /**
    * Delete media for a task
    * @param sdId Storage directory ID
    * @param taskId Task ID
-   * @param ordinal Media ordinal
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
    * @param mimeType MIME type
    */
-  deleteForTask: (sdId: string, taskId: string, ordinal: number, mimeType: string): Promise<void> =>
-    ipcRenderer.invoke('media:deleteForTask', sdId, taskId, ordinal, mimeType) as Promise<void>,
+  deleteForTask: (
+    sdId: string,
+    taskId: string,
+    attachmentId: string | number,
+    mimeType: string
+  ): Promise<void> =>
+    ipcRenderer.invoke(
+      'media:deleteForTask',
+      sdId,
+      taskId,
+      attachmentId,
+      mimeType
+    ) as Promise<void>,
 
   /**
    * Get media by reference string
-   * Supports both new format (notes_{noteId}_{ordinal}) and legacy format ({hash})
+   * Supports new format (notes_{noteId}_{attachmentId}), ordinal format, and legacy hash format
    * @param sdId Storage directory ID
    * @param mediaRef Media reference string
    * @returns Data URL, MIME type, and metadata, or null if not found
@@ -224,7 +267,7 @@ export const mediaApi = {
    * Open file picker and save selected images for a note
    * @param sdId Storage directory ID
    * @param noteId Note ID
-   * @returns Array of media references (e.g., ["notes_abc123_0", "notes_abc123_1"])
+   * @returns Array of media references
    */
   pickAndSaveForNote: (sdId: string, noteId: string): Promise<string[]> =>
     ipcRenderer.invoke('media:pickAndSaveForNote', sdId, noteId) as Promise<string[]>,
@@ -233,7 +276,7 @@ export const mediaApi = {
    * Open file picker and save selected images for a task
    * @param sdId Storage directory ID
    * @param taskId Task ID
-   * @returns Array of media references (e.g., ["tasks_abc123_0", "tasks_abc123_1"])
+   * @returns Array of media references
    */
   pickAndSaveForTask: (sdId: string, taskId: string): Promise<string[]> =>
     ipcRenderer.invoke('media:pickAndSaveForTask', sdId, taskId) as Promise<string[]>,

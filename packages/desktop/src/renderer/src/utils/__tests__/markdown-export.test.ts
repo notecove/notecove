@@ -1500,6 +1500,7 @@ describe('image export', () => {
           itemType: 'note',
           itemId: 'abc123def456',
           attachmentId: '0',
+          ordinal: 0,
           sdId: 'sd-1',
           alt: 'Photo',
         });
@@ -1521,6 +1522,7 @@ describe('image export', () => {
           itemType: 'task',
           itemId: 'xyz789abc123',
           attachmentId: '2',
+          ordinal: 2,
           sdId: 'sd-1',
           alt: 'Task image',
         });
@@ -1546,6 +1548,7 @@ describe('image export', () => {
           itemType: 'note',
           itemId: 'abcdefghijklmnopqrstuvwxyz',
           attachmentId: '0',
+          ordinal: 0,
           sdId: 'sd-1',
           alt: 'Photo',
         });

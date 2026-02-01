@@ -555,10 +555,12 @@ function escapeHtml(str: string): string {
  * Supports both new ordinal-based and legacy hash-based formats
  */
 export interface ImageReference {
-  // New format fields
+  // New attachment format fields (base32 or ordinal attachmentId)
   itemType?: 'note' | 'task';
   itemId?: string;
   attachmentId?: string;
+  /** @deprecated Use attachmentId instead */
+  ordinal?: number;
 
   // Legacy hash-based format field
   imageId?: string;
@@ -581,6 +583,7 @@ export function extractImageReferences(content: JSONContent): ImageReference[] {
 /**
  * Parse media reference to determine format
  * Returns parsed reference or null if invalid
+ * Supports both base32 attachment IDs and legacy ordinals
  */
 function parseMediaReference(imageId: string): {
   itemType?: 'note' | 'task';
@@ -589,13 +592,11 @@ function parseMediaReference(imageId: string): {
   isLegacy: boolean;
 } {
   // New format: notes_{noteId}_{attachmentId} or tasks_{taskId}_{attachmentId}
-  // attachmentId can be a numeric ordinal or a base32 ID
-  const match = imageId.match(/^(notes|tasks)_(.+)_([a-z0-9]+)$/);
-  if (match) {
+  // attachmentId can be base32 (26-char) or ordinal ("0", "42")
+  const match = imageId.match(/^(notes|tasks)_(.+)_([a-zA-Z0-9]+)$/);
+  if (match && match[1] && match[2] && match[3]) {
     const itemType = match[1] === 'notes' ? 'note' : 'task';
-    const itemId = match[2] ?? '';
-    const attachmentId = match[3] ?? '';
-    return { itemType, itemId, attachmentId, isLegacy: false };
+    return { itemType, itemId: match[2], attachmentId: match[3], isLegacy: false };
   }
 
   // Legacy hash-based format: any other string (hash ID)
@@ -619,16 +620,16 @@ function extractImagesRecursive(node: JSONContent, images: ImageReference[]): vo
           sdId: (node.attrs['sdId'] as string | undefined) ?? null,
           alt: (node.attrs['alt'] as string | undefined) ?? '',
         });
-      } else if (
-        parsed.itemType &&
-        parsed.itemId !== undefined &&
-        parsed.attachmentId !== undefined
-      ) {
-        // New format (with type guard)
+      } else if (parsed.itemType && parsed.itemId !== undefined && parsed.attachmentId !== undefined) {
+        // New attachment format (base32 or ordinal, with type guard)
+        const ordinal = /^\d+$/.test(parsed.attachmentId)
+          ? parseInt(parsed.attachmentId, 10)
+          : -1;
         images.push({
           itemType: parsed.itemType,
           itemId: parsed.itemId,
           attachmentId: parsed.attachmentId,
+          ordinal,
           sdId: (node.attrs['sdId'] as string | undefined) ?? null,
           alt: (node.attrs['alt'] as string | undefined) ?? '',
         });

@@ -21,6 +21,7 @@ import {
   resolveWikilinkMarkers,
   extractTags,
   ImageStorage,
+  MediaStorage,
   SyncDirectoryStructure,
   generateBase32Id,
   type FileSystemAdapter,
@@ -611,7 +612,7 @@ export class ImportService {
   /**
    * Import images referenced in the markdown content
    * Returns a map from original src to { imageId, sdId }
-   * Note: imageId format is now "notes_{noteId}_{ordinal}" for co-located attachments
+   * Note: imageId format is "notes_{noteId}_{base32Id}" for co-located attachments
    */
   private async importImages(
     prosemirrorJson: { type: string; content?: unknown[] },
@@ -630,26 +631,24 @@ export class ImportService {
       return imageMap;
     }
 
-    // Get SD info for ImageStorage
+    // Get SD info for MediaStorage
     const sd = await this.database.getStorageDir(sdId);
     if (!sd) {
       console.warn(`[Import] Storage directory ${sdId} not found, skipping image import`);
       return imageMap;
     }
 
-    // Create ImageStorage instance
+    // Create MediaStorage instance (uses base32 attachment IDs)
     const fsAdapter = new NodeFsAdapter();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
       label: sd.name,
     });
-    const imageStorage = new ImageStorage(fsAdapter, sdStructure);
+    const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
 
     // Get the directory containing the markdown file
     const markdownDir = path.dirname(markdownFilePath);
-
-    let ordinal = 0;
 
     for (const ref of imageRefs) {
       try {
@@ -693,23 +692,22 @@ export class ImportService {
 
         const originalFilename = path.basename(imagePath);
 
-        // Save as attachment (co-located with note)
-        await imageStorage.saveAttachment('note', noteId, ordinal, new Uint8Array(imageData), {
-          filename: originalFilename,
+        // Save as co-located attachment with base32 ID
+        const saveResult = await mediaStorage.saveMedia(
+          'note',
+          noteId,
+          new Uint8Array(imageData),
           mimeType,
-          size: imageData.length,
-          created: Date.now(),
-        });
+          originalFilename
+        );
 
-        // Create reference ID in new format: notes_{noteId}_{ordinal}
-        const imageId = `notes_${noteId}_${ordinal}`;
+        // Create reference ID: notes_{noteId}_{base32Id}
+        const imageId = `notes_${noteId}_${saveResult.attachmentId}`;
 
         // Track the mapping
         imageMap.set(ref.src, { imageId, sdId });
 
         console.log(`[Import] Imported image: ${originalFilename} -> ${imageId}`);
-
-        ordinal++;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[Import] Failed to import image ${ref.src}:`, message);

@@ -127,7 +127,7 @@ export async function exportNotes(
           // Build media reference string
           let mediaRef: string;
           if (ref.itemType && ref.itemId !== undefined && ref.attachmentId !== undefined) {
-            // New format (ordinal or base32)
+            // New attachment format (base32 or ordinal)
             const itemTypeStr = ref.itemType === 'note' ? 'notes' : 'tasks';
             mediaRef = `${itemTypeStr}_${ref.itemId}_${ref.attachmentId}`;
           } else if (ref.imageId) {

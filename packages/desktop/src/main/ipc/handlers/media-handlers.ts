@@ -1,16 +1,17 @@
 /**
- * Media Handlers (Phase 12, updated Phase 19.5)
+ * Media Handlers (Phase 12, updated Phase 19.5, Phase 8 base32 IDs)
  *
- * IPC handlers for new ordinal-based media storage.
- * Media is stored per-note or per-task with auto-incrementing ordinals.
+ * IPC handlers for media storage, co-located with notes/tasks.
+ * Attachment IDs are 26-char Crockford base32 for concurrency safety.
+ * Legacy ordinal-based attachments are supported for backward compatibility.
  *
- * Storage structure (Phase 19.5: Co-located with items):
- * - Notes: {SD}/notes/{first}/{second}/{noteId}/attachments/{ordinal}.{ext}
- * - Tasks: {SD}/tasks/{first}/{second}/{taskId}/attachments/{ordinal}.{ext}
- * - Metadata: {ordinal}.meta.json
+ * Storage structure:
+ * - Notes: {SD}/notes/{first}/{second}/{noteId}/attachments/{attachmentId}.{ext}
+ * - Tasks: {SD}/tasks/{first}/{second}/{taskId}/attachments/{attachmentId}.{ext}
+ * - Metadata: {attachmentId}.meta.json
  *
+ * @see ADR/Storage_Implementation_Tenets.md (Tenet 3: base32 attachment IDs)
  * @see packages/shared/src/storage/media-storage.ts
- * @see plans/separate-task-storage/PLAN.md Phase 19.5
  */
 
 import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';
@@ -32,10 +33,12 @@ import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
  * Result of saving media for a note/task
  */
 export interface SaveMediaForItemResult {
-  ordinal: number;
+  attachmentId: string;
   filename: string;
   metadataFilename: string;
-  mediaRef: string; // "notes_{noteId}_{ordinal}" or "tasks_{taskId}_{ordinal}"
+  mediaRef: string; // "notes_{noteId}_{attachmentId}" or "tasks_{taskId}_{attachmentId}"
+  /** @deprecated Use attachmentId instead. -1 for base32 IDs. */
+  ordinal: number;
 }
 
 /**
@@ -91,39 +94,37 @@ export function unregisterMediaHandlers(): void {
 /**
  * Parse a media reference string
  * Format: "notes_{noteId}_{attachmentId}" or "tasks_{taskId}_{attachmentId}"
- * attachmentId can be a numeric ordinal ("0", "42") or a base32 ID ("jjcpg6gw1hab7gr31ae1n74y24")
+ * attachmentId can be a base32 ID (26-char) or a legacy ordinal ("0", "42")
+ *
+ * The regex uses greedy match for itemId (everything up to the last underscore),
+ * so itemIds containing underscores are handled correctly.
  */
 export function parseMediaRef(
   mediaRef: string
 ): { itemType: MediaItemType; itemId: string; attachmentId: string } | null {
-  const notesMatch = mediaRef.match(/^notes_(.+)_([a-z0-9]+)$/);
-  if (notesMatch && notesMatch[1] && notesMatch[2]) {
-    return {
-      itemType: 'note',
-      itemId: notesMatch[1],
-      attachmentId: notesMatch[2],
-    };
+  // Match: (notes|tasks)_{itemId}_{attachmentId}
+  // itemId: greedy match up to last underscore (supports hyphens, underscores, etc.)
+  // attachmentId: alphanumeric string after the last underscore (no underscores)
+  const match = mediaRef.match(/^(notes|tasks)_(.+)_([a-zA-Z0-9]+)$/);
+  if (!match || !match[1] || !match[2] || !match[3]) {
+    return null;
   }
 
-  const tasksMatch = mediaRef.match(/^tasks_(.+)_([a-z0-9]+)$/);
-  if (tasksMatch && tasksMatch[1] && tasksMatch[2]) {
-    return {
-      itemType: 'task',
-      itemId: tasksMatch[1],
-      attachmentId: tasksMatch[2],
-    };
-  }
-
-  return null;
+  return {
+    itemType: match[1] === 'notes' ? 'note' : 'task',
+    itemId: match[2],
+    attachmentId: match[3],
+  };
 }
 
 /**
  * Create a media reference string
+ * @param attachmentId Base32 ID or ordinal string (e.g., "0a1b2c3d..." or "0")
  */
 export function createMediaRef(
   itemType: MediaItemType,
   itemId: string,
-  attachmentId: string | number
+  attachmentId: string
 ): string {
   const prefix = itemType === 'note' ? 'notes' : 'tasks';
   return `${prefix}_${itemId}_${attachmentId}`;
@@ -194,13 +195,14 @@ function handleMediaSaveForNote(
     if (getActivityLogger) {
       const logger = getActivityLogger(sdId);
       if (logger) {
-        await logger.recordActivity('media-note', noteId, result.ordinal);
+        await logger.recordActivity('media-note', noteId, 0);
       }
     }
 
     console.log(`[Media] Saved media for note: ${mediaRef}`);
 
     return {
+      attachmentId: result.attachmentId,
       ordinal: result.ordinal,
       filename: result.filename,
       metadataFilename: result.metadataFilename,
@@ -244,13 +246,14 @@ function handleMediaSaveForTask(
     if (getActivityLogger) {
       const logger = getActivityLogger(sdId);
       if (logger) {
-        await logger.recordActivity('media-task', taskId, result.ordinal);
+        await logger.recordActivity('media-task', taskId, 0);
       }
     }
 
     console.log(`[Media] Saved media for task: ${mediaRef}`);
 
     return {
+      attachmentId: result.attachmentId,
       ordinal: result.ordinal,
       filename: result.filename,
       metadataFilename: result.metadataFilename,
@@ -268,7 +271,7 @@ function handleMediaGetDataUrlForNote(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     sdId: string,
     noteId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> => {
     const storage = await createMediaStorage(ctx, sdId);
@@ -276,7 +279,7 @@ function handleMediaGetDataUrlForNote(ctx: HandlerContext) {
       return null;
     }
 
-    const data = await storage.mediaStorage.readMedia('note', noteId, ordinal, mimeType);
+    const data = await storage.mediaStorage.readMedia('note', noteId, attachmentId, mimeType);
     if (!data) {
       return null;
     }
@@ -291,7 +294,7 @@ function handleMediaGetDataUrlForTask(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     sdId: string,
     taskId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> => {
     const storage = await createMediaStorage(ctx, sdId);
@@ -299,7 +302,7 @@ function handleMediaGetDataUrlForTask(ctx: HandlerContext) {
       return null;
     }
 
-    const data = await storage.mediaStorage.readMedia('task', taskId, ordinal, mimeType);
+    const data = await storage.mediaStorage.readMedia('task', taskId, attachmentId, mimeType);
     if (!data) {
       return null;
     }
@@ -318,7 +321,7 @@ function handleMediaGetPathForNote(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     sdId: string,
     noteId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> => {
     const storage = await createMediaStorage(ctx, sdId);
@@ -326,12 +329,12 @@ function handleMediaGetPathForNote(ctx: HandlerContext) {
       return null;
     }
 
-    const exists = await storage.mediaStorage.mediaExists('note', noteId, ordinal, mimeType);
+    const exists = await storage.mediaStorage.mediaExists('note', noteId, attachmentId, mimeType);
     if (!exists) {
       return null;
     }
 
-    return storage.mediaStorage.getMediaFilePath('note', noteId, ordinal, mimeType);
+    return storage.mediaStorage.getMediaFilePath('note', noteId, attachmentId, mimeType);
   };
 }
 
@@ -340,7 +343,7 @@ function handleMediaGetPathForTask(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     sdId: string,
     taskId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> => {
     const storage = await createMediaStorage(ctx, sdId);
@@ -348,12 +351,12 @@ function handleMediaGetPathForTask(ctx: HandlerContext) {
       return null;
     }
 
-    const exists = await storage.mediaStorage.mediaExists('task', taskId, ordinal, mimeType);
+    const exists = await storage.mediaStorage.mediaExists('task', taskId, attachmentId, mimeType);
     if (!exists) {
       return null;
     }
 
-    return storage.mediaStorage.getMediaFilePath('task', taskId, ordinal, mimeType);
+    return storage.mediaStorage.getMediaFilePath('task', taskId, attachmentId, mimeType);
   };
 }
 
@@ -392,7 +395,7 @@ function handleMediaDeleteForNote(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     sdId: string,
     noteId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<void> => {
     const storage = await createMediaStorage(ctx, sdId);
@@ -400,8 +403,8 @@ function handleMediaDeleteForNote(ctx: HandlerContext) {
       throw new Error(`Storage directory not found: ${sdId}`);
     }
 
-    await storage.mediaStorage.deleteMedia('note', noteId, ordinal, mimeType);
-    console.log(`[Media] Deleted media for note: notes_${noteId}_${ordinal}`);
+    await storage.mediaStorage.deleteMedia('note', noteId, attachmentId, mimeType);
+    console.log(`[Media] Deleted media for note: notes_${noteId}_${attachmentId}`);
   };
 }
 
@@ -410,7 +413,7 @@ function handleMediaDeleteForTask(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     sdId: string,
     taskId: string,
-    ordinal: number,
+    attachmentId: string | number,
     mimeType: string
   ): Promise<void> => {
     const storage = await createMediaStorage(ctx, sdId);
@@ -418,8 +421,8 @@ function handleMediaDeleteForTask(ctx: HandlerContext) {
       throw new Error(`Storage directory not found: ${sdId}`);
     }
 
-    await storage.mediaStorage.deleteMedia('task', taskId, ordinal, mimeType);
-    console.log(`[Media] Deleted media for task: tasks_${taskId}_${ordinal}`);
+    await storage.mediaStorage.deleteMedia('task', taskId, attachmentId, mimeType);
+    console.log(`[Media] Deleted media for task: tasks_${taskId}_${attachmentId}`);
   };
 }
 
@@ -429,7 +432,8 @@ function handleMediaDeleteForTask(ctx: HandlerContext) {
 
 /**
  * Handle media lookup by reference string
- * Supports both new format (notes_{noteId}_{ordinal}) and legacy format ({hash})
+ * Supports new format (notes_{noteId}_{attachmentId}), ordinal format (notes_{noteId}_{ordinal}),
+ * and legacy hash format ({hash})
  */
 function handleMediaGetByRef(ctx: HandlerContext) {
   return async (
@@ -567,7 +571,7 @@ function handleMediaPickAndSaveForNote(
         if (getActivityLogger) {
           const logger = getActivityLogger(sdId);
           if (logger) {
-            await logger.recordActivity('media-note', noteId, saveResult.ordinal);
+            await logger.recordActivity('media-note', noteId, 0);
           }
         }
 
@@ -648,7 +652,7 @@ function handleMediaPickAndSaveForTask(
         if (getActivityLogger) {
           const logger = getActivityLogger(sdId);
           if (logger) {
-            await logger.recordActivity('media-task', taskId, saveResult.ordinal);
+            await logger.recordActivity('media-task', taskId, 0);
           }
         }
 

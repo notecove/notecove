@@ -564,19 +564,23 @@ async function copyNoteMediaToSD(
       const data = await sourceMediaStorage.readMedia(
         'note',
         noteId,
-        media.ordinal,
+        media.attachmentId,
         media.mimeType
       );
       if (!data) {
         console.warn(
-          `[IPC] Could not read media ordinal=${media.ordinal} for note ${noteId}, skipping`
+          `[IPC] Could not read media attachmentId=${media.attachmentId} for note ${noteId}, skipping`
         );
         continue;
       }
 
       // Read metadata from source
-      const metadata = await sourceMediaStorage.readMediaMetadata('note', noteId, media.ordinal);
-      const originalFilename = metadata?.filename ?? `image_${media.ordinal}`;
+      const metadata = await sourceMediaStorage.readMediaMetadata(
+        'note',
+        noteId,
+        media.attachmentId
+      );
+      const originalFilename = metadata?.filename ?? `image_${media.attachmentId}`;
 
       // Save to target with the same attachmentId (preserves mediaRef)
       // Phase 8: Use attachmentId (which is the ordinal string for legacy media)
