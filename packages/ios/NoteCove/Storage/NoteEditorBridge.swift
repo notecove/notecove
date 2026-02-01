@@ -51,6 +51,50 @@ class NoteEditorBridge: ObservableObject {
         currentNoteId = nil
     }
 
+    // MARK: - Flush Coordination
+
+    /// Continuation for flush-completion coordination.
+    /// Set by awaitFlushCompletion(), resumed by didReceiveFlushComplete() or safety timeout.
+    private var flushContinuation: CheckedContinuation<Void, Never>?
+
+    /// Flush pending changes in the editor and wait for JS to confirm completion.
+    /// Calls `NoteCoveEditor.flushPendingChanges()` in the WebView, then waits for the
+    /// `flushComplete` message from JS. Uses a 200ms safety timeout in case the message
+    /// is never delivered (e.g., JS error, WebView not ready).
+    /// - Parameter webView: The WKWebView running the editor
+    func flushPendingChanges(webView: WKWebView) async {
+        webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
+        await awaitFlushCompletion()
+    }
+
+    /// Wait for didReceiveFlushComplete() or a 200ms safety timeout.
+    /// Separated from flushPendingChanges(webView:) for testability.
+    func awaitFlushCompletion() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            self.flushContinuation = continuation
+
+            // Safety timeout — if flushComplete never arrives, don't hang forever
+            _Concurrency.Task { @MainActor in
+                try? await _Concurrency.Task.sleep(nanoseconds: 200_000_000) // 200ms
+                if let cont = self.flushContinuation {
+                    self.flushContinuation = nil
+                    cont.resume()
+                    NSLog("[NoteEditorBridge] flush timed out after 200ms")
+                }
+            }
+        }
+    }
+
+    /// Called by TipTapWebView.Coordinator when JS sends the `flushComplete` message.
+    func didReceiveFlushComplete() {
+        if let cont = flushContinuation {
+            flushContinuation = nil
+            cont.resume()
+        }
+    }
+
+    // MARK: - Remote Updates
+
     /// Push a Yjs update to the open editor
     /// - Parameters:
     ///   - noteId: The note ID (must match current note)

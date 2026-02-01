@@ -4654,10 +4654,15 @@ const NoteCoveEditor = {
   flushPendingChanges() {
     // Only save if there are pending changes (autoSaveTimer is set)
     // This prevents spurious writes when just viewing a note without editing
+    let hadChanges = false;
     if (autoSaveTimer) {
       cancelAutoSave();
       performAutoSave();
+      hadChanges = true;
     }
+    // Signal Swift that flush is complete. WKWebView delivers messages in order,
+    // so this arriving guarantees any preceding autoSave message was already delivered.
+    postToSwift('flushComplete', { hadChanges });
   },
 
   /**

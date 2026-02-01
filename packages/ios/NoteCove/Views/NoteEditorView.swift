@@ -186,16 +186,14 @@ struct NoteEditorView: View {
             loadNote()
         }
         .onChange(of: note.id) { _, _ in
-            // Flush and close previous note
-            if let webView = editorWebView {
-                webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
-            }
+            // Capture whether flush is needed before resetting editor state
+            let needsFlush = isEditorReady && editorWebView != nil
             CRDTManager.shared.closeNote(noteId: note.id)
             NoteEditorBridge.shared.unregisterEditor()
             isEditorReady = false
             isEditing = false
             displayTitle = note.title  // Update display title for new note
-            loadNote()
+            loadNote(flushFirst: needsFlush)
         }
         .onDisappear {
             // Flush pending changes and close note when view disappears
@@ -473,7 +471,9 @@ struct NoteEditorView: View {
     }
 
     /// Load the note (Yjs state) for viewing or editing
-    private func loadNote() {
+    /// - Parameter flushFirst: If true, flush pending auto-saves from the previous note
+    ///   and wait for JS to confirm completion before loading. False on first load (onAppear).
+    private func loadNote(flushFirst: Bool = false) {
         guard storageManager.activeDirectory != nil else {
             isLoading = false
             yjsStateBase64 = nil
@@ -486,13 +486,15 @@ struct NoteEditorView: View {
         _Concurrency.Task { @MainActor in
             let tTotal = CFAbsoluteTimeGetCurrent()
 
-            // Small delay to allow any pending auto-saves from the previous note to complete.
-            // WKWebView message delivery is async - even after evaluateJavaScript returns,
-            // the message might not have been delivered yet. 50ms is enough for the message
-            // to be delivered and handleAutoSave to run synchronously.
-            let tSleep = CFAbsoluteTimeGetCurrent()
-            try? await _Concurrency.Task.sleep(nanoseconds: 50_000_000) // 50ms
-            let sleepMs = (CFAbsoluteTimeGetCurrent() - tSleep) * 1000
+            // Flush pending auto-saves from previous note if needed.
+            // Waits for JS flushComplete signal rather than a fixed 50ms sleep.
+            // On first load (onAppear), flushFirst is false so this is skipped.
+            if flushFirst, let webView = editorWebView {
+                let tFlush = CFAbsoluteTimeGetCurrent()
+                await NoteEditorBridge.shared.flushPendingChanges(webView: webView)
+                let flushMs = (CFAbsoluteTimeGetCurrent() - tFlush) * 1000
+                NSLog("[NoteLoad] flush=%.1fms", flushMs)
+            }
 
             do {
                 let crdtManager = CRDTManager.shared
@@ -506,8 +508,8 @@ struct NoteEditorView: View {
                 isLoading = false
 
                 let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
-                NSLog("[NoteLoad] note %@: sleep=%.1fms, loadTotal=%.1fms (see CRDTManager breakdown above)",
-                      note.id, sleepMs, totalMs)
+                NSLog("[NoteLoad] note %@: loadTotal=%.1fms (see CRDTManager breakdown above)",
+                      note.id, totalMs)
 
                 // Build breadcrumb path
                 buildBreadcrumbPath()
@@ -1254,6 +1256,10 @@ struct TipTapWebView: UIViewRepresentable {
                 // Title is optional - may be provided for live title updates
                 let title = body["title"] as? String
                 handleAutoSave(noteId: noteId, updateBase64: updateBase64, title: title)
+
+            case "flushComplete":
+                // JS has finished flushing pending changes — resume any waiting continuation
+                NoteEditorBridge.shared.didReceiveFlushComplete()
 
             case "noteLink":
                 // Handle inter-note link click

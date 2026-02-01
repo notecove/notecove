@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase C in progress (Step 11 complete — file I/O off main thread)`
+**Overall Progress:** `Phase C complete (Step 12 complete — auto-save coordination replaces 50ms sleep)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -209,11 +209,12 @@ Notes list now appears from DB cache before `restoreAccess()` completes, decoupl
 
 ### Step 12: Replace 50ms sleep with proper auto-save coordination
 
-- [ ] 🟥 Implement completion-based coordination: track pending flush state. `loadNote()` proceeds immediately if no flush pending; awaits completion with safety timeout if pending.
-- [ ] 🟥 Test edge cases: rapid switching, edited note, unedited note (zero wait), mid-typing
-- [ ] 🟥 Verify existing tests pass
-- [ ] 🟥 Re-run on device, compare to previous
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ Implement completion-based coordination: JS posts `flushComplete` message after flushing, Swift awaits it with 200ms safety timeout via `CheckedContinuation` in `NoteEditorBridge`
+- [x] ✅ `loadNote(flushFirst:)` — skips flush on first load (onAppear), flushes when switching notes (onChange captures `isEditorReady` state before resetting)
+- [x] ✅ Write 3 TDD tests for flush coordination (FlushCoordinationTests.swift): signal-based completion, timeout, idempotent no-op
+- [x] ✅ Verify existing tests pass (2275 shared, 195 iOS — same pre-existing failures only)
+- [ ] 🟥 Re-run on device, compare to previous (deferred to Step 13 final measurement)
+- [x] ✅ Update PLAN.md
 
 ---
 

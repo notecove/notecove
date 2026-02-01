@@ -9360,6 +9360,7 @@ ${err2.toString()}`);
      */
     observeComments(callback) {
       const cleanupFns = [];
+      const isRemoteOrigin = (origin) => origin === "remote" || origin === "sync";
       const threadObservers = /* @__PURE__ */ new Map();
       const observeThread = (threadId, threadMap) => {
         const threadCleanups = [];
@@ -9369,7 +9370,7 @@ ${err2.toString()}`);
             (key) => key === "content" || key === "resolved" || key === "resolvedBy" || key === "resolvedAt"
           );
           if (isContentChange) {
-            const isRemote = events.transaction.origin === "remote";
+            const isRemote = isRemoteOrigin(events.transaction.origin);
             callback({ type: "thread-update", threadId, isRemote });
           }
         };
@@ -9378,7 +9379,7 @@ ${err2.toString()}`);
         const repliesArray = threadMap.get("replies");
         if (repliesArray) {
           const repliesObserver = (events) => {
-            const isRemote = events.transaction.origin === "remote";
+            const isRemote = isRemoteOrigin(events.transaction.origin);
             for (const delta of events.changes.delta) {
               if ("delete" in delta && delta.delete) {
                 callback({ type: "reply-delete", threadId, isRemote });
@@ -9398,7 +9399,7 @@ ${err2.toString()}`);
         const reactionsArray = threadMap.get("reactions");
         if (reactionsArray) {
           const reactionsObserver = (events) => {
-            const isRemote = events.transaction.origin === "remote";
+            const isRemote = isRemoteOrigin(events.transaction.origin);
             for (const delta of events.changes.delta) {
               if ("delete" in delta && delta.delete) {
                 callback({ type: "reaction-delete", threadId, isRemote });
@@ -9418,7 +9419,7 @@ ${err2.toString()}`);
         threadObservers.set(threadId, threadCleanups);
       };
       const commentsObserver = (events) => {
-        const isRemote = events.transaction.origin === "remote";
+        const isRemote = isRemoteOrigin(events.transaction.origin);
         events.changes.keys.forEach((change, key) => {
           if (change.action === "add") {
             callback({ type: "thread-add", threadId: key, isRemote });
@@ -11101,6 +11102,40 @@ ${err2.toString()}`);
     };
   }
 
+  // src/storage/activity-logger.ts
+  var DEFAULT_COMPACTION_MAX_ENTRIES = 1e4;
+  var KNOWN_ITEM_TYPES = /* @__PURE__ */ new Set(["note", "task", "folder", "project", "media-note", "media-task"]);
+  function compactActivityLogContent(content, maxEntries = DEFAULT_COMPACTION_MAX_ENTRIES) {
+    const lines = content.split("\n").filter((l) => l.length > 0);
+    if (lines.length <= maxEntries) {
+      return null;
+    }
+    const items = /* @__PURE__ */ new Map();
+    for (let lineNo = 0; lineNo < lines.length; lineNo++) {
+      const line = lines[lineNo];
+      if (!line) continue;
+      const parts = line.split("|");
+      let key;
+      if (parts.length === 3) {
+        const possibleItemType = parts[0];
+        if (possibleItemType && KNOWN_ITEM_TYPES.has(possibleItemType)) {
+          key = `${parts[0]}|${parts[1]}`;
+        } else {
+          key = `note|${parts[0]}`;
+        }
+      } else {
+        continue;
+      }
+      items.set(key, { lineNo, line });
+    }
+    const deduplicatedEntries = Array.from(items.values());
+    deduplicatedEntries.sort((a, b) => a.lineNo - b.lineNo);
+    const trimmed = deduplicatedEntries.slice(-maxEntries);
+    const compactedLines = trimmed.map((entry) => entry.line);
+    const compacted = compactedLines.join("\n") + "\n";
+    return { compacted, lineCount: trimmed.length };
+  }
+
   // src/utils/task-slug.ts
   var MIN_UNIQUE_PREFIX_LENGTH = 3;
   function formatTaskSlug(projectSlugPrefix, taskId, uniquePrefixLength) {
@@ -11926,6 +11961,536 @@ ${err2.toString()}`);
     return cct(bufs, ol);
   }
 
+  // src/storage/polling-group.ts
+  var DEFAULT_POLLING_GROUP_SETTINGS = {
+    pollRatePerMinute: 120,
+    hitRateMultiplier: 0.25,
+    maxBurstPerSecond: 10,
+    normalPriorityReserve: 0.2,
+    recentEditWindowMs: 5 * 60 * 1e3,
+    // 5 minutes
+    fullRepollIntervalMs: 30 * 60 * 1e3,
+    // 30 minutes
+    fastPathMaxDelayMs: 60 * 1e3
+    // 60 seconds
+  };
+  function mergePollingSettings(base, override) {
+    return {
+      ...DEFAULT_POLLING_GROUP_SETTINGS,
+      ...base,
+      ...override
+    };
+  }
+  function entryKey(itemId, itemType, sdId) {
+    return `${sdId}:${itemType}:${itemId}`;
+  }
+  function priorityForReason(reason) {
+    switch (reason) {
+      case "open-item":
+      case "items-list":
+      case "recent-edit":
+        return "high";
+      case "fast-path-handoff":
+      case "full-repoll":
+        return "normal";
+    }
+  }
+  var PollingGroup = class {
+    // entry keys
+    constructor(settings) {
+      __publicField(this, "entries", /* @__PURE__ */ new Map());
+      __publicField(this, "settings");
+      // Track open items per SD and type (union of all windows)
+      // Structure: sdId -> itemType -> Set<itemId>
+      __publicField(this, "openItems", /* @__PURE__ */ new Map());
+      __publicField(this, "itemsInLists", /* @__PURE__ */ new Map());
+      // Track open items per window for multi-window support
+      // Structure: windowId -> sdId -> itemType -> Set<itemId>
+      __publicField(this, "openItemsPerWindow", /* @__PURE__ */ new Map());
+      __publicField(this, "itemsInListsPerWindow", /* @__PURE__ */ new Map());
+      // Rate limiting state
+      __publicField(this, "recentPolls", []);
+      __publicField(this, "RATE_WINDOW_MS", 6e4);
+      // 1 minute window for rate calculation
+      // FIFO queue for ordering within priority levels
+      __publicField(this, "highPriorityQueue", []);
+      // entry keys
+      __publicField(this, "normalPriorityQueue", []);
+      this.settings = settings;
+    }
+    /**
+     * Update settings (e.g., when user changes preferences)
+     */
+    updateSettings(settings) {
+      this.settings = { ...this.settings, ...settings };
+    }
+    /**
+     * Get current settings
+     */
+    getSettings() {
+      return this.settings;
+    }
+    /**
+     * Add an item to the polling group
+     */
+    add(input) {
+      const key = entryKey(input.itemId, input.itemType, input.sdId);
+      const existing = this.entries.get(key);
+      if (existing) {
+        for (const [instanceId, seq] of input.expectedSequences) {
+          const existingSeq = existing.expectedSequences.get(instanceId) ?? 0;
+          if (seq > existingSeq) {
+            existing.expectedSequences.set(instanceId, seq);
+          }
+        }
+        if (priorityForReason(input.reason) === "high" && existing.priority === "normal") {
+          existing.reason = input.reason;
+          existing.priority = "high";
+          this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+          if (!this.highPriorityQueue.includes(key)) {
+            this.highPriorityQueue.push(key);
+          }
+        }
+        return;
+      }
+      const now = Date.now();
+      const priority = this.calculatePriority(input.itemId, input.itemType, input.sdId, input.reason);
+      const entry = {
+        itemId: input.itemId,
+        itemType: input.itemType,
+        sdId: input.sdId,
+        expectedSequences: new Map(input.expectedSequences),
+        caughtUpSequences: /* @__PURE__ */ new Set(),
+        addedAt: now,
+        lastPolledAt: 0,
+        reason: input.reason,
+        priority,
+        hasBeenPolled: false
+      };
+      this.entries.set(key, entry);
+      if (priority === "high") {
+        this.highPriorityQueue.push(key);
+      } else {
+        this.normalPriorityQueue.push(key);
+      }
+    }
+    /**
+     * Remove an item from the polling group
+     */
+    remove(itemId, itemType, sdId) {
+      const key = entryKey(itemId, itemType, sdId);
+      this.entries.delete(key);
+      this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
+      this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+    }
+    /**
+     * Get an entry by itemId, itemType, and sdId
+     */
+    getEntry(itemId, itemType, sdId) {
+      return this.entries.get(entryKey(itemId, itemType, sdId));
+    }
+    /**
+     * Calculate priority based on reason and current state
+     */
+    calculatePriority(itemId, itemType, sdId, reason) {
+      const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
+      if (openItemsForSd?.has(itemId)) {
+        return "high";
+      }
+      const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
+      if (itemsInListsForSd?.has(itemId)) {
+        return "high";
+      }
+      return priorityForReason(reason);
+    }
+    /**
+     * Get the next batch of notes to poll, respecting rate limits and priorities
+     */
+    getNextBatch(maxCount) {
+      const availableCapacity = this.calculateAvailableCapacity();
+      const batchSize = Math.min(maxCount, availableCapacity);
+      if (batchSize <= 0) {
+        return [];
+      }
+      const result = [];
+      const highAvailable = this.highPriorityQueue.length;
+      const normalAvailable = this.normalPriorityQueue.length;
+      let highCapacity;
+      if (normalAvailable === 0) {
+        highCapacity = batchSize;
+      } else if (highAvailable === 0) {
+        highCapacity = 0;
+      } else {
+        const reserveRatio = this.settings.normalPriorityReserve;
+        const maxHighCapacity = Math.ceil(batchSize * (1 - reserveRatio));
+        if (highAvailable >= maxHighCapacity) {
+          highCapacity = maxHighCapacity;
+        } else {
+          highCapacity = Math.min(highAvailable, batchSize);
+        }
+      }
+      let highCount = 0;
+      const highToRemove = [];
+      for (let i = 0; i < this.highPriorityQueue.length && highCount < highCapacity; i++) {
+        const key = this.highPriorityQueue[i];
+        const entry = key ? this.entries.get(key) : void 0;
+        if (entry) {
+          result.push(entry);
+          highCount++;
+          highToRemove.push(i);
+        }
+      }
+      for (let i = highToRemove.length - 1; i >= 0; i--) {
+        const idx = highToRemove[i];
+        if (idx !== void 0) {
+          const [removed] = this.highPriorityQueue.splice(idx, 1);
+          if (removed) {
+            this.highPriorityQueue.push(removed);
+          }
+        }
+      }
+      const normalCapacity = batchSize - result.length;
+      let normalCount = 0;
+      const normalToRemove = [];
+      for (let i = 0; i < this.normalPriorityQueue.length && normalCount < normalCapacity; i++) {
+        const key = this.normalPriorityQueue[i];
+        const entry = key ? this.entries.get(key) : void 0;
+        if (entry) {
+          result.push(entry);
+          normalCount++;
+          normalToRemove.push(i);
+        }
+      }
+      for (let i = normalToRemove.length - 1; i >= 0; i--) {
+        const idx = normalToRemove[i];
+        if (idx !== void 0) {
+          const [removed] = this.normalPriorityQueue.splice(idx, 1);
+          if (removed) {
+            this.normalPriorityQueue.push(removed);
+          }
+        }
+      }
+      return result;
+    }
+    /**
+     * Calculate available polling capacity based on rate limit and recent hits
+     */
+    calculateAvailableCapacity() {
+      const now = Date.now();
+      this.recentPolls = this.recentPolls.filter((p) => now - p.timestamp < this.RATE_WINDOW_MS);
+      let effectivePolls = 0;
+      for (const poll of this.recentPolls) {
+        if (poll.wasHit) {
+          effectivePolls += this.settings.hitRateMultiplier;
+        } else {
+          effectivePolls += 1;
+        }
+      }
+      const remaining = this.settings.pollRatePerMinute - effectivePolls;
+      return Math.min(Math.max(0, Math.floor(remaining)), this.settings.maxBurstPerSecond);
+    }
+    /**
+     * Mark an item as polled
+     */
+    markPolled(itemId, itemType, sdId, wasHit) {
+      const key = entryKey(itemId, itemType, sdId);
+      const entry = this.entries.get(key);
+      if (entry) {
+        entry.lastPolledAt = Date.now();
+        entry.hasBeenPolled = true;
+      }
+      this.recentPolls.push({
+        timestamp: Date.now(),
+        wasHit
+      });
+    }
+    /**
+     * Update the actual sequence we received for an instance.
+     * If the actual sequence >= expected, marks the instance as caught up.
+     *
+     * @param itemId Item ID
+     * @param itemType Item type
+     * @param sdId Storage directory ID
+     * @param instanceId Source instance ID
+     * @param actualSequence The sequence we actually received from CRDT log
+     */
+    updateSequence(itemId, itemType, sdId, instanceId, actualSequence) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        const expectedSeq = entry.expectedSequences.get(instanceId);
+        if (expectedSeq !== void 0 && actualSequence >= expectedSeq) {
+          if (!entry.caughtUpSequences) {
+            entry.caughtUpSequences = /* @__PURE__ */ new Set();
+          }
+          entry.caughtUpSequences.add(instanceId);
+        }
+      }
+    }
+    /**
+     * Add or update expected sequence for an instance
+     */
+    addExpectedSequence(itemId, itemType, sdId, instanceId, sequence) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        const existing = entry.expectedSequences.get(instanceId) ?? 0;
+        if (sequence > existing) {
+          entry.expectedSequences.set(instanceId, sequence);
+        }
+      }
+    }
+    /**
+     * Mark a sequence as caught up (CRDT log has expected sequence)
+     */
+    markSequenceCaughtUp(itemId, itemType, sdId, instanceId) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        if (!entry.caughtUpSequences) {
+          entry.caughtUpSequences = /* @__PURE__ */ new Set();
+        }
+        entry.caughtUpSequences.add(instanceId);
+      }
+    }
+    /**
+     * Check if an item should exit the polling group based on its reason
+     */
+    checkExitCriteria(itemId, itemType, sdId) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (!entry) {
+        return true;
+      }
+      switch (entry.reason) {
+        case "fast-path-handoff": {
+          if (entry.expectedSequences.size === 0) {
+            return true;
+          }
+          for (const instanceId of entry.expectedSequences.keys()) {
+            if (!entry.caughtUpSequences?.has(instanceId)) {
+              return false;
+            }
+          }
+          return true;
+        }
+        case "full-repoll": {
+          return entry.hasBeenPolled;
+        }
+        case "open-item": {
+          const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
+          return !openItemsForSd?.has(itemId);
+        }
+        case "items-list": {
+          const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
+          return !itemsInListsForSd?.has(itemId);
+        }
+        case "recent-edit": {
+          const elapsed = Date.now() - entry.addedAt;
+          return elapsed > this.settings.recentEditWindowMs;
+        }
+      }
+    }
+    /**
+     * Set open items for an SD and item type (union of all windows)
+     */
+    setOpenItems(sdId, itemType, itemIds) {
+      if (!this.openItems.has(sdId)) {
+        this.openItems.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.openItems.get(sdId).set(itemType, itemIds);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Set items in lists for an SD and item type (union of all windows)
+     */
+    setItemsInLists(sdId, itemType, itemIds) {
+      if (!this.itemsInLists.has(sdId)) {
+        this.itemsInLists.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.itemsInLists.get(sdId).set(itemType, itemIds);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Set open items for a specific window
+     */
+    setOpenItemsForWindow(windowId, sdId, itemType, itemIds) {
+      if (!this.openItemsPerWindow.has(windowId)) {
+        this.openItemsPerWindow.set(windowId, /* @__PURE__ */ new Map());
+      }
+      const windowMap = this.openItemsPerWindow.get(windowId);
+      if (!windowMap.has(sdId)) {
+        windowMap.set(sdId, /* @__PURE__ */ new Map());
+      }
+      windowMap.get(sdId).set(itemType, itemIds);
+      this.rebuildOpenItemsUnion(sdId, itemType);
+    }
+    /**
+     * Set items in lists for a specific window
+     */
+    setItemsInListsForWindow(windowId, sdId, itemType, itemIds) {
+      if (!this.itemsInListsPerWindow.has(windowId)) {
+        this.itemsInListsPerWindow.set(windowId, /* @__PURE__ */ new Map());
+      }
+      const windowMap = this.itemsInListsPerWindow.get(windowId);
+      if (!windowMap.has(sdId)) {
+        windowMap.set(sdId, /* @__PURE__ */ new Map());
+      }
+      windowMap.get(sdId).set(itemType, itemIds);
+      this.rebuildItemsInListsUnion(sdId, itemType);
+    }
+    /**
+     * Remove a window (when it closes)
+     */
+    removeWindow(windowId) {
+      const openItemsForWindow = this.openItemsPerWindow.get(windowId);
+      const itemsInListsForWindow = this.itemsInListsPerWindow.get(windowId);
+      const affectedCombinations = /* @__PURE__ */ new Map();
+      if (openItemsForWindow) {
+        for (const [sdId, typeMap] of openItemsForWindow.entries()) {
+          if (!affectedCombinations.has(sdId)) {
+            affectedCombinations.set(sdId, /* @__PURE__ */ new Set());
+          }
+          for (const itemType of typeMap.keys()) {
+            affectedCombinations.get(sdId).add(itemType);
+          }
+        }
+      }
+      if (itemsInListsForWindow) {
+        for (const [sdId, typeMap] of itemsInListsForWindow.entries()) {
+          if (!affectedCombinations.has(sdId)) {
+            affectedCombinations.set(sdId, /* @__PURE__ */ new Set());
+          }
+          for (const itemType of typeMap.keys()) {
+            affectedCombinations.get(sdId).add(itemType);
+          }
+        }
+      }
+      this.openItemsPerWindow.delete(windowId);
+      this.itemsInListsPerWindow.delete(windowId);
+      for (const [sdId, itemTypes] of affectedCombinations.entries()) {
+        for (const itemType of itemTypes) {
+          this.rebuildOpenItemsUnion(sdId, itemType);
+          this.rebuildItemsInListsUnion(sdId, itemType);
+        }
+      }
+    }
+    /**
+     * Rebuild the open items union for an SD and item type from all windows
+     */
+    rebuildOpenItemsUnion(sdId, itemType) {
+      const union = /* @__PURE__ */ new Set();
+      for (const windowItems of this.openItemsPerWindow.values()) {
+        const itemsForSd = windowItems.get(sdId)?.get(itemType);
+        if (itemsForSd) {
+          for (const itemId of itemsForSd) {
+            union.add(itemId);
+          }
+        }
+      }
+      if (!this.openItems.has(sdId)) {
+        this.openItems.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.openItems.get(sdId).set(itemType, union);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Rebuild the items-in-lists union for an SD and item type from all windows
+     */
+    rebuildItemsInListsUnion(sdId, itemType) {
+      const union = /* @__PURE__ */ new Set();
+      for (const windowItems of this.itemsInListsPerWindow.values()) {
+        const itemsForSd = windowItems.get(sdId)?.get(itemType);
+        if (itemsForSd) {
+          for (const itemId of itemsForSd) {
+            union.add(itemId);
+          }
+        }
+      }
+      if (!this.itemsInLists.has(sdId)) {
+        this.itemsInLists.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.itemsInLists.get(sdId).set(itemType, union);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Update priorities for entries in an SD and item type based on open items / items-in-lists
+     */
+    updatePriorities(sdId, itemType) {
+      const openItemsForSd = this.openItems.get(sdId)?.get(itemType) ?? /* @__PURE__ */ new Set();
+      const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType) ?? /* @__PURE__ */ new Set();
+      for (const [key, entry] of this.entries) {
+        if (entry.sdId !== sdId || entry.itemType !== itemType) continue;
+        const shouldBeHigh = openItemsForSd.has(entry.itemId) || itemsInListsForSd.has(entry.itemId);
+        if (shouldBeHigh && entry.priority === "normal") {
+          entry.priority = "high";
+          this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+          if (!this.highPriorityQueue.includes(key)) {
+            this.highPriorityQueue.push(key);
+          }
+        } else if (!shouldBeHigh && entry.priority === "high") {
+          const reasonPriority = priorityForReason(entry.reason);
+          if (reasonPriority === "normal") {
+            entry.priority = "normal";
+            this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
+            if (!this.normalPriorityQueue.includes(key)) {
+              this.normalPriorityQueue.push(key);
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Get status for UI display (with serializable entries for IPC transport)
+     */
+    getStatus(nextFullRepollIn = null) {
+      const entries = Array.from(this.entries.values());
+      const highPriorityCount = entries.filter((e) => e.priority === "high").length;
+      const normalPriorityCount = entries.filter((e) => e.priority === "normal").length;
+      const now = Date.now();
+      const recentPollsInWindow = this.recentPolls.filter(
+        (p) => now - p.timestamp < this.RATE_WINDOW_MS
+      );
+      const recentHits = recentPollsInWindow.filter((p) => p.wasHit).length;
+      const recentMisses = recentPollsInWindow.filter((p) => !p.wasHit).length;
+      let effectivePolls = 0;
+      for (const poll of recentPollsInWindow) {
+        effectivePolls += poll.wasHit ? this.settings.hitRateMultiplier : 1;
+      }
+      const serializedEntries = entries.map((entry) => ({
+        itemId: entry.itemId,
+        itemType: entry.itemType,
+        sdId: entry.sdId,
+        expectedSequences: Object.fromEntries(entry.expectedSequences),
+        caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
+        addedAt: entry.addedAt,
+        lastPolledAt: entry.lastPolledAt,
+        reason: entry.reason,
+        priority: entry.priority,
+        hasBeenPolled: entry.hasBeenPolled
+      }));
+      return {
+        totalEntries: entries.length,
+        highPriorityCount,
+        normalPriorityCount,
+        entries: serializedEntries,
+        currentRatePerMinute: effectivePolls,
+        recentHits,
+        recentMisses,
+        nextFullRepollIn
+      };
+    }
+    /**
+     * Clear all entries (for testing or reset)
+     */
+    clear() {
+      this.entries.clear();
+      this.highPriorityQueue = [];
+      this.normalPriorityQueue = [];
+      this.recentPolls = [];
+      this.openItems.clear();
+      this.itemsInLists.clear();
+      this.openItemsPerWindow.clear();
+      this.itemsInListsPerWindow.clear();
+    }
+  };
+
   // src/ios-bridge.ts
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
@@ -11933,6 +12498,12 @@ ${err2.toString()}`);
   var activityWatermarks = /* @__PURE__ */ new Map();
   var noteRefCounts = /* @__PURE__ */ new Map();
   var noteVectorClocks = /* @__PURE__ */ new Map();
+  var pollingGroup = new PollingGroup(
+    mergePollingSettings({
+      pollRatePerMinute: 40,
+      maxBurstPerSecond: 5
+    })
+  );
   function parseLogFilenameHelper(filename) {
     const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
     if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
@@ -12133,6 +12704,28 @@ ${err2.toString()}`);
         applied++;
       }
       return applied;
+    },
+    applyMultipleLogFiles(noteId, files, withTracking) {
+      const doc2 = openNotes.get(noteId);
+      if (!doc2) {
+        throw new Error(`Note ${noteId} is not open`);
+      }
+      let totalApplied = 0;
+      for (const file of files) {
+        try {
+          if (withTracking) {
+            totalApplied += bridge.applyLogFileWithTracking(noteId, file.base64Data, file.filename);
+          } else {
+            totalApplied += bridge.applyLogFile(noteId, file.base64Data);
+          }
+        } catch (e) {
+          console.warn(
+            `[ios-bridge] Error applying log file ${file.filename}:`,
+            e instanceof Error ? e.message : e
+          );
+        }
+      }
+      return totalApplied;
     },
     getDocumentState(noteId) {
       const doc2 = openNotes.get(noteId);
@@ -13136,14 +13729,12 @@ ${err2.toString()}`);
       if (lines.length === 0) {
         return [];
       }
-      const lastSeenCount = activityWatermarks.get(otherInstanceId) ?? 0;
+      let lastSeenCount = activityWatermarks.get(filename) ?? 0;
       if (lines.length < lastSeenCount && lastSeenCount > 0) {
         console.log(
-          `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
+          `[ActivitySync] File compaction detected for ${filename} (${lines.length} < ${lastSeenCount}), processing from beginning`
         );
-        activityWatermarks.set(otherInstanceId, lines.length);
-        _swiftSaveActivityWatermark(otherInstanceId, lines.length);
-        return [];
+        lastSeenCount = 0;
       }
       const newLines = lines.slice(lastSeenCount);
       const results = [];
@@ -13186,8 +13777,8 @@ ${err2.toString()}`);
         });
       }
       if (lines.length > lastSeenCount) {
-        activityWatermarks.set(otherInstanceId, lines.length);
-        _swiftSaveActivityWatermark(otherInstanceId, lines.length);
+        activityWatermarks.set(filename, lines.length);
+        _swiftSaveActivityWatermark(filename, lines.length);
       }
       return results;
     },
@@ -13209,8 +13800,11 @@ ${err2.toString()}`);
         console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
       }
     },
-    getActivityWatermark(instanceId) {
-      return activityWatermarks.get(instanceId) ?? 0;
+    getActivityWatermark(filenameOrInstanceId) {
+      return activityWatermarks.get(filenameOrInstanceId) ?? 0;
+    },
+    compactActivityLog(content, maxEntries) {
+      return compactActivityLogContent(content, maxEntries);
     },
     parseActivityFilename(filename) {
       const parsed = parseActivityFilename(filename);
@@ -13827,6 +14421,75 @@ ${err2.toString()}`);
       const data = base64ToUint8Array(base64Data);
       if (data.length < 4) return false;
       return data[0] === 40 && data[1] === 181 && data[2] === 47 && data[3] === 253;
+    },
+    // MARK: - Polling Group
+    pollingGroupAdd(inputJson) {
+      const parsed = JSON.parse(inputJson);
+      const input = {
+        itemId: parsed.itemId,
+        itemType: parsed.itemType,
+        sdId: parsed.sdId,
+        expectedSequences: new Map(
+          Object.entries(parsed.expectedSequences ?? {}).map(([k, v]) => [k, v])
+        ),
+        reason: parsed.reason
+      };
+      pollingGroup.add(input);
+    },
+    pollingGroupRemove(itemId, itemType, sdId) {
+      pollingGroup.remove(itemId, itemType, sdId);
+    },
+    pollingGroupGetNextBatch(maxCount) {
+      const batch = pollingGroup.getNextBatch(maxCount);
+      const serialized = batch.map((entry) => ({
+        itemId: entry.itemId,
+        itemType: entry.itemType,
+        sdId: entry.sdId,
+        expectedSequences: Object.fromEntries(entry.expectedSequences),
+        caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
+        addedAt: entry.addedAt,
+        lastPolledAt: entry.lastPolledAt,
+        reason: entry.reason,
+        priority: entry.priority,
+        hasBeenPolled: entry.hasBeenPolled
+      }));
+      return JSON.stringify(serialized);
+    },
+    pollingGroupMarkPolled(itemId, itemType, sdId, wasHit) {
+      pollingGroup.markPolled(itemId, itemType, sdId, wasHit);
+    },
+    pollingGroupCheckExitCriteria(itemId, itemType, sdId) {
+      const shouldExit = pollingGroup.checkExitCriteria(itemId, itemType, sdId);
+      if (shouldExit) {
+        pollingGroup.remove(itemId, itemType, sdId);
+      }
+      return shouldExit;
+    },
+    pollingGroupSetOpenItems(sdId, itemType, itemIdsJson) {
+      const itemIds = JSON.parse(itemIdsJson);
+      pollingGroup.setOpenItems(sdId, itemType, new Set(itemIds));
+    },
+    pollingGroupSetItemsInLists(sdId, itemType, itemIdsJson) {
+      const itemIds = JSON.parse(itemIdsJson);
+      pollingGroup.setItemsInLists(sdId, itemType, new Set(itemIds));
+    },
+    pollingGroupGetStatus() {
+      return JSON.stringify(pollingGroup.getStatus());
+    },
+    pollingGroupClear() {
+      pollingGroup.clear();
+    },
+    pollingGroupRunFullRepoll(itemsJson) {
+      const items = JSON.parse(itemsJson);
+      for (const item of items) {
+        pollingGroup.add({
+          itemId: item.itemId,
+          itemType: item.itemType,
+          sdId: item.sdId,
+          expectedSequences: /* @__PURE__ */ new Map(),
+          reason: "full-repoll"
+        });
+      }
     },
     // Internal state (exposed for debugging)
     _openNotes: openNotes,
