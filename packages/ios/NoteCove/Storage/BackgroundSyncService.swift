@@ -84,6 +84,12 @@ final class BackgroundSyncService: ObservableObject {
     private var fullRepollTimer: Timer?
     private let fullRepollInterval: TimeInterval = 30 * 60
 
+    /// Timestamp when fullSync last completed (used to suppress redundant SyncMonitor re-syncs)
+    private var lastFullSyncCompletedAt: Date?
+
+    /// How long after fullSync to suppress SyncMonitor re-syncs (seconds)
+    private let fullSyncCooldownSeconds: TimeInterval = 30.0
+
     private init() {}
 
     // MARK: - Full Sync
@@ -152,6 +158,7 @@ final class BackgroundSyncService: ObservableObject {
 
         // Sync each note (skip filesystem snapshot writes — they already exist on disk)
         let tNotes = CFAbsoluteTimeGetCurrent()
+        var processedCount = 0
         for noteId in noteIds {
             do {
                 let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL, saveFilesystemSnapshot: false)
@@ -167,14 +174,16 @@ final class BackgroundSyncService: ObservableObject {
                 print("[BackgroundSyncService] Error syncing note \(noteId): \(error)")
                 failedNotes.insert(noteId)
             }
+            processedCount += 1
 
-            // Update progress
+            // Update progress and yield to let SwiftUI render the progress bar
             syncState = .syncing(progress: SyncProgress(
                 totalNotes: totalNotes,
-                syncedNotes: syncedCount,
+                syncedNotes: processedCount,
                 pendingDownloads: pendingDownloadCount,
                 isDownloadingFromCloud: pendingDownloadCount > 0
             ))
+            try? await _Concurrency.Task.sleep(nanoseconds: 1_000_000) // 1ms yield for UI updates
         }
         let notesMs = (CFAbsoluteTimeGetCurrent() - tNotes) * 1000
         let noteAvgMs = totalNotes > 0 ? notesMs / Double(totalNotes) : 0
@@ -190,6 +199,7 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         // Update final state
+        lastFullSyncCompletedAt = Date()
         if pendingDownloadCount > 0 {
             syncState = .pendingDownloads(count: pendingDownloadCount)
         } else {
@@ -809,6 +819,17 @@ final class BackgroundSyncService: ObservableObject {
         // Log the caller for debugging
         let caller = fromOtherInstance ? "ActivityMonitor" : (fromLocalAutoSave ? "LocalAutoSave" : "SyncMonitor")
         print("[\(logTimestamp())] [BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
+
+        // Skip SyncMonitor-triggered re-syncs shortly after fullSync.
+        // After fullSync, ActivitySync processes all activity logs (watermarks start at 0 on fresh install)
+        // and flags every note as "changed". SyncMonitor picks this up and would re-sync all notes
+        // redundantly. The cooldown prevents this wasted second pass.
+        if !fromOtherInstance && !fromLocalAutoSave,
+           let lastFull = lastFullSyncCompletedAt,
+           Date().timeIntervalSince(lastFull) < fullSyncCooldownSeconds {
+            print("[\(logTimestamp())] [BackgroundSyncService] Skipping syncChangedNotes (\(noteIds.count) notes) - within \(Int(fullSyncCooldownSeconds))s of fullSync completion")
+            return
+        }
 
         // For local auto-saves, only update the modified timestamp - skip full title extraction
         // This is a performance optimization to avoid loading all CRDT files on every keystroke
