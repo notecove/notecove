@@ -9,7 +9,9 @@ final class NoteCoveTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        // Put teardown code here
+        // Clean up UserDefaults state modified by legal/onboarding tests
+        UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
+        LegalAcceptanceManager.shared.resetAcceptance()
     }
 
     func testNoteModel() throws {
@@ -43,6 +45,48 @@ final class NoteCoveTests: XCTestCase {
         XCTAssertEqual(folder.sdId, "test-sd")
         XCTAssertEqual(folder.name, "Work")
         XCTAssertNil(folder.parentId)
+    }
+
+    // MARK: - AppState Legal/Onboarding State Tests
+
+    /// Fresh install: no UserDefaults set. AppState should require legal acceptance
+    /// and mark onboarding as incomplete.
+    func testFreshInstallState() throws {
+        // Simulate fresh install: clear relevant UserDefaults
+        UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
+        LegalAcceptanceManager.shared.resetAcceptance()
+
+        let appState = AppState()
+
+        XCTAssertTrue(appState.needsLegalAcceptance, "Fresh install should require legal acceptance")
+        XCTAssertFalse(appState.hasCompletedOnboarding, "Fresh install should not have completed onboarding")
+    }
+
+    /// Existing user with outdated terms: onboarding was completed but legal terms
+    /// version changed. AppState should require legal acceptance while keeping
+    /// onboarding complete.
+    func testExistingUserTermsChangedState() throws {
+        // Simulate existing user: onboarding done, but legal acceptance is stale
+        UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+        LegalAcceptanceManager.shared.resetAcceptance()
+
+        let appState = AppState()
+
+        XCTAssertTrue(appState.needsLegalAcceptance, "Stale legal acceptance should require re-acceptance")
+        XCTAssertTrue(appState.hasCompletedOnboarding, "Existing user should still have completed onboarding")
+    }
+
+    /// Existing user with current terms: everything accepted and onboarded.
+    func testExistingUserCurrentTermsState() throws {
+        // Simulate existing user with current terms
+        UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+        let currentVersion = LegalVersionManager.shared.getCurrentLegalVersion()
+        LegalAcceptanceManager.shared.storeAcceptance(version: currentVersion)
+
+        let appState = AppState()
+
+        XCTAssertFalse(appState.needsLegalAcceptance, "Current terms should not require acceptance")
+        XCTAssertTrue(appState.hasCompletedOnboarding, "Existing user should have completed onboarding")
     }
 
     func testInstanceIdGeneration() throws {

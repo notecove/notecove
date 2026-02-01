@@ -204,6 +204,7 @@ struct OnboardingView: View {
     @State private var username: String = ""
     @State private var userHandle: String = ""
     @State private var userHandleError: String? = nil
+    @State private var showingDeclineAlert = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -243,18 +244,24 @@ struct OnboardingView: View {
     // MARK: - Legal Acceptance View
 
     private var legalAcceptanceView: some View {
-        LegalAcceptanceView(
+        LegalAcceptanceContentView(
             onAccept: {
                 logLegal("User accepted legal terms")
                 appState.completeLegalAcceptance()
                 currentStep = .welcome
             },
             onDecline: {
-                logLegal("User declined legal terms - staying on legal screen")
-                // Don't change step - keep showing legal acceptance
-                // User must accept or manually close app (per iOS guidelines)
+                logLegal("User tapped decline button")
+                showingDeclineAlert = true
             }
         )
+        .alert("Cannot Continue", isPresented: $showingDeclineAlert) {
+            Button("OK", role: .cancel) {
+                logLegal("User acknowledged decline alert")
+            }
+        } message: {
+            Text("You must accept the Terms of Service and Privacy Policy to use NoteCove. You can close the app manually if you do not wish to accept.")
+        }
     }
 
     // MARK: - Welcome View

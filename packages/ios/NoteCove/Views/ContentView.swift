@@ -21,8 +21,9 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if appState.needsLegalAcceptance {
-                // Show standalone legal acceptance screen
+            if appState.needsLegalAcceptance && appState.hasCompletedOnboarding {
+                // Show standalone legal acceptance screen (existing user, terms version changed)
+                // Fresh installs go through OnboardingView which has its own legal step
                 StandaloneLegalAcceptanceView()
             } else if !appState.hasCompletedOnboarding {
                 OnboardingView()

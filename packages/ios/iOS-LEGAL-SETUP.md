@@ -12,10 +12,10 @@ The following Swift files have been created and need to be added to the Xcode pr
 - **Purpose**: Provides UserDefaults keys, production URLs to legal documents, debug logging, and LegalAcceptanceManager
 - **Add to target**: NoteCove
 
-### 2. Legal Acceptance View
+### 2. Legal Acceptance Views
 
-- **Location**: `packages/ios/NoteCove/Views/LegalAcceptanceView.swift`
-- **Purpose**: SwiftUI view for displaying legal terms and collecting user acceptance
+- **Location**: `packages/ios/NoteCove/Views/StandaloneLegalAcceptanceView.swift`
+- **Purpose**: Contains `StandaloneLegalAcceptanceView` (shown to existing users when terms change) and `LegalAcceptanceContentView` (reusable legal content used by both onboarding and standalone flows)
 - **Add to target**: NoteCove
 
 ## Files Modified
@@ -41,7 +41,7 @@ The following files were modified and should already be in the Xcode project:
 6. Ensure "NoteCove" target is **checked**
 7. Click "Add"
 
-8. Repeat for the `Views` group and `LegalAcceptanceView.swift`
+8. Repeat for the `Views` group and `StandaloneLegalAcceptanceView.swift`
 
 ## Adding legal-version.json to iOS Bundle
 
