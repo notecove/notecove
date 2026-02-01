@@ -259,6 +259,11 @@ function createMenu(): void {
 
 void app.whenReady().then(async () => {
   try {
+    // Hide dock icon in headless/test mode to prevent visual artifacts during E2E tests
+    if (process.env['E2E_HEADLESS'] === '1' || process.env['NODE_ENV'] === 'test') {
+      app.dock?.hide();
+    }
+
     // Parse CLI arguments
     const cliArgs = parseCliArgs(process.argv);
 

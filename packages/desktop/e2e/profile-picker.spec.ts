@@ -262,6 +262,95 @@ test.describe('Profile Picker', () => {
   }, 60000);
 });
 
+test.describe('Profile Picker - Scroll and Keyboard', () => {
+  test.afterEach(async () => {
+    await cleanup();
+  });
+
+  test('should scroll to pre-selected profile when list overflows', async () => {
+    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+    testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-profile-picker-e2e-'));
+
+    // Create 12 dev profiles; the last one has the highest lastUsed so it gets pre-selected.
+    // Profiles are rendered in array order, so the pre-selected one is at the bottom of a
+    // scrollable list and must be scrolled into view.
+    const profiles = [];
+    for (let i = 0; i < 12; i++) {
+      profiles.push({
+        id: `test-profile-${String(i).padStart(2, '0')}`,
+        name: `Test Profile ${i + 1}`,
+        isDev: true,
+        mode: 'local',
+        created: 1700000000000 + i * 1000,
+        lastUsed: i === 11 ? 1700099999000 : 1700000000000 + i * 1000,
+      });
+    }
+
+    writeFileSync(
+      join(testUserDataDir, 'profiles.json'),
+      JSON.stringify({ profiles, defaultProfileId: null, skipPicker: false })
+    );
+
+    electronApp = await electron.launch({
+      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+      env: {
+        ...process.env,
+        NODE_ENV: undefined,
+        E2E_FAST_SHUTDOWN: '1',
+        E2E_HEADLESS: '1',
+        E2E_SKIP_LEGAL: '1',
+      },
+      timeout: 60000,
+    });
+
+    electronApp.on('console', (msg) => {
+      console.log('[Electron Console]:', msg.text());
+    });
+
+    pickerPage = await electronApp.firstWindow();
+    await pickerPage.waitForSelector('text=Select Profile', { timeout: 15000 });
+
+    // The last profile (test-profile-11) should be pre-selected (highest lastUsed)
+    const selectedProfile = pickerPage.locator('[data-testid="profile-item-test-profile-11"]');
+    await expect(selectedProfile).toBeVisible({ timeout: 5000 });
+
+    // Verify the selected profile is scrolled into the visible area of the scroll container
+    const isInView = await pickerPage.evaluate(() => {
+      const container = document.querySelector('[data-testid="profile-list-container"]');
+      const item = document.querySelector('[data-testid="profile-item-test-profile-11"]');
+      if (!container || !item) return false;
+
+      const containerRect = container.getBoundingClientRect();
+      const itemRect = item.getBoundingClientRect();
+
+      // Item must be fully within the scroll container's visible bounds
+      return itemRect.top >= containerRect.top && itemRect.bottom <= containerRect.bottom;
+    });
+
+    expect(isInView).toBe(true);
+  }, 60000);
+
+  test('should launch selected profile when Enter is pressed', async () => {
+    await launchAppWithProfilePicker();
+
+    // Wait for profile picker
+    await pickerPage.waitForSelector('text=Select Profile', { timeout: 15000 });
+
+    // Wait for Development profile to appear and be selected (auto-created + pre-selected)
+    const devProfile = pickerPage.locator('[data-testid^="profile-item-"]').first();
+    await expect(devProfile).toBeVisible({ timeout: 5000 });
+
+    // Press Enter - should launch the selected profile (same as clicking Launch button)
+    await pickerPage.keyboard.press('Enter');
+
+    // Wait for main window to appear (picker closes, main app opens)
+    const mainPage = await electronApp.waitForEvent('window', { timeout: 15000 });
+
+    // Main app should show folder panel
+    await mainPage.waitForSelector('text=Folders', { timeout: 15000 });
+  }, 60000);
+});
+
 test.describe("Profile Picker - Don't Ask Again", () => {
   test.afterEach(async () => {
     await cleanup();

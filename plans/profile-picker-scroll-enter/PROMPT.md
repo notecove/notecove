@@ -1,0 +1,1 @@
+in the profile picker, the profile list should scroll to the pre-selected profile if there is one. And pressing enter when there is a selected profile in that list should be equivalent to pressing the launch button. I want e2e tests here. As well as, the profile picker tests should run headless instead of showing as they do now.

@@ -5,7 +5,7 @@
  * Communicates with the main process via IPC to load/select profiles.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 
 import type { ProfileMode } from '@notecove/shared';
 import { WizardContainer } from './wizard';
@@ -123,8 +123,23 @@ export function ProfilePicker(): React.ReactElement {
     void loadProfiles();
   }, []);
 
+  // Track whether initial load has completed (for scroll-into-view)
+  const initialLoadDone = useRef(false);
+
+  // Scroll the pre-selected profile into view after initial load
+  useEffect(() => {
+    if (loading || initialLoadDone.current || !selectedId) return;
+    initialLoadDone.current = true;
+
+    // Use requestAnimationFrame to ensure DOM has rendered the profile items
+    requestAnimationFrame(() => {
+      const element = document.querySelector(`[data-testid="profile-item-${selectedId}"]`);
+      element?.scrollIntoView?.({ block: 'nearest' });
+    });
+  }, [loading, selectedId]);
+
   // Handle profile selection
-  const handleSelect = async (): Promise<void> => {
+  const handleSelect = useCallback(async (): Promise<void> => {
     if (!selectedId || !window.profilePickerAPI) return;
 
     try {
@@ -132,7 +147,21 @@ export function ProfilePicker(): React.ReactElement {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to select profile');
     }
-  };
+  }, [selectedId, skipPicker]);
+
+  // Launch selected profile on Enter key press (when no overlays are active)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Enter') return;
+      if (!selectedId || showWizard || deletingProfileId || renamingProfileId) return;
+      void handleSelect();
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [selectedId, showWizard, deletingProfileId, renamingProfileId, handleSelect]);
 
   // Handle wizard completion - profile was created via wizard
   const handleWizardComplete = (newProfile: Profile): void => {
@@ -231,7 +260,7 @@ export function ProfilePicker(): React.ReactElement {
       </div>
 
       {/* Scrollable Middle */}
-      <div style={styles.scrollableMiddle}>
+      <div data-testid="profile-list-container" style={styles.scrollableMiddle}>
         {/* Profile list */}
         <div style={styles.profileList}>
           {profiles.length === 0 ? (
