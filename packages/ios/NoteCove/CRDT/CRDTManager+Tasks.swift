@@ -69,9 +69,9 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - sdId: The storage directory ID where the task is located
     /// - Returns: Base64-encoded Yjs state
-    func loadTaskStateForEditor(taskId: String, sdId: String) throws -> String {
+    func loadTaskStateForEditor(taskId: String, sdId: String) async throws -> String {
         // Tasks are stored the same way as notes
-        return try loadNoteStateForEditor(noteId: taskId, sdId: sdId)
+        return try await loadNoteStateForEditor(noteId: taskId, sdId: sdId)
     }
 
     /// Close a task and free its memory

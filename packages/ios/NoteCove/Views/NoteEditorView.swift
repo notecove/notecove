@@ -456,7 +456,7 @@ struct NoteEditorView: View {
                 }
 
                 // Soft delete the note
-                try crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
+                try await crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteEditorView] Deleted note \(note.id)")
 
@@ -501,7 +501,7 @@ struct NoteEditorView: View {
                     try crdtManager.initialize()
                 }
 
-                let state = try crdtManager.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
+                let state = try await crdtManager.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
                 yjsStateBase64 = state
                 isLoading = false
 

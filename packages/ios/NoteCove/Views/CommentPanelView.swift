@@ -68,7 +68,7 @@ struct CommentPanelView: View {
             let crdtManager = CRDTManager.shared
             if !crdtManager.isNoteOpen(noteId: noteId) {
                 print("[CommentPanelView] Note not open, loading it first")
-                _ = try crdtManager.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+                _ = try await crdtManager.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
             }
 
             threads = try crdtManager.getCommentThreads(noteId: noteId)

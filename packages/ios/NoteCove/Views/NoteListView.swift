@@ -781,7 +781,7 @@ struct NoteListView: View {
                 }
 
                 // Soft delete the note
-                try crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
+                try await crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteListView] Deleted note \(note.id)")
 
@@ -809,7 +809,7 @@ struct NoteListView: View {
                 }
 
                 // Restore the note
-                try crdtManager.restoreNote(noteId: note.id, sdId: note.sdId)
+                try await crdtManager.restoreNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteListView] Restored note \(note.id)")
 

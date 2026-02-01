@@ -1,6 +1,6 @@
 # iOS Performance & Sync Architecture — Implementation Plan
 
-**Overall Progress:** `Phase C in progress (Step 10 complete — batch log file application)`
+**Overall Progress:** `Phase C in progress (Step 11 complete — file I/O off main thread)`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-2.md](./QUESTIONS-2.md), [QUESTIONS-3.md](./QUESTIONS-3.md)
@@ -199,12 +199,13 @@ Notes list now appears from DB cache before `restoreAccess()` completes, decoupl
 
 ### Step 11: Move file I/O off main thread
 
-- [ ] 🟥 Move file enumeration, reading, decompression, and base64 encoding to a background task. **Constraint:** JSContext/bridge operations must stay on main thread.
-- [ ] 🟥 Return prepared data to main thread for the single batch bridge call
-- [ ] 🟥 Make `loadNoteStateForEditor` async
-- [ ] 🟥 Verify existing tests pass
-- [ ] 🟥 Re-run on device, compare to previous
-- [ ] 🟥 Update PLAN.md
+- [x] ✅ Move file enumeration, reading, decompression, and base64 encoding to a background task via `Task.detached`. **Constraint:** JSContext/bridge operations stay on main thread via `MainActor.run`.
+- [x] ✅ Return prepared data to main thread for the single batch bridge call
+- [x] ✅ Make `loadNoteStateForEditor` async — cascaded to `deleteNote`, `restoreNote`, `loadTaskStateForEditor`, and all callers
+- [x] ✅ `prepareLogFilesForBridge()` extracted as file-private free function (outside class) to avoid `@MainActor` isolation inherited from `ObservableObject`
+- [x] ✅ Verify existing tests pass (192 iOS tests — same pre-existing failures only)
+- [ ] 🟥 Re-run on device, compare to previous (deferred to Step 13 final measurement)
+- [x] ✅ Update PLAN.md
 
 ### Step 12: Replace 50ms sleep with proper auto-save coordination
 

@@ -700,7 +700,7 @@ final class CRDTManager: ObservableObject {
     ///   - noteId: The note ID
     ///   - sdId: The storage directory ID where the note is located
     /// - Returns: Base64-encoded Yjs state
-    func loadNoteStateForEditor(noteId: String, sdId: String) throws -> String {
+    func loadNoteStateForEditor(noteId: String, sdId: String) async throws -> String {
         let tTotal = CFAbsoluteTimeGetCurrent()
 
         guard isInitialized, let bridge = bridge else {
@@ -723,13 +723,12 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound(notesDir.path)
         }
 
-        // Try to load from DB cache first
+        // Try to load from DB cache first (bridge call — must be main thread)
         let tCache = CFAbsoluteTimeGetCurrent()
         var cachedVectorClock: String?
         let dbManager = DatabaseManager.shared
         if dbManager.isInitialized,
            let cachedState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: sdId) {
-            // Try to load from cache
             let success = bridge.invokeMethod(
                 "loadNoteFromCache",
                 withArguments: [noteId, cachedState.documentState.base64EncodedString(), cachedState.vectorClock]
@@ -742,11 +741,10 @@ final class CRDTManager: ObservableObject {
         }
         let cacheMs = (CFAbsoluteTimeGetCurrent() - tCache) * 1000
 
-        // If no DB cache, try filesystem snapshot
+        // If no DB cache, try filesystem snapshot (bridge calls — must be main thread)
         let tSnapshot = CFAbsoluteTimeGetCurrent()
         if cachedVectorClock == nil {
             if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
-                // Successfully loaded from filesystem snapshot
                 if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
                    let vcString = vectorClockResult.toString(),
                    !vcString.isEmpty,
@@ -758,80 +756,70 @@ final class CRDTManager: ObservableObject {
         }
         let snapshotMs = (CFAbsoluteTimeGetCurrent() - tSnapshot) * 1000
 
-        // If still no cache, create a fresh note
+        // If still no cache, create a fresh note (bridge call — must be main thread)
         if cachedVectorClock == nil {
             bridge.invokeMethod("createNote", withArguments: [noteId])
             print("[\(logTimestamp())] [CRDTManager] No cache for note \(noteId), loading from scratch")
         }
 
-        // Look for log files and apply only new ones (matches desktop's applyLogRecords logic)
-        let tLogs = CFAbsoluteTimeGetCurrent()
+        // Read log files on a background thread (file I/O: enumerate, read, decompress, base64 encode)
         let logsDir = notesDir.appendingPathComponent("logs")
-        var newRecordsApplied = 0
-        var filesProcessed = 0
+        let tLogIO = CFAbsoluteTimeGetCurrent()
+        let preparedLogs = try await _Concurrency.Task.detached(priority: .userInitiated) {
+            try prepareLogFilesForBridge(logsDir: logsDir)
+        }.value
+        let logIOMs = (CFAbsoluteTimeGetCurrent() - tLogIO) * 1000
 
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            let files = try FileManager.default.contentsOfDirectory(
-                at: logsDir,
-                includingPropertiesForKeys: nil
-            )
+        // Apply log files via bridge on main thread
+        let tBridge = CFAbsoluteTimeGetCurrent()
+        let jsCtx = jsContext  // capture for MainActor.run closure
+        let (newRecordsApplied, filesProcessed, stateBase64) = try await MainActor.run {
+            var newRecords = 0
+            let fileCount = preparedLogs.count
 
-            // Sort by filename (contains timestamp, so lexicographic sort gives chronological order)
-            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            if !preparedLogs.isEmpty {
+                let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, preparedLogs, true])
+                newRecords = Int(result?.toInt32() ?? 0)
 
-            // Batch: read all log files, then apply in a single bridge call
-            var logFilesArray: [[String: String]] = []
-            for file in sortedFiles {
-                let filename = file.lastPathComponent
-                guard isCrdtLogFile(filename) else { continue }
-
-                let data = try readLogFileData(at: file)
-                let base64 = data.base64EncodedString()
-                logFilesArray.append(["base64Data": base64, "filename": filename])
-            }
-
-            filesProcessed = logFilesArray.count
-            if !logFilesArray.isEmpty {
-                let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, logFilesArray, true])
-                newRecordsApplied = Int(result?.toInt32() ?? 0)
-
-                if let exception = jsContext?.exception {
+                if let exception = jsCtx?.exception {
                     print("[CRDTManager] Error in batch log application for \(noteId): \(exception)")
-                    jsContext?.exception = nil
+                    jsCtx?.exception = nil
                 }
             }
-        }
-        let logsMs = (CFAbsoluteTimeGetCurrent() - tLogs) * 1000
 
-        if cachedVectorClock != nil {
-            print("[\(logTimestamp())] [CRDTManager] Note \(noteId): \(newRecordsApplied) new records from \(filesProcessed) log files (batch, with tracking)")
-        } else {
-            print("[\(logTimestamp())] [CRDTManager] Note \(noteId): loaded \(newRecordsApplied) records from \(filesProcessed) log files (batch, no cache)")
-        }
+            if cachedVectorClock != nil {
+                print("[\(logTimestamp())] [CRDTManager] Note \(noteId): \(newRecords) new records from \(fileCount) log files (batch, with tracking)")
+            } else {
+                print("[\(logTimestamp())] [CRDTManager] Note \(noteId): loaded \(newRecords) records from \(fileCount) log files (batch, no cache)")
+            }
 
-        // Get the document state as base64
-        let tState = CFAbsoluteTimeGetCurrent()
-        guard let result = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
-              let stateBase64 = result.toString() else {
-            bridge.invokeMethod("closeNote", withArguments: [noteId])
-            throw CRDTError.javaScriptError("Failed to get document state")
-        }
-        let stateMs = (CFAbsoluteTimeGetCurrent() - tState) * 1000
+            // Get the document state as base64
+            guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
+                  let state = stateResult.toString() else {
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+                throw CRDTError.javaScriptError("Failed to get document state")
+            }
 
-        if let exception = jsContext?.exception {
-            let message = exception.toString() ?? "Unknown error"
-            jsContext?.exception = nil
-            bridge.invokeMethod("closeNote", withArguments: [noteId])
-            throw CRDTError.javaScriptError(message)
+            if let exception = jsCtx?.exception {
+                let message = exception.toString() ?? "Unknown error"
+                jsCtx?.exception = nil
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+                throw CRDTError.javaScriptError(message)
+            }
+
+            return (newRecords, fileCount, state)
         }
+        let bridgeMs = (CFAbsoluteTimeGetCurrent() - tBridge) * 1000
 
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
-        NSLog("[NoteLoad] note %@: cache=%.1fms, snapshot=%.1fms, logs=%.1fms (%d files), state=%.1fms, total=%.1fms",
-              noteId, cacheMs, snapshotMs, logsMs, filesProcessed, stateMs, totalMs)
+        NSLog("[NoteLoad] note %@: cache=%.1fms, snapshot=%.1fms, logIO=%.1fms, bridge=%.1fms (%d files), total=%.1fms",
+              noteId, cacheMs, snapshotMs, logIOMs, bridgeMs, filesProcessed, totalMs)
 
         // Note: We don't close the note here - it stays open for editing
         return stateBase64
     }
+
+    // prepareLogFilesForBridge is a file-private free function (below class) to avoid MainActor isolation
 
     /// Save a snapshot of the note's current state to the database
     /// This enables fast loading next time via loadNoteStateForEditor
@@ -2890,13 +2878,13 @@ final class CRDTManager: ObservableObject {
      *   - sdId: The storage directory ID
      * - Throws: CRDTError if the operation fails
      */
-    func deleteNote(noteId: String, sdId: String) throws {
+    func deleteNote(noteId: String, sdId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
         // Load the note if not already loaded
-        _ = try loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+        _ = try await loadNoteStateForEditor(noteId: noteId, sdId: sdId)
 
         // Mark as deleted in CRDT and get the update
         guard let updateBase64 = bridge.invokeMethod("markNoteDeleted", withArguments: [noteId])?.toString() else {
@@ -2933,13 +2921,13 @@ final class CRDTManager: ObservableObject {
      *   - sdId: The storage directory ID
      * - Throws: CRDTError if the operation fails
      */
-    func restoreNote(noteId: String, sdId: String) throws {
+    func restoreNote(noteId: String, sdId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
         // Load the note if not already loaded
-        _ = try loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+        _ = try await loadNoteStateForEditor(noteId: noteId, sdId: sdId)
 
         // Mark as restored in CRDT and get the update
         guard let updateBase64 = bridge.invokeMethod("markNoteRestored", withArguments: [noteId])?.toString() else {
@@ -3052,4 +3040,36 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.javaScriptError("Failed to encode deletion entry")
         }
     }
+}
+
+// MARK: - File I/O helpers (outside class to avoid @MainActor isolation from ObservableObject)
+
+/// Read and prepare log files for bridge consumption.
+/// Safe to call from any thread — no bridge or actor-isolated state accessed.
+private func prepareLogFilesForBridge(logsDir: URL) throws -> [[String: String]] {
+    guard FileManager.default.fileExists(atPath: logsDir.path) else {
+        return []
+    }
+
+    let files = try FileManager.default.contentsOfDirectory(
+        at: logsDir,
+        includingPropertiesForKeys: nil
+    )
+
+    let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    var result: [[String: String]] = []
+
+    for file in sortedFiles {
+        let filename = file.lastPathComponent
+        guard filename.hasSuffix(".crdtlog") || filename.hasSuffix(".crdtlog.zst") else { continue }
+
+        var data = try Data(contentsOf: file)
+        if filename.hasSuffix(".crdtlog.zst") {
+            data = try ZstdCompression.decompress(data)
+        }
+        let base64 = data.base64EncodedString()
+        result.append(["base64Data": base64, "filename": filename])
+    }
+
+    return result
 }
