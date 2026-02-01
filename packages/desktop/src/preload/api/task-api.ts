@@ -76,6 +76,15 @@ export const taskApi = {
   delete: (taskId: UUID): Promise<void> =>
     ipcRenderer.invoke('task:delete', taskId) as Promise<void>,
 
+  permanentDelete: (taskId: UUID): Promise<void> =>
+    ipcRenderer.invoke('task:permanentDelete', taskId) as Promise<void>,
+
+  emptyTrash: (sdId: UUID): Promise<number> =>
+    ipcRenderer.invoke('task:emptyTrash', sdId) as Promise<number>,
+
+  getDeletedTaskCount: (sdId: UUID): Promise<number> =>
+    ipcRenderer.invoke('task:getDeletedTaskCount', sdId) as Promise<number>,
+
   // Query operations
   list: (filter?: TaskFilter): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:list', filter) as Promise<TaskCache[]>,
@@ -188,6 +197,16 @@ export const taskApi = {
     ipcRenderer.on('task:deleted', listener);
     return () => {
       ipcRenderer.removeListener('task:deleted', listener);
+    };
+  },
+
+  onPermanentDeleted: (callback: (taskId: UUID) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, taskId: UUID): void => {
+      callback(taskId);
+    };
+    ipcRenderer.on('task:permanentDeleted', listener);
+    return () => {
+      ipcRenderer.removeListener('task:permanentDeleted', listener);
     };
   },
 

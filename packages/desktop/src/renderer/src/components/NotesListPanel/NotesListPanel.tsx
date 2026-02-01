@@ -1484,17 +1484,14 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   }, [contextMenu, handleContextMenuClose, activeSdId, notes]);
 
   // Task context menu handlers
-  const handleTaskContextMenu = useCallback(
-    (event: React.MouseEvent, taskId: string) => {
-      event.preventDefault();
-      setTaskContextMenu({
-        mouseX: event.clientX - 2,
-        mouseY: event.clientY - 4,
-        taskId,
-      });
-    },
-    []
-  );
+  const handleTaskContextMenu = useCallback((event: React.MouseEvent, taskId: string) => {
+    event.preventDefault();
+    setTaskContextMenu({
+      mouseX: event.clientX - 2,
+      mouseY: event.clientY - 4,
+      taskId,
+    });
+  }, []);
 
   const handleTaskContextMenuClose = useCallback(() => {
     setTaskContextMenu(null);

@@ -33,6 +33,8 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:getBySlug', handleGetTaskBySlug(ctx));
   ipcMain.handle('task:update', handleUpdateTask(ctx));
   ipcMain.handle('task:delete', handleDeleteTask(ctx));
+  ipcMain.handle('task:permanentDelete', handlePermanentDeleteTask(ctx));
+  ipcMain.handle('task:emptyTrash', handleEmptyTaskTrash(ctx));
 
   // Task queries
   ipcMain.handle('task:list', handleListTasks(ctx));
@@ -41,6 +43,7 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:ready', handleGetReadyTasks(ctx));
   ipcMain.handle('task:children', handleGetChildTasks(ctx));
   ipcMain.handle('task:parent', handleGetParentTask(ctx));
+  ipcMain.handle('task:getDeletedTaskCount', handleGetDeletedTaskCount(ctx));
 
   // Task state management
   ipcMain.handle('task:updateState', handleUpdateTaskState(ctx));
@@ -70,12 +73,15 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:getBySlug');
   ipcMain.removeHandler('task:update');
   ipcMain.removeHandler('task:delete');
+  ipcMain.removeHandler('task:permanentDelete');
+  ipcMain.removeHandler('task:emptyTrash');
   ipcMain.removeHandler('task:list');
   ipcMain.removeHandler('task:listByProject');
   ipcMain.removeHandler('task:search');
   ipcMain.removeHandler('task:ready');
   ipcMain.removeHandler('task:children');
   ipcMain.removeHandler('task:parent');
+  ipcMain.removeHandler('task:getDeletedTaskCount');
   ipcMain.removeHandler('task:updateState');
   ipcMain.removeHandler('task:updatePriority');
   ipcMain.removeHandler('task:addBlocker');
@@ -368,6 +374,134 @@ function handleDeleteTask(ctx: HandlerContext) {
   };
 }
 
+/**
+ * Permanently delete a task from disk and database.
+ * Similar to permanentlyDeleteNote but handles task-specific cleanup.
+ */
+async function permanentlyDeleteTask(
+  ctx: HandlerContext,
+  taskId: UUID,
+  skipDeletedCheck = false
+): Promise<void> {
+  const { crdtManager, database, getDeletionLogger, broadcastToAll } = ctx;
+  const taskRepo = getTaskRepo(ctx);
+
+  const logMsg = (msg: string) => {
+    console.log(msg);
+  };
+
+  try {
+    logMsg(`[permanentlyDeleteTask] Starting permanent delete for task ${taskId}`);
+
+    const task = await taskRepo.getTask(taskId);
+    if (!task) {
+      throw new Error(`Task ${taskId} not found`);
+    }
+
+    logMsg(`[permanentlyDeleteTask] Found task ${taskId} in SD ${task.sdId}`);
+
+    if (!skipDeletedCheck && !task.deleted) {
+      throw new Error(`Task ${taskId} must be soft-deleted before permanent delete`);
+    }
+
+    // Get vector clock before unloading
+    const detailedVectorClock = crdtManager.getVectorClock(taskId) || {};
+    const vectorClock: Record<string, number> = {};
+    for (const [instanceId, entry] of Object.entries(detailedVectorClock)) {
+      vectorClock[instanceId] = entry.sequence;
+    }
+    logMsg(
+      `[permanentlyDeleteTask] Retrieved vector clock for task ${taskId}: ${JSON.stringify(vectorClock)}`
+    );
+
+    await crdtManager.unloadNote(taskId);
+    logMsg(`[permanentlyDeleteTask] Unloaded task ${taskId} from memory`);
+
+    // Record deletion in deletion log
+    if (getDeletionLogger) {
+      const deletionLogger = getDeletionLogger(task.sdId);
+      if (deletionLogger) {
+        await deletionLogger.recordDeletionWithVectorClock('task', taskId, Date.now(), vectorClock);
+        logMsg(
+          `[permanentlyDeleteTask] Recorded task deletion in deletion log for SD ${task.sdId}`
+        );
+      } else {
+        logMsg(`[permanentlyDeleteTask] WARNING: No deletion logger found for SD ${task.sdId}`);
+      }
+    }
+
+    // Delete CRDT directory from disk
+    const sd = await database.getStorageDir(task.sdId);
+    if (!sd) {
+      logMsg(
+        `[permanentlyDeleteTask] WARNING: Storage directory ${task.sdId} not found, skipping file deletion`
+      );
+    } else {
+      const path = await import('path');
+      const fs = await import('fs/promises');
+      const taskDir = path.join(sd.path, 'notes', taskId);
+      logMsg(`[permanentlyDeleteTask] Deleting task directory: ${taskDir}`);
+
+      try {
+        await fs.rm(taskDir, { recursive: true, force: true });
+        logMsg(`[permanentlyDeleteTask] Successfully deleted task directory: ${taskDir}`);
+      } catch (err) {
+        logMsg(
+          `[permanentlyDeleteTask] ERROR: Failed to delete task directory: ${taskDir}, error: ${String(err)}`
+        );
+      }
+    }
+
+    // Hard delete from database (also cleans up relationships)
+    await taskRepo.hardDeleteTask(taskId);
+    logMsg(`[permanentlyDeleteTask] Hard deleted task ${taskId} from database`);
+
+    broadcastToAll('task:permanentDeleted', taskId);
+    logMsg(`[permanentlyDeleteTask] Broadcast permanentDeleted event for task ${taskId}`);
+  } catch (err) {
+    logMsg(`[permanentlyDeleteTask] ERROR permanently deleting task ${taskId}: ${String(err)}`);
+    throw err;
+  }
+}
+
+function handlePermanentDeleteTask(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<void> => {
+    await permanentlyDeleteTask(ctx, taskId, false);
+  };
+}
+
+/**
+ * Empty trash - permanently delete all tasks in the trash for a specific SD
+ * @returns The number of tasks that were permanently deleted
+ */
+function handleEmptyTaskTrash(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: UUID): Promise<number> => {
+    const taskRepo = getTaskRepo(ctx);
+
+    // Get all deleted tasks for this SD
+    const deletedTasks = await taskRepo.getDeletedTasks(sdId);
+
+    if (deletedTasks.length === 0) {
+      return 0;
+    }
+
+    let deletedCount = 0;
+
+    // Permanently delete each task
+    for (const task of deletedTasks) {
+      try {
+        await permanentlyDeleteTask(ctx, task.id, true); // Skip deleted check since we know they're deleted
+        deletedCount++;
+      } catch (err) {
+        console.error(`[EmptyTaskTrash] Failed to permanently delete task ${task.id}:`, err);
+        // Continue with other tasks even if one fails
+      }
+    }
+
+    return deletedCount;
+  };
+}
+
 // =============================================================================
 // Task Query Handlers
 // =============================================================================
@@ -429,6 +563,15 @@ function handleGetParentTask(ctx: HandlerContext) {
     const taskRepo = getTaskRepo(ctx);
 
     return taskRepo.getParentTask(taskId);
+  };
+}
+
+function handleGetDeletedTaskCount(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId?: UUID): Promise<number> => {
+    // Get task repo from context
+    const taskRepo = getTaskRepo(ctx);
+
+    return taskRepo.getDeletedTaskCount(sdId);
   };
 }
 

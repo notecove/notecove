@@ -465,18 +465,21 @@ export const FolderTree: FC<FolderTreeProps> = ({
     sdId: string;
   } | null>(null);
 
-  // Trash note count for Empty Trash menu item
+  // Trash counts for Empty Trash menu item
   const [trashNoteCount, setTrashNoteCount] = useState<number>(0);
+  const [trashTaskCount, setTrashTaskCount] = useState<number>(0);
 
   // Empty Trash confirmation dialog state
   const [emptyTrashDialog, setEmptyTrashDialog] = useState<{
     open: boolean;
     sdId: string;
     noteCount: number;
+    taskCount: number;
   }>({
     open: false,
     sdId: '',
     noteCount: 0,
+    taskCount: 0,
   });
 
   useEffect(() => {
@@ -720,18 +723,27 @@ export const FolderTree: FC<FolderTreeProps> = ({
 
     // Show menu immediately with loading state (count 0)
     setTrashNoteCount(0);
+    setTrashTaskCount(0);
     setTrashContextMenu({
       anchorEl,
       sdId,
     });
 
-    // Fetch the current trash count and update
+    // Fetch the current trash counts and update
     try {
-      const count = await window.electronAPI.note.getDeletedNoteCount(sdId);
-      setTrashNoteCount(count);
+      const noteCount = await window.electronAPI.note.getDeletedNoteCount(sdId);
+      setTrashNoteCount(noteCount);
     } catch (err) {
       console.error('Failed to get deleted note count:', err);
       setTrashNoteCount(0);
+    }
+
+    try {
+      const taskCount = await window.electronAPI.task.getDeletedTaskCount(sdId);
+      setTrashTaskCount(taskCount);
+    } catch (err) {
+      console.error('Failed to get deleted task count:', err);
+      setTrashTaskCount(0);
     }
   };
 
@@ -745,23 +757,28 @@ export const FolderTree: FC<FolderTreeProps> = ({
       open: true,
       sdId: trashContextMenu.sdId,
       noteCount: trashNoteCount,
+      taskCount: trashTaskCount,
     });
     handleCloseTrashContextMenu();
   };
 
   const handleEmptyTrashConfirm = async (): Promise<void> => {
     try {
-      await window.electronAPI.note.emptyTrash(emptyTrashDialog.sdId);
-      setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0 });
-      // The notes list will update via note:permanentDeleted events
+      // Empty both notes and tasks
+      await Promise.all([
+        window.electronAPI.note.emptyTrash(emptyTrashDialog.sdId),
+        window.electronAPI.task.emptyTrash(emptyTrashDialog.sdId),
+      ]);
+      setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0, taskCount: 0 });
+      // The lists will update via note:permanentDeleted and task:permanentDeleted events
     } catch (err) {
       console.error('Failed to empty trash:', err);
-      setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0 });
+      setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0, taskCount: 0 });
     }
   };
 
   const handleEmptyTrashCancel = (): void => {
-    setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0 });
+    setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0, taskCount: 0 });
   };
 
   // SD context menu handlers
@@ -1759,8 +1776,9 @@ export const FolderTree: FC<FolderTreeProps> = ({
         onClose={handleCloseTrashContextMenu}
         anchorEl={trashContextMenu?.anchorEl}
       >
-        <MenuItem onClick={handleEmptyTrashClick} disabled={trashNoteCount === 0}>
-          Empty Trash{trashNoteCount === 0 ? '' : ` (${trashNoteCount})`}
+        <MenuItem onClick={handleEmptyTrashClick} disabled={trashNoteCount + trashTaskCount === 0}>
+          Empty Trash
+          {trashNoteCount + trashTaskCount === 0 ? '' : ` (${trashNoteCount + trashTaskCount})`}
         </MenuItem>
       </Menu>
 
@@ -1769,8 +1787,21 @@ export const FolderTree: FC<FolderTreeProps> = ({
         <DialogTitle>Empty Trash?</DialogTitle>
         <DialogContent>
           <Typography>
-            Permanently delete {emptyTrashDialog.noteCount} note
-            {emptyTrashDialog.noteCount === 1 ? '' : 's'}? This action cannot be undone.
+            Permanently delete{' '}
+            {emptyTrashDialog.noteCount > 0 && (
+              <>
+                {emptyTrashDialog.noteCount} note
+                {emptyTrashDialog.noteCount === 1 ? '' : 's'}
+                {emptyTrashDialog.taskCount > 0 ? ' and ' : ''}
+              </>
+            )}
+            {emptyTrashDialog.taskCount > 0 && (
+              <>
+                {emptyTrashDialog.taskCount} task
+                {emptyTrashDialog.taskCount === 1 ? '' : 's'}
+              </>
+            )}
+            ? This action cannot be undone.
           </Typography>
         </DialogContent>
         <DialogActions>

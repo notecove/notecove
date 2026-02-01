@@ -1618,6 +1618,82 @@ export class TaskRepository {
   }
 
   /**
+   * Get all deleted tasks (for empty trash)
+   */
+  async getDeletedTasks(sdId?: UUID): Promise<TaskCache[]> {
+    const conditions = ['n.deleted = 1'];
+    const params: unknown[] = [];
+
+    if (sdId) {
+      conditions.push('n.sd_id = ?');
+      params.push(sdId);
+    }
+
+    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+    const sql = this.buildTaskQuery(whereClause) + ' ORDER BY n.modified DESC';
+
+    const rows = await this.adapter.all<TaskRow>(sql, params);
+    return rows.map((row) => this.mapTaskRow(row));
+  }
+
+  /**
+   * Get count of deleted tasks
+   */
+  async getDeletedTaskCount(sdId?: UUID): Promise<number> {
+    const conditions = ['n.deleted = 1'];
+    const params: unknown[] = [];
+
+    if (sdId) {
+      conditions.push('n.sd_id = ?');
+      params.push(sdId);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const sql = `SELECT COUNT(*) as count FROM tasks t INNER JOIN notes n ON t.note_id = n.id ${whereClause}`;
+
+    const result = await this.adapter.get<{ count: number }>(sql, params);
+    return result?.count ?? 0;
+  }
+
+  /**
+   * Hard delete a task (permanent deletion from disk and database)
+   * This also removes the task ID from any other tasks' relationship arrays
+   */
+  async hardDeleteTask(taskId: UUID): Promise<void> {
+    // Find all tasks that reference this task in their relationships
+    const referencingTasks = await this.adapter.all<{ task_id: string }>(
+      `SELECT DISTINCT task_id FROM task_relationships WHERE related_task_id = ?`,
+      [taskId]
+    );
+
+    console.log(
+      `[TaskRepository] Found ${referencingTasks.length} tasks referencing deleted task ${taskId}`
+    );
+
+    // Note: We don't remove the relationship from CRDTs here because the task deletion
+    // will be synced via activity log. When other instances see the deletion event,
+    // they will clean up their own relationship arrays.
+    // For local cleanup, we just remove from SQL.
+
+    // Delete all relationships involving this task (both directions)
+    await this.adapter.exec(
+      `DELETE FROM task_relationships WHERE task_id = ? OR related_task_id = ?`,
+      [taskId, taskId]
+    );
+
+    // Delete task record
+    await this.adapter.exec('DELETE FROM tasks WHERE note_id = ?', [taskId]);
+
+    // Delete from task FTS
+    await this.adapter.exec('DELETE FROM tasks_fts WHERE note_id = ?', [taskId]);
+
+    // Delete note record
+    await this.adapter.exec('DELETE FROM notes WHERE id = ?', [taskId]);
+
+    console.log(`[TaskRepository] Hard deleted task ${taskId} from database`);
+  }
+
+  /**
    * Map database row to TaskCache
    */
   private mapTaskRow(row: TaskRow): TaskCache {

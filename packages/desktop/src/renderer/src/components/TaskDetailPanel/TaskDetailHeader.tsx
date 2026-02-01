@@ -5,7 +5,19 @@
  */
 
 import { useState } from 'react';
-import { Box, Typography, IconButton, Tooltip, Snackbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button } from '@mui/material';
+import {
+  Box,
+  Typography,
+  IconButton,
+  Tooltip,
+  Snackbar,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  Button,
+} from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
@@ -154,7 +166,8 @@ export function TaskDetailHeader({ task, project, onDelete }: TaskDetailHeaderPr
         <DialogTitle>Delete Task?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            This task will be moved to Recently Deleted. You can restore it later or permanently delete it from there.
+            This task will be moved to Recently Deleted. You can restore it later or permanently
+            delete it from there.
           </DialogContentText>
         </DialogContent>
         <DialogActions>

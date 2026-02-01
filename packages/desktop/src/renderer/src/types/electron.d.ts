@@ -1662,6 +1662,9 @@ declare global {
           }
         ) => Promise<TaskCache>;
         delete: (taskId: string) => Promise<void>;
+        permanentDelete: (taskId: string) => Promise<void>;
+        emptyTrash: (sdId: string) => Promise<number>;
+        getDeletedTaskCount: (sdId: string) => Promise<number>;
         list: (filter?: TaskFilter) => Promise<TaskCache[]>;
         listByProject: (
           projectId: string,
@@ -1702,6 +1705,7 @@ declare global {
         onDeleted: (
           callback: (data: { taskId: string; projectId: string; folderId: string | null }) => void
         ) => () => void;
+        onPermanentDeleted: (callback: (taskId: string) => void) => () => void;
         onStateChanged: (
           callback: (data: { task: TaskCache; projectId: string; newStateId: string }) => void
         ) => () => void;
