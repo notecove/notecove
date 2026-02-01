@@ -1318,6 +1318,9 @@ const bridge: NoteCoveBridge = {
       throw new Error(`Note ${noteId} is not open`);
     }
 
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(doc);
+
     // Update the note's folderId metadata
     const metadata = doc.getMap('metadata');
     doc.transact(() => {
@@ -1325,9 +1328,9 @@ const bridge: NoteCoveBridge = {
       metadata.set('modified', Date.now());
     });
 
-    // Return the update as base64 so Swift can save it
-    const stateBytes = Y.encodeStateAsUpdate(doc);
-    return uint8ArrayToBase64(stateBytes);
+    // Return only the delta (not full state)
+    const update = Y.encodeStateAsUpdate(doc, sv);
+    return uint8ArrayToBase64(update);
   },
 
   setPinned(noteId: string, pinned: boolean): string {
@@ -1336,6 +1339,9 @@ const bridge: NoteCoveBridge = {
       throw new Error(`Note ${noteId} is not open`);
     }
 
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(doc);
+
     // Update the note's pinned metadata
     const metadata = doc.getMap('metadata');
     doc.transact(() => {
@@ -1343,9 +1349,9 @@ const bridge: NoteCoveBridge = {
       metadata.set('modified', Date.now());
     });
 
-    // Return the update as base64 so Swift can save it
-    const stateBytes = Y.encodeStateAsUpdate(doc);
-    return uint8ArrayToBase64(stateBytes);
+    // Return only the delta (not full state)
+    const update = Y.encodeStateAsUpdate(doc, sv);
+    return uint8ArrayToBase64(update);
   },
 
   // ==================== Folder Tree Operations ====================
@@ -2342,12 +2348,15 @@ const bridge: NoteCoveBridge = {
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not loaded`);
     }
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(noteDoc);
+
     const note = new NoteDoc(noteId, noteDoc);
     note.markDeleted();
 
-    // Return the update as base64 so Swift can save it
-    const stateBytes = Y.encodeStateAsUpdate(noteDoc);
-    return uint8ArrayToBase64(stateBytes);
+    // Return only the delta (not full state)
+    const update = Y.encodeStateAsUpdate(noteDoc, sv);
+    return uint8ArrayToBase64(update);
   },
 
   /**
@@ -2363,12 +2372,16 @@ const bridge: NoteCoveBridge = {
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not loaded`);
     }
+
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(noteDoc);
+
     const note = new NoteDoc(noteId, noteDoc);
     note.markRestored();
 
-    // Return the update as base64 so Swift can save it
-    const stateBytes = Y.encodeStateAsUpdate(noteDoc);
-    return uint8ArrayToBase64(stateBytes);
+    // Return only the delta (not full state)
+    const update = Y.encodeStateAsUpdate(noteDoc, sv);
+    return uint8ArrayToBase64(update);
   },
 
   // ==================== Snapshot Caching Operations ====================
@@ -2881,14 +2894,17 @@ const bridge: NoteCoveBridge = {
       throw new Error(`Note ${noteId} is not open`);
     }
     console.log('[ios-bridge] addCommentThread: note is open, deserializing thread');
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(ydoc);
+
     const noteDoc = new NoteDoc(noteId, ydoc);
     const deserialized = deserializeCommentThread(thread);
     console.log('[ios-bridge] addCommentThread: adding thread to NoteDoc');
     const threadId = noteDoc.addCommentThread(deserialized);
     console.log('[ios-bridge] addCommentThread: created threadId=', threadId);
 
-    // Get the update that was created
-    const update = Y.encodeStateAsUpdate(ydoc);
+    // Get only the delta (not full state)
+    const update = Y.encodeStateAsUpdate(ydoc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
 
     return { threadId, updateBase64 };
@@ -2908,10 +2924,13 @@ const bridge: NoteCoveBridge = {
     if (!ydoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(ydoc);
+
     const noteDoc = new NoteDoc(noteId, ydoc);
     noteDoc.updateCommentThread(threadId, updates);
 
-    const update = Y.encodeStateAsUpdate(ydoc);
+    const update = Y.encodeStateAsUpdate(ydoc, sv);
     return uint8ArrayToBase64(update);
   },
 
@@ -2923,10 +2942,14 @@ const bridge: NoteCoveBridge = {
     if (!ydoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(ydoc);
+
     const noteDoc = new NoteDoc(noteId, ydoc);
     noteDoc.deleteCommentThread(threadId);
 
-    const update = Y.encodeStateAsUpdate(ydoc);
+    const update = Y.encodeStateAsUpdate(ydoc, sv);
     return uint8ArrayToBase64(update);
   },
 
@@ -2942,13 +2965,16 @@ const bridge: NoteCoveBridge = {
     if (!ydoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(ydoc);
+
     const noteDoc = new NoteDoc(noteId, ydoc);
     const replyId = noteDoc.addReply(threadId, {
       threadId,
       ...reply,
     });
 
-    const update = Y.encodeStateAsUpdate(ydoc);
+    const update = Y.encodeStateAsUpdate(ydoc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
 
     return { replyId, updateBase64 };
@@ -2962,10 +2988,14 @@ const bridge: NoteCoveBridge = {
     if (!ydoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(ydoc);
+
     const noteDoc = new NoteDoc(noteId, ydoc);
     noteDoc.updateReply(threadId, replyId, { content });
 
-    const update = Y.encodeStateAsUpdate(ydoc);
+    const update = Y.encodeStateAsUpdate(ydoc, sv);
     return uint8ArrayToBase64(update);
   },
 
@@ -2977,10 +3007,14 @@ const bridge: NoteCoveBridge = {
     if (!ydoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(ydoc);
+
     const noteDoc = new NoteDoc(noteId, ydoc);
     noteDoc.deleteReply(threadId, replyId);
 
-    const update = Y.encodeStateAsUpdate(ydoc);
+    const update = Y.encodeStateAsUpdate(ydoc, sv);
     return uint8ArrayToBase64(update);
   },
 
@@ -2995,13 +3029,17 @@ const bridge: NoteCoveBridge = {
     if (!ydoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(ydoc);
+
     const noteDoc = new NoteDoc(noteId, ydoc);
     // For thread reactions, targetId is the threadId. For reply reactions, targetId is the replyId
     // and we need the thread containing it - for now we only support thread reactions
     const threadId = reaction.targetType === 'thread' ? reaction.targetId : reaction.targetId;
     const reactionId = noteDoc.addReaction(threadId, reaction);
 
-    const update = Y.encodeStateAsUpdate(ydoc);
+    const update = Y.encodeStateAsUpdate(ydoc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
 
     return { reactionId, updateBase64 };
@@ -3015,10 +3053,14 @@ const bridge: NoteCoveBridge = {
     if (!ydoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+
+    // Capture state vector before mutation for delta encoding
+    const sv = Y.encodeStateVector(ydoc);
+
     const noteDoc = new NoteDoc(noteId, ydoc);
     noteDoc.removeReaction(threadId, reactionId);
 
-    const update = Y.encodeStateAsUpdate(ydoc);
+    const update = Y.encodeStateAsUpdate(ydoc, sv);
     return uint8ArrayToBase64(update);
   },
 

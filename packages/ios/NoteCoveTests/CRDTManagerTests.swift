@@ -778,4 +778,129 @@ final class CRDTManagerTests: XCTestCase {
         // Clean up
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
     }
+
+    // MARK: - Log File Append Tests
+
+    /// Test that findAppendableLogFile matches files with dot-separated names.
+    ///
+    /// Log filenames use dot separators: "profileId.instanceId.timestamp.crdtlog"
+    /// findAppendableLogFile must use the same separator to find existing files.
+    /// Regression test for bug where underscores were used instead of dots.
+    func testFindAppendableLogFileMatchesDotSeparatedNames() throws {
+        try crdtManager.initialize()
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("append-test-\(UUID().uuidString)")
+        let logsDir = tempDir.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let profileId = "01HTEST000000000000000TEST"
+        let instanceId = "01HINST000000000000000INST"
+        let timestamp = 1706745600000
+
+        // Use the bridge to generate a proper log file (with valid header)
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        // Generate filename and log file data using the bridge
+        guard let filenameResult = bridge.invokeMethod("generateLogFilename",
+                                                        withArguments: [profileId, instanceId, timestamp]),
+              let filename = filenameResult.toString() else {
+            XCTFail("Failed to generate filename")
+            return
+        }
+
+        // Verify filename uses dots (not underscores)
+        XCTAssertTrue(filename.contains("\(profileId).\(instanceId)."),
+                       "Filename should use dot separators: \(filename)")
+
+        // Create a minimal valid log file with the bridge
+        let updateBase64 = "AAA=" // minimal update
+        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate",
+                                                       withArguments: [updateBase64, timestamp, 1]),
+              let logDataBase64 = logDataResult.toString(),
+              let logData = Data(base64Encoded: logDataBase64) else {
+            XCTFail("Failed to create log file data")
+            return
+        }
+
+        // Write the file with dot-separated name
+        let fileURL = logsDir.appendingPathComponent(filename)
+        try logData.write(to: fileURL)
+
+        // findAppendableLogFile should find this file
+        let found = try crdtManager.findAppendableLogFile(
+            in: logsDir, profileId: profileId, instanceId: instanceId
+        )
+        XCTAssertNotNil(found, "findAppendableLogFile should find file with dot-separated name")
+        XCTAssertEqual(found?.lastPathComponent, filename, "Should find the correct file")
+    }
+
+    /// Test that bridge mutation methods return delta updates (not full state).
+    ///
+    /// Previously all bridge mutation methods called Y.encodeStateAsUpdate(ydoc) without
+    /// a state vector, producing full-state updates. They should now produce deltas.
+    func testBridgeMutationMethodsReturnDeltaUpdates() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        let testNoteId = "delta-test-\(UUID().uuidString)"
+
+        // Create a note (this produces initial content)
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+
+        // Set pinned once to make the note non-trivial (has metadata)
+        bridge.invokeMethod("setPinned", withArguments: [testNoteId, false])
+
+        // Get the full state size for comparison
+        guard let fullStateResult = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let fullStateBase64 = fullStateResult.toString(),
+              let fullStateData = Data(base64Encoded: fullStateBase64) else {
+            XCTFail("Failed to get full state")
+            return
+        }
+        let fullStateSize = fullStateData.count
+        XCTAssertGreaterThan(fullStateSize, 10, "Full state should be non-trivial after metadata set")
+
+        // Now call setPinned AGAIN — the delta should be smaller than the full state
+        guard let updateBase64 = bridge.invokeMethod("setPinned", withArguments: [testNoteId, true])?.toString(),
+              let updateData = Data(base64Encoded: updateBase64) else {
+            XCTFail("setPinned should return update base64")
+            return
+        }
+
+        let deltaSize = updateData.count
+        // Delta for setting one metadata field should be small (< 200 bytes typically)
+        // Full state includes all document content
+        XCTAssertLessThan(deltaSize, fullStateSize,
+                           "Delta (\(deltaSize) bytes) should be smaller than full state (\(fullStateSize) bytes)")
+
+        // Clean up
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+    }
 }

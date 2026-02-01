@@ -2510,6 +2510,7 @@ function performAutoSave() {
   try {
     // Y.Doc is already up-to-date thanks to Collaboration extension
     // Just encode the delta since the last save
+    const isDelta = !!originalStateVector;
     const t1 = performance.now();
     const update = originalStateVector
       ? Y.encodeStateAsUpdate(ydoc, originalStateVector)
@@ -2521,6 +2522,11 @@ function performAutoSave() {
       // Empty updates are typically just 2 bytes (state vector header)
       return;
     }
+
+    // Diagnostic: log update size and encoding mode to help debug full-state writes
+    console.log(
+      `[ios-editor] autoSave: ${isDelta ? 'delta' : 'FULL_STATE'} ${update.length} bytes for ${currentNoteId}`
+    );
 
     const t2 = performance.now();
     const updateBase64 = uint8ArrayToBase64(update);

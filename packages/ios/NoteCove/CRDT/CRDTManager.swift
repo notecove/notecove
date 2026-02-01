@@ -2210,7 +2210,7 @@ final class CRDTManager: ObservableObject {
         let files = try fm.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.fileSizeKey])
 
         // Filter to files matching our profile+instance prefix
-        let prefix = "\(profileId)_\(instanceId)_"
+        let prefix = "\(profileId).\(instanceId)."
         let matchingFiles = files.filter { url in
             let filename = url.lastPathComponent
             return filename.hasPrefix(prefix) && filename.hasSuffix(".crdtlog")
@@ -2338,7 +2338,7 @@ final class CRDTManager: ObservableObject {
             return
         }
 
-        let prefix = "\(profileId)_\(instanceId)_"
+        let prefix = "\(profileId).\(instanceId)."
 
         for file in files {
             let filename = file.lastPathComponent

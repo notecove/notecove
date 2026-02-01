@@ -3562,6 +3562,24 @@ ${err2.toString()}`);
     return ss;
   };
   var decodeStateVector = (decodedState) => readStateVector(new DSDecoderV1(createDecoder(decodedState)));
+  var writeStateVector = (encoder, sv) => {
+    writeVarUint(encoder.restEncoder, sv.size);
+    from(sv.entries()).sort((a, b) => b[0] - a[0]).forEach(([client, clock]) => {
+      writeVarUint(encoder.restEncoder, client);
+      writeVarUint(encoder.restEncoder, clock);
+    });
+    return encoder;
+  };
+  var writeDocumentStateVector = (encoder, doc2) => writeStateVector(encoder, getStateVector(doc2.store));
+  var encodeStateVectorV2 = (doc2, encoder = new DSEncoderV2()) => {
+    if (doc2 instanceof Map) {
+      writeStateVector(encoder, doc2);
+    } else {
+      writeDocumentStateVector(encoder, doc2);
+    }
+    return encoder.toUint8Array();
+  };
+  var encodeStateVector = (doc2) => encodeStateVectorV2(doc2, new DSEncoderV1());
   var EventHandler = class {
     constructor() {
       this.l = [];
@@ -13130,26 +13148,28 @@ ${err2.toString()}`);
       if (!doc2) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(doc2);
       const metadata = doc2.getMap("metadata");
       doc2.transact(() => {
         metadata.set("folderId", folderId);
         metadata.set("modified", Date.now());
       });
-      const stateBytes = encodeStateAsUpdate(doc2);
-      return uint8ArrayToBase64(stateBytes);
+      const update = encodeStateAsUpdate(doc2, sv);
+      return uint8ArrayToBase64(update);
     },
     setPinned(noteId, pinned) {
       const doc2 = openNotes.get(noteId);
       if (!doc2) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(doc2);
       const metadata = doc2.getMap("metadata");
       doc2.transact(() => {
         metadata.set("pinned", pinned);
         metadata.set("modified", Date.now());
       });
-      const stateBytes = encodeStateAsUpdate(doc2);
-      return uint8ArrayToBase64(stateBytes);
+      const update = encodeStateAsUpdate(doc2, sv);
+      return uint8ArrayToBase64(update);
     },
     // ==================== Folder Tree Operations ====================
     createFolderTree(sdId) {
@@ -13884,10 +13904,11 @@ ${err2.toString()}`);
       if (!noteDoc) {
         throw new Error(`Note ${noteId} is not loaded`);
       }
+      const sv = encodeStateVector(noteDoc);
       const note = new NoteDoc(noteId, noteDoc);
       note.markDeleted();
-      const stateBytes = encodeStateAsUpdate(noteDoc);
-      return uint8ArrayToBase64(stateBytes);
+      const update = encodeStateAsUpdate(noteDoc, sv);
+      return uint8ArrayToBase64(update);
     },
     /**
      * Restore a deleted note by clearing the deleted flag in the CRDT.
@@ -13902,10 +13923,11 @@ ${err2.toString()}`);
       if (!noteDoc) {
         throw new Error(`Note ${noteId} is not loaded`);
       }
+      const sv = encodeStateVector(noteDoc);
       const note = new NoteDoc(noteId, noteDoc);
       note.markRestored();
-      const stateBytes = encodeStateAsUpdate(noteDoc);
-      return uint8ArrayToBase64(stateBytes);
+      const update = encodeStateAsUpdate(noteDoc, sv);
+      return uint8ArrayToBase64(update);
     },
     // ==================== Snapshot Caching Operations ====================
     // These match desktop's implementation in note-storage-manager.ts
@@ -14287,12 +14309,13 @@ ${err2.toString()}`);
         throw new Error(`Note ${noteId} is not open`);
       }
       console.log("[ios-bridge] addCommentThread: note is open, deserializing thread");
+      const sv = encodeStateVector(ydoc);
       const noteDoc = new NoteDoc(noteId, ydoc);
       const deserialized = deserializeCommentThread(thread);
       console.log("[ios-bridge] addCommentThread: adding thread to NoteDoc");
       const threadId = noteDoc.addCommentThread(deserialized);
       console.log("[ios-bridge] addCommentThread: created threadId=", threadId);
-      const update = encodeStateAsUpdate(ydoc);
+      const update = encodeStateAsUpdate(ydoc, sv);
       const updateBase64 = uint8ArrayToBase64(update);
       return { threadId, updateBase64 };
     },
@@ -14304,9 +14327,10 @@ ${err2.toString()}`);
       if (!ydoc) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(ydoc);
       const noteDoc = new NoteDoc(noteId, ydoc);
       noteDoc.updateCommentThread(threadId, updates);
-      const update = encodeStateAsUpdate(ydoc);
+      const update = encodeStateAsUpdate(ydoc, sv);
       return uint8ArrayToBase64(update);
     },
     /**
@@ -14317,9 +14341,10 @@ ${err2.toString()}`);
       if (!ydoc) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(ydoc);
       const noteDoc = new NoteDoc(noteId, ydoc);
       noteDoc.deleteCommentThread(threadId);
-      const update = encodeStateAsUpdate(ydoc);
+      const update = encodeStateAsUpdate(ydoc, sv);
       return uint8ArrayToBase64(update);
     },
     /**
@@ -14330,12 +14355,13 @@ ${err2.toString()}`);
       if (!ydoc) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(ydoc);
       const noteDoc = new NoteDoc(noteId, ydoc);
       const replyId = noteDoc.addReply(threadId, {
         threadId,
         ...reply
       });
-      const update = encodeStateAsUpdate(ydoc);
+      const update = encodeStateAsUpdate(ydoc, sv);
       const updateBase64 = uint8ArrayToBase64(update);
       return { replyId, updateBase64 };
     },
@@ -14347,9 +14373,10 @@ ${err2.toString()}`);
       if (!ydoc) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(ydoc);
       const noteDoc = new NoteDoc(noteId, ydoc);
       noteDoc.updateReply(threadId, replyId, { content });
-      const update = encodeStateAsUpdate(ydoc);
+      const update = encodeStateAsUpdate(ydoc, sv);
       return uint8ArrayToBase64(update);
     },
     /**
@@ -14360,9 +14387,10 @@ ${err2.toString()}`);
       if (!ydoc) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(ydoc);
       const noteDoc = new NoteDoc(noteId, ydoc);
       noteDoc.deleteReply(threadId, replyId);
-      const update = encodeStateAsUpdate(ydoc);
+      const update = encodeStateAsUpdate(ydoc, sv);
       return uint8ArrayToBase64(update);
     },
     /**
@@ -14373,10 +14401,11 @@ ${err2.toString()}`);
       if (!ydoc) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(ydoc);
       const noteDoc = new NoteDoc(noteId, ydoc);
       const threadId = reaction.targetType === "thread" ? reaction.targetId : reaction.targetId;
       const reactionId = noteDoc.addReaction(threadId, reaction);
-      const update = encodeStateAsUpdate(ydoc);
+      const update = encodeStateAsUpdate(ydoc, sv);
       const updateBase64 = uint8ArrayToBase64(update);
       return { reactionId, updateBase64 };
     },
@@ -14388,9 +14417,10 @@ ${err2.toString()}`);
       if (!ydoc) {
         throw new Error(`Note ${noteId} is not open`);
       }
+      const sv = encodeStateVector(ydoc);
       const noteDoc = new NoteDoc(noteId, ydoc);
       noteDoc.removeReaction(threadId, reactionId);
-      const update = encodeStateAsUpdate(ydoc);
+      const update = encodeStateAsUpdate(ydoc, sv);
       return uint8ArrayToBase64(update);
     },
     /**

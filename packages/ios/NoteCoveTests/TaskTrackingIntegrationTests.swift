@@ -159,9 +159,24 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertTrue(fetched!.deleted)
     }
 
+    // MARK: - Helpers
+
+    /// Create a project in the database so that tasks referencing it satisfy the FK constraint.
+    private func createProject(id: String, sdId: String = "test-sd") throws {
+        let project = Project(
+            id: id, sdId: sdId, name: "Project \(id)", slugPrefix: "TST",
+            defaultFolderId: nil, createdAt: Date(), modifiedAt: Date(),
+            states: [], types: [], boards: []
+        )
+        try dbManager.saveProject(project)
+    }
+
     // MARK: - Task Tests
 
     func testTaskDatabaseRoundTrip() throws {
+        // Create required project for FK constraint
+        try createProject(id: "test-project")
+
         // First create a note (tasks are notes with task metadata)
         try dbManager.upsertNote(NoteRecord(
             id: "test-task-1",
@@ -211,6 +226,10 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     }
 
     func testTasksForProject() throws {
+        // Create required projects for FK constraint
+        try createProject(id: "proj-a")
+        try createProject(id: "proj-b")
+
         // Create notes for tasks
         for i in 1...5 {
             let note = NoteRecord(
@@ -265,6 +284,9 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     }
 
     func testTasksByState() throws {
+        // Create required project for FK constraint
+        try createProject(id: "proj-a")
+
         // Create notes
         for i in 1...4 {
             let note = NoteRecord(
@@ -329,6 +351,9 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     }
 
     func testTaskSlugGeneration() throws {
+        // Create required project for FK constraint
+        try createProject(id: "test-project")
+
         // Create a note
         let note = NoteRecord(
             id: "test-task", title: "Test Task", sdId: "test-sd",
@@ -355,6 +380,9 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     }
 
     func testTaskRelationshipCounts() throws {
+        // Create required project for FK constraint
+        try createProject(id: "test-project")
+
         // Create a note
         let note = NoteRecord(
             id: "test-task", title: "Test Task", sdId: "test-sd",
@@ -383,6 +411,9 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     }
 
     func testTaskDeletion() throws {
+        // Create required project for FK constraint
+        try createProject(id: "test-project")
+
         // Create a note
         let note = NoteRecord(
             id: "test-task", title: "Test Task", sdId: "test-sd",
