@@ -2091,7 +2091,21 @@ const NotecoveImage = Node.create({
     const { imageId, sdId, alt, caption, width } = node.attrs as NotecoveImageAttrs;
 
     // Build the image src using the notecove:// scheme
-    const src = imageId && sdId ? `notecove://image/${sdId}/${imageId}` : '';
+    // New format imageIds (notes_{noteId}_{attachmentId} or tasks_{taskId}_{attachmentId})
+    // use notecove://media/{itemType}/{sdId}/{itemId}/{attachmentId}
+    // Legacy hash-based imageIds use notecove://image/{sdId}/{imageId}
+    let src = '';
+    if (imageId && sdId) {
+      const mediaRefMatch = imageId.match(/^(notes|tasks)_(.+)_([a-zA-Z0-9]+)$/);
+      if (mediaRefMatch) {
+        const itemType = mediaRefMatch[1] === 'notes' ? 'note' : 'task';
+        const itemId = mediaRefMatch[2];
+        const attachmentId = mediaRefMatch[3];
+        src = `notecove://media/${itemType}/${sdId}/${itemId}/${attachmentId}`;
+      } else {
+        src = `notecove://image/${sdId}/${imageId}`;
+      }
+    }
     console.log(`[NotecoveImage] renderHTML: imageId=${imageId}, sdId=${sdId}, src=${src}`);
 
     // Build style for width
@@ -4330,6 +4344,29 @@ const NoteCoveEditor = {
                 reader.readAsDataURL(blob);
                 return true;
               }
+            }
+          }
+          return false;
+        },
+        handleDrop: (view, event) => {
+          // Check for dropped image files
+          const files = event.dataTransfer?.files;
+          if (!files || files.length === 0) return false;
+
+          for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            if (file.type.startsWith('image/')) {
+              event.preventDefault();
+              // Read as base64 and send to Swift for storage
+              const reader = new FileReader();
+              reader.onload = () => {
+                const base64 = (reader.result as string).split(',')[1];
+                const mimeType = file.type;
+                const filename = file.name || `dropped.${mimeType.split('/')[1] || 'jpg'}`;
+                postToSwift('imageDropped', { base64, mimeType, filename });
+              };
+              reader.readAsDataURL(file);
+              return true;
             }
           }
           return false;

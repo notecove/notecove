@@ -620,11 +620,13 @@ function extractImagesRecursive(node: JSONContent, images: ImageReference[]): vo
           sdId: (node.attrs['sdId'] as string | undefined) ?? null,
           alt: (node.attrs['alt'] as string | undefined) ?? '',
         });
-      } else if (parsed.itemType && parsed.itemId !== undefined && parsed.attachmentId !== undefined) {
+      } else if (
+        parsed.itemType &&
+        parsed.itemId !== undefined &&
+        parsed.attachmentId !== undefined
+      ) {
         // New attachment format (base32 or ordinal, with type guard)
-        const ordinal = /^\d+$/.test(parsed.attachmentId)
-          ? parseInt(parsed.attachmentId, 10)
-          : -1;
+        const ordinal = /^\d+$/.test(parsed.attachmentId) ? parseInt(parsed.attachmentId, 10) : -1;
         images.push({
           itemType: parsed.itemType,
           itemId: parsed.itemId,

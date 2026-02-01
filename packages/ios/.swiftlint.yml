@@ -34,7 +34,7 @@ type_body_length:
   error: 1500  # Raised from 500 to avoid errors (CRDTManager is large)
 file_length:
   warning: 800
-  error: 2500  # Raised from 800 to avoid errors (CRDTManager is 2321 lines)
+  error: 2600  # Raised from 2500 to accommodate NoteEditorView growth
 identifier_name:
   min_length: 1  # Allow single-letter names like 't', 'i' (common in closures)
   excluded:

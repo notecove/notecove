@@ -119,13 +119,9 @@ export const mediaApi = {
     attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke(
-      'media:getDataUrlForNote',
-      sdId,
-      noteId,
-      attachmentId,
-      mimeType
-    ) as Promise<string | null>,
+    ipcRenderer.invoke('media:getDataUrlForNote', sdId, noteId, attachmentId, mimeType) as Promise<
+      string | null
+    >,
 
   /**
    * Get media data URL for a task
@@ -141,13 +137,9 @@ export const mediaApi = {
     attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke(
-      'media:getDataUrlForTask',
-      sdId,
-      taskId,
-      attachmentId,
-      mimeType
-    ) as Promise<string | null>,
+    ipcRenderer.invoke('media:getDataUrlForTask', sdId, taskId, attachmentId, mimeType) as Promise<
+      string | null
+    >,
 
   /**
    * Get media file path for a note
@@ -163,13 +155,9 @@ export const mediaApi = {
     attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke(
-      'media:getPathForNote',
-      sdId,
-      noteId,
-      attachmentId,
-      mimeType
-    ) as Promise<string | null>,
+    ipcRenderer.invoke('media:getPathForNote', sdId, noteId, attachmentId, mimeType) as Promise<
+      string | null
+    >,
 
   /**
    * Get media file path for a task
@@ -185,13 +173,9 @@ export const mediaApi = {
     attachmentId: string | number,
     mimeType: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke(
-      'media:getPathForTask',
-      sdId,
-      taskId,
-      attachmentId,
-      mimeType
-    ) as Promise<string | null>,
+    ipcRenderer.invoke('media:getPathForTask', sdId, taskId, attachmentId, mimeType) as Promise<
+      string | null
+    >,
 
   /**
    * List all media for a note

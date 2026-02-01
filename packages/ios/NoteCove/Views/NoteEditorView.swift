@@ -462,9 +462,17 @@ struct NoteEditorView: View {
                 // Determine MIME type (prefer JPEG for smaller file size)
                 let mimeType = "image/jpeg"
 
-                // Save the image to storage
-                let (imageId, sdId) = try ImageStorage.shared.saveImage(uiImage, mimeType: mimeType)
+                // Save as co-located attachment with base32 ID
+                let (attachmentId, sdId) = try MediaStorage.shared.saveMedia(
+                    uiImage,
+                    itemType: "note",
+                    itemId: note.id,
+                    originalFilename: "photo.jpg",
+                    mimeType: mimeType
+                )
 
+                // Construct imageId in new format: notes_{noteId}_{attachmentId}
+                let imageId = "notes_\(note.id)_\(attachmentId)"
                 print("[NoteEditorView] Image saved: imageId=\(imageId), sdId=\(sdId)")
 
                 // Insert the image into the editor
@@ -1358,6 +1366,15 @@ struct TipTapWebView: UIViewRepresentable {
                 }
                 handlePastedImage(base64: base64, mimeType: mimeType)
 
+            case "imageDropped":
+                guard let base64 = body["base64"] as? String,
+                      let mimeType = body["mimeType"] as? String else {
+                    print("[TipTapWebView] imageDropped: missing base64 or mimeType")
+                    return
+                }
+                let filename = body["filename"] as? String ?? "dropped.jpg"
+                handleDroppedImage(base64: base64, mimeType: mimeType, filename: filename)
+
             case "imageInserted":
                 // Image was inserted into editor, nothing to do
                 print("[TipTapWebView] Image inserted: \(body["imageId"] ?? "unknown")")
@@ -1567,10 +1584,27 @@ struct TipTapWebView: UIViewRepresentable {
 
             print("[TipTapWebView] Saving pasted image: \(imageData.count) bytes, mimeType=\(mimeType)")
 
-            do {
-                // Save the image to storage
-                let (imageId, sdId) = try ImageStorage.shared.saveImageData(imageData, mimeType: mimeType)
+            // Determine file extension from MIME type for filename
+            let ext: String
+            switch mimeType {
+            case "image/png": ext = "png"
+            case "image/gif": ext = "gif"
+            case "image/webp": ext = "webp"
+            default: ext = "jpg"
+            }
 
+            do {
+                // Save as co-located attachment with base32 ID
+                let (attachmentId, sdId) = try MediaStorage.shared.saveMediaData(
+                    imageData,
+                    itemType: "note",
+                    itemId: parent.noteId,
+                    originalFilename: "pasted.\(ext)",
+                    mimeType: mimeType
+                )
+
+                // Construct imageId in new format: notes_{noteId}_{attachmentId}
+                let imageId = "notes_\(parent.noteId)_\(attachmentId)"
                 print("[TipTapWebView] Pasted image saved: imageId=\(imageId), sdId=\(sdId)")
 
                 // Insert the image into the editor
@@ -1578,6 +1612,37 @@ struct TipTapWebView: UIViewRepresentable {
                 callJS(js)
             } catch {
                 print("[TipTapWebView] Failed to save pasted image: \(error)")
+            }
+        }
+
+        private func handleDroppedImage(base64: String, mimeType: String, filename: String) {
+            // Decode base64 to Data
+            guard let imageData = Data(base64Encoded: base64) else {
+                print("[TipTapWebView] Failed to decode base64 dropped image data")
+                return
+            }
+
+            print("[TipTapWebView] Saving dropped image: \(imageData.count) bytes, mimeType=\(mimeType), filename=\(filename)")
+
+            do {
+                // Save as co-located attachment with base32 ID
+                let (attachmentId, sdId) = try MediaStorage.shared.saveMediaData(
+                    imageData,
+                    itemType: "note",
+                    itemId: parent.noteId,
+                    originalFilename: filename,
+                    mimeType: mimeType
+                )
+
+                // Construct imageId in new format: notes_{noteId}_{attachmentId}
+                let imageId = "notes_\(parent.noteId)_\(attachmentId)"
+                print("[TipTapWebView] Dropped image saved: imageId=\(imageId), sdId=\(sdId)")
+
+                // Insert the image into the editor
+                let js = "NoteCoveEditor.insertNotecoveImage('\(imageId)', '\(sdId)')"
+                callJS(js)
+            } catch {
+                print("[TipTapWebView] Failed to save dropped image: \(error)")
             }
         }
 
