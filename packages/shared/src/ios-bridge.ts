@@ -324,8 +324,8 @@ interface NoteCoveBridge {
   // Called on bridge init to restore watermarks from previous session
   initActivityWatermarks(): void;
 
-  // Get current watermark for an instance (for debugging)
-  getActivityWatermark(instanceId: string): number;
+  // Get current watermark for a file (for debugging)
+  getActivityWatermark(filenameOrInstanceId: string): number;
 
   // Compact activity log content (for iOS to call when log reaches 100k entries)
   compactActivityLog(
@@ -456,7 +456,7 @@ declare global {
 const openNotes = new Map<string, Y.Doc>();
 const openFolderTrees = new Map<string, FolderTreeDoc>();
 const openProjectsDocs = new Map<string, ProjectsDoc>(); // sdId -> ProjectsDoc
-const activityWatermarks = new Map<string, number>(); // instanceId -> line count processed
+const activityWatermarks = new Map<string, number>(); // filename -> line count processed
 
 // Reference counting for open notes (prevents "already open" errors)
 const noteRefCounts = new Map<string, number>();
@@ -2083,17 +2083,20 @@ const bridge: NoteCoveBridge = {
       return [];
     }
 
-    const lastSeenCount = activityWatermarks.get(otherInstanceId) ?? 0;
+    // CRITICAL: Track watermarks by FILENAME, not instanceId.
+    // Activity log rollover creates multiple files for the same instance
+    // (e.g., profile.instance.log + profile.instance.timestamp.log).
+    // Using instanceId as key causes false compaction detection between files.
+    let lastSeenCount = activityWatermarks.get(filename) ?? 0;
 
-    // Gap detection: file was compacted/truncated - reset watermark
+    // Gap detection: file was compacted/truncated - process from beginning
+    // After compaction the file has fewer lines but they're all valid entries.
+    // Reset watermark so all lines get processed (CRDT sync is idempotent).
     if (lines.length < lastSeenCount && lastSeenCount > 0) {
       console.log(
-        `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
+        `[ActivitySync] File compaction detected for ${filename} (${lines.length} < ${lastSeenCount}), processing from beginning`
       );
-      activityWatermarks.set(otherInstanceId, lines.length);
-      // Persist to DB
-      _swiftSaveActivityWatermark(otherInstanceId, lines.length);
-      return [];
+      lastSeenCount = 0;
     }
 
     // Process only new lines
@@ -2170,10 +2173,10 @@ const bridge: NoteCoveBridge = {
       });
     }
 
-    // Update watermark and persist to DB
+    // Update watermark and persist to DB (keyed by filename)
     if (lines.length > lastSeenCount) {
-      activityWatermarks.set(otherInstanceId, lines.length);
-      _swiftSaveActivityWatermark(otherInstanceId, lines.length);
+      activityWatermarks.set(filename, lines.length);
+      _swiftSaveActivityWatermark(filename, lines.length);
     }
 
     return results;
@@ -2202,8 +2205,8 @@ const bridge: NoteCoveBridge = {
     }
   },
 
-  getActivityWatermark(instanceId: string): number {
-    return activityWatermarks.get(instanceId) ?? 0;
+  getActivityWatermark(filenameOrInstanceId: string): number {
+    return activityWatermarks.get(filenameOrInstanceId) ?? 0;
   },
 
   compactActivityLog(

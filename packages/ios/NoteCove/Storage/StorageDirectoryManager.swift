@@ -103,6 +103,7 @@ final class StorageDirectoryManager: ObservableObject {
 
         // Add to registered list
         registeredDirectories.append(info)
+        hasStorageDirectories = true
 
         // Save to database
         NSLog("[StorageDirectoryManager] Saving SD to database: %@ (%@)", info.id, displayName)
@@ -1086,6 +1087,7 @@ final class StorageDirectoryManager: ObservableObject {
         registeredDirectories.append(info)
         activeDirectory = info
         hasAccess = true
+        hasStorageDirectories = true
     }
 
     /// Clear the test directory

@@ -1268,8 +1268,9 @@ final class CRDTManager: ObservableObject {
     ///   - sdURL: The storage directory URL
     ///   - sdId: The storage directory ID
     ///   - saveSnapshot: If true, saves a snapshot to the database before closing (skipped if note is open in editor)
+    ///   - saveFilesystemSnapshot: If true, also saves a filesystem snapshot (default true). Set false during fullSync when snapshots already exist on disk.
     /// - Returns: NoteInfo with title, preview, folder, dates, etc.
-    func loadNoteInfo(noteId: String, sdURL: URL, sdId: String, saveSnapshot: Bool) throws -> NoteInfo {
+    func loadNoteInfo(noteId: String, sdURL: URL, sdId: String, saveSnapshot: Bool, saveFilesystemSnapshot: Bool = true) throws -> NoteInfo {
         NSLog("🔍 [CRDTManager] loadNoteInfo(%@): starting...", noteId)
         print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): starting...")
         guard isInitialized, let bridge = bridge else {
@@ -1283,13 +1284,66 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound(notesDir.path)
         }
 
-        // CRITICAL: Use loadNoteState() which implements the full caching strategy:
-        // 1. Try DB cache first
-        // 2. Fall back to filesystem snapshot
-        // 3. Only apply new CRDT logs (not already in cache)
-        // This is much faster than the old approach of processing all CRDT logs from scratch
-        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): loading via cached path...")
-        _ = try loadNoteState(noteId: noteId, sdId: sdId)
+        // Snapshot-aware loading: filesystem snapshot → incremental logs (fast)
+        // Falls back to fresh note → all logs (slow) if no snapshot available
+        var cachedVectorClock: String?
+
+        // Try filesystem snapshot first
+        if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
+            if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+               let vcString = vectorClockResult.toString(),
+               !vcString.isEmpty,
+               vcString != "{}" {
+                cachedVectorClock = vcString
+                print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): loaded from filesystem snapshot")
+            }
+        }
+
+        // If no snapshot, create fresh note
+        if cachedVectorClock == nil {
+            bridge.invokeMethod("createNote", withArguments: [noteId])
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): no snapshot, loading from scratch")
+        }
+
+        // Apply log files (incremental if snapshot loaded, full otherwise)
+        let logsDir = notesDir.appendingPathComponent("logs")
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            // Check iCloud downloads
+            let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+            if pendingCount > 0 {
+                iCloudFileHelper.startDownloadingDirectory(logsDir)
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+                throw CRDTError.filesDownloading(count: pendingCount)
+            }
+
+            let files = try FileManager.default.contentsOfDirectory(
+                at: logsDir,
+                includingPropertiesForKeys: nil
+            )
+            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+            for file in sortedFiles {
+                let filename = file.lastPathComponent
+                guard isCrdtLogFile(filename) else { continue }
+                guard iCloudFileHelper.isAvailableLocally(file) else { continue }
+
+                let data = try readLogFileData(at: file)
+                let base64 = data.base64EncodedString()
+
+                if cachedVectorClock != nil {
+                    // Incremental: skip already-applied records via vector clock tracking
+                    bridge.invokeMethod("applyLogFileWithTracking", withArguments: [noteId, base64, filename])
+                } else {
+                    // Full: apply all records
+                    bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
+                }
+
+                if let exception = jsContext?.exception {
+                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
+                    jsContext?.exception = nil
+                }
+            }
+        }
         print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): note loaded, extracting metadata...")
 
         // Extract metadata using the bridge
@@ -1333,7 +1387,7 @@ final class CRDTManager: ObservableObject {
         // Save snapshot before closing if requested (and note is not open in editor)
         if saveSnapshot && NoteEditorBridge.shared.currentNoteId != noteId {
             print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): saving snapshot...")
-            saveSnapshotForNote(noteId: noteId, sdId: sdId, bridge: bridge)
+            saveSnapshotForNote(noteId: noteId, sdId: sdId, bridge: bridge, skipFilesystemSnapshot: !saveFilesystemSnapshot)
         }
 
         // Close the note to free memory
@@ -1357,7 +1411,8 @@ final class CRDTManager: ObservableObject {
     ///   - noteId: The note ID
     ///   - sdId: The storage directory ID
     ///   - bridge: The JS bridge with the note open
-    private func saveSnapshotForNote(noteId: String, sdId: String, bridge: JSValue) {
+    ///   - skipFilesystemSnapshot: If true, only save to DB (skip the slower filesystem write)
+    private func saveSnapshotForNote(noteId: String, sdId: String, bridge: JSValue, skipFilesystemSnapshot: Bool = false) {
         let dbManager = DatabaseManager.shared
         guard dbManager.isInitialized else {
             print("[CRDTManager] saveSnapshotForNote: database not initialized")
@@ -1402,10 +1457,12 @@ final class CRDTManager: ObservableObject {
             print("[CRDTManager] Failed to save snapshot for \(noteId) during sync: \(error)")
         }
 
-        // Also save to filesystem for cross-device sync
-        if let activeDir = storageManager.activeDirectory,
-           let sdURL = activeDir.url {
-            _ = SnapshotManager.shared.saveSnapshot(noteId: noteId, sdURL: sdURL)
+        // Also save to filesystem for cross-device sync (skip during fullSync when snapshots already exist)
+        if !skipFilesystemSnapshot {
+            if let activeDir = storageManager.activeDirectory,
+               let sdURL = activeDir.url {
+                _ = SnapshotManager.shared.saveSnapshot(noteId: noteId, sdURL: sdURL)
+            }
         }
     }
 

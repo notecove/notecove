@@ -304,6 +304,13 @@ struct NoteListView: View {
         .onChange(of: storageManager.activeDirectory?.id) { _, _ in
             startObservingNotes()
         }
+        .onChange(of: storageManager.hasStorageDirectories) { _, hasDirectories in
+            if hasDirectories {
+                // Re-trigger observation now that SDs are available
+                // (replaces sample data shown before SDs were loaded)
+                startObservingNotes()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             // Force refresh when notes change notification is received
             // This ensures we catch changes even if GRDB observation misses them
@@ -469,12 +476,12 @@ struct NoteListView: View {
         // Cancel any existing observation
         observationCancellable?.cancel()
 
+        print("[NoteListView] startObservingNotes called, hasStorageDirectories=\(storageManager.hasStorageDirectories)")
+
         // Check if we have storage directories configured
-        // Use hasStorageDirectories (set early from DB) rather than activeDirectory
-        // (set after slow bookmark resolution) so GRDB observation can deliver
-        // cached notes before restoreAccess() finishes.
         guard storageManager.hasStorageDirectories else {
             // Fall back to sample data when no storage directory
+            print("[NoteListView] No storage directories, falling back to SampleData")
             notes = SampleData.notes
             return
         }
@@ -482,6 +489,7 @@ struct NoteListView: View {
         let dbManager = DatabaseManager.shared
         guard dbManager.isInitialized else {
             // Database not ready yet - will be called again when it's ready
+            print("[NoteListView] Database not initialized, deferring observation")
             isLoading = true
             return
         }

@@ -29,14 +29,17 @@ struct ContentView: View {
             } else if !storageManager.hasAccess && !storageManager.hasStorageDirectories {
                 // No storage directories configured - show onboarding/error UI
                 accessErrorView
-            } else if showingSyncProgress {
-                // Show sync progress during initial sync
-                SyncProgressView(syncService: syncService) {
-                    // User clicked "Continue in background"
-                    showingSyncProgress = false
-                }
             } else {
                 mainNavigationView
+                    .overlay {
+                        if showingSyncProgress {
+                            SyncProgressView(syncService: syncService) {
+                                // User clicked "Continue in background"
+                                showingSyncProgress = false
+                            }
+                            .background(Color(.systemBackground))
+                        }
+                    }
             }
         }
         .onChange(of: storageManager.hasAccess) { _, hasAccess in
@@ -69,10 +72,10 @@ struct ContentView: View {
                 do {
                     let synced = try await syncService.fullSync()
                     NSLog("✅ [ContentView] Initial sync complete: %d notes", synced)
-                    // Auto-dismiss if sync completed quickly
-                    if case .complete = syncService.syncState {
-                        showingSyncProgress = false
-                    }
+                    // Always auto-dismiss: NoteListView is alive behind the overlay
+                    // and has been receiving GRDB updates as notes were inserted.
+                    // Pending iCloud downloads will sync in the background.
+                    showingSyncProgress = false
                 } catch {
                     NSLog("❌ [ContentView] Initial sync failed: %@", error.localizedDescription)
                     print("[ContentView] Initial sync failed: \(error)")

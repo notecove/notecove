@@ -142,7 +142,7 @@ var __iosBridgeModule = (() => {
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // packages/shared/src/ios-bridge.ts
+  // src/ios-bridge.ts
   var ios_bridge_exports = {};
   __export(ios_bridge_exports, {
     createDirectory: () => createDirectory,
@@ -154,7 +154,7 @@ var __iosBridgeModule = (() => {
     writeFile: () => writeFile
   });
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/map.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/map.js
   var create = () => /* @__PURE__ */ new Map();
   var copy = (m) => {
     const r = create();
@@ -186,10 +186,10 @@ var __iosBridgeModule = (() => {
     return false;
   };
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/set.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/set.js
   var create2 = () => /* @__PURE__ */ new Set();
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/array.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/array.js
   var last = (arr) => arr[arr.length - 1];
   var appendTo = (dest, src) => {
     for (let i = 0; i < src.length; i++) {
@@ -222,7 +222,7 @@ var __iosBridgeModule = (() => {
   };
   var isArray = Array.isArray;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/observable.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/observable.js
   var ObservableV2 = class {
     constructor() {
       this._observers = create();
@@ -293,7 +293,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/math.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/math.js
   var floor = Math.floor;
   var abs = Math.abs;
   var min = (a, b) => a < b ? a : b;
@@ -301,7 +301,7 @@ var __iosBridgeModule = (() => {
   var isNaN2 = Number.isNaN;
   var isNegativeZero = (n) => n !== 0 ? n < 0 : 1 / n < 0;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/binary.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/binary.js
   var BIT1 = 1;
   var BIT2 = 2;
   var BIT3 = 4;
@@ -343,7 +343,7 @@ var __iosBridgeModule = (() => {
   var BITS30 = BIT31 - 1;
   var BITS31 = 2147483647;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/number.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/number.js
   var MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
   var MIN_SAFE_INTEGER = Number.MIN_SAFE_INTEGER;
   var LOWEST_INT32 = 1 << 31;
@@ -351,7 +351,7 @@ var __iosBridgeModule = (() => {
   var isNaN3 = Number.isNaN;
   var parseInt2 = Number.parseInt;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/string.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/string.js
   var fromCharCode = String.fromCharCode;
   var fromCodePoint = String.fromCodePoint;
   var MAX_UTF16_CHARACTER = fromCharCode(65535);
@@ -404,7 +404,7 @@ var __iosBridgeModule = (() => {
   var decodeUtf8 = utf8TextDecoder ? _decodeUtf8Native : _decodeUtf8Polyfill;
   var repeat = (source, n) => unfold(n, () => source).join("");
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/encoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/encoding.js
   var Encoder = class {
     constructor() {
       this.cpos = 0;
@@ -711,7 +711,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
   var decoding_exports = {};
   __export(decoding_exports, {
     Decoder: () => Decoder,
@@ -754,7 +754,7 @@ var __iosBridgeModule = (() => {
     skip8: () => skip8
   });
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/error.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/error.js
   var create3 = (s) => new Error(s);
   var methodUnimplemented = () => {
     throw create3("Method unimplemented");
@@ -763,7 +763,7 @@ var __iosBridgeModule = (() => {
     throw create3("Unexpected case");
   };
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
   var errorUnexpectedEndOfArray = create3("Unexpected end of array");
   var errorIntegerOutOfRange = create3("Integer out of Range");
   var Decoder = class {
@@ -1140,11 +1140,11 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/webcrypto.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/webcrypto.js
   var subtle = crypto.subtle;
   var getRandomValues = crypto.getRandomValues.bind(crypto);
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/random.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/random.js
   var uint32 = () => getRandomValues(new Uint32Array(1))[0];
   var uuidv4Template = "10000000-1000-4000-8000" + -1e11;
   var uuidv4 = () => uuidv4Template.replace(
@@ -1153,20 +1153,20 @@ var __iosBridgeModule = (() => {
     (c) => (c ^ uint32() & 15 >> c / 4).toString(16)
   );
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/time.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/time.js
   var getUnixTime = Date.now;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/promise.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/promise.js
   var create4 = (f) => (
     /** @type {Promise<T>} */
     new Promise(f)
   );
   var all = Promise.all.bind(Promise);
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/conditions.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/conditions.js
   var undefinedToNull = (v) => v === void 0 ? null : v;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/storage.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/storage.js
   var VarStoragePolyfill = class {
     constructor() {
       this.map = /* @__PURE__ */ new Map();
@@ -1196,11 +1196,11 @@ var __iosBridgeModule = (() => {
   }
   var varStorage = _localStorage;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/trait/equality.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/trait/equality.js
   var EqualityTraitSymbol = /* @__PURE__ */ Symbol("Equality");
   var equals = (a, b) => a === b || a[EqualityTraitSymbol]?.(b) || false;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/object.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/object.js
   var isObject = (o) => typeof o === "object";
   var assign = Object.assign;
   var keys = Object.keys;
@@ -1237,7 +1237,7 @@ var __iosBridgeModule = (() => {
     return freeze(o);
   };
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/function.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/function.js
   var callAll = (fs, args2, i = 0) => {
     try {
       for (; i < fs.length; i++) {
@@ -1326,7 +1326,7 @@ var __iosBridgeModule = (() => {
   };
   var isOneOf = (value, options) => options.includes(value);
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/environment.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/environment.js
   var isNode = typeof process !== "undefined" && process.release && /node|io\.js/.test(process.release.name) && Object.prototype.toString.call(typeof process !== "undefined" ? process : 0) === "[object process]";
   var isMac = typeof navigator !== "undefined" ? /Mac/.test(navigator.platform) : false;
   var params;
@@ -1379,7 +1379,7 @@ var __iosBridgeModule = (() => {
   var supportsColor = forceColor || !hasParam("--no-colors") && // @todo deprecate --no-colors
   !hasConf("no-color") && (!isNode || process.stdout.isTTY) && (!isNode || hasParam("--color") || getVariable("COLORTERM") !== null || (getVariable("TERM") || "").includes("color"));
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/buffer.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/buffer.js
   var createUint8ArrayFromLen = (len) => new Uint8Array(len);
   var copyUint8Array = (uint8Array) => {
     const newBuf = createUint8ArrayFromLen(uint8Array.byteLength);
@@ -1387,7 +1387,7 @@ var __iosBridgeModule = (() => {
     return newBuf;
   };
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/pair.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/pair.js
   var Pair = class {
     /**
      * @param {L} left
@@ -1400,7 +1400,7 @@ var __iosBridgeModule = (() => {
   };
   var create5 = (left, right) => new Pair(left, right);
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/prng.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/prng.js
   var bool = (gen) => gen.next() >= 0.5;
   var int53 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
   var int32 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
@@ -1416,7 +1416,7 @@ var __iosBridgeModule = (() => {
   };
   var oneOf = (gen, array) => array[int31(gen, 0, array.length - 1)];
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/schema.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/schema.js
   var schemaSymbol = /* @__PURE__ */ Symbol("0schema");
   var ValidationError = class {
     constructor() {
@@ -2153,7 +2153,7 @@ ${err2.toString()}`);
     _random($(schema), gen)
   );
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/dom.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/dom.js
   var doc = (
     /** @type {Document} */
     typeof document !== "undefined" ? document : {}
@@ -2175,10 +2175,10 @@ ${err2.toString()}`);
   var DOCUMENT_FRAGMENT_NODE = doc.DOCUMENT_FRAGMENT_NODE;
   var $node = $custom((el) => el.nodeType === DOCUMENT_NODE);
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/symbol.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/symbol.js
   var create6 = Symbol;
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.common.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.common.js
   var BOLD = create6();
   var UNBOLD = create6();
   var BLUE = create6();
@@ -2220,7 +2220,7 @@ ${err2.toString()}`);
   };
   var lastLoggingTime = getUnixTime();
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.js
   var _browserStyleMap = {
     [BOLD]: create5("font-weight", "bold"),
     [UNBOLD]: create5("font-weight", "normal"),
@@ -2290,7 +2290,7 @@ ${err2.toString()}`);
   };
   var vconsoles = create2();
 
-  // node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/iterator.js
+  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/iterator.js
   var createIterator = (next) => ({
     /**
      * @return {IterableIterator<T>}
@@ -2313,7 +2313,7 @@ ${err2.toString()}`);
     return { done, value: done ? void 0 : fmap(value) };
   });
 
-  // node_modules/.pnpm/yjs@13.6.28/node_modules/yjs/dist/yjs.mjs
+  // ../../node_modules/.pnpm/yjs@13.6.28/node_modules/yjs/dist/yjs.mjs
   var DeleteItem = class {
     /**
      * @param {number} clock
@@ -8726,7 +8726,7 @@ ${err2.toString()}`);
   }
   glo[importIdentifier] = true;
 
-  // packages/shared/src/utils/id-generation.ts
+  // src/utils/id-generation.ts
   var CROCKFORD_BASE32_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
   function generateBase32Id() {
     const bytes = new Uint8Array(17);
@@ -8761,7 +8761,7 @@ ${err2.toString()}`);
     return true;
   }
 
-  // packages/shared/src/utils/uuid-encoding.ts
+  // src/utils/uuid-encoding.ts
   var BASE64URL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   var BASE64URL_LOOKUP = {};
   for (let i = 0; i < BASE64URL_CHARS.length; i++) {
@@ -8820,12 +8820,12 @@ ${err2.toString()}`);
     return result;
   }
 
-  // packages/shared/src/comments/types.ts
+  // src/comments/types.ts
   function generateCommentId() {
     return generateCompactId();
   }
 
-  // packages/shared/src/utils/heading-extractor.ts
+  // src/utils/heading-extractor.ts
   function generateHeadingId() {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
     let id2 = "h_";
@@ -8873,7 +8873,7 @@ ${err2.toString()}`);
     return text2;
   }
 
-  // packages/shared/src/crdt/note-doc.ts
+  // src/crdt/note-doc.ts
   var NoteDoc = class _NoteDoc {
     constructor(noteId, existingDoc) {
       __publicField(this, "doc");
@@ -9360,6 +9360,7 @@ ${err2.toString()}`);
      */
     observeComments(callback) {
       const cleanupFns = [];
+      const isRemoteOrigin = (origin) => origin === "remote" || origin === "sync";
       const threadObservers = /* @__PURE__ */ new Map();
       const observeThread = (threadId, threadMap) => {
         const threadCleanups = [];
@@ -9369,7 +9370,7 @@ ${err2.toString()}`);
             (key) => key === "content" || key === "resolved" || key === "resolvedBy" || key === "resolvedAt"
           );
           if (isContentChange) {
-            const isRemote = events.transaction.origin === "remote";
+            const isRemote = isRemoteOrigin(events.transaction.origin);
             callback({ type: "thread-update", threadId, isRemote });
           }
         };
@@ -9378,7 +9379,7 @@ ${err2.toString()}`);
         const repliesArray = threadMap.get("replies");
         if (repliesArray) {
           const repliesObserver = (events) => {
-            const isRemote = events.transaction.origin === "remote";
+            const isRemote = isRemoteOrigin(events.transaction.origin);
             for (const delta of events.changes.delta) {
               if ("delete" in delta && delta.delete) {
                 callback({ type: "reply-delete", threadId, isRemote });
@@ -9398,7 +9399,7 @@ ${err2.toString()}`);
         const reactionsArray = threadMap.get("reactions");
         if (reactionsArray) {
           const reactionsObserver = (events) => {
-            const isRemote = events.transaction.origin === "remote";
+            const isRemote = isRemoteOrigin(events.transaction.origin);
             for (const delta of events.changes.delta) {
               if ("delete" in delta && delta.delete) {
                 callback({ type: "reaction-delete", threadId, isRemote });
@@ -9418,7 +9419,7 @@ ${err2.toString()}`);
         threadObservers.set(threadId, threadCleanups);
       };
       const commentsObserver = (events) => {
-        const isRemote = events.transaction.origin === "remote";
+        const isRemote = isRemoteOrigin(events.transaction.origin);
         events.changes.keys.forEach((change, key) => {
           if (change.action === "add") {
             callback({ type: "thread-add", threadId: key, isRemote });
@@ -9451,7 +9452,7 @@ ${err2.toString()}`);
     }
   };
 
-  // packages/shared/src/crdt/folder-tree-doc.ts
+  // src/crdt/folder-tree-doc.ts
   var FolderTreeDoc = class _FolderTreeDoc {
     constructor(sdId) {
       __publicField(this, "doc");
@@ -9696,7 +9697,7 @@ ${err2.toString()}`);
     }
   };
 
-  // packages/shared/src/types/project-types.ts
+  // src/types/project-types.ts
   var DEFAULT_STATES = [
     { id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, order: 0 },
     { id: "doing", name: "Doing", color: "#3B82F6", isTerminal: false, order: 1 },
@@ -9708,7 +9709,7 @@ ${err2.toString()}`);
     { id: "chore", name: "Chore", icon: "\u{1F527}", order: 2 }
   ];
 
-  // packages/shared/src/crdt/projects-doc.ts
+  // src/crdt/projects-doc.ts
   var ProjectsDoc = class _ProjectsDoc {
     constructor(_sdId, existingDoc) {
       __publicField(this, "doc");
@@ -10500,7 +10501,7 @@ ${err2.toString()}`);
     }
   };
 
-  // packages/shared/src/crdt/update-format.ts
+  // src/crdt/update-format.ts
   var UPDATE_FORMAT_VERSION = 1;
   function parseUpdateFilename(filename) {
     if (!filename.endsWith(".yjson")) {
@@ -10576,7 +10577,7 @@ ${err2.toString()}`);
     }
   }
 
-  // packages/shared/src/crdt/snapshot-format.ts
+  // src/crdt/snapshot-format.ts
   function parseSnapshotFilename(filename) {
     let baseName;
     if (filename.endsWith(".yjson.zst")) {
@@ -10606,7 +10607,7 @@ ${err2.toString()}`);
     };
   }
 
-  // packages/shared/src/crdt/pack-format.ts
+  // src/crdt/pack-format.ts
   function parsePackFilename(filename) {
     let base;
     if (filename.endsWith(".yjson.zst")) {
@@ -10645,7 +10646,7 @@ ${err2.toString()}`);
     };
   }
 
-  // packages/shared/src/crdt/gc-config.ts
+  // src/crdt/gc-config.ts
   var DEFAULT_GC_CONFIG = {
     snapshotRetentionCount: 3,
     minimumHistoryDuration: 24 * 60 * 60 * 1e3,
@@ -10654,7 +10655,7 @@ ${err2.toString()}`);
     // 30 minutes
   };
 
-  // packages/shared/src/crdt/title-extractor.ts
+  // src/crdt/title-extractor.ts
   function extractTitleFromFragment(fragment) {
     console.log("[TitleExtractor] ========== Extracting title from fragment ==========");
     console.log("[TitleExtractor] Fragment length:", fragment.length);
@@ -10706,7 +10707,7 @@ ${err2.toString()}`);
     return text2;
   }
 
-  // packages/shared/src/storage/binary-format.ts
+  // src/storage/binary-format.ts
   var LOG_MAGIC = 1313033287;
   var LOG_VERSION = 1;
   var LOG_HEADER_SIZE = 5;
@@ -11043,7 +11044,7 @@ ${err2.toString()}`);
     };
   }
 
-  // packages/shared/src/storage/activity-sync.ts
+  // src/storage/activity-sync.ts
   function parseActivityFilename(filename) {
     if (!filename.endsWith(".log")) return null;
     const baseName = filename.slice(0, -4);
@@ -11101,7 +11102,7 @@ ${err2.toString()}`);
     };
   }
 
-  // packages/shared/src/storage/activity-logger.ts
+  // src/storage/activity-logger.ts
   var DEFAULT_COMPACTION_MAX_ENTRIES = 1e4;
   var KNOWN_ITEM_TYPES = /* @__PURE__ */ new Set(["note", "task", "folder", "project", "media-note", "media-task"]);
   function compactActivityLogContent(content, maxEntries = DEFAULT_COMPACTION_MAX_ENTRIES) {
@@ -11135,7 +11136,7 @@ ${err2.toString()}`);
     return { compacted, lineCount: trimmed.length };
   }
 
-  // packages/shared/src/utils/task-slug.ts
+  // src/utils/task-slug.ts
   var MIN_UNIQUE_PREFIX_LENGTH = 3;
   function formatTaskSlug(projectSlugPrefix, taskId, uniquePrefixLength) {
     const encoded = normalizeUuid(taskId);
@@ -11150,7 +11151,7 @@ ${err2.toString()}`);
     };
   }
 
-  // packages/shared/src/utils/web-link-utils.ts
+  // src/utils/web-link-utils.ts
   var WEB_LINK_PATTERN = /https?:\/\/[^\s<>]+/gi;
   function balanceUrlParentheses(url) {
     let openCount = 0;
@@ -11188,7 +11189,7 @@ ${err2.toString()}`);
     return ranges;
   }
 
-  // packages/shared/src/utils/tag-extractor.ts
+  // src/utils/tag-extractor.ts
   var MAX_TAG_LENGTH = 50;
   var HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_]*/g;
   function isPositionInUrl(position, urlRanges) {
@@ -11225,7 +11226,7 @@ ${err2.toString()}`);
     return Array.from(tags);
   }
 
-  // packages/shared/src/utils/folder-path.ts
+  // src/utils/folder-path.ts
   function buildFolderPath(folderId, folders) {
     const folder = folders.find((f) => f.id === folderId);
     if (!folder) return "";
@@ -11249,7 +11250,7 @@ ${err2.toString()}`);
     }
   }
 
-  // packages/shared/src/database/types.ts
+  // src/database/types.ts
   var RECENTLY_DELETED_FOLDER_ID = "recently-deleted";
   var RECENTLY_DELETED_FOLDER_PREFIX = "recently-deleted:";
   function getRecentlyDeletedFolderId(sdId) {
@@ -11259,7 +11260,7 @@ ${err2.toString()}`);
     return folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX);
   }
 
-  // packages/shared/src/storage/snapshot-cleanup.ts
+  // src/storage/snapshot-cleanup.ts
   var DEFAULT_POLICY = {
     weeklyForWeeks: 4,
     monthlyForMonths: 12
@@ -11339,7 +11340,7 @@ ${err2.toString()}`);
     return retained;
   }
 
-  // node_modules/.pnpm/fzstd@0.1.1/node_modules/fzstd/esm/index.mjs
+  // ../../node_modules/.pnpm/fzstd@0.1.1/node_modules/fzstd/esm/index.mjs
   var ab = ArrayBuffer;
   var u8 = Uint8Array;
   var u16 = Uint16Array;
@@ -11960,7 +11961,7 @@ ${err2.toString()}`);
     return cct(bufs, ol);
   }
 
-  // packages/shared/src/storage/polling-group.ts
+  // src/storage/polling-group.ts
   var DEFAULT_POLLING_GROUP_SETTINGS = {
     pollRatePerMinute: 120,
     hitRateMultiplier: 0.25,
@@ -12490,7 +12491,7 @@ ${err2.toString()}`);
     }
   };
 
-  // packages/shared/src/ios-bridge.ts
+  // src/ios-bridge.ts
   var openNotes = /* @__PURE__ */ new Map();
   var openFolderTrees = /* @__PURE__ */ new Map();
   var openProjectsDocs = /* @__PURE__ */ new Map();
@@ -13706,14 +13707,12 @@ ${err2.toString()}`);
       if (lines.length === 0) {
         return [];
       }
-      const lastSeenCount = activityWatermarks.get(otherInstanceId) ?? 0;
+      let lastSeenCount = activityWatermarks.get(filename) ?? 0;
       if (lines.length < lastSeenCount && lastSeenCount > 0) {
         console.log(
-          `[ActivitySync] File compaction detected for ${otherInstanceId}, resetting watermark`
+          `[ActivitySync] File compaction detected for ${filename} (${lines.length} < ${lastSeenCount}), processing from beginning`
         );
-        activityWatermarks.set(otherInstanceId, lines.length);
-        _swiftSaveActivityWatermark(otherInstanceId, lines.length);
-        return [];
+        lastSeenCount = 0;
       }
       const newLines = lines.slice(lastSeenCount);
       const results = [];
@@ -13756,8 +13755,8 @@ ${err2.toString()}`);
         });
       }
       if (lines.length > lastSeenCount) {
-        activityWatermarks.set(otherInstanceId, lines.length);
-        _swiftSaveActivityWatermark(otherInstanceId, lines.length);
+        activityWatermarks.set(filename, lines.length);
+        _swiftSaveActivityWatermark(filename, lines.length);
       }
       return results;
     },
@@ -13779,8 +13778,8 @@ ${err2.toString()}`);
         console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
       }
     },
-    getActivityWatermark(instanceId) {
-      return activityWatermarks.get(instanceId) ?? 0;
+    getActivityWatermark(filenameOrInstanceId) {
+      return activityWatermarks.get(filenameOrInstanceId) ?? 0;
     },
     compactActivityLog(content, maxEntries) {
       return compactActivityLogContent(content, maxEntries);

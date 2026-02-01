@@ -150,11 +150,11 @@ final class BackgroundSyncService: ObservableObject {
             isDownloadingFromCloud: false
         ))
 
-        // Sync each note
+        // Sync each note (skip filesystem snapshot writes — they already exist on disk)
         let tNotes = CFAbsoluteTimeGetCurrent()
         for noteId in noteIds {
             do {
-                let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL, saveFilesystemSnapshot: false)
                 if success {
                     syncedCount += 1
                 } else {
@@ -391,8 +391,9 @@ final class BackgroundSyncService: ObservableObject {
     ///   - noteId: The note ID
     ///   - sdId: The storage directory ID
     ///   - sdURL: The storage directory URL
+    ///   - saveFilesystemSnapshot: If true, saves filesystem snapshot after loading. False during fullSync when snapshots already exist.
     /// - Returns: true if synced, false if pending download
-    func syncNote(noteId: String, sdId: String, sdURL: URL) async throws -> Bool {
+    func syncNote(noteId: String, sdId: String, sdURL: URL, saveFilesystemSnapshot: Bool = true) async throws -> Bool {
         // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/
         let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
         let logsDir = noteDir.appendingPathComponent("logs")
@@ -411,7 +412,7 @@ final class BackgroundSyncService: ObservableObject {
         // Load note info via CRDT manager and save snapshot (for faster future loads)
         // Skip snapshot if note is currently open in editor (the overload handles this check)
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): calling loadNoteInfo...")
-        let noteInfo = try crdtManager.loadNoteInfo(noteId: noteId, sdURL: sdURL, sdId: sdId, saveSnapshot: true)
+        let noteInfo = try crdtManager.loadNoteInfo(noteId: noteId, sdURL: sdURL, sdId: sdId, saveSnapshot: true, saveFilesystemSnapshot: saveFilesystemSnapshot)
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): extracted title='\(noteInfo.title)', preview='\(noteInfo.preview.prefix(50))'")
 
         // Convert to database record
