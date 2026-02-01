@@ -3,6 +3,11 @@
  */
 
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
+
+// Enable explicit GC control for memory-intensive operations (e.g., note discovery)
+// This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
+// when creating/destroying many Yjs documents in sequence.
+app.commandLine.appendSwitch('js-flags', '--expose-gc');
 import { join } from 'path';
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import {

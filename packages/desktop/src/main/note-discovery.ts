@@ -7,6 +7,7 @@ import { join } from 'path';
 import { BrowserWindow } from 'electron';
 import type { Database } from '@notecove/shared';
 import { extractTitleFromDoc } from '@notecove/shared';
+import { NoteDoc } from '@shared/crdt';
 import type { CRDTManager } from './crdt';
 import * as fs from 'fs/promises';
 import * as Y from 'yjs';
@@ -130,6 +131,7 @@ export async function discoverNewNotes(
     console.log(`[discoverNewNotes] Found ${deletedNoteIds.size} deleted notes in logs`);
 
     // Check each note against the database
+    let importCount = 0;
     for (const noteId of noteIds) {
       // Skip if we know it was deleted
       if (deletedNoteIds.has(noteId)) {
@@ -146,88 +148,96 @@ export async function discoverNewNotes(
 
       console.log(`[discoverNewNotes] Discovered new note ${noteId}, attempting to import...`);
 
-      // Try to load the note from CRDT storage
+      // Try to load the note from CRDT storage using lightweight path
+      // This avoids creating a DocumentSnapshot (double Y.Doc) which causes GC pressure
       try {
-        const doc = await crdtManager.loadNote(noteId, sdId);
-        const noteDoc = crdtManager.getNoteDoc(noteId);
+        const { doc, vectorClock, isTask } = await crdtManager.loadNoteForImport(noteId, sdId);
 
-        if (!noteDoc) {
-          console.log(`[discoverNewNotes] Note doc not found for ${noteId}, will retry later`);
-          await crdtManager.unloadNote(noteId);
-          continue;
-        }
-
-        // Extract content
-        const content = doc.getXmlFragment('content');
-        if (content.length === 0) {
-          console.log(`[discoverNewNotes] Note ${noteId} has no content, will retry later`);
-          await crdtManager.unloadNote(noteId);
-          continue;
-        }
-
-        // Extract text content
-        let contentText = '';
-        content.forEach((item) => {
-          if (item instanceof Y.XmlText) {
-            contentText += String(item.toString()) + '\n';
-          } else if (item instanceof Y.XmlElement) {
-            const extractText = (el: Y.XmlElement | Y.XmlText): string => {
-              if (el instanceof Y.XmlText) {
-                return String(el.toString());
-              }
-              let text = '';
-              el.forEach((child: unknown) => {
-                const childElement = child as Y.XmlElement | Y.XmlText;
-                text += extractText(childElement);
-              });
-              return text;
-            };
-            contentText += extractText(item) + '\n';
+        try {
+          // Extract content
+          const content = doc.getXmlFragment('content');
+          if (content.length === 0) {
+            console.log(`[discoverNewNotes] Note ${noteId} has no content, will retry later`);
+            continue;
           }
-        });
 
-        // Generate content preview
-        const lines = contentText.split('\n');
-        const contentAfterTitle = lines.slice(1).join('\n').trim();
-        const contentPreview = contentAfterTitle.substring(0, 200);
+          // Create lightweight NoteDoc wrapper (no DocumentSnapshot overhead)
+          const noteDoc = new NoteDoc(noteId, doc);
 
-        // Extract title
-        let title = extractTitleFromDoc(doc, 'content');
-        title = title.replace(/<[^>]+>/g, '').trim() || 'Untitled';
+          // Extract text content
+          let contentText = '';
+          content.forEach((item) => {
+            if (item instanceof Y.XmlText) {
+              contentText += String(item.toString()) + '\n';
+            } else if (item instanceof Y.XmlElement) {
+              const extractText = (el: Y.XmlElement | Y.XmlText): string => {
+                if (el instanceof Y.XmlText) {
+                  return String(el.toString());
+                }
+                let text = '';
+                el.forEach((child: unknown) => {
+                  const childElement = child as Y.XmlElement | Y.XmlText;
+                  text += extractText(childElement);
+                });
+                return text;
+              };
+              contentText += extractText(item) + '\n';
+            }
+          });
 
-        // Get metadata from NoteDoc
-        const crdtMetadata = noteDoc.getMetadata();
-        const folderId = crdtMetadata.folderId;
+          // Generate content preview
+          const lines = contentText.split('\n');
+          const contentAfterTitle = lines.slice(1).join('\n').trim();
+          const contentPreview = contentAfterTitle.substring(0, 200);
 
-        // Upsert into database
-        await database.upsertNote({
-          id: noteId,
-          title,
-          sdId,
-          folderId,
-          created: crdtMetadata.created,
-          modified: crdtMetadata.modified,
-          deleted: crdtMetadata.deleted,
-          pinned: crdtMetadata.pinned,
-          contentPreview,
-          contentText,
-        });
+          // Extract title
+          let title = extractTitleFromDoc(doc, 'content');
+          title = title.replace(/<[^>]+>/g, '').trim() || 'Untitled';
 
-        // Unload the note (we just imported it, not opened it)
-        await crdtManager.unloadNote(noteId);
+          // Get metadata from NoteDoc
+          const crdtMetadata = noteDoc.getMetadata();
+          const folderId = crdtMetadata.folderId;
 
-        discoveredNotes.add(noteId);
-        console.log(`[discoverNewNotes] Successfully imported note ${noteId}: "${title}"`);
+          // Upsert into database
+          await database.upsertNote({
+            id: noteId,
+            title,
+            sdId,
+            folderId,
+            created: crdtMetadata.created,
+            modified: crdtMetadata.modified,
+            deleted: crdtMetadata.deleted,
+            pinned: crdtMetadata.pinned,
+            contentPreview,
+            contentText,
+          });
 
-        // Broadcast to all windows
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('note:created', { sdId, noteId, folderId });
+          // Save DB cache + filesystem snapshot for future loads
+          await crdtManager.saveImportSnapshot(sdId, noteId, doc, vectorClock, isTask);
+
+          discoveredNotes.add(noteId);
+          console.log(`[discoverNewNotes] Successfully imported note ${noteId}: "${title}"`);
+
+          // Broadcast to all windows
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send('note:created', { sdId, noteId, folderId });
+          }
+        } finally {
+          doc.destroy();
+        }
+
+        importCount++;
+        // Force V8 garbage collection every 20 notes to prevent major GC pauses.
+        // Without this, accumulated Y.Doc garbage triggers 5-7 second stop-the-world
+        // GC pauses after ~90 notes. Explicit gc() keeps each call to ~10-30ms.
+        if (importCount % 20 === 0) {
+          if (typeof (global as { gc?: () => void }).gc === 'function') {
+            (global as { gc: () => void }).gc();
+          }
+          await new Promise((resolve) => setTimeout(resolve, 0));
         }
       } catch (error: unknown) {
         console.error(`[discoverNewNotes] Failed to import note ${noteId}:`, error);
-        await crdtManager.unloadNote(noteId).catch(() => {
-          // Ignore unload errors
-        });
       }
     }
 

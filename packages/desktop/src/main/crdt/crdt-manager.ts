@@ -10,6 +10,7 @@ import type { CRDTManager, DocumentState, SyncEvent } from './types';
 import { NoteDoc, FolderTreeDoc, ProjectsDoc } from '@shared/crdt';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
+import type { VectorClock } from '@shared/storage/note-storage-manager';
 import type { UUID, FolderData } from '@shared/types';
 import type { ActivityItemType } from '@shared/storage';
 import { getCRDTMetrics } from '../telemetry/crdt-metrics';
@@ -340,6 +341,64 @@ export class CRDTManagerImpl implements CRDTManager {
     // Force cleanup regardless of refCount
     state.snapshot.destroy();
     this.documents.delete(noteId);
+  }
+
+  /**
+   * Load a note for import/discovery — lightweight path without DocumentSnapshot.
+   * Returns raw Y.Doc + vectorClock. Caller must destroy doc when done.
+   * Does NOT register update handlers or track in documents map.
+   */
+  async loadNoteForImport(
+    noteId: string,
+    sdId: string
+  ): Promise<{ doc: Y.Doc; vectorClock: VectorClock; isTask: boolean }> {
+    const isTask = await this.isTask(noteId);
+    const loadResult = isTask
+      ? await this.storageManager.loadTask(sdId, noteId)
+      : await this.storageManager.loadNote(sdId, noteId);
+    return { doc: loadResult.doc, vectorClock: loadResult.vectorClock, isTask };
+  }
+
+  /**
+   * Save DB cache + filesystem snapshot after importing a note.
+   * Called during discovery to speed up future loads.
+   */
+  async saveImportSnapshot(
+    sdId: string,
+    noteId: string,
+    doc: Y.Doc,
+    vectorClock: VectorClock,
+    isTask: boolean
+  ): Promise<void> {
+    const encodedState = Y.encodeStateAsUpdate(doc);
+
+    // Save DB cache
+    if (isTask) {
+      await this.storageManager.saveTaskSnapshot(sdId, noteId, encodedState, vectorClock);
+    } else {
+      await this.storageManager.saveNoteSnapshot(sdId, noteId, encodedState, vectorClock);
+    }
+
+    // Create filesystem snapshot if missing
+    try {
+      if (isTask) {
+        await this.storageManager.createTaskFilesystemSnapshotIfMissing(
+          sdId,
+          noteId,
+          encodedState,
+          vectorClock
+        );
+      } else {
+        await this.storageManager.createNoteFilesystemSnapshotIfMissing(
+          sdId,
+          noteId,
+          encodedState,
+          vectorClock
+        );
+      }
+    } catch (error) {
+      console.warn(`[CRDT Manager] Failed to create filesystem snapshot for ${noteId}:`, error);
+    }
   }
 
   async applyUpdate(

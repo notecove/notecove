@@ -18,6 +18,8 @@ import { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager
 import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager.js';
 import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage.js';
 import { LogSync } from './log-sync.js';
+import { SnapshotReader } from './snapshot-reader.js';
+import { SnapshotWriter } from './snapshot-writer.js';
 import type { FileSystemAdapter } from './types.js';
 import { getShardedPath } from '../utils/sharding.js';
 
@@ -542,6 +544,90 @@ export class AppendLogManager {
     getLoadedNotes: () => string[];
   }): LogSync {
     return new LogSync(this.fs, this.instanceId, callbacks);
+  }
+
+  /**
+   * Create a filesystem snapshot for a note if none exist on disk.
+   * Used during discovery to benefit future loads from any instance.
+   * @returns true if a snapshot was created, false if one already exists
+   */
+  async createNoteFilesystemSnapshotIfMissing(
+    sdId: string,
+    noteId: string,
+    encodedState: Uint8Array,
+    vectorClock: VectorClock
+  ): Promise<boolean> {
+    const paths = this.getNotePaths(sdId, noteId);
+
+    // Check if any snapshots already exist
+    const existing = await SnapshotReader.listSnapshotFiles(paths.snapshots, this.fs);
+    if (existing.length > 0) return false;
+
+    // Convert VectorClock map to VectorClockEntry[]
+    const entries = Object.entries(vectorClock).map(([instanceId, entry]) => ({
+      instanceId,
+      sequence: entry.sequence,
+      offset: entry.offset,
+      filename: entry.file,
+    }));
+
+    const writeOptions: import('./snapshot-writer.js').SnapshotWriteOptions = {
+      profileId: this.profileId,
+    };
+    if (this.compressionOptions?.compress) {
+      writeOptions.compress = this.compressionOptions.compress;
+    }
+    await SnapshotWriter.write(
+      paths.snapshots,
+      this.instanceId,
+      entries,
+      encodedState,
+      this.fs,
+      writeOptions
+    );
+    return true;
+  }
+
+  /**
+   * Create a filesystem snapshot for a task if none exist on disk.
+   * Used during discovery to benefit future loads from any instance.
+   * @returns true if a snapshot was created, false if one already exists
+   */
+  async createTaskFilesystemSnapshotIfMissing(
+    sdId: string,
+    taskId: string,
+    encodedState: Uint8Array,
+    vectorClock: VectorClock
+  ): Promise<boolean> {
+    const paths = this.getTaskPaths(sdId, taskId);
+
+    // Check if any snapshots already exist
+    const existing = await SnapshotReader.listSnapshotFiles(paths.snapshots, this.fs);
+    if (existing.length > 0) return false;
+
+    // Convert VectorClock map to VectorClockEntry[]
+    const entries = Object.entries(vectorClock).map(([instanceId, entry]) => ({
+      instanceId,
+      sequence: entry.sequence,
+      offset: entry.offset,
+      filename: entry.file,
+    }));
+
+    const writeOptions: import('./snapshot-writer.js').SnapshotWriteOptions = {
+      profileId: this.profileId,
+    };
+    if (this.compressionOptions?.compress) {
+      writeOptions.compress = this.compressionOptions.compress;
+    }
+    await SnapshotWriter.write(
+      paths.snapshots,
+      this.instanceId,
+      entries,
+      encodedState,
+      this.fs,
+      writeOptions
+    );
+    return true;
   }
 
   /**

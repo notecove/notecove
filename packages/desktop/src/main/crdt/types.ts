@@ -173,6 +173,40 @@ export interface CRDTManager {
   recordMoveActivity(noteId: string, targetSdId: string): Promise<void>;
 
   /**
+   * Load a note for import/discovery — lightweight path without DocumentSnapshot.
+   * Returns raw Y.Doc + vectorClock. Caller must destroy doc when done.
+   * Does NOT register update handlers or track in documents map.
+   * @param noteId Note ID
+   * @param sdId Storage Directory ID
+   * @returns Raw doc, vectorClock, and whether the item is a task
+   */
+  loadNoteForImport(
+    noteId: string,
+    sdId: string
+  ): Promise<{
+    doc: Y.Doc;
+    vectorClock: import('@shared/storage/note-storage-manager').VectorClock;
+    isTask: boolean;
+  }>;
+
+  /**
+   * Save DB cache + filesystem snapshot after importing a note.
+   * Called during discovery to speed up future loads.
+   * @param sdId Storage Directory ID
+   * @param noteId Note ID
+   * @param doc The Y.Doc to snapshot
+   * @param vectorClock The vector clock from storage
+   * @param isTask Whether this item is a task
+   */
+  saveImportSnapshot(
+    sdId: string,
+    noteId: string,
+    doc: Y.Doc,
+    vectorClock: import('@shared/storage/note-storage-manager').VectorClock,
+    isTask: boolean
+  ): Promise<void>;
+
+  /**
    * Reload a note from disk (re-apply all updates)
    * @param noteId Note ID
    */
