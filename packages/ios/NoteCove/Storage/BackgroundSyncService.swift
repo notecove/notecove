@@ -472,10 +472,19 @@ final class BackgroundSyncService: ObservableObject {
             }
         }
 
-        // Load note info via CRDT manager and save snapshot (for faster future loads)
-        // Skip snapshot if note is currently open in editor (the overload handles this check)
+        // Check if note is currently open in editor BEFORE loading
+        let isOpenInEditor = NoteEditorBridge.shared.currentNoteId == noteId
+
+        // Load note info via CRDT manager and save snapshot (for faster future loads).
+        // If note is open in editor: keep the doc open so we can get state for editor push
+        // without a second full load. Skip snapshot save (editor owns the doc).
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): calling loadNoteInfo...")
-        let noteInfo = try crdtManager.loadNoteInfo(noteId: noteId, sdURL: sdURL, sdId: sdId, saveSnapshot: true, saveFilesystemSnapshot: saveFilesystemSnapshot)
+        let noteInfo = try await crdtManager.loadNoteInfo(
+            noteId: noteId, sdURL: sdURL, sdId: sdId,
+            saveSnapshot: !isOpenInEditor,
+            saveFilesystemSnapshot: saveFilesystemSnapshot,
+            keepOpen: isOpenInEditor
+        )
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): extracted title='\(noteInfo.title)', preview='\(noteInfo.preview.prefix(50))'")
 
         // Convert to database record
@@ -501,23 +510,19 @@ final class BackgroundSyncService: ObservableObject {
         pendingNotes.remove(noteId)
         failedNotes.remove(noteId)
 
-        // Push to editor if note is currently open
-        let currentNoteId = NoteEditorBridge.shared.currentNoteId
-        if currentNoteId == noteId {
-            print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Note is currently open, pushing update to editor")
-            // Close the note first to allow loadNoteState to create a fresh ydoc
-            crdtManager.closeNote(noteId: noteId)
-
-            if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: sdId) {
+        // Push to editor if note is currently open.
+        // The doc is still open from loadNoteInfo (keepOpen: true) — get state directly
+        // instead of doing a second full load via loadNoteState.
+        if isOpenInEditor {
+            print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Note is open in editor, pushing update from already-loaded doc")
+            if let stateBase64 = crdtManager.getDocumentStateForOpenNote(noteId: noteId) {
                 print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Pushing update to editor, state size: \(stateBase64.count)")
                 NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
-                crdtManager.closeNote(noteId: noteId)
                 print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Successfully pushed update to editor")
             } else {
-                print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Failed to load state for editor push")
+                print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Failed to get state from open doc for editor push")
             }
-        } else {
-            print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Note not currently open (currentNoteId=\(currentNoteId ?? "nil")), skipping editor push")
+            crdtManager.closeNote(noteId: noteId)
         }
 
         print("[\(logTimestamp())] [BackgroundSyncService] Synced note \(noteId): \(noteInfo.title)")
@@ -741,20 +746,12 @@ final class BackgroundSyncService: ObservableObject {
                     for (instanceId, _) in expectedSeqs {
                         if hasFilesFromInstance(noteId: itemId, sdURL: sdURL, instanceId: instanceId) {
                             do {
+                                // syncNote handles editor push internally (no second load needed)
                                 let success = try await syncNote(noteId: itemId, sdId: sdId, sdURL: sdURL)
                                 wasHit = success
                                 if success {
                                     syncedAny = true
-
-                                    // Track sync and push to editor if open
                                     recentlySyncedFromOther[itemId] = now
-                                    if NoteEditorBridge.shared.currentNoteId == itemId {
-                                        crdtManager.closeNote(noteId: itemId)
-                                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: itemId, sdId: sdId) {
-                                            NoteEditorBridge.shared.pushUpdate(noteId: itemId, updateBase64: stateBase64)
-                                            crdtManager.closeNote(noteId: itemId)
-                                        }
-                                    }
 
                                     NotificationCenter.default.post(
                                         name: .noteDidSyncFromOtherInstance,
@@ -773,6 +770,9 @@ final class BackgroundSyncService: ObservableObject {
                 markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
             }
             // Future: handle "task" itemType similarly
+
+            // Yield between items so the main run loop can process UI events
+            await _Concurrency.Task.yield()
         }
 
         if syncedAny {

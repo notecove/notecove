@@ -1,0 +1,1 @@
+for notes like 8f8efr8v and xar82x0x from before, I want to dig in why they take so long to load, presuming we have a snapshot in the db as we ought to. While editing the notes, it will stall for several seconds. If we're just updating snapshots we have and flinging crdts around, why would this happen?

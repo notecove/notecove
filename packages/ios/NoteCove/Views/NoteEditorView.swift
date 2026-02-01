@@ -188,15 +188,20 @@ struct NoteEditorView: View {
             isEditing = startInEditMode
             loadNote()
         }
-        .onChange(of: note.id) { _, _ in
-            // Capture whether flush is needed before resetting editor state
+        .onChange(of: note.id) { oldNoteId, _ in
+            // Capture state before resetting. note.id is already the NEW note;
+            // oldNoteId (from onChange parameter) is the note we're leaving.
             let needsFlush = isEditorReady && editorWebView != nil
-            CRDTManager.shared.closeNote(noteId: note.id)
+            // Both notes are in the same SD (list view context), so note.sdId is correct
+            // for the old note as well. But use activeDirectory for robustness.
+            let oldSdId = storageManager.activeDirectory?.id ?? note.sdId
+            // Don't close the old note here — loadNote handles save → close → load
+            // AFTER the flush completes (flush triggers auto-save to the JSContext doc).
             NoteEditorBridge.shared.unregisterEditor()
             isEditorReady = false
             isEditing = false
             displayTitle = note.title  // Update display title for new note
-            loadNote(flushFirst: needsFlush)
+            loadNote(flushFirst: needsFlush, previousNoteId: oldNoteId, previousSdId: oldSdId)
         }
         .onDisappear {
             // Flush pending changes and close note when view disappears
@@ -564,7 +569,12 @@ struct NoteEditorView: View {
     /// Load the note (Yjs state) for viewing or editing
     /// - Parameter flushFirst: If true, flush pending auto-saves from the previous note
     ///   and wait for JS to confirm completion before loading. False on first load (onAppear).
-    private func loadNote(flushFirst: Bool = false) {
+    /// Load a note into the editor.
+    /// - Parameters:
+    ///   - flushFirst: Whether to flush pending auto-saves before loading (true on note switch)
+    ///   - previousNoteId: The ID of the note being switched away from (nil on first load)
+    ///   - previousSdId: The SD ID of the previous note (nil on first load)
+    private func loadNote(flushFirst: Bool = false, previousNoteId: String? = nil, previousSdId: String? = nil) {
         guard storageManager.activeDirectory != nil else {
             isLoading = false
             yjsStateBase64 = nil
@@ -591,6 +601,14 @@ struct NoteEditorView: View {
                 let flushMs = (CFAbsoluteTimeGetCurrent() - tFlush) * 1000
                 NSLog("[NoteLoad] flush=%.1fms", flushMs)
                 #endif
+            }
+
+            // Save DB snapshot and close the previous note AFTER flush completes.
+            // The flush may trigger auto-save which updates the JSContext doc.
+            // We save the snapshot while the Y.Doc is still open, then close it.
+            if let prevId = previousNoteId, let prevSdId = previousSdId {
+                CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: prevId, sdId: prevSdId)
+                CRDTManager.shared.closeNote(noteId: prevId)
             }
 
             do {

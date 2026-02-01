@@ -544,7 +544,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
 
     /// Test that background sync saves snapshots for synced notes
     /// This verifies Task 5: Database Snapshots During Background Sync
-    func testBackgroundSyncSavesSnapshots() throws {
+    func testBackgroundSyncSavesSnapshots() async throws {
         // Create a note on disk using the JS bridge
         let testNoteId = "snapshot-test-\(UUID().uuidString)"
         let testSdId = "snapshot-sd-\(UUID().uuidString)"
@@ -609,7 +609,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
 
         // For now, test that loadNoteInfoWithSnapshot saves a snapshot
         // This tests the core functionality - the integration will be verified manually
-        let noteInfo = try crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
+        let noteInfo = try await crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
 
         XCTAssertNotNil(noteInfo, "Note info should be returned")
 
@@ -622,7 +622,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
     }
 
     /// Test that snapshot is NOT saved when note is open in editor
-    func testBackgroundSyncSkipsSnapshotForOpenNote() throws {
+    func testBackgroundSyncSkipsSnapshotForOpenNote() async throws {
         // Create a note on disk
         let testNoteId = "skip-snapshot-test-\(UUID().uuidString)"
         let testSdId = "skip-snapshot-sd-\(UUID().uuidString)"
@@ -677,7 +677,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
 
         // Call loadNoteInfo with saveSnapshot: true but note is open in editor
         // The implementation should skip saving the snapshot
-        let noteInfo = try crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
+        let noteInfo = try await crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
         XCTAssertNotNil(noteInfo, "Note info should still be returned")
 
         // Verify snapshot was NOT saved (because note is open in editor)

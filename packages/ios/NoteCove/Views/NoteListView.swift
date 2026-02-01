@@ -56,13 +56,9 @@ struct NoteListView: View {
     /// Whether we're viewing the Recently Deleted folder
     private var isViewingRecentlyDeleted: Bool {
         guard let folder = folder else {
-            print("[NoteListView] isViewingRecentlyDeleted: false (no folder)")
             return false
         }
-        let bridge = SharedUtilitiesBridge.shared
-        let isDeleted = bridge.isRecentlyDeletedFolder(folderId: folder.id)
-        print("[NoteListView] isViewingRecentlyDeleted: \(isDeleted) (folder.id=\(folder.id), folder.name=\(folder.name))")
-        return isDeleted
+        return SharedUtilitiesBridge.shared.isRecentlyDeletedFolder(folderId: folder.id)
     }
 
     init(
@@ -593,7 +589,7 @@ struct NoteListView: View {
                 }
 
                 // Create the new note with the current folder
-                let noteId = try crdtManager.createNewNote(folderId: folder?.id)
+                let noteId = try await crdtManager.createNewNote(folderId: folder?.id)
 
                 // Create a Note object for the new note
                 // Use the specified sdId, or fall back to active directory
