@@ -1065,7 +1065,7 @@ describe('App', () => {
       );
     });
 
-    it('should auto-select next note when selected note is permanently deleted', async () => {
+    it('should clear selection when selected note is permanently deleted', async () => {
       // Capture ALL note.onPermanentDeleted callbacks (multiple components may subscribe)
       const notePermanentDeletedCallbacks: ((noteId: string) => void)[] = [];
       mockElectronAPI.note.onPermanentDeleted.mockImplementation(
@@ -1085,7 +1085,7 @@ describe('App', () => {
         return Promise.resolve(null);
       });
 
-      // Set up SD for the test - needed for selectNextNote to work
+      // Set up SD for the test
       mockElectronAPI.sd.list.mockResolvedValue([
         {
           id: 'test-sd',
@@ -1153,15 +1153,18 @@ describe('App', () => {
 
       render(<App />);
 
-      // Wait for component to mount
+      // Wait for component to mount and TipTapEditor to render (note is selected)
       await waitFor(() => {
         expect(mockElectronAPI.note.onPermanentDeleted).toHaveBeenCalled();
       });
 
-      // Wait for initial load to settle
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Wait for initial load to settle and editor to appear
+      await new Promise((resolve) => setTimeout(resolve, 200));
 
-      // Clear previous calls
+      // Verify the editor is visible (note is selected)
+      expect(screen.queryByTestId('tiptap-editor')).toBeInTheDocument();
+
+      // Clear previous calls to track what happens after permanent delete
       mockElectronAPI.note.list.mockClear();
 
       // Verify callbacks were captured
@@ -1172,13 +1175,13 @@ describe('App', () => {
         cb('default-note');
       });
 
-      // Wait a bit for the async handler to run
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
-      // App should query for notes to pick the next one
+      // Selection should be cleared: editor disappears (no auto-select)
       await waitFor(() => {
-        expect(mockElectronAPI.note.list).toHaveBeenCalled();
+        expect(screen.queryByTestId('tiptap-editor')).not.toBeInTheDocument();
       });
+
+      // Unlike soft delete, permanent delete should NOT call note.list to auto-select
+      expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
     });
 
     it('should close minimal mode window when note is deleted', async () => {

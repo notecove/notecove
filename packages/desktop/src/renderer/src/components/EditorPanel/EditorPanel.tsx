@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { Box, Drawer, useTheme } from '@mui/material';
+import { Alert, Box, Drawer, useTheme } from '@mui/material';
 import {
   Panel,
   PanelGroup,
@@ -174,7 +174,12 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               noteFolderId={noteFolderId}
               noteSdId={noteSdId}
             />
-            {/* Use key to force recreation of editor when switching notes */}
+            {/* Show banner for deleted notes */}
+            {isNoteDeleted && (
+              <Alert severity="warning" sx={{ mx: 2, mt: 1, mb: 0, py: 0.5 }}>
+                This note is in the trash. It is read-only.
+              </Alert>
+            )}
             {/* CRITICAL: Only render editor when we have a valid noteId to prevent
                 creating Y.Doc with guid: null which causes orphaned CRDT updates */}
             {selectedNoteId && (

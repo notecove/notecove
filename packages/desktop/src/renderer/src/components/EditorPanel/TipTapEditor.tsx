@@ -771,6 +771,13 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     noteSyncOptions
   );
 
+  // Sync readOnly prop to editor's editable state (handles async metadata updates)
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) {
+      editor.setEditable(!readOnly && !isLoading);
+    }
+  }, [editor, readOnly, isLoading]);
+
   // Handle scroll/cursor state restoration and persistence
   useEditorStateRestoration(noteId, editor, isLoading, editorContainerRef);
 

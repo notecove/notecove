@@ -991,9 +991,16 @@ function App(): React.ReactElement {
       void selectNextNote(noteId);
     });
 
-    // Listen for permanent delete
+    // Listen for permanent delete - clear selection instead of auto-selecting
+    // Permanent delete only happens from Recently Deleted or auto-cleanup
     const cleanupPermanentDeleted = window.electronAPI.note.onPermanentDeleted((noteId) => {
-      void selectNextNote(noteId);
+      if (selectedNoteIdRef.current === noteId) {
+        if (minimalModeRef.current) {
+          window.close();
+        } else {
+          setSelectedNoteId(null);
+        }
+      }
     });
 
     return () => {

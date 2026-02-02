@@ -1614,6 +1614,7 @@ describe('image export', () => {
           itemType: 'note',
           itemId: 'my-note-id',
           attachmentId: 'jjcpg6gw1hab7gr31ae1n74y24',
+          ordinal: -1,
           sdId: 'sd-1',
           alt: 'Dropped image',
         });
