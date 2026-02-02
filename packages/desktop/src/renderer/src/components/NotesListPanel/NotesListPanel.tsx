@@ -179,6 +179,13 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const previousSdIdRef = useRef<string | undefined>(undefined);
   // Debounce timer for re-sorting notes list when modified timestamps change
   const resortTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Debounce timer for re-running search when note events fire during active search
+  const reSearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Refs for search state to avoid adding deps to the event-listener useEffect
+  const isSearchingRef = useRef(false);
+  const searchQueryRef = useRef('');
+  // Ref for the search input to allow programmatic focus
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Multi-select state
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
@@ -260,6 +267,14 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       console.error('Failed to save search query:', err);
     }
   }, []);
+
+  // Keep search state refs in sync (for use in event handlers without adding deps)
+  useEffect(() => {
+    isSearchingRef.current = isSearching;
+  }, [isSearching]);
+  useEffect(() => {
+    searchQueryRef.current = searchQuery;
+  }, [searchQuery]);
 
   // Perform unified search (notes and tasks)
   const performSearch = useCallback(async (query: string) => {
@@ -545,6 +560,27 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
   }, [saveSearchQuery, selectedFolderId, fetchNotes]);
 
+  // Listen for "Find Note" (⇧⌘F / menu:find) to clear search and focus input
+  useEffect(() => {
+    const handleClearAndFocus = () => {
+      setSearchQuery('');
+      void saveSearchQuery('');
+      setIsSearching(false);
+      if (selectedFolderId !== null) {
+        void fetchNotes(selectedFolderId);
+      }
+      // Focus the search input after clearing
+      setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 0);
+    };
+
+    window.addEventListener('notecove:clearAndFocusSearch', handleClearAndFocus);
+    return () => {
+      window.removeEventListener('notecove:clearAndFocusSearch', handleClearAndFocus);
+    };
+  }, [saveSearchQuery, selectedFolderId, fetchNotes]);
+
   // Handle note creation
   const handleCreateNote = useCallback(async () => {
     if (creating) return; // Prevent double-clicks
@@ -660,10 +696,34 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
   // Listen for note updates from other windows
   useEffect(() => {
+    // Helper: re-run the active search if searching, otherwise no-op
+    const reSearchIfActive = () => {
+      const query = searchQueryRef.current.trim();
+      if (isSearchingRef.current && query) {
+        void performSearch(query);
+      }
+    };
+
+    // Helper: debounced re-search for frequent events (e.g. title updates)
+    const debouncedReSearch = () => {
+      if (reSearchTimeoutRef.current) {
+        clearTimeout(reSearchTimeoutRef.current);
+      }
+      reSearchTimeoutRef.current = setTimeout(() => {
+        reSearchIfActive();
+      }, 500);
+    };
+
     const unsubscribeCreated = window.electronAPI.note.onCreated((data) => {
       console.log('[NotesListPanel] Note created:', data);
-      // Refresh notes if it's in the current folder
 
+      if (isSearchingRef.current) {
+        // Re-run search to pick up the new note if it matches
+        reSearchIfActive();
+        return;
+      }
+
+      // Refresh notes if it's in the current folder
       if (
         selectedFolderId === 'all-notes' ||
         (data.folderId != null && selectedFolderId === data.folderId)
@@ -675,6 +735,13 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
     const unsubscribeDeleted = window.electronAPI.note.onDeleted((noteId) => {
       console.log('[NotesListPanel] Note deleted:', noteId);
+
+      if (isSearchingRef.current) {
+        // Optimistically remove from search results — the note is gone
+        setNotes((prev) => prev.filter((note) => note.id !== noteId));
+        return;
+      }
+
       // If we're viewing a regular folder (including "All Notes"), remove the note from the list
       // If we're viewing "Recently Deleted", we need to refetch to show the newly deleted note
       if (
@@ -692,6 +759,13 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
     const unsubscribeRestored = window.electronAPI.note.onRestored((noteId) => {
       console.log('[NotesListPanel] Note restored:', noteId);
+
+      if (isSearchingRef.current) {
+        // Re-run search — the restored note may now match
+        reSearchIfActive();
+        return;
+      }
+
       // If we're viewing "Recently Deleted", remove the note from the list
       // Otherwise, if we're viewing "All Notes" or the note's folder, refetch to show it
       if (
@@ -717,6 +791,13 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
     const unsubscribeExternal = window.electronAPI.note.onExternalUpdate((data) => {
       console.log('[NotesListPanel] External update:', data);
+
+      if (isSearchingRef.current) {
+        // Re-run search to reflect external changes
+        reSearchIfActive();
+        return;
+      }
+
       // Refresh notes list
       if (selectedFolderId !== null) {
         void fetchNotes(selectedFolderId);
@@ -741,22 +822,27 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         return prevNotes;
       });
 
-      // Debounce the re-sort to avoid flicker during rapid edits
-      if (resortTimeoutRef.current) {
-        clearTimeout(resortTimeoutRef.current);
-      }
-      resortTimeoutRef.current = setTimeout(() => {
-        setNotes((prevNotes) => {
-          const sorted = [...prevNotes];
-          sorted.sort((a, b) => {
-            if (a.pinned !== b.pinned) {
-              return a.pinned ? -1 : 1;
-            }
-            return b.modified - a.modified;
+      if (isSearchingRef.current) {
+        // Title change could affect search matching — debounced re-search
+        debouncedReSearch();
+      } else {
+        // Debounce the re-sort to avoid flicker during rapid edits
+        if (resortTimeoutRef.current) {
+          clearTimeout(resortTimeoutRef.current);
+        }
+        resortTimeoutRef.current = setTimeout(() => {
+          setNotes((prevNotes) => {
+            const sorted = [...prevNotes];
+            sorted.sort((a, b) => {
+              if (a.pinned !== b.pinned) {
+                return a.pinned ? -1 : 1;
+              }
+              return b.modified - a.modified;
+            });
+            return sorted;
           });
-          return sorted;
-        });
-      }, 500);
+        }, 500);
+      }
     });
 
     // Listen for modified timestamp updates to re-sort the notes list
@@ -828,6 +914,13 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         return prev;
       });
 
+      if (isSearchingRef.current) {
+        // Search is global (not folder-scoped), so don't remove the note.
+        // Re-run search to reflect the move (e.g., folder path update).
+        reSearchIfActive();
+        return;
+      }
+
       // Update note in list based on move
       setNotes((prevNotes) => {
         const note = prevNotes.find((n) => n.id === data.noteId);
@@ -871,8 +964,13 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         clearTimeout(resortTimeoutRef.current);
         resortTimeoutRef.current = null;
       }
+      // Clear the re-search timer on cleanup
+      if (reSearchTimeoutRef.current) {
+        clearTimeout(reSearchTimeoutRef.current);
+        reSearchTimeoutRef.current = null;
+      }
     };
-  }, [selectedFolderId, fetchNotes, handleNoteSelect]);
+  }, [selectedFolderId, fetchNotes, handleNoteSelect, performSearch]);
 
   // Report visible notes to main process for polling group prioritization
   // This helps the sync system prioritize notes that are visible in any window's notes list
@@ -1642,6 +1740,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           placeholder="Search notes..."
           value={searchQuery}
           onChange={handleSearchChange}
+          inputRef={searchInputRef}
           InputProps={{
             endAdornment: searchQuery && (
               <InputAdornment position="end">

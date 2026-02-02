@@ -804,15 +804,12 @@ function App(): React.ReactElement {
         })();
       }
       // Check for Shift+Cmd+F (macOS) or Shift+Ctrl+F (Windows/Linux) to focus notes search
-      // This provides an alternative to Opt+Cmd+F for focusing the search box
       // Note: When Shift is pressed, event.key is uppercase 'F', not lowercase 'f'
       if (event.key.toLowerCase() === 'f' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        // Focus search input in NotesListPanel (same as Opt+Cmd+F)
-        const searchInput = document.querySelector<HTMLInputElement>(
-          'input[placeholder*="Search"]'
-        );
-        searchInput?.focus();
+        // Clear any active search and focus the input (browser-mode fallback;
+        // in Electron the menu accelerator fires menu:find instead)
+        window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
       }
       // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-note search
       // This handles the keyboard event directly (in addition to menu accelerator) for E2E tests
@@ -1027,11 +1024,9 @@ function App(): React.ReactElement {
       createButton?.click();
     });
 
-    // Find (focus search box)
+    // Find (clear search and focus search box)
     const cleanupFind = window.electronAPI.menu.onFind(() => {
-      // Focus search input in NotesListPanel
-      const searchInput = document.querySelector<HTMLInputElement>('input[placeholder*="Search"]');
-      searchInput?.focus();
+      window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
     });
 
     // Find in Note

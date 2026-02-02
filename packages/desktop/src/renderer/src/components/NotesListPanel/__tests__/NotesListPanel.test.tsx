@@ -18,6 +18,22 @@ const noop = () => {};
 // Store for folder.onSelected callbacks so tests can trigger them
 let folderSelectedCallbacks: ((folderId: string) => void)[] = [];
 
+// Store for note event callbacks so tests can trigger them
+let noteCreatedCallbacks: ((data: {
+  sdId: string;
+  noteId: string;
+  folderId: string | null;
+}) => void)[] = [];
+let noteDeletedCallbacks: ((noteId: string) => void)[] = [];
+let noteRestoredCallbacks: ((noteId: string) => void)[] = [];
+let noteExternalUpdateCallbacks: ((data: { operation: string; noteIds: string[] }) => void)[] = [];
+let noteTitleUpdatedCallbacks: ((data: {
+  noteId: string;
+  title: string;
+  modified: number;
+  contentPreview?: string;
+}) => void)[] = [];
+
 // Mock window.electronAPI
 const mockElectronAPI = {
   sd: {
@@ -162,6 +178,11 @@ describe('NotesListPanel', () => {
     folderSelectedCallbacks = [];
     sdUpdatedCallbacks = [];
     noteMovedCallbacks = [];
+    noteCreatedCallbacks = [];
+    noteDeletedCallbacks = [];
+    noteRestoredCallbacks = [];
+    noteExternalUpdateCallbacks = [];
+    noteTitleUpdatedCallbacks = [];
     defaultProps.onNoteSelect.mockClear();
 
     // Ensure window.electronAPI is set to our mock (in case another test file modified it)
@@ -273,6 +294,59 @@ describe('NotesListPanel', () => {
         noteMovedCallbacks.push(callback);
         return () => {
           noteMovedCallbacks = noteMovedCallbacks.filter((cb) => cb !== callback);
+        };
+      }
+    );
+
+    // Set up note.onCreated to capture callbacks
+    mockElectronAPI.note.onCreated.mockImplementation(
+      (callback: (data: { sdId: string; noteId: string; folderId: string | null }) => void) => {
+        noteCreatedCallbacks.push(callback);
+        return () => {
+          noteCreatedCallbacks = noteCreatedCallbacks.filter((cb) => cb !== callback);
+        };
+      }
+    );
+
+    // Set up note.onDeleted to capture callbacks
+    mockElectronAPI.note.onDeleted.mockImplementation((callback: (noteId: string) => void) => {
+      noteDeletedCallbacks.push(callback);
+      return () => {
+        noteDeletedCallbacks = noteDeletedCallbacks.filter((cb) => cb !== callback);
+      };
+    });
+
+    // Set up note.onRestored to capture callbacks
+    mockElectronAPI.note.onRestored.mockImplementation((callback: (noteId: string) => void) => {
+      noteRestoredCallbacks.push(callback);
+      return () => {
+        noteRestoredCallbacks = noteRestoredCallbacks.filter((cb) => cb !== callback);
+      };
+    });
+
+    // Set up note.onExternalUpdate to capture callbacks
+    mockElectronAPI.note.onExternalUpdate.mockImplementation(
+      (callback: (data: { operation: string; noteIds: string[] }) => void) => {
+        noteExternalUpdateCallbacks.push(callback);
+        return () => {
+          noteExternalUpdateCallbacks = noteExternalUpdateCallbacks.filter((cb) => cb !== callback);
+        };
+      }
+    );
+
+    // Set up note.onTitleUpdated to capture callbacks
+    mockElectronAPI.note.onTitleUpdated.mockImplementation(
+      (
+        callback: (data: {
+          noteId: string;
+          title: string;
+          modified: number;
+          contentPreview?: string;
+        }) => void
+      ) => {
+        noteTitleUpdatedCallbacks.push(callback);
+        return () => {
+          noteTitleUpdatedCallbacks = noteTitleUpdatedCallbacks.filter((cb) => cb !== callback);
         };
       }
     );
@@ -1891,6 +1965,390 @@ describe('NotesListPanel', () => {
       await waitFor(() => {
         expect(screen.getByLabelText('Modified')).toBeInTheDocument();
       });
+
+      unmount();
+    });
+  });
+
+  describe('Clear search on Find Note (notecove:clearAndFocusSearch)', () => {
+    it('should clear active search when clearAndFocusSearch event is dispatched', async () => {
+      jest.useRealTimers();
+
+      // Start with a search query persisted from appState
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'searchQuery') return Promise.resolve('test query');
+        if (key === 'selectedFolderId') return Promise.resolve('all-notes');
+        return Promise.resolve(null);
+      });
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue([]);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      // Wait for search to be populated from persisted state
+      await waitFor(() => {
+        const searchInput = screen.getByPlaceholderText('Search notes...');
+        expect(searchInput).toHaveValue('test query');
+      });
+
+      // Clear the mock to track new calls
+      mockElectronAPI.appState.set.mockClear();
+      mockElectronAPI.note.list.mockClear();
+
+      // Dispatch the clearAndFocusSearch event
+      window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
+
+      // Search should be cleared
+      await waitFor(() => {
+        const searchInput = screen.getByPlaceholderText('Search notes...');
+        expect(searchInput).toHaveValue('');
+      });
+
+      // Should have persisted empty search query
+      expect(mockElectronAPI.appState.set).toHaveBeenCalledWith('searchQuery', '');
+
+      // Should have fetched folder contents (back to folder view)
+      await waitFor(() => {
+        expect(mockElectronAPI.note.list).toHaveBeenCalled();
+      });
+
+      unmount();
+    });
+
+    it('should focus search input when clearAndFocusSearch event is dispatched with no active search', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'searchQuery') return Promise.resolve(null);
+        if (key === 'selectedFolderId') return Promise.resolve('all-notes');
+        return Promise.resolve(null);
+      });
+      mockElectronAPI.note.list.mockResolvedValue([]);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      // Wait for component to load
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Search notes...')).toBeInTheDocument();
+      });
+
+      // Dispatch the clearAndFocusSearch event
+      window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
+
+      // Search input should be focused
+      await waitFor(() => {
+        const searchInput = screen.getByPlaceholderText('Search notes...');
+        expect(searchInput).toHaveFocus();
+      });
+
+      unmount();
+    });
+  });
+
+  describe('Search preservation during note events', () => {
+    const searchNotes = [
+      {
+        type: 'note' as const,
+        noteId: 'note1',
+        title: 'Matching Note',
+        sdId: 'default',
+        folderId: 'folder-1',
+        modified: Date.now(),
+        contentPreview: 'Matching content preview',
+        snippet: 'matching snippet',
+      },
+    ];
+
+    /**
+     * Helper to put the component into search mode by typing in the search input.
+     * Returns after searchUnified has been called.
+     */
+    async function enterSearchMode() {
+      // Wait for component to load
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Search notes...')).toBeInTheDocument();
+      });
+
+      // Type in the search input
+      const searchInput = screen.getByPlaceholderText('Search notes...');
+      fireEvent.change(searchInput, { target: { value: 'matching' } });
+
+      // Wait for debounced search to fire
+      await waitFor(() => {
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+      });
+    }
+
+    it('should re-run search instead of fetchNotes when note:created fires during search', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await enterSearchMode();
+
+      // Clear mocks to track new calls
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.searchUnified.mockClear();
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      // Fire note:created event
+      noteCreatedCallbacks.forEach((cb) =>
+        cb({ sdId: 'default', noteId: 'new-note', folderId: 'folder-1' })
+      );
+
+      // Should call searchUnified (re-run search), NOT note.list
+      await waitFor(() => {
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+      });
+
+      // note.list should NOT have been called
+      expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should optimistically remove note from search results when note:deleted fires during search', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await enterSearchMode();
+
+      // Verify the note is displayed
+      await waitFor(() => {
+        expect(screen.getByText('Matching Note')).toBeInTheDocument();
+      });
+
+      // Clear mocks to track new calls
+      mockElectronAPI.note.list.mockClear();
+
+      // Fire note:deleted event for the note in the search results
+      noteDeletedCallbacks.forEach((cb) => cb('note1'));
+
+      // Note should be removed from the list
+      await waitFor(() => {
+        expect(screen.queryByText('Matching Note')).not.toBeInTheDocument();
+      });
+
+      // note.list should NOT have been called (no fetchNotes during search)
+      expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should re-run search when note:externalUpdate fires during search', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await enterSearchMode();
+
+      // Clear mocks
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.searchUnified.mockClear();
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      // Fire note:externalUpdate event
+      noteExternalUpdateCallbacks.forEach((cb) => cb({ operation: 'import', noteIds: ['note1'] }));
+
+      // Should re-run search
+      await waitFor(() => {
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+      });
+
+      // note.list should NOT have been called
+      expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should re-run search when note:moved fires during search (not remove note)', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-1" />, {
+        wrapper: TestWrapper,
+      });
+
+      await enterSearchMode();
+
+      // Verify the note is displayed
+      await waitFor(() => {
+        expect(screen.getByText('Matching Note')).toBeInTheDocument();
+      });
+
+      // Clear mocks
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.searchUnified.mockClear();
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      // Fire note:moved event — note moves OUT of current folder
+      noteMovedCallbacks.forEach((cb) =>
+        cb({ noteId: 'note1', oldFolderId: 'folder-1', newFolderId: 'folder-2' })
+      );
+
+      // Should re-run search (note stays visible because search is global)
+      await waitFor(() => {
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+      });
+
+      // note.list should NOT have been called
+      expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
+
+      // Note should still be in the list (search is global, not folder-scoped)
+      expect(screen.getByText('Matching Note')).toBeInTheDocument();
+
+      unmount();
+    });
+
+    it('should debounce re-search when note:titleUpdated fires during search', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await enterSearchMode();
+
+      // Clear mocks
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.searchUnified.mockClear();
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      // Fire multiple rapid title updates
+      noteTitleUpdatedCallbacks.forEach((cb) =>
+        cb({ noteId: 'note1', title: 'Updated A', modified: Date.now() })
+      );
+      noteTitleUpdatedCallbacks.forEach((cb) =>
+        cb({ noteId: 'note1', title: 'Updated B', modified: Date.now() })
+      );
+      noteTitleUpdatedCallbacks.forEach((cb) =>
+        cb({ noteId: 'note1', title: 'Updated C', modified: Date.now() })
+      );
+
+      // After debounce period, search should be re-run (but only once due to debounce)
+      await waitFor(
+        () => {
+          expect(mockElectronAPI.note.searchUnified).toHaveBeenCalled();
+        },
+        { timeout: 2000 }
+      );
+
+      // note.list should NOT have been called
+      expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should NOT re-run search for events when not searching (regression)', async () => {
+      jest.useRealTimers();
+
+      const mockNotes = [
+        {
+          id: 'note1',
+          title: 'Folder Note',
+          sdId: 'default',
+          folderId: null,
+          created: Date.now(),
+          modified: Date.now(),
+          deleted: false,
+          pinned: false,
+          contentPreview: 'Preview',
+          contentText: 'Content',
+        },
+      ];
+
+      mockElectronAPI.note.list.mockResolvedValue(mockNotes);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      // Wait for notes to load
+      await waitFor(() => {
+        expect(screen.getByText('Folder Note')).toBeInTheDocument();
+      });
+
+      // Clear mocks
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.list.mockResolvedValue(mockNotes);
+      mockElectronAPI.note.searchUnified.mockClear();
+
+      // Fire note:created event while NOT searching
+      noteCreatedCallbacks.forEach((cb) =>
+        cb({ sdId: 'default', noteId: 'new-note', folderId: null })
+      );
+
+      // Should call note.list (fetchNotes), NOT searchUnified
+      await waitFor(() => {
+        expect(mockElectronAPI.note.list).toHaveBeenCalled();
+      });
+
+      // searchUnified should NOT have been called
+      expect(mockElectronAPI.note.searchUnified).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should re-run search when note:restored fires during search', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await enterSearchMode();
+
+      // Clear mocks
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.searchUnified.mockClear();
+      mockElectronAPI.note.searchUnified.mockResolvedValue(searchNotes);
+
+      // Fire note:restored event
+      noteRestoredCallbacks.forEach((cb) => cb('note1'));
+
+      // Should re-run search
+      await waitFor(() => {
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+      });
+
+      // note.list should NOT have been called
+      expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
 
       unmount();
     });

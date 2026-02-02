@@ -247,7 +247,7 @@ export function createMenu(deps: MenuDependencies): void {
         { type: 'separator' },
         {
           label: 'Find Note',
-          accelerator: 'CmdOrCtrl+Alt+F',
+          accelerator: 'CmdOrCtrl+Shift+F',
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
             if (focusedWindow) {
