@@ -1499,7 +1499,7 @@ describe('image export', () => {
         expect(refs[0]).toEqual({
           itemType: 'note',
           itemId: 'abc123def456',
-          ordinal: 0,
+          attachmentId: '0',
           sdId: 'sd-1',
           alt: 'Photo',
         });
@@ -1520,20 +1520,20 @@ describe('image export', () => {
         expect(refs[0]).toEqual({
           itemType: 'task',
           itemId: 'xyz789abc123',
-          ordinal: 2,
+          attachmentId: '2',
           sdId: 'sd-1',
           alt: 'Task image',
         });
       });
 
-      it('should handle Base32 IDs (26 chars)', () => {
+      it('should handle Base32 note IDs (26 chars)', () => {
         const content = {
           type: 'doc',
           content: [
             {
               type: 'notecoveImage',
               attrs: {
-                imageId: 'notes_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0',
+                imageId: 'notes_abcdefghijklmnopqrstuvwxyz_0',
                 sdId: 'sd-1',
                 alt: 'Photo',
               },
@@ -1544,8 +1544,8 @@ describe('image export', () => {
         expect(refs).toHaveLength(1);
         expect(refs[0]).toEqual({
           itemType: 'note',
-          itemId: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-          ordinal: 0,
+          itemId: 'abcdefghijklmnopqrstuvwxyz',
+          attachmentId: '0',
           sdId: 'sd-1',
           alt: 'Photo',
         });
@@ -1571,8 +1571,8 @@ describe('image export', () => {
         };
         const refs = extractImageReferences(content);
         expect(refs).toHaveLength(3);
-        expect(refs[0]?.ordinal).toBe(0);
-        expect(refs[1]?.ordinal).toBe(1);
+        expect(refs[0]?.attachmentId).toBe('0');
+        expect(refs[1]?.attachmentId).toBe('1');
         expect(refs[2]?.itemType).toBe('task');
       });
 
@@ -1588,7 +1588,32 @@ describe('image export', () => {
         };
         const refs = extractImageReferences(content);
         expect(refs).toHaveLength(1);
-        expect(refs[0]?.ordinal).toBe(42);
+        expect(refs[0]?.attachmentId).toBe('42');
+      });
+
+      it('should handle base32 attachment IDs', () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'notecoveImage',
+              attrs: {
+                imageId: 'notes_my-note-id_jjcpg6gw1hab7gr31ae1n74y24',
+                sdId: 'sd-1',
+                alt: 'Dropped image',
+              },
+            },
+          ],
+        };
+        const refs = extractImageReferences(content);
+        expect(refs).toHaveLength(1);
+        expect(refs[0]).toEqual({
+          itemType: 'note',
+          itemId: 'my-note-id',
+          attachmentId: 'jjcpg6gw1hab7gr31ae1n74y24',
+          sdId: 'sd-1',
+          alt: 'Dropped image',
+        });
       });
     });
 
@@ -1629,9 +1654,9 @@ describe('image export', () => {
         const refs = extractImageReferences(content);
         expect(refs).toHaveLength(2);
 
-        // First should be ordinal-based
+        // First should be new format
         expect(refs[0]?.itemType).toBe('note');
-        expect(refs[0]?.ordinal).toBe(0);
+        expect(refs[0]?.attachmentId).toBe('0');
 
         // Second should be legacy
         expect(refs[1]?.imageId).toBe('abc123def456');

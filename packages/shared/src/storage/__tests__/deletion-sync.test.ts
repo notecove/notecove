@@ -464,7 +464,7 @@ describe('DeletionSync', () => {
       expect(deleted.has('note-456')).toBe(true);
     });
 
-    it('should skip non-note items in new format (Phase 2.5 limitation)', async () => {
+    it('should process all item types including tasks, folders, and projects', async () => {
       mockFs.listFiles.mockImplementation(async (dir: string) => {
         if (dir === deletionDir) return ['other-instance.log'];
         return [];
@@ -480,11 +480,35 @@ describe('DeletionSync', () => {
 
       const deleted = await sync.syncFromOtherInstances();
 
-      // Should only process the note, skip task/folder/project
-      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(1);
+      // Should process ALL item types, not just notes
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledTimes(4);
       expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-123');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('task', 'task-456');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('folder', '0');
+      expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('project', '0');
       expect(deleted.has('note-123')).toBe(true);
-      expect(deleted.has('task-456')).toBe(false);
+      expect(deleted.has('task-456')).toBe(true);
+    });
+
+    it('should track processed non-note items to avoid reprocessing', async () => {
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('task|task-456|1700000001000|{"desktop-1":50}\n')
+      );
+
+      await sync.syncFromOtherInstances();
+
+      // Task should be tracked as processed
+      const processed = sync.getProcessedDeletions();
+      expect(processed.get('other-instance')?.has('task:task-456')).toBe(true);
+
+      // Second sync should not reprocess
+      mockCallbacks.processRemoteDeletion.mockClear();
+      await sync.syncFromOtherInstances();
+      expect(mockCallbacks.processRemoteDeletion).not.toHaveBeenCalled();
     });
 
     it('should handle mix of old and new formats in same log', async () => {

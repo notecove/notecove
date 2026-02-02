@@ -34,7 +34,6 @@ export class SyncDirectoryStructure {
       folders: this.fs.joinPath(this.config.path, 'folders'),
       activity: this.fs.joinPath(this.config.path, 'activity'),
       profiles: this.fs.joinPath(this.config.path, 'profiles'),
-      media: this.fs.joinPath(this.config.path, 'media'),
       projects: this.fs.joinPath(this.config.path, 'projects'),
     };
   }
@@ -119,7 +118,6 @@ export class SyncDirectoryStructure {
     await this.fs.mkdir(paths.folders);
     await this.fs.mkdir(paths.activity);
     await this.fs.mkdir(paths.profiles);
-    await this.fs.mkdir(paths.media);
     await this.fs.mkdir(paths.projects);
 
     // Note: folders/ directory is created but subdirectories (folder-tree/, projects/)
@@ -188,10 +186,12 @@ export class SyncDirectoryStructure {
   }
 
   /**
-   * Get media directory path (for images, future: videos, audio)
+   * Get legacy media directory path.
+   * @deprecated Media is now stored as attachments within note/task directories.
+   * This path is only needed for reading old-format images in {SD}/media/.
    */
   getMediaPath(): string {
-    return this.getPaths().media;
+    return this.fs.joinPath(this.config.path, 'media');
   }
 
   /**

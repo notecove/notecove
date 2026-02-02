@@ -58,6 +58,8 @@ jest.mock('fs/promises', () => ({
   unlink: jest.fn().mockResolvedValue(undefined),
   mkdir: jest.fn().mockResolvedValue(undefined),
   access: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  rm: jest.fn().mockResolvedValue(undefined),
+  appendFile: jest.fn().mockResolvedValue(undefined),
 }));
 
 // Mock node-fs-adapter
@@ -497,6 +499,95 @@ describe('Note Core Handlers', () => {
         {} // Empty vector clock when getVectorClock returns undefined
       );
     });
+
+    it('should delete note directory using sharded path (Bug fix: notes/{first}/{second}/{noteId})', async () => {
+      const fs = await import('fs/promises');
+      const mockRm = fs.rm as jest.MockedFunction<typeof fs.rm>;
+      mockRm.mockClear();
+
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const sdId = 'test-sd';
+      const sdPath = '/test/sd';
+
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId,
+        folderId: null,
+        deleted: true,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getStorageDir.mockResolvedValue({ id: sdId, path: sdPath, name: 'Test' });
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null), // Not a task
+      });
+
+      await invokeHandler('note:permanentDelete', mockEvent, noteId);
+
+      // Should use sharded path: /test/sd/notes/n/o/note-123/
+      // NOT the unsharded path: /test/sd/notes/note-123
+      expect(mockRm).toHaveBeenCalledWith(expect.stringContaining('/notes/n/o/note-123'), {
+        recursive: true,
+        force: true,
+      });
+      // Verify it's NOT the old unsharded path
+      expect(mockRm).not.toHaveBeenCalledWith('/test/sd/notes/note-123', expect.anything());
+    });
+
+    it('should delete task directory using sharded tasks path (Bug fix: tasks/{first}/{second}/{taskId})', async () => {
+      const fs = await import('fs/promises');
+      const mockRm = fs.rm as jest.MockedFunction<typeof fs.rm>;
+      mockRm.mockClear();
+
+      const mockEvent = {} as any;
+      const taskId = 'task-abc';
+      const sdId = 'test-sd';
+      const sdPath = '/test/sd';
+
+      const mockNote = {
+        id: taskId,
+        title: 'Test Task',
+        sdId,
+        folderId: null,
+        deleted: true,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const mockTask = {
+        id: taskId,
+        noteId: taskId,
+        projectId: 'project-1',
+        sdId,
+      };
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getStorageDir.mockResolvedValue({ id: sdId, path: sdPath, name: 'Test' });
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(mockTask), // Is a task
+      });
+
+      await invokeHandler('note:permanentDelete', mockEvent, taskId);
+
+      // Should use sharded task path: /test/sd/tasks/t/a/task-abc/
+      // NOT /test/sd/notes/task-abc (wrong dir, no sharding)
+      expect(mockRm).toHaveBeenCalledWith(expect.stringContaining('/tasks/t/a/task-abc'), {
+        recursive: true,
+        force: true,
+      });
+      // Verify it's NOT the old unsharded notes path
+      expect(mockRm).not.toHaveBeenCalledWith('/test/sd/notes/task-abc', expect.anything());
+    });
   });
 
   describe('note:emptyTrash', () => {
@@ -602,6 +693,47 @@ describe('Note Core Handlers', () => {
       // Should still return 1 since one note succeeded
       expect(result).toBe(1);
       expect(mocks.database.deleteNote).toHaveBeenCalledWith('note-2');
+    });
+
+    it('should also permanently delete tasks in trash (Bug fix: emptyTrash should include tasks)', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+
+      // No deleted notes
+      mocks.database.getDeletedNotes.mockResolvedValue([]);
+
+      // But there are deleted tasks
+      const deletedTasks = [
+        {
+          id: 'task-1',
+          title: 'Deleted Task 1',
+          sdId,
+          folderId: null,
+          deleted: true,
+          pinned: false,
+          contentPreview: '',
+          contentText: '',
+          created: Date.now(),
+          modified: Date.now(),
+        },
+      ];
+
+      // Mock getDeletedTasks on task repo
+      const mockTaskRepo = {
+        getTask: jest
+          .fn()
+          .mockResolvedValue({ id: 'task-1', noteId: 'task-1', projectId: 'proj-1', sdId }),
+        getDeletedTasks: jest.fn().mockResolvedValue(deletedTasks),
+      };
+      mocks.database.getTaskRepository.mockReturnValue(mockTaskRepo);
+      mocks.database.getNote.mockResolvedValue(deletedTasks[0]);
+      mocks.database.getStorageDir.mockResolvedValue({ id: sdId, path: '/test/sd', name: 'Test' });
+
+      const result = await invokeHandler('note:emptyTrash', mockEvent, sdId);
+
+      // Should include the deleted task in the count
+      expect(result).toBeGreaterThanOrEqual(1);
+      expect(mocks.database.deleteNote).toHaveBeenCalledWith('task-1');
     });
   });
 

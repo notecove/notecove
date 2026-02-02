@@ -117,18 +117,6 @@ export function isOrdinalAttachmentId(id: string): boolean {
 }
 
 /**
- * Legacy image ID format validation
- * Accepts both UUID format (old images) and hex format (new content-addressed images)
- */
-export function isValidLegacyMediaId(id: string): boolean {
-  // UUID format (old images) - 36 chars with dashes
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  // Hex format (content-addressed images) - 32 chars, no dashes
-  const hexRegex = /^[0-9a-f]{32}$/i;
-  return uuidRegex.test(id) || hexRegex.test(id);
-}
-
-/**
  * Get MIME type for a file extension
  * @param extension Extension (without dot, case-insensitive)
  * @returns MIME type or null if unsupported
@@ -163,7 +151,9 @@ export class MediaStorage {
   ) {}
 
   /**
-   * Get the base media directory path
+   * Get the legacy media directory path.
+   * @deprecated Media is now stored as attachments within note/task directories.
+   * This path is only needed for reading old-format images in {SD}/media/.
    */
   getMediaBasePath(): string {
     return this.sdStructure.getMediaPath();
@@ -549,95 +539,6 @@ export class MediaStorage {
           return {
             attachmentId: attachmentIdStr,
             ordinal,
-            filename,
-            mimeType,
-            size: stats.size,
-          };
-        }
-      } catch {
-        continue;
-      }
-    }
-
-    return null;
-  }
-
-  // ============================================================
-  // Legacy Support: Hash-based media (read-only)
-  // ============================================================
-
-  /**
-   * Get the path to a legacy hash-based media file
-   * Legacy format: {SD}/media/{hash}.{ext}
-   */
-  getLegacyMediaPath(mediaId: string, mimeType: string): string {
-    const extension = getExtensionFromMimeType(mimeType);
-    if (!extension) {
-      throw new Error(`Unsupported media MIME type: ${mimeType}`);
-    }
-    const mediaBase = this.getMediaBasePath();
-    return this.fs.joinPath(mediaBase, `${mediaId}.${extension}`);
-  }
-
-  /**
-   * Read legacy hash-based media
-   * @returns Media data or null if not found
-   */
-  async readLegacyMedia(mediaId: string, mimeType: string): Promise<Uint8Array | null> {
-    if (!isValidLegacyMediaId(mediaId)) {
-      return null;
-    }
-
-    try {
-      const filePath = this.getLegacyMediaPath(mediaId, mimeType);
-      return await this.fs.readFile(filePath);
-    } catch {
-      return null;
-    }
-  }
-
-  /**
-   * Check if legacy hash-based media exists
-   */
-  async legacyMediaExists(mediaId: string, mimeType: string): Promise<boolean> {
-    if (!isValidLegacyMediaId(mediaId)) {
-      return false;
-    }
-
-    const filePath = this.getLegacyMediaPath(mediaId, mimeType);
-    return this.fs.exists(filePath);
-  }
-
-  /**
-   * Discover legacy media on disk by scanning for files matching the mediaId
-   * Used for finding synced legacy images
-   */
-  async discoverLegacyMediaOnDisk(
-    mediaId: string
-  ): Promise<{ filename: string; mimeType: string; size: number } | null> {
-    if (!isValidLegacyMediaId(mediaId)) {
-      return null;
-    }
-
-    const mediaPath = this.getMediaBasePath();
-
-    const pathExists = await this.fs.exists(mediaPath);
-    if (!pathExists) {
-      return null;
-    }
-
-    // Try each supported extension
-    for (const ext of SUPPORTED_EXTENSIONS) {
-      const filename = `${mediaId}.${ext}`;
-      const filePath = this.fs.joinPath(mediaPath, filename);
-
-      try {
-        const exists = await this.fs.exists(filePath);
-        if (exists) {
-          const stats = await this.fs.stat(filePath);
-          const mimeType = getMimeTypeFromExtension(ext)!;
-
-          return {
             filename,
             mimeType,
             size: stats.size,

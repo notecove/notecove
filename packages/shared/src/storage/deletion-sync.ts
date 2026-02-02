@@ -334,12 +334,6 @@ export class DeletionSync {
 
             const { itemType, itemId, timestamp, vectorClock } = parsed;
 
-            // For Phase 2.5, we only handle 'note' items (tasks/folders/projects in future phases)
-            if (itemType !== 'note') {
-              // Skip non-note items for now (will be handled in Phase 6-7)
-              continue;
-            }
-
             // Skip if we've already processed this deletion
             const trackingKey = `${itemType}:${itemId}`;
             if (processed.has(trackingKey)) continue;

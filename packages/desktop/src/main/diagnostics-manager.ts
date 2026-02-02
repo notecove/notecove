@@ -1,7 +1,7 @@
 import type { Database } from '@notecove/shared';
 import * as fs from 'fs';
 import * as path from 'path';
-import { NoteDoc } from '@notecove/shared';
+import { NoteDoc, getShardedPath } from '@notecove/shared';
 import * as Y from 'yjs';
 
 export interface DuplicateNote {
@@ -152,7 +152,7 @@ export class DiagnosticsManager {
         if (!note) continue;
 
         // Load CRDT file to get metadata
-        const notePath = path.join(sd.path, 'notes', dup.note_id);
+        const notePath = path.join(sd.path, getShardedPath('notes', dup.note_id));
         try {
           const { size, blockCount, preview } = this.loadNoteMetadata(notePath);
 
@@ -196,39 +196,55 @@ export class DiagnosticsManager {
       const notesDir = path.join(sd.path, 'notes');
       if (!fs.existsSync(notesDir)) continue;
 
-      const noteIds = fs.readdirSync(notesDir);
+      // Walk sharded directory structure: notes/{first}/{second}/{noteId}/
+      const shard1Entries = fs.readdirSync(notesDir);
+      for (const shard1 of shard1Entries) {
+        if (shard1.startsWith('.')) continue;
+        const shard1Path = path.join(notesDir, shard1);
+        if (!fs.statSync(shard1Path).isDirectory()) continue;
 
-      for (const noteId of noteIds) {
-        // Skip hidden files
-        if (noteId.startsWith('.')) continue;
+        const shard2Entries = fs.readdirSync(shard1Path);
+        for (const shard2 of shard2Entries) {
+          if (shard2.startsWith('.')) continue;
+          const shard2Path = path.join(shard1Path, shard2);
+          if (!fs.statSync(shard2Path).isDirectory()) continue;
 
-        const notePath = path.join(notesDir, noteId);
-        const stat = fs.statSync(notePath);
-        if (!stat.isDirectory()) continue;
+          const noteIds = fs.readdirSync(shard2Path);
+          for (const noteId of noteIds) {
+            if (noteId.startsWith('.')) continue;
 
-        // Check if note exists in database
-        const exists = await this.db.getAdapter().get<{
-          1: number;
-        }>('SELECT 1 FROM notes WHERE note_id = ? AND sd_id = ? AND deleted = 0', [noteId, sd.id]);
+            const notePath = path.join(shard2Path, noteId);
+            const stat = fs.statSync(notePath);
+            if (!stat.isDirectory()) continue;
 
-        if (!exists) {
-          try {
-            const { size, blockCount, preview, title } = this.loadNoteMetadata(notePath);
+            // Check if note exists in database
+            const exists = await this.db.getAdapter().get<{
+              1: number;
+            }>('SELECT 1 FROM notes WHERE note_id = ? AND sd_id = ? AND deleted = 0', [noteId, sd.id]);
 
-            orphaned.push({
-              noteId,
-              sdId: sd.id,
-              sdName: sd.name,
-              sdPath: sd.path,
-              filePath: notePath,
-              title,
-              preview,
-              modifiedAt: stat.mtime.toISOString(),
-              size,
-              blockCount,
-            });
-          } catch (error) {
-            console.error(`[DiagnosticsManager] Failed to load orphaned CRDT ${notePath}:`, error);
+            if (!exists) {
+              try {
+                const { size, blockCount, preview, title } = this.loadNoteMetadata(notePath);
+
+                orphaned.push({
+                  noteId,
+                  sdId: sd.id,
+                  sdName: sd.name,
+                  sdPath: sd.path,
+                  filePath: notePath,
+                  title,
+                  preview,
+                  modifiedAt: stat.mtime.toISOString(),
+                  size,
+                  blockCount,
+                });
+              } catch (error) {
+                console.error(
+                  `[DiagnosticsManager] Failed to load orphaned CRDT ${notePath}:`,
+                  error
+                );
+              }
+            }
           }
         }
       }
@@ -261,7 +277,7 @@ export class DiagnosticsManager {
     const missing: MissingCRDTFile[] = [];
 
     for (const note of notes) {
-      const notePath = path.join(note.sd_path, 'notes', note.note_id);
+      const notePath = path.join(note.sd_path, getShardedPath('notes', note.note_id));
 
       if (!fs.existsSync(notePath)) {
         missing.push({
@@ -487,7 +503,7 @@ export class DiagnosticsManager {
       throw new Error(`Storage directory ${sdId} not found`);
     }
 
-    const notePath = path.join(sd.path, 'notes', noteId);
+    const notePath = path.join(sd.path, getShardedPath('notes', noteId));
 
     // Load metadata
     const { title } = this.loadNoteMetadata(notePath);
@@ -536,7 +552,7 @@ export class DiagnosticsManager {
       .exec('DELETE FROM notes WHERE note_id = ? AND sd_id = ?', [noteId, sdId]);
 
     // Delete CRDT files
-    const notePath = path.join(sd.path, 'notes', noteId);
+    const notePath = path.join(sd.path, getShardedPath('notes', noteId));
     if (fs.existsSync(notePath)) {
       fs.rmSync(notePath, { recursive: true, force: true });
     }

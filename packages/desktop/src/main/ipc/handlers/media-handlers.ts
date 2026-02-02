@@ -90,27 +90,27 @@ export function unregisterMediaHandlers(): void {
 
 /**
  * Parse a media reference string
- * Format: "notes_{noteId}_{ordinal}" or "tasks_{taskId}_{ordinal}"
+ * Format: "notes_{noteId}_{attachmentId}" or "tasks_{taskId}_{attachmentId}"
+ * attachmentId can be a numeric ordinal ("0", "42") or a base32 ID ("jjcpg6gw1hab7gr31ae1n74y24")
  */
 export function parseMediaRef(
   mediaRef: string
-): { itemType: MediaItemType; itemId: string; ordinal: number } | null {
-  // Handle new format: notes_{noteId}_{ordinal} or tasks_{taskId}_{ordinal}
-  const notesMatch = mediaRef.match(/^notes_(.+)_(\d+)$/);
+): { itemType: MediaItemType; itemId: string; attachmentId: string } | null {
+  const notesMatch = mediaRef.match(/^notes_(.+)_([a-z0-9]+)$/);
   if (notesMatch && notesMatch[1] && notesMatch[2]) {
     return {
       itemType: 'note',
       itemId: notesMatch[1],
-      ordinal: parseInt(notesMatch[2], 10),
+      attachmentId: notesMatch[2],
     };
   }
 
-  const tasksMatch = mediaRef.match(/^tasks_(.+)_(\d+)$/);
+  const tasksMatch = mediaRef.match(/^tasks_(.+)_([a-z0-9]+)$/);
   if (tasksMatch && tasksMatch[1] && tasksMatch[2]) {
     return {
       itemType: 'task',
       itemId: tasksMatch[1],
-      ordinal: parseInt(tasksMatch[2], 10),
+      attachmentId: tasksMatch[2],
     };
   }
 
@@ -120,9 +120,13 @@ export function parseMediaRef(
 /**
  * Create a media reference string
  */
-export function createMediaRef(itemType: MediaItemType, itemId: string, ordinal: number): string {
+export function createMediaRef(
+  itemType: MediaItemType,
+  itemId: string,
+  attachmentId: string | number
+): string {
   const prefix = itemType === 'note' ? 'notes' : 'tasks';
-  return `${prefix}_${itemId}_${ordinal}`;
+  return `${prefix}_${itemId}_${attachmentId}`;
 }
 
 // =============================================================================
@@ -184,7 +188,7 @@ function handleMediaSaveForNote(
       originalFilename
     );
 
-    const mediaRef = createMediaRef('note', noteId, result.ordinal);
+    const mediaRef = createMediaRef('note', noteId, result.attachmentId);
 
     // Log activity for cross-instance sync
     if (getActivityLogger) {
@@ -234,7 +238,7 @@ function handleMediaSaveForTask(
       originalFilename
     );
 
-    const mediaRef = createMediaRef('task', taskId, result.ordinal);
+    const mediaRef = createMediaRef('task', taskId, result.attachmentId);
 
     // Log activity for cross-instance sync
     if (getActivityLogger) {
@@ -441,7 +445,7 @@ function handleMediaGetByRef(ctx: HandlerContext) {
     const parsed = parseMediaRef(mediaRef);
 
     if (parsed) {
-      // New format: notes_{noteId}_{ordinal} or tasks_{taskId}_{ordinal}
+      // New format: notes_{noteId}_{attachmentId} or tasks_{taskId}_{attachmentId}
       const storage = await createMediaStorage(ctx, sdId);
       if (!storage) {
         return null;
@@ -451,7 +455,7 @@ function handleMediaGetByRef(ctx: HandlerContext) {
       const discovered = await storage.mediaStorage.discoverMediaOnDisk(
         parsed.itemType,
         parsed.itemId,
-        parsed.ordinal
+        parsed.attachmentId
       );
 
       if (!discovered) {
@@ -462,7 +466,7 @@ function handleMediaGetByRef(ctx: HandlerContext) {
       const data = await storage.mediaStorage.readMedia(
         parsed.itemType,
         parsed.itemId,
-        parsed.ordinal,
+        parsed.attachmentId,
         discovered.mimeType
       );
 
@@ -474,7 +478,7 @@ function handleMediaGetByRef(ctx: HandlerContext) {
       const metadata = await storage.mediaStorage.readMediaMetadata(
         parsed.itemType,
         parsed.itemId,
-        parsed.ordinal
+        parsed.attachmentId
       );
 
       const base64 = Buffer.from(data).toString('base64');
@@ -556,7 +560,7 @@ function handleMediaPickAndSaveForNote(
           originalFilename
         );
 
-        const mediaRef = createMediaRef('note', noteId, saveResult.ordinal);
+        const mediaRef = createMediaRef('note', noteId, saveResult.attachmentId);
         mediaRefs.push(mediaRef);
 
         // Log activity for cross-instance sync
@@ -637,7 +641,7 @@ function handleMediaPickAndSaveForTask(
           originalFilename
         );
 
-        const mediaRef = createMediaRef('task', taskId, saveResult.ordinal);
+        const mediaRef = createMediaRef('task', taskId, saveResult.attachmentId);
         mediaRefs.push(mediaRef);
 
         // Log activity for cross-instance sync

@@ -555,10 +555,10 @@ function escapeHtml(str: string): string {
  * Supports both new ordinal-based and legacy hash-based formats
  */
 export interface ImageReference {
-  // New ordinal-based format fields
+  // New format fields
   itemType?: 'note' | 'task';
   itemId?: string;
-  ordinal?: number;
+  attachmentId?: string;
 
   // Legacy hash-based format field
   imageId?: string;
@@ -585,16 +585,17 @@ export function extractImageReferences(content: JSONContent): ImageReference[] {
 function parseMediaReference(imageId: string): {
   itemType?: 'note' | 'task';
   itemId?: string;
-  ordinal?: number;
+  attachmentId?: string;
   isLegacy: boolean;
 } {
-  // New ordinal-based format: notes_{noteId}_{ordinal} or tasks_{taskId}_{ordinal}
-  const ordinalMatch = imageId.match(/^(notes|tasks)_([a-zA-Z0-9]+)_(\d+)$/);
-  if (ordinalMatch) {
-    const itemType = ordinalMatch[1] === 'notes' ? 'note' : 'task';
-    const itemId = ordinalMatch[2] ?? '';
-    const ordinal = parseInt(ordinalMatch[3] ?? '0', 10);
-    return { itemType, itemId, ordinal, isLegacy: false };
+  // New format: notes_{noteId}_{attachmentId} or tasks_{taskId}_{attachmentId}
+  // attachmentId can be a numeric ordinal or a base32 ID
+  const match = imageId.match(/^(notes|tasks)_(.+)_([a-z0-9]+)$/);
+  if (match) {
+    const itemType = match[1] === 'notes' ? 'note' : 'task';
+    const itemId = match[2] ?? '';
+    const attachmentId = match[3] ?? '';
+    return { itemType, itemId, attachmentId, isLegacy: false };
   }
 
   // Legacy hash-based format: any other string (hash ID)
@@ -618,12 +619,16 @@ function extractImagesRecursive(node: JSONContent, images: ImageReference[]): vo
           sdId: (node.attrs['sdId'] as string | undefined) ?? null,
           alt: (node.attrs['alt'] as string | undefined) ?? '',
         });
-      } else if (parsed.itemType && parsed.itemId !== undefined && parsed.ordinal !== undefined) {
-        // New ordinal-based format (with type guard)
+      } else if (
+        parsed.itemType &&
+        parsed.itemId !== undefined &&
+        parsed.attachmentId !== undefined
+      ) {
+        // New format (with type guard)
         images.push({
           itemType: parsed.itemType,
           itemId: parsed.itemId,
-          ordinal: parsed.ordinal,
+          attachmentId: parsed.attachmentId,
           sdId: (node.attrs['sdId'] as string | undefined) ?? null,
           alt: (node.attrs['alt'] as string | undefined) ?? '',
         });

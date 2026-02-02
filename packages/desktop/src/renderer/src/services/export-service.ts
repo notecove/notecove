@@ -126,10 +126,10 @@ export async function exportNotes(
         for (const ref of imageRefs) {
           // Build media reference string
           let mediaRef: string;
-          if (ref.itemType && ref.itemId !== undefined && ref.ordinal !== undefined) {
-            // New ordinal-based format
+          if (ref.itemType && ref.itemId !== undefined && ref.attachmentId !== undefined) {
+            // New format (ordinal or base32)
             const itemTypeStr = ref.itemType === 'note' ? 'notes' : 'tasks';
-            mediaRef = `${itemTypeStr}_${ref.itemId}_${ref.ordinal}`;
+            mediaRef = `${itemTypeStr}_${ref.itemId}_${ref.attachmentId}`;
           } else if (ref.imageId) {
             // Legacy hash-based format
             mediaRef = ref.imageId;
@@ -145,7 +145,7 @@ export async function exportNotes(
           // For new format, we need to check metadata
           // For now, use a placeholder and we'll get the actual filename from the copy result
           if (ref.itemType) {
-            exportBaseFilename = `image_${ref.ordinal}`;
+            exportBaseFilename = `image_${ref.attachmentId}`;
           } else {
             exportBaseFilename = mediaRef;
           }

@@ -102,6 +102,8 @@ export interface MockDatabase {
   deleteCommentThread?: jest.Mock;
   getCommentThreadsForNote?: jest.Mock;
   getProfilePresenceCache?: jest.Mock;
+  deleteNoteSyncState: jest.Mock;
+  getTaskSyncStateRepository: jest.Mock;
   getProjectsUsingFolderAsDefault: jest.Mock;
   getAdapter: jest.Mock;
   adapter: {
@@ -278,6 +280,7 @@ export function createMockDatabase(): MockDatabase {
     getTask: jest.fn().mockResolvedValue(null),
     getTaskRepository: jest.fn().mockReturnValue({
       getTask: jest.fn().mockResolvedValue(null),
+      getDeletedTasks: jest.fn().mockResolvedValue([]),
     }),
     getNotesBySd: jest.fn().mockResolvedValue([]),
     getNotesByFolder: jest.fn().mockResolvedValue([]),
@@ -315,6 +318,10 @@ export function createMockDatabase(): MockDatabase {
     deleteCommentThread: jest.fn().mockResolvedValue(undefined),
     getCommentThreadsForNote: jest.fn().mockResolvedValue([]),
     getProfilePresenceCache: jest.fn().mockResolvedValue([]),
+    deleteNoteSyncState: jest.fn().mockResolvedValue(undefined),
+    getTaskSyncStateRepository: jest.fn().mockReturnValue({
+      deleteTaskSyncState: jest.fn().mockResolvedValue(undefined),
+    }),
     getProjectsUsingFolderAsDefault: jest.fn().mockResolvedValue([]),
     getAdapter: jest.fn().mockReturnValue(adapter),
     adapter,

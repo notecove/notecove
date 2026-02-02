@@ -3034,19 +3034,45 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
+        // Get vector clock BEFORE deleting (while note may still be loaded)
+        var vectorClock: [String: Int] = [:]
+        if let vcJson = getVectorClock(noteId: noteId),
+           let vcData = vcJson.data(using: .utf8),
+           let parsed = try? JSONDecoder().decode([String: Int].self, from: vcData) {
+            vectorClock = parsed
+        }
+
+        // Determine item type (check if this is a task)
+        let dbManager = DatabaseManager.shared
+        let isTask = (try? dbManager.getTask(id: noteId)) != nil
+        let itemType = isTask ? "task" : "note"
+
         // IMPORTANT: Record deletion BEFORE deleting files
         // This ensures other instances can discover the deletion via sync
-        let deletionDir = sdURL.appendingPathComponent("deleted")
-        try recordDeletion(noteId: noteId, deletionDir: deletionDir)
+        let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
+        DeletionLogger.shared.recordDeletion(
+            itemType: itemType,
+            itemId: noteId,
+            timestamp: timestamp,
+            vectorClock: vectorClock
+        )
 
-        // Delete note directory from disk
-        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
-        if FileManager.default.fileExists(atPath: notesDir.path) {
-            try FileManager.default.removeItem(at: notesDir)
+        // Delete directory from disk
+        if isTask {
+            // Tasks stored in {SD}/tasks/{first}/{second}/{taskId}/
+            let taskDir = getShardedTaskDirectory(taskId: noteId, sdURL: sdURL)
+            if FileManager.default.fileExists(atPath: taskDir.path) {
+                try FileManager.default.removeItem(at: taskDir)
+            }
+        } else {
+            // Notes stored in {SD}/notes/{first}/{second}/{noteId}/
+            let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
+            if FileManager.default.fileExists(atPath: notesDir.path) {
+                try FileManager.default.removeItem(at: notesDir)
+            }
         }
 
         // Delete from database
-        let dbManager = DatabaseManager.shared
         try dbManager.deleteNote(id: noteId)
 
         // Delete sync state
@@ -3055,49 +3081,7 @@ final class CRDTManager: ObservableObject {
         // Close the note if it's open
         bridge?.invokeMethod("closeNote", withArguments: [noteId])
 
-        print("[CRDTManager] Permanently deleted note: \(noteId)")
-    }
-
-    /**
-     * Record a permanent deletion in the deletion log.
-     * Format: {noteId}|{timestamp}\n
-     * This allows other instances to discover and replicate the deletion.
-     */
-    private func recordDeletion(noteId: String, deletionDir: URL) throws {
-        // Create deletion directory if it doesn't exist
-        try FileManager.default.createDirectory(at: deletionDir, withIntermediateDirectories: true)
-
-        // Get IDs
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
-
-        // Deletion log file path: {profileId}.{instanceId}.log
-        let logFile = deletionDir.appendingPathComponent("\(profileId).\(instanceId).log")
-
-        // Create deletion entry: {noteId}|{timestamp}
-        let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-        let entry = "\(noteId)|\(timestamp)\n"
-
-        // Append to log file
-        if let entryData = entry.data(using: .utf8) {
-            if FileManager.default.fileExists(atPath: logFile.path) {
-                // Append to existing file
-                if let fileHandle = try? FileHandle(forWritingTo: logFile) {
-                    defer { try? fileHandle.close() }
-                    fileHandle.seekToEndOfFile()
-                    fileHandle.write(entryData)
-                } else {
-                    throw CRDTError.javaScriptError("Failed to open deletion log for writing")
-                }
-            } else {
-                // Create new file
-                try entryData.write(to: logFile, options: .atomic)
-            }
-
-            print("[CRDTManager] Recorded deletion of \(noteId) in deletion log")
-        } else {
-            throw CRDTError.javaScriptError("Failed to encode deletion entry")
-        }
+        print("[CRDTManager] Permanently deleted \(itemType): \(noteId)")
     }
 }
 

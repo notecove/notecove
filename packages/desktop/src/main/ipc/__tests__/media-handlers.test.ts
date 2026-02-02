@@ -33,12 +33,12 @@ import { parseMediaRef, createMediaRef } from '../handlers/media-handlers';
 
 describe('Media Handlers - Reference Parsing', () => {
   describe('parseMediaRef', () => {
-    it('should parse note media reference', () => {
+    it('should parse note media reference with ordinal', () => {
       const result = parseMediaRef('notes_abc123_0');
       expect(result).toEqual({
         itemType: 'note',
         itemId: 'abc123',
-        ordinal: 0,
+        attachmentId: '0',
       });
     });
 
@@ -47,7 +47,7 @@ describe('Media Handlers - Reference Parsing', () => {
       expect(result).toEqual({
         itemType: 'note',
         itemId: 'test-note-id',
-        ordinal: 42,
+        attachmentId: '42',
       });
     });
 
@@ -56,7 +56,7 @@ describe('Media Handlers - Reference Parsing', () => {
       expect(result).toEqual({
         itemType: 'task',
         itemId: 'task-xyz',
-        ordinal: 5,
+        attachmentId: '5',
       });
     });
 
@@ -67,41 +67,73 @@ describe('Media Handlers - Reference Parsing', () => {
 
     it('should return null for invalid format', () => {
       expect(parseMediaRef('invalid')).toBeNull();
-      expect(parseMediaRef('notes_missing_ordinal')).toBeNull();
       expect(parseMediaRef('notes_')).toBeNull();
       expect(parseMediaRef('')).toBeNull();
+      // Single component after prefix is not valid (needs itemId_attachmentId)
+      expect(parseMediaRef('notes_onlyid')).toBeNull();
     });
 
     it('should handle noteId with underscores', () => {
-      // Note: The regex is greedy, so it captures everything before the last underscore+number
+      // Note: The regex is greedy, so it captures everything before the last underscore
       const result = parseMediaRef('notes_note_with_underscores_123');
-      // With the current regex pattern /^notes_(.+)_(\d+)$/
-      // This matches: itemId = "note_with_underscores", ordinal = 123
       expect(result).toEqual({
         itemType: 'note',
         itemId: 'note_with_underscores',
-        ordinal: 123,
+        attachmentId: '123',
+      });
+    });
+
+    it('should parse note media reference with base32 attachment ID', () => {
+      const result = parseMediaRef('notes_abc-def-123_jjcpg6gw1hab7gr31ae1n74y24');
+      expect(result).toEqual({
+        itemType: 'note',
+        itemId: 'abc-def-123',
+        attachmentId: 'jjcpg6gw1hab7gr31ae1n74y24',
+      });
+    });
+
+    it('should parse task media reference with base32 attachment ID', () => {
+      const result = parseMediaRef('tasks_task-xyz_a1b2c3d4e5f6');
+      expect(result).toEqual({
+        itemType: 'task',
+        itemId: 'task-xyz',
+        attachmentId: 'a1b2c3d4e5f6',
       });
     });
   });
 
   describe('createMediaRef', () => {
-    it('should create note media reference', () => {
-      const ref = createMediaRef('note', 'abc123', 0);
+    it('should create note media reference with ordinal', () => {
+      const ref = createMediaRef('note', 'abc123', '0');
       expect(ref).toBe('notes_abc123_0');
     });
 
-    it('should create task media reference', () => {
-      const ref = createMediaRef('task', 'task-xyz', 5);
+    it('should create task media reference with ordinal', () => {
+      const ref = createMediaRef('task', 'task-xyz', '5');
       expect(ref).toBe('tasks_task-xyz_5');
     });
 
-    it('should round-trip through parse', () => {
+    it('should create note media reference with base32 attachment ID', () => {
+      const ref = createMediaRef('note', 'abc123', 'jjcpg6gw1hab7gr31ae1n74y24');
+      expect(ref).toBe('notes_abc123_jjcpg6gw1hab7gr31ae1n74y24');
+    });
+
+    it('should round-trip through parse with ordinal', () => {
       const originalRef = 'notes_my-note-id_7';
       const parsed = parseMediaRef(originalRef);
       expect(parsed).not.toBeNull();
       if (parsed) {
-        const recreated = createMediaRef(parsed.itemType, parsed.itemId, parsed.ordinal);
+        const recreated = createMediaRef(parsed.itemType, parsed.itemId, parsed.attachmentId);
+        expect(recreated).toBe(originalRef);
+      }
+    });
+
+    it('should round-trip through parse with base32 ID', () => {
+      const originalRef = 'notes_my-note-id_jjcpg6gw1hab7gr31ae1n74y24';
+      const parsed = parseMediaRef(originalRef);
+      expect(parsed).not.toBeNull();
+      if (parsed) {
+        const recreated = createMediaRef(parsed.itemType, parsed.itemId, parsed.attachmentId);
         expect(recreated).toBe(originalRef);
       }
     });

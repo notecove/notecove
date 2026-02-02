@@ -32,6 +32,13 @@ export class TaskSyncStateRepository {
     };
   }
 
+  async deleteTaskSyncState(taskId: string, sdId: string): Promise<void> {
+    await this.adapter.exec('DELETE FROM task_sync_state WHERE task_id = ? AND sd_id = ?', [
+      taskId,
+      sdId,
+    ]);
+  }
+
   async upsertTaskSyncState(state: TaskSyncState): Promise<void> {
     await this.adapter.exec(
       `INSERT INTO task_sync_state (task_id, sd_id, vector_clock, document_state, updated_at)

@@ -1,6 +1,5 @@
 import {
   MediaStorage,
-  isValidLegacyMediaId,
   getMimeTypeFromExtension,
   getExtensionFromMimeType,
   isSupportedMimeType,
@@ -538,82 +537,6 @@ describe('MediaStorage', () => {
     });
   });
 
-  // Legacy support tests
-  describe('Legacy hash-based media support', () => {
-    const testImageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-
-    describe('getLegacyMediaPath', () => {
-      it('should return flat path in media directory', () => {
-        const path = mediaStorage.getLegacyMediaPath(
-          'a1b2c3d4e5f67890abcdef1234567890',
-          'image/png'
-        );
-        expect(path).toBe('/test/sd/media/a1b2c3d4e5f67890abcdef1234567890.png');
-      });
-    });
-
-    describe('readLegacyMedia', () => {
-      it('should read existing legacy media', async () => {
-        // Place legacy file
-        fs.setFile('/test/sd/media/a1b2c3d4e5f67890abcdef1234567890.png', testImageData);
-
-        const data = await mediaStorage.readLegacyMedia(
-          'a1b2c3d4e5f67890abcdef1234567890',
-          'image/png'
-        );
-        expect(data).toEqual(testImageData);
-      });
-
-      it('should return null for invalid media ID', async () => {
-        const data = await mediaStorage.readLegacyMedia('invalid', 'image/png');
-        expect(data).toBeNull();
-      });
-
-      it('should return null for non-existent file', async () => {
-        const data = await mediaStorage.readLegacyMedia(
-          'a1b2c3d4e5f67890abcdef1234567890',
-          'image/png'
-        );
-        expect(data).toBeNull();
-      });
-    });
-
-    describe('legacyMediaExists', () => {
-      it('should return true for existing legacy media', async () => {
-        fs.setFile('/test/sd/media/a1b2c3d4e5f67890abcdef1234567890.png', testImageData);
-
-        const exists = await mediaStorage.legacyMediaExists(
-          'a1b2c3d4e5f67890abcdef1234567890',
-          'image/png'
-        );
-        expect(exists).toBe(true);
-      });
-
-      it('should return false for invalid media ID', async () => {
-        const exists = await mediaStorage.legacyMediaExists('invalid', 'image/png');
-        expect(exists).toBe(false);
-      });
-    });
-
-    describe('discoverLegacyMediaOnDisk', () => {
-      it('should discover existing legacy media', async () => {
-        const mediaId = 'a1b2c3d4e5f67890abcdef1234567890';
-        fs.setFile(`/test/sd/media/${mediaId}.jpg`, testImageData);
-
-        const result = await mediaStorage.discoverLegacyMediaOnDisk(mediaId);
-
-        expect(result).not.toBeNull();
-        expect(result!.filename).toBe(`${mediaId}.jpg`);
-        expect(result!.mimeType).toBe('image/jpeg');
-      });
-
-      it('should return null for invalid media ID', async () => {
-        const result = await mediaStorage.discoverLegacyMediaOnDisk('../../../etc/passwd');
-        expect(result).toBeNull();
-      });
-    });
-  });
-
   describe('static methods', () => {
     it('getExtensionFromMimeType should return correct extensions', () => {
       expect(MediaStorage.getExtensionFromMimeType('image/png')).toBe('png');
@@ -633,27 +556,6 @@ describe('MediaStorage', () => {
       expect(MediaStorage.isSupportedMimeType('image/jpeg')).toBe(true);
       expect(MediaStorage.isSupportedMimeType('application/pdf')).toBe(false);
     });
-  });
-});
-
-describe('isValidLegacyMediaId', () => {
-  it('should accept valid UUID format', () => {
-    expect(isValidLegacyMediaId('a1b2c3d4-e5f6-7890-abcd-ef1234567890')).toBe(true);
-    expect(isValidLegacyMediaId('A1B2C3D4-E5F6-7890-ABCD-EF1234567890')).toBe(true); // uppercase
-    expect(isValidLegacyMediaId('00000000-0000-0000-0000-000000000000')).toBe(true);
-  });
-
-  it('should accept valid hex format (32 chars)', () => {
-    expect(isValidLegacyMediaId('a1b2c3d4e5f67890abcdef1234567890')).toBe(true);
-    expect(isValidLegacyMediaId('A1B2C3D4E5F67890ABCDEF1234567890')).toBe(true); // uppercase
-  });
-
-  it('should reject invalid formats', () => {
-    expect(isValidLegacyMediaId('')).toBe(false);
-    expect(isValidLegacyMediaId('invalid')).toBe(false);
-    expect(isValidLegacyMediaId('../../../etc/passwd')).toBe(false);
-    expect(isValidLegacyMediaId('a1b2c3d4-e5f6-7890-abcd')).toBe(false); // incomplete UUID
-    expect(isValidLegacyMediaId('a1b2c3d4e5f67890abcdef123456789')).toBe(false); // 31 chars
   });
 });
 

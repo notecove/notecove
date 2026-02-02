@@ -38,7 +38,6 @@ export {
   getMimeTypeFromExtension,
   isSupportedMimeType,
   getExtensionFromMimeType,
-  isValidLegacyMediaId,
   isOrdinalAttachmentId,
   type MediaItemType,
   type MediaMetadata,

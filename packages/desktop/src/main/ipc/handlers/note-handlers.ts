@@ -17,7 +17,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { UUID } from '@notecove/shared';
-import { generateBase32Id } from '@notecove/shared';
+import { generateBase32Id, getShardedPath } from '@notecove/shared';
 import { extractTags, extractLinks } from '@notecove/shared';
 
 /**
@@ -533,17 +533,31 @@ export async function permanentlyDeleteNote(
         `[permanentlyDeleteNote] WARNING: Storage directory ${note.sdId} not found, skipping file deletion`
       );
     } else {
-      const noteDir = path.join(sd.path, 'notes', noteId);
-      logMsg(`[permanentlyDeleteNote] Deleting note directory: ${noteDir}`);
+      // Use sharded path: {SD}/{itemType}s/{first}/{second}/{itemId}/
+      const baseDir = itemType === 'task' ? 'tasks' : 'notes';
+      const shardedRelPath = getShardedPath(baseDir, noteId);
+      const itemDir = path.join(sd.path, shardedRelPath);
+      logMsg(`[permanentlyDeleteNote] Deleting ${itemType} directory: ${itemDir}`);
 
       try {
-        await fs.rm(noteDir, { recursive: true, force: true });
-        logMsg(`[permanentlyDeleteNote] Successfully deleted note directory: ${noteDir}`);
+        await fs.rm(itemDir, { recursive: true, force: true });
+        logMsg(`[permanentlyDeleteNote] Successfully deleted ${itemType} directory: ${itemDir}`);
       } catch (err) {
         logMsg(
-          `[permanentlyDeleteNote] ERROR: Failed to delete note directory: ${noteDir}, error: ${String(err)}`
+          `[permanentlyDeleteNote] ERROR: Failed to delete ${itemType} directory: ${itemDir}, error: ${String(err)}`
         );
       }
+    }
+
+    // Clean up sync state (no FK cascade on these tables)
+    const sqliteDb = database as import('../../database/database').SqliteDatabase;
+    if (itemType === 'task') {
+      const taskSyncStateRepo = sqliteDb.getTaskSyncStateRepository();
+      await taskSyncStateRepo.deleteTaskSyncState(noteId, note.sdId);
+      logMsg(`[permanentlyDeleteNote] Deleted task_sync_state for ${noteId}`);
+    } else {
+      await database.deleteNoteSyncState(noteId, note.sdId);
+      logMsg(`[permanentlyDeleteNote] Deleted note_sync_state for ${noteId}`);
     }
 
     await database.deleteNote(noteId);
@@ -627,30 +641,38 @@ function handlePermanentDeleteNote(ctx: HandlerContext) {
 }
 
 /**
- * Empty trash - permanently delete all notes in the trash for a specific SD
- * @returns The number of notes that were permanently deleted
+ * Empty trash - permanently delete all notes and tasks in the trash for a specific SD
+ * @returns The number of items that were permanently deleted
  */
 function handleEmptyTrash(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string): Promise<number> => {
     const { database } = ctx;
 
-    // Get all deleted notes for this SD
+    // Get all deleted notes for this SD (excludes tasks)
     const deletedNotes = await database.getDeletedNotes(sdId);
 
-    if (deletedNotes.length === 0) {
+    // Get all deleted tasks for this SD
+    const taskRepo = (
+      database as import('../../database/database').SqliteDatabase
+    ).getTaskRepository();
+    const deletedTasks = await taskRepo.getDeletedTasks(sdId);
+
+    const allDeletedItems = [...deletedNotes, ...deletedTasks];
+
+    if (allDeletedItems.length === 0) {
       return 0;
     }
 
     let deletedCount = 0;
 
-    // Permanently delete each note
-    for (const note of deletedNotes) {
+    // Permanently delete each item (notes and tasks)
+    for (const item of allDeletedItems) {
       try {
-        await permanentlyDeleteNote(ctx, note.id, true); // Skip deleted check since we know they're deleted
+        await permanentlyDeleteNote(ctx, item.id, true); // Skip deleted check since we know they're deleted
         deletedCount++;
       } catch (err) {
-        console.error(`[EmptyTrash] Failed to permanently delete note ${note.id}:`, err);
-        // Continue with other notes even if one fails
+        console.error(`[EmptyTrash] Failed to permanently delete item ${item.id}:`, err);
+        // Continue with other items even if one fails
       }
     }
 

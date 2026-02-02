@@ -8,6 +8,7 @@
 import { BrowserWindow } from 'electron';
 import { join } from 'path';
 import { existsSync } from 'fs';
+import { rm } from 'fs/promises';
 import * as Y from 'yjs';
 import type { Database } from '@notecove/shared';
 import type { SqliteDatabase } from './database';
@@ -17,6 +18,7 @@ import {
   extractSnippet,
   extractLinks,
   resolveLinks,
+  getShardedPath,
   type ActivitySyncCallbacks,
   type ActivityItemType,
   type DeletionSyncCallbacks,
@@ -824,15 +826,33 @@ export function createDeletionSyncCallbacks(
         console.log(`[DeletionSync] Successfully processed remote deletion for note ${itemId}`);
         return true;
       } else if (itemType === 'task') {
-        // Task deletion - mark as deleted in database
-        const taskRepo = (database as SqliteDatabase).getTaskRepository();
-        const task = await taskRepo.getTask(itemId);
-
-        if (task) {
-          // Use soft delete (same as UI delete)
-          await taskRepo.deleteTask(itemId);
-          console.log(`[DeletionSync] Soft deleted task ${itemId} from sync`);
+        // Task permanent deletion - remove SD files and hard-delete from DB
+        const existingNote = await database.getNote(itemId);
+        if (!existingNote) {
+          console.log(`[DeletionSync] Task ${itemId} already not in database`);
+          return false;
         }
+
+        // Remove SD files using sharded path
+        const sd = await database.getStorageDir(sdId);
+        if (sd) {
+          const shardedRelPath = getShardedPath('tasks', itemId);
+          const taskDir = join(sd.path, shardedRelPath);
+          try {
+            await rm(taskDir, { recursive: true, force: true });
+            console.log(`[DeletionSync] Removed task directory: ${taskDir}`);
+          } catch (err) {
+            console.error(`[DeletionSync] Failed to remove task directory ${taskDir}:`, err);
+          }
+        }
+
+        // Clean up sync state (no FK cascade)
+        const sqliteDb = database as SqliteDatabase;
+        const taskSyncStateRepo = sqliteDb.getTaskSyncStateRepository();
+        await taskSyncStateRepo.deleteTaskSyncState(itemId, sdId);
+
+        // Hard-delete from database (cascades to tasks, task_relationships, etc.)
+        await database.deleteNote(itemId);
 
         // Unload from memory if loaded
         if (crdtManager.getNoteDoc(itemId)) {
@@ -844,7 +864,9 @@ export function createDeletionSyncCallbacks(
           window.webContents.send('task:permanentDeleted', { taskId: itemId, sdId });
         }
 
-        console.log(`[DeletionSync] Successfully processed remote deletion for task ${itemId}`);
+        console.log(
+          `[DeletionSync] Successfully processed remote permanent deletion for task ${itemId}`
+        );
         return true;
       } else if (itemType === 'folder') {
         // Folder deletion is handled via the folder tree CRDT

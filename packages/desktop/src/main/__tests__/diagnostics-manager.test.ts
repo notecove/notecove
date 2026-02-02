@@ -127,8 +127,8 @@ describe('DiagnosticsManager', () => {
   describe('detectOrphanedCRDTFiles', () => {
     it('should detect CRDT files without database entries', async () => {
       const sdPath = join(testDir, 'sd1');
-      const notesDir = join(sdPath, 'notes');
-      const orphanedNotePath = join(notesDir, 'orphaned-note');
+      // Sharded path: notes/o/r/orphaned-note/
+      const orphanedNotePath = join(sdPath, 'notes', 'o', 'r', 'orphaned-note');
 
       await mkdir(orphanedNotePath, { recursive: true });
 
@@ -158,8 +158,8 @@ describe('DiagnosticsManager', () => {
 
     it('should skip notes that exist in database', async () => {
       const sdPath = join(testDir, 'sd1');
-      const notesDir = join(sdPath, 'notes');
-      const validNotePath = join(notesDir, 'valid-note');
+      // Sharded path: notes/v/a/valid-note/
+      const validNotePath = join(sdPath, 'notes', 'v', 'a', 'valid-note');
 
       await mkdir(validNotePath, { recursive: true });
 
@@ -209,7 +209,8 @@ describe('DiagnosticsManager', () => {
 
     it('should return empty array when all notes have CRDT files', async () => {
       const sdPath = join(testDir, 'sd1');
-      const notePath = join(sdPath, 'notes', 'valid-note');
+      // Sharded path: notes/v/a/valid-note/
+      const notePath = join(sdPath, 'notes', 'v', 'a', 'valid-note');
 
       await mkdir(notePath, { recursive: true });
 
@@ -369,7 +370,8 @@ describe('DiagnosticsManager', () => {
     describe('importOrphanedCRDT', () => {
       it('should import orphaned CRDT to database', async () => {
         const sdPath = join(testDir, 'sd1');
-        const notePath = join(sdPath, 'notes', 'orphaned-note');
+        // Uses sharded path: notes/o/r/orphaned-note/
+        const notePath = join(sdPath, 'notes', 'o', 'r', 'orphaned-note');
 
         await mkdir(notePath, { recursive: true });
 
@@ -401,7 +403,8 @@ describe('DiagnosticsManager', () => {
     describe('deleteDuplicateNote', () => {
       it('should delete duplicate note from database and filesystem', async () => {
         const sdPath = join(testDir, 'sd1');
-        const notePath = join(sdPath, 'notes', 'duplicate-note');
+        // Uses sharded path: notes/d/u/duplicate-note/
+        const notePath = join(sdPath, 'notes', 'd', 'u', 'duplicate-note');
 
         await mkdir(notePath, { recursive: true });
         await writeFile(join(notePath, 'snapshot.yjs'), 'test');
