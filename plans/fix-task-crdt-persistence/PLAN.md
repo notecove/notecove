@@ -62,7 +62,7 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
   - [x] Fixed all typecheck errors
 - [x] ✅ Set `modified` timestamp in both CRDT and SQL
 - [x] ✅ Unload note CRDT after update to free memory
-- [ ] 🟥 Verify tests pass (need to run the new integration tests)
+- [x] ✅ Verify tests pass (task-crdt-metadata-sync.spec.ts - 7 tests passed)
 - [x] ✅ Update PLAN.md with progress
 
 **Files to modify:**
@@ -87,16 +87,16 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
 - `packages/shared/src/crdt/note-doc.ts` (initializeNote, add relationship methods)
 - `packages/shared/src/__tests__/note-doc.test.ts` (or create if missing)
 
-### A4: 🟨 Fix Desktop Relationship Management to Use CRDT
+### A4: ✅ Fix Desktop Relationship Management to Use CRDT
 
-- [ ] 🟥 Write failing test: add blocker on instance A, verify instance B sees it in CRDT
+- [x] ✅ Write tests: add blocker/discoveredFrom on instance A, verify instance B sees it in CRDT (task-cross-instance-sync.spec.ts - 7 tests passed)
 - [x] ✅ Modify `handleAddBlocker()` in task handlers to write to CRDT before SQL
 - [x] ✅ Modify `handleRemoveBlocker()` to remove from CRDT before SQL
 - [x] ✅ Modify `handleAddDiscoveredFrom()` to write to CRDT before SQL
 - [x] ✅ Modify `handleRemoveDiscoveredFrom()` to remove from CRDT before SQL
 - [x] ✅ Add `syncRelationshipsFromCRDT()` method to task repository
 - [x] ✅ Update sd-watcher-callbacks to sync relationships from CRDT after task sync (both create and update paths)
-- [ ] 🟥 Verify tests pass (deferred to T1)
+- [x] ✅ Verify tests pass (task-cross-instance-sync.spec.ts - 7 tests passed)
 - [x] ✅ Update PLAN.md with progress
 
 **Files to modify:**
