@@ -9,6 +9,8 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import * as Y from 'yjs';
 import type { HandlerContext } from './types';
 import type { UUID, CreateTaskInput, UpdateTaskInput, TaskPriority } from '@notecove/shared';
+import { SyncDirectoryStructure } from '@notecove/shared';
+import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import type { TaskCache, TaskFilter } from '../../database/task-repository';
 import type { SqliteDatabase } from '../../database';
 
@@ -101,7 +103,19 @@ function handleCreateTask(ctx: HandlerContext) {
     // Create task records in database
     const task = await taskRepo.createTask(input);
 
-    // Load the note through CRDT manager to create the directory and initialize CRDT
+    // Create all task subdirectories upfront to prevent iCloud sync conflicts
+    const sd = await ctx.database.getStorageDir(task.sdId);
+    if (sd) {
+      const fsAdapter = new NodeFileSystemAdapter();
+      const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+        id: sd.id,
+        path: sd.path,
+        label: sd.name,
+      });
+      await sdStructure.initializeTask(task.id);
+    }
+
+    // Load the note through CRDT manager to initialize CRDT
     // Tasks share the same note ID for their content storage
     // Pass isTask=true to ensure correct storage path
     await crdtManager.loadNote(task.id, task.sdId, true);

@@ -35,7 +35,7 @@ interface MigrationStats {
 
 /**
  * Recursively find all .yjson files in a directory
- * This includes .yjson.zst compressed files (snapshots and packs)
+ * This includes .yjson.zst compressed files (snapshots)
  */
 async function findYjsonFiles(dirPath: string): Promise<string[]> {
   const files: string[] = [];
@@ -166,7 +166,7 @@ Examples:
 What This Tool Does:
   - Checks SD_VERSION to determine if migration is needed
   - If SD version is 0 (or missing), scans all .yjson files
-  - This includes compressed files (.yjson.zst snapshots/packs)
+  - This includes compressed files (.yjson.zst snapshots)
   - Prepends a 0x01 flag byte to each file
   - Uses atomic rename for safety
   - Writes SD_VERSION file (version 1) on completion

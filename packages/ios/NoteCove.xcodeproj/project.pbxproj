@@ -46,6 +46,7 @@
 		62771C108E96AB1F90306FC7 /* iCloudFileHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16E583E76BAEF79D5F2FC2C6 /* iCloudFileHelper.swift */; };
 		631C5EF5059EB0D16DDE20AA /* NoteListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C45AF0F1375E05AF1DC6C463 /* NoteListView.swift */; };
 		67690E52D86B5BBD59324748 /* FeatureParityIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12155B8EFC7583D0ECE4BEBC /* FeatureParityIntegrationTests.swift */; };
+		5B4C6D7E8F0A1B2C3D4E5F6A /* NoteDirectoryStructureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A3B5C6D7E8F9A0B1C2D3E4F /* NoteDirectoryStructureTests.swift */; };
 		6B352895E2BD31DEE9DEC618 /* TagsPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3026878A7A41D40C87416EE3 /* TagsPanelView.swift */; };
 		7254A586B3BBA5EB9AF255DE /* LegalConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 890E607F817EF850FCC4C569 /* LegalConstants.swift */; };
 		774822C9187485EF4A98799B /* ProjectListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9C2914D8BD4554E5B48B3C /* ProjectListView.swift */; };
@@ -131,6 +132,7 @@ EF5C00E8A66145E096E6D11A /* Base32IdGenerator.swift in Sources */ = {isa = PBXBu
 		0CF95C11B7DE943A4E372208 /* ActivitySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySync.swift; sourceTree = "<group>"; };
 
 		12155B8EFC7583D0ECE4BEBC /* FeatureParityIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureParityIntegrationTests.swift; sourceTree = "<group>"; };
+		4A3B5C6D7E8F9A0B1C2D3E4F /* NoteDirectoryStructureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteDirectoryStructureTests.swift; sourceTree = "<group>"; };
 		153D6AC0569F585A182176BB /* TagsListSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagsListSection.swift; sourceTree = "<group>"; };
 		16E583E76BAEF79D5F2FC2C6 /* iCloudFileHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iCloudFileHelper.swift; sourceTree = "<group>"; };
 C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Base32IdGenerator.swift; sourceTree = "<group>"; };
@@ -293,6 +295,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				1BEE95A0E4DE0FB2F08A2543 /* Info.plist */,
 				71D0B97249C99B686F1C7621 /* MediaSchemeHandlerTests.swift */,
 				E9F1D1EF85185227F4E11564 /* MediaStorageTests.swift */,
+				4A3B5C6D7E8F9A0B1C2D3E4F /* NoteDirectoryStructureTests.swift */,
 				565C5B989A781C0043491970 /* NoteCoveTests.swift */,
 				FEC87A6604242C781B18DCCE /* ReconciliationTests.swift */,
 				7CA3F19E5B8D6E0F42A1C3D7 /* SnapshotCompressionTests.swift */,
@@ -764,6 +767,7 @@ C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */ = {isa = PBXFileReference
 				F8CEB84C82016AE94E2A852A /* ImageSchemeHandlerTests.swift in Sources */,
 				B4E519369975CB2ED314A436 /* MediaSchemeHandlerTests.swift in Sources */,
 				AC1322515A175551DC5FFCE1 /* MediaStorageTests.swift in Sources */,
+				5B4C6D7E8F0A1B2C3D4E5F6A /* NoteDirectoryStructureTests.swift in Sources */,
 				3FEE1BF66093E75748FFF30B /* NoteCoveTests.swift in Sources */,
 				850B22315D93A7035BD837CA /* ReconciliationTests.swift in Sources */,
 				3DB8E72A9C4F1D6E80B5A2F3 /* SnapshotCompressionTests.swift in Sources */,

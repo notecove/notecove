@@ -47,9 +47,6 @@ export interface GCStats {
   /** Number of snapshots deleted */
   snapshotsDeleted: number;
 
-  /** Number of pack files deleted */
-  packsDeleted: number;
-
   /** Number of update files deleted */
   updatesDeleted: number;
 

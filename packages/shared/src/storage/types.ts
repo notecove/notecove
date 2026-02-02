@@ -27,10 +27,10 @@ export interface NotePaths {
   /** @deprecated Use logs instead - legacy .yjson format */
   updates: string;
   snapshots: string;
-  packs: string;
-  meta: string;
   /** New append-only log format */
   logs: string;
+  /** Co-located media attachments */
+  attachments: string;
 }
 
 /**
@@ -41,10 +41,10 @@ export interface TaskPaths {
   /** @deprecated Use logs instead - legacy .yjson format */
   updates: string;
   snapshots: string;
-  packs: string;
-  meta: string;
   /** New append-only log format */
   logs: string;
+  /** Co-located media attachments */
+  attachments: string;
 }
 
 /**
@@ -55,7 +55,6 @@ export interface ProjectPaths {
   /** @deprecated Use logs instead - legacy .yjson format */
   updates: string;
   snapshots: string;
-  meta: string;
   /** New append-only log format */
   logs: string;
 }

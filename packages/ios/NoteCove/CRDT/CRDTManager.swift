@@ -1104,10 +1104,13 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.javaScriptError("Failed to generate note ID")
         }
 
-        // Create the note folder structure
+        // Create the note folder structure (all subdirectories upfront to avoid
+        // iCloud sync conflicts when two machines create the same directory independently)
         let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
         let logsDir = notesDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: notesDir.appendingPathComponent("snapshots"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: notesDir.appendingPathComponent("attachments"), withIntermediateDirectories: true)
 
         // Create an empty note document in JS
         bridge.invokeMethod("createNote", withArguments: [noteId])

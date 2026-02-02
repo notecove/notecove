@@ -144,8 +144,6 @@ describe('SyncDirectoryStructure', () => {
       expect(paths.root).toBe('/test/sd/notes/n/o/note-123');
       expect(paths.updates).toBe('/test/sd/notes/n/o/note-123/updates');
       expect(paths.snapshots).toBe('/test/sd/notes/n/o/note-123/snapshots');
-      expect(paths.packs).toBe('/test/sd/notes/n/o/note-123/packs');
-      expect(paths.meta).toBe('/test/sd/notes/n/o/note-123/meta');
       expect(paths.logs).toBe('/test/sd/notes/n/o/note-123/logs');
     });
 
@@ -166,7 +164,6 @@ describe('SyncDirectoryStructure', () => {
 
       expect(paths.root).toBe('/test/sd/folders');
       expect(paths.updates).toBe('/test/sd/folders/updates');
-      expect(paths.meta).toBe('/test/sd/folders/meta');
     });
   });
 
@@ -195,8 +192,6 @@ describe('SyncDirectoryStructure', () => {
       // Phase 11: updates/ is legacy, logs/ is the new format
       expect(fs.getDir('/test/sd/notes/n/o/note-123/logs')).toBe(true);
       expect(fs.getDir('/test/sd/notes/n/o/note-123/snapshots')).toBe(true);
-      expect(fs.getDir('/test/sd/notes/n/o/note-123/packs')).toBe(true);
-      expect(fs.getDir('/test/sd/notes/n/o/note-123/meta')).toBe(true);
     });
   });
 
@@ -312,8 +307,6 @@ describe('SyncDirectoryStructure', () => {
       expect(paths.root).toBe('/test/sd/tasks/t/a/task-abc123');
       expect(paths.updates).toBe('/test/sd/tasks/t/a/task-abc123/updates');
       expect(paths.snapshots).toBe('/test/sd/tasks/t/a/task-abc123/snapshots');
-      expect(paths.packs).toBe('/test/sd/tasks/t/a/task-abc123/packs');
-      expect(paths.meta).toBe('/test/sd/tasks/t/a/task-abc123/meta');
       expect(paths.logs).toBe('/test/sd/tasks/t/a/task-abc123/logs');
     });
 
@@ -338,8 +331,6 @@ describe('SyncDirectoryStructure', () => {
       // Phase 11: updates/ is legacy, logs/ is the new format
       expect(fs.getDir('/test/sd/tasks/t/a/task-abc/logs')).toBe(true);
       expect(fs.getDir('/test/sd/tasks/t/a/task-abc/snapshots')).toBe(true);
-      expect(fs.getDir('/test/sd/tasks/t/a/task-abc/packs')).toBe(true);
-      expect(fs.getDir('/test/sd/tasks/t/a/task-abc/meta')).toBe(true);
     });
   });
 

@@ -52,9 +52,8 @@ export class SyncDirectoryStructure {
       root: noteRoot,
       updates: this.fs.joinPath(noteRoot, 'updates'),
       snapshots: this.fs.joinPath(noteRoot, 'snapshots'),
-      packs: this.fs.joinPath(noteRoot, 'packs'),
-      meta: this.fs.joinPath(noteRoot, 'meta'),
       logs: this.fs.joinPath(noteRoot, 'logs'),
+      attachments: this.fs.joinPath(noteRoot, 'attachments'),
     };
   }
 
@@ -72,9 +71,8 @@ export class SyncDirectoryStructure {
       root: taskRoot,
       updates: this.fs.joinPath(taskRoot, 'updates'),
       snapshots: this.fs.joinPath(taskRoot, 'snapshots'),
-      packs: this.fs.joinPath(taskRoot, 'packs'),
-      meta: this.fs.joinPath(taskRoot, 'meta'),
       logs: this.fs.joinPath(taskRoot, 'logs'),
+      attachments: this.fs.joinPath(taskRoot, 'attachments'),
     };
   }
 
@@ -86,7 +84,6 @@ export class SyncDirectoryStructure {
     return {
       root: paths.folders,
       updates: this.fs.joinPath(paths.folders, 'updates'),
-      meta: this.fs.joinPath(paths.folders, 'meta'),
     };
   }
 
@@ -100,7 +97,6 @@ export class SyncDirectoryStructure {
       root: projectRoot,
       updates: this.fs.joinPath(projectRoot, 'updates'), // @deprecated - use logs
       snapshots: this.fs.joinPath(projectRoot, 'snapshots'),
-      meta: this.fs.joinPath(projectRoot, 'meta'),
       logs: this.fs.joinPath(projectRoot, 'logs'),
     };
   }
@@ -134,8 +130,7 @@ export class SyncDirectoryStructure {
     // updates/ directory is legacy - new writes go to logs/
     await this.fs.mkdir(notePaths.logs);
     await this.fs.mkdir(notePaths.snapshots);
-    await this.fs.mkdir(notePaths.packs);
-    await this.fs.mkdir(notePaths.meta);
+    await this.fs.mkdir(notePaths.attachments);
   }
 
   /**
@@ -148,8 +143,7 @@ export class SyncDirectoryStructure {
     // updates/ directory is legacy - new writes go to logs/
     await this.fs.mkdir(taskPaths.logs);
     await this.fs.mkdir(taskPaths.snapshots);
-    await this.fs.mkdir(taskPaths.packs);
-    await this.fs.mkdir(taskPaths.meta);
+    await this.fs.mkdir(taskPaths.attachments);
   }
 
   /**
@@ -162,7 +156,6 @@ export class SyncDirectoryStructure {
     // updates/ directory is legacy - new writes go to logs/
     await this.fs.mkdir(projectPaths.logs);
     await this.fs.mkdir(projectPaths.snapshots);
-    await this.fs.mkdir(projectPaths.meta);
   }
 
   /**
@@ -344,22 +337,6 @@ export class SyncDirectoryStructure {
   }
 
   /**
-   * Get packs directory path for a note
-   */
-  getPacksPath(noteId: UUID): string {
-    const notePaths = this.getNotePaths(noteId);
-    return notePaths.packs;
-  }
-
-  /**
-   * Get pack file path for a note
-   */
-  getPackFilePath(noteId: UUID, filename: string): string {
-    const packsPath = this.getPacksPath(noteId);
-    return this.fs.joinPath(packsPath, filename);
-  }
-
-  /**
    * Get update file path for a task
    */
   getTaskUpdateFilePath(taskId: UUID, filename: string): string {
@@ -381,22 +358,6 @@ export class SyncDirectoryStructure {
   getTaskSnapshotFilePath(taskId: UUID, filename: string): string {
     const snapshotsPath = this.getTaskSnapshotsPath(taskId);
     return this.fs.joinPath(snapshotsPath, filename);
-  }
-
-  /**
-   * Get packs directory path for a task
-   */
-  getTaskPacksPath(taskId: UUID): string {
-    const taskPaths = this.getTaskPaths(taskId);
-    return taskPaths.packs;
-  }
-
-  /**
-   * Get pack file path for a task
-   */
-  getTaskPackFilePath(taskId: UUID, filename: string): string {
-    const packsPath = this.getTaskPacksPath(taskId);
-    return this.fs.joinPath(packsPath, filename);
   }
 
   /**

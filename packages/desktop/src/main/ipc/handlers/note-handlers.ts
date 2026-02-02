@@ -17,8 +17,9 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { UUID } from '@notecove/shared';
-import { generateBase32Id, getShardedPath } from '@notecove/shared';
+import { generateBase32Id, SyncDirectoryStructure, getShardedPath } from '@notecove/shared';
 import { extractTags, extractLinks } from '@notecove/shared';
+import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 
 /**
  * Register all core note IPC handlers
@@ -325,6 +326,19 @@ function handleCreateNote(ctx: HandlerContext) {
     const { crdtManager, database, broadcastToAll } = ctx;
 
     const noteId = generateBase32Id();
+
+    // Create all note subdirectories upfront to prevent iCloud sync conflicts
+    const sd = await ctx.database.getStorageDir(sdId);
+    if (sd) {
+      const fsAdapter = new NodeFileSystemAdapter();
+      const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+        id: sd.id,
+        path: sd.path,
+        label: sd.name,
+      });
+      await sdStructure.initializeNote(noteId);
+    }
+
     await crdtManager.loadNote(noteId, sdId);
 
     const noteDoc = crdtManager.getNoteDoc(noteId);

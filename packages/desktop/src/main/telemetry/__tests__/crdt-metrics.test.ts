@@ -53,11 +53,6 @@ describe('CRDTMetrics', () => {
       );
 
       expect(mockMeter.createHistogram).toHaveBeenCalledWith(
-        'crdt.pack.creation_duration_ms',
-        expect.any(Object)
-      );
-
-      expect(mockMeter.createHistogram).toHaveBeenCalledWith(
         'crdt.gc.duration_ms',
         expect.any(Object)
       );
@@ -122,36 +117,6 @@ describe('CRDTMetrics', () => {
 
       expect(mockHistogram.record).toHaveBeenCalledWith(200, attributes);
       expect(mockCounter.add).toHaveBeenCalledWith(1, attributes);
-    });
-  });
-
-  describe('recordPackCreation', () => {
-    it('should record pack creation duration with update count', () => {
-      const mockHistogram = mockMeter.createHistogram();
-      const mockCounter = mockMeter.createCounter();
-
-      crdtMetrics.recordPackCreation(300, 10);
-
-      expect(mockHistogram.record).toHaveBeenCalledWith(300, {
-        update_count: 10,
-      });
-      expect(mockCounter.add).toHaveBeenCalledWith(1, undefined);
-    });
-
-    it('should record pack creation with additional attributes', () => {
-      const mockHistogram = mockMeter.createHistogram();
-
-      const attributes = {
-        note_id: 'abc-123',
-        sd_id: 'default',
-      };
-
-      crdtMetrics.recordPackCreation(300, 10, attributes);
-
-      expect(mockHistogram.record).toHaveBeenCalledWith(300, {
-        ...attributes,
-        update_count: 10,
-      });
     });
   });
 
@@ -240,7 +205,6 @@ describe('CRDTMetrics', () => {
       const counts = {
         total: 100,
         snapshots: 5,
-        packs: 10,
         updates: 85,
       };
 
@@ -249,7 +213,6 @@ describe('CRDTMetrics', () => {
       // Check all histograms were called with correct values
       expect(mockHistogram.record).toHaveBeenCalledWith(100, undefined);
       expect(mockHistogram.record).toHaveBeenCalledWith(5, undefined);
-      expect(mockHistogram.record).toHaveBeenCalledWith(10, undefined);
       expect(mockHistogram.record).toHaveBeenCalledWith(85, undefined);
     });
 
@@ -259,7 +222,6 @@ describe('CRDTMetrics', () => {
       const counts = {
         total: 50,
         snapshots: 2,
-        packs: 5,
         updates: 43,
       };
 
@@ -272,7 +234,6 @@ describe('CRDTMetrics', () => {
 
       expect(mockHistogram.record).toHaveBeenCalledWith(50, attributes);
       expect(mockHistogram.record).toHaveBeenCalledWith(2, attributes);
-      expect(mockHistogram.record).toHaveBeenCalledWith(5, attributes);
       expect(mockHistogram.record).toHaveBeenCalledWith(43, attributes);
     });
   });

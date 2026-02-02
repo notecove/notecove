@@ -259,10 +259,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to generate task ID")
         }
 
-        // Create the task folder structure (sharded)
+        // Create the task folder structure (all subdirectories upfront to avoid
+        // iCloud sync conflicts when two machines create the same directory independently)
         let taskDir = getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
         let logsDir = taskDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: taskDir.appendingPathComponent("snapshots"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: taskDir.appendingPathComponent("attachments"), withIntermediateDirectories: true)
 
         // Create an empty note document in JS
         bridge.invokeMethod("createNote", withArguments: [taskId])

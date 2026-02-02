@@ -5,7 +5,6 @@
  * - Cold load times (P50, P95, P99)
  * - File counts per note
  * - Snapshot creation times
- * - Pack creation times
  * - GC statistics
  */
 
@@ -22,13 +21,11 @@ export class CRDTMetrics {
   // Histograms for latency metrics (automatically calculate P50, P95, P99)
   private coldLoadTimeMs: Histogram;
   private snapshotCreationTimeMs: Histogram;
-  private packCreationTimeMs: Histogram;
   private gcDurationMs: Histogram;
 
   // Histograms for file counts
   private filesPerNote: Histogram;
   private snapshotsPerNote: Histogram;
-  private packsPerNote: Histogram;
   private updatesPerNote: Histogram;
 
   // Counters for GC operations
@@ -36,9 +33,8 @@ export class CRDTMetrics {
   private gcBytesFreed: Counter;
   private gcErrors: Counter;
 
-  // Counters for snapshot/pack operations
+  // Counters for snapshot operations
   private snapshotsCreated: Counter;
-  private packsCreated: Counter;
 
   constructor() {
     // Latency histograms
@@ -49,11 +45,6 @@ export class CRDTMetrics {
 
     this.snapshotCreationTimeMs = this.meter.createHistogram('crdt.snapshot.creation_duration_ms', {
       description: 'Time to create snapshot file',
-      unit: 'ms',
-    });
-
-    this.packCreationTimeMs = this.meter.createHistogram('crdt.pack.creation_duration_ms', {
-      description: 'Time to create pack file',
       unit: 'ms',
     });
 
@@ -70,11 +61,6 @@ export class CRDTMetrics {
 
     this.snapshotsPerNote = this.meter.createHistogram('crdt.files.snapshots_per_note', {
       description: 'Number of snapshot files per note',
-      unit: 'files',
-    });
-
-    this.packsPerNote = this.meter.createHistogram('crdt.files.packs_per_note', {
-      description: 'Number of pack files per note',
       unit: 'files',
     });
 
@@ -104,11 +90,6 @@ export class CRDTMetrics {
       description: 'Number of snapshots created',
       unit: 'snapshots',
     });
-
-    this.packsCreated = this.meter.createCounter('crdt.pack.created', {
-      description: 'Number of pack files created',
-      unit: 'packs',
-    });
   }
 
   /**
@@ -124,21 +105,6 @@ export class CRDTMetrics {
   recordSnapshotCreation(durationMs: number, attributes?: Record<string, string | number>): void {
     this.snapshotCreationTimeMs.record(durationMs, attributes);
     this.snapshotsCreated.add(1, attributes);
-  }
-
-  /**
-   * Record pack creation time
-   */
-  recordPackCreation(
-    durationMs: number,
-    updateCount: number,
-    attributes?: Record<string, string | number>
-  ): void {
-    this.packCreationTimeMs.record(durationMs, {
-      ...attributes,
-      update_count: updateCount,
-    });
-    this.packsCreated.add(1, attributes);
   }
 
   /**
@@ -169,14 +135,12 @@ export class CRDTMetrics {
     counts: {
       total: number;
       snapshots: number;
-      packs: number;
       updates: number;
     },
     attributes?: Record<string, string | number>
   ): void {
     this.filesPerNote.record(counts.total, attributes);
     this.snapshotsPerNote.record(counts.snapshots, attributes);
-    this.packsPerNote.record(counts.packs, attributes);
     this.updatesPerNote.record(counts.updates, attributes);
   }
 }
