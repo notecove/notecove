@@ -50,7 +50,7 @@ import {
 import type { ExportProgress } from '../../utils/markdown-export';
 import { isElectron } from '../../utils/platform';
 import { useWindowState } from '../../hooks/useWindowState';
-import { useFolderTasks, useAllTasks } from '../../hooks/useTasks';
+import { useFolderTasks, useAllTasks, useDeletedTasks } from '../../hooks/useTasks';
 import { TaskCard } from '../TaskCard';
 import { CreateTaskDialog } from '../CreateTaskDialog';
 import type { TaskCache } from '../../types/electron';
@@ -148,19 +148,26 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     selectedFolderId === 'all-notes' || selectedFolderId?.startsWith('all-notes:');
   const isRecentlyDeleted =
     selectedFolderId === 'recently-deleted' || selectedFolderId?.startsWith('recently-deleted:');
-  // isSpecialFolder now only used for Recently Deleted (no tasks there)
+  // isSpecialFolder includes recently-deleted to hide UI elements like view filter
   const isSpecialFolder = selectedFolderId === null || isRecentlyDeleted;
 
-  // Fetch tasks: use useAllTasks for "all-notes", useFolderTasks for regular folders
+  // Fetch tasks: use appropriate hook based on folder type
   const { tasks: folderTasks, loading: folderTasksLoading } = useFolderTasks(
-    isSpecialFolder || isAllNotesFolder ? null : selectedFolderId
+    isSpecialFolder || isAllNotesFolder || isRecentlyDeleted ? null : selectedFolderId
   );
   const { tasks: allTasks, loading: allTasksLoading } = useAllTasks(
     isAllNotesFolder ? (activeSdId ?? null) : null
   );
+  const { tasks: deletedTasks, loading: deletedTasksLoading } = useDeletedTasks(
+    isRecentlyDeleted ? (activeSdId ?? null) : null
+  );
   // Use appropriate tasks based on folder type
-  const tasks = isAllNotesFolder ? allTasks : folderTasks;
-  const tasksLoading = isAllNotesFolder ? allTasksLoading : folderTasksLoading;
+  const tasks = isAllNotesFolder ? allTasks : isRecentlyDeleted ? deletedTasks : folderTasks;
+  const tasksLoading = isAllNotesFolder
+    ? allTasksLoading
+    : isRecentlyDeleted
+    ? deletedTasksLoading
+    : folderTasksLoading;
   const [error, setError] = useState<string | null>(null);
   // Folders for building folder paths - removed, now using StorageDirectoryContext
   const [creating, setCreating] = useState(false);

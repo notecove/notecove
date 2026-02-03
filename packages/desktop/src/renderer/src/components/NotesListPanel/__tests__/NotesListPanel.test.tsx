@@ -129,6 +129,7 @@ const mockElectronAPI = {
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
+    onPermanentDeleted: jest.fn().mockReturnValue(noop),
   },
   project: {
     list: jest.fn().mockResolvedValue([]),
@@ -1555,7 +1556,7 @@ describe('NotesListPanel', () => {
       unmount();
     });
 
-    it('should not fetch tasks for recently-deleted folder', async () => {
+    it('should fetch deleted tasks for recently-deleted folder', async () => {
       jest.useRealTimers();
 
       mockElectronAPI.note.list.mockResolvedValue([]);
@@ -1571,8 +1572,8 @@ describe('NotesListPanel', () => {
         expect(mockElectronAPI.note.list).toHaveBeenCalled();
       });
 
-      // Task.list should not have been called for recently-deleted folder
-      expect(mockElectronAPI.task.list).not.toHaveBeenCalled();
+      // Task.list should be called with deleted filter for recently-deleted folder
+      expect(mockElectronAPI.task.list).toHaveBeenCalledWith({ sdId: 'default', deleted: true });
 
       unmount();
     });

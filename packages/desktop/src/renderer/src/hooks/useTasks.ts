@@ -1213,3 +1213,88 @@ export function useProjectBoards(projectId: string | null) {
 
   return { boards, loading, error, addBoard, updateBoard, deleteBoard, refresh: loadBoards };
 }
+
+/**
+ * Hook to fetch deleted tasks in a storage directory (for "Recently Deleted" view)
+ */
+export function useDeletedTasks(sdId: string | null) {
+  const [tasks, setTasks] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!sdId) {
+      setTasks([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    const loadTasks = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await window.electronAPI.task.list({ sdId, deleted: true });
+        if (isActive) {
+          setTasks(data);
+        }
+      } catch (err) {
+        console.error(`[useDeletedTasks] Failed to load deleted tasks for SD ${sdId}:`, err);
+        if (isActive) {
+          setError(err instanceof Error ? err : new Error('Failed to load deleted tasks'));
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadTasks();
+
+    // Subscribe to task events to keep list updated
+    // When a task is deleted, add it to the deleted tasks list
+    const cleanupDeleted = window.electronAPI.task.onDeleted(() => {
+      // Note: onDeleted fires for soft delete, so we need to fetch the task to add it
+      if (isActive) {
+        void window.electronAPI.task.list({ sdId, deleted: true }).then((deletedTasks) => {
+          if (isActive) {
+            setTasks(deletedTasks);
+          }
+        });
+      }
+    });
+
+    // When a task is permanently deleted, remove it from the list
+    const cleanupPermanentDeleted = window.electronAPI.task.onPermanentDeleted((taskId) => {
+      if (isActive) {
+        setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      }
+    });
+
+    // When a task is updated (restored), remove it from deleted list
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (!isActive) return;
+      // Guard against undefined task data
+      if (!data || !data.task || !data.task.id) {
+        console.warn('[useDeletedTasks] Received onUpdated event with invalid task data:', data);
+        return;
+      }
+      // If task was restored (deleted = false), remove from deleted list
+      if (!data.task.deleted) {
+        setTasks((prev) => prev.filter((t) => t.id !== data.task.id));
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupDeleted();
+      cleanupPermanentDeleted();
+      cleanupUpdated();
+    };
+  }, [sdId]);
+
+  return { tasks, loading, error };
+}
