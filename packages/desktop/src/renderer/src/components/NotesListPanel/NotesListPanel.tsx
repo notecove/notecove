@@ -51,7 +51,7 @@ import type { ExportProgress } from '../../utils/markdown-export';
 import { isElectron } from '../../utils/platform';
 import { useWindowState } from '../../hooks/useWindowState';
 import { useFolderTasks, useAllTasks, useDeletedTasks } from '../../hooks/useTasks';
-import { TaskCard } from '../TaskCard';
+import { DraggableTaskCard } from './DraggableTaskCard';
 import { CreateTaskDialog } from '../CreateTaskDialog';
 import type { TaskCache } from '../../types/electron';
 
@@ -1934,8 +1934,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                   <Box sx={{ px: 1, py: 0.5 }}>
                     {filteredTasks.map((task) => (
                       <Box key={task.id} sx={{ mb: 1 }}>
-                        <TaskCard
-                          task={task}
+                        <DraggableTaskCard
+                          task={{ ...task, sdId: task.sdId, folderId: task.folderId }}
                           selected={selectedTaskId === task.id}
                           onClick={() => {
                             handleTaskClick(task);

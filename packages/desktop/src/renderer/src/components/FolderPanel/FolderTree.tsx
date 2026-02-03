@@ -1455,6 +1455,68 @@ export const FolderTree: FC<FolderTreeProps> = ({
     }
   };
 
+  // Handle task drop on folder
+  const handleTaskDrop = async (taskId: string, targetFolderId: string): Promise<void> => {
+    try {
+      // Determine actual folder ID (null for "All Notes", the folder ID for regular folders)
+      let actualFolderId: string | null = null;
+
+      if (targetFolderId.startsWith('all-notes')) {
+        // "All Notes" - move to root (null folder)
+        actualFolderId = null;
+      } else if (targetFolderId.startsWith('recently-deleted')) {
+        // Dropping on "Recently Deleted" should soft delete the task
+        await window.electronAPI.task.delete(taskId);
+        console.log('[FolderTree] Deleted task:', taskId);
+        return;
+      } else if (targetFolderId.startsWith('sd:')) {
+        // Dropping on an SD node - move to root (null folder)
+        actualFolderId = null;
+      } else {
+        // Regular folder
+        actualFolderId = targetFolderId;
+      }
+
+      // Move task (this also handles restoring deleted tasks automatically)
+      await window.electronAPI.task.move(taskId, actualFolderId);
+      console.log('[FolderTree] Moved task:', { taskId, actualFolderId });
+    } catch (err) {
+      console.error('[FolderTree] Failed to move task:', err);
+    }
+  };
+
+  // Handle cross-SD confirmation
+  const handleCrossSDConfirm = async (): Promise<void> => {
+    const { noteIds, sourceSdId, targetSdId, targetFolderId } = crossSDDialog;
+
+    // Close dialog
+    setCrossSDDialog({ ...crossSDDialog, open: false });
+
+    try {
+      // Move each note to target SD
+      // TODO: Handle conflicts - for now, we pass null (no conflict resolution)
+      // Full conflict handling will be implemented when backend supports it
+      await Promise.all(
+        noteIds.map((noteId) =>
+          window.electronAPI.note.moveToSD(noteId, sourceSdId, targetSdId, targetFolderId, null)
+        )
+      );
+
+      console.log('[FolderTree] Cross-SD move completed:', {
+        noteIds,
+        sourceSdId,
+        targetSdId,
+        targetFolderId,
+      });
+    } catch (err) {
+      console.error('[FolderTree] Failed to move notes across SDs:', err);
+    }
+  };
+
+  const handleCrossSDCancel = (): void => {
+    setCrossSDDialog({ ...crossSDDialog, open: false });
+  };
+
   // Determine if all folders are expanded (but not if user explicitly collapsed all)
   const allExpanded =
     !isCollapsedAll &&
@@ -1730,12 +1792,19 @@ export const FolderTree: FC<FolderTreeProps> = ({
             );
 
             // All nodes need handleRef for @minoru/react-dnd-treeview drag-and-drop to work
+            // Get the SD ID for this node (for task drop validation)
+            const nodeSdId = nodeDataWithSdId.sdId ?? activeSdId ?? '';
+
             return (
               <div ref={handleRef as React.RefObject<HTMLDivElement>}>
                 <DroppableFolderNode
                   folderId={nodeId}
+                  folderSdId={nodeSdId}
                   onDrop={(noteIds, targetFolderId, sourceSdId) => {
                     void handleNoteDrop(noteIds, targetFolderId, sourceSdId);
+                  }}
+                  onTaskDrop={(taskId, targetFolderId) => {
+                    void handleTaskDrop(taskId, targetFolderId);
                   }}
                   isSpecial={isSpecialNode || isSDNode}
                 >

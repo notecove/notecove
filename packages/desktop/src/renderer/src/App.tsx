@@ -13,6 +13,7 @@ import { BottomStatusbar } from './components/Layout/BottomStatusbar';
 import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
 import { NotesListPanel } from './components/NotesListPanel/NotesListPanel';
 import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
+import { TaskDragLayer } from './components/NotesListPanel/TaskDragLayer';
 import { EditorPanel } from './components/EditorPanel/EditorPanel';
 import { TaskDetailPanel } from './components/TaskDetailPanel';
 import { ProjectKanbanView } from './components/ProjectKanbanView';
@@ -1438,6 +1439,7 @@ function App(): React.ReactElement {
             <CheckboxSettingsSync />
             <DndProvider backend={HTML5Backend}>
               <NoteDragLayer />
+              <TaskDragLayer />
               <Box
                 sx={{
                   height: '100vh',
@@ -1513,6 +1515,7 @@ function App(): React.ReactElement {
                 <StorageDirectoryProvider>
                   <DndProvider backend={HTML5Backend}>
                     <NoteDragLayer />
+                    <TaskDragLayer />
                     <Box
                       data-testid="app-root"
                       data-active-sd-id={activeSdId}
