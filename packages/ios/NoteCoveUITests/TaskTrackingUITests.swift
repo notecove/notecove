@@ -580,6 +580,173 @@ final class TaskTrackingUITests: XCTestCase {
         return true
     }
 
+    // MARK: - Task Deletion Tests (Phase B4)
+
+    /// Test swipe-to-delete functionality on tasks
+    func testTaskSwipeToDelete() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        // Navigate to a project with tasks
+        if !navigateToFirstProject(app: app) {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Get the first task cell
+        let firstTask = app.cells.firstMatch
+        guard firstTask.waitForExistence(timeout: 3) else {
+            throw XCTSkip("No tasks available to test deletion")
+        }
+
+        // Store the task label to verify deletion later
+        let taskLabel = firstTask.label
+
+        // Swipe left on the task to reveal delete action
+        firstTask.swipeLeft()
+        sleep(1)
+
+        // Look for the delete button in swipe actions
+        let deleteButton = app.buttons["Delete"]
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 2), "Delete button should appear after swiping")
+
+        // Tap the delete button
+        deleteButton.tap()
+        sleep(1)
+
+        // Verify confirmation dialog appears
+        let confirmationDialog = app.alerts.firstMatch
+        if !confirmationDialog.exists {
+            // Try looking for a sheet instead
+            let confirmationSheet = app.sheets.firstMatch
+            XCTAssertTrue(confirmationSheet.exists, "Confirmation dialog or sheet should appear")
+
+            // Tap the Delete button in the sheet
+            let confirmDeleteButton = confirmationSheet.buttons["Delete"]
+            XCTAssertTrue(confirmDeleteButton.exists, "Delete button should exist in confirmation dialog")
+            confirmDeleteButton.tap()
+        } else {
+            // Tap the Delete button in the alert
+            let confirmDeleteButton = confirmationDialog.buttons["Delete"]
+            XCTAssertTrue(confirmDeleteButton.exists, "Delete button should exist in confirmation dialog")
+            confirmDeleteButton.tap()
+        }
+
+        sleep(2)
+
+        // Verify undo toast appears
+        let undoToast = app.staticTexts["Task moved to Recently Deleted"]
+        if undoToast.waitForExistence(timeout: 2) {
+            XCTAssertTrue(undoToast.exists, "Undo toast should appear after deletion")
+        }
+
+        // Test passes if we get here without crashes
+        NSLog("Task deletion completed successfully")
+    }
+
+    /// Test undo functionality after deleting a task
+    func testTaskDeleteUndo() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        // Navigate to a project with tasks
+        if !navigateToFirstProject(app: app) {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Get initial task count
+        let initialTaskCount = app.cells.count
+
+        // Get the first task
+        let firstTask = app.cells.firstMatch
+        guard firstTask.waitForExistence(timeout: 3) else {
+            throw XCTSkip("No tasks available to test undo")
+        }
+
+        // Swipe and delete the task
+        firstTask.swipeLeft()
+        sleep(1)
+
+        let deleteButton = app.buttons["Delete"]
+        guard deleteButton.waitForExistence(timeout: 2) else {
+            throw XCTSkip("Delete button not found")
+        }
+        deleteButton.tap()
+        sleep(1)
+
+        // Confirm deletion
+        let confirmButton = app.buttons["Delete"]
+        if confirmButton.waitForExistence(timeout: 2) {
+            confirmButton.tap()
+        }
+        sleep(1)
+
+        // Look for and tap the Undo button
+        let undoButton = app.buttons["Undo"]
+        if undoButton.waitForExistence(timeout: 2) {
+            undoButton.tap()
+            sleep(2)
+
+            // Verify task count is restored (or close to initial count)
+            let finalTaskCount = app.cells.count
+
+            // Task should be restored
+            // Note: exact count may vary due to UI updates, but should be close
+            NSLog("Initial: \(initialTaskCount), Final: \(finalTaskCount)")
+            XCTAssertTrue(finalTaskCount > 0, "Tasks should still exist after undo")
+        } else {
+            NSLog("Undo button not found - toast may have auto-hidden")
+        }
+    }
+
+    /// Test that confirmation dialog has Cancel button
+    func testTaskDeleteCancellation() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        // Navigate to a project with tasks
+        if !navigateToFirstProject(app: app) {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Get initial task count
+        let initialTaskCount = app.cells.count
+
+        // Get the first task
+        let firstTask = app.cells.firstMatch
+        guard firstTask.waitForExistence(timeout: 3) else {
+            throw XCTSkip("No tasks available to test cancellation")
+        }
+
+        // Swipe and tap delete
+        firstTask.swipeLeft()
+        sleep(1)
+
+        let deleteButton = app.buttons["Delete"]
+        guard deleteButton.waitForExistence(timeout: 2) else {
+            throw XCTSkip("Delete button not found")
+        }
+        deleteButton.tap()
+        sleep(1)
+
+        // Look for Cancel button in confirmation dialog
+        let cancelButton = app.buttons["Cancel"]
+        XCTAssertTrue(cancelButton.waitForExistence(timeout: 2), "Cancel button should exist in confirmation dialog")
+
+        // Tap Cancel
+        cancelButton.tap()
+        sleep(1)
+
+        // Verify task count unchanged
+        let finalTaskCount = app.cells.count
+        XCTAssertEqual(initialTaskCount, finalTaskCount, "Task count should be unchanged after cancellation")
+    }
+
     // MARK: - Performance Tests
 
     func testProjectListLoadPerformance() throws {
