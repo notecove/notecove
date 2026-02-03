@@ -76,6 +76,9 @@ export const taskApi = {
   delete: (taskId: UUID): Promise<void> =>
     ipcRenderer.invoke('task:delete', taskId) as Promise<void>,
 
+  move: (taskId: UUID, newFolderId: string | null): Promise<void> =>
+    ipcRenderer.invoke('task:move', taskId, newFolderId) as Promise<void>,
+
   permanentDelete: (taskId: UUID): Promise<void> =>
     ipcRenderer.invoke('task:permanentDelete', taskId) as Promise<void>,
 
@@ -197,6 +200,25 @@ export const taskApi = {
     ipcRenderer.on('task:deleted', listener);
     return () => {
       ipcRenderer.removeListener('task:deleted', listener);
+    };
+  },
+
+  onMoved: (
+    callback: (data: {
+      taskId: UUID;
+      oldFolderId: UUID | null;
+      newFolderId: UUID | null;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { taskId: UUID; oldFolderId: UUID | null; newFolderId: UUID | null }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('task:moved', listener);
+    return () => {
+      ipcRenderer.removeListener('task:moved', listener);
     };
   },
 

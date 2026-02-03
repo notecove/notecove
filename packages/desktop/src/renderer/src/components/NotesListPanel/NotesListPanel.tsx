@@ -168,18 +168,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     : isRecentlyDeleted
     ? deletedTasksLoading
     : folderTasksLoading;
-
-  // Debug logging
-  React.useEffect(() => {
-    console.log('[NotesListPanel] Folder type:', {
-      selectedFolderId,
-      isAllNotesFolder,
-      isRecentlyDeleted,
-      isSpecialFolder,
-      tasksCount: tasks.length,
-      tasksLoading,
-    });
-  }, [selectedFolderId, isAllNotesFolder, isRecentlyDeleted, isSpecialFolder, tasks, tasksLoading]);
   const [error, setError] = useState<string | null>(null);
   // Folders for building folder paths - removed, now using StorageDirectoryContext
   const [creating, setCreating] = useState(false);
@@ -227,6 +215,10 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Task delete confirmation dialog state
   const [taskDeleteDialogOpen, setTaskDeleteDialogOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<string | null>(null);
+
+  // Task move to folder dialog state
+  const [taskMoveDialogOpen, setTaskMoveDialogOpen] = useState(false);
+  const [taskToMove, setTaskToMove] = useState<string | null>(null);
 
   // Permanent delete confirmation dialog state
   const [permanentDeleteDialogOpen, setPermanentDeleteDialogOpen] = useState(false);
@@ -1541,6 +1533,68 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     setTaskToDelete(null);
   }, []);
 
+  const handleMoveTaskFromMenu = useCallback(async () => {
+    if (!taskContextMenu) return;
+
+    setTaskToMove(taskContextMenu.taskId);
+    setTaskMoveDialogOpen(true);
+    handleTaskContextMenuClose();
+
+    // Load available folders (reuse the same folder list loading logic as notes)
+    try {
+      const sds = await window.electronAPI.sd.list();
+      const foldersGroupedBySd = await Promise.all(
+        sds.map(async (sd) => {
+          const allFolders = await window.electronAPI.folder.list(sd.id);
+          return {
+            sdId: sd.id,
+            sdName: sd.name,
+            folders: allFolders,
+          };
+        })
+      );
+      setAvailableFolders(foldersGroupedBySd);
+    } catch (err) {
+      console.error('Failed to load folders:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load folders');
+    }
+  }, [taskContextMenu, handleTaskContextMenuClose]);
+
+  const handleConfirmTaskMove = useCallback(async () => {
+    if (!taskToMove || selectedDestinationSdId === null) return;
+
+    try {
+      const task = tasks.find((t) => t.id === taskToMove);
+      if (!task) {
+        throw new Error('Task not found');
+      }
+
+      // Tasks don't support cross-SD moves yet, only folder moves within same SD
+      if (task.sdId !== selectedDestinationSdId) {
+        setError('Cannot move tasks across storage directories');
+        return;
+      }
+
+      // Move task to new folder
+      await window.electronAPI.task.move(taskToMove, selectedDestinationFolder);
+
+      setTaskMoveDialogOpen(false);
+      setTaskToMove(null);
+      setSelectedDestinationFolder(null);
+      setSelectedDestinationSdId(null);
+    } catch (err) {
+      console.error('[NotesListPanel] Failed to move task:', err);
+      setError(err instanceof Error ? err.message : 'Failed to move task');
+    }
+  }, [taskToMove, selectedDestinationFolder, selectedDestinationSdId, tasks]);
+
+  const handleCancelTaskMove = useCallback(() => {
+    setTaskMoveDialogOpen(false);
+    setTaskToMove(null);
+    setSelectedDestinationFolder(null);
+    setSelectedDestinationSdId(null);
+  }, []);
+
   // Handle move confirmation via FolderPickerDialog
   const handleConfirmMove = useCallback(
     async (_sdId: string, folderId: string | null) => {
@@ -1991,6 +2045,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           anchorReference="anchorPosition"
           anchorPosition={{ top: taskContextMenu.mouseY, left: taskContextMenu.mouseX }}
         >
+          <MenuItem onClick={() => void handleMoveTaskFromMenu()}>Move to...</MenuItem>
           <MenuItem onClick={handleDeleteTaskFromMenu}>Delete</MenuItem>
         </Menu>
       )}
@@ -2089,6 +2144,107 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         preSelectedSdId={duplicatePreSelectedSdId}
         preSelectedFolderId={duplicatePreSelectedFolderId}
       />
+
+      {/* Task Move to Folder Dialog */}
+      <Dialog open={taskMoveDialogOpen} onClose={handleCancelTaskMove} maxWidth="md" fullWidth>
+        <DialogTitle>Move Task to Folder</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Select a destination folder:
+          </DialogContentText>
+          <RadioGroup
+            value={`${selectedDestinationSdId}:${selectedDestinationFolder ?? 'null'}`}
+            onChange={(e) => {
+              const [sdId, folderId] = e.target.value.split(':');
+              setSelectedDestinationSdId(sdId ?? null);
+              setSelectedDestinationFolder(folderId === 'null' ? null : (folderId ?? null));
+            }}
+            sx={{ mt: 2 }}
+          >
+            {availableFolders.map((sd) => {
+              // Find the task to move to get its current SD
+              const task = tasks.find((t) => t.id === taskToMove);
+              // Only show folders from the task's current SD (no cross-SD moves for tasks)
+              if (!task || task.sdId !== sd.sdId) {
+                return null;
+              }
+
+              return (
+                <Box key={sd.sdId} sx={{ mb: 2 }}>
+                  {/* SD Heading */}
+                  <Typography
+                    variant="subtitle2"
+                    sx={{
+                      fontWeight: 'bold',
+                      color: 'text.secondary',
+                      mb: 0.5,
+                      mt: 1,
+                    }}
+                  >
+                    {sd.sdName}
+                  </Typography>
+
+                  {/* "No Folder" option for this SD */}
+                  <FormControlLabel
+                    value={`${sd.sdId}:null`}
+                    control={<Radio />}
+                    label={
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <FolderIcon fontSize="small" />
+                        <Typography>All Tasks (No Folder)</Typography>
+                      </Box>
+                    }
+                    disabled={task.folderId === null && task.sdId === sd.sdId}
+                  />
+
+                  {/* Folders for this SD */}
+                  {sd.folders.map((folder) => {
+                    const folderPath = buildFolderPath(folder.id, sd.folders);
+                    const isCurrentLocation =
+                      task.folderId === folder.id && task.sdId === sd.sdId;
+
+                    return (
+                      <FormControlLabel
+                        key={folder.id}
+                        value={`${sd.sdId}:${folder.id}`}
+                        control={<Radio />}
+                        label={
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <FolderIcon fontSize="small" />
+                            <Typography>{folderPath}</Typography>
+                          </Box>
+                        }
+                        disabled={isCurrentLocation}
+                        sx={{ ml: 2 }}
+                      />
+                    );
+                  })}
+                </Box>
+              );
+            })}
+          </RadioGroup>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCancelTaskMove}>Cancel</Button>
+          <Button
+            onClick={() => void handleConfirmTaskMove()}
+            color="primary"
+            autoFocus
+            disabled={
+              !selectedDestinationSdId ||
+              (() => {
+                const task = tasks.find((t) => t.id === taskToMove);
+                return task
+                  ? selectedDestinationFolder === task.folderId &&
+                      selectedDestinationSdId === task.sdId
+                  : false;
+              })()
+            }
+          >
+            Move
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Create Task Dialog */}
       <CreateTaskDialog

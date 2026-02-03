@@ -34,6 +34,7 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:getBySlug', handleGetTaskBySlug(ctx));
   ipcMain.handle('task:update', handleUpdateTask(ctx));
   ipcMain.handle('task:delete', handleDeleteTask(ctx));
+  ipcMain.handle('task:move', handleMoveTask(ctx));
   ipcMain.handle('task:permanentDelete', handlePermanentDeleteTask(ctx));
   ipcMain.handle('task:emptyTrash', handleEmptyTaskTrash(ctx));
 
@@ -74,6 +75,7 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:getBySlug');
   ipcMain.removeHandler('task:update');
   ipcMain.removeHandler('task:delete');
+  ipcMain.removeHandler('task:move');
   ipcMain.removeHandler('task:permanentDelete');
   ipcMain.removeHandler('task:emptyTrash');
   ipcMain.removeHandler('task:list');
@@ -372,6 +374,64 @@ function handleDeleteTask(ctx: HandlerContext) {
         broadcastToAll('task:updated', { task: parentTask });
       }
     }
+  };
+}
+
+/**
+ * Move a task to a different folder.
+ * Updates both CRDT metadata and SQL database, then broadcasts the change.
+ * Mirrors handleMoveNote implementation.
+ */
+function handleMoveTask(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskId: UUID,
+    newFolderId: string | null
+  ): Promise<void> => {
+    const { crdtManager, broadcastToAll } = ctx;
+    const taskRepo = getTaskRepo(ctx);
+
+    const task = await taskRepo.getTask(taskId);
+    if (!task) {
+      throw new Error(`Task ${taskId} not found`);
+    }
+
+    const oldFolderId = task.folderId;
+
+    // Update CRDT metadata
+    const noteDoc = crdtManager.getNoteDoc(taskId);
+    if (noteDoc) {
+      noteDoc.updateMetadata({
+        folderId: newFolderId,
+        modified: Date.now(),
+      });
+    } else {
+      await crdtManager.loadNote(taskId, task.sdId);
+      const loadedNoteDoc = crdtManager.getNoteDoc(taskId);
+      if (loadedNoteDoc) {
+        loadedNoteDoc.updateMetadata({
+          folderId: newFolderId,
+          modified: Date.now(),
+        });
+      } else {
+        console.error(`[Task] Failed to load NoteDoc for ${taskId}`);
+      }
+    }
+
+    // Unload to save CRDT changes
+    await crdtManager.unloadNote(taskId);
+
+    // Update SQL database
+    await taskRepo.updateTask(taskId, { folderId: newFolderId });
+
+    // Get updated task to broadcast
+    const updatedTask = await taskRepo.getTask(taskId);
+    if (!updatedTask) {
+      throw new Error('Failed to get updated task');
+    }
+
+    broadcastToAll('task:moved', { taskId, oldFolderId, newFolderId });
+    broadcastToAll('task:updated', { task: updatedTask });
   };
 }
 

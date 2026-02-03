@@ -1662,6 +1662,7 @@ declare global {
           }
         ) => Promise<TaskCache>;
         delete: (taskId: string) => Promise<void>;
+        move: (taskId: string, newFolderId: string | null) => Promise<void>;
         permanentDelete: (taskId: string) => Promise<void>;
         emptyTrash: (sdId: string) => Promise<number>;
         getDeletedTaskCount: (sdId: string) => Promise<number>;
@@ -1704,6 +1705,13 @@ declare global {
         ) => () => void;
         onDeleted: (
           callback: (data: { taskId: string; projectId: string; folderId: string | null }) => void
+        ) => () => void;
+        onMoved: (
+          callback: (data: {
+            taskId: string;
+            oldFolderId: string | null;
+            newFolderId: string | null;
+          }) => void
         ) => () => void;
         onPermanentDeleted: (callback: (taskId: string) => void) => () => void;
         onStateChanged: (
