@@ -1,6 +1,6 @@
 # Task CRDT Persistence Fix - Implementation Plan
 
-**Overall Progress:** `60%` (Phase A complete. Phase B: B1-B3 complete with E2E tests (desktop task deletion UI, empty trash). Added Phase D for iOS CRUD.)
+**Overall Progress:** `67%` (Phase A complete. Phase B: B1-B4 complete (desktop deletion with E2E tests, iOS swipe-to-delete). B5-B6 iOS deletion remaining. Added Phase D for iOS CRUD.)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md), [QUESTIONS-PLAN-1.md](./QUESTIONS-PLAN-1.md)
@@ -190,18 +190,18 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
 - Recently-deleted UI component (folder tree or equivalent)
 - Tests for hard deletion
 
-### B4: 🟥 iOS: Swipe-to-Delete in Task List
+### B4: ✅ iOS: Swipe-to-Delete in Task List
 
-- [ ] 🟥 Add swipe actions to TaskListView rows
-- [ ] 🟥 Add "Delete" swipe action (red background)
-- [ ] 🟥 Implement soft delete handler:
-  - Get recently-deleted folder ID
-  - Update task CRDT metadata (deleted=true, folderId=recentlyDeletedId)
-  - Save CRDT update
-  - Refresh task list
-- [ ] 🟥 Add undo toast notification (optional but nice UX)
-- [ ] 🟥 Write UI test for swipe-to-delete
-- [ ] 🟥 Update PLAN.md with progress
+- [x] ✅ Add swipe actions to TaskListView rows
+- [x] ✅ Add "Delete" swipe action (red background)
+- [x] ✅ Implement soft delete handler:
+  - Updates task CRDT metadata (deleted=true)
+  - Saves CRDT update to disk for sync
+  - Updates database via deleteTask()
+  - Refreshes task list via NotificationCenter
+- [x] ✅ Add undo toast notification (3-second auto-hide with undo button)
+- [ ] 🟥 Write UI test for swipe-to-delete (deferred to Phase T)
+- [x] ✅ Update PLAN.md with progress
 
 **Files to modify:**
 
