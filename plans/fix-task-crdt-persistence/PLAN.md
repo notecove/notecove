@@ -140,7 +140,7 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
   - Note: "Recently Deleted" is a filtered view of deleted items, not a folder
 - [x] ✅ Broadcast task deletion event to refresh UI across windows (existing handler)
 - [x] ✅ Close task detail panel after deletion
-- [ ] 🟥 Write test for detail panel deletion (deferred)
+- [x] ✅ Write test for detail panel deletion (task-ui-deletion.spec.ts)
 - [x] ✅ Update PLAN.md with progress
 
 **Files to modify:**
@@ -156,7 +156,7 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
 - [x] ✅ Add confirmation dialog: "Move task to Recently Deleted?"
 - [x] ✅ Implement soft delete (uses same `task:delete` IPC handler as B1)
 - [x] ✅ Wire up onContextMenu to TaskCard component
-- [ ] 🟥 Write test for context menu deletion (deferred)
+- [x] ✅ Write test for context menu deletion (task-ui-deletion.spec.ts)
 - [x] ✅ Update PLAN.md with progress
 
 **Files modified:**
