@@ -200,7 +200,7 @@ Fix critical bug where task metadata changes (state, priority, type, color, pare
   - Updates database via deleteTask()
   - Refreshes task list via NotificationCenter
 - [x] ✅ Add undo toast notification (3-second auto-hide with undo button)
-- [ ] 🟥 Write UI test for swipe-to-delete (deferred to Phase T)
+- [x] ✅ Write UI test for swipe-to-delete (testTaskSwipeToDelete, testTaskDeleteUndo, testTaskDeleteCancellation)
 - [x] ✅ Update PLAN.md with progress
 
 **Files to modify:**
