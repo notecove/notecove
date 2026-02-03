@@ -10,6 +10,7 @@ import { useDrag } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
 import { ListItem, ListItemButton, ListItemText, Typography, Box } from '@mui/material';
 import { PushPin as PushPinIcon, Folder as FolderIcon } from '@mui/icons-material';
+import { EmojiText } from '../EmojiText/EmojiText';
 
 // Drag types for react-dnd
 export const ItemTypes = {
@@ -124,8 +125,8 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
                   }}
                 />
               )}
-              <Typography variant="subtitle1" noWrap sx={{ flex: 1 }}>
-                {note.title || 'Untitled Note'}
+              <Typography variant="subtitle1" noWrap sx={{ flex: 1 }} component="div">
+                <EmojiText text={note.title || 'Untitled Note'} />
               </Typography>
             </Box>
           }
@@ -142,7 +143,7 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {truncatePreview(note.contentPreview)}
+                <EmojiText text={truncatePreview(note.contentPreview)} />
               </Typography>
               <Typography
                 component="span"

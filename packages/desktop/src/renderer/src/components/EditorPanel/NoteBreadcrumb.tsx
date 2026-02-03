@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { Home as HomeIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material';
+import { EmojiText } from '../EmojiText/EmojiText';
 
 interface NoteBreadcrumbProps {
   noteId: string | null;
@@ -140,6 +141,7 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
           <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
           <Typography
             variant="body2"
+            component="span"
             sx={{
               color: 'text.primary',
               fontSize: '0.813rem',
@@ -149,7 +151,7 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
               textOverflow: 'ellipsis',
             }}
           >
-            {noteTitle}
+            <EmojiText text={noteTitle} />
           </Typography>
         </>
       )}

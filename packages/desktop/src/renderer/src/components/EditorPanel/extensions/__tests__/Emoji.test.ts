@@ -234,6 +234,36 @@ describe('Emoji Extension', () => {
 
       expect(html).not.toContain(':smile:');
     });
+
+    it('should not duplicate emoji when inserting space right after shortcode', () => {
+      // Simulate: user types :smile: then presses space
+      editor.commands.setContent('<p>:smile:</p>');
+
+      // Position cursor right after the closing : of :smile: (position 8)
+      editor.commands.setTextSelection(8);
+      editor.commands.insertContent(' ');
+
+      const text = editor.state.doc.textContent;
+
+      // Should have exactly one :smile: shortcode, not two
+      const matches = text.match(/:smile:/g);
+      expect(matches).toHaveLength(1);
+    });
+
+    it('should not duplicate emoji when inserting space between shortcode and trailing space', () => {
+      // Simulate: autocomplete inserts ":smile: ", user presses left then space
+      editor.commands.setContent('<p>:smile: </p>');
+
+      // Position cursor right after :smile: but before the trailing space (position 8)
+      editor.commands.setTextSelection(8);
+      editor.commands.insertContent(' ');
+
+      const text = editor.state.doc.textContent;
+
+      // Should have exactly one :smile: shortcode
+      const matches = text.match(/:smile:/g);
+      expect(matches).toHaveLength(1);
+    });
   });
 
   describe('Emoji autocomplete', () => {

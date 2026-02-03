@@ -245,8 +245,18 @@ export function getTipTapEditorStyles(
         // Animations can be disabled via .disable-animations class on parent
       },
       '& .emoji-hidden': {
-        // Hide the original :shortcode: text when rendered as emoji
-        display: 'none',
+        // Hide the original :shortcode: text when rendered as emoji.
+        // Using font-size: 0 instead of display: none because display: none
+        // breaks contenteditable — browsers can't handle cursor placement
+        // near invisible elements and may duplicate content on keypress.
+        fontSize: 0,
+        lineHeight: 0,
+        letterSpacing: '-0.5em',
+        color: 'transparent',
+        overflow: 'hidden',
+        display: 'inline',
+        width: 0,
+        caretColor: 'transparent',
       },
       '& .emoji-error': {
         // Fallback styling when emoji image fails to load

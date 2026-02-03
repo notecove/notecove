@@ -40,7 +40,7 @@ import { SyncStatusPanel } from './components/SyncStatusPanel';
 import { PrintPreviewWindow } from './components/PrintPreview';
 import { ImportDialog } from './components/ImportDialog';
 import { CLIAuthDialog, type CLIAuthRequest } from './components/CLIAuthDialog';
-import { AppStateKey } from '@notecove/shared';
+import { AppStateKey, getEmojiRegistry, replaceEmojiShortcodes } from '@notecove/shared';
 import { useWindowState } from './hooks/useWindowState';
 import { pickNextNote } from './utils/pickNextNote';
 
@@ -338,7 +338,8 @@ function App(): React.ReactElement {
     const { devPrefix, profileSuffix } = appTitleInfo;
     if (selectedNoteTitle) {
       // Format: [DEV] NoteCove - Note Title - ProfileName
-      document.title = `${devPrefix}NoteCove - ${selectedNoteTitle}${profileSuffix}`;
+      const displayTitle = replaceEmojiShortcodes(selectedNoteTitle, getEmojiRegistry());
+      document.title = `${devPrefix}NoteCove - ${displayTitle}${profileSuffix}`;
     } else {
       // No note selected: [DEV] NoteCove - ProfileName
       document.title = `${devPrefix}NoteCove${profileSuffix}`;
