@@ -60,8 +60,6 @@ function createRefs() {
     updateHandlerRef: { current: null },
     pendingUpdatesRef: { current: new Set<string>() },
     syncIndicatorTimerRef: { current: null as NodeJS.Timeout | null },
-    shouldFocusAfterLoadRef: { current: false },
-    focusAttemptedRef: { current: false },
   };
 }
 
@@ -72,7 +70,7 @@ describe('useNoteSync', () => {
       const yDoc = new Y.Doc();
       const editor = createMockEditor();
       const refs = createRefs();
-      const state = { isLoading: false, setIsLoading: jest.fn() };
+      const state = { setIsLoading: jest.fn() };
 
       // Create a state update with some content
       const testDoc = new Y.Doc();
@@ -112,7 +110,7 @@ describe('useNoteSync', () => {
       const editor = createMockEditor();
       const refs = createRefs();
       const setIsLoading = jest.fn();
-      const state = { isLoading: false, setIsLoading };
+      const state = { setIsLoading };
 
       // Create state update
       const testDoc = new Y.Doc();
@@ -142,7 +140,7 @@ describe('useNoteSync', () => {
       const noteId = 'test-note';
       const editor = createMockEditor();
       const refs = createRefs();
-      const state = { isLoading: false, setIsLoading: jest.fn() };
+      const state = { setIsLoading: jest.fn() };
 
       // Create state update
       const testDoc = new Y.Doc();
@@ -200,7 +198,7 @@ describe('useNoteSync', () => {
       const yDoc = new Y.Doc();
       const editor = createMockEditor();
       const refs = createRefs();
-      const state = { isLoading: false, setIsLoading: jest.fn() };
+      const state = { setIsLoading: jest.fn() };
 
       // Pre-populate Y.Doc
       const content = yDoc.getXmlFragment('content');
@@ -230,7 +228,7 @@ describe('useNoteSync', () => {
       const editor = createMockEditor();
       const refs = createRefs();
       const onNoteLoaded = jest.fn();
-      const state = { isLoading: false, setIsLoading: jest.fn() };
+      const state = { setIsLoading: jest.fn() };
 
       // Create state update
       const testDoc = new Y.Doc();
@@ -277,7 +275,7 @@ describe('useNoteSync', () => {
       const yDoc = new Y.Doc();
       const editor = createMockEditor();
       const refs = createRefs();
-      const state = { isLoading: false, setIsLoading: jest.fn() };
+      const state = { setIsLoading: jest.fn() };
 
       const testDoc = new Y.Doc();
       const stateUpdate = Y.encodeStateAsUpdate(testDoc);
@@ -302,13 +300,118 @@ describe('useNoteSync', () => {
     });
   });
 
+  describe('focus on newly created notes', () => {
+    it('should call focus("start") when isNewlyCreated on fresh load', async () => {
+      const noteId = 'new-note';
+      const yDoc = new Y.Doc();
+      const editor = createMockEditor();
+      const refs = createRefs();
+      const onNoteLoaded = jest.fn();
+      const state = { setIsLoading: jest.fn() };
+
+      const testDoc = new Y.Doc();
+      const stateUpdate = Y.encodeStateAsUpdate(testDoc);
+      mockElectronAPI.note.getState.mockResolvedValue(stateUpdate);
+
+      renderHook(() =>
+        useNoteSync(noteId, editor, yDoc, refs, state, {
+          isNewlyCreated: true,
+          onNoteLoaded,
+        })
+      );
+
+      // Wait for load and content setup
+      await waitFor(() => {
+        expect(editor.commands.setHeading).toHaveBeenCalledWith({ level: 1 });
+      });
+
+      // Should focus at start for newly created notes
+      await waitFor(() => {
+        expect(editor.commands.focus).toHaveBeenCalledWith('start');
+      });
+    });
+
+    it('should call focus("start") when isNewlyCreated and note already loaded (StrictMode)', async () => {
+      const noteId = 'new-note';
+      const yDoc = new Y.Doc();
+      const editor = createMockEditor();
+      const refs = createRefs();
+      const onNoteLoaded = jest.fn();
+      const state = { setIsLoading: jest.fn() };
+
+      // Pre-populate Y.Doc (simulates first mount having loaded state)
+      const content = yDoc.getXmlFragment('content');
+      const paragraph = new Y.XmlElement('paragraph');
+      content.insert(0, [paragraph]);
+
+      // Pre-set loadedNoteIdRef (simulates first mount having completed)
+      refs.loadedNoteIdRef.current = noteId;
+
+      renderHook(() =>
+        useNoteSync(noteId, editor, yDoc, refs, state, {
+          isNewlyCreated: true,
+          onNoteLoaded,
+        })
+      );
+
+      // Wait for focus — the "already loaded" path should still focus for new notes
+      await waitFor(() => {
+        expect(editor.commands.focus).toHaveBeenCalledWith('start');
+      });
+
+      // Should also notify parent
+      await waitFor(() => {
+        expect(onNoteLoaded).toHaveBeenCalled();
+      });
+    });
+
+    it('should call focus("start") when isNewlyCreated and note already loaded but Y.Doc empty (StrictMode re-fetch)', async () => {
+      const noteId = 'new-note';
+      const yDoc = new Y.Doc(); // Empty Y.Doc
+      const editor = createMockEditor();
+      const refs = createRefs();
+      const onNoteLoaded = jest.fn();
+      const state = { setIsLoading: jest.fn() };
+
+      // Pre-set loadedNoteIdRef (simulates first mount having set it)
+      refs.loadedNoteIdRef.current = noteId;
+
+      // Mock getState for re-fetch path
+      const testDoc = new Y.Doc();
+      const stateUpdate = Y.encodeStateAsUpdate(testDoc);
+      mockElectronAPI.note.getState.mockResolvedValue(stateUpdate);
+
+      renderHook(() =>
+        useNoteSync(noteId, editor, yDoc, refs, state, {
+          isNewlyCreated: true,
+          onNoteLoaded,
+        })
+      );
+
+      // Should re-fetch state since Y.Doc is empty
+      await waitFor(() => {
+        expect(mockElectronAPI.note.getState).toHaveBeenCalledWith(noteId);
+      });
+
+      // Should focus at start for newly created notes even on re-fetch
+      await waitFor(() => {
+        expect(editor.commands.focus).toHaveBeenCalledWith('start');
+      });
+
+      // Should also notify parent
+      await waitFor(() => {
+        expect(onNoteLoaded).toHaveBeenCalled();
+      });
+    });
+  });
+
   describe('cleanup', () => {
     it('should unload note on unmount', async () => {
       const noteId = 'test-note';
       const yDoc = new Y.Doc();
       const editor = createMockEditor();
       const refs = createRefs();
-      const state = { isLoading: false, setIsLoading: jest.fn() };
+      const state = { setIsLoading: jest.fn() };
 
       mockElectronAPI.note.getState.mockResolvedValue(Y.encodeStateAsUpdate(new Y.Doc()));
 

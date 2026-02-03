@@ -72,8 +72,17 @@ test.describe('New Note Focus', () => {
     await createButton.click();
 
     // Wait for the note to be created and editor to initialize and focus
-    // (focus is set with a 100ms delay after note loads)
     await page.waitForTimeout(1000);
+
+    // Verify focus directly: the active element should be inside the ProseMirror editor
+    const isFocused = await page.evaluate(() => {
+      const proseMirror = document.querySelector('.ProseMirror');
+      return (
+        proseMirror === document.activeElement ||
+        (proseMirror?.contains(document.activeElement) ?? false)
+      );
+    });
+    expect(isFocused).toBe(true);
 
     // The editor should be focused - verify by checking we can type immediately
     // Type some text without clicking the editor first
@@ -139,7 +148,6 @@ test.describe('New Note Focus', () => {
     await createButton.click();
 
     // Wait for the note to be created and editor to initialize and focus
-    // (focus is set with a 100ms delay after note loads)
     await page.waitForTimeout(1000);
 
     // Type a title - it should go into the H1 heading

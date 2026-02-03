@@ -149,10 +149,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   const updateHandlerRef = useRef<((update: Uint8Array, origin: unknown) => void) | null>(null);
   // Track updates we've sent to main process so we can skip them when they bounce back
   const pendingUpdatesRef = useRef<Set<string>>(new Set());
-  // Track if we should focus the editor after loading completes (for newly created notes)
-  const shouldFocusAfterLoadRef = useRef(false);
-  // Track if we've already scheduled/attempted focus (to prevent cancellation)
-  const focusAttemptedRef = useRef(false);
   // Cache the active SD for synchronous access in transformPasted
   const activeSdIdRef = useRef<string | null>(null);
 
@@ -745,13 +741,11 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       updateHandlerRef,
       pendingUpdatesRef,
       syncIndicatorTimerRef,
-      shouldFocusAfterLoadRef,
-      focusAttemptedRef,
     }),
     [] // Refs are stable, so empty deps is fine
   );
 
-  const noteSyncState: UseNoteSyncState = useMemo(() => ({ isLoading, setIsLoading }), [isLoading]);
+  const noteSyncState: UseNoteSyncState = useMemo(() => ({ setIsLoading }), []);
 
   // Use the note sync hook for loading, updating, and syncing notes
   const noteSyncOptions = useMemo(

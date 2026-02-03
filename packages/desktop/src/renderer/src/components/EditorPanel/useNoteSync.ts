@@ -36,18 +36,12 @@ export interface UseNoteSyncRefs {
   pendingUpdatesRef: MutableRefObject<Set<string>>;
   /** Timer ref for sync indicator */
   syncIndicatorTimerRef: MutableRefObject<NodeJS.Timeout | null>;
-  /** Whether to focus after loading completes */
-  shouldFocusAfterLoadRef: MutableRefObject<boolean>;
-  /** Whether focus has been attempted */
-  focusAttemptedRef: MutableRefObject<boolean>;
 }
 
 /**
  * State from the parent component that the hook needs access to
  */
 export interface UseNoteSyncState {
-  /** Current loading state (owned by parent for useEditor) */
-  isLoading: boolean;
   /** Setter for isLoading state */
   setIsLoading: (loading: boolean) => void;
 }
@@ -73,7 +67,7 @@ export interface UseNoteSyncReturn {
  * @param editor - TipTap editor instance
  * @param yDoc - Yjs document for collaboration
  * @param refs - Refs from parent component
- * @param state - State from parent component (isLoading, setIsLoading)
+ * @param state - State from parent component (setIsLoading)
  * @param options - Configuration options
  * @returns Sync state (showSyncIndicator)
  */
@@ -92,10 +86,8 @@ export function useNoteSync(
     updateHandlerRef,
     pendingUpdatesRef,
     syncIndicatorTimerRef,
-    shouldFocusAfterLoadRef,
-    focusAttemptedRef,
   } = refs;
-  const { isLoading, setIsLoading } = state;
+  const { setIsLoading } = state;
 
   const [showSyncIndicator, setShowSyncIndicator] = useState(false);
 
@@ -201,11 +193,25 @@ export function useNoteSync(
             console.log(`[useNoteSync] Reapplied state to fresh Y.Doc for ${noteId}`);
             editor.setEditable(!readOnly);
             setLoadingState(false);
+            if (isNewlyCreated) {
+              editor.commands.setContent('');
+              editor.commands.setHeading({ level: 1 });
+              editor.commands.focus('start');
+            }
             onNoteLoaded?.();
           } catch (error) {
             console.error(`Failed to reapply state for note ${noteId}:`, error);
             setLoadingState(false);
           }
+        } else if (isNewlyCreated) {
+          // Y.Doc has content (e.g., from a previous mount in StrictMode).
+          // Still need to set up H1 formatting, focus, and notify parent.
+          editor.setEditable(!readOnly);
+          setLoadingState(false);
+          editor.commands.setContent('');
+          editor.commands.setHeading({ level: 1 });
+          editor.commands.focus('start');
+          onNoteLoaded?.();
         }
         return;
       }
@@ -268,10 +274,11 @@ export function useNoteSync(
           editor.commands.setHeading({ level: 1 });
           console.log(`[useNoteSync] Finished setContent/setHeading`);
 
-          // Mark that we should focus after loading completes
-          // Using ref because isNewlyCreated will be cleared by onNoteLoaded
-          shouldFocusAfterLoadRef.current = true;
-          focusAttemptedRef.current = false; // Reset so we can attempt focus
+          // Focus editor at start (in the H1 heading) so user can type immediately.
+          // Called directly here (not via a separate effect) to be resilient to
+          // React StrictMode double-mount, which can cause the separate effect's
+          // state-transition trigger to be missed.
+          editor.commands.focus('start');
         } else {
           // For existing notes, clear loading AFTER setEditable to prevent
           // spurious updates from TipTap's Collaboration extension during initialization
@@ -373,29 +380,8 @@ export function useNoteSync(
     loadedNoteIdRef,
     pendingUpdatesRef,
     syncIndicatorTimerRef,
-    shouldFocusAfterLoadRef,
-    focusAttemptedRef,
     setIsLoading,
   ]);
-
-  // Focus editor after loading completes for newly created notes
-  // This is separate from the loading effect because isNewlyCreated changes
-  // during loading (cleared by onNoteLoaded), causing the loading effect to re-run.
-  // Using refs ensures we capture the "should focus" intent before it's cleared,
-  // and only attempt focus once per new note.
-  useEffect(() => {
-    if (!isLoading && editor && shouldFocusAfterLoadRef.current && !focusAttemptedRef.current) {
-      focusAttemptedRef.current = true;
-
-      // Delay focus to ensure React has finished rendering
-      // Use TipTap's focus command which properly handles NodeViews
-      // Focus at 'start' to put cursor in the title heading
-      setTimeout(() => {
-        editor.commands.focus('start');
-        shouldFocusAfterLoadRef.current = false;
-      }, 100);
-    }
-  }, [isLoading, editor, shouldFocusAfterLoadRef, focusAttemptedRef]);
 
   return { showSyncIndicator };
 }
