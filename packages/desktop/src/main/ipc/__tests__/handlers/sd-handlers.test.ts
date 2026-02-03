@@ -124,7 +124,6 @@ describe('SD Handlers', () => {
       realMocks.database,
       realMocks.configManager,
       realMocks.appendLogManager,
-      realMocks.noteMoveManager,
       realMocks.diagnosticsManager,
       realMocks.backupManager,
       'test-profile-id'
@@ -291,7 +290,6 @@ describe('SD Handlers', () => {
         realMocks.database,
         realMocks.configManager,
         realMocks.appendLogManager,
-        realMocks.noteMoveManager,
         realMocks.diagnosticsManager,
         realMocks.backupManager,
         'test-profile-id',

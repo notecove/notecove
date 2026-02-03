@@ -89,7 +89,6 @@ describe('Note Query Handlers', () => {
       realMocks.database,
       realMocks.configManager,
       realMocks.appendLogManager,
-      realMocks.noteMoveManager,
       realMocks.diagnosticsManager,
       realMocks.backupManager,
       'test-profile-id'

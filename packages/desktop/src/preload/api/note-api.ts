@@ -28,21 +28,6 @@ export const noteApi = {
     ipcRenderer.invoke('note:togglePin', noteId) as Promise<void>,
   move: (noteId: string, newFolderId: string): Promise<void> =>
     ipcRenderer.invoke('note:move', noteId, newFolderId) as Promise<void>,
-  moveToSD: (
-    noteId: string,
-    sourceSdId: string,
-    targetSdId: string,
-    targetFolderId: string | null,
-    conflictResolution: 'replace' | 'keepBoth' | null
-  ): Promise<void> =>
-    ipcRenderer.invoke(
-      'note:moveToSD',
-      noteId,
-      sourceSdId,
-      targetSdId,
-      targetFolderId,
-      conflictResolution
-    ) as Promise<void>,
   getMetadata: (noteId: string): Promise<NoteMetadata> =>
     ipcRenderer.invoke('note:getMetadata', noteId) as Promise<NoteMetadata>,
   updateTitle: (noteId: string, title: string, contentText?: string): Promise<void> =>
@@ -115,14 +100,6 @@ export const noteApi = {
       success: boolean;
       filename?: string;
       error?: string;
-    }>,
-  checkExistsInSD: (
-    noteId: string,
-    targetSdId: string
-  ): Promise<{ exists: boolean; isDeleted: boolean }> =>
-    ipcRenderer.invoke('note:checkExistsInSD', noteId, targetSdId) as Promise<{
-      exists: boolean;
-      isDeleted: boolean;
     }>,
   getInfo: (noteId: string) =>
     ipcRenderer.invoke('note:getInfo', noteId) as Promise<{

@@ -2,7 +2,7 @@
  * Note Query Handlers
  *
  * IPC handlers for note query operations:
- * getMetadata, checkExistsInSD, list, search, counts, createSnapshot, getInfo, reloadFromCRDTLogs
+ * getMetadata, list, search, counts, createSnapshot, getInfo, reloadFromCRDTLogs
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
@@ -21,7 +21,6 @@ import type { SqliteDatabase } from '../../database';
  */
 export function registerNoteQueryHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:getMetadata', handleGetMetadata(ctx));
-  ipcMain.handle('note:checkExistsInSD', handleCheckNoteExistsInSD(ctx));
   ipcMain.handle('note:list', handleListNotes(ctx));
   ipcMain.handle('note:search', handleSearchNotes(ctx));
   ipcMain.handle('note:searchUnified', handleSearchUnified(ctx));
@@ -39,7 +38,6 @@ export function registerNoteQueryHandlers(ctx: HandlerContext): void {
  */
 export function unregisterNoteQueryHandlers(): void {
   ipcMain.removeHandler('note:getMetadata');
-  ipcMain.removeHandler('note:checkExistsInSD');
   ipcMain.removeHandler('note:list');
   ipcMain.removeHandler('note:search');
   ipcMain.removeHandler('note:searchUnified');
@@ -87,22 +85,6 @@ function handleGetMetadata(ctx: HandlerContext) {
       modifiedAt: crdtMetadata?.modified ?? note.modified,
       deleted: note.deleted,
     };
-  };
-}
-
-function handleCheckNoteExistsInSD(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    noteId: string,
-    targetSdId: string
-  ): Promise<{ exists: boolean; isDeleted: boolean }> => {
-    const note = await ctx.database.getNote(noteId);
-
-    if (note?.sdId !== targetSdId) {
-      return { exists: false, isDeleted: false };
-    }
-
-    return { exists: true, isDeleted: note.deleted };
   };
 }
 

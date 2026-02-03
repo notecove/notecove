@@ -76,8 +76,6 @@ describe('Handler Name', () => {
 The following test categories remain in `handlers.test.ts` and should be migrated over time:
 
 - Note search (comprehensive tests)
-- Note:moveToSD (detailed conflict resolution tests)
-- Recovery handlers (getStaleMoves, takeOverMove, cancelMove)
 - Comprehensive diagnostics tests
 - Note info and metadata tests
 - Image handlers tests

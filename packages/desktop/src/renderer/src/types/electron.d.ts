@@ -46,13 +46,6 @@ declare global {
         duplicate: (noteId: string) => Promise<string>;
         togglePin: (noteId: string) => Promise<void>;
         move: (noteId: string, newFolderId: string | null) => Promise<void>;
-        moveToSD: (
-          noteId: string,
-          sourceSdId: string,
-          targetSdId: string,
-          targetFolderId: string | null,
-          conflictResolution: 'replace' | 'keepBoth' | null
-        ) => Promise<void>;
         getMetadata: (noteId: string) => Promise<NoteMetadata>;
         updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
         list: (
@@ -91,10 +84,6 @@ declare global {
         createSnapshot: (
           noteId: string
         ) => Promise<{ success: boolean; filename?: string; error?: string }>;
-        checkExistsInSD: (
-          noteId: string,
-          targetSdId: string
-        ) => Promise<{ exists: boolean; isDeleted: boolean }>;
         getInfo: (noteId: string) => Promise<{
           id: string;
           title: string;
@@ -439,27 +428,6 @@ declare global {
           remoteMetricsEnabled?: boolean;
           datadogApiKey?: string;
         }) => Promise<void>;
-      };
-
-      recovery: {
-        getStaleMoves: () => Promise<
-          {
-            id: string;
-            noteId: string;
-            sourceSdUuid: string;
-            targetSdUuid: string;
-            targetFolderId: string | null;
-            state: string;
-            initiatedBy: string;
-            initiatedAt: number;
-            lastModified: number;
-            sourceSdPath: string;
-            targetSdPath: string;
-            error: string | null;
-          }[]
-        >;
-        takeOverMove: (moveId: string) => Promise<{ success: boolean; error?: string }>;
-        cancelMove: (moveId: string) => Promise<{ success: boolean; error?: string }>;
       };
 
       diagnostics: {

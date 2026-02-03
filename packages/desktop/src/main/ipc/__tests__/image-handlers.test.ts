@@ -261,16 +261,6 @@ interface MockAppendLogManager {
   writeNoteSnapshot: jest.Mock;
 }
 
-interface MockNoteMoveManager {
-  initiateMove: jest.Mock;
-  executeMove: jest.Mock;
-  recoverIncompleteMoves: jest.Mock;
-  cleanupOldMoves: jest.Mock;
-  getStaleMoves: jest.Mock;
-  takeOverMove: jest.Mock;
-  cancelMove: jest.Mock;
-}
-
 interface MockDiagnosticsManager {
   detectDuplicateNotes: jest.Mock;
   detectOrphanedCRDTFiles: jest.Mock;
@@ -300,7 +290,6 @@ describe('IPCHandlers - Image Operations', () => {
   let mockCRDTManager: MockCRDTManager;
   let mockConfigManager: MockConfigManager;
   let mockAppendLogManager: MockAppendLogManager;
-  let mockNoteMoveManager: MockNoteMoveManager;
   let mockDiagnosticsManager: MockDiagnosticsManager;
   let mockBackupManager: MockBackupManager;
   let registeredHandlers: Map<string, (...args: unknown[]) => unknown>;
@@ -382,16 +371,6 @@ describe('IPCHandlers - Image Operations', () => {
       writeNoteSnapshot: jest.fn(),
     };
 
-    mockNoteMoveManager = {
-      initiateMove: jest.fn(),
-      executeMove: jest.fn(),
-      recoverIncompleteMoves: jest.fn(),
-      cleanupOldMoves: jest.fn(),
-      getStaleMoves: jest.fn(),
-      takeOverMove: jest.fn(),
-      cancelMove: jest.fn(),
-    };
-
     mockDiagnosticsManager = {
       detectDuplicateNotes: jest.fn(),
       detectOrphanedCRDTFiles: jest.fn(),
@@ -432,7 +411,6 @@ describe('IPCHandlers - Image Operations', () => {
       mockDatabase as unknown as Database,
       mockConfigManager as never,
       mockAppendLogManager as never,
-      mockNoteMoveManager as never,
       mockDiagnosticsManager as never,
       mockBackupManager as never,
       'test-profile-id' // profileId for mentions

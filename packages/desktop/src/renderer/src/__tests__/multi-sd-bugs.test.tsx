@@ -53,7 +53,6 @@ const mockElectronAPI = {
     getDeletedNoteCount: jest.fn().mockResolvedValue(0),
     getCountForFolder: jest.fn().mockResolvedValue(0),
     emptyTrash: jest.fn().mockResolvedValue(undefined),
-    moveToSD: jest.fn().mockResolvedValue(undefined),
   },
   folder: {
     list: jest.fn().mockResolvedValue([]),

@@ -5,8 +5,8 @@
  * create, delete, restore, permanentDelete.
  *
  * See also:
- * - note-edit-handlers.ts for duplicate, togglePin, move, moveToSD, updateTitle
- * - note-query-handlers.ts for getMetadata, checkExistsInSD, list, search, counts, etc.
+ * - note-edit-handlers.ts for duplicate, togglePin, move, updateTitle
+ * - note-query-handlers.ts for getMetadata, list, search, counts, etc.
  */
 
 /* eslint-disable @typescript-eslint/require-await */

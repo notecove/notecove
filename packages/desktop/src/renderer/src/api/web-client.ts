@@ -269,7 +269,6 @@ export const webClient: typeof window.electronAPI = {
     move: async (noteId: string, newFolderId: string | null) => {
       await apiRequest('POST', `/api/notes/${noteId}/move`, { folderId: newFolderId });
     },
-    moveToSD: browserNotAvailable('note.moveToSD'),
     getMetadata: async (noteId: string) => {
       const response = await apiRequest<{
         id: string;
@@ -400,7 +399,6 @@ export const webClient: typeof window.electronAPI = {
       return 0;
     },
     createSnapshot: browserNotAvailable('note.createSnapshot'),
-    checkExistsInSD: browserNotAvailable('note.checkExistsInSD'),
     getInfo: async (_noteId: string) => {
       // Note info endpoint not exposed - return null (not available in web client)
       await Promise.resolve();
@@ -741,12 +739,6 @@ export const webClient: typeof window.electronAPI = {
   telemetry: {
     getSettings: browserNotAvailable('telemetry.getSettings'),
     updateSettings: browserNotAvailable('telemetry.updateSettings'),
-  },
-
-  recovery: {
-    getStaleMoves: browserNotAvailable('recovery.getStaleMoves'),
-    takeOverMove: browserNotAvailable('recovery.takeOverMove'),
-    cancelMove: browserNotAvailable('recovery.cancelMove'),
   },
 
   diagnostics: {

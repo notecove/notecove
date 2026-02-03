@@ -42,7 +42,6 @@ export const browserApiStub: typeof window.electronAPI = {
     duplicate: notImplemented('note.duplicate'),
     togglePin: notImplemented('note.togglePin'),
     move: notImplemented('note.move'),
-    moveToSD: notImplemented('note.moveToSD'),
     getMetadata: notImplemented('note.getMetadata'),
     updateTitle: notImplemented('note.updateTitle'),
     list: notImplemented('note.list'),
@@ -53,7 +52,6 @@ export const browserApiStub: typeof window.electronAPI = {
     getDeletedNoteCount: notImplemented('note.getDeletedNoteCount'),
     emptyTrash: notImplemented('note.emptyTrash'),
     createSnapshot: notImplemented('note.createSnapshot'),
-    checkExistsInSD: notImplemented('note.checkExistsInSD'),
     getInfo: notImplemented('note.getInfo'),
     reloadFromCRDTLogs: notImplemented('note.reloadFromCRDTLogs'),
     getSyncEvents: notImplemented('note.getSyncEvents'),
@@ -154,12 +152,6 @@ export const browserApiStub: typeof window.electronAPI = {
   telemetry: {
     getSettings: notImplemented('telemetry.getSettings'),
     updateSettings: notImplemented('telemetry.updateSettings'),
-  },
-
-  recovery: {
-    getStaleMoves: notImplemented('recovery.getStaleMoves'),
-    takeOverMove: notImplemented('recovery.takeOverMove'),
-    cancelMove: notImplemented('recovery.cancelMove'),
   },
 
   diagnostics: {

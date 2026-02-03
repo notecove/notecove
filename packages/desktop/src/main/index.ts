@@ -35,7 +35,6 @@ import { rmSync, existsSync, readdirSync } from 'fs';
 import { ConfigManager } from './config/manager';
 import { compress as zstdCompress, decompress as zstdDecompress } from './utils/compression';
 import { initializeTelemetry } from './telemetry/config';
-import { NoteMoveManager } from './note-move-manager';
 import { DiagnosticsManager } from './diagnostics-manager';
 import { BackupManager } from './backup-manager';
 import { getProfileStorage } from './profile-picker';
@@ -118,7 +117,6 @@ let cliServer: Awaited<ReturnType<typeof createCLIServer>> | null = null;
 let ipcHandlers: IPCHandlers | null = null;
 let storageManager: AppendLogManager | null = null;
 let crdtManager: CRDTManager | null = null;
-let noteMoveManager: NoteMoveManager | null = null;
 let diagnosticsManager: DiagnosticsManager | null = null;
 let backupManager: BackupManager | null = null;
 let sdMarker: SDMarker | null = null;
@@ -918,10 +916,6 @@ void app.whenReady().then(async () => {
       }
     };
 
-    // Initialize NoteMoveManager for atomic cross-SD moves
-    noteMoveManager = new NoteMoveManager(database, instanceId);
-    console.log('[Init] NoteMoveManager initialized');
-
     // Initialize DiagnosticsManager for advanced recovery diagnostics
     diagnosticsManager = new DiagnosticsManager(database);
     console.log('[Init] DiagnosticsManager initialized');
@@ -948,7 +942,6 @@ void app.whenReady().then(async () => {
       database,
       configManager,
       storageManager,
-      noteMoveManager,
       diagnosticsManager,
       backupManager,
       selectedProfileId ?? instanceId, // profileId for @-mentions
@@ -1337,12 +1330,6 @@ void app.whenReady().then(async () => {
       // Run image orphan cleanup (mark-and-sweep with 14-day grace period)
       console.log('[Init] Running image orphan cleanup...');
       await ipcHandlers?.runImageCleanup(14);
-
-      // Recover incomplete cross-SD note moves
-      console.log('[Init] Checking for incomplete note moves...');
-      await noteMoveManager?.recoverIncompleteMoves();
-      await noteMoveManager?.cleanupOldMoves();
-      console.log('[Init] Note move recovery completed');
 
       // Broadcast that all initial syncs are complete
       for (const window of BrowserWindow.getAllWindows()) {

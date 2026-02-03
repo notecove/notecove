@@ -121,12 +121,6 @@ describe('Browser API Stub', () => {
       });
     });
 
-    describe('recovery methods', () => {
-      it('should throw not implemented error for recovery.getStaleMoves', () => {
-        expect(() => browserApiStub.recovery.getStaleMoves()).toThrow('not yet implemented');
-      });
-    });
-
     describe('diagnostics methods', () => {
       it('should throw not implemented error for diagnostics.getDuplicateNotes', () => {
         expect(() => browserApiStub.diagnostics.getDuplicateNotes()).toThrow('not yet implemented');

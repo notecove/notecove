@@ -1,7 +1,7 @@
 /**
  * Diagnostics Handlers
  *
- * IPC handlers for diagnostics, backup, and recovery operations.
+ * IPC handlers for diagnostics and backup operations.
  */
 
 /* eslint-disable @typescript-eslint/require-await */
@@ -16,7 +16,6 @@ import type {
   OrphanedActivityLog,
 } from '../../diagnostics-manager';
 import type { BackupInfo } from '../../backup-manager';
-import type { NoteMove } from '@notecove/shared';
 
 /**
  * Register all diagnostics-related IPC handlers
@@ -25,11 +24,6 @@ export function registerDiagnosticsHandlers(ctx: HandlerContext): void {
   // Config operations
   ipcMain.handle('config:getDatabasePath', handleGetDatabasePath(ctx));
   ipcMain.handle('config:setDatabasePath', handleSetDatabasePath(ctx));
-
-  // Recovery operations
-  ipcMain.handle('recovery:getStaleMoves', handleGetStaleMoves(ctx));
-  ipcMain.handle('recovery:takeOverMove', handleTakeOverMove(ctx));
-  ipcMain.handle('recovery:cancelMove', handleCancelMove(ctx));
 
   // Diagnostics operations
   ipcMain.handle('diagnostics:getDuplicateNotes', handleGetDuplicateNotes(ctx));
@@ -61,10 +55,6 @@ export function registerDiagnosticsHandlers(ctx: HandlerContext): void {
 export function unregisterDiagnosticsHandlers(): void {
   ipcMain.removeHandler('config:getDatabasePath');
   ipcMain.removeHandler('config:setDatabasePath');
-
-  ipcMain.removeHandler('recovery:getStaleMoves');
-  ipcMain.removeHandler('recovery:takeOverMove');
-  ipcMain.removeHandler('recovery:cancelMove');
 
   ipcMain.removeHandler('diagnostics:getDuplicateNotes');
   ipcMain.removeHandler('diagnostics:getOrphanedCRDTFiles');
@@ -101,42 +91,6 @@ function handleGetDatabasePath(ctx: HandlerContext) {
 function handleSetDatabasePath(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, path: string): Promise<void> => {
     await ctx.configManager.setDatabasePath(path);
-  };
-}
-
-// =============================================================================
-// Recovery Handler Factories
-// =============================================================================
-
-function handleGetStaleMoves(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent): Promise<NoteMove[]> => {
-    return await ctx.noteMoveManager.getStaleMoves();
-  };
-}
-
-function handleTakeOverMove(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    moveId: string
-  ): Promise<{ success: boolean; error?: string }> => {
-    const result = await ctx.noteMoveManager.takeOverMove(moveId);
-    if (result.error) {
-      return { success: result.success, error: result.error };
-    }
-    return { success: result.success };
-  };
-}
-
-function handleCancelMove(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    moveId: string
-  ): Promise<{ success: boolean; error?: string }> => {
-    const result = await ctx.noteMoveManager.cancelMove(moveId);
-    if (result.error) {
-      return { success: result.success, error: result.error };
-    }
-    return { success: result.success };
   };
 }
 

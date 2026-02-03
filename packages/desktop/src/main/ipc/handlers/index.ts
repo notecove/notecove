@@ -9,7 +9,6 @@ import { BrowserWindow } from 'electron';
 import type { Database, AppendLogManager } from '@notecove/shared';
 import type { CRDTManager } from '../../crdt';
 import type { ConfigManager } from '../../config/manager';
-import type { NoteMoveManager } from '../../note-move-manager';
 import type { DiagnosticsManager } from '../../diagnostics-manager';
 import type { BackupManager } from '../../backup-manager';
 import type {
@@ -113,7 +112,6 @@ export class IPCHandlers {
     database: Database,
     configManager: ConfigManager,
     storageManager: AppendLogManager,
-    noteMoveManager: NoteMoveManager,
     diagnosticsManager: DiagnosticsManager,
     backupManager: BackupManager,
     profileId: string,
@@ -143,7 +141,6 @@ export class IPCHandlers {
       database,
       configManager,
       storageManager,
-      noteMoveManager,
       diagnosticsManager,
       backupManager,
       profileId,

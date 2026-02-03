@@ -11,7 +11,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { noteApi, historyApi, tagApi, linkApi } from './api/note-api';
 import { folderApi } from './api/folder-api';
 import { sdApi } from './api/sd-api';
-import { syncApi, recoveryApi, pollingApi } from './api/sync-api';
+import { syncApi, pollingApi } from './api/sync-api';
 import {
   appStateApi,
   configApi,
@@ -81,9 +81,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Telemetry operations
   telemetry: telemetryApi,
-
-  // Recovery operations
-  recovery: recoveryApi,
 
   // Diagnostics operations
   diagnostics: diagnosticsApi,

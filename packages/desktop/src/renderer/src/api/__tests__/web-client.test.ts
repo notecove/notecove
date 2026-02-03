@@ -234,10 +234,6 @@ describe('Web Client', () => {
       it('should throw for config.getDatabasePath', () => {
         expect(() => webClient.config.getDatabasePath()).toThrow('not available in browser mode');
       });
-
-      it('should throw for recovery.getStaleMoves', () => {
-        expect(() => webClient.recovery.getStaleMoves()).toThrow('not available in browser mode');
-      });
     });
 
     describe('noopSubscription handlers', () => {
@@ -386,20 +382,6 @@ describe('Web Client', () => {
 
       it('should throw for diagnostics.importOrphanedCRDT', () => {
         expect(() => webClient.diagnostics.importOrphanedCRDT('note-1', 1)).toThrow(
-          'not available in browser mode'
-        );
-      });
-    });
-
-    describe('recovery browserNotAvailable', () => {
-      it('should throw for recovery.takeOverMove', () => {
-        expect(() => webClient.recovery.takeOverMove('move-1')).toThrow(
-          'not available in browser mode'
-        );
-      });
-
-      it('should throw for recovery.cancelMove', () => {
-        expect(() => webClient.recovery.cancelMove('move-1')).toThrow(
           'not available in browser mode'
         );
       });

@@ -10,7 +10,6 @@
 import type { CRDTManager } from '../../../crdt';
 import type { Database, AppendLogManager } from '@notecove/shared';
 import type { ConfigManager } from '../../../config/manager';
-import type { NoteMoveManager } from '../../../note-move-manager';
 import type { DiagnosticsManager } from '../../../diagnostics-manager';
 import type { BackupManager } from '../../../backup-manager';
 
@@ -133,16 +132,6 @@ export interface MockAppendLogManager {
   writeNoteSnapshot: jest.Mock;
   loadNote: jest.Mock;
   loadTask: jest.Mock;
-}
-
-export interface MockNoteMoveManager {
-  initiateMove: jest.Mock;
-  executeMove: jest.Mock;
-  recoverIncompleteMoves: jest.Mock;
-  cleanupOldMoves: jest.Mock;
-  getStaleMoves: jest.Mock;
-  takeOverMove: jest.Mock;
-  cancelMove: jest.Mock;
 }
 
 export interface MockDiagnosticsManager {
@@ -359,21 +348,6 @@ export function createMockAppendLogManager(): MockAppendLogManager {
 }
 
 /**
- * Create a mock NoteMoveManager
- */
-export function createMockNoteMoveManager(): MockNoteMoveManager {
-  return {
-    initiateMove: jest.fn(),
-    executeMove: jest.fn(),
-    recoverIncompleteMoves: jest.fn(),
-    cleanupOldMoves: jest.fn(),
-    getStaleMoves: jest.fn().mockResolvedValue([]),
-    takeOverMove: jest.fn(),
-    cancelMove: jest.fn(),
-  };
-}
-
-/**
  * Create a mock DiagnosticsManager
  */
 export function createMockDiagnosticsManager(): MockDiagnosticsManager {
@@ -418,7 +392,6 @@ export interface AllMocks {
   database: MockDatabase;
   configManager: MockConfigManager;
   appendLogManager: MockAppendLogManager;
-  noteMoveManager: MockNoteMoveManager;
   diagnosticsManager: MockDiagnosticsManager;
   backupManager: MockBackupManager;
   getDeletionLogger: jest.Mock;
@@ -433,7 +406,6 @@ export function createAllMocks(): AllMocks {
   const database = createMockDatabase();
   const configManager = createMockConfigManager();
   const appendLogManager = createMockAppendLogManager();
-  const noteMoveManager = createMockNoteMoveManager();
   const diagnosticsManager = createMockDiagnosticsManager();
   const backupManager = createMockBackupManager();
 
@@ -451,7 +423,6 @@ export function createAllMocks(): AllMocks {
     database,
     configManager,
     appendLogManager,
-    noteMoveManager,
     diagnosticsManager,
     backupManager,
     getDeletionLogger,
@@ -470,7 +441,6 @@ export function castMocksToReal(mocks: AllMocks): {
   database: Database;
   configManager: ConfigManager;
   appendLogManager: AppendLogManager;
-  noteMoveManager: NoteMoveManager;
   diagnosticsManager: DiagnosticsManager;
   backupManager: BackupManager;
 } {
@@ -479,7 +449,6 @@ export function castMocksToReal(mocks: AllMocks): {
     database: mocks.database as unknown as Database,
     configManager: mocks.configManager as unknown as ConfigManager,
     appendLogManager: mocks.appendLogManager as unknown as AppendLogManager,
-    noteMoveManager: mocks.noteMoveManager as unknown as NoteMoveManager,
     diagnosticsManager: mocks.diagnosticsManager as unknown as DiagnosticsManager,
     backupManager: mocks.backupManager as unknown as BackupManager,
   };

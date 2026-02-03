@@ -41,7 +41,6 @@ import {
   CheckBox as TaskIcon,
 } from '@mui/icons-material';
 import { DraggableNoteItem } from './DraggableNoteItem';
-import { CrossSDConflictDialog } from './CrossSDConflictDialog';
 import { extractTags, buildFolderPath, getFolderPathForNote } from '@notecove/shared';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { ExportProgressDialog } from '../ExportProgressDialog/ExportProgressDialog';
@@ -216,22 +215,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       sdId: string;
       sdName: string;
       folders: { id: string; name: string; parentId: string | null; sdId: string }[];
-    }[]
-  >([]);
-
-  // Cross-SD conflict dialog state
-  const [conflictDialogOpen, setConflictDialogOpen] = useState(false);
-  const [conflictNote, setConflictNote] = useState<{
-    noteId: string;
-    noteTitle: string;
-    targetSdName: string;
-  } | null>(null);
-  const [pendingMoves, setPendingMoves] = useState<
-    {
-      noteId: string;
-      sourceSdId: string;
-      targetSdId: string;
-      targetFolderId: string | null;
     }[]
   >([]);
 
@@ -1362,28 +1345,32 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     });
   }, [contextMenu, handleContextMenuClose]);
 
-  // Handle "Move to..." from context menu
+  // Handle "Move to..." from context menu (same-SD folders only)
   const handleMoveToFromMenu = useCallback(async () => {
     if (!contextMenu) return;
 
     const { noteId } = contextMenu;
     handleContextMenuClose();
 
-    // Load folders from all SDs
+    // Get the note's current SD
+    const note = notes.find((n) => n.id === noteId);
+    const noteSdId = note?.sdId ?? activeSdId ?? '';
+
+    // Load folders from this SD only
     try {
-      const allFolders = await window.electronAPI.folder.listAll();
-      // Filter out deleted folders
-      const activeFolders = allFolders.map((sd) => ({
-        ...sd,
-        folders: sd.folders.filter((f) => !f.deleted),
-      }));
+      const folders = await window.electronAPI.folder.list(noteSdId);
+      // Filter out deleted folders, wrap in the allFolders format
+      const activeFolders = [
+        {
+          sdId: noteSdId,
+          sdName: '', // Not needed for single-SD view
+          folders: folders.filter((f) => !f.deleted),
+        },
+      ];
       setAvailableFolders(activeFolders);
       setNoteToMove(noteId);
-
-      // Get current note's folder and SD to pre-select
-      const note = notes.find((n) => n.id === noteId);
       setSelectedDestinationFolder(note?.folderId ?? null);
-      setSelectedDestinationSdId(note?.sdId ?? activeSdId ?? '');
+      setSelectedDestinationSdId(noteSdId);
 
       setMoveDialogOpen(true);
     } catch (err) {
@@ -1392,119 +1379,31 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
   }, [contextMenu, handleContextMenuClose, activeSdId, notes]);
 
-  // Handle move confirmation
+  // Handle move confirmation (same-SD only)
   const handleConfirmMove = useCallback(async () => {
-    if (!noteToMove || selectedDestinationSdId === null) return;
+    if (!noteToMove) return;
 
     try {
       // If multi-select is active, move all selected notes
       const notesToMove = selectedNoteIds.size > 0 ? Array.from(selectedNoteIds) : [noteToMove];
 
-      // Get the source SD of the notes
-      const sourceNote = notes.find((n) => n.id === noteToMove);
-      if (!sourceNote) {
-        throw new Error('Source note not found');
-      }
-      const sourceSdId = sourceNote.sdId;
+      await Promise.all(
+        notesToMove.map((id) => window.electronAPI.note.move(id, selectedDestinationFolder))
+      );
+      console.log('[NotesListPanel] Notes moved:', notesToMove, 'to', selectedDestinationFolder);
 
-      // Check if this is a cross-SD move
-      const isCrossSdMove = sourceSdId !== selectedDestinationSdId;
-
-      if (isCrossSdMove) {
-        // Cross-SD move - check for conflicts first
-        let conflictFound = false;
-
-        // Check each note for conflicts
-        for (const noteId of notesToMove) {
-          const conflictCheck = await window.electronAPI.note.checkExistsInSD(
-            noteId,
-            selectedDestinationSdId
-          );
-
-          if (conflictCheck.exists && !conflictCheck.isDeleted) {
-            // Note exists and is NOT in Recently Deleted - show conflict dialog
-            const note = notes.find((n) => n.id === noteId);
-            const targetSd = availableFolders.find((sd) => sd.sdId === selectedDestinationSdId);
-
-            setConflictNote({
-              noteId: noteId,
-              noteTitle: note?.title ?? 'Untitled',
-              targetSdName: targetSd?.sdName ?? 'Unknown SD',
-            });
-
-            // Store pending moves for after conflict resolution
-            setPendingMoves(
-              notesToMove.map((id) => ({
-                noteId: id,
-                sourceSdId: sourceSdId,
-                targetSdId: selectedDestinationSdId,
-                targetFolderId: selectedDestinationFolder,
-              }))
-            );
-
-            setConflictDialogOpen(true);
-            conflictFound = true;
-            break; // Only show dialog for first conflict
-          }
-        }
-
-        // If no conflicts (or all conflicts are in Recently Deleted), proceed with moves
-        if (!conflictFound) {
-          await Promise.all(
-            notesToMove.map((id) =>
-              window.electronAPI.note.moveToSD(
-                id,
-                sourceSdId,
-                selectedDestinationSdId,
-                selectedDestinationFolder,
-                'replace' // Auto-replace if in Recently Deleted, or no conflict
-              )
-            )
-          );
-          console.log(
-            '[NotesListPanel] Notes moved cross-SD:',
-            notesToMove,
-            'from',
-            sourceSdId,
-            'to',
-            selectedDestinationSdId,
-            'folder',
-            selectedDestinationFolder
-          );
-
-          setMoveDialogOpen(false);
-          setNoteToMove(null);
-          setSelectedDestinationFolder(null);
-          setSelectedDestinationSdId(null);
-          setSelectedNoteIds(new Set());
-        }
-      } else {
-        // Same-SD move - use regular move
-        await Promise.all(
-          notesToMove.map((id) => window.electronAPI.note.move(id, selectedDestinationFolder))
-        );
-        console.log('[NotesListPanel] Notes moved:', notesToMove, 'to', selectedDestinationFolder);
-
-        setMoveDialogOpen(false);
-        setNoteToMove(null);
-        setSelectedDestinationFolder(null);
-        setSelectedDestinationSdId(null);
-        setSelectedNoteIds(new Set());
-      }
+      setMoveDialogOpen(false);
+      setNoteToMove(null);
+      setSelectedDestinationFolder(null);
+      setSelectedDestinationSdId(null);
+      setSelectedNoteIds(new Set());
 
       // Note: The notes list will be updated automatically via note:moved event
     } catch (err) {
       console.error('Failed to move note:', err);
       setError(err instanceof Error ? err.message : 'Failed to move note');
     }
-  }, [
-    noteToMove,
-    selectedDestinationFolder,
-    selectedDestinationSdId,
-    selectedNoteIds,
-    notes,
-    availableFolders,
-  ]);
+  }, [noteToMove, selectedDestinationFolder, selectedNoteIds]);
 
   // Handle move dialog close
   const handleCancelMove = useCallback(() => {
@@ -1515,60 +1414,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     setSelectedNoteIds(new Set()); // Clear multiselect
     lastSelectedIndexRef.current = -1;
   }, []);
-
-  // Handle conflict resolution
-  const handleConflictResolution = useCallback(
-    async (resolution: 'replace' | 'keepBoth' | 'cancel') => {
-      try {
-        if (resolution === 'cancel') {
-          // User cancelled - close dialogs and clear selection
-          setConflictDialogOpen(false);
-          setConflictNote(null);
-          setPendingMoves([]);
-          setMoveDialogOpen(false);
-          setNoteToMove(null);
-          setSelectedDestinationFolder(null);
-          setSelectedDestinationSdId(null);
-          setSelectedNoteIds(new Set()); // Clear multiselect
-          lastSelectedIndexRef.current = -1;
-          return;
-        }
-
-        // Execute all pending moves with the chosen resolution
-        await Promise.all(
-          pendingMoves.map((move) =>
-            window.electronAPI.note.moveToSD(
-              move.noteId,
-              move.sourceSdId,
-              move.targetSdId,
-              move.targetFolderId,
-              resolution
-            )
-          )
-        );
-
-        console.log(
-          '[NotesListPanel] Cross-SD moves completed with resolution:',
-          resolution,
-          pendingMoves
-        );
-
-        // Close both dialogs and cleanup
-        setConflictDialogOpen(false);
-        setConflictNote(null);
-        setPendingMoves([]);
-        setMoveDialogOpen(false);
-        setNoteToMove(null);
-        setSelectedDestinationFolder(null);
-        setSelectedDestinationSdId(null);
-        setSelectedNoteIds(new Set());
-      } catch (err) {
-        console.error('Failed to complete cross-SD moves:', err);
-        setError(err instanceof Error ? err.message : 'Failed to move notes');
-      }
-    },
-    [pendingMoves]
-  );
 
   // Format date for display - locale-based timestamps
   const formatDate = (timestamp: number): string => {
@@ -2015,16 +1860,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           </Button>
         </DialogActions>
       </Dialog>
-
-      {/* Cross-SD Conflict Dialog */}
-      {conflictNote && (
-        <CrossSDConflictDialog
-          open={conflictDialogOpen}
-          noteTitle={conflictNote.noteTitle}
-          targetSdName={conflictNote.targetSdName}
-          onResolve={handleConflictResolution}
-        />
-      )}
 
       {/* Export Progress Dialog */}
       <ExportProgressDialog

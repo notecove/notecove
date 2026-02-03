@@ -23,7 +23,6 @@ import {
 } from '@mui/material';
 import { Tree, type NodeModel, type DropOptions } from '@minoru/react-dnd-treeview';
 import { DroppableFolderNode } from './DroppableFolderNode';
-import { CrossSDConfirmDialog } from '../NotesListPanel/CrossSDConfirmDialog';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FolderIcon from '@mui/icons-material/Folder';
@@ -478,21 +477,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
     open: false,
     sdId: '',
     noteCount: 0,
-  });
-
-  // Cross-SD confirmation dialog state
-  const [crossSDDialog, setCrossSDDialog] = useState<{
-    open: boolean;
-    noteIds: string[];
-    sourceSdId: string;
-    targetSdId: string;
-    targetFolderId: string | null;
-  }>({
-    open: false,
-    noteIds: [],
-    sourceSdId: '',
-    targetSdId: '',
-    targetFolderId: null,
   });
 
   useEffect(() => {
@@ -1434,23 +1418,11 @@ export const FolderTree: FC<FolderTreeProps> = ({
         // After restoring, we'll continue to move them to the target folder below
       }
 
-      // Check if this is a cross-SD operation
-      // Only treat as cross-SD if both IDs are defined and different
-      const isCrossSD = effectiveSourceSdId !== targetSdId;
-
-      if (isCrossSD) {
-        console.log('[FolderTree] Cross-SD operation detected:', {
+      // Block cross-SD drag-drop (cross-SD operations use "Duplicate to..." instead)
+      if (effectiveSourceSdId !== targetSdId) {
+        console.log('[FolderTree] Cross-SD drag-drop blocked:', {
           sourceSdId: effectiveSourceSdId,
           targetSdId,
-        });
-
-        // Show confirmation dialog for cross-SD move
-        setCrossSDDialog({
-          open: true,
-          noteIds,
-          sourceSdId: effectiveSourceSdId,
-          targetSdId,
-          targetFolderId: actualFolderId,
         });
         return;
       }
@@ -1464,38 +1436,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
     } catch (err) {
       console.error('[FolderTree] Failed to move notes:', err);
     }
-  };
-
-  // Handle cross-SD confirmation
-  const handleCrossSDConfirm = async (): Promise<void> => {
-    const { noteIds, sourceSdId, targetSdId, targetFolderId } = crossSDDialog;
-
-    // Close dialog
-    setCrossSDDialog({ ...crossSDDialog, open: false });
-
-    try {
-      // Move each note to target SD
-      // TODO: Handle conflicts - for now, we pass null (no conflict resolution)
-      // Full conflict handling will be implemented when backend supports it
-      await Promise.all(
-        noteIds.map((noteId) =>
-          window.electronAPI.note.moveToSD(noteId, sourceSdId, targetSdId, targetFolderId, null)
-        )
-      );
-
-      console.log('[FolderTree] Cross-SD move completed:', {
-        noteIds,
-        sourceSdId,
-        targetSdId,
-        targetFolderId,
-      });
-    } catch (err) {
-      console.error('[FolderTree] Failed to move notes across SDs:', err);
-    }
-  };
-
-  const handleCrossSDCancel = (): void => {
-    setCrossSDDialog({ ...crossSDDialog, open: false });
   };
 
   // Determine if all folders are expanded (but not if user explicitly collapsed all)
@@ -1953,29 +1893,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
           )}
         </DialogActions>
       </Dialog>
-
-      {/* Cross-SD Move Confirmation Dialog */}
-      {crossSDDialog.open && (
-        <CrossSDConfirmDialog
-          open={crossSDDialog.open}
-          noteCount={crossSDDialog.noteIds.length}
-          sourceSdName={
-            sds.find((sd) => sd.id === crossSDDialog.sourceSdId)?.name ?? crossSDDialog.sourceSdId
-          }
-          targetSdName={
-            sds.find((sd) => sd.id === crossSDDialog.targetSdId)?.name ?? crossSDDialog.targetSdId
-          }
-          targetFolderName={
-            crossSDDialog.targetFolderId
-              ? (folders.find((f) => f.id === crossSDDialog.targetFolderId)?.name ?? null)
-              : null
-          }
-          onConfirm={() => {
-            void handleCrossSDConfirm();
-          }}
-          onCancel={handleCrossSDCancel}
-        />
-      )}
 
       {/* SD Context Menu */}
       <Menu

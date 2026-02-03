@@ -1,5 +1,7 @@
 /**
  * Recovery Settings Tests
+ *
+ * Tests for the backup management UI in RecoverySettings component.
  */
 
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -8,556 +10,524 @@ import { RecoverySettings } from '../RecoverySettings';
 
 // Mock window.electronAPI
 const mockElectronAPI = {
-  recovery: {
-    getStaleMoves: jest.fn(),
-    takeOverMove: jest.fn(),
-    cancelMove: jest.fn(),
-    getBackups: jest.fn().mockResolvedValue([]),
-    restoreFromBackup: jest.fn(),
+  backup: {
+    listBackups: jest.fn().mockResolvedValue([]),
+    createManualBackup: jest.fn().mockResolvedValue(undefined),
+    restoreFromBackup: jest.fn().mockResolvedValue(undefined),
+    restoreFromCustomPath: jest.fn().mockResolvedValue(undefined),
+    deleteBackup: jest.fn().mockResolvedValue(undefined),
   },
   sd: {
     list: jest.fn().mockResolvedValue([]),
-  },
-  user: {
-    getCurrentProfile: jest.fn().mockResolvedValue({
-      profileId: 'test-profile-id',
-      username: 'Test User',
-      handle: '@testuser',
-    }),
-    onProfileChanged: jest.fn(() => () => {
-      /* unsubscribe */
-    }),
+    selectPath: jest.fn().mockResolvedValue(null),
   },
 };
 
 // Set up window.electronAPI before tests
 beforeAll(() => {
   (global as any).window.electronAPI = mockElectronAPI;
+  // Suppress window.confirm in tests
+  jest.spyOn(window, 'confirm').mockReturnValue(true);
 });
+
+afterAll(() => {
+  jest.restoreAllMocks();
+});
+
+const sampleBackup = {
+  backupId: 'backup-1',
+  sdUuid: 'sd-uuid-1',
+  sdName: 'My Notes',
+  timestamp: 1700000000000,
+  noteCount: 42,
+  folderCount: 5,
+  sizeBytes: 1048576, // 1 MB
+  isPacked: false,
+  description: 'Before major update',
+  backupPath: '/path/to/backup',
+};
+
+const samplePackedBackup = {
+  backupId: 'backup-2',
+  sdUuid: 'sd-uuid-1',
+  sdName: 'My Notes',
+  timestamp: 1700100000000,
+  noteCount: 50,
+  folderCount: 6,
+  sizeBytes: 524288, // 512 KB
+  isPacked: true,
+  description: undefined,
+  backupPath: '/path/to/packed-backup',
+};
+
+const sampleStorageDirs = [
+  { id: 'sd-1', name: 'My Notes', path: '/path/to/notes' },
+  { id: 'sd-2', name: 'Work Notes', path: '/path/to/work' },
+];
 
 describe('RecoverySettings', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockElectronAPI.backup.listBackups.mockResolvedValue([]);
+    mockElectronAPI.sd.list.mockResolvedValue([]);
   });
 
-  describe('Loading and Display', () => {
-    it('should show loading state initially', () => {
-      mockElectronAPI.recovery.getStaleMoves.mockReturnValue(
-        new Promise(() => {
-          /* never resolves */
-        })
+  describe('Initial Rendering', () => {
+    it('should display the heading', async () => {
+      render(<RecoverySettings />);
+
+      expect(screen.getByText('Backups & Recovery')).toBeInTheDocument();
+
+      // Wait for async loads to complete
+      await waitFor(() => {
+        expect(mockElectronAPI.backup.listBackups).toHaveBeenCalled();
+      });
+    });
+
+    it('should load backups and storage dirs on mount', async () => {
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.backup.listBackups).toHaveBeenCalledTimes(1);
+        expect(mockElectronAPI.sd.list).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('should show empty state when no backups exist', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([]);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('No backups found. Create your first backup to protect your data.')
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should show backup count', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup, samplePackedBackup]);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Available Backups (2)')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Backup Table Display', () => {
+    it('should display backup details in the table', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup]);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
+        expect(screen.getByText('42')).toBeInTheDocument();
+        expect(screen.getByText('1.0 MB')).toBeInTheDocument();
+        expect(screen.getByText('Before major update')).toBeInTheDocument();
+      });
+    });
+
+    it('should show "Packed" chip for packed backups', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([samplePackedBackup]);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Packed')).toBeInTheDocument();
+      });
+    });
+
+    it('should show "No description" for backups without description', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([samplePackedBackup]);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(screen.getByText('No description')).toBeInTheDocument();
+      });
+    });
+
+    it('should display multiple backups', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup, samplePackedBackup]);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Available Backups (2)')).toBeInTheDocument();
+        expect(screen.getByText('Before major update')).toBeInTheDocument();
+        expect(screen.getByText('512.0 KB')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Create Backup', () => {
+    it('should disable Create Backup button when no storage dirs exist', async () => {
+      mockElectronAPI.sd.list.mockResolvedValue([]);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        const createButton = screen.getByRole('button', { name: /Create Backup/i });
+        expect(createButton).toBeDisabled();
+      });
+    });
+
+    it('should open create backup dialog', async () => {
+      mockElectronAPI.sd.list.mockResolvedValue(sampleStorageDirs);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Create Backup/i })).not.toBeDisabled();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Create Backup/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Create Backup', { selector: 'h2' })).toBeInTheDocument();
+        expect(screen.getByLabelText(/Description/i)).toBeInTheDocument();
+      });
+    });
+
+    it('should create backup successfully', async () => {
+      mockElectronAPI.sd.list.mockResolvedValue(sampleStorageDirs);
+      mockElectronAPI.backup.createManualBackup.mockResolvedValue(undefined);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Create Backup/i })).not.toBeDisabled();
+      });
+
+      // Open dialog
+      fireEvent.click(screen.getByRole('button', { name: /Create Backup/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Create Backup', { selector: 'h2' })).toBeInTheDocument();
+      });
+
+      // Click create - the first SD should already be selected
+      const dialogCreateButton = screen.getAllByRole('button', { name: /Create Backup/i });
+      // The dialog's create button is the one inside the dialog (last one)
+      fireEvent.click(dialogCreateButton[dialogCreateButton.length - 1]!);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.backup.createManualBackup).toHaveBeenCalledWith(
+          'sd-1',
+          false,
+          undefined,
+          undefined
+        );
+        // Should reload backups after creation
+        expect(mockElectronAPI.backup.listBackups).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('should show error when backup creation fails', async () => {
+      mockElectronAPI.sd.list.mockResolvedValue(sampleStorageDirs);
+      mockElectronAPI.backup.createManualBackup.mockRejectedValue(
+        new Error('Disk space insufficient')
       );
 
       render(<RecoverySettings />);
 
-      expect(screen.getByText('Loading diagnostic information...')).toBeInTheDocument();
-    });
-
-    it('should display success message when no stuck operations', async () => {
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue([]);
-
-      render(<RecoverySettings />);
-
       await waitFor(() => {
-        expect(screen.getByText('No Issues Detected')).toBeInTheDocument();
-        expect(
-          screen.getByText('All move operations are completing normally.')
-        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Create Backup/i })).not.toBeDisabled();
       });
 
-      expect(mockElectronAPI.recovery.getStaleMoves).toHaveBeenCalled();
-    });
-
-    it('should display stuck operations when they exist', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000, // 10 minutes ago
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue(staleMoves);
-
-      render(<RecoverySettings />);
+      fireEvent.click(screen.getByRole('button', { name: /Create Backup/i }));
 
       await waitFor(() => {
-        expect(screen.getByText('Stuck Operations Detected')).toBeInTheDocument();
-        expect(screen.getByText(/Found 1 incomplete move operation/)).toBeInTheDocument();
+        expect(screen.getByText('Create Backup', { selector: 'h2' })).toBeInTheDocument();
       });
 
-      // Check if note ID is displayed
-      expect(screen.getByText(/Note: note-1/)).toBeInTheDocument();
-
-      // Check if state is displayed
-      expect(screen.getByText('copying_files')).toBeInTheDocument();
-
-      // Check if instance is displayed
-      expect(screen.getByText(/Instance: instance-123/)).toBeInTheDocument();
-    });
-
-    it('should display multiple stuck operations', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000,
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-        {
-          id: 'move-2',
-          noteId: 'note-2',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: 'folder-1',
-          state: 'updating_db',
-          initiatedBy: 'instance-456',
-          initiatedAt: Date.now() - 900000,
-          lastModified: Date.now() - 900000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: 'Database update failed',
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue(staleMoves);
-
-      render(<RecoverySettings />);
+      const dialogCreateButton = screen.getAllByRole('button', { name: /Create Backup/i });
+      fireEvent.click(dialogCreateButton[dialogCreateButton.length - 1]!);
 
       await waitFor(() => {
-        expect(screen.getByText(/Found 2 incomplete move operations/)).toBeInTheDocument();
-      });
-
-      expect(screen.getByText(/Note: note-1/)).toBeInTheDocument();
-      expect(screen.getByText(/Note: note-2/)).toBeInTheDocument();
-      expect(screen.getByText(/Error: Database update failed/)).toBeInTheDocument();
-    });
-
-    it('should format age correctly for minutes', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 420000, // 7 minutes ago
-          lastModified: Date.now() - 420000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue(staleMoves);
-
-      render(<RecoverySettings />);
-
-      await waitFor(() => {
-        expect(screen.getByText(/Age: 7m ago/)).toBeInTheDocument();
-      });
-    });
-
-    it('should format age correctly for hours and minutes', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 7380000, // 2 hours 3 minutes ago
-          lastModified: Date.now() - 7380000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue(staleMoves);
-
-      render(<RecoverySettings />);
-
-      await waitFor(() => {
-        expect(screen.getByText(/Age: 2h 3m ago/)).toBeInTheDocument();
+        expect(screen.getByText('Disk space insufficient')).toBeInTheDocument();
       });
     });
   });
 
-  describe('Take Over Functionality', () => {
-    it('should open confirmation dialog when Take Over is clicked', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000,
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue(staleMoves);
+  describe('Restore Backup', () => {
+    it('should open restore dialog when restore icon is clicked', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup]);
 
       render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Note: note-1/)).toBeInTheDocument();
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
       });
 
-      const takeOverButton = screen.getByRole('button', { name: /Take Over/i });
-      fireEvent.click(takeOverButton);
+      const restoreButton = screen.getByTitle('Restore');
+      fireEvent.click(restoreButton);
 
       await waitFor(() => {
-        expect(screen.getByText('Take Over Move Operation')).toBeInTheDocument();
-        expect(
-          screen.getByText(/Are you sure you want to take over this move operation/)
-        ).toBeInTheDocument();
-      });
-
-      // Verify move details are shown in dialog
-      expect(screen.getByText(/Note ID:/)).toBeInTheDocument();
-      expect(screen.getByText(/State:/)).toBeInTheDocument();
-      expect(screen.getByText(/Original Instance:/)).toBeInTheDocument();
-    });
-
-    it('should successfully complete take over', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000,
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValueOnce(staleMoves);
-      mockElectronAPI.recovery.takeOverMove.mockResolvedValue({ success: true });
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValueOnce([]); // After takeover
-
-      render(<RecoverySettings />);
-
-      await waitFor(() => {
-        expect(screen.getByText(/Note: note-1/)).toBeInTheDocument();
-      });
-
-      const takeOverButton = screen.getByRole('button', { name: /Take Over/i });
-      fireEvent.click(takeOverButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Take Over Move Operation')).toBeInTheDocument();
-      });
-
-      const completeMoveButton = screen.getByRole('button', { name: /Complete Move/i });
-      fireEvent.click(completeMoveButton);
-
-      await waitFor(() => {
-        expect(mockElectronAPI.recovery.takeOverMove).toHaveBeenCalledWith('move-1');
-        expect(mockElectronAPI.recovery.getStaleMoves).toHaveBeenCalledTimes(2);
-      });
-
-      // Should close dialog and refresh list
-      await waitFor(() => {
-        expect(screen.queryByText('Take Over Move Operation')).not.toBeInTheDocument();
-        expect(screen.getByText('No Issues Detected')).toBeInTheDocument();
+        expect(screen.getByText('Restore Backup')).toBeInTheDocument();
+        expect(screen.getByText(/Storage Directory:/)).toBeInTheDocument();
       });
     });
 
-    it('should show error when take over fails', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000,
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue(staleMoves);
-      mockElectronAPI.recovery.takeOverMove.mockResolvedValue({
-        success: false,
-        error: 'Cannot access source SD',
-      });
+    it('should restore backup successfully', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup]);
+      mockElectronAPI.backup.restoreFromBackup.mockResolvedValue(undefined);
 
       render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Note: note-1/)).toBeInTheDocument();
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
       });
 
-      const takeOverButton = screen.getByRole('button', { name: /Take Over/i });
-      fireEvent.click(takeOverButton);
+      // Open restore dialog
+      fireEvent.click(screen.getByTitle('Restore'));
 
       await waitFor(() => {
-        expect(screen.getByText('Take Over Move Operation')).toBeInTheDocument();
+        expect(screen.getByText('Restore Backup')).toBeInTheDocument();
       });
 
-      const completeMoveButton = screen.getByRole('button', { name: /Complete Move/i });
-      fireEvent.click(completeMoveButton);
+      // Enter restore path
+      const pathInput = screen.getByPlaceholderText('/path/to/restore/location');
+      fireEvent.change(pathInput, { target: { value: '/restore/here' } });
+
+      // Click restore
+      const restoreSubmit = screen.getByRole('button', { name: 'Restore' });
+      fireEvent.click(restoreSubmit);
 
       await waitFor(() => {
-        expect(
-          screen.getByText(/Failed to take over move: Cannot access source SD/)
-        ).toBeInTheDocument();
+        expect(mockElectronAPI.backup.restoreFromBackup).toHaveBeenCalledWith(
+          'backup-1',
+          '/restore/here',
+          true // registerAsNew default
+        );
       });
     });
 
-    it('should close dialog when Back button is clicked', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000,
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue(staleMoves);
+    it('should disable restore button when no path is entered', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup]);
 
       render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Note: note-1/)).toBeInTheDocument();
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
       });
 
-      const takeOverButton = screen.getByRole('button', { name: /Take Over/i });
-      fireEvent.click(takeOverButton);
+      fireEvent.click(screen.getByTitle('Restore'));
 
       await waitFor(() => {
-        expect(screen.getByText('Take Over Move Operation')).toBeInTheDocument();
+        expect(screen.getByText('Restore Backup')).toBeInTheDocument();
       });
 
-      const backButton = screen.getByRole('button', { name: /Back/i });
-      fireEvent.click(backButton);
+      const restoreSubmit = screen.getByRole('button', { name: 'Restore' });
+      expect(restoreSubmit).toBeDisabled();
+    });
+
+    it('should show error when restore fails', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup]);
+      mockElectronAPI.backup.restoreFromBackup.mockRejectedValue(new Error('Backup corrupted'));
+
+      render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.queryByText('Take Over Move Operation')).not.toBeInTheDocument();
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTitle('Restore'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Restore Backup')).toBeInTheDocument();
+      });
+
+      const pathInput = screen.getByPlaceholderText('/path/to/restore/location');
+      fireEvent.change(pathInput, { target: { value: '/restore/here' } });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Backup corrupted')).toBeInTheDocument();
       });
     });
   });
 
-  describe('Cancel Functionality', () => {
-    it('should successfully cancel a move', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000,
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValueOnce(staleMoves);
-      mockElectronAPI.recovery.cancelMove.mockResolvedValue({ success: true });
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValueOnce([]); // After cancel
+  describe('Delete Backup', () => {
+    it('should delete backup after confirmation', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup]);
 
       render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Note: note-1/)).toBeInTheDocument();
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
       });
 
-      const cancelButton = screen.getByRole('button', { name: /Cancel/i });
-      fireEvent.click(cancelButton);
+      fireEvent.click(screen.getByTitle('Delete'));
 
       await waitFor(() => {
-        expect(mockElectronAPI.recovery.cancelMove).toHaveBeenCalledWith('move-1');
-        expect(mockElectronAPI.recovery.getStaleMoves).toHaveBeenCalledTimes(2);
-      });
-
-      // Should refresh list
-      await waitFor(() => {
-        expect(screen.getByText('No Issues Detected')).toBeInTheDocument();
+        expect(mockElectronAPI.backup.deleteBackup).toHaveBeenCalledWith('backup-1');
+        // Should reload backups after deletion
+        expect(mockElectronAPI.backup.listBackups).toHaveBeenCalledTimes(2);
       });
     });
 
-    it('should show error when cancel fails', async () => {
-      const staleMoves = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000,
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
-
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValue(staleMoves);
-      mockElectronAPI.recovery.cancelMove.mockResolvedValue({
-        success: false,
-        error: 'Move is already completed',
-      });
+    it('should not delete backup when confirm is cancelled', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup]);
+      jest.spyOn(window, 'confirm').mockReturnValueOnce(false);
 
       render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Note: note-1/)).toBeInTheDocument();
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
       });
 
-      const cancelButton = screen.getByRole('button', { name: /Cancel/i });
-      fireEvent.click(cancelButton);
+      fireEvent.click(screen.getByTitle('Delete'));
+
+      expect(mockElectronAPI.backup.deleteBackup).not.toHaveBeenCalled();
+    });
+
+    it('should show error when delete fails', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValue([sampleBackup]);
+      mockElectronAPI.backup.deleteBackup.mockRejectedValue(new Error('Permission denied'));
+
+      render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(
-          screen.getByText(/Failed to cancel move: Move is already completed/)
-        ).toBeInTheDocument();
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTitle('Delete'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Permission denied')).toBeInTheDocument();
       });
     });
   });
 
-  describe('Refresh Functionality', () => {
-    it('should reload stale moves when refresh button is clicked', async () => {
-      const staleMoves1 = [
-        {
-          id: 'move-1',
-          noteId: 'note-1',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'copying_files',
-          initiatedBy: 'instance-123',
-          initiatedAt: Date.now() - 600000,
-          lastModified: Date.now() - 600000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
+  describe('Restore from Custom Location', () => {
+    it('should open custom restore dialog', async () => {
+      render(<RecoverySettings />);
 
-      const staleMoves2 = [
-        ...staleMoves1,
-        {
-          id: 'move-2',
-          noteId: 'note-2',
-          sourceSdUuid: 'source-uuid',
-          targetSdUuid: 'target-uuid',
-          targetFolderId: null,
-          state: 'updating_db',
-          initiatedBy: 'instance-456',
-          initiatedAt: Date.now() - 700000,
-          lastModified: Date.now() - 700000,
-          sourceSdPath: '/path/to/source',
-          targetSdPath: '/path/to/target',
-          error: null,
-        },
-      ];
+      await waitFor(() => {
+        expect(mockElectronAPI.backup.listBackups).toHaveBeenCalled();
+      });
 
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValueOnce(staleMoves1);
+      fireEvent.click(screen.getByRole('button', { name: /Restore from Custom Location/i }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Restore from Custom Location', { selector: 'h2' })
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should disable restore button when paths are empty', async () => {
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.backup.listBackups).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Restore from Custom Location/i }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Restore from Custom Location', { selector: 'h2' })
+        ).toBeInTheDocument();
+      });
+
+      const restoreButton = screen.getAllByRole('button', { name: 'Restore' });
+      // The dialog's restore button
+      expect(restoreButton[restoreButton.length - 1]!).toBeDisabled();
+    });
+
+    it('should restore from custom location successfully', async () => {
+      mockElectronAPI.backup.restoreFromCustomPath.mockResolvedValue(undefined);
 
       render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Found 1 incomplete move operation/)).toBeInTheDocument();
+        expect(mockElectronAPI.backup.listBackups).toHaveBeenCalled();
       });
 
-      mockElectronAPI.recovery.getStaleMoves.mockResolvedValueOnce(staleMoves2);
-
-      const refreshButton = screen.getByRole('button', { name: /Refresh/i });
-      fireEvent.click(refreshButton);
+      fireEvent.click(screen.getByRole('button', { name: /Restore from Custom Location/i }));
 
       await waitFor(() => {
-        expect(screen.getByText(/Found 2 incomplete move operations/)).toBeInTheDocument();
-        expect(mockElectronAPI.recovery.getStaleMoves).toHaveBeenCalledTimes(2);
+        expect(
+          screen.getByText('Restore from Custom Location', { selector: 'h2' })
+        ).toBeInTheDocument();
+      });
+
+      // Enter backup location
+      const backupInput = screen.getByPlaceholderText('/path/to/backup-directory');
+      fireEvent.change(backupInput, { target: { value: '/my/backup' } });
+
+      // Enter restore target
+      const targetInput = screen.getByPlaceholderText('/path/to/restore/location');
+      fireEvent.change(targetInput, { target: { value: '/restore/target' } });
+
+      // Click restore
+      const restoreButtons = screen.getAllByRole('button', { name: 'Restore' });
+      fireEvent.click(restoreButtons[restoreButtons.length - 1]!);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.backup.restoreFromCustomPath).toHaveBeenCalledWith(
+          '/my/backup',
+          '/restore/target',
+          true // registerAsNew default
+        );
+      });
+    });
+  });
+
+  describe('Refresh', () => {
+    it('should reload backups when refresh button is clicked', async () => {
+      mockElectronAPI.backup.listBackups.mockResolvedValueOnce([]);
+
+      render(<RecoverySettings />);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('No backups found. Create your first backup to protect your data.')
+        ).toBeInTheDocument();
+      });
+
+      mockElectronAPI.backup.listBackups.mockResolvedValueOnce([sampleBackup]);
+
+      fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+
+      await waitFor(() => {
+        expect(mockElectronAPI.backup.listBackups).toHaveBeenCalledTimes(2);
+        expect(screen.getByText('My Notes')).toBeInTheDocument();
       });
     });
   });
 
   describe('Error Handling', () => {
-    it('should display error when loading fails', async () => {
-      mockElectronAPI.recovery.getStaleMoves.mockRejectedValue(
-        new Error('Database connection failed')
-      );
+    it('should display error when loading backups fails', async () => {
+      mockElectronAPI.backup.listBackups.mockRejectedValue(new Error('Database connection failed'));
 
       render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Database connection failed/)).toBeInTheDocument();
+        expect(screen.getByText('Database connection failed')).toBeInTheDocument();
       });
     });
 
     it('should allow dismissing error messages', async () => {
-      mockElectronAPI.recovery.getStaleMoves.mockRejectedValue(
-        new Error('Database connection failed')
-      );
+      mockElectronAPI.backup.listBackups.mockRejectedValue(new Error('Database connection failed'));
 
       render(<RecoverySettings />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Database connection failed/)).toBeInTheDocument();
+        expect(screen.getByText('Database connection failed')).toBeInTheDocument();
       });
 
-      // Find and click the close button on the alert
       const closeButton = screen.getByRole('button', { name: /close/i });
       fireEvent.click(closeButton);
 
       await waitFor(() => {
-        expect(screen.queryByText(/Database connection failed/)).not.toBeInTheDocument();
+        expect(screen.queryByText('Database connection failed')).not.toBeInTheDocument();
       });
     });
   });

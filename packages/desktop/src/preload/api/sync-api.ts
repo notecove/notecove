@@ -1,5 +1,5 @@
 /**
- * Sync and Recovery API
+ * Sync API
  */
 
 import { ipcRenderer } from 'electron';
@@ -62,49 +62,4 @@ export const syncApi = {
       ipcRenderer.removeListener('sync:activeSyncsChanged', listener);
     };
   },
-};
-
-export const recoveryApi = {
-  getStaleMoves: (): Promise<
-    {
-      id: string;
-      noteId: string;
-      sourceSdUuid: string;
-      targetSdUuid: string;
-      targetFolderId: string | null;
-      state: string;
-      initiatedBy: string;
-      initiatedAt: number;
-      lastModified: number;
-      sourceSdPath: string;
-      targetSdPath: string;
-      error: string | null;
-    }[]
-  > =>
-    ipcRenderer.invoke('recovery:getStaleMoves') as Promise<
-      {
-        id: string;
-        noteId: string;
-        sourceSdUuid: string;
-        targetSdUuid: string;
-        targetFolderId: string | null;
-        state: string;
-        initiatedBy: string;
-        initiatedAt: number;
-        lastModified: number;
-        sourceSdPath: string;
-        targetSdPath: string;
-        error: string | null;
-      }[]
-    >,
-  takeOverMove: (moveId: string): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('recovery:takeOverMove', moveId) as Promise<{
-      success: boolean;
-      error?: string;
-    }>,
-  cancelMove: (moveId: string): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('recovery:cancelMove', moveId) as Promise<{
-      success: boolean;
-      error?: string;
-    }>,
 };

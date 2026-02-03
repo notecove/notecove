@@ -55,7 +55,6 @@ describe('Feature Flag Handlers', () => {
       crdtManager: {} as any,
       database: {} as any,
       storageManager: {} as any,
-      noteMoveManager: {} as any,
       diagnosticsManager: {} as any,
       backupManager: {} as any,
       profileId: 'test-profile',
