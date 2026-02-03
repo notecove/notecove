@@ -10,6 +10,10 @@ struct TaskListView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var observationCancellable: AnyDatabaseCancellable?
+    @State private var taskToDelete: Task?
+    @State private var showingDeleteConfirmation = false
+    @State private var deletedTaskId: String?
+    @State private var showingUndoToast = false
 
     @ObservedObject private var dbManager = DatabaseManager.shared
 
@@ -47,6 +51,15 @@ struct TaskListView: View {
                         NavigationLink(destination: TaskDetailView(task: task, project: project)) {
                             TaskRowView(task: task, project: project)
                         }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                taskToDelete = task
+                                showingDeleteConfirmation = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                            .tint(.red)
+                        }
                     }
                 }
             }
@@ -83,6 +96,24 @@ struct TaskListView: View {
         .onChange(of: selectedStateId) { oldValue, newValue in
             NSLog("[TaskListView] State filter changed from \(oldValue ?? "nil") to \(newValue ?? "nil")")
             startObservingTasks()
+        }
+        .confirmationDialog(
+            "Move task to Recently Deleted?",
+            isPresented: $showingDeleteConfirmation,
+            titleVisibility: .visible,
+            presenting: taskToDelete
+        ) { task in
+            Button("Delete", role: .destructive) {
+                deleteTask(task)
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .overlay(alignment: .bottom) {
+            if showingUndoToast {
+                undoToastView
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(1)
+            }
         }
     }
 
@@ -132,6 +163,23 @@ struct TaskListView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var undoToastView: some View {
+        HStack {
+            Text("Task moved to Recently Deleted")
+                .foregroundStyle(.primary)
+            Spacer()
+            Button("Undo") {
+                undoDelete()
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding()
+        .background(.thinMaterial)
+        .cornerRadius(10)
+        .shadow(radius: 10)
+        .padding()
     }
 
     private func startObservingTasks() {
@@ -193,6 +241,80 @@ struct TaskListView: View {
         let b = Double(rgb & 0x0000FF) / 255.0
 
         return Color(red: r, green: g, blue: b)
+    }
+
+    private func deleteTask(_ task: Task) {
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Soft delete the task
+                try await crdtManager.deleteTask(taskId: task.id, sdId: task.sdId)
+
+                NSLog("[TaskListView] Deleted task \(task.id)")
+
+                // Store the deleted task ID for undo
+                deletedTaskId = task.id
+
+                // Show undo toast
+                withAnimation {
+                    showingUndoToast = true
+                }
+
+                // Hide toast after 3 seconds
+                _Concurrency.Task {
+                    try? await _Concurrency.Task.sleep(nanoseconds: 3_000_000_000)
+                    await MainActor.run {
+                        withAnimation {
+                            showingUndoToast = false
+                        }
+                        // Clear the deleted task ID after toast disappears
+                        deletedTaskId = nil
+                    }
+                }
+
+                // Refresh the tasks list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                NSLog("[TaskListView] Error deleting task: \(error)")
+                errorMessage = "Could not delete task"
+            }
+        }
+    }
+
+    private func undoDelete() {
+        guard let taskId = deletedTaskId else { return }
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Restore the task
+                try await crdtManager.restoreTask(taskId: taskId, sdId: project.sdId)
+
+                NSLog("[TaskListView] Restored task \(taskId)")
+
+                // Hide toast and clear deleted ID
+                withAnimation {
+                    showingUndoToast = false
+                }
+                deletedTaskId = nil
+
+                // Refresh the tasks list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                NSLog("[TaskListView] Error restoring task: \(error)")
+                errorMessage = "Could not restore task"
+            }
+        }
     }
 }
 

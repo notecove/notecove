@@ -8914,6 +8914,7 @@ ${err2.toString()}`);
         this.metadata.set("deleted", meta.deleted);
         this.metadata.set("pinned", meta.pinned);
         this.metadata.set("isTask", meta.isTask);
+        this.metadata.set("title", meta.title);
         this.metadata.set("projectId", meta.projectId);
         this.metadata.set("stateId", meta.stateId);
         this.metadata.set("priority", meta.priority);
@@ -8921,6 +8922,15 @@ ${err2.toString()}`);
         this.metadata.set("color", meta.color);
         this.metadata.set("parentTaskId", meta.parentTaskId);
         this.metadata.set("boardPositions", meta.boardPositions);
+        if (meta.isTask) {
+          const relationships = this.doc.getMap("relationships");
+          if (!relationships.has("blockers")) {
+            relationships.set("blockers", new YArray());
+          }
+          if (!relationships.has("discoveredFrom")) {
+            relationships.set("discoveredFrom", new YArray());
+          }
+        }
         if (this.content.length === 0) {
           const paragraph = new YXmlElement("paragraph");
           this.content.insert(0, [paragraph]);
@@ -8952,6 +8962,7 @@ ${err2.toString()}`);
         pinned: this.metadata.get("pinned") ?? false,
         // Task-specific fields with defaults for backward compatibility
         isTask: this.metadata.get("isTask") ?? false,
+        title: this.metadata.get("title") ?? null,
         projectId: this.metadata.get("projectId") ?? null,
         stateId: this.metadata.get("stateId") ?? null,
         priority: this.metadata.get("priority") ?? null,
@@ -8974,6 +8985,23 @@ ${err2.toString()}`);
      * @param origin Optional origin to pass to the transaction (for preventing double writes)
      */
     updateMetadata(updates, origin) {
+      const noteId = this.metadata.get("id");
+      const updatedFields = Object.keys(updates).filter(
+        (key) => updates[key] !== void 0
+      );
+      console.log(
+        `[NoteDoc] updateMetadata(${noteId?.substring(0, 8)}...) updating fields:`,
+        updatedFields
+      );
+      if (updates.isTask) {
+        console.log(`[NoteDoc] Task metadata update:`, {
+          stateId: updates.stateId,
+          priority: updates.priority,
+          typeId: updates.typeId,
+          color: updates.color,
+          parentTaskId: updates.parentTaskId?.substring(0, 8)
+        });
+      }
       this.doc.transact(() => {
         if (updates.modified !== void 0) {
           this.metadata.set("modified", updates.modified);
@@ -8992,6 +9020,9 @@ ${err2.toString()}`);
         }
         if (updates.isTask !== void 0) {
           this.metadata.set("isTask", updates.isTask);
+        }
+        if (updates.title !== void 0) {
+          this.metadata.set("title", updates.title);
         }
         if (updates.projectId !== void 0) {
           this.metadata.set("projectId", updates.projectId);
@@ -9467,6 +9498,88 @@ ${err2.toString()}`);
         });
         threadObservers.clear();
       };
+    }
+    // ============================================================================
+    // TASK RELATIONSHIPS
+    // ============================================================================
+    /**
+     * Get the relationships Y.Map (lazily initialized).
+     * Structure: Map with 'blockers' and 'discoveredFrom' Y.Arrays
+     */
+    get relationships() {
+      return this.doc.getMap("relationships");
+    }
+    /**
+     * Get task relationships (blockers and discoveredFrom).
+     * Returns empty arrays if not a task or relationships not initialized.
+     */
+    getRelationships() {
+      const blockersArray = this.relationships.get("blockers");
+      const discoveredFromArray = this.relationships.get("discoveredFrom");
+      return {
+        blockers: blockersArray ? blockersArray.toArray() : [],
+        discoveredFrom: discoveredFromArray ? discoveredFromArray.toArray() : []
+      };
+    }
+    /**
+     * Add a blocker task ID to this task's blockers list.
+     * @param blockerId The task ID that blocks this task
+     */
+    addBlocker(blockerId) {
+      this.doc.transact(() => {
+        let blockersArray = this.relationships.get("blockers");
+        if (!blockersArray) {
+          blockersArray = new YArray();
+          this.relationships.set("blockers", blockersArray);
+        }
+        const blockers = blockersArray.toArray();
+        if (!blockers.includes(blockerId)) {
+          blockersArray.push([blockerId]);
+        }
+      });
+    }
+    /**
+     * Remove a blocker task ID from this task's blockers list.
+     * @param blockerId The task ID to remove
+     */
+    removeBlocker(blockerId) {
+      const blockersArray = this.relationships.get("blockers");
+      if (!blockersArray) return;
+      const blockers = blockersArray.toArray();
+      const index = blockers.indexOf(blockerId);
+      if (index !== -1) {
+        blockersArray.delete(index, 1);
+      }
+    }
+    /**
+     * Add a discoveredFrom task ID to this task's discoveredFrom list.
+     * @param sourceTaskId The task ID where this task was discovered from
+     */
+    addDiscoveredFrom(sourceTaskId) {
+      this.doc.transact(() => {
+        let discoveredFromArray = this.relationships.get("discoveredFrom");
+        if (!discoveredFromArray) {
+          discoveredFromArray = new YArray();
+          this.relationships.set("discoveredFrom", discoveredFromArray);
+        }
+        const discoveredFrom = discoveredFromArray.toArray();
+        if (!discoveredFrom.includes(sourceTaskId)) {
+          discoveredFromArray.push([sourceTaskId]);
+        }
+      });
+    }
+    /**
+     * Remove a discoveredFrom task ID from this task's discoveredFrom list.
+     * @param sourceTaskId The task ID to remove
+     */
+    removeDiscoveredFrom(sourceTaskId) {
+      const discoveredFromArray = this.relationships.get("discoveredFrom");
+      if (!discoveredFromArray) return;
+      const discoveredFrom = discoveredFromArray.toArray();
+      const index = discoveredFrom.indexOf(sourceTaskId);
+      if (index !== -1) {
+        discoveredFromArray.delete(index, 1);
+      }
     }
   };
 
@@ -13616,14 +13729,14 @@ ${err2.toString()}`);
         full: ""
       };
       const relationships = doc2.getMap("relationships");
-      const children = relationships?.get("children");
-      const blockers = relationships?.get("blockers");
-      const discoveredFrom = relationships?.get("discoveredFrom");
+      const blockersArray = relationships?.get("blockers");
+      const blockers = blockersArray?.toArray() ?? [];
+      const discoveredFromArray = relationships?.get("discoveredFrom");
+      const discoveredFrom = discoveredFromArray?.toArray() ?? [];
       console.log(`[ios-bridge] Task relationships:`, {
         hasRelationshipsMap: !!relationships,
-        children: children?.length ?? 0,
-        blockers: blockers?.length ?? 0,
-        discoveredFrom: discoveredFrom?.length ?? 0
+        blockers: blockers.length,
+        discoveredFrom: discoveredFrom.length
       });
       return {
         ...noteMetadata,
@@ -13635,9 +13748,10 @@ ${err2.toString()}`);
         color,
         parentTaskId,
         slug,
-        childCount: children?.length ?? 0,
-        blockerCount: blockers?.length ?? 0,
-        discoveredFromCount: discoveredFrom?.length ?? 0
+        childCount: 0,
+        // Computed from SQL on iOS side
+        blockerCount: blockers.length,
+        discoveredFromCount: discoveredFrom.length
       };
     },
     /**

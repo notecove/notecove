@@ -3050,6 +3050,77 @@ final class CRDTManager: ObservableObject {
         print("[CRDTManager] Restored note: \(noteId), saved update to disk")
     }
 
+    // MARK: - Task Deletion Methods
+
+    /**
+     * Soft delete a task by marking it as deleted in the CRDT.
+     * The task is moved to the Recently Deleted virtual folder.
+     *
+     * - Parameters:
+     *   - taskId: The ID of the task to delete
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func deleteTask(taskId: String, sdId: String) async throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Load the task if not already loaded
+        _ = try await loadNoteStateForEditor(noteId: taskId, sdId: sdId)
+
+        // Mark as deleted in CRDT and get the update
+        guard let updateBase64 = bridge.invokeMethod("markNoteDeleted", withArguments: [taskId])?.toString() else {
+            throw CRDTError.javaScriptError("Failed to get update from markNoteDeleted")
+        }
+
+        // Save the CRDT update to disk so it can sync
+        try saveNoteUpdate(noteId: taskId, updateBase64: updateBase64)
+
+        // Update database: set deleted = true by updating the notes table directly
+        let dbManager = DatabaseManager.shared
+        try dbManager.deleteTask(id: taskId)
+
+        print("[CRDTManager] Deleted task: \(taskId), saved update to disk")
+    }
+
+    /**
+     * Restore a deleted task by clearing the deleted flag in the CRDT.
+     *
+     * - Parameters:
+     *   - taskId: The ID of the task to restore
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func restoreTask(taskId: String, sdId: String) async throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Load the task if not already loaded
+        _ = try await loadNoteStateForEditor(noteId: taskId, sdId: sdId)
+
+        // Mark as restored in CRDT and get the update
+        guard let updateBase64 = bridge.invokeMethod("markNoteRestored", withArguments: [taskId])?.toString() else {
+            throw CRDTError.javaScriptError("Failed to get update from markNoteRestored")
+        }
+
+        // Save the CRDT update to disk so it can sync
+        try saveNoteUpdate(noteId: taskId, updateBase64: updateBase64)
+
+        // Update database: set deleted = false by updating the notes table directly
+        let dbManager = DatabaseManager.shared
+        try await dbManager.pool.write { db in
+            try db.execute(sql: """
+                UPDATE notes
+                SET deleted = 0, modified = ?
+                WHERE id = ?
+            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), taskId])
+        }
+
+        print("[CRDTManager] Restored task: \(taskId), saved update to disk")
+    }
+
     /**
      * Permanently delete a note from storage and database.
      * This operation cannot be undone.
