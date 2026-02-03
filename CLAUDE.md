@@ -57,6 +57,15 @@ This is a FEATURE - it prevents context degradation from causing mistakes.
 - **ALWAYS** ask before running CI, it's expensive in time and CPU and there may be other CI runs going at the same time.
 - When running any form of test, typecheck, format, etc., **ALWAYS** redirect its output to a file. If it passes, you don't need to look at it. if it fails, you don't know what part of the log you need, so better to have all of it.
 
+### Native Module Rebuilding (better-sqlite3)
+
+Different test environments require different Node.js MODULE_VERSION builds:
+
+- **Playwright tests** (Electron environment): `cd packages/desktop && pnpm rebuild:electron`
+- **All other tests** (Node.js environment): `cd packages/desktop && pnpm rebuild:node`
+
+If you see `NODE_MODULE_VERSION` mismatch errors, rebuild for the appropriate environment before running tests.
+
 ## Test-Driven Development - MANDATORY
 
 1. **Fixing bugs I report**: Write FAILING test first → Fix bug → Test passes

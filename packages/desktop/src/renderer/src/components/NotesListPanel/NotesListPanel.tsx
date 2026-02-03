@@ -166,8 +166,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const tasksLoading = isAllNotesFolder
     ? allTasksLoading
     : isRecentlyDeleted
-    ? deletedTasksLoading
-    : folderTasksLoading;
+      ? deletedTasksLoading
+      : folderTasksLoading;
   const [error, setError] = useState<string | null>(null);
   // Folders for building folder paths - removed, now using StorageDirectoryContext
   const [creating, setCreating] = useState(false);
@@ -2149,9 +2149,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       <Dialog open={taskMoveDialogOpen} onClose={handleCancelTaskMove} maxWidth="md" fullWidth>
         <DialogTitle>Move Task to Folder</DialogTitle>
         <DialogContent>
-          <DialogContentText>
-            Select a destination folder:
-          </DialogContentText>
+          <DialogContentText>Select a destination folder:</DialogContentText>
           <RadioGroup
             value={`${selectedDestinationSdId}:${selectedDestinationFolder ?? 'null'}`}
             onChange={(e) => {
@@ -2194,14 +2192,14 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                         <Typography>All Tasks (No Folder)</Typography>
                       </Box>
                     }
-                    disabled={task.folderId === null && task.sdId === sd.sdId}
+                    disabled={task.folderId === null && task.sdId === sd.sdId && !task.deleted}
                   />
 
                   {/* Folders for this SD */}
                   {sd.folders.map((folder) => {
                     const folderPath = buildFolderPath(folder.id, sd.folders);
                     const isCurrentLocation =
-                      task.folderId === folder.id && task.sdId === sd.sdId;
+                      task.folderId === folder.id && task.sdId === sd.sdId && !task.deleted;
 
                     return (
                       <FormControlLabel
@@ -2236,7 +2234,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                 const task = tasks.find((t) => t.id === taskToMove);
                 return task
                   ? selectedDestinationFolder === task.folderId &&
-                      selectedDestinationSdId === task.sdId
+                      selectedDestinationSdId === task.sdId &&
+                      !task.deleted
                   : false;
               })()
             }

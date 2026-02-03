@@ -137,12 +137,9 @@ test.describe.serial('task UI deletion', () => {
     console.log('[Test] Verifying task is deleted...');
 
     // Verify task is soft-deleted
-    const deletedTasks = await window.evaluate(
-      async (sdId) => {
-        return await window.electronAPI.task.list({ sdId, deleted: true });
-      },
-      sdId
-    );
+    const deletedTasks = await window.evaluate(async (sdId) => {
+      return await window.electronAPI.task.list({ sdId, deleted: true });
+    }, sdId);
     expect(deletedTasks.some((t) => t.id === task.id && t.deleted)).toBe(true);
 
     // Verify task doesn't appear in active list
@@ -212,12 +209,9 @@ test.describe.serial('task UI deletion', () => {
     console.log('[Test] Verifying task is deleted...');
 
     // Verify task is soft-deleted
-    const deletedTasks = await window.evaluate(
-      async (sdId) => {
-        return await window.electronAPI.task.list({ sdId, deleted: true });
-      },
-      sdId
-    );
+    const deletedTasks = await window.evaluate(async (sdId) => {
+      return await window.electronAPI.task.list({ sdId, deleted: true });
+    }, sdId);
     expect(deletedTasks.some((t) => t.id === task.id && t.deleted)).toBe(true);
 
     // Verify task doesn't appear in active list

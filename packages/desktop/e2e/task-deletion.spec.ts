@@ -107,47 +107,35 @@ test.describe.serial('task permanent deletion', () => {
     console.log('[Test] Soft deleting task...');
 
     // Soft delete task
-    await window1.evaluate(
-      async (taskId) => {
-        await window.electronAPI.task.delete(taskId);
-      },
-      task.id
-    );
+    await window1.evaluate(async (taskId) => {
+      await window.electronAPI.task.delete(taskId);
+    }, task.id);
 
     await window1.waitForTimeout(2000);
 
     // Verify task is soft-deleted (still in database, marked deleted)
-    const deletedTasks = await window1.evaluate(
-      async (sdId) => {
-        const tasks = await window.electronAPI.task.list({ sdId, deleted: true });
-        return tasks;
-      },
-      sdId
-    );
+    const deletedTasks = await window1.evaluate(async (sdId) => {
+      const tasks = await window.electronAPI.task.list({ sdId, deleted: true });
+      return tasks;
+    }, sdId);
     expect(deletedTasks.some((t) => t.id === task.id && t.deleted)).toBe(true);
 
     console.log('[Test] Permanently deleting task...');
 
     // Permanently delete task
-    await window1.evaluate(
-      async (taskId) => {
-        await window.electronAPI.task.permanentDelete(taskId);
-      },
-      task.id
-    );
+    await window1.evaluate(async (taskId) => {
+      await window.electronAPI.task.permanentDelete(taskId);
+    }, task.id);
 
     await window1.waitForTimeout(2000);
 
     console.log('[Test] Verifying task is gone...');
 
     // Verify task is completely gone from database
-    const allTasks = await window1.evaluate(
-      async (sdId) => {
-        const tasks = await window.electronAPI.task.list({ sdId, deleted: true });
-        return tasks;
-      },
-      sdId
-    );
+    const allTasks = await window1.evaluate(async (sdId) => {
+      const tasks = await window.electronAPI.task.list({ sdId, deleted: true });
+      return tasks;
+    }, sdId);
     expect(allTasks.some((t) => t.id === task.id)).toBe(false);
 
     console.log('[Test] Task permanently deleted successfully');
@@ -191,68 +179,50 @@ test.describe.serial('task permanent deletion', () => {
     console.log('[Test] Verifying relationships exist...');
 
     // Verify relationships exist
-    const taskBBlockers = await window1.evaluate(
-      async (taskId) => {
-        const blockers = await window.electronAPI.task.getBlockers(taskId);
-        return blockers;
-      },
-      taskB.id
-    );
+    const taskBBlockers = await window1.evaluate(async (taskId) => {
+      const blockers = await window.electronAPI.task.getBlockers(taskId);
+      return blockers;
+    }, taskB.id);
     expect(taskBBlockers.some((t) => t.id === taskA.id)).toBe(true);
 
-    const taskCDiscoveredFrom = await window1.evaluate(
-      async (taskId) => {
-        const discovered = await window.electronAPI.task.getDiscoveredFrom(taskId);
-        return discovered;
-      },
-      taskC.id
-    );
+    const taskCDiscoveredFrom = await window1.evaluate(async (taskId) => {
+      const discovered = await window.electronAPI.task.getDiscoveredFrom(taskId);
+      return discovered;
+    }, taskC.id);
     expect(taskCDiscoveredFrom.some((t) => t.id === taskA.id)).toBe(true);
 
     console.log('[Test] Soft deleting task A...');
 
     // Soft delete task A
-    await window1.evaluate(
-      async (taskId) => {
-        await window.electronAPI.task.delete(taskId);
-      },
-      taskA.id
-    );
+    await window1.evaluate(async (taskId) => {
+      await window.electronAPI.task.delete(taskId);
+    }, taskA.id);
 
     await window1.waitForTimeout(2000);
 
     console.log('[Test] Permanently deleting task A...');
 
     // Permanently delete task A
-    await window1.evaluate(
-      async (taskId) => {
-        await window.electronAPI.task.permanentDelete(taskId);
-      },
-      taskA.id
-    );
+    await window1.evaluate(async (taskId) => {
+      await window.electronAPI.task.permanentDelete(taskId);
+    }, taskA.id);
 
     await window1.waitForTimeout(2000);
 
     console.log('[Test] Verifying relationships are cleaned up...');
 
     // Verify task A is removed from task B's blockers
-    const taskBBlockersAfter = await window1.evaluate(
-      async (taskId) => {
-        const blockers = await window.electronAPI.task.getBlockers(taskId);
-        return blockers;
-      },
-      taskB.id
-    );
+    const taskBBlockersAfter = await window1.evaluate(async (taskId) => {
+      const blockers = await window.electronAPI.task.getBlockers(taskId);
+      return blockers;
+    }, taskB.id);
     expect(taskBBlockersAfter.some((t) => t.id === taskA.id)).toBe(false);
 
     // Verify task A is removed from task C's discoveredFrom
-    const taskCDiscoveredFromAfter = await window1.evaluate(
-      async (taskId) => {
-        const discovered = await window.electronAPI.task.getDiscoveredFrom(taskId);
-        return discovered;
-      },
-      taskC.id
-    );
+    const taskCDiscoveredFromAfter = await window1.evaluate(async (taskId) => {
+      const discovered = await window.electronAPI.task.getDiscoveredFrom(taskId);
+      return discovered;
+    }, taskC.id);
     expect(taskCDiscoveredFromAfter.some((t) => t.id === taskA.id)).toBe(false);
 
     console.log('[Test] Relationship cleanup verified successfully');
@@ -277,41 +247,29 @@ test.describe.serial('task permanent deletion', () => {
     console.log('[Test] Tasks created:', task1.id, task2.id, task3.id);
 
     // Soft delete task1 and task2
-    await window1.evaluate(
-      async (taskId) => {
-        await window.electronAPI.task.delete(taskId);
-      },
-      task1.id
-    );
-    await window1.evaluate(
-      async (taskId) => {
-        await window.electronAPI.task.delete(taskId);
-      },
-      task2.id
-    );
+    await window1.evaluate(async (taskId) => {
+      await window.electronAPI.task.delete(taskId);
+    }, task1.id);
+    await window1.evaluate(async (taskId) => {
+      await window.electronAPI.task.delete(taskId);
+    }, task2.id);
 
     await window1.waitForTimeout(2000);
 
     console.log('[Test] Verifying deleted task count...');
 
     // Verify deleted count
-    const deletedCount = await window1.evaluate(
-      async (sdId) => {
-        return await window.electronAPI.task.getDeletedTaskCount(sdId);
-      },
-      sdId
-    );
+    const deletedCount = await window1.evaluate(async (sdId) => {
+      return await window.electronAPI.task.getDeletedTaskCount(sdId);
+    }, sdId);
     expect(deletedCount).toBe(2);
 
     console.log('[Test] Emptying trash...');
 
     // Empty trash
-    const emptyCount = await window1.evaluate(
-      async (sdId) => {
-        return await window.electronAPI.task.emptyTrash(sdId);
-      },
-      sdId
-    );
+    const emptyCount = await window1.evaluate(async (sdId) => {
+      return await window.electronAPI.task.emptyTrash(sdId);
+    }, sdId);
     expect(emptyCount).toBe(2);
 
     await window1.waitForTimeout(2000);
@@ -319,12 +277,9 @@ test.describe.serial('task permanent deletion', () => {
     console.log('[Test] Verifying all deleted tasks are gone...');
 
     // Verify deleted tasks are completely gone
-    const allTasks = await window1.evaluate(
-      async (sdId) => {
-        return await window.electronAPI.task.list({ sdId, deleted: true });
-      },
-      sdId
-    );
+    const allTasks = await window1.evaluate(async (sdId) => {
+      return await window.electronAPI.task.list({ sdId, deleted: true });
+    }, sdId);
     expect(allTasks.some((t) => t.id === task1.id)).toBe(false);
     expect(allTasks.some((t) => t.id === task2.id)).toBe(false);
 

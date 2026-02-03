@@ -204,11 +204,7 @@ export const taskApi = {
   },
 
   onMoved: (
-    callback: (data: {
-      taskId: UUID;
-      oldFolderId: UUID | null;
-      newFolderId: UUID | null;
-    }) => void
+    callback: (data: { taskId: UUID; oldFolderId: UUID | null; newFolderId: UUID | null }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

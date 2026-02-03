@@ -380,6 +380,7 @@ function handleDeleteTask(ctx: HandlerContext) {
 /**
  * Move a task to a different folder.
  * Updates both CRDT metadata and SQL database, then broadcasts the change.
+ * If the task is deleted, moving it will restore it (undelete).
  * Mirrors handleMoveNote implementation.
  */
 function handleMoveTask(ctx: HandlerContext) {
@@ -397,22 +398,33 @@ function handleMoveTask(ctx: HandlerContext) {
     }
 
     const oldFolderId = task.folderId;
+    const wasDeleted = task.deleted;
 
-    // Update CRDT metadata
+    // Update CRDT metadata (including restoring if deleted)
     const noteDoc = crdtManager.getNoteDoc(taskId);
     if (noteDoc) {
-      noteDoc.updateMetadata({
+      const updates: Parameters<typeof noteDoc.updateMetadata>[0] = {
         folderId: newFolderId,
         modified: Date.now(),
-      });
+      };
+      // If task is deleted, restore it
+      if (wasDeleted) {
+        updates.deleted = false;
+      }
+      noteDoc.updateMetadata(updates);
     } else {
       await crdtManager.loadNote(taskId, task.sdId);
       const loadedNoteDoc = crdtManager.getNoteDoc(taskId);
       if (loadedNoteDoc) {
-        loadedNoteDoc.updateMetadata({
+        const updates: Parameters<typeof loadedNoteDoc.updateMetadata>[0] = {
           folderId: newFolderId,
           modified: Date.now(),
-        });
+        };
+        // If task is deleted, restore it
+        if (wasDeleted) {
+          updates.deleted = false;
+        }
+        loadedNoteDoc.updateMetadata(updates);
       } else {
         console.error(`[Task] Failed to load NoteDoc for ${taskId}`);
       }
@@ -421,7 +433,17 @@ function handleMoveTask(ctx: HandlerContext) {
     // Unload to save CRDT changes
     await crdtManager.unloadNote(taskId);
 
-    // Update SQL database
+    // Update SQL database (restore if deleted, then update folder)
+    if (wasDeleted) {
+      // Restore the task by updating the notes table directly
+      // Tasks use contentPreview, not contentText for cache
+      await ctx.database.upsertNote({
+        ...task,
+        deleted: false,
+        modified: Date.now(),
+        contentText: '', // Tasks don't use contentText in cache, only contentPreview
+      });
+    }
     await taskRepo.updateTask(taskId, { folderId: newFolderId });
 
     // Get updated task to broadcast
