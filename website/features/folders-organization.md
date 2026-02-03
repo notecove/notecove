@@ -141,6 +141,24 @@ Organize notes by moving them between folders:
 - Or use `Cmd+Shift+M` / `Ctrl+Shift+M`
 - Choose destination folder from list
 
+### Duplicating Notes
+
+Create copies of notes, including across Storage Directories:
+
+**In-Place Duplicate:**
+
+- Right-click note → "Duplicate"
+- Creates a copy in the same folder with "Copy of" prefix
+
+**Duplicate to Another Folder or Storage Directory:**
+
+- Right-click note → "Duplicate to..."
+- Choose any folder in any Storage Directory from the folder picker
+- All images and attachments are copied to the destination
+- The original note remains untouched
+
+This is the recommended way to share content between Storage Directories. Since each Storage Directory syncs independently, duplicating a note to another SD lets you keep a version of the note in each sync context.
+
 ### Note Metadata
 
 Each note displays:

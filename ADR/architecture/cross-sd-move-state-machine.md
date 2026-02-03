@@ -1,10 +1,20 @@
 ---
-status: active
+status: superseded
 date: 2025-11-23
+superseded_date: 2026-02-03
+superseded_by: Cross-SD duplicate (simpler model — duplicate instead of move)
 tags: [architecture, state-machine, cross-sd, sync, recovery]
 ---
 
 # Cross-SD Move State Machine Architecture
+
+> **SUPERSEDED**: This ADR was superseded on 2026-02-03. Cross-SD moves have been replaced
+> with cross-SD duplicates. Instead of atomically moving a note between Storage Directories
+> (which required a complex state machine for crash recovery and multi-instance coordination),
+> users now duplicate notes to other SDs via "Duplicate to..." in the context menu. The
+> original note remains untouched, eliminating all atomicity and recovery concerns. The
+> `NoteMoveManager` class, recovery UI, and all cross-SD move IPC handlers have been deleted.
+> The `note_moves` database table migration is preserved but the table is no longer used.
 
 ## Overview
 

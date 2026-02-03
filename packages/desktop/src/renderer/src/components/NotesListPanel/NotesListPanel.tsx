@@ -21,9 +21,6 @@ import {
   DialogContentText,
   DialogActions,
   Button,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
   ToggleButtonGroup,
   ToggleButton,
   Divider,
@@ -36,14 +33,14 @@ import {
   Add as AddIcon,
   AddTask as AddTaskIcon,
   Clear as ClearIcon,
-  Folder as FolderIcon,
   Description as NoteIcon,
   CheckBox as TaskIcon,
 } from '@mui/icons-material';
 import { DraggableNoteItem } from './DraggableNoteItem';
-import { extractTags, buildFolderPath, getFolderPathForNote } from '@notecove/shared';
+import { extractTags, getFolderPathForNote } from '@notecove/shared';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { ExportProgressDialog } from '../ExportProgressDialog/ExportProgressDialog';
+import { FolderPickerDialog } from '../FolderPickerDialog';
 import {
   exportNotes,
   exportAllNotes,
@@ -208,15 +205,44 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Move to folder dialog state
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [noteToMove, setNoteToMove] = useState<string | null>(null);
-  const [selectedDestinationFolder, setSelectedDestinationFolder] = useState<string | null>(null);
-  const [selectedDestinationSdId, setSelectedDestinationSdId] = useState<string | null>(null);
-  const [availableFolders, setAvailableFolders] = useState<
+  const [moveFolders, setMoveFolders] = useState<
     {
       sdId: string;
       sdName: string;
-      folders: { id: string; name: string; parentId: string | null; sdId: string }[];
+      folders: {
+        id: string;
+        name: string;
+        parentId: string | null;
+        sdId: string;
+        order: number;
+        deleted: boolean;
+      }[];
     }[]
   >([]);
+  const [movePreSelectedSdId, setMovePreSelectedSdId] = useState<string>('');
+  const [movePreSelectedFolderId, setMovePreSelectedFolderId] = useState<string | null>(null);
+
+  // Duplicate to folder dialog state
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
+  const [noteToDuplicate, setNoteToDuplicate] = useState<string | null>(null);
+  const [duplicateFolders, setDuplicateFolders] = useState<
+    {
+      sdId: string;
+      sdName: string;
+      folders: {
+        id: string;
+        name: string;
+        parentId: string | null;
+        sdId: string;
+        order: number;
+        deleted: boolean;
+      }[];
+    }[]
+  >([]);
+  const [duplicatePreSelectedSdId, setDuplicatePreSelectedSdId] = useState<string>('');
+  const [duplicatePreSelectedFolderId, setDuplicatePreSelectedFolderId] = useState<string | null>(
+    null
+  );
 
   // Export progress dialog state
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
@@ -1329,6 +1355,76 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       });
   }, [contextMenu, handleContextMenuClose, onNoteSelect, selectedFolderId, fetchNotes]);
 
+  // Handle "Duplicate to..." from context menu - opens folder picker with all SDs
+  const handleDuplicateToFromMenu = useCallback(async () => {
+    if (!contextMenu) return;
+
+    const { noteId } = contextMenu;
+    handleContextMenuClose();
+
+    try {
+      const allFolders = await window.electronAPI.folder.listAll();
+      // Filter out deleted folders
+      const filtered = allFolders.map((sd) => ({
+        ...sd,
+        folders: sd.folders.filter((f) => !f.deleted),
+      }));
+      setDuplicateFolders(filtered);
+      setNoteToDuplicate(noteId);
+
+      // Pre-select the note's current SD and folder
+      const note = notes.find((n) => n.id === noteId);
+      setDuplicatePreSelectedSdId(note?.sdId ?? activeSdId ?? '');
+      setDuplicatePreSelectedFolderId(note?.folderId ?? null);
+      setDuplicateDialogOpen(true);
+    } catch (err) {
+      console.error('Failed to load folders for duplicate:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load folders');
+    }
+  }, [contextMenu, handleContextMenuClose, activeSdId, notes]);
+
+  // Handle duplicate-to confirmation via FolderPickerDialog
+  const handleConfirmDuplicate = useCallback(
+    async (sdId: string, folderId: string | null) => {
+      if (!noteToDuplicate) return;
+
+      try {
+        const newNoteId = await window.electronAPI.note.duplicate(noteToDuplicate, sdId, folderId);
+        console.log(
+          '[NotesListPanel] Note duplicated to:',
+          noteToDuplicate,
+          '->',
+          newNoteId,
+          'in SD',
+          sdId,
+          'folder',
+          folderId
+        );
+
+        // If the duplicate is in the current view, select it and refresh
+        if (sdId === activeSdId) {
+          onNoteSelect(newNoteId);
+          if (selectedFolderId !== null) {
+            void fetchNotes(selectedFolderId);
+          }
+        }
+
+        setDuplicateDialogOpen(false);
+        setNoteToDuplicate(null);
+      } catch (err) {
+        console.error('Failed to duplicate note:', err);
+        setError(err instanceof Error ? err.message : 'Failed to duplicate note');
+      }
+    },
+    [noteToDuplicate, activeSdId, onNoteSelect, selectedFolderId, fetchNotes]
+  );
+
+  // Handle duplicate dialog close
+  const handleCancelDuplicate = useCallback(() => {
+    setDuplicateDialogOpen(false);
+    setNoteToDuplicate(null);
+  }, []);
+
   // Handle "Note Info" from context menu - opens Note Info window
   const handleNoteInfoFromMenu = useCallback(() => {
     if (!contextMenu) return;
@@ -1359,19 +1455,16 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     // Load folders from this SD only
     try {
       const folders = await window.electronAPI.folder.list(noteSdId);
-      // Filter out deleted folders, wrap in the allFolders format
-      const activeFolders = [
+      setMoveFolders([
         {
           sdId: noteSdId,
-          sdName: '', // Not needed for single-SD view
+          sdName: '',
           folders: folders.filter((f) => !f.deleted),
         },
-      ];
-      setAvailableFolders(activeFolders);
+      ]);
       setNoteToMove(noteId);
-      setSelectedDestinationFolder(note?.folderId ?? null);
-      setSelectedDestinationSdId(noteSdId);
-
+      setMovePreSelectedSdId(noteSdId);
+      setMovePreSelectedFolderId(note?.folderId ?? null);
       setMoveDialogOpen(true);
     } catch (err) {
       console.error('Failed to load folders:', err);
@@ -1379,39 +1472,33 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
   }, [contextMenu, handleContextMenuClose, activeSdId, notes]);
 
-  // Handle move confirmation (same-SD only)
-  const handleConfirmMove = useCallback(async () => {
-    if (!noteToMove) return;
+  // Handle move confirmation via FolderPickerDialog
+  const handleConfirmMove = useCallback(
+    async (_sdId: string, folderId: string | null) => {
+      if (!noteToMove) return;
 
-    try {
-      // If multi-select is active, move all selected notes
-      const notesToMove = selectedNoteIds.size > 0 ? Array.from(selectedNoteIds) : [noteToMove];
+      try {
+        const notesToMove = selectedNoteIds.size > 0 ? Array.from(selectedNoteIds) : [noteToMove];
 
-      await Promise.all(
-        notesToMove.map((id) => window.electronAPI.note.move(id, selectedDestinationFolder))
-      );
-      console.log('[NotesListPanel] Notes moved:', notesToMove, 'to', selectedDestinationFolder);
+        await Promise.all(notesToMove.map((id) => window.electronAPI.note.move(id, folderId)));
+        console.log('[NotesListPanel] Notes moved:', notesToMove, 'to', folderId);
 
-      setMoveDialogOpen(false);
-      setNoteToMove(null);
-      setSelectedDestinationFolder(null);
-      setSelectedDestinationSdId(null);
-      setSelectedNoteIds(new Set());
-
-      // Note: The notes list will be updated automatically via note:moved event
-    } catch (err) {
-      console.error('Failed to move note:', err);
-      setError(err instanceof Error ? err.message : 'Failed to move note');
-    }
-  }, [noteToMove, selectedDestinationFolder, selectedNoteIds]);
+        setMoveDialogOpen(false);
+        setNoteToMove(null);
+        setSelectedNoteIds(new Set());
+      } catch (err) {
+        console.error('Failed to move note:', err);
+        setError(err instanceof Error ? err.message : 'Failed to move note');
+      }
+    },
+    [noteToMove, selectedNoteIds]
+  );
 
   // Handle move dialog close
   const handleCancelMove = useCallback(() => {
     setMoveDialogOpen(false);
     setNoteToMove(null);
-    setSelectedDestinationFolder(null);
-    setSelectedDestinationSdId(null);
-    setSelectedNoteIds(new Set()); // Clear multiselect
+    setSelectedNoteIds(new Set());
     lastSelectedIndexRef.current = -1;
   }, []);
 
@@ -1794,6 +1881,11 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
               {selectedNoteIds.size === 0 && (
                 <MenuItem onClick={handleDuplicateFromMenu}>Duplicate</MenuItem>
               )}
+              {selectedNoteIds.size === 0 && (
+                <MenuItem onClick={() => void handleDuplicateToFromMenu()}>
+                  Duplicate to...
+                </MenuItem>
+              )}
               {/* Note Info is only available in Electron (requires window API) */}
               {selectedNoteIds.size === 0 && isElectron() && (
                 <MenuItem onClick={handleNoteInfoFromMenu}>Note Info</MenuItem>
@@ -1870,123 +1962,32 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       />
 
       {/* Move to Folder Dialog */}
-      <Dialog open={moveDialogOpen} onClose={handleCancelMove} maxWidth="md" fullWidth>
-        <DialogTitle>
-          {selectedNoteIds.size > 0
+      <FolderPickerDialog
+        open={moveDialogOpen}
+        onClose={handleCancelMove}
+        onConfirm={(sdId, folderId) => void handleConfirmMove(sdId, folderId)}
+        title={
+          selectedNoteIds.size > 0
             ? `Move ${selectedNoteIds.size} Notes to Folder`
-            : 'Move Note to Folder'}
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            Select a destination folder (folders are grouped by Storage Directory):
-          </DialogContentText>
-          <RadioGroup
-            value={`${selectedDestinationSdId}:${selectedDestinationFolder ?? 'null'}`}
-            onChange={(e) => {
-              const [sdId, folderId] = e.target.value.split(':');
-              setSelectedDestinationSdId(sdId ?? null);
-              setSelectedDestinationFolder(folderId === 'null' ? null : (folderId ?? null));
-            }}
-            sx={{ mt: 2 }}
-          >
-            {availableFolders.map((sd) => (
-              <Box key={sd.sdId} sx={{ mb: 2 }}>
-                {/* SD Heading */}
-                <Typography
-                  variant="subtitle2"
-                  sx={{
-                    fontWeight: 'bold',
-                    color: 'text.secondary',
-                    mb: 0.5,
-                    mt: 1,
-                  }}
-                >
-                  {sd.sdName}
-                </Typography>
+            : 'Move Note to Folder'
+        }
+        confirmLabel="Move"
+        folders={moveFolders}
+        preSelectedSdId={movePreSelectedSdId}
+        preSelectedFolderId={movePreSelectedFolderId}
+      />
 
-                {/* "No Folder" option for this SD */}
-                <FormControlLabel
-                  value={`${sd.sdId}:null`}
-                  control={<Radio />}
-                  label={
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <FolderIcon fontSize="small" />
-                      <Typography>All Notes (No Folder)</Typography>
-                    </Box>
-                  }
-                />
-
-                {/* Folders for this SD */}
-                {sd.folders.map((folder) => {
-                  const folderPath = buildFolderPath(folder.id, sd.folders);
-                  const sourceNote = notes.find((n) => n.id === noteToMove);
-
-                  // For multi-select, disable if ALL selected notes are in this folder and SD
-                  // For single note, disable if the note is in this folder and SD
-                  const isCurrentLocation =
-                    selectedNoteIds.size > 0
-                      ? Array.from(selectedNoteIds).every((id) => {
-                          const note = notes.find((n) => n.id === id);
-                          return note
-                            ? note.folderId === folder.id && note.sdId === sd.sdId
-                            : false;
-                        })
-                      : sourceNote
-                        ? sourceNote.folderId === folder.id && sourceNote.sdId === sd.sdId
-                        : false;
-
-                  return (
-                    <FormControlLabel
-                      key={folder.id}
-                      value={`${sd.sdId}:${folder.id}`}
-                      control={<Radio />}
-                      label={
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <FolderIcon fontSize="small" />
-                          <Typography>{folderPath}</Typography>
-                        </Box>
-                      }
-                      disabled={isCurrentLocation}
-                      sx={{ ml: 2 }}
-                    />
-                  );
-                })}
-              </Box>
-            ))}
-          </RadioGroup>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCancelMove}>Cancel</Button>
-          <Button
-            onClick={() => void handleConfirmMove()}
-            color="primary"
-            autoFocus
-            disabled={
-              // Disable if no destination selected
-              !selectedDestinationSdId ||
-              // For multi-select, disable if destination is the same as ALL selected notes' current location
-              // For single note, disable if destination matches the note's current location
-              (selectedNoteIds.size > 0
-                ? Array.from(selectedNoteIds).every((id) => {
-                    const note = notes.find((n) => n.id === id);
-                    return note
-                      ? selectedDestinationFolder === note.folderId &&
-                          selectedDestinationSdId === note.sdId
-                      : false;
-                  })
-                : (() => {
-                    const sourceNote = notes.find((n) => n.id === noteToMove);
-                    return sourceNote
-                      ? selectedDestinationFolder === sourceNote.folderId &&
-                          selectedDestinationSdId === sourceNote.sdId
-                      : false;
-                  })())
-            }
-          >
-            Move
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Duplicate to Folder Dialog */}
+      <FolderPickerDialog
+        open={duplicateDialogOpen}
+        onClose={handleCancelDuplicate}
+        onConfirm={(sdId, folderId) => void handleConfirmDuplicate(sdId, folderId)}
+        title="Duplicate Note to Folder"
+        confirmLabel="Duplicate"
+        folders={duplicateFolders}
+        preSelectedSdId={duplicatePreSelectedSdId}
+        preSelectedFolderId={duplicatePreSelectedFolderId}
+      />
 
       {/* Create Task Dialog */}
       <CreateTaskDialog

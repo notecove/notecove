@@ -43,7 +43,11 @@ declare global {
         delete: (noteId: string) => Promise<void>;
         restore: (noteId: string) => Promise<void>;
         permanentDelete: (noteId: string) => Promise<void>;
-        duplicate: (noteId: string) => Promise<string>;
+        duplicate: (
+          noteId: string,
+          targetSdId?: string,
+          targetFolderId?: string | null
+        ) => Promise<string>;
         togglePin: (noteId: string) => Promise<void>;
         move: (noteId: string, newFolderId: string | null) => Promise<void>;
         getMetadata: (noteId: string) => Promise<NoteMetadata>;

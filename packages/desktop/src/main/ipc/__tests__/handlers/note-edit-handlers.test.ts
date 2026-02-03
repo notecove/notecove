@@ -600,4 +600,433 @@ describe('Note Edit Handlers', () => {
       );
     });
   });
+
+  describe('note:duplicate - cross-SD', () => {
+    const sourceNoteId = 'note-123';
+    const sourceSdId = 'sd-source';
+    const sourceSdPath = '/test/sd-source';
+    const targetSdId = 'sd-target';
+    const targetSdPath = '/test/sd-target';
+    const targetFolderId = 'folder-target';
+    const attachmentId = 'a0b1c2d3e4f5g6h7j8k9m0n1p2';
+    const mediaRef = `notes_${sourceNoteId}_${attachmentId}`;
+    const attachmentData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const metadataJson = JSON.stringify({
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      size: 4,
+      created: 1000000,
+    });
+
+    async function getFileStore(): Promise<Map<string, Uint8Array>> {
+      const nodeFs = await import('../../../storage/node-fs-adapter');
+      return (
+        nodeFs as unknown as { __getFileStore: () => Map<string, Uint8Array> }
+      ).__getFileStore();
+    }
+
+    async function setupSourceAttachments(): Promise<void> {
+      const fileStore = await getFileStore();
+      const attachDir = path.join(
+        sourceSdPath,
+        'notes',
+        sourceNoteId.charAt(0).toLowerCase(),
+        sourceNoteId.charAt(1).toLowerCase(),
+        sourceNoteId,
+        'attachments'
+      );
+      fileStore.set(attachDir, new Uint8Array(0));
+      fileStore.set(path.join(attachDir, `${attachmentId}.png`), attachmentData);
+      fileStore.set(
+        path.join(attachDir, `${attachmentId}.meta.json`),
+        new TextEncoder().encode(metadataJson)
+      );
+    }
+
+    async function createSourceDocWithImage(): Promise<{
+      sourceDoc: InstanceType<typeof import('yjs').Doc>;
+      newDoc: InstanceType<typeof import('yjs').Doc>;
+    }> {
+      const Y = await import('yjs');
+      const sourceDoc = new Y.Doc();
+      sourceDoc.transact(() => {
+        const content = sourceDoc.getXmlFragment('content');
+        const paragraph = new Y.XmlElement('paragraph');
+        const text = new Y.XmlText('Original text');
+        paragraph.insert(0, [text]);
+        content.insert(0, [paragraph]);
+        const imageNode = new Y.XmlElement('notecoveImage');
+        imageNode.setAttribute('imageId', mediaRef);
+        imageNode.setAttribute('sdId', sourceSdId);
+        content.insert(1, [imageNode]);
+      });
+      const newDoc = new Y.Doc();
+      return { sourceDoc, newDoc };
+    }
+
+    function setupMocksForCrossSD(sourceDoc: unknown, newDoc: unknown): void {
+      mocks.database.getNote.mockResolvedValue({
+        id: sourceNoteId,
+        title: 'Note With Image',
+        sdId: sourceSdId,
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Preview',
+        contentText: 'Content',
+        created: Date.now(),
+        modified: Date.now(),
+      });
+      // getStorageDir is called multiple times with different IDs:
+      // target SD (for writing), source SD (for CRDT image refs), source SD (for disk-only copy)
+      mocks.database.getStorageDir.mockImplementation(async (id: string) => {
+        if (id === sourceSdId) {
+          return {
+            id: sourceSdId,
+            uuid: 'source-uuid',
+            name: 'Source SD',
+            path: sourceSdPath,
+            created: Date.now(),
+            isActive: true,
+          };
+        }
+        if (id === targetSdId) {
+          return {
+            id: targetSdId,
+            uuid: 'target-uuid',
+            name: 'Target SD',
+            path: targetSdPath,
+            created: Date.now(),
+            isActive: true,
+          };
+        }
+        return null;
+      });
+      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(
+        createMockNoteDoc({ initializeNote: jest.fn() })
+      );
+    }
+
+    it('should duplicate note to a different SD and folder', async () => {
+      const { sourceDoc, newDoc } = await createSourceDocWithImage();
+      setupMocksForCrossSD(sourceDoc, newDoc);
+      await setupSourceAttachments();
+
+      const duplicateId = await invokeHandler<string>(
+        'note:duplicate',
+        {} as any,
+        sourceNoteId,
+        targetSdId,
+        targetFolderId
+      );
+
+      expect(duplicateId).toMatch(/^[0-9a-z]{26}$/);
+      // Note should be loaded in target SD
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(duplicateId, targetSdId);
+      // Database record should be in target SD/folder
+      expect(mocks.database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: duplicateId,
+          sdId: targetSdId,
+          folderId: targetFolderId,
+          title: 'Copy of Note With Image',
+        })
+      );
+      // Broadcast is verified indirectly via BrowserWindow.getAllWindows mock;
+      // the handler calls broadcastToAll('note:created', { sdId, noteId, folderId })
+      // which is internal to IPCHandlers and not directly mockable here.
+    });
+
+    it('should copy attachments to the target SD', async () => {
+      await setupSourceAttachments();
+      const { sourceDoc, newDoc } = await createSourceDocWithImage();
+      setupMocksForCrossSD(sourceDoc, newDoc);
+
+      const duplicateId = await invokeHandler<string>(
+        'note:duplicate',
+        {} as any,
+        sourceNoteId,
+        targetSdId,
+        targetFolderId
+      );
+
+      const fileStore = await getFileStore();
+      const f = duplicateId.charAt(0).toLowerCase();
+      const s = duplicateId.charAt(1).toLowerCase();
+      // Attachment should be in target SD path, not source SD path
+      const targetAttachPath = path.join(
+        targetSdPath,
+        'notes',
+        f,
+        s,
+        duplicateId,
+        'attachments',
+        `${attachmentId}.png`
+      );
+      const targetMetaPath = path.join(
+        targetSdPath,
+        'notes',
+        f,
+        s,
+        duplicateId,
+        'attachments',
+        `${attachmentId}.meta.json`
+      );
+
+      expect(fileStore.has(targetAttachPath)).toBe(true);
+      expect(fileStore.has(targetMetaPath)).toBe(true);
+      expect(fileStore.get(targetAttachPath)).toEqual(attachmentData);
+    });
+
+    it('should rewrite sdId attributes on notecoveImage nodes to target SD', async () => {
+      await setupSourceAttachments();
+      const { sourceDoc, newDoc } = await createSourceDocWithImage();
+      setupMocksForCrossSD(sourceDoc, newDoc);
+
+      await invokeHandler<string>(
+        'note:duplicate',
+        {} as any,
+        sourceNoteId,
+        targetSdId,
+        targetFolderId
+      );
+
+      const Y = await import('yjs');
+      const content = newDoc.getXmlFragment('content');
+      let foundSdId: string | null = null;
+
+      function traverse(
+        element: InstanceType<typeof Y.XmlElement> | InstanceType<typeof Y.XmlFragment>
+      ): void {
+        if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
+          foundSdId = element.getAttribute('sdId') as string;
+        }
+        for (let i = 0; i < element.length; i++) {
+          const child = element.get(i);
+          if (child instanceof Y.XmlElement) {
+            traverse(child);
+          }
+        }
+      }
+      traverse(content);
+
+      expect(foundSdId).toBe(targetSdId);
+      expect(foundSdId).not.toBe(sourceSdId);
+    });
+
+    it('should rewrite imageId refs to new note ID in cross-SD duplicate', async () => {
+      await setupSourceAttachments();
+      const { sourceDoc, newDoc } = await createSourceDocWithImage();
+      setupMocksForCrossSD(sourceDoc, newDoc);
+
+      const duplicateId = await invokeHandler<string>(
+        'note:duplicate',
+        {} as any,
+        sourceNoteId,
+        targetSdId,
+        targetFolderId
+      );
+
+      const Y = await import('yjs');
+      const content = newDoc.getXmlFragment('content');
+      let foundImageId: string | null = null;
+
+      function traverse(
+        element: InstanceType<typeof Y.XmlElement> | InstanceType<typeof Y.XmlFragment>
+      ): void {
+        if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
+          foundImageId = element.getAttribute('imageId') as string;
+        }
+        for (let i = 0; i < element.length; i++) {
+          const child = element.get(i);
+          if (child instanceof Y.XmlElement) {
+            traverse(child);
+          }
+        }
+      }
+      traverse(content);
+
+      expect(foundImageId).toBe(`notes_${duplicateId}_${attachmentId}`);
+    });
+
+    it('should copy attachments from CRDT-referenced SD when it differs from sourceNote.sdId (regression)', async () => {
+      // Regression test: A note was previously moved from SD-A to SD-B (old cross-SD move).
+      // The CRDT still has sdId=SD-A on its notecoveImage nodes, and the attachment file
+      // lives in SD-A. When cross-SD duplicating to SD-C, we must read from SD-A (CRDT ref),
+      // NOT from SD-B (sourceNote.sdId).
+      const thirdSdId = 'sd-original';
+      const thirdSdPath = '/test/sd-original';
+
+      const Y = await import('yjs');
+      const sourceDoc = new Y.Doc();
+      sourceDoc.transact(() => {
+        const content = sourceDoc.getXmlFragment('content');
+        const paragraph = new Y.XmlElement('paragraph');
+        const text = new Y.XmlText('Moved note text');
+        paragraph.insert(0, [text]);
+        content.insert(0, [paragraph]);
+        const imageNode = new Y.XmlElement('notecoveImage');
+        // CRDT references SD-A (thirdSdId), NOT sourceSdId (sd-source / SD-B)
+        imageNode.setAttribute('imageId', mediaRef);
+        imageNode.setAttribute('sdId', thirdSdId);
+        content.insert(1, [imageNode]);
+      });
+      const newDoc = new Y.Doc();
+
+      // Source note is in sourceSdId (SD-B), but CRDT points to thirdSdId (SD-A)
+      mocks.database.getNote.mockResolvedValue({
+        id: sourceNoteId,
+        title: 'Previously Moved Note',
+        sdId: sourceSdId, // SD-B — note's current location
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Preview',
+        contentText: 'Content',
+        created: Date.now(),
+        modified: Date.now(),
+      });
+      mocks.database.getStorageDir.mockImplementation(async (id: string) => {
+        if (id === sourceSdId) {
+          return {
+            id: sourceSdId,
+            uuid: 'source-uuid',
+            name: 'Source SD (B)',
+            path: sourceSdPath,
+            created: Date.now(),
+            isActive: true,
+          };
+        }
+        if (id === targetSdId) {
+          return {
+            id: targetSdId,
+            uuid: 'target-uuid',
+            name: 'Target SD (C)',
+            path: targetSdPath,
+            created: Date.now(),
+            isActive: true,
+          };
+        }
+        if (id === thirdSdId) {
+          return {
+            id: thirdSdId,
+            uuid: 'original-uuid',
+            name: 'Original SD (A)',
+            path: thirdSdPath,
+            created: Date.now(),
+            isActive: true,
+          };
+        }
+        return null;
+      });
+      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(
+        createMockNoteDoc({ initializeNote: jest.fn() })
+      );
+
+      // Put the attachment in SD-A (thirdSdPath), NOT in SD-B (sourceSdPath)
+      const fileStore = await getFileStore();
+      const origAttachDir = path.join(
+        thirdSdPath,
+        'notes',
+        sourceNoteId.charAt(0).toLowerCase(),
+        sourceNoteId.charAt(1).toLowerCase(),
+        sourceNoteId,
+        'attachments'
+      );
+      fileStore.set(origAttachDir, new Uint8Array(0));
+      fileStore.set(path.join(origAttachDir, `${attachmentId}.png`), attachmentData);
+      fileStore.set(
+        path.join(origAttachDir, `${attachmentId}.meta.json`),
+        new TextEncoder().encode(metadataJson)
+      );
+
+      const duplicateId = await invokeHandler<string>(
+        'note:duplicate',
+        {} as any,
+        sourceNoteId,
+        targetSdId,
+        targetFolderId
+      );
+
+      // Attachment should have been copied from SD-A to the target SD (SD-C)
+      const f = duplicateId.charAt(0).toLowerCase();
+      const s = duplicateId.charAt(1).toLowerCase();
+      const targetAttachPath = path.join(
+        targetSdPath,
+        'notes',
+        f,
+        s,
+        duplicateId,
+        'attachments',
+        `${attachmentId}.png`
+      );
+      expect(fileStore.has(targetAttachPath)).toBe(true);
+      expect(fileStore.get(targetAttachPath)).toEqual(attachmentData);
+
+      // sdId in the new CRDT should point to target SD, not the original SD-A
+      const content = newDoc.getXmlFragment('content');
+      let rewrittenSdId: string | null = null;
+      function traverse(
+        element: InstanceType<typeof Y.XmlElement> | InstanceType<typeof Y.XmlFragment>
+      ): void {
+        if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
+          rewrittenSdId = element.getAttribute('sdId') as string;
+        }
+        for (let i = 0; i < element.length; i++) {
+          const child = element.get(i);
+          if (child instanceof Y.XmlElement) {
+            traverse(child);
+          }
+        }
+      }
+      traverse(content);
+      expect(rewrittenSdId).toBe(targetSdId);
+    });
+
+    it('should throw when target SD does not exist', async () => {
+      mocks.database.getNote.mockResolvedValue({
+        id: sourceNoteId,
+        title: 'Some Note',
+        sdId: sourceSdId,
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Preview',
+        contentText: 'Content',
+        created: Date.now(),
+        modified: Date.now(),
+      });
+      // getStorageDir returns null for the non-existent target SD
+      mocks.database.getStorageDir.mockResolvedValue(null);
+
+      await expect(
+        invokeHandler<string>('note:duplicate', {} as any, sourceNoteId, 'nonexistent-sd', null)
+      ).rejects.toThrow('Target storage directory nonexistent-sd not found');
+    });
+
+    it('should duplicate to target SD root when targetFolderId is null', async () => {
+      const Y = await import('yjs');
+      const sourceDoc = new Y.Doc();
+      const newDoc = new Y.Doc();
+      setupMocksForCrossSD(sourceDoc, newDoc);
+
+      const duplicateId = await invokeHandler<string>(
+        'note:duplicate',
+        {} as any,
+        sourceNoteId,
+        targetSdId,
+        null
+      );
+
+      expect(mocks.database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: duplicateId,
+          sdId: targetSdId,
+          folderId: null,
+        })
+      );
+    });
+  });
 });

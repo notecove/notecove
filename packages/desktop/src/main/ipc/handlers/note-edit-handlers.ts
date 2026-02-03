@@ -46,12 +46,30 @@ export function unregisterNoteEditHandlers(): void {
 // =============================================================================
 
 function handleDuplicateNote(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, sourceNoteId: string): Promise<string> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sourceNoteId: string,
+    targetSdId?: string,
+    targetFolderId?: string | null
+  ): Promise<string> => {
     const { crdtManager, database, broadcastToAll } = ctx;
 
     const sourceNote = await database.getNote(sourceNoteId);
     if (!sourceNote) {
       throw new Error(`Source note ${sourceNoteId} not found`);
+    }
+
+    // Determine destination SD and folder
+    const destSdId = targetSdId ?? sourceNote.sdId;
+    const destFolderId = targetSdId !== undefined ? (targetFolderId ?? null) : sourceNote.folderId;
+    const isCrossSD = destSdId !== sourceNote.sdId;
+
+    // Validate target SD exists before doing any work
+    if (isCrossSD) {
+      const targetSd = await database.getStorageDir(destSdId);
+      if (!targetSd) {
+        throw new Error(`Target storage directory ${destSdId} not found`);
+      }
     }
 
     const newNoteId = generateBase32Id();
@@ -70,131 +88,250 @@ function handleDuplicateNote(ctx: HandlerContext) {
 
     const sourceState = Y.encodeStateAsUpdate(sourceDoc);
 
-    await crdtManager.loadNote(newNoteId, sourceNote.sdId);
+    await crdtManager.loadNote(newNoteId, destSdId);
 
     const newDoc = crdtManager.getDocument(newNoteId);
     if (!newDoc) {
       throw new Error(`Failed to get CRDT document for new note ${newNoteId}`);
     }
 
-    Y.applyUpdate(newDoc, sourceState);
+    try {
+      Y.applyUpdate(newDoc, sourceState);
 
-    // Update content to include "Copy of" prefix
-    const contentFragment = newDoc.getXmlFragment('content');
-    if (contentFragment.length > 0) {
-      const firstElement = contentFragment.get(0);
-      if (firstElement instanceof Y.XmlElement) {
-        const firstText = firstElement.get(0);
-        if (firstText instanceof Y.XmlText) {
-          const currentText = firstText.toString() as string;
-          if (typeof currentText === 'string' && !currentText.startsWith('Copy of ')) {
-            firstText.insert(0, 'Copy of ');
+      // Update content to include "Copy of" prefix
+      const contentFragment = newDoc.getXmlFragment('content');
+      if (contentFragment.length > 0) {
+        const firstElement = contentFragment.get(0);
+        if (firstElement instanceof Y.XmlElement) {
+          const firstText = firstElement.get(0);
+          if (firstText instanceof Y.XmlText) {
+            const currentText = firstText.toString() as string;
+            if (typeof currentText === 'string' && !currentText.startsWith('Copy of ')) {
+              firstText.insert(0, 'Copy of ');
+            }
           }
         }
       }
-    }
 
-    // Rewrite media references: notes_{sourceNoteId}_{attachmentId} → notes_{newNoteId}_{attachmentId}
-    rewriteMediaReferences(contentFragment, sourceNoteId, newNoteId);
+      // For cross-SD duplicates, extract image references BEFORE rewriting so we know
+      // where to find the original attachments (they may be in a different SD than
+      // sourceNote.sdId if the note was previously moved across SDs).
+      const imageRefs = isCrossSD ? extractImageReferences(contentFragment) : [];
 
-    const now = Date.now();
-    const newNoteDoc = crdtManager.getNoteDoc(newNoteId);
-    if (newNoteDoc) {
-      newNoteDoc.initializeNote({
-        id: newNoteId,
-        created: now,
-        modified: now,
-        sdId: sourceNote.sdId,
-        folderId: sourceNote.folderId,
-        deleted: false,
-        pinned: false,
-        // Task fields (not a task by default)
-        isTask: false,
-        projectId: null,
-        stateId: null,
-        priority: null,
-        typeId: null,
-        color: null,
-        parentTaskId: null,
-        boardPositions: null,
-      });
-    }
+      // Rewrite media references: notes_{sourceNoteId}_{attachmentId} → notes_{newNoteId}_{attachmentId}
+      rewriteMediaReferences(contentFragment, sourceNoteId, newNoteId);
 
-    // Initialize filesystem directories and copy attachments
-    const sd = await database.getStorageDir(sourceNote.sdId);
-    if (sd) {
-      const fsAdapter = new NodeFileSystemAdapter();
-      const sdStructure = new SyncDirectoryStructure(fsAdapter, {
-        id: sd.id,
-        path: sd.path,
-        label: sd.name,
-      });
-      await sdStructure.initializeNote(newNoteId);
+      // For cross-SD duplicates, rewrite all sdId attributes to point to the target SD
+      if (isCrossSD) {
+        rewriteSdIdAttributes(contentFragment, destSdId);
+      }
 
-      // Copy co-located attachments from source note to new note
-      const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
-      const mediaList = await mediaStorage.listMedia('note', sourceNoteId);
-      for (const media of mediaList) {
-        const data = await mediaStorage.readMedia(
-          'note',
-          sourceNoteId,
-          media.attachmentId,
-          media.mimeType
-        );
-        if (data) {
-          const metadata = await mediaStorage.readMediaMetadata(
+      const now = Date.now();
+      const newNoteDoc = crdtManager.getNoteDoc(newNoteId);
+      if (newNoteDoc) {
+        newNoteDoc.initializeNote({
+          id: newNoteId,
+          created: now,
+          modified: now,
+          sdId: destSdId,
+          folderId: destFolderId,
+          deleted: false,
+          pinned: false,
+          // Task fields (not a task by default)
+          isTask: false,
+          projectId: null,
+          stateId: null,
+          priority: null,
+          typeId: null,
+          color: null,
+          parentTaskId: null,
+          boardPositions: null,
+        });
+      }
+
+      // Initialize filesystem directories and copy attachments
+      const sourceSd = await database.getStorageDir(sourceNote.sdId);
+
+      if (isCrossSD) {
+        // Cross-SD: copy attachments based on CRDT references (not just disk listing).
+        // Images may reference SDs other than sourceNote.sdId if the note was moved.
+        // Target SD was already validated above, so re-fetch it.
+        const targetSd = await database.getStorageDir(destSdId);
+        if (!targetSd) {
+          throw new Error(`Target storage directory ${destSdId} disappeared during duplicate`);
+        }
+
+        const targetFsAdapter = new NodeFileSystemAdapter();
+        const targetStructure = new SyncDirectoryStructure(targetFsAdapter, {
+          id: targetSd.id,
+          path: targetSd.path,
+          label: targetSd.name,
+        });
+        await targetStructure.initializeNote(newNoteId);
+        const targetMediaStorage = new MediaStorage(targetFsAdapter, targetStructure);
+
+        // Copy each referenced attachment from its actual SD location
+        for (const ref of imageRefs) {
+          const refSd = await database.getStorageDir(ref.sdId);
+          if (!refSd) continue;
+
+          const refFsAdapter = new NodeFileSystemAdapter();
+          const refStructure = new SyncDirectoryStructure(refFsAdapter, {
+            id: refSd.id,
+            path: refSd.path,
+            label: refSd.name,
+          });
+          const refMediaStorage = new MediaStorage(refFsAdapter, refStructure);
+
+          const discovered = await refMediaStorage.discoverMediaOnDisk(
+            'note',
+            ref.noteId,
+            ref.attachmentId
+          );
+          if (!discovered) continue;
+
+          const data = await refMediaStorage.readMedia(
+            'note',
+            ref.noteId,
+            ref.attachmentId,
+            discovered.mimeType
+          );
+          if (data) {
+            const metadata = await refMediaStorage.readMediaMetadata(
+              'note',
+              ref.noteId,
+              ref.attachmentId
+            );
+            const originalFilename = metadata?.filename ?? `image_${ref.attachmentId}`;
+            await targetMediaStorage.saveMedia(
+              'note',
+              newNoteId,
+              data,
+              discovered.mimeType,
+              originalFilename,
+              ref.attachmentId
+            );
+          }
+        }
+
+        // Also copy any disk-only attachments from the source note's current SD
+        // that aren't referenced in the CRDT (belt-and-suspenders)
+        if (sourceSd) {
+          const sourceFsAdapter = new NodeFileSystemAdapter();
+          const sourceStructure = new SyncDirectoryStructure(sourceFsAdapter, {
+            id: sourceSd.id,
+            path: sourceSd.path,
+            label: sourceSd.name,
+          });
+          const sourceMediaStorage = new MediaStorage(sourceFsAdapter, sourceStructure);
+          const diskMedia = await sourceMediaStorage.listMedia('note', sourceNoteId);
+          const copiedIds = new Set(imageRefs.map((r) => r.attachmentId));
+
+          for (const media of diskMedia) {
+            if (copiedIds.has(media.attachmentId)) continue;
+            const data = await sourceMediaStorage.readMedia(
+              'note',
+              sourceNoteId,
+              media.attachmentId,
+              media.mimeType
+            );
+            if (data) {
+              const metadata = await sourceMediaStorage.readMediaMetadata(
+                'note',
+                sourceNoteId,
+                media.attachmentId
+              );
+              const originalFilename = metadata?.filename ?? `image_${media.attachmentId}`;
+              await targetMediaStorage.saveMedia(
+                'note',
+                newNoteId,
+                data,
+                media.mimeType,
+                originalFilename,
+                media.attachmentId
+              );
+            }
+          }
+        }
+      } else if (sourceSd) {
+        // Same-SD: read and write within the same SD
+        const fsAdapter = new NodeFileSystemAdapter();
+        const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+          id: sourceSd.id,
+          path: sourceSd.path,
+          label: sourceSd.name,
+        });
+        await sdStructure.initializeNote(newNoteId);
+
+        // Copy co-located attachments from source note to new note
+        const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
+        const mediaList = await mediaStorage.listMedia('note', sourceNoteId);
+        for (const media of mediaList) {
+          const data = await mediaStorage.readMedia(
             'note',
             sourceNoteId,
-            media.attachmentId
+            media.attachmentId,
+            media.mimeType
           );
-          const originalFilename = metadata?.filename ?? `image_${media.attachmentId}`;
-          await mediaStorage.saveMedia(
-            'note',
-            newNoteId,
-            data,
-            media.mimeType,
-            originalFilename,
-            media.attachmentId
-          );
+          if (data) {
+            const metadata = await mediaStorage.readMediaMetadata(
+              'note',
+              sourceNoteId,
+              media.attachmentId
+            );
+            const originalFilename = metadata?.filename ?? `image_${media.attachmentId}`;
+            await mediaStorage.saveMedia(
+              'note',
+              newNoteId,
+              data,
+              media.mimeType,
+              originalFilename,
+              media.attachmentId
+            );
+          }
         }
       }
+
+      const duplicateTitle = sourceNote.title.startsWith('Copy of ')
+        ? sourceNote.title
+        : `Copy of ${sourceNote.title}`;
+
+      const duplicateContentText = sourceNote.contentText.startsWith('Copy of ')
+        ? sourceNote.contentText
+        : `Copy of ${sourceNote.contentText}`;
+      const duplicateContentPreview = sourceNote.contentPreview.startsWith('Copy of ')
+        ? sourceNote.contentPreview
+        : `Copy of ${sourceNote.contentPreview}`;
+
+      await database.upsertNote({
+        id: newNoteId,
+        title: duplicateTitle,
+        sdId: destSdId,
+        folderId: destFolderId,
+        created: now,
+        modified: now,
+        deleted: false,
+        pinned: false,
+        contentPreview: duplicateContentPreview,
+        contentText: duplicateContentText,
+      });
+
+      broadcastToAll('note:created', {
+        sdId: destSdId,
+        noteId: newNoteId,
+        folderId: destFolderId,
+      });
+
+      return newNoteId;
+    } catch (error) {
+      // Clean up the newly created CRDT document on failure
+      await crdtManager.unloadNote(newNoteId);
+      throw error;
+    } finally {
+      if (!wasSourceLoaded) {
+        await crdtManager.unloadNote(sourceNoteId);
+      }
     }
-
-    const duplicateTitle = sourceNote.title.startsWith('Copy of ')
-      ? sourceNote.title
-      : `Copy of ${sourceNote.title}`;
-
-    const duplicateContentText = sourceNote.contentText.startsWith('Copy of ')
-      ? sourceNote.contentText
-      : `Copy of ${sourceNote.contentText}`;
-    const duplicateContentPreview = sourceNote.contentPreview.startsWith('Copy of ')
-      ? sourceNote.contentPreview
-      : `Copy of ${sourceNote.contentPreview}`;
-
-    await database.upsertNote({
-      id: newNoteId,
-      title: duplicateTitle,
-      sdId: sourceNote.sdId,
-      folderId: sourceNote.folderId,
-      created: now,
-      modified: now,
-      deleted: false,
-      pinned: false,
-      contentPreview: duplicateContentPreview,
-      contentText: duplicateContentText,
-    });
-
-    if (!wasSourceLoaded) {
-      await crdtManager.unloadNote(sourceNoteId);
-    }
-
-    broadcastToAll('note:created', {
-      sdId: sourceNote.sdId,
-      noteId: newNoteId,
-      folderId: sourceNote.folderId,
-    });
-
-    return newNoteId;
   };
 }
 
@@ -305,6 +442,71 @@ function rewriteMediaReferences(
           const newRef = createMediaRef('note', targetNoteId, parsed.attachmentId);
           element.setAttribute('imageId', newRef);
         }
+      }
+    }
+
+    for (let i = 0; i < element.length; i++) {
+      const child = element.get(i);
+      if (child instanceof Y.XmlElement) {
+        traverse(child);
+      }
+    }
+  }
+
+  traverse(content);
+}
+
+/**
+ * Extract image references from CRDT content before rewriting.
+ * Returns the sdId, noteId, and attachmentId for each notecoveImage node,
+ * using the actual CRDT attributes (which may differ from the note's current SD).
+ */
+function extractImageReferences(
+  content: Y.XmlFragment
+): { sdId: string; noteId: string; attachmentId: string }[] {
+  const refs: { sdId: string; noteId: string; attachmentId: string }[] = [];
+
+  function traverse(element: Y.XmlElement | Y.XmlFragment): void {
+    if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
+      const imageId = element.getAttribute('imageId') as string | null | undefined;
+      const sdId = element.getAttribute('sdId') as string | null | undefined;
+      if (imageId && sdId && typeof imageId === 'string' && typeof sdId === 'string') {
+        const parsed = parseMediaRef(imageId);
+        if (parsed && parsed.itemType === 'note') {
+          refs.push({
+            sdId,
+            noteId: parsed.itemId,
+            attachmentId: parsed.attachmentId,
+          });
+        }
+      }
+    }
+
+    for (let i = 0; i < element.length; i++) {
+      const child = element.get(i);
+      if (child instanceof Y.XmlElement) {
+        traverse(child);
+      }
+    }
+  }
+
+  traverse(content);
+  return refs;
+}
+
+/**
+ * Rewrite all sdId attributes on notecoveImage nodes to point to the target SD.
+ * Used during cross-SD duplicate — since all attachments are copied to the
+ * target SD, every image reference must point there regardless of its current value.
+ * (Images may reference an SD other than the source note's current SD if the note
+ * was previously moved across SDs.)
+ */
+function rewriteSdIdAttributes(content: Y.XmlFragment, targetSdId: string): void {
+  function traverse(element: Y.XmlElement | Y.XmlFragment): void {
+    if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
+      const sdId = element.getAttribute('sdId') as string | null | undefined;
+      if (sdId && sdId !== targetSdId) {
+        element.setAttribute('sdId', targetSdId);
       }
     }
 
