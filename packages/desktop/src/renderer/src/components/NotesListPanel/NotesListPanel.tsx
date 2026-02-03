@@ -148,8 +148,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     selectedFolderId === 'all-notes' || selectedFolderId?.startsWith('all-notes:');
   const isRecentlyDeleted =
     selectedFolderId === 'recently-deleted' || selectedFolderId?.startsWith('recently-deleted:');
-  // isSpecialFolder includes recently-deleted to hide UI elements like view filter
-  const isSpecialFolder = selectedFolderId === null || isRecentlyDeleted;
+  // isSpecialFolder is only for null (no folder selected) - recently-deleted should show view filter like all-notes
+  const isSpecialFolder = selectedFolderId === null;
 
   // Fetch tasks: use appropriate hook based on folder type
   const { tasks: folderTasks, loading: folderTasksLoading } = useFolderTasks(
@@ -168,6 +168,18 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     : isRecentlyDeleted
     ? deletedTasksLoading
     : folderTasksLoading;
+
+  // Debug logging
+  React.useEffect(() => {
+    console.log('[NotesListPanel] Folder type:', {
+      selectedFolderId,
+      isAllNotesFolder,
+      isRecentlyDeleted,
+      isSpecialFolder,
+      tasksCount: tasks.length,
+      tasksLoading,
+    });
+  }, [selectedFolderId, isAllNotesFolder, isRecentlyDeleted, isSpecialFolder, tasks, tasksLoading]);
   const [error, setError] = useState<string | null>(null);
   // Folders for building folder paths - removed, now using StorageDirectoryContext
   const [creating, setCreating] = useState(false);

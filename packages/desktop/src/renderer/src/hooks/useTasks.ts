@@ -1236,7 +1236,9 @@ export function useDeletedTasks(sdId: string | null) {
       setLoading(true);
       setError(null);
       try {
+        console.log(`[useDeletedTasks] Loading deleted tasks for SD ${sdId}`);
         const data = await window.electronAPI.task.list({ sdId, deleted: true });
+        console.log(`[useDeletedTasks] Loaded ${data.length} deleted tasks:`, data);
         if (isActive) {
           setTasks(data);
         }

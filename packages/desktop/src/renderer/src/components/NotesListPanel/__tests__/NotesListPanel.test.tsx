@@ -1537,7 +1537,7 @@ describe('NotesListPanel', () => {
       unmount();
     });
 
-    it('should not show view filter for recently-deleted folder', async () => {
+    it('should show view filter for recently-deleted folder', async () => {
       jest.useRealTimers();
 
       mockElectronAPI.note.list.mockResolvedValue([]);
@@ -1548,9 +1548,9 @@ describe('NotesListPanel', () => {
         { wrapper: TestWrapper }
       );
 
-      // Wait for component to load
+      // Wait for component to load - view filter should be visible for recently-deleted (like all-notes)
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: /show all/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /show all/i })).toBeInTheDocument();
       });
 
       unmount();
