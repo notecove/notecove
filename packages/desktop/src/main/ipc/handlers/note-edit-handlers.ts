@@ -23,6 +23,7 @@ import {
 } from '@notecove/shared';
 import { extractImageReferencesFromXmlFragment } from '../../image-cleanup-manager';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { parseMediaRef, createMediaRef } from './media-handlers';
 
 /**
  * Register all note edit IPC handlers
@@ -99,6 +100,9 @@ function handleDuplicateNote(ctx: HandlerContext) {
       }
     }
 
+    // Rewrite media references: notes_{sourceNoteId}_{attachmentId} → notes_{newNoteId}_{attachmentId}
+    rewriteMediaReferences(contentFragment, sourceNoteId, newNoteId);
+
     const now = Date.now();
     const newNoteDoc = crdtManager.getNoteDoc(newNoteId);
     if (newNoteDoc) {
@@ -120,6 +124,46 @@ function handleDuplicateNote(ctx: HandlerContext) {
         parentTaskId: null,
         boardPositions: null,
       });
+    }
+
+    // Initialize filesystem directories and copy attachments
+    const sd = await database.getStorageDir(sourceNote.sdId);
+    if (sd) {
+      const fsAdapter = new NodeFileSystemAdapter();
+      const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+        id: sd.id,
+        path: sd.path,
+        label: sd.name,
+      });
+      await sdStructure.initializeNote(newNoteId);
+
+      // Copy co-located attachments from source note to new note
+      const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
+      const mediaList = await mediaStorage.listMedia('note', sourceNoteId);
+      for (const media of mediaList) {
+        const data = await mediaStorage.readMedia(
+          'note',
+          sourceNoteId,
+          media.attachmentId,
+          media.mimeType
+        );
+        if (data) {
+          const metadata = await mediaStorage.readMediaMetadata(
+            'note',
+            sourceNoteId,
+            media.attachmentId
+          );
+          const originalFilename = metadata?.filename ?? `image_${media.attachmentId}`;
+          await mediaStorage.saveMedia(
+            'note',
+            newNoteId,
+            data,
+            media.mimeType,
+            originalFilename,
+            media.attachmentId
+          );
+        }
+      }
     }
 
     const duplicateTitle = sourceNote.title.startsWith('Copy of ')
@@ -327,6 +371,42 @@ function handleMoveNoteToSD(ctx: HandlerContext) {
 // =============================================================================
 // Helper Functions
 // =============================================================================
+
+/**
+ * Rewrite media references in a content fragment from one note ID to another.
+ * Traverses all notecoveImage nodes and updates imageId attributes that reference
+ * the source note to point to the target note instead.
+ *
+ * Only rewrites co-located media references (notes_{noteId}_{attachmentId} format).
+ * Legacy hash-based references are left unchanged.
+ */
+function rewriteMediaReferences(
+  content: Y.XmlFragment,
+  sourceNoteId: string,
+  targetNoteId: string
+): void {
+  function traverse(element: Y.XmlElement | Y.XmlFragment): void {
+    if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
+      const imageId = element.getAttribute('imageId') as string | null | undefined;
+      if (imageId && typeof imageId === 'string') {
+        const parsed = parseMediaRef(imageId);
+        if (parsed && parsed.itemType === 'note' && parsed.itemId === sourceNoteId) {
+          const newRef = createMediaRef('note', targetNoteId, parsed.attachmentId);
+          element.setAttribute('imageId', newRef);
+        }
+      }
+    }
+
+    for (let i = 0; i < element.length; i++) {
+      const child = element.get(i);
+      if (child instanceof Y.XmlElement) {
+        traverse(child);
+      }
+    }
+  }
+
+  traverse(content);
+}
 
 /**
  * Copy all images referenced by a note from source SD to target SD.

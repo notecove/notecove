@@ -88,7 +88,30 @@ jest.mock('../../../storage/node-fs-adapter', () => {
       deleteFile: jest.fn().mockImplementation(async (filePath: string) => {
         fileStore.delete(filePath);
       }),
-      listFiles: jest.fn().mockResolvedValue([]),
+      listFiles: jest.fn().mockImplementation(async (dirPath: string) => {
+        const files: string[] = [];
+        const prefix = dirPath.endsWith('/') ? dirPath : dirPath + '/';
+        for (const filePath of fileStore.keys()) {
+          if (filePath.startsWith(prefix)) {
+            const relative = filePath.slice(prefix.length);
+            if (relative && !relative.includes('/')) {
+              files.push(relative);
+            }
+          }
+        }
+        return files;
+      }),
+      stat: jest.fn().mockImplementation(async (filePath: string) => {
+        if (fileStore.has(filePath)) {
+          const data = fileStore.get(filePath)!;
+          return { size: data.length, mtimeMs: Date.now(), ctimeMs: Date.now() };
+        }
+        const error = new Error(
+          `ENOENT: no such file or directory, stat '${filePath}'`
+        ) as NodeJS.ErrnoException;
+        error.code = 'ENOENT';
+        throw error;
+      }),
       joinPath: (...segments: string[]) => path.join(...segments),
       dirname: (filePath: string) => path.dirname(filePath),
       basename: (filePath: string) => path.basename(filePath),
@@ -96,9 +119,11 @@ jest.mock('../../../storage/node-fs-adapter', () => {
     __clearFileStore: () => {
       fileStore.clear();
     },
+    __getFileStore: () => fileStore,
   };
 });
 
+import * as path from 'path';
 import { IPCHandlers } from '../../handlers';
 
 describe('Note Edit Handlers', () => {
@@ -380,6 +405,198 @@ describe('Note Edit Handlers', () => {
           sdId: 'test-sd',
           folderId: 'folder-123',
           pinned: false,
+        })
+      );
+    });
+  });
+
+  describe('note:duplicate - attachments', () => {
+    const sourceNoteId = 'note-123';
+    const sdId = 'test-sd';
+    const sdPath = '/test/sd';
+    const attachmentId = 'a0b1c2d3e4f5g6h7j8k9m0n1p2';
+    const mediaRef = `notes_${sourceNoteId}_${attachmentId}`;
+    const attachmentData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const metadataJson = JSON.stringify({
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      size: 4,
+      created: 1000000,
+    });
+
+    async function getFileStore(): Promise<Map<string, Uint8Array>> {
+      const nodeFs = await import('../../../storage/node-fs-adapter');
+      return (
+        nodeFs as unknown as { __getFileStore: () => Map<string, Uint8Array> }
+      ).__getFileStore();
+    }
+
+    async function setupSourceAttachments(): Promise<void> {
+      const fileStore = await getFileStore();
+      const attachDir = path.join(
+        sdPath,
+        'notes',
+        sourceNoteId.charAt(0).toLowerCase(),
+        sourceNoteId.charAt(1).toLowerCase(),
+        sourceNoteId,
+        'attachments'
+      );
+      // Mark directory as existing so MediaStorage.listMedia() finds it
+      fileStore.set(attachDir, new Uint8Array(0));
+      fileStore.set(path.join(attachDir, `${attachmentId}.png`), attachmentData);
+      fileStore.set(
+        path.join(attachDir, `${attachmentId}.meta.json`),
+        new TextEncoder().encode(metadataJson)
+      );
+    }
+
+    async function createSourceDocWithImage(): Promise<{
+      sourceDoc: InstanceType<typeof import('yjs').Doc>;
+      newDoc: InstanceType<typeof import('yjs').Doc>;
+    }> {
+      const Y = await import('yjs');
+      const sourceDoc = new Y.Doc();
+      sourceDoc.transact(() => {
+        const content = sourceDoc.getXmlFragment('content');
+        const paragraph = new Y.XmlElement('paragraph');
+        const text = new Y.XmlText('Original text');
+        paragraph.insert(0, [text]);
+        content.insert(0, [paragraph]);
+        const imageNode = new Y.XmlElement('notecoveImage');
+        imageNode.setAttribute('imageId', mediaRef);
+        imageNode.setAttribute('sdId', sdId);
+        content.insert(1, [imageNode]);
+      });
+      const newDoc = new Y.Doc();
+      return { sourceDoc, newDoc };
+    }
+
+    function setupMocksForDuplicate(sourceDoc: unknown, newDoc: unknown): void {
+      mocks.database.getNote.mockResolvedValue({
+        id: sourceNoteId,
+        title: 'Note With Image',
+        sdId,
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Preview',
+        contentText: 'Content',
+        created: Date.now(),
+        modified: Date.now(),
+      });
+      mocks.database.getStorageDir.mockResolvedValue({
+        id: sdId,
+        uuid: 'test-uuid',
+        name: 'Test SD',
+        path: sdPath,
+        created: Date.now(),
+        isActive: true,
+      });
+      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(
+        createMockNoteDoc({ initializeNote: jest.fn() })
+      );
+    }
+
+    it('should copy attachments when duplicating a note with images', async () => {
+      await setupSourceAttachments();
+      const { sourceDoc, newDoc } = await createSourceDocWithImage();
+      setupMocksForDuplicate(sourceDoc, newDoc);
+
+      const duplicateId = await invokeHandler<string>('note:duplicate', {} as any, sourceNoteId);
+
+      const fileStore = await getFileStore();
+      const f = duplicateId.charAt(0).toLowerCase();
+      const s = duplicateId.charAt(1).toLowerCase();
+      const newAttachDir = path.join(sdPath, 'notes', f, s, duplicateId, 'attachments');
+      const newAttachPath = path.join(newAttachDir, `${attachmentId}.png`);
+      const newMetaPath = path.join(newAttachDir, `${attachmentId}.meta.json`);
+
+      expect(fileStore.has(newAttachPath)).toBe(true);
+      expect(fileStore.has(newMetaPath)).toBe(true);
+      expect(fileStore.get(newAttachPath)).toEqual(attachmentData);
+    });
+
+    it('should rewrite media references in duplicated note content', async () => {
+      await setupSourceAttachments();
+      const { sourceDoc, newDoc } = await createSourceDocWithImage();
+      setupMocksForDuplicate(sourceDoc, newDoc);
+
+      const duplicateId = await invokeHandler<string>('note:duplicate', {} as any, sourceNoteId);
+
+      // Traverse the new doc to find the rewritten imageId
+      const Y = await import('yjs');
+      const content = newDoc.getXmlFragment('content');
+      let foundImageId: string | null = null;
+
+      function traverse(
+        element: InstanceType<typeof Y.XmlElement> | InstanceType<typeof Y.XmlFragment>
+      ): void {
+        if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
+          foundImageId = element.getAttribute('imageId') as string;
+        }
+        for (let i = 0; i < element.length; i++) {
+          const child = element.get(i);
+          if (child instanceof Y.XmlElement) {
+            traverse(child);
+          }
+        }
+      }
+      traverse(content);
+
+      expect(foundImageId).toBe(`notes_${duplicateId}_${attachmentId}`);
+      expect(foundImageId).not.toBe(mediaRef);
+    });
+
+    it('should initialize filesystem directories when duplicating', async () => {
+      const Y = await import('yjs');
+      const sourceDoc = new Y.Doc();
+      const newDoc = new Y.Doc();
+      setupMocksForDuplicate(sourceDoc, newDoc);
+
+      const duplicateId = await invokeHandler<string>('note:duplicate', {} as any, sourceNoteId);
+
+      // Collect all mkdir calls from all NodeFileSystemAdapter instances
+      const { NodeFileSystemAdapter } = await import('../../../storage/node-fs-adapter');
+      const allMkdirCalls: string[] = [];
+      for (const result of (NodeFileSystemAdapter as jest.Mock).mock.results) {
+        if (result.type === 'return') {
+          for (const call of result.value.mkdir.mock.calls) {
+            allMkdirCalls.push(call[0] as string);
+          }
+        }
+      }
+
+      const f = duplicateId.charAt(0).toLowerCase();
+      const s = duplicateId.charAt(1).toLowerCase();
+      const expectedRoot = path.join(sdPath, 'notes', f, s, duplicateId);
+
+      expect(allMkdirCalls).toContain(expectedRoot);
+      expect(allMkdirCalls).toContain(path.join(expectedRoot, 'logs'));
+      expect(allMkdirCalls).toContain(path.join(expectedRoot, 'snapshots'));
+      expect(allMkdirCalls).toContain(path.join(expectedRoot, 'attachments'));
+    });
+
+    it('should duplicate note without attachments when SD is available', async () => {
+      const Y = await import('yjs');
+      const sourceDoc = new Y.Doc();
+      sourceDoc.transact(() => {
+        const content = sourceDoc.getXmlFragment('content');
+        const paragraph = new Y.XmlElement('paragraph');
+        const text = new Y.XmlText('Just text, no images');
+        paragraph.insert(0, [text]);
+        content.insert(0, [paragraph]);
+      });
+      const newDoc = new Y.Doc();
+      setupMocksForDuplicate(sourceDoc, newDoc);
+
+      const duplicateId = await invokeHandler('note:duplicate', {} as any, sourceNoteId);
+
+      expect(duplicateId).toMatch(/^[0-9a-z]{26}$/);
+      expect(mocks.database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: duplicateId,
+          title: 'Copy of Note With Image',
         })
       );
     });
