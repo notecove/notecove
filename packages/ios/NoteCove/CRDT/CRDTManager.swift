@@ -232,10 +232,16 @@ final class CRDTManager: ObservableObject {
         }
         jsContext = context
 
-        // Set up exception handler
+        // Set up exception handler with detailed diagnostics
         context.exceptionHandler = { _, exception in
             if let exc = exception {
-                print("[CRDTManager] JS Exception: \(exc)")
+                let message = exc.objectForKeyedSubscript("message")?.toString() ?? exc.toString()
+                let stack = exc.objectForKeyedSubscript("stack")?.toString() ?? "no stack"
+                let line = exc.objectForKeyedSubscript("line")?.toString() ?? "?"
+                let column = exc.objectForKeyedSubscript("column")?.toString() ?? "?"
+                let sourceURL = exc.objectForKeyedSubscript("sourceURL")?.toString() ?? "?"
+                print("[CRDTManager] JS Exception: \(message) at \(sourceURL):\(line):\(column)")
+                print("[CRDTManager] JS Stack: \(stack)")
             }
         }
 
@@ -244,7 +250,24 @@ final class CRDTManager: ObservableObject {
             print("[JS] \(message)")
         }
         context.setObject(consoleLog, forKeyedSubscript: "_swiftConsoleLog" as NSString)
-        context.evaluateScript("console = { log: function(...args) { _swiftConsoleLog(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')); } };")
+        // Define all standard console methods so JS code (including lib0/Yjs internals)
+        // can call console.warn, console.error, etc. without crashing.
+        // Bug fix: previously only console.log was defined, causing TypeError when
+        // applyMultipleLogFiles catch blocks called console.warn().
+        context.evaluateScript("""
+            console = (function() {
+                var fmt = function(...args) {
+                    return args.map(function(a) { return typeof a === 'object' ? JSON.stringify(a) : String(a); }).join(' ');
+                };
+                return {
+                    log: function(...args) { _swiftConsoleLog(fmt(...args)); },
+                    warn: function(...args) { _swiftConsoleLog('[WARN] ' + fmt(...args)); },
+                    error: function(...args) { _swiftConsoleLog('[ERROR] ' + fmt(...args)); },
+                    info: function(...args) { _swiftConsoleLog('[INFO] ' + fmt(...args)); },
+                    debug: function(...args) { _swiftConsoleLog('[DEBUG] ' + fmt(...args)); }
+                };
+            })();
+        """)
 
         // Register Swift callbacks for file I/O
         registerFileIOCallbacks(in: context)
@@ -1275,8 +1298,8 @@ final class CRDTManager: ObservableObject {
             return notesDir.appendingPathComponent(noteId)
         }
 
-        let firstChar = String(noteId.prefix(1))
-        let secondChar = String(noteId.dropFirst().prefix(1))
+        let firstChar = String(noteId.prefix(1)).lowercased()
+        let secondChar = String(noteId.dropFirst().prefix(1)).lowercased()
         return notesDir
             .appendingPathComponent(firstChar)
             .appendingPathComponent(secondChar)
@@ -1339,7 +1362,10 @@ final class CRDTManager: ObservableObject {
 
         // If no DB cache, try filesystem snapshot
         if cachedVectorClock == nil {
-            if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): trying filesystem snapshot...")
+            let snapshotLoaded = SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL)
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): filesystem snapshot loaded=\(snapshotLoaded)")
+            if snapshotLoaded {
                 if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
                    let vcString = vectorClockResult.toString(),
                    !vcString.isEmpty,
@@ -1358,8 +1384,11 @@ final class CRDTManager: ObservableObject {
 
         // Check iCloud downloads (main thread)
         let logsDir = notesDir.appendingPathComponent("logs")
-        if FileManager.default.fileExists(atPath: logsDir.path) {
+        let logsDirExists = FileManager.default.fileExists(atPath: logsDir.path)
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): logsDir exists=\(logsDirExists), path=\(logsDir.path)")
+        if logsDirExists {
             let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+            print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): pendingDownloads=\(pendingCount)")
             if pendingCount > 0 {
                 iCloudFileHelper.startDownloadingDirectory(logsDir)
                 bridge.invokeMethod("closeNote", withArguments: [noteId])
@@ -1376,7 +1405,11 @@ final class CRDTManager: ObservableObject {
         // Always use tracking so vector clock is populated even on first load from scratch.
         // Without tracking, snapshots saved afterwards have empty vector clocks,
         // causing subsequent loads to fall through to the slow from-scratch path.
+        print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)): preparedLogs count=\(preparedLogs.count)")
         if !preparedLogs.isEmpty {
+            for log in preparedLogs {
+                print("[\(logTimestamp())] [CRDTManager] loadNoteInfo(\(noteId)):   log file: \(log["filename"] ?? "?") (\(log["base64Data"]?.count ?? 0) base64 chars)")
+            }
             bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, preparedLogs, true])
 
             let jsCtx = jsContext

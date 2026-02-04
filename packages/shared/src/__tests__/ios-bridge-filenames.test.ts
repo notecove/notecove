@@ -3,9 +3,7 @@
  * Ensures cross-platform compatibility with desktop format.
  */
 
-// We need to test the parseLogFilenameHelper function and generateLogFilename
-// Since these are internal to ios-bridge.ts, we'll test via the exported bridge object
-// For now, test the expected format directly
+import bridge from '../ios-bridge.js';
 
 describe('iOS CRDT log filename format', () => {
   describe('generateLogFilename', () => {
@@ -89,6 +87,72 @@ describe('iOS CRDT log filename format', () => {
       expect(dotMatch![1]).toBe('profile.with.dots');
       expect(dotMatch![2]).toBe('instancexyz');
       expect(dotMatch![3]).toBe('1704067200000');
+    });
+
+    it('should parse .crdtlog.zst compressed filenames (dot format)', () => {
+      // Compressed log files have .zst suffix. parseLogFilenameHelper must strip it
+      // before matching so vector clock tracking works for compressed files.
+      const filename = 'profileabc.instancexyz.1704067200000.crdtlog.zst';
+
+      // Strip .zst, then parse
+      const baseName = filename.endsWith('.zst') ? filename.slice(0, -4) : filename;
+      const dotMatch = baseName.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+      expect(dotMatch).not.toBeNull();
+      expect(dotMatch![1]).toBe('profileabc');
+      expect(dotMatch![2]).toBe('instancexyz');
+      expect(dotMatch![3]).toBe('1704067200000');
+    });
+
+    it('should parse .crdtlog.zst compressed filenames (underscore format)', () => {
+      const filename = 'profileabc_instancexyz_1704067200000.crdtlog.zst';
+
+      const baseName = filename.endsWith('.zst') ? filename.slice(0, -4) : filename;
+      const underscoreMatch = baseName.match(/^(.+)_(\d+)\.crdtlog$/);
+      expect(underscoreMatch).not.toBeNull();
+
+      const prefix = underscoreMatch![1];
+      const timestamp = underscoreMatch![2];
+
+      expect(timestamp).toBe('1704067200000');
+
+      const lastUnderscore = prefix.lastIndexOf('_');
+      expect(lastUnderscore).toBeGreaterThan(0);
+
+      const profileId = prefix.substring(0, lastUnderscore);
+      const instanceId = prefix.substring(lastUnderscore + 1);
+
+      expect(profileId).toBe('profileabc');
+      expect(instanceId).toBe('instancexyz');
+    });
+  });
+
+  describe('bridge.parseLogFilename (.zst support)', () => {
+    it('should parse .crdtlog.zst filenames for vector clock tracking', () => {
+      const result = bridge.parseLogFilename('profileabc.instancexyz.1704067200000.crdtlog.zst');
+      expect(result).not.toBeNull();
+      expect(result!.profileId).toBe('profileabc');
+      expect(result!.instanceId).toBe('instancexyz');
+      expect(result!.timestamp).toBe(1704067200000);
+    });
+
+    it('should still parse uncompressed .crdtlog filenames', () => {
+      const result = bridge.parseLogFilename('profileabc.instancexyz.1704067200000.crdtlog');
+      expect(result).not.toBeNull();
+      expect(result!.profileId).toBe('profileabc');
+      expect(result!.instanceId).toBe('instancexyz');
+      expect(result!.timestamp).toBe(1704067200000);
+    });
+
+    it('should parse underscore format .crdtlog.zst filenames', () => {
+      const result = bridge.parseLogFilename('profileabc_instancexyz_1704067200000.crdtlog.zst');
+      expect(result).not.toBeNull();
+      expect(result!.instanceId).toBe('instancexyz');
+      expect(result!.timestamp).toBe(1704067200000);
+    });
+
+    it('should return null for completely invalid filenames', () => {
+      expect(bridge.parseLogFilename('not-a-log-file.txt')).toBeNull();
+      expect(bridge.parseLogFilename('random.zst')).toBeNull();
     });
   });
 });

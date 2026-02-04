@@ -12523,7 +12523,8 @@ ${err2.toString()}`);
     })
   );
   function parseLogFilenameHelper(filename) {
-    const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+    const baseName = filename.endsWith(".zst") ? filename.slice(0, -4) : filename;
+    const dotMatch = baseName.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
     if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
       return {
         profileId: dotMatch[1],
@@ -12531,7 +12532,7 @@ ${err2.toString()}`);
         timestamp: parseInt(dotMatch[3], 10)
       };
     }
-    const underscoreMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
+    const underscoreMatch = baseName.match(/^(.+)_(\d+)\.crdtlog$/);
     if (underscoreMatch && underscoreMatch[1] && underscoreMatch[2]) {
       const prefix = underscoreMatch[1];
       const timestamp = parseInt(underscoreMatch[2], 10);
@@ -12724,18 +12725,26 @@ ${err2.toString()}`);
       return applied;
     },
     applyMultipleLogFiles(noteId, files, withTracking) {
+      console.log(
+        `[ios-bridge] applyMultipleLogFiles: noteId=${noteId}, files=${files.length}, withTracking=${withTracking}`
+      );
       const doc2 = openNotes.get(noteId);
       if (!doc2) {
+        console.log(`[ios-bridge] applyMultipleLogFiles: note ${noteId} is NOT open!`);
         throw new Error(`Note ${noteId} is not open`);
       }
       let totalApplied = 0;
       for (const file of files) {
+        console.log(
+          `[ios-bridge] applyMultipleLogFiles: applying ${file.filename} (${file.base64Data?.length ?? 0} base64 chars)`
+        );
         try {
           if (withTracking) {
             totalApplied += bridge.applyLogFileWithTracking(noteId, file.base64Data, file.filename);
           } else {
             totalApplied += bridge.applyLogFile(noteId, file.base64Data);
           }
+          console.log(`[ios-bridge] applyMultipleLogFiles: ${file.filename} applied OK`);
         } catch (e) {
           console.warn(
             `[ios-bridge] Error applying log file ${file.filename}:`,
@@ -12743,6 +12752,7 @@ ${err2.toString()}`);
           );
         }
       }
+      console.log(`[ios-bridge] applyMultipleLogFiles: totalApplied=${totalApplied}`);
       return totalApplied;
     },
     getDocumentState(noteId) {

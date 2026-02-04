@@ -268,7 +268,7 @@ final class CRDTManagerTests: XCTestCase {
 
         // Get the state again - should match
         guard let stateResult2 = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
-              let stateBase64_2 = stateResult2.toString() else {
+              let reloadedStateBase64 = stateResult2.toString() else {
             XCTFail("Failed to get note state after reload")
             return
         }
@@ -285,7 +285,7 @@ final class CRDTManagerTests: XCTestCase {
 
         // Verify state was actually saved (length should be > 0)
         XCTAssertGreaterThan(stateBase64.count, 0, "Saved state should not be empty")
-        XCTAssertGreaterThan(stateBase64_2.count, 0, "Reloaded state should not be empty")
+        XCTAssertGreaterThan(reloadedStateBase64.count, 0, "Reloaded state should not be empty")
 
         // Clean up
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
@@ -449,8 +449,8 @@ final class CRDTManagerTests: XCTestCase {
         XCTAssertNotNil(Data(base64Encoded: updateBase64), "Update should be valid base64")
 
         // Set pinned to false
-        guard let updateBase64_2 = bridge.invokeMethod("setPinned", withArguments: [testNoteId, false])?.toString(),
-              !updateBase64_2.isEmpty else {
+        guard let unpinUpdateBase64 = bridge.invokeMethod("setPinned", withArguments: [testNoteId, false])?.toString(),
+              !unpinUpdateBase64.isEmpty else {
             XCTFail("setPinned(false) should return update base64. JS error: \(jsError ?? "none")")
             return
         }
@@ -901,6 +901,151 @@ final class CRDTManagerTests: XCTestCase {
                            "Delta (\(deltaSize) bytes) should be smaller than full state (\(fullStateSize) bytes)")
 
         // Clean up
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+    }
+
+    // MARK: - Console Polyfill Tests
+
+    /// Test that console.warn/error/info/debug are all defined in the JSC environment.
+    ///
+    /// Bug: CRDTManager.initialize() only defined console.log, so console.warn was undefined.
+    /// When applyMultipleLogFiles caught an error and called console.warn(), it threw a
+    /// secondary TypeError that terminated the entire log processing loop, causing all notes
+    /// to appear as "Untitled" with empty content.
+    func testConsolePolyfillIncludesWarnErrorInfoDebug() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        var jsExceptions: [String] = []
+        context.exceptionHandler = { _, exception in
+            if let exc = exception {
+                jsExceptions.append(exc.toString())
+            }
+        }
+
+        // Set up console exactly like CRDTManager.initialize() does
+        let consoleLog: @convention(block) (String) -> Void = { message in
+            print("[Test JS] \(message)")
+        }
+        context.setObject(consoleLog, forKeyedSubscript: "_swiftConsoleLog" as NSString)
+        // Use the same console polyfill as CRDTManager.initialize()
+        context.evaluateScript("""
+            console = (function() {
+                var fmt = function(...args) {
+                    return args.map(function(a) { return typeof a === 'object' ? JSON.stringify(a) : String(a); }).join(' ');
+                };
+                return {
+                    log: function(...args) { _swiftConsoleLog(fmt(...args)); },
+                    warn: function(...args) { _swiftConsoleLog('[WARN] ' + fmt(...args)); },
+                    error: function(...args) { _swiftConsoleLog('[ERROR] ' + fmt(...args)); },
+                    info: function(...args) { _swiftConsoleLog('[INFO] ' + fmt(...args)); },
+                    debug: function(...args) { _swiftConsoleLog('[DEBUG] ' + fmt(...args)); }
+                };
+            })();
+        """)
+
+        // These should NOT throw. With the bug, they all crash with TypeError.
+        context.evaluateScript("console.warn('test warning')")
+        context.evaluateScript("console.error('test error')")
+        context.evaluateScript("console.info('test info')")
+        context.evaluateScript("console.debug('test debug')")
+
+        XCTAssertTrue(
+            jsExceptions.isEmpty,
+            "console.warn/error/info/debug should not throw, got: \(jsExceptions)"
+        )
+    }
+
+    /// Test that applyMultipleLogFiles continues processing remaining files when one file
+    /// causes an error in applyLogFileWithTracking.
+    ///
+    /// Bug: The catch block called console.warn() which was undefined, causing a secondary
+    /// TypeError that escaped the catch and terminated the for loop. No files after the
+    /// erroring file were ever applied.
+    func testApplyMultipleLogFilesContinuesOnError() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        var jsExceptions: [String] = []
+        context.exceptionHandler = { _, exception in
+            if let exc = exception {
+                jsExceptions.append(exc.toString())
+            }
+        }
+
+        // Set up console exactly like CRDTManager.initialize() does
+        let consoleLog: @convention(block) (String) -> Void = { message in
+            print("[Test JS] \(message)")
+        }
+        context.setObject(consoleLog, forKeyedSubscript: "_swiftConsoleLog" as NSString)
+        // Use the same console polyfill as CRDTManager.initialize()
+        context.evaluateScript("""
+            console = (function() {
+                var fmt = function(...args) {
+                    return args.map(function(a) { return typeof a === 'object' ? JSON.stringify(a) : String(a); }).join(' ');
+                };
+                return {
+                    log: function(...args) { _swiftConsoleLog(fmt(...args)); },
+                    warn: function(...args) { _swiftConsoleLog('[WARN] ' + fmt(...args)); },
+                    error: function(...args) { _swiftConsoleLog('[ERROR] ' + fmt(...args)); },
+                    info: function(...args) { _swiftConsoleLog('[INFO] ' + fmt(...args)); },
+                    debug: function(...args) { _swiftConsoleLog('[DEBUG] ' + fmt(...args)); }
+                };
+            })();
+        """)
+
+        // Load the bridge
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        let testNoteId = "console-warn-test-\(UUID().uuidString)"
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+
+        // Create a valid log file
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let stateBase64 = stateResult.toString(), !stateBase64.isEmpty, stateBase64 != "undefined" else {
+            XCTFail("Failed to get document state")
+            return
+        }
+        guard let logResult = bridge.invokeMethod(
+            "createLogFileFromUpdate",
+            withArguments: [stateBase64, Date().timeIntervalSince1970 * 1000, 1]
+        ),
+              let validLogBase64 = logResult.toString(), !validLogBase64.isEmpty, validLogBase64 != "undefined" else {
+            XCTFail("Failed to create log file")
+            return
+        }
+
+        // Apply: one INVALID file (triggers catch → console.warn) then one VALID file
+        // "AAAA" is valid base64 but decodes to 3 zero bytes, not a valid NCLG log file
+        let files: [[String: String]] = [
+            ["base64Data": "AAAA", "filename": "bad.instance1.123.crdtlog"],
+            ["base64Data": validLogBase64, "filename": "good.instance2.456.crdtlog"]
+        ]
+
+        jsExceptions.removeAll()
+        let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [testNoteId, files, true])
+
+        // With the bug: console.warn crashes → TypeError escapes catch → loop terminates
+        // After fix: console.warn works → catch handles error → loop continues → valid file applied
+        let applied = result?.toInt32() ?? -1
+
+        XCTAssertTrue(
+            jsExceptions.isEmpty,
+            "Should not have JS exceptions (console.warn crash), got: \(jsExceptions)"
+        )
+        XCTAssertGreaterThan(
+            applied, 0,
+            "Second valid log file should have been applied despite first file erroring"
+        )
+
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
     }
 }

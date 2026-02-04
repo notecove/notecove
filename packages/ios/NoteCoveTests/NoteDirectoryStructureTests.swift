@@ -52,9 +52,9 @@ final class NoteDirectoryStructureTests: XCTestCase {
 
     // MARK: - Note Directory Structure
 
-    func testCreateNewNoteCreatesAllSubdirectories() throws {
+    func testCreateNewNoteCreatesAllSubdirectories() async throws {
         // Create a new note
-        let noteId = try crdtManager.createNewNote()
+        let noteId = try await crdtManager.createNewNote()
 
         // Compute the sharded directory path
         let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testStorageURL)
@@ -78,9 +78,9 @@ final class NoteDirectoryStructureTests: XCTestCase {
         )
     }
 
-    func testCreateNewNoteDoesNotCreatePacksOrMeta() throws {
+    func testCreateNewNoteDoesNotCreatePacksOrMeta() async throws {
         // Create a new note
-        let noteId = try crdtManager.createNewNote()
+        let noteId = try await crdtManager.createNewNote()
 
         // Compute the sharded directory path
         let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testStorageURL)

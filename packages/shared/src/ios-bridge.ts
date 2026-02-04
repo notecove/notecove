@@ -497,8 +497,11 @@ const pollingGroup = new PollingGroup(
 function parseLogFilenameHelper(
   filename: string
 ): { profileId: string | null; instanceId: string; timestamp: number } | null {
+  // Strip .zst suffix if present (compressed log files)
+  const baseName = filename.endsWith('.zst') ? filename.slice(0, -4) : filename;
+
   // Try new dot format first: {profileId}.{instanceId}.{timestamp}.crdtlog
-  const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+  const dotMatch = baseName.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
   if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
     return {
       profileId: dotMatch[1],
@@ -509,7 +512,7 @@ function parseLogFilenameHelper(
 
   // Try old underscore format: {instanceId}_{timestamp}.crdtlog (no profileId)
   // or {profileId}_{instanceId}_{timestamp}.crdtlog
-  const underscoreMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
+  const underscoreMatch = baseName.match(/^(.+)_(\d+)\.crdtlog$/);
   if (underscoreMatch && underscoreMatch[1] && underscoreMatch[2]) {
     const prefix = underscoreMatch[1];
     const timestamp = parseInt(underscoreMatch[2], 10);
@@ -804,20 +807,28 @@ const bridge: NoteCoveBridge = {
     files: Array<{ base64Data: string; filename: string }>,
     withTracking: boolean
   ): number {
+    console.log(
+      `[ios-bridge] applyMultipleLogFiles: noteId=${noteId}, files=${files.length}, withTracking=${withTracking}`
+    );
     const doc = openNotes.get(noteId);
     if (!doc) {
+      console.log(`[ios-bridge] applyMultipleLogFiles: note ${noteId} is NOT open!`);
       throw new Error(`Note ${noteId} is not open`);
     }
 
     let totalApplied = 0;
 
     for (const file of files) {
+      console.log(
+        `[ios-bridge] applyMultipleLogFiles: applying ${file.filename} (${file.base64Data?.length ?? 0} base64 chars)`
+      );
       try {
         if (withTracking) {
           totalApplied += bridge.applyLogFileWithTracking(noteId, file.base64Data, file.filename);
         } else {
           totalApplied += bridge.applyLogFile(noteId, file.base64Data);
         }
+        console.log(`[ios-bridge] applyMultipleLogFiles: ${file.filename} applied OK`);
       } catch (e) {
         console.warn(
           `[ios-bridge] Error applying log file ${file.filename}:`,
@@ -827,6 +838,7 @@ const bridge: NoteCoveBridge = {
       }
     }
 
+    console.log(`[ios-bridge] applyMultipleLogFiles: totalApplied=${totalApplied}`);
     return totalApplied;
   },
 
