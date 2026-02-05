@@ -209,10 +209,10 @@ extension CRDTManager {
 
         // Read log files on a background thread
         let logsDir = taskDir.appendingPathComponent("logs")
-        let preparedLogs = try await _Concurrency.Task.detached(priority: .userInitiated) {
+        let preparedLogs: [[String: String]] = try await _Concurrency.Task.detached(priority: .userInitiated) {
             // Inline prepareLogFilesForBridge since it's private
             guard FileManager.default.fileExists(atPath: logsDir.path) else {
-                return []
+                return [[String: String]]()
             }
 
             let files = try FileManager.default.contentsOfDirectory(
