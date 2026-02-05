@@ -3067,7 +3067,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Load the task if not already loaded
-        _ = try await loadNoteStateForEditor(noteId: taskId, sdId: sdId)
+        _ = try await loadTaskStateForEditor(taskId: taskId, sdId: sdId)
 
         // Mark as deleted in CRDT and get the update
         guard let updateBase64 = bridge.invokeMethod("markNoteDeleted", withArguments: [taskId])?.toString() else {
@@ -3075,7 +3075,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Save the CRDT update to disk so it can sync
-        try saveNoteUpdate(noteId: taskId, updateBase64: updateBase64)
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
 
         // Update database: set deleted = true by updating the notes table directly
         let dbManager = DatabaseManager.shared
@@ -3098,7 +3098,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Load the task if not already loaded
-        _ = try await loadNoteStateForEditor(noteId: taskId, sdId: sdId)
+        _ = try await loadTaskStateForEditor(taskId: taskId, sdId: sdId)
 
         // Mark as restored in CRDT and get the update
         guard let updateBase64 = bridge.invokeMethod("markNoteRestored", withArguments: [taskId])?.toString() else {
@@ -3106,7 +3106,7 @@ final class CRDTManager: ObservableObject {
         }
 
         // Save the CRDT update to disk so it can sync
-        try saveNoteUpdate(noteId: taskId, updateBase64: updateBase64)
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
 
         // Update database: set deleted = false by updating the notes table directly
         let dbManager = DatabaseManager.shared
