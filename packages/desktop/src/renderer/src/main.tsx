@@ -33,11 +33,12 @@ async function initEmojis() {
 
     // Load Blob emoji pack
     try {
-      const manifestResponse = await fetch('/emojis/blob-emoji/manifest.json');
+      // Use relative path so it works with both Vite dev server and file:// protocol in production
+      const manifestResponse = await fetch('./emojis/blob-emoji/manifest.json');
       const blobPack = (await manifestResponse.json()) as EmojiPack;
 
       // Platform-specific URL generator for Desktop (Electron/Vite)
-      const getImageUrl = (filename: string) => `/emojis/blob-emoji/${filename}`;
+      const getImageUrl = (filename: string) => `./emojis/blob-emoji/${filename}`;
 
       loadBlobEmojis(registry, blobPack, getImageUrl);
       console.log('[Main] Blob emojis loaded:', registry.getStats());

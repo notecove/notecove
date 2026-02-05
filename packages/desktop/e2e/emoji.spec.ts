@@ -2,6 +2,7 @@
  * E2E tests for emoji functionality
  *
  * Tests emoji autocomplete, rendering, emoji picker, and skin tone variants.
+ * Each test launches a fresh Electron instance for isolation.
  */
 
 import { test, expect, _electron as electron } from '@playwright/test';
@@ -13,10 +14,12 @@ import { tmpdir } from 'os';
 let electronApp: ElectronApplication;
 let page: Page;
 let testUserDataDir: string;
+let consoleMessages: string[];
 
 test.describe('Emoji', () => {
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+    consoleMessages = [];
 
     // Create a unique temporary directory for this test's userData
     testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-emoji-'));
@@ -35,9 +38,11 @@ test.describe('Emoji', () => {
     // Get the first window
     page = await electronApp.firstWindow();
 
-    // Listen to console messages for debugging
+    // Collect console messages for debugging and synchronization
     page.on('console', (msg) => {
-      console.log('[Page]:', msg.text());
+      const text = msg.text();
+      consoleMessages.push(text);
+      console.log('[Page]:', text);
     });
 
     await page.waitForSelector('body', { timeout: 10000 });
@@ -47,9 +52,13 @@ test.describe('Emoji', () => {
     await page.waitForTimeout(1000);
   });
 
-  test.afterAll(async () => {
+  test.afterEach(async () => {
     console.log('[Emoji E2E] Closing Electron app');
-    await electronApp.close();
+    try {
+      await electronApp.close();
+    } catch (err) {
+      console.error('[Emoji E2E] Failed to close Electron app:', err);
+    }
 
     // Clean up the temporary user data directory
     try {
@@ -179,13 +188,25 @@ test.describe('Emoji', () => {
     // Wait for the editor to be ready
     await page.waitForSelector('.ProseMirror', { timeout: 10000 });
 
+    // Wait for blob emoji pack to be loaded asynchronously (fetched from ./emojis/blob-emoji/manifest.json)
+    // The app logs "[Main] Blob emojis loaded:" when the pack finishes loading
+    const blobLoadTimeout = 10000;
+    const blobLoadStart = Date.now();
+    while (!consoleMessages.some((m) => m.includes('Blob emojis loaded'))) {
+      if (Date.now() - blobLoadStart > blobLoadTimeout) {
+        throw new Error('Blob emoji pack did not load within timeout');
+      }
+      await page.waitForTimeout(100);
+    }
+    console.log('[Test] Blob emoji pack loaded');
+
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await page.waitForTimeout(1000);
 
-    // Type blob emoji shortcode (blob emojis have "blob" prefix)
-    // Use blob+1 which is the blob version of thumbs up
+    // Type blob emoji shortcode - blob emojis use Unicode shortcodes with "blob" prefix
+    // The blob pack remaps e.g. "blob1f44d" → "blob+1" by matching to Unicode emoji "+1" (👍)
     await page.keyboard.type(':blob+1: ');
     await page.waitForTimeout(500);
 
@@ -232,8 +253,8 @@ test.describe('Emoji', () => {
     await page.waitForTimeout(500);
 
     // Check if autocomplete appears
-    // The autocomplete is rendered via Tippy.js/floating-ui
-    const autocomplete = page.locator('[role="dialog"]').or(page.locator('.tippy-content'));
+    // The autocomplete is rendered via @floating-ui with role="tooltip"
+    const autocomplete = page.locator('[role="tooltip"]');
     const isVisible = await autocomplete.isVisible().catch(() => false);
 
     expect(isVisible).toBe(true);
@@ -360,8 +381,8 @@ test.describe('Emoji', () => {
     await emojiButton.click();
     await page.waitForTimeout(500);
 
-    // Find and click an emoji in the picker (look for any emoji element)
-    const firstEmoji = page.locator('[role="dialog"] .emoji').first();
+    // Find and click an emoji in the picker (emoji items have role="button")
+    const firstEmoji = page.locator('[role="dialog"] [role="button"]').first();
     await firstEmoji.click();
     await page.waitForTimeout(500);
 
@@ -394,8 +415,7 @@ test.describe('Emoji', () => {
     await searchInput.fill('thumb');
     await page.waitForTimeout(300);
 
-    // Find emoji with blue dot indicator (has variants)
-    // Look for the thumbs up emoji specifically
+    // Find emoji with variants - look for the thumbs up emoji
     const emojiWithVariant = page
       .locator('[role="dialog"] [title*="+1"]')
       .or(page.locator('[role="dialog"] [data-shortcode="+1"]'))
@@ -406,8 +426,8 @@ test.describe('Emoji', () => {
     await page.waitForTimeout(500);
 
     // Check if variant popover appears with multiple emoji options
-    // The variant popover should show 6 options: base + 5 skin tones
-    const variantEmojis = page.locator('[role="tooltip"] .emoji, [role="menu"] .emoji');
+    // The variant popover is an MUI Popover with role="button" items inside
+    const variantEmojis = page.locator('.MuiPopover-paper [role="button"]');
     const variantCount = await variantEmojis.count();
 
     // Should have at least the base emoji + variants (6 total for skin tones)

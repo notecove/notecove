@@ -391,10 +391,8 @@ test.describe('Multi-Select Functionality', () => {
     // Wait for dialog to be fully loaded
     await window.waitForTimeout(300);
 
-    // Find and click the "Test Folder" radio button using the FormControlLabel
-    const testFolderOption = window
-      .locator('div[role="radiogroup"] label')
-      .filter({ hasText: 'Test Folder' });
+    // Find and click the "Test Folder" tree item in the folder picker
+    const testFolderOption = window.locator('[role="treeitem"]').filter({ hasText: 'Test Folder' });
     await testFolderOption.click();
     await window.waitForTimeout(300);
 

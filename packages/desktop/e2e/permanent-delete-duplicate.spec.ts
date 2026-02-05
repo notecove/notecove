@@ -144,7 +144,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     });
     await noteToRightClick.click({ button: 'right' });
     await window.waitForTimeout(300);
-    await window.locator('[role="menu"]').locator('text=Duplicate').click();
+    await window.locator('[role="menu"]').locator('text="Duplicate"').click();
     await window.waitForTimeout(1000);
 
     // Verify we now have 3 notes
@@ -181,7 +181,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     let noteItems = getNotesList(window);
     await noteItems.first().click({ button: 'right' });
     await window.waitForTimeout(300);
-    await window.locator('[role="menu"]').locator('text=Duplicate').click();
+    await window.locator('[role="menu"]').locator('text="Duplicate"').click();
     await window.waitForTimeout(1000);
 
     // Wait for title to update
@@ -192,7 +192,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     const copyNote = noteItems.first(); // "Copy of Test Note"
     await copyNote.click({ button: 'right' });
     await window.waitForTimeout(300);
-    await window.locator('[role="menu"]').locator('text=Duplicate').click();
+    await window.locator('[role="menu"]').locator('text="Duplicate"').click();
     await window.waitForTimeout(1000);
 
     // Wait for title to update
@@ -238,7 +238,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     let noteItems = getNotesList(window);
     await noteItems.first().click({ button: 'right' });
     await window.waitForTimeout(300);
-    await window.locator('[role="menu"]').locator('text=Duplicate').click();
+    await window.locator('[role="menu"]').locator('text="Duplicate"').click();
     await window.waitForTimeout(1000);
 
     // Verify both notes are in the folder

@@ -31,10 +31,6 @@ test.describe('Backup and Restore', () => {
 
     const recoveryTab = window.locator('button[role="tab"]', { hasText: 'Recovery' });
     await recoveryTab.click();
-    await window.waitForTimeout(1000);
-
-    const backupsTab = window.locator('button[role="tab"]', { hasText: 'Backups' });
-    await backupsTab.click();
     await window.waitForTimeout(500);
   }
 

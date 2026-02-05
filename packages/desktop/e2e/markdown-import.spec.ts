@@ -135,7 +135,9 @@ This is the content of my test note.
     // Verify note appears in the notes list (use h6 selector to match title specifically)
     await page.waitForTimeout(1000);
     const notesList = page.locator('[data-testid="notes-list"]');
-    await expect(notesList.locator('h6:has-text("My Test Note")')).toBeVisible({ timeout: 5000 });
+    await expect(
+      notesList.locator('[data-testid="note-title"]:has-text("My Test Note")')
+    ).toBeVisible({ timeout: 5000 });
   });
 
   test('should import a folder with multiple markdown files', async () => {
@@ -205,9 +207,15 @@ Content of third note.
     // Verify notes appear in the notes list (use h6 selector to match title specifically)
     await page.waitForTimeout(1000);
     const notesList = page.locator('[data-testid="notes-list"]');
-    await expect(notesList.locator('h6:has-text("First Note")')).toBeVisible({ timeout: 5000 });
-    await expect(notesList.locator('h6:has-text("Second Note")')).toBeVisible();
-    await expect(notesList.locator('h6:has-text("Third Note")')).toBeVisible();
+    await expect(
+      notesList.locator('[data-testid="note-title"]:has-text("First Note")')
+    ).toBeVisible({ timeout: 5000 });
+    await expect(
+      notesList.locator('[data-testid="note-title"]:has-text("Second Note")')
+    ).toBeVisible();
+    await expect(
+      notesList.locator('[data-testid="note-title"]:has-text("Third Note")')
+    ).toBeVisible();
   });
 
   test('should preserve folder structure when importing', async () => {
@@ -379,7 +387,7 @@ End of note.
     // Open the imported note
     await page.waitForTimeout(1000);
     const notesList = page.locator('[data-testid="notes-list"]');
-    await notesList.locator('h6:has-text("Note With Image")').click();
+    await notesList.locator('[data-testid="note-title"]:has-text("Note With Image")').click();
     await page.waitForTimeout(500);
 
     // Verify image was imported and is visible in the editor
@@ -403,7 +411,9 @@ End of note.
     const figureElement = editor.locator('figure.notecove-image');
     const imageId = await figureElement.getAttribute('data-image-id');
     expect(imageId).toBeTruthy();
-    expect(imageId).toMatch(/^(notes|tasks)_[0-9a-z]+_\d+$/); // New ordinal format: notes_{noteId}_{ordinal}
+    expect(imageId).toMatch(
+      /^(notes|tasks)_[0-9abcdefghjkmnpqrstvwxyz]+_[0-9abcdefghjkmnpqrstvwxyz]{26}$/
+    ); // Phase 8 base32 format: notes_{noteId}_{base32Id}
   });
 
   test('should resolve inter-note links when importing', async () => {
@@ -462,7 +472,7 @@ More content here.
     // Open Note A
     await page.waitForTimeout(1000);
     const notesList = page.locator('[data-testid="notes-list"]');
-    await notesList.locator('h6:has-text("Note A")').click();
+    await notesList.locator('[data-testid="note-title"]:has-text("Note A")').click();
     await page.waitForTimeout(500);
 
     // Verify the link to Note B exists and is a proper inter-note link

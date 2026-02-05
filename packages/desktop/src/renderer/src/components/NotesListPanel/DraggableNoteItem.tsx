@@ -125,7 +125,13 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
                   }}
                 />
               )}
-              <Typography variant="subtitle1" noWrap sx={{ flex: 1 }} component="div">
+              <Typography
+                variant="subtitle1"
+                noWrap
+                sx={{ flex: 1 }}
+                component="div"
+                data-testid="note-title"
+              >
                 <EmojiText text={note.title || 'Untitled Note'} />
               </Typography>
             </Box>

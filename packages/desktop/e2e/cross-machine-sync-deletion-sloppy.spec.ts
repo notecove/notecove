@@ -580,10 +580,10 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await expect(moveDialog).toBeVisible({ timeout: 5000 });
 
     // Find the Work folder in the dialog and click it
-    // Use label since folders are radio options
+    // Use tree item role since folders are rendered as ListItemButton with role="treeitem"
     // Filter to exclude subfolders (which contain "/") - e.g., "Work / Projects"
     const folderRadio = moveDialog
-      .locator('label:has-text("Work")')
+      .locator('[role="treeitem"]:has-text("Work")')
       .filter({ hasNotText: '/' })
       .first();
     await folderRadio.click();

@@ -254,7 +254,7 @@ test.describe('Note Deletion', () => {
     // Get the note title from the list
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
-    const noteTitle = await firstNote.locator('h6').innerText();
+    const noteTitle = await firstNote.locator('[data-testid="note-title"]').innerText();
     console.log('[E2E] Note title:', noteTitle);
 
     // Delete the note
@@ -548,7 +548,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Get note title
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
-    const noteTitle = await firstNote.locator('h6').innerText();
+    const noteTitle = await firstNote.locator('[data-testid="note-title"]').innerText();
     console.log('[E2E] Note title:', noteTitle);
 
     // Count notes in All Notes before move
@@ -597,7 +597,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
 
     // Select the folder in the move dialog
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
-    const folderRadio = moveDialog.locator('label:has-text("Work Notes")');
+    const folderRadio = moveDialog.locator('[role="treeitem"]:has-text("Work Notes")');
     await folderRadio.click();
     await page.waitForTimeout(500);
 
@@ -669,7 +669,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Get note title
     const folderNotesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = folderNotesList.locator('li').first();
-    const noteTitle = await firstNote.locator('h6').innerText();
+    const noteTitle = await firstNote.locator('[data-testid="note-title"]').innerText();
 
     // Move note to "All Notes"
     await firstNote.click({ button: 'right' });
@@ -679,7 +679,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
 
     // Select "All Notes (No Folder)"
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
-    const noFolderRadio = moveDialog.locator('label:has-text("All Notes (No Folder)")');
+    const noFolderRadio = moveDialog.locator('[role="treeitem"]:has-text("All Notes (No Folder)")');
     await noFolderRadio.click();
     await page.waitForTimeout(500);
 
@@ -750,7 +750,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Get note title
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
-    const noteTitle = await firstNote.locator('h6').innerText();
+    const noteTitle = await firstNote.locator('[data-testid="note-title"]').innerText();
 
     // Move to Folder B
     await firstNote.click({ button: 'right' });
@@ -759,7 +759,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForTimeout(500);
 
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
-    const folderBRadio = moveDialog.locator('label:has-text("Folder B")');
+    const folderBRadio = moveDialog.locator('[role="treeitem"]:has-text("Folder B")');
     await folderBRadio.click();
     await page.waitForTimeout(500);
 
@@ -831,11 +831,9 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
     await moveDialog.waitFor({ state: 'visible', timeout: 5000 });
 
-    // Find the FormControlLabel that contains "Current Folder" text
-    const currentFolderLabel = moveDialog.locator(
-      'label.MuiFormControlLabel-root:has-text("Current Folder")'
-    );
-    await expect(currentFolderLabel).toHaveClass(/Mui-disabled/);
+    // Find the tree item that contains "Current Folder" text (it should be pre-selected)
+    const currentFolderItem = moveDialog.locator('[role="treeitem"]:has-text("Current Folder")');
+    await expect(currentFolderItem).toHaveAttribute('aria-selected', 'true');
 
     // Move button should be disabled (current folder is pre-selected)
     const moveButton = moveDialog.locator('button:has-text("Move")');
@@ -897,7 +895,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Select a folder but cancel
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
     await moveDialog.waitFor({ state: 'visible', timeout: 5000 });
-    const folderRadio = moveDialog.locator('label:has-text("Test Folder")');
+    const folderRadio = moveDialog.locator('[role="treeitem"]:has-text("Test Folder")');
     await folderRadio.click();
     await page.waitForTimeout(500);
 

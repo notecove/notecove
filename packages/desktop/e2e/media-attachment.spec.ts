@@ -351,7 +351,7 @@ test.describe.serial('media attachment - co-located system', () => {
     console.log('[Media Test] ✅ Multiple media attachments with unique base32 IDs');
   });
 
-  test('media references in note content use ordinal format', async () => {
+  test('media references in note content use base32 format', async () => {
     const sdId = await getFirstSdId(window1);
     const note = await createNote(window1, sdId, null, 'Note with Media Reference');
 
@@ -369,6 +369,7 @@ test.describe.serial('media attachment - co-located system', () => {
                 mimeType: string,
                 originalFilename: string
               ) => Promise<{
+                attachmentId: string;
                 ordinal: number;
                 filename: string;
                 metadataFilename: string;
@@ -386,13 +387,16 @@ test.describe.serial('media attachment - co-located system', () => {
 
     console.log('[Media Test] Media added:', mediaResult);
 
-    // Verify the mediaRef is in the expected ordinal format
-    expect(mediaResult.mediaRef).toBe(`notes_${note.id}_${mediaResult.ordinal}`);
-    expect(mediaResult.ordinal).toBeGreaterThanOrEqual(0); // Ordinal 0 is valid for first attachment
-    expect(mediaResult.filename).toMatch(/^\d+\.png$/);
-    expect(mediaResult.metadataFilename).toMatch(/^\d+\.meta\.json$/);
+    // Phase 8: Attachments use 26-char Crockford base32 IDs for concurrency safety
+    // Crockford base32 alphabet: 0-9, a-z excluding i, l, o, u
+    const base32Pattern = /^[0-9abcdefghjkmnpqrstvwxyz]{26}$/;
+    expect(mediaResult.attachmentId).toMatch(base32Pattern);
+    expect(mediaResult.mediaRef).toBe(`notes_${note.id}_${mediaResult.attachmentId}`);
+    expect(mediaResult.ordinal).toBe(-1); // base32 IDs return ordinal -1
+    expect(mediaResult.filename).toMatch(/^[0-9abcdefghjkmnpqrstvwxyz]{26}\.png$/);
+    expect(mediaResult.metadataFilename).toMatch(/^[0-9abcdefghjkmnpqrstvwxyz]{26}\.meta\.json$/);
 
-    console.log('[Media Test] ✅ Media references use ordinal format');
+    console.log('[Media Test] ✅ Media references use base32 format');
   });
 
   test('activity log entries created for media attachments', async () => {

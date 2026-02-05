@@ -137,6 +137,13 @@ export const FolderPickerDialog: React.FC<FolderPickerDialogProps> = ({
     }
   }, [selection, onConfirm]);
 
+  // Check if selection matches the pre-selected (source) location
+  const isSelectionSameAsSource =
+    preSelectedSdId !== undefined &&
+    selection !== null &&
+    selection.sdId === preSelectedSdId &&
+    selection.folderId === preSelectedFolderId;
+
   /** Get root-level folders for an SD (parentId === null), sorted by order */
   const getRootFolders = (sdFolders: FolderData[]): FolderData[] => {
     return sdFolders.filter((f) => f.parentId === null).sort((a, b) => a.order - b.order);
@@ -304,7 +311,11 @@ export const FolderPickerDialog: React.FC<FolderPickerDialogProps> = ({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={handleConfirm} variant="contained" disabled={!selection}>
+        <Button
+          onClick={handleConfirm}
+          variant="contained"
+          disabled={!selection || isSelectionSameAsSource}
+        >
           {confirmLabel}
         </Button>
       </DialogActions>

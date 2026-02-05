@@ -199,10 +199,12 @@ describe('FolderPickerDialog', () => {
           {...defaultProps}
           onConfirm={onConfirm}
           preSelectedSdId="sd-1"
-          preSelectedFolderId="f2"
+          preSelectedFolderId="f1"
         />
       );
 
+      // Select a different folder from pre-selected (button is disabled if same)
+      fireEvent.click(screen.getByText('Personal'));
       fireEvent.click(screen.getByRole('button', { name: 'Move' }));
 
       expect(onConfirm).toHaveBeenCalledWith('sd-1', 'f2');
@@ -215,10 +217,12 @@ describe('FolderPickerDialog', () => {
           {...defaultProps}
           onConfirm={onConfirm}
           preSelectedSdId="sd-1"
-          preSelectedFolderId={null}
+          preSelectedFolderId="f1"
         />
       );
 
+      // Select "All Notes (No Folder)" - should pass null as folderId
+      fireEvent.click(screen.getByText('All Notes (No Folder)'));
       fireEvent.click(screen.getByRole('button', { name: 'Move' }));
 
       expect(onConfirm).toHaveBeenCalledWith('sd-1', null);
@@ -249,6 +253,22 @@ describe('FolderPickerDialog', () => {
       // No preSelectedSdId or preSelectedFolderId, no click — nothing selected
       expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled();
     });
+
+    it('should disable confirm when selection matches source location', () => {
+      render(
+        <FolderPickerDialog {...defaultProps} preSelectedSdId="sd-1" preSelectedFolderId="f1" />
+      );
+
+      // Pre-selected folder is Work (f1), which is auto-selected on open
+      // Button should be disabled because you can't move to the same location
+      expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled();
+
+      // Select a different folder
+      fireEvent.click(screen.getByText('Personal'));
+
+      // Now button should be enabled
+      expect(screen.getByRole('button', { name: 'Move' })).toBeEnabled();
+    });
   });
 
   describe('Disabled Folders', () => {
@@ -267,14 +287,17 @@ describe('FolderPickerDialog', () => {
           onConfirm={onConfirm}
           disabledFolderIds={['f1']}
           preSelectedSdId="sd-1"
-          preSelectedFolderId="f2"
+          preSelectedFolderId={null}
         />
       );
 
-      // Click the disabled folder
+      // First select a valid folder (Personal/f2)
+      fireEvent.click(screen.getByText('Personal'));
+
+      // Try to click the disabled folder (Work/f1)
       fireEvent.click(screen.getByText('Work'));
 
-      // Selection should not change — confirm should still give f2
+      // Selection should not change to disabled folder — confirm should still give f2
       fireEvent.click(screen.getByRole('button', { name: 'Move' }));
       expect(onConfirm).toHaveBeenCalledWith('sd-1', 'f2');
     });

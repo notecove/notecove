@@ -419,7 +419,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
     // Look specifically for the title element (h6) with the resolved link
-    const titleWithResolvedLink = notesList.locator('h6').filter({
+    const titleWithResolvedLink = notesList.locator('[data-testid="note-title"]').filter({
       hasText: 'Meeting about [[Title Target Note]]',
     });
     await expect(titleWithResolvedLink).toBeVisible({ timeout: 5000 });

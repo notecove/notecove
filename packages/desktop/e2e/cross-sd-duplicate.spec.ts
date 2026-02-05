@@ -247,9 +247,15 @@ test.describe('Cross-SD Duplicate', () => {
     const sdIds = await getAllSdIds(page);
     expect(sdIds.length).toBe(2);
 
-    // Click on the second SD in the folder tree
-    const workSdButton = page.getByRole('button', { name: new RegExp(sdName) });
-    await workSdButton.click();
+    // Click on the second SD header to expand it
+    const sd2Header = page.getByRole('button', { name: new RegExp(sdName) });
+    await sd2Header.click();
+    await page.waitForTimeout(500);
+
+    // Click on "All Notes/Tasks" under the second SD to select that view
+    // The second "All Notes/Tasks" item belongs to SD2
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').nth(1);
+    await allNotesButton.click();
     await page.waitForTimeout(1000);
 
     // Verify the duplicated note appears
@@ -323,8 +329,14 @@ test.describe('Cross-SD Duplicate', () => {
     console.log('[CrossSDDup] Original note preserved');
 
     // Navigate to second SD and verify duplicate exists
-    const workSdButton = page.getByRole('button', { name: new RegExp(sdName) });
-    await workSdButton.click();
+    // Click on SD header to expand it
+    const sdHeader = page.getByRole('button', { name: new RegExp(sdName) });
+    await sdHeader.click();
+    await page.waitForTimeout(500);
+
+    // Click on "All Notes/Tasks" under the second SD
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').nth(1);
+    await allNotesButton.click();
     await page.waitForTimeout(1000);
 
     const dupNotesList = page.locator('[data-testid="notes-list"] li');
@@ -363,8 +375,14 @@ test.describe('Cross-SD Duplicate', () => {
     await page.waitForTimeout(2000);
 
     // Navigate to second SD
-    const workSdButton = page.getByRole('button', { name: new RegExp(sdName) });
-    await workSdButton.click();
+    // Click on SD header to expand it
+    const sdHeader = page.getByRole('button', { name: new RegExp(sdName) });
+    await sdHeader.click();
+    await page.waitForTimeout(500);
+
+    // Click on "All Notes/Tasks" under the second SD
+    const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').nth(1);
+    await allNotesButton.click();
     await page.waitForTimeout(1000);
 
     // Click the duplicate note and check the editor content

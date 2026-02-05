@@ -490,23 +490,50 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
           return items;
         };
 
+        // Collect consecutive list items together so they can be joined with single newlines
+        let pendingListItems: string[] = [];
+
+        const flushListItems = () => {
+          if (pendingListItems.length > 0) {
+            results.push(pendingListItems.join('\n'));
+            pendingListItems = [];
+          }
+        };
+
         // Process each top-level node
         slice.content.forEach((node) => {
           const nodeType = node.type.name;
 
           // Handle lists specially - join items with single newlines
           if (nodeType === 'bulletList' || nodeType === 'orderedList' || nodeType === 'taskList') {
+            flushListItems(); // Flush any pending individual items first
             const items = processListItems(node, nodeType);
             if (items.length > 0) {
               results.push(items.join('\n'));
             }
+          } else if (nodeType === 'listItem') {
+            // Collect individual listItem nodes (when copying just a list without wrapper)
+            const text = getTextContent(node).trim();
+            if (text) {
+              pendingListItems.push(`- ${text}`);
+            }
+          } else if (nodeType === 'taskItem') {
+            // Collect individual taskItem nodes
+            const text = getTextContent(node).trim();
+            if (text) {
+              const checked = node.attrs['checked'] as string | undefined;
+              const marker = checked === 'checked' ? '[x]' : checked === 'nope' ? '[-]' : '[ ]';
+              pendingListItems.push(`${marker} ${text}`);
+            }
           } else if (nodeType === 'oembedUnfurl') {
+            flushListItems();
             // For oEmbed unfurl blocks, return the URL (title is in the HTML format)
             const url = node.attrs['url'] as string | undefined;
             if (url) {
               results.push(url);
             }
           } else {
+            flushListItems();
             // For paragraphs, headings, etc - get text content
             const text = getTextContent(node).trim();
             if (text) {
@@ -514,6 +541,9 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             }
           }
         });
+
+        // Flush any remaining list items
+        flushListItems();
 
         // Join top-level blocks with double newlines to preserve paragraph spacing
         return results.join('\n\n');

@@ -1,14 +1,14 @@
 /**
  * Multi-Select Badge Clear Test
  *
- * Tests Bug #1: After multiselecting and moving notes to a new SD,
+ * Tests Bug #1: After multiselecting and moving notes to a folder,
  * the multiselect badge (showing count of selected notes) doesn't clear.
  *
  * Steps:
  * 1. Delete welcome note
  * 2. Create notes a, b, c
- * 3. Create SD2
- * 4. Multiselect and move notes to SD2's All Notes
+ * 3. Create a target folder
+ * 4. Multiselect and move notes to the folder
  * 5. Check if badge clears (selectedNoteIds.size should be 0)
  */
 
@@ -19,11 +19,10 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 
 test.describe('Multi-Select Badge Clear', () => {
-  test('should clear multiselect badge after cross-SD move', async () => {
-    console.log('[Test] Testing multiselect badge clearing after cross-SD move...');
+  test('should clear multiselect badge after moving notes to folder', async () => {
+    console.log('[Test] Testing multiselect badge clearing after folder move...');
 
     const userDataPath = await mkdtemp(join(tmpdir(), 'notecove-userdata-'));
-    const sd2Path = join(tmpdir(), 'notecove-sd2-' + Date.now());
 
     try {
       const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -88,12 +87,13 @@ test.describe('Multi-Select Badge Clear', () => {
 
       console.log('[Test] Created notes:', { noteAId, noteBId, noteCId });
 
-      console.log('[Test] Step 3: Create SD2');
-      const sd2Id = await window.evaluate(async (path) => {
-        return await window.electronAPI.sd.create('SD2', path);
-      }, sd2Path);
+      console.log('[Test] Step 3: Create a folder to move notes into');
+      const folderId = await window.evaluate(async (sdId) => {
+        // folder.create takes (sdId, parentId, name) - pass null for root-level folder
+        return await window.electronAPI.folder.create(sdId, null, 'Target Folder');
+      }, sd1Id);
 
-      console.log('[Test] Created SD2 with ID:', sd2Id);
+      console.log('[Test] Created folder with ID:', folderId);
       await window.waitForTimeout(1000);
 
       console.log('[Test] Step 4: Multiselect notes A, B, C using Cmd+Click in UI');
@@ -156,23 +156,19 @@ test.describe('Multi-Select Badge Clear', () => {
       await moveToMenuItem.click();
       await window.waitForTimeout(500);
 
-      console.log('[Test] Step 6: Select SD2 and All Notes folder in Move dialog');
+      console.log('[Test] Step 6: Select Target Folder in Move dialog');
 
-      // The move dialog shows radio buttons for each SD and folder
-      // We need to click the radio button for "SD2 / All Notes (No Folder)"
-      // The radio buttons have a value like "sdId:null" for "All Notes"
+      // Wait for the move dialog to appear
+      const moveDialog = window
+        .locator('[role="dialog"]')
+        .filter({ hasText: /Move.*Notes to Folder/i });
+      await expect(moveDialog).toBeVisible({ timeout: 5000 });
 
-      // Wait for the dialog to be fully rendered
-      await window.waitForTimeout(500);
-
-      // Find the FormControlLabel containing "SD2" text and "All Notes" text
-      // Since there's both "Default" SD and "SD2", we need to find the SD2 section
-      // and then click on its "All Notes" radio button
-      const sd2AllNotesRadio = window
-        .locator('label')
-        .filter({ hasText: 'All Notes (No Folder)' })
-        .nth(1);
-      await sd2AllNotesRadio.click();
+      // Find and click on the "Target Folder" tree item
+      const targetFolderItem = moveDialog
+        .locator('[role="treeitem"]')
+        .filter({ hasText: 'Target Folder' });
+      await targetFolderItem.click();
       await window.waitForTimeout(300);
 
       // Click the Move button in the dialog
@@ -210,11 +206,6 @@ test.describe('Multi-Select Badge Clear', () => {
     } finally {
       console.log('[Test] Cleaning up...');
       await rm(userDataPath, { recursive: true, force: true });
-      try {
-        await rm(sd2Path, { recursive: true, force: true });
-      } catch (err) {
-        // Ignore
-      }
     }
   }, 120000); // 2 minute timeout
 });
