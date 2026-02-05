@@ -59,8 +59,52 @@ extension CRDTManager {
     /// - Returns: Base64-encoded CRDT state
     /// - Throws: CRDTError if loading fails
     func loadTaskState(taskId: String, sdId: String) throws -> String {
-        // Tasks are stored the same way as notes
-        return try loadNoteState(noteId: taskId, sdId: sdId)
+        // Tasks are stored in tasks/ directory, not notes/ directory
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Look up the SD by ID
+        guard let sd = storageManager.getDirectory(id: sdId),
+              let sdURL = sd.url else {
+            let registeredIds = storageManager.registeredDirectories.map { $0.id }
+            NSLog("[CRDTManager] loadTaskState ERROR: SD not found. Looking for: '%@', Registered: %@",
+                  sdId, registeredIds.joined(separator: ", "))
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
+        }
+
+        // Use task directory path (tasks/ not notes/)
+        let taskDir = getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
+
+        guard FileManager.default.fileExists(atPath: taskDir.path) else {
+            throw CRDTError.fileNotFound(taskDir.path)
+        }
+
+        // Look for log files in the logs subdirectory
+        let logsDir = taskDir.appendingPathComponent("logs")
+
+        // Check if files need downloading from iCloud before accessing them
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+            if pendingCount > 0 {
+                // Start downloads and throw error to retry later
+                iCloudFileHelper.startDownloadingDirectory(logsDir)
+                throw CRDTError.filesDownloading(count: pendingCount)
+            }
+        }
+
+        // Create the task in JS
+        bridge.invokeMethod("createNote", withArguments: [taskId])
+
+        // Read and apply all log files
+        try readAndApplyLogs(noteId: taskId, logsDir: logsDir)
+
+        // Get the resulting state
+        guard let state = bridge.invokeMethod("getState", withArguments: [taskId])?.toString() else {
+            throw CRDTError.javaScriptError("Failed to get task state")
+        }
+
+        return state
     }
 
     /// Load a task's CRDT state for the TipTap editor
@@ -70,8 +114,95 @@ extension CRDTManager {
     ///   - sdId: The storage directory ID where the task is located
     /// - Returns: Base64-encoded Yjs state
     func loadTaskStateForEditor(taskId: String, sdId: String) async throws -> String {
-        // Tasks are stored the same way as notes
-        return try await loadNoteStateForEditor(noteId: taskId, sdId: sdId)
+        // Tasks are stored in tasks/ directory, not notes/ directory
+        // Need to use getShardedTaskDirectory instead of getNoteDirectory
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Look up the SD by ID
+        guard let sd = storageManager.getDirectory(id: sdId),
+              let sdURL = sd.url else {
+            let registeredIds = storageManager.registeredDirectories.map { $0.id }
+            NSLog("[CRDTManager] ERROR: SD not found. Looking for: '%@', Registered: %@",
+                  sdId, registeredIds.joined(separator: ", "))
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
+        }
+
+        // Use task directory path (tasks/ not notes/)
+        let taskDir = getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
+
+        guard FileManager.default.fileExists(atPath: taskDir.path) else {
+            throw CRDTError.fileNotFound(taskDir.path)
+        }
+
+        // Try to load from DB cache first
+        var cachedVectorClock: String?
+        let dbManager = DatabaseManager.shared
+        if dbManager.isInitialized,
+           let cachedState = try? dbManager.fetchNoteSyncState(noteId: taskId, sdId: sdId) {
+            let success = bridge.invokeMethod(
+                "loadNoteFromCache",
+                withArguments: [taskId, cachedState.documentState.base64EncodedString(), cachedState.vectorClock]
+            )
+
+            if let successValue = success?.toBool(), successValue {
+                cachedVectorClock = cachedState.vectorClock
+                print("[CRDTManager] Loaded task \(taskId) from DB cache")
+            }
+        }
+
+        // If no DB cache, try filesystem snapshot
+        if cachedVectorClock == nil {
+            if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: taskId, sdURL: sdURL) {
+                if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [taskId]),
+                   let vcString = vectorClockResult.toString(),
+                   !vcString.isEmpty,
+                   vcString != "{}" {
+                    cachedVectorClock = vcString
+                    print("[CRDTManager] Loaded task \(taskId) from filesystem snapshot")
+                }
+            }
+        }
+
+        // If still no cache, create a fresh task
+        if cachedVectorClock == nil {
+            bridge.invokeMethod("createNote", withArguments: [taskId])
+            print("[CRDTManager] No cache for task \(taskId), loading from scratch")
+        }
+
+        // Read log files on a background thread
+        let logsDir = taskDir.appendingPathComponent("logs")
+        let preparedLogs = try await _Concurrency.Task.detached(priority: .userInitiated) {
+            try prepareLogFilesForBridge(logsDir: logsDir)
+        }.value
+
+        // Apply log files via bridge on main thread
+        let jsCtx = jsContext
+        let (newRecordsApplied, filesProcessed, stateBase64) = try await MainActor.run {
+            var newRecords = 0
+            let fileCount = preparedLogs.count
+
+            if !preparedLogs.isEmpty {
+                let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [taskId, preparedLogs, true])
+                newRecords = Int(result?.toInt32() ?? 0)
+
+                if let exception = jsCtx?.exception {
+                    print("[CRDTManager] Error in batch log application for task \(taskId): \(exception)")
+                    jsCtx?.exception = nil
+                }
+            }
+
+            guard let state = bridge.invokeMethod("getEditorState", withArguments: [taskId])?.toString() else {
+                throw CRDTError.javaScriptError("Failed to get task editor state")
+            }
+
+            return (newRecords, fileCount, state)
+        }
+
+        print("[CRDTManager] Loaded task \(taskId): \(newRecordsApplied) new records from \(filesProcessed) log files")
+
+        return stateBase64
     }
 
     /// Close a task and free its memory
