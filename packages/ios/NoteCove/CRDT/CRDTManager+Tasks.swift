@@ -96,15 +96,51 @@ extension CRDTManager {
         // Create the task in JS
         bridge.invokeMethod("createNote", withArguments: [taskId])
 
-        // Read and apply all log files
-        try readAndApplyLogs(noteId: taskId, logsDir: logsDir)
+        // Look for log files in the logs subdirectory
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            let files = try FileManager.default.contentsOfDirectory(
+                at: logsDir,
+                includingPropertiesForKeys: [.contentModificationDateKey, .ubiquitousItemDownloadingStatusKey]
+            )
 
-        // Get the resulting state
-        guard let state = bridge.invokeMethod("getState", withArguments: [taskId])?.toString() else {
-            throw CRDTError.javaScriptError("Failed to get task state")
+            // Sort by filename to apply in order (timestamp in filename)
+            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+            for file in sortedFiles {
+                let filename = file.lastPathComponent
+                // Only process .crdtlog and .crdtlog.zst files
+                guard filename.hasSuffix(".crdtlog") || filename.hasSuffix(".crdtlog.zst") else {
+                    continue
+                }
+
+                // Double-check file is downloaded (shouldn't block now)
+                guard iCloudFileHelper.isAvailableLocally(file) else {
+                    print("[CRDTManager] Skipping not-downloaded file: \(filename)")
+                    continue
+                }
+
+                var data = try Data(contentsOf: file)
+                if filename.hasSuffix(".crdtlog.zst") {
+                    data = try ZstdCompression.decompress(data)
+                }
+                let base64 = data.base64EncodedString()
+
+                bridge.invokeMethod("applyLogFile", withArguments: [taskId, base64])
+
+                if let exception = jsContext?.exception {
+                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
+                    jsContext?.exception = nil
+                }
+            }
         }
 
-        return state
+        // Get the combined state
+        guard let state = bridge.invokeMethod("getDocumentState", withArguments: [taskId]),
+              let stateString = state.toString() else {
+            throw CRDTError.noteNotOpen(taskId)
+        }
+
+        return stateString
     }
 
     /// Load a task's CRDT state for the TipTap editor
@@ -174,7 +210,32 @@ extension CRDTManager {
         // Read log files on a background thread
         let logsDir = taskDir.appendingPathComponent("logs")
         let preparedLogs = try await _Concurrency.Task.detached(priority: .userInitiated) {
-            try prepareLogFilesForBridge(logsDir: logsDir)
+            // Inline prepareLogFilesForBridge since it's private
+            guard FileManager.default.fileExists(atPath: logsDir.path) else {
+                return []
+            }
+
+            let files = try FileManager.default.contentsOfDirectory(
+                at: logsDir,
+                includingPropertiesForKeys: nil
+            )
+
+            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            var result: [[String: String]] = []
+
+            for file in sortedFiles {
+                let filename = file.lastPathComponent
+                guard filename.hasSuffix(".crdtlog") || filename.hasSuffix(".crdtlog.zst") else { continue }
+
+                var data = try Data(contentsOf: file)
+                if filename.hasSuffix(".crdtlog.zst") {
+                    data = try ZstdCompression.decompress(data)
+                }
+                let base64 = data.base64EncodedString()
+                result.append(["base64Data": base64, "filename": filename])
+            }
+
+            return result
         }.value
 
         // Apply log files via bridge on main thread
