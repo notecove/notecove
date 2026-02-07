@@ -616,8 +616,7 @@ void app.whenReady().then(async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
     crdtManager = new CRDTManagerImpl(storageManager as any, database);
 
-    // Eagerly load folder tree to trigger demo folder creation
-    // This ensures demo folders are created while we know the updates directory exists
+    // Eagerly load folder tree for primary SD on startup
     await crdtManager.loadFolderTree(primarySD.id);
 
     // Load projects for all SDs on startup (Phase 4-bis)

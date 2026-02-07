@@ -926,13 +926,13 @@ describe('CRDTManagerImpl - Integration', () => {
       expect(mockStorageManager.loadFolderTree).toHaveBeenCalledTimes(1);
     });
 
-    it('should create demo folders for any SD when empty', async () => {
-      // The loadFolderTree creates demo folders for any SD when empty
+    it('should NOT create demo folders for new SD', async () => {
+      // New SDs should start with an empty folder tree
       const folderTree = await manager.loadFolderTree('test-sd-id');
       const folders = folderTree.getAllFolders();
 
-      // Demo folders should be created
-      expect(folders.length).toBeGreaterThan(0);
+      // Folder tree should be empty - no demo folders
+      expect(folders.length).toBe(0);
     });
   });
 

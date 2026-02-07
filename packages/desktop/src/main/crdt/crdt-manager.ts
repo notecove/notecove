@@ -11,7 +11,6 @@ import { NoteDoc, FolderTreeDoc, ProjectsDoc } from '@shared/crdt';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
 import type { VectorClock } from '@shared/storage/note-storage-manager';
-import type { FolderData } from '@shared/types';
 import type { ActivityItemType } from '@shared/storage';
 import { getCRDTMetrics } from '../telemetry/crdt-metrics';
 import { CRDTCommentObserver } from './crdt-comment-observer';
@@ -1180,16 +1179,9 @@ export class CRDTManagerImpl implements CRDTManager {
       // Apply loaded state with 'load' origin to prevent triggering persistence
       Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
       loadResult.doc.destroy();
-
-      // Check if folder tree is empty (new installation) - create demo folders for any SD
-      const folders = folderTree.getAllFolders();
-      if (folders.length === 0) {
-        this.createDemoFolders(folderTree, sdId);
-      }
     } catch (error) {
       console.error(`Failed to load folder tree updates for ${sdId}:`, error);
-      // On error, create demo folders for this SD
-      this.createDemoFolders(folderTree, sdId);
+      // On error, folder tree will be empty - user can create folders as needed
     }
   }
 
@@ -1495,66 +1487,6 @@ export class CRDTManagerImpl implements CRDTManager {
     } catch (error) {
       console.error(`[CRDT Manager] Failed to migrate projects for SD ${sdId}:`, error);
       // Don't throw - migration failure shouldn't block app startup
-    }
-  }
-
-  /**
-   * Create demo folders for new SDs
-   * Uses dynamically generated IDs to ensure uniqueness across SDs
-   */
-  private createDemoFolders(folderTree: FolderTreeDoc, sdId: string): void {
-    // Generate unique IDs for each folder
-    const workId = generateBase32Id();
-    const projectsId = generateBase32Id();
-    const personalId = generateBase32Id();
-    const ideasId = generateBase32Id();
-    const recipesId = generateBase32Id();
-
-    const folders: FolderData[] = [
-      {
-        id: workId,
-        name: 'Work',
-        parentId: null,
-        sdId,
-        order: 0,
-        deleted: false,
-      },
-      {
-        id: projectsId,
-        name: 'Projects',
-        parentId: workId,
-        sdId,
-        order: 0,
-        deleted: false,
-      },
-      {
-        id: personalId,
-        name: 'Personal',
-        parentId: null,
-        sdId,
-        order: 1,
-        deleted: false,
-      },
-      {
-        id: ideasId,
-        name: 'Ideas',
-        parentId: personalId,
-        sdId,
-        order: 0,
-        deleted: false,
-      },
-      {
-        id: recipesId,
-        name: 'Recipes',
-        parentId: personalId,
-        sdId,
-        order: 1,
-        deleted: false,
-      },
-    ];
-
-    for (const folder of folders) {
-      folderTree.createFolder(folder);
     }
   }
 
