@@ -1,0 +1,313 @@
+/**
+ * iOS Bridge Folder Operations
+ *
+ * Folder tree CRDT operations for the iOS bridge.
+ */
+
+import { FolderTreeDoc } from '../crdt/index.js';
+import { parseLogFile } from '../storage/binary-format.js';
+import { generateCompactId } from '../utils/uuid-encoding.js';
+import type { FolderInfo } from './types.js';
+import { base64ToUint8Array, uint8ArrayToBase64 } from './utils.js';
+import { openFolderTrees } from './state.js';
+
+/**
+ * Create a new folder tree document.
+ */
+export function createFolderTree(sdId: string): void {
+  // If already open, just return (idempotent)
+  if (openFolderTrees.has(sdId)) {
+    return;
+  }
+
+  const folderTree = new FolderTreeDoc(sdId);
+  openFolderTrees.set(sdId, folderTree);
+}
+
+/**
+ * Load a folder tree from state.
+ */
+export function loadFolderTree(sdId: string, stateBase64: string): void {
+  if (openFolderTrees.has(sdId)) {
+    throw new Error(`Folder tree for SD ${sdId} is already open`);
+  }
+
+  const folderTree = new FolderTreeDoc(sdId);
+  const stateBytes = base64ToUint8Array(stateBase64);
+  folderTree.applyUpdate(stateBytes);
+
+  openFolderTrees.set(sdId, folderTree);
+}
+
+/**
+ * Apply an update to a folder tree.
+ */
+export function applyFolderTreeUpdate(sdId: string, updateBase64: string): void {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  const updateBytes = base64ToUint8Array(updateBase64);
+  folderTree.applyUpdate(updateBytes);
+}
+
+/**
+ * Apply a log file to a folder tree.
+ */
+export function applyFolderTreeLogFile(sdId: string, logFileBase64: string): number {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  const fileBytes = base64ToUint8Array(logFileBase64);
+  const parsed = parseLogFile(fileBytes);
+
+  let applied = 0;
+  for (const record of parsed.records) {
+    folderTree.applyUpdate(record.data);
+    applied++;
+  }
+
+  return applied;
+}
+
+/**
+ * Get folder tree state as base64.
+ */
+export function getFolderTreeState(sdId: string): string {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  const stateBytes = folderTree.encodeStateAsUpdate();
+  return uint8ArrayToBase64(stateBytes);
+}
+
+/**
+ * Close a folder tree.
+ */
+export function closeFolderTree(sdId: string): void {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    return; // Already closed
+  }
+
+  folderTree.destroy();
+  openFolderTrees.delete(sdId);
+}
+
+/**
+ * Extract all folders from a folder tree.
+ */
+export function extractFolders(sdId: string): FolderInfo[] {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  // Use getVisibleFolders to filter out deleted folders and orphans
+  const folders = folderTree.getVisibleFolders();
+  return folders.map((f) => ({
+    id: f.id,
+    name: f.name,
+    parentId: f.parentId,
+    sdId: f.sdId,
+    order: f.order,
+    deleted: f.deleted,
+  }));
+}
+
+// ==================== Folder Manipulation Operations ====================
+
+/**
+ * Create a new folder.
+ */
+export function createFolder(
+  sdId: string,
+  parentId: string | null,
+  name: string
+): { folderId: string; updateBase64: string } {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  // Generate new folder ID
+  const folderId = generateCompactId();
+
+  // Determine order: place at end of siblings
+  const siblings = parentId ? folderTree.getChildFolders(parentId) : folderTree.getRootFolders();
+  const maxOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) : -1;
+  const order = maxOrder + 1;
+
+  // Capture the update from the operation
+  let updateBytes: Uint8Array | null = null;
+  const updateHandler = (update: Uint8Array) => {
+    updateBytes = update;
+  };
+  folderTree.doc.on('update', updateHandler);
+
+  try {
+    // Create the folder
+    folderTree.createFolder({
+      id: folderId,
+      name,
+      parentId,
+      sdId,
+      order,
+      deleted: false,
+    });
+  } finally {
+    folderTree.doc.off('update', updateHandler);
+  }
+
+  if (!updateBytes) {
+    throw new Error('No update generated from createFolder');
+  }
+
+  return {
+    folderId,
+    updateBase64: uint8ArrayToBase64(updateBytes),
+  };
+}
+
+/**
+ * Rename a folder.
+ */
+export function renameFolder(sdId: string, folderId: string, newName: string): string {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  let updateBytes: Uint8Array | null = null;
+  const updateHandler = (update: Uint8Array) => {
+    updateBytes = update;
+  };
+  folderTree.doc.on('update', updateHandler);
+
+  try {
+    folderTree.updateFolder(folderId, { name: newName });
+  } finally {
+    folderTree.doc.off('update', updateHandler);
+  }
+
+  if (!updateBytes) {
+    throw new Error('No update generated from renameFolder');
+  }
+
+  return uint8ArrayToBase64(updateBytes);
+}
+
+/**
+ * Delete a folder.
+ */
+export function deleteFolder(
+  sdId: string,
+  folderId: string
+): { updateBase64: string; parentId: string | null } {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  // Get the folder's parent before deleting (for note migration)
+  const folder = folderTree.getFolder(folderId);
+  const parentId = folder?.parentId ?? null;
+
+  let updateBytes: Uint8Array | null = null;
+  const updateHandler = (update: Uint8Array) => {
+    updateBytes = update;
+  };
+  folderTree.doc.on('update', updateHandler);
+
+  try {
+    folderTree.deleteFolder(folderId);
+  } finally {
+    folderTree.doc.off('update', updateHandler);
+  }
+
+  if (!updateBytes) {
+    throw new Error('No update generated from deleteFolder');
+  }
+
+  return {
+    updateBase64: uint8ArrayToBase64(updateBytes),
+    parentId,
+  };
+}
+
+/**
+ * Move a folder to a new parent.
+ */
+export function moveFolder(sdId: string, folderId: string, newParentId: string | null): string {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  // Get order for new location (place at end of new siblings)
+  const newSiblings = newParentId
+    ? folderTree.getChildFolders(newParentId)
+    : folderTree.getRootFolders();
+  const maxOrder = newSiblings.length > 0 ? Math.max(...newSiblings.map((f) => f.order)) : -1;
+
+  let updateBytes: Uint8Array | null = null;
+  const updateHandler = (update: Uint8Array) => {
+    updateBytes = update;
+  };
+  folderTree.doc.on('update', updateHandler);
+
+  try {
+    folderTree.updateFolder(folderId, {
+      parentId: newParentId,
+      order: maxOrder + 1,
+    });
+  } finally {
+    folderTree.doc.off('update', updateHandler);
+  }
+
+  if (!updateBytes) {
+    throw new Error('No update generated from moveFolder');
+  }
+
+  return uint8ArrayToBase64(updateBytes);
+}
+
+/**
+ * Reorder a folder within its siblings.
+ */
+export function reorderFolder(sdId: string, folderId: string, newIndex: number): string {
+  const folderTree = openFolderTrees.get(sdId);
+  if (!folderTree) {
+    throw new Error(`Folder tree for SD ${sdId} is not open`);
+  }
+
+  let updateBytes: Uint8Array | null = null;
+  const updateHandler = (update: Uint8Array) => {
+    updateBytes = update;
+  };
+  folderTree.doc.on('update', updateHandler);
+
+  try {
+    folderTree.reorderFolder(folderId, newIndex);
+  } finally {
+    folderTree.doc.off('update', updateHandler);
+  }
+
+  if (!updateBytes) {
+    throw new Error('No update generated from reorderFolder');
+  }
+
+  return uint8ArrayToBase64(updateBytes);
+}
+
+/**
+ * Generate a new folder ID.
+ */
+export function generateFolderId(): string {
+  return generateCompactId();
+}
