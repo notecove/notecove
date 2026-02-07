@@ -48,6 +48,8 @@ export default tseslint.config(
       '**/*.spec.ts',
       '**/ios-editor.ts', // Built separately for iOS with browser globals
       '**/ios-editor/**', // Modular version of ios-editor, also built for browser
+      '**/ios-bridge.ts', // Built separately for JavaScriptCore
+      '**/ios-bridge/**', // Modular version of ios-bridge, also built for JavaScriptCore
       '**/editor/**', // Built separately for browser contexts with DOM globals
     ],
   }

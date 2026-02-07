@@ -7,6 +7,8 @@
     "**/__manual__/**",
     "src/ios-editor.ts",
     "src/ios-editor/**/*",
+    "src/ios-bridge.ts",
+    "src/ios-bridge/**/*",
     "src/editor/**/*"
   ]
 }
