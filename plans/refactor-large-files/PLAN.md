@@ -328,6 +328,48 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
 
 ---
 
+## Progress
+
+### Phase 1.1: ios-editor.ts ✅ COMPLETE
+
+**Commits:**
+- `2552f118` - refactor: extract ios-editor.ts into modular directory structure
+- `9642a19c` - chore: update iOS editor build to use new modular entry point
+- `41c1fe15` - chore: exclude ios-editor directory from TypeScript and Jest configs
+
+**Created files:**
+```
+packages/shared/src/ios-editor/
+├── index.ts                          # Re-exports all modules
+├── editor.ts                         # Main NoteCoveEditor object (~750 lines)
+├── utils.ts                          # escapeHtml, base64 conversion, perfLog
+├── swift-bridge.ts                   # postToSwift, swiftRequest, resolveSwiftRequest
+├── extensions/
+│   ├── index.ts                      # Re-exports all extensions
+│   ├── comment-mark.ts               # Comment highlighting marks
+│   ├── date-chip.ts                  # Date chip inline node
+│   ├── emoji.ts                      # Emoji shortcode rendering with decorations
+│   ├── hashtag.ts                    # Hashtag extension
+│   ├── inter-note-link.ts            # Internal note linking
+│   ├── link-autocomplete.ts          # [[link]] autocomplete suggestions
+│   ├── mention.ts                    # @mention functionality
+│   ├── oembed-unfurl.ts              # OEmbed URL preview cards
+│   └── web-link.ts                   # Enhanced Link extension with display modes
+└── nodes/
+    ├── index.ts                      # Re-exports all nodes
+    ├── bullet-list.ts                # Custom BulletList accepting taskItem
+    ├── image.ts                      # NotecoveImage node
+    └── task-item.ts                  # TriStateTaskItem (unchecked/checked/nope)
+```
+
+**Notes:**
+- Bundle size: 574.5 KB (unchanged from original)
+- Original ios-editor.ts kept for reference until iOS testing confirms parity
+- eslint ignores ios-editor directory (browser-only code with DOM globals)
+- tsconfig excludes ios-editor directory (built separately with esbuild)
+
+---
+
 ## Estimated Results
 
 | Original File           | Lines | New Files | Avg Lines/File |
