@@ -1,0 +1,162 @@
+/**
+ * iOS Bridge
+ *
+ * Main entry point for the iOS bridge module.
+ * Composes all operations into a single bridge object exposed to Swift via JavaScriptCore.
+ */
+
+// Re-export types for consumers
+export type {
+  FolderInfo,
+  NoteInfo,
+  TaskInfo,
+  ProjectsInfo,
+  ImageReference,
+  VectorClock,
+  SerializedCommentThread,
+  SerializedCommentReply,
+  SerializedCommentReaction,
+} from './types.js';
+
+// Import operations
+import * as noteOperations from './note-operations.js';
+import * as folderOperations from './folder-operations.js';
+import * as projectOperations from './project-operations.js';
+import * as commentOperations from './comment-operations.js';
+import * as activityOperations from './activity-operations.js';
+import * as snapshotOperations from './snapshot-operations.js';
+import * as utilityOperations from './utility-operations.js';
+import * as zstdOperations from './zstd-operations.js';
+import * as pollingOperations from './polling-operations.js';
+
+// Import state for internal access
+import {
+  openNotes,
+  openFolderTrees,
+  openProjectsDocs,
+  noteVectorClocks,
+  activityWatermarks,
+} from './state.js';
+
+/**
+ * The main bridge object exposed to Swift via JavaScriptCore.
+ */
+const bridge = {
+  // ==================== Note Operations ====================
+  createNote: noteOperations.createNote,
+  applyUpdate: noteOperations.applyUpdate,
+  applyLogFile: noteOperations.applyLogFile,
+  applyLogFileWithTracking: noteOperations.applyLogFileWithTracking,
+  getDocumentState: noteOperations.getDocumentState,
+  extractTitle: noteOperations.extractTitle,
+  extractContent: noteOperations.extractContent,
+  extractNoteMetadata: noteOperations.extractNoteMetadata,
+  extractHeadings: noteOperations.extractHeadings,
+  extractImageReferences: noteOperations.extractImageReferences,
+  closeNote: noteOperations.closeNote,
+  isNoteOpen: noteOperations.isNoteOpen,
+  getVectorClock: noteOperations.getVectorClock,
+  moveNoteToFolder: noteOperations.moveNoteToFolder,
+  setPinned: noteOperations.setPinned,
+  markNoteDeleted: noteOperations.markNoteDeleted,
+  markNoteRestored: noteOperations.markNoteRestored,
+  loadNoteFromCache: noteOperations.loadNoteFromCache,
+  shouldApplyLogFile: noteOperations.shouldApplyLogFile,
+  getDeltaUpdate: noteOperations.getDeltaUpdate,
+
+  // ==================== Folder Operations ====================
+  createFolderTree: folderOperations.createFolderTree,
+  loadFolderTree: folderOperations.loadFolderTree,
+  applyFolderTreeUpdate: folderOperations.applyFolderTreeUpdate,
+  applyFolderTreeLogFile: folderOperations.applyFolderTreeLogFile,
+  getFolderTreeState: folderOperations.getFolderTreeState,
+  closeFolderTree: folderOperations.closeFolderTree,
+  extractFolders: folderOperations.extractFolders,
+  createFolder: folderOperations.createFolder,
+  renameFolder: folderOperations.renameFolder,
+  deleteFolder: folderOperations.deleteFolder,
+  moveFolder: folderOperations.moveFolder,
+  reorderFolder: folderOperations.reorderFolder,
+  generateFolderId: folderOperations.generateFolderId,
+
+  // ==================== Project Operations ====================
+  createProjectsDoc: projectOperations.createProjectsDoc,
+  createProjectsDocWithGuid: projectOperations.createProjectsDocWithGuid,
+  loadProjectsDoc: projectOperations.loadProjectsDoc,
+  applyProjectsLogFile: projectOperations.applyProjectsLogFile,
+  applyProjectsUpdate: projectOperations.applyProjectsUpdate,
+  getProjectsState: projectOperations.getProjectsState,
+  extractProjects: projectOperations.extractProjects,
+  closeProjectsDoc: projectOperations.closeProjectsDoc,
+
+  // ==================== Comment Operations ====================
+  getCommentThreads: commentOperations.getCommentThreads,
+  getCommentReplies: commentOperations.getCommentReplies,
+  getCommentReactions: commentOperations.getCommentReactions,
+  addCommentThread: commentOperations.addCommentThread,
+  updateCommentThread: commentOperations.updateCommentThread,
+  deleteCommentThread: commentOperations.deleteCommentThread,
+  addCommentReply: commentOperations.addCommentReply,
+  updateCommentReply: commentOperations.updateCommentReply,
+  deleteCommentReply: commentOperations.deleteCommentReply,
+  addCommentReaction: commentOperations.addCommentReaction,
+  removeCommentReaction: commentOperations.removeCommentReaction,
+  generateCommentId: commentOperations.generateCommentId,
+
+  // ==================== Activity Sync Operations ====================
+  processActivityFile: activityOperations.processActivityFile,
+  resetActivityWatermarks: activityOperations.resetActivityWatermarks,
+  initActivityWatermarks: activityOperations.initActivityWatermarks,
+  getActivityWatermark: activityOperations.getActivityWatermark,
+  compactActivityLog: activityOperations.compactActivityLog,
+  parseActivityFilename: activityOperations.parseActivityFilename,
+
+  // ==================== Snapshot Operations ====================
+  createSnapshotForFilesystem: snapshotOperations.createSnapshotForFilesystem,
+  parseSnapshotFromFilesystem: snapshotOperations.parseSnapshotFromFilesystem,
+  listSnapshotFiles: snapshotOperations.listSnapshotFiles,
+  generateSnapshotFilename: snapshotOperations.generateSnapshotFilename,
+  selectSnapshotsForRetention: snapshotOperations.selectSnapshotsForRetention,
+  parseLogFilename: snapshotOperations.parseLogFilename,
+
+  // ==================== Utility Operations ====================
+  getLogHeaderSize: utilityOperations.getLogHeaderSize,
+  generateLogFilename: utilityOperations.generateLogFilename,
+  generateNoteId: utilityOperations.generateNoteId,
+  clearDocumentCache: utilityOperations.clearDocumentCache,
+  getOpenDocumentCount: utilityOperations.getOpenDocumentCount,
+  extractTags: utilityOperations.extractTags,
+  buildFolderPath: utilityOperations.buildFolderPath,
+  getFolderPathForNote: utilityOperations.getFolderPathForNote,
+  getRecentlyDeletedFolderId: utilityOperations.getRecentlyDeletedFolderId,
+  isRecentlyDeletedFolder: utilityOperations.isRecentlyDeletedFolder,
+
+  // ==================== Zstd Operations ====================
+  decompressZstd: zstdOperations.decompressZstd,
+  isZstdCompressed: zstdOperations.isZstdCompressed,
+
+  // ==================== Polling Operations ====================
+  pollingGroupAdd: pollingOperations.pollingGroupAdd,
+  pollingGroupRemove: pollingOperations.pollingGroupRemove,
+  pollingGroupGetNextBatch: pollingOperations.pollingGroupGetNextBatch,
+  pollingGroupMarkPolled: pollingOperations.pollingGroupMarkPolled,
+  pollingGroupCheckExitCriteria: pollingOperations.pollingGroupCheckExitCriteria,
+  pollingGroupSetOpenItems: pollingOperations.pollingGroupSetOpenItems,
+  pollingGroupSetItemsInLists: pollingOperations.pollingGroupSetItemsInLists,
+  pollingGroupGetStatus: pollingOperations.pollingGroupGetStatus,
+  pollingGroupClear: pollingOperations.pollingGroupClear,
+  pollingGroupRunFullRepoll: pollingOperations.pollingGroupRunFullRepoll,
+
+  // ==================== Internal State (for debugging) ====================
+  _openNotes: openNotes,
+  _openFolderTrees: openFolderTrees,
+  _openProjectsDocs: openProjectsDocs,
+  _activityWatermarks: activityWatermarks,
+  _noteVectorClocks: noteVectorClocks,
+};
+
+// Expose to global scope for JavaScriptCore
+globalThis.NoteCoveBridge = bridge;
+
+// Export for testing
+export default bridge;

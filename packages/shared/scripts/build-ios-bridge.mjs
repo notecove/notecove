@@ -24,7 +24,7 @@ if (!existsSync(outDir)) {
 async function build() {
   try {
     const result = await esbuild.build({
-      entryPoints: [join(projectRoot, 'src', 'ios-bridge.ts')],
+      entryPoints: [join(projectRoot, 'src', 'ios-bridge', 'index.ts')],
       bundle: true,
       format: 'iife',
       globalName: '__iosBridgeModule',
