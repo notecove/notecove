@@ -124,6 +124,111 @@ final class ImageSchemeHandlerTests: XCTestCase {
         XCTAssertEqual(className, "loaded", "Image should have 'loaded' class, not '\(className)'")
     }
 
+    // MARK: - Bundle Asset Tests
+
+    /// Test that bundle assets can be loaded via notecove://bundle/... URLs
+    /// This is used for blob emojis which are bundled SVG files
+    @MainActor
+    func testBundleAssetLoading() async throws {
+        // Create WKWebView with scheme handler
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(ImageSchemeHandler.shared, forURLScheme: ImageSchemeHandler.scheme)
+
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: configuration)
+
+        // Use a known blob emoji file that exists in the bundle
+        // accordion.svg is one of the blob emoji files
+        let emojiFilename = "accordion.svg"
+
+        // Create HTML that loads our bundle asset
+        let html = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <style>
+                img { width: 100px; height: 100px; background: gray; }
+            </style>
+        </head>
+        <body>
+            <img id="testImage" src="notecove://bundle/emojis/blob-emoji/\(emojiFilename)">
+        </body>
+        </html>
+        """
+
+        // Load the HTML and wait for navigation to complete
+        let delegate = NavigationDelegate()
+        webView.navigationDelegate = delegate
+
+        webView.loadHTMLString(html, baseURL: nil)
+
+        // Wait for navigation to complete
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            delegate.onFinish = { continuation.resume() }
+            delegate.onError = { error in continuation.resume(throwing: error) }
+        }
+
+        // Poll for image load completion (max 5 seconds, checking every 100ms)
+        var imageLoaded = false
+        var naturalWidth = 0
+        var naturalHeight = 0
+
+        for _ in 0..<50 {
+            try await _Concurrency.Task.sleep(nanoseconds: 100_000_000) // 100ms
+
+            let result = try await webView.evaluateJavaScript("""
+                (function() {
+                    var img = document.getElementById('testImage');
+                    if (img) {
+                        return {
+                            complete: img.complete,
+                            naturalWidth: img.naturalWidth,
+                            naturalHeight: img.naturalHeight
+                        };
+                    }
+                    return null;
+                })()
+            """)
+
+            if let info = result as? [String: Any],
+               let complete = info["complete"] as? Bool,
+               let width = info["naturalWidth"] as? Int,
+               let height = info["naturalHeight"] as? Int {
+                if complete && width > 0 && height > 0 {
+                    imageLoaded = true
+                    naturalWidth = width
+                    naturalHeight = height
+                    break
+                }
+            }
+        }
+
+        XCTAssertTrue(imageLoaded, "Bundle asset image should load successfully")
+        XCTAssertGreaterThan(naturalWidth, 0, "Loaded image should have width > 0")
+        XCTAssertGreaterThan(naturalHeight, 0, "Loaded image should have height > 0")
+    }
+
+    /// Test that the bundle emoji directory exists and contains expected files
+    func testBundleEmojiDirectoryExists() throws {
+        // Verify the blob emoji directory exists in the bundle
+        guard let resourcePath = Bundle.main.resourcePath else {
+            XCTFail("Could not get bundle resource path")
+            return
+        }
+
+        let emojiPath = (resourcePath as NSString).appendingPathComponent("emojis/blob-emoji")
+        let exists = FileManager.default.fileExists(atPath: emojiPath)
+        XCTAssertTrue(exists, "Bundle should contain emojis/blob-emoji directory at \(emojiPath)")
+
+        if exists {
+            // Check that accordion.svg exists
+            let accordionPath = (emojiPath as NSString).appendingPathComponent("accordion.svg")
+            XCTAssertTrue(
+                FileManager.default.fileExists(atPath: accordionPath),
+                "accordion.svg should exist in bundle emoji directory"
+            )
+        }
+    }
+
     // MARK: - Helper Methods
 
     /// Create a simple test JPEG image data (1x1 red pixel)
@@ -158,5 +263,24 @@ final class ImageSchemeHandlerTests: XCTestCase {
         }
 
         throw NSError(domain: "ImageSchemeHandlerTests", code: 404, userInfo: [NSLocalizedDescriptionKey: "Image not found: \(imageId)"])
+    }
+}
+
+// MARK: - Navigation Delegate for async waiting
+
+private class NavigationDelegate: NSObject, WKNavigationDelegate {
+    var onFinish: (() -> Void)?
+    var onError: ((Error) -> Void)?
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        onFinish?()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        onError?(error)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        onError?(error)
     }
 }

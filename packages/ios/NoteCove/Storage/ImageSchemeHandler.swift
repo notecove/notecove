@@ -13,6 +13,9 @@ import WebKit
 ///    - {SD}/media/{itemType}s/{a}/{b}/{itemId}/{attachmentId}.{ext}  (legacy media)
 ///    itemType can be "note" or "task"
 ///    attachmentId can be a base32 ID (26 chars) or ordinal string ("0", "1", etc.)
+///
+/// 3. Bundle assets: notecove://bundle/{path}
+///    Loads files from the app Bundle (e.g., emojis/blob-emoji/accordion.svg)
 final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendable {
     /// Shared instance - must be accessed from main actor
     @MainActor static let shared = ImageSchemeHandler()
@@ -38,15 +41,18 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
         NSLog("[MediaSchemeHandler] Processing URL: \(url.absoluteString)")
         NSLog("[MediaSchemeHandler] URL host: \(url.host ?? "nil"), path: \(url.path)")
 
-        // Check if this is new ordinal-based format or legacy hash-based format
+        // Check URL format and route to appropriate handler
         if url.host == "media" {
             // New ordinal-based format: notecove://media/{itemType}/{sdId}/{itemId}/{ordinal}
             handleOrdinalBasedMedia(url: url, urlSchemeTask: urlSchemeTask)
         } else if url.host == "image" {
             // Legacy hash-based format: notecove://image/{sdId}/{hashId}
             handleLegacyHashBasedMedia(url: url, urlSchemeTask: urlSchemeTask)
+        } else if url.host == "bundle" {
+            // Bundle asset format: notecove://bundle/{path}
+            handleBundleAsset(url: url, urlSchemeTask: urlSchemeTask)
         } else {
-            NSLog("[MediaSchemeHandler] Invalid URL host: \(url.host ?? "nil"), expected 'media' or 'image'")
+            NSLog("[MediaSchemeHandler] Invalid URL host: \(url.host ?? "nil"), expected 'media', 'image', or 'bundle'")
             urlSchemeTask.didFailWithError(ImageSchemeError.invalidURL)
         }
     }
@@ -205,6 +211,60 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
         // Nothing to clean up for simple file reads
     }
 
+    // MARK: - Bundle Asset Handler
+
+    private func handleBundleAsset(url: URL, urlSchemeTask: WKURLSchemeTask) {
+        // Parse URL: notecove://bundle/{path}
+        // The path comes after the host, e.g., /emojis/blob-emoji/accordion.svg
+        let resourcePath = url.path
+
+        NSLog("[MediaSchemeHandler] Loading bundle asset: \(resourcePath)")
+
+        // Remove leading slash if present
+        let cleanPath = resourcePath.hasPrefix("/") ? String(resourcePath.dropFirst()) : resourcePath
+
+        // Get the file from the app bundle
+        guard let resourceURL = Bundle.main.resourceURL else {
+            NSLog("[MediaSchemeHandler] Could not get bundle resource URL")
+            urlSchemeTask.didFailWithError(ImageSchemeError.bundleResourceNotFound(cleanPath))
+            return
+        }
+
+        let fileURL = resourceURL.appendingPathComponent(cleanPath)
+
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            NSLog("[MediaSchemeHandler] Bundle resource not found: \(fileURL.path)")
+            urlSchemeTask.didFailWithError(ImageSchemeError.bundleResourceNotFound(cleanPath))
+            return
+        }
+
+        do {
+            // Read the file data
+            let fileData = try Data(contentsOf: fileURL)
+
+            // Determine MIME type from extension
+            let mimeType = mimeTypeForExtension(fileURL.pathExtension)
+
+            // Create response
+            let response = URLResponse(
+                url: url,
+                mimeType: mimeType,
+                expectedContentLength: fileData.count,
+                textEncodingName: nil
+            )
+
+            urlSchemeTask.didReceive(response)
+            urlSchemeTask.didReceive(fileData)
+            urlSchemeTask.didFinish()
+
+            NSLog("[MediaSchemeHandler] Successfully loaded bundle asset: \(cleanPath), size: \(fileData.count) bytes")
+
+        } catch {
+            NSLog("[MediaSchemeHandler] Failed to load bundle asset: \(error)")
+            urlSchemeTask.didFailWithError(error)
+        }
+    }
+
     // MARK: - Helper Methods
 
     /// Get the storage directory URL (thread-safe)
@@ -307,6 +367,7 @@ enum ImageSchemeError: Error, LocalizedError {
     case invalidURL
     case noStorageDirectory
     case imageNotFound(String)
+    case bundleResourceNotFound(String)
 
     var errorDescription: String? {
         switch self {
@@ -316,6 +377,8 @@ enum ImageSchemeError: Error, LocalizedError {
             return "No storage directory available"
         case .imageNotFound(let imageId):
             return "Image not found: \(imageId)"
+        case .bundleResourceNotFound(let path):
+            return "Bundle resource not found: \(path)"
         }
     }
 }

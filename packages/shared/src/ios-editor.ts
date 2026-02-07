@@ -4440,8 +4440,9 @@ const NoteCoveEditor = {
           const blobPack = JSON.parse(blobJSON) as EmojiPack;
 
           // Platform-specific URL generator for iOS
-          // Since we're using loadHTMLString with baseURL: nil, we need to use the bundle path
-          const getImageUrl = (filename: string) => `emojis/blob-emoji/${filename}`;
+          // Use notecove://bundle/ scheme to load from app bundle via ImageSchemeHandler
+          const getImageUrl = (filename: string) =>
+            `notecove://bundle/emojis/blob-emoji/${filename}`;
 
           loadBlobEmojis(registry, blobPack, getImageUrl);
           console.log(`[NoteCoveEditor] Loaded ${blobPack.emojis.length} Blob emojis`);
