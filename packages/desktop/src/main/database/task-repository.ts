@@ -10,7 +10,6 @@
 import type {
   DatabaseAdapter,
   UUID,
-  NoteCache,
   Task,
   CreateTaskInput,
   UpdateTaskInput,
@@ -397,48 +396,6 @@ export class TaskRepository {
       throw new Error('Failed to update task');
     }
     return updatedTask;
-  }
-
-  /**
-   * Get all soft-deleted tasks, optionally filtered by SD
-   */
-  async getDeletedTasks(sdId?: string): Promise<NoteCache[]> {
-    const rows = await this.adapter.all<{
-      id: string;
-      title: string;
-      sd_id: string;
-      folder_id: string | null;
-      created: number;
-      modified: number;
-      deleted: number;
-      pinned: number;
-      content_preview: string;
-      content_text: string;
-    }>(
-      sdId
-        ? `SELECT notes.* FROM notes
-           INNER JOIN tasks ON tasks.note_id = notes.id
-           WHERE notes.deleted = 1 AND notes.sd_id = ?
-           ORDER BY notes.modified DESC`
-        : `SELECT notes.* FROM notes
-           INNER JOIN tasks ON tasks.note_id = notes.id
-           WHERE notes.deleted = 1
-           ORDER BY notes.modified DESC`,
-      sdId ? [sdId] : []
-    );
-
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      sdId: row.sd_id,
-      folderId: row.folder_id,
-      created: row.created,
-      modified: row.modified,
-      deleted: !!row.deleted,
-      pinned: !!row.pinned,
-      contentPreview: row.content_preview ?? '',
-      contentText: row.content_text ?? '',
-    }));
   }
 
   /**

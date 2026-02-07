@@ -38,6 +38,12 @@ struct NoteListView: View {
     @State private var showingPermanentDeleteConfirmation = false
     @State private var showingEmptyTrashConfirmation = false
 
+    // Deleted items state (for Recently Deleted view showing both notes and tasks)
+    @State private var deletedItems: [DeletedItem] = []
+    @State private var deletedTasksCancellable: AnyDatabaseCancellable?
+    @State private var deletedTasks: [Task] = []
+    @State private var projectsCache: [String: Project] = [:]  // projectId -> Project
+
     // Tags filtering
     @State private var showingTagsSheet = false
 
@@ -116,18 +122,19 @@ struct NoteListView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 40)
                         .listRowBackground(Color.clear)
-                    } else {
-                        ForEach(displayedNotes) { note in
-                            NoteRowView(
-                                note: note,
-                                isSearchResult: isInSearchMode,
-                                folderInfos: allFolderInfos,
-                                sdNames: storageDirectoryNames
-                            )
-                            .tag(note)
-                            .contextMenu {
-                                if isViewingRecentlyDeleted {
-                                    // Recently Deleted context menu
+                    } else if isViewingRecentlyDeleted {
+                        // Recently Deleted: show both notes and tasks
+                        ForEach(displayedDeletedItems) { item in
+                            switch item {
+                            case .note(let note):
+                                NoteRowView(
+                                    note: note,
+                                    isSearchResult: false,
+                                    folderInfos: allFolderInfos,
+                                    sdNames: storageDirectoryNames
+                                )
+                                .tag(note)
+                                .contextMenu {
                                     Button {
                                         noteToRestore = note
                                         restoreNote(note)
@@ -141,43 +148,8 @@ struct NoteListView: View {
                                     } label: {
                                         Label("Delete Permanently", systemImage: "trash")
                                     }
-                                } else {
-                                    // Normal context menu
-                                    Button {
-                                        togglePinNote(note)
-                                    } label: {
-                                        Label(note.isPinned ? "Unpin" : "Pin", systemImage: note.isPinned ? "pin.slash" : "pin")
-                                    }
-
-                                    Button {
-                                        noteToMove = note
-                                        loadAvailableFolders()
-                                        showingMoveSheet = true
-                                    } label: {
-                                        Label("Move to Folder", systemImage: "folder")
-                                    }
-
-                                    Divider()
-
-                                    Button {
-                                        noteForInfo = note
-                                        showingNoteInfo = true
-                                    } label: {
-                                        Label("Note Info", systemImage: "info.circle")
-                                    }
-
-                                    Divider()
-
-                                    Button(role: .destructive) {
-                                        noteToDelete = note
-                                        showingDeleteConfirmation = true
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
                                 }
-                            }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                if isViewingRecentlyDeleted {
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button {
                                         noteToRestore = note
                                         restoreNote(note)
@@ -193,15 +165,115 @@ struct NoteListView: View {
                                         Label("Delete Permanently", systemImage: "trash")
                                     }
                                     .tint(.red)
-                                } else {
-                                    Button(role: .destructive) {
-                                        noteToDelete = note
-                                        showingDeleteConfirmation = true
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
-                                    .tint(.red)
                                 }
+
+                            case .task(let task, let project):
+                                if let project = project {
+                                    NavigationLink(destination: TaskDetailView(task: task, project: project)) {
+                                        DeletedTaskRowView(task: task, project: project)
+                                    }
+                                    .contextMenu {
+                                        Button {
+                                            restoreTask(task)
+                                        } label: {
+                                            Label("Restore", systemImage: "arrow.uturn.backward")
+                                        }
+
+                                        Button(role: .destructive) {
+                                            permanentlyDeleteTask(task)
+                                        } label: {
+                                            Label("Delete Permanently", systemImage: "trash")
+                                        }
+                                    }
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                        Button {
+                                            restoreTask(task)
+                                        } label: {
+                                            Label("Restore", systemImage: "arrow.uturn.backward")
+                                        }
+                                        .tint(.blue)
+
+                                        Button(role: .destructive) {
+                                            permanentlyDeleteTask(task)
+                                        } label: {
+                                            Label("Delete Permanently", systemImage: "trash")
+                                        }
+                                        .tint(.red)
+                                    }
+                                } else {
+                                    // Project was deleted - show task but disable navigation
+                                    DeletedTaskRowView(task: task, project: nil)
+                                        .foregroundStyle(.secondary)
+                                        .contextMenu {
+                                            Button(role: .destructive) {
+                                                permanentlyDeleteTask(task)
+                                            } label: {
+                                                Label("Delete Permanently", systemImage: "trash")
+                                            }
+                                        }
+                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                            Button(role: .destructive) {
+                                                permanentlyDeleteTask(task)
+                                            } label: {
+                                                Label("Delete Permanently", systemImage: "trash")
+                                            }
+                                            .tint(.red)
+                                        }
+                                }
+                            }
+                        }
+                    } else {
+                        // Normal view: show notes only
+                        ForEach(displayedNotes) { note in
+                            NoteRowView(
+                                note: note,
+                                isSearchResult: isInSearchMode,
+                                folderInfos: allFolderInfos,
+                                sdNames: storageDirectoryNames
+                            )
+                            .tag(note)
+                            .contextMenu {
+                                // Normal context menu
+                                Button {
+                                    togglePinNote(note)
+                                } label: {
+                                    Label(note.isPinned ? "Unpin" : "Pin", systemImage: note.isPinned ? "pin.slash" : "pin")
+                                }
+
+                                Button {
+                                    noteToMove = note
+                                    loadAvailableFolders()
+                                    showingMoveSheet = true
+                                } label: {
+                                    Label("Move to Folder", systemImage: "folder")
+                                }
+
+                                Divider()
+
+                                Button {
+                                    noteForInfo = note
+                                    showingNoteInfo = true
+                                } label: {
+                                    Label("Note Info", systemImage: "info.circle")
+                                }
+
+                                Divider()
+
+                                Button(role: .destructive) {
+                                    noteToDelete = note
+                                    showingDeleteConfirmation = true
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    noteToDelete = note
+                                    showingDeleteConfirmation = true
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                .tint(.red)
                             }
                         }
                     }
@@ -264,7 +336,7 @@ struct NoteListView: View {
                     Button("Cancel", role: .cancel) {}
                 }
                 .confirmationDialog(
-                    "Empty Trash? This will permanently delete all \(displayedNotes.count) notes. This cannot be undone.",
+                    "Empty Trash? This will permanently delete all \(displayedDeletedItems.count) items. This cannot be undone.",
                     isPresented: $showingEmptyTrashConfirmation,
                     titleVisibility: .visible
                 ) {
@@ -288,6 +360,7 @@ struct NoteListView: View {
         }
         .onDisappear {
             observationCancellable?.cancel()
+            deletedTasksCancellable?.cancel()
         }
         .onChange(of: folder?.id) { _, _ in
             // Restart observation with new folder filter
@@ -343,7 +416,7 @@ struct NoteListView: View {
                         }) {
                             Label("Empty Trash", systemImage: "trash.slash")
                         }
-                        .disabled(displayedNotes.isEmpty)
+                        .disabled(displayedDeletedItems.isEmpty)
                     }
 
                     // New Note button (hidden in Recently Deleted)
@@ -406,6 +479,29 @@ struct NoteListView: View {
             print("[NoteListView] displayedNotes returning \(sorted.count) notes")
             return sorted
         }
+    }
+
+    /// Deleted items to display (notes + tasks) for Recently Deleted view
+    private var displayedDeletedItems: [DeletedItem] {
+        // Combine deleted notes and tasks, sorted by modified date
+        var items: [DeletedItem] = []
+
+        // Add deleted notes
+        for note in notes {
+            items.append(.note(note))
+        }
+
+        // Add deleted tasks with their project context
+        for task in deletedTasks {
+            let project = projectsCache[task.projectId]
+            items.append(.task(task, project: project))
+        }
+
+        // Sort by modified date (most recent first)
+        items.sort { $0.modifiedAt > $1.modifiedAt }
+
+        print("[NoteListView] displayedDeletedItems: \(notes.count) notes + \(deletedTasks.count) tasks = \(items.count) items")
+        return items
     }
 
     /// Perform FTS5 search with debouncing
@@ -570,6 +666,67 @@ struct NoteListView: View {
                 }
             }
         )
+
+        // Also observe deleted tasks when viewing Recently Deleted
+        if isViewingRecentlyDeleted {
+            startObservingDeletedTasks()
+        } else {
+            // Cancel task observation when not in Recently Deleted
+            deletedTasksCancellable?.cancel()
+            deletedTasks = []
+        }
+    }
+
+    /// Start observing deleted tasks for Recently Deleted view
+    private func startObservingDeletedTasks() {
+        deletedTasksCancellable?.cancel()
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        print("[NoteListView] Starting deleted tasks observation")
+
+        let observation = dbManager.observeDeletedTasks()
+        deletedTasksCancellable = observation.start(
+            in: dbManager.pool,
+            onError: { error in
+                _Concurrency.Task { @MainActor in
+                    print("[NoteListView] Deleted tasks observation error: \(error)")
+                }
+            },
+            onChange: { taskRecords in
+                _Concurrency.Task { @MainActor in
+                    let newTasks = taskRecords.map { Task(from: $0) }
+                    print("[NoteListView] Deleted tasks observation fired with \(newTasks.count) tasks")
+                    self.deletedTasks = newTasks
+
+                    // Load project context for tasks
+                    self.loadProjectsForDeletedTasks(newTasks)
+                }
+            }
+        )
+    }
+
+    /// Load project data for deleted tasks
+    private func loadProjectsForDeletedTasks(_ tasks: [Task]) {
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        // Get unique project IDs
+        let projectIds = Set(tasks.map { $0.projectId })
+
+        for projectId in projectIds {
+            // Skip if already cached
+            guard projectsCache[projectId] == nil else { continue }
+
+            do {
+                if let projectRecord = try dbManager.getProject(id: projectId) {
+                    projectsCache[projectId] = Project(from: projectRecord)
+                }
+            } catch {
+                print("[NoteListView] Error loading project \(projectId): \(error)")
+            }
+        }
     }
 
     private func createNewNote() {
@@ -850,6 +1007,52 @@ struct NoteListView: View {
         }
     }
 
+    private func restoreTask(_ task: Task) {
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Restore the task
+                try await crdtManager.restoreTask(taskId: task.id, sdId: task.sdId)
+
+                print("[NoteListView] Restored task \(task.id)")
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error restoring task: \(error)")
+                errorMessage = "Could not restore task"
+            }
+        }
+    }
+
+    private func permanentlyDeleteTask(_ task: Task) {
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Permanently delete the task
+                try crdtManager.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
+
+                print("[NoteListView] Permanently deleted task \(task.id)")
+
+                // Refresh the notes list
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[NoteListView] Error permanently deleting task: \(error)")
+                errorMessage = "Could not permanently delete task"
+            }
+        }
+    }
+
     private func emptyTrash() {
         _Concurrency.Task { @MainActor in
             do {
@@ -859,17 +1062,27 @@ struct NoteListView: View {
                     try crdtManager.initialize()
                 }
 
-                // Get all currently displayed notes (all deleted notes in this view)
-                let notesToDelete = displayedNotes
+                // Get all deleted items (notes and tasks)
+                let itemsToDelete = displayedDeletedItems
 
-                print("[NoteListView] Empty Trash: permanently deleting \(notesToDelete.count) notes")
+                var notesDeleted = 0
+                var tasksDeleted = 0
 
-                // Permanently delete each note
-                for note in notesToDelete {
-                    try crdtManager.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+                print("[NoteListView] Empty Trash: permanently deleting \(itemsToDelete.count) items")
+
+                // Permanently delete each item
+                for item in itemsToDelete {
+                    switch item {
+                    case .note(let note):
+                        try crdtManager.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+                        notesDeleted += 1
+                    case .task(let task, _):
+                        try crdtManager.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
+                        tasksDeleted += 1
+                    }
                 }
 
-                print("[NoteListView] Empty Trash: successfully deleted \(notesToDelete.count) notes")
+                print("[NoteListView] Empty Trash: deleted \(notesDeleted) notes and \(tasksDeleted) tasks")
 
                 // Clear selection
                 selectedNote = nil

@@ -27,6 +27,9 @@ import {
   Select,
   FormControl,
   InputLabel,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
   type SelectChangeEvent,
 } from '@mui/material';
 import {
@@ -35,6 +38,7 @@ import {
   Clear as ClearIcon,
   Description as NoteIcon,
   CheckBox as TaskIcon,
+  Folder as FolderIcon,
 } from '@mui/icons-material';
 import { DraggableNoteItem } from './DraggableNoteItem';
 import { extractTags, getFolderPathForNote } from '@notecove/shared';
@@ -94,6 +98,27 @@ function getDateFilterCutoff(filter: DateFilter): number | null {
     default:
       return null;
   }
+}
+
+/** Build folder path string from folder ID by traversing parent folders */
+function buildFolderPath(
+  folderId: string,
+  folders: { id: string; name: string; parentId: string | null }[]
+): string {
+  const folder = folders.find((f) => f.id === folderId);
+  if (!folder) return '';
+
+  const pathParts: string[] = [folder.name];
+  let currentParentId = folder.parentId;
+
+  while (currentParentId) {
+    const parentFolder = folders.find((f) => f.id === currentParentId);
+    if (!parentFolder) break;
+    pathParts.unshift(parentFolder.name);
+    currentParentId = parentFolder.parentId;
+  }
+
+  return pathParts.join(' / ');
 }
 
 interface NotesListPanelProps {
@@ -219,6 +244,19 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Task move to folder dialog state
   const [taskMoveDialogOpen, setTaskMoveDialogOpen] = useState(false);
   const [taskToMove, setTaskToMove] = useState<string | null>(null);
+  const [selectedDestinationFolder, setSelectedDestinationFolder] = useState<string | null>(null);
+  const [selectedDestinationSdId, setSelectedDestinationSdId] = useState<string | null>(null);
+  const [availableFolders, setAvailableFolders] = useState<
+    {
+      sdId: string;
+      sdName: string;
+      folders: {
+        id: string;
+        name: string;
+        parentId: string | null;
+      }[];
+    }[]
+  >([]);
 
   // Permanent delete confirmation dialog state
   const [permanentDeleteDialogOpen, setPermanentDeleteDialogOpen] = useState(false);

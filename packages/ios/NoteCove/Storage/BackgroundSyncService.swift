@@ -129,6 +129,13 @@ final class BackgroundSyncService: ObservableObject {
         let crdtInitMs = (CFAbsoluteTimeGetCurrent() - tCRDTInit) * 1000
         #endif
 
+        // Discover and apply deletions from other instances before syncing
+        // This ensures we don't sync items that were permanently deleted elsewhere
+        let deletionsApplied = await discoverAndApplyDeletions(sdId: sdId, sdURL: sdURL)
+        if deletionsApplied > 0 {
+            NSLog("🗑️ [BackgroundSyncService] Applied %d permanent deletions from other instances", deletionsApplied)
+        }
+
         // Sync folders first
         #if DEBUG
         let tFolders = CFAbsoluteTimeGetCurrent()
@@ -277,6 +284,13 @@ final class BackgroundSyncService: ObservableObject {
         // Yield to main thread so GRDB observation callbacks can deliver
         // cached notes to the UI before we start any expensive work
         await _Concurrency.Task.yield()
+
+        // Discover and apply deletions from other instances before processing activity logs
+        // This ensures deleted items aren't re-synced from activity entries
+        let deletionsApplied = await discoverAndApplyDeletions(sdId: sdId, sdURL: sdURL)
+        if deletionsApplied > 0 {
+            NSLog("🗑️ [BackgroundSyncService] Applied %d permanent deletions from other instances", deletionsApplied)
+        }
 
         // Always sync low-cardinality singletons (cheap, no watermark needed)
         #if DEBUG
@@ -562,9 +576,86 @@ final class BackgroundSyncService: ObservableObject {
         return false
     }
 
+    /// Sync a task from disk to the database
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - sdId: The storage directory ID
+    ///   - sdURL: The storage directory URL
+    /// - Returns: true if synced, false if pending download or missing
+    func syncTask(taskId: String, sdId: String, sdURL: URL) async throws -> Bool {
+        // Use sharded path: {SD}/tasks/{first}/{second}/{taskId}/
+        let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+        let logsDir = taskDir.appendingPathComponent("logs")
+
+        // Check if files are downloaded
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+            if pendingCount > 0 {
+                // Start downloads
+                iCloudFileHelper.startDownloadingDirectory(logsDir)
+                print("[BackgroundSyncService] Task \(taskId) has \(pendingCount) files downloading")
+                return false
+            }
+        } else {
+            // Task directory doesn't exist yet
+            return false
+        }
+
+        // Load task info via CRDT manager
+        let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+
+        // Get project slug prefix for slug computation
+        var task = Task(from: taskInfo, sdId: sdId)
+
+        if let projectId = taskInfo.projectId {
+            let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
+            if let project = projectRecords.first(where: { $0.id == projectId }),
+               let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix) {
+                task.slugShort = slug.short
+                task.slugFull = slug.full
+            }
+        }
+
+        // Save to database
+        try dbManager.saveTask(task)
+
+        print("[BackgroundSyncService] Synced task \(taskId): \(taskInfo.title)")
+        return true
+    }
+
+    /// Check if a task has CRDT files from a specific instance
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - sdURL: The storage directory URL
+    ///   - instanceId: The instance ID to look for
+    /// - Returns: True if files from the specified instance exist
+    private func hasTaskFilesFromInstance(taskId: String, sdURL: URL, instanceId: String) -> Bool {
+        let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+        let logsDir = taskDir.appendingPathComponent("logs")
+
+        guard FileManager.default.fileExists(atPath: logsDir.path) else {
+            return false
+        }
+
+        do {
+            let files = try FileManager.default.contentsOfDirectory(atPath: logsDir.path)
+            for file in files {
+                guard file.hasSuffix(".crdtlog") else { continue }
+                // Check for both formats for backward compatibility
+                if file.contains("_\(instanceId)_") || file.contains(".\(instanceId).") {
+                    return true
+                }
+            }
+        } catch {
+            print("[BackgroundSyncService] Error listing task log files: \(error)")
+        }
+
+        return false
+    }
+
     // MARK: - Activity-Based Sync
 
-    /// Sync notes based on activity entries from other instances
+    /// Sync notes and tasks based on activity entries from other instances
     /// This is the main entry point when ActivityMonitor detects changes
     func syncFromActivity(_ entries: [ActivityEntry]) async {
         guard let activeDir = storageManager.activeDirectory,
@@ -585,51 +676,88 @@ final class BackgroundSyncService: ObservableObject {
 
         print("[BackgroundSyncService] syncFromActivity: \(itemEntries.count) items to sync")
 
-        var syncedAny = false
+        var syncedNotes = false
+        var syncedTasks = false
         let now = Date()
 
         for (itemId, entry) in itemEntries {
-            // For now, only sync notes (itemType == "note")
-            guard entry.itemType == "note" else { continue }
-            let noteId = itemId
-            // Sync immediately with whatever CRDT files are available
-            do {
-                // syncNote now handles pushing to editor if the note is open
-                _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
-                syncedAny = true
+            if entry.itemType == "note" {
+                // Sync note
+                let noteId = itemId
+                do {
+                    // syncNote handles pushing to editor if the note is open
+                    _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                    syncedNotes = true
 
-                // Track sync from other instance
-                recentlySyncedFromOther[noteId] = now
+                    // Track sync from other instance
+                    recentlySyncedFromOther[noteId] = now
 
-                // Check if we have files from the source instance
-                let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
+                    // Check if we have files from the source instance
+                    let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
 
-                // If we didn't find files from the source instance, add to polling group
-                // for another sync once the CRDT files arrive via iCloud
-                if !hasFiles {
-                    print("[BackgroundSyncService] No files from \(entry.instanceId) for \(noteId) yet, adding to polling group")
-                    addToPollingGroup(
-                        itemId: noteId,
-                        itemType: "note",
-                        sdId: sdId,
-                        expectedSequences: [entry.instanceId: entry.sequence],
-                        reason: "fast-path-handoff"
+                    // If we didn't find files from the source instance, add to polling group
+                    if !hasFiles {
+                        print("[BackgroundSyncService] No files from \(entry.instanceId) for \(noteId) yet, adding to polling group")
+                        addToPollingGroup(
+                            itemId: noteId,
+                            itemType: "note",
+                            sdId: sdId,
+                            expectedSequences: [entry.instanceId: entry.sequence],
+                            reason: "fast-path-handoff"
+                        )
+                    }
+
+                    // Post notification
+                    NotificationCenter.default.post(
+                        name: .noteDidSyncFromOtherInstance,
+                        object: nil,
+                        userInfo: ["noteId": noteId]
                     )
+                } catch {
+                    print("[BackgroundSyncService] Error syncing note \(noteId): \(error)")
                 }
+            } else if entry.itemType == "task" {
+                // Sync task
+                let taskId = itemId
+                do {
+                    _ = try await syncTask(taskId: taskId, sdId: sdId, sdURL: sdURL)
+                    syncedTasks = true
 
-                // Post notification
-                NotificationCenter.default.post(
-                    name: .noteDidSyncFromOtherInstance,
-                    object: nil,
-                    userInfo: ["noteId": noteId]
-                )
-            } catch {
-                print("[BackgroundSyncService] Error syncing \(noteId): \(error)")
+                    // Track sync from other instance
+                    recentlySyncedFromOther[taskId] = now
+
+                    // Check if we have files from the source instance
+                    let hasFiles = hasTaskFilesFromInstance(taskId: taskId, sdURL: sdURL, instanceId: entry.instanceId)
+
+                    // If we didn't find files from the source instance, add to polling group
+                    if !hasFiles {
+                        print("[BackgroundSyncService] No task files from \(entry.instanceId) for \(taskId) yet, adding to polling group")
+                        addToPollingGroup(
+                            itemId: taskId,
+                            itemType: "task",
+                            sdId: sdId,
+                            expectedSequences: [entry.instanceId: entry.sequence],
+                            reason: "fast-path-handoff"
+                        )
+                    }
+
+                    // Post notification
+                    NotificationCenter.default.post(
+                        name: .taskDidSyncFromOtherInstance,
+                        object: nil,
+                        userInfo: ["taskId": taskId]
+                    )
+                } catch {
+                    print("[BackgroundSyncService] Error syncing task \(taskId): \(error)")
+                }
             }
         }
 
-        if syncedAny {
+        if syncedNotes {
             NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        }
+        if syncedTasks {
+            NotificationCenter.default.post(name: .tasksDidChange, object: nil)
         }
     }
 
@@ -1173,6 +1301,13 @@ final class BackgroundSyncService: ObservableObject {
 
         NSLog("[Reconciliation] Starting for SD: %@", sdId)
 
+        // Discover and apply deletions from other instances
+        // This handles the case where deletion logs synced but activity logs didn't capture it
+        let deletionsApplied = await discoverAndApplyDeletions(sdId: sdId, sdURL: sdURL)
+        if deletionsApplied > 0 {
+            NSLog("🗑️ [Reconciliation] Applied %d permanent deletions from other instances", deletionsApplied)
+        }
+
         // --- Compute deltas ---
         let diskNoteIds: Set<String>
         let dbNoteIds: Set<String>
@@ -1266,6 +1401,101 @@ final class BackgroundSyncService: ObservableObject {
         // Auto-dismiss after 3 seconds
         try? await _Concurrency.Task.sleep(nanoseconds: 3_000_000_000)
         reconciliationState = .idle
+    }
+
+    // MARK: - Deletion Discovery
+
+    /// Discover permanent deletions made by other instances and apply them locally.
+    /// Reads deletion logs from all instances and removes items from DB that:
+    /// 1. Are in the deletion log (as 'note' or 'task' type)
+    /// 2. No longer exist on disk (verified)
+    /// 3. Still exist in the local database
+    ///
+    /// - Parameters:
+    ///   - sdId: The storage directory ID
+    ///   - sdURL: The storage directory URL
+    /// - Returns: Count of items removed from the database
+    @discardableResult
+    func discoverAndApplyDeletions(sdId: String, sdURL: URL) async -> Int {
+        NSLog("[DeletionDiscovery] Starting for SD: %@", sdId)
+
+        // Read all deletion log entries from all instances
+        let deletionEntries = DeletionLogger.readAllDeletions(sdURL: sdURL)
+
+        // Filter for note and task item types
+        let relevantEntries = deletionEntries.filter { $0.itemType == "note" || $0.itemType == "task" }
+
+        if relevantEntries.isEmpty {
+            NSLog("[DeletionDiscovery] No relevant deletion entries found")
+            return 0
+        }
+
+        NSLog("[DeletionDiscovery] Found %d deletion entries (notes/tasks)", relevantEntries.count)
+
+        var removedCount = 0
+        var skippedStillExists = 0
+        var skippedNotInDb = 0
+
+        for entry in relevantEntries {
+            let itemId = entry.itemId
+            let itemType = entry.itemType
+
+            // Check if item still exists on disk
+            let existsOnDisk: Bool
+            if itemType == "note" {
+                // Notes use sharded path: {SD}/notes/{first}/{second}/{noteId}/
+                let noteDir = crdtManager.getNoteDirectory(noteId: itemId, sdURL: sdURL)
+                existsOnDisk = FileManager.default.fileExists(atPath: noteDir.path)
+            } else {
+                // Tasks use sharded path: {SD}/tasks/{first}/{second}/{taskId}/
+                let taskDir = crdtManager.getTaskDirectory(taskId: itemId, sdURL: sdURL)
+                existsOnDisk = FileManager.default.fileExists(atPath: taskDir.path)
+            }
+
+            // If files still exist, skip (unusual state - log for visibility)
+            if existsOnDisk {
+                skippedStillExists += 1
+                NSLog("[DeletionDiscovery] Skipping %@ %@ - files still exist on disk", itemType, itemId)
+                continue
+            }
+
+            // Check if item exists in DB
+            let existsInDb: Bool
+            do {
+                if itemType == "note" {
+                    existsInDb = try dbManager.getNote(id: itemId) != nil
+                } else {
+                    existsInDb = try dbManager.getTask(id: itemId) != nil
+                }
+            } catch {
+                NSLog("[DeletionDiscovery] Error checking DB for %@ %@: %@", itemType, itemId, error.localizedDescription)
+                continue
+            }
+
+            if !existsInDb {
+                skippedNotInDb += 1
+                continue
+            }
+
+            // Both conditions met: item is in deletion log, files are gone, but still in DB
+            // Hard delete from database
+            do {
+                if itemType == "note" {
+                    try dbManager.hardDeleteNote(id: itemId)
+                } else {
+                    try dbManager.hardDeleteTask(id: itemId)
+                }
+                removedCount += 1
+                NSLog("[DeletionDiscovery] Removed %@ %@ from database", itemType, itemId)
+            } catch {
+                NSLog("[DeletionDiscovery] Error removing %@ %@ from DB: %@", itemType, itemId, error.localizedDescription)
+            }
+        }
+
+        NSLog("[DeletionDiscovery] Completed: removed=%d, skippedStillOnDisk=%d, skippedNotInDb=%d",
+              removedCount, skippedStillExists, skippedNotInDb)
+
+        return removedCount
     }
 
     // MARK: - User-triggered Re-sync

@@ -384,4 +384,11 @@ extension Notification.Name {
 
     /// Posted when folders have changed (from another instance)
     static let foldersDidChange = Notification.Name("NoteCove.foldersDidChange")
+
+    /// Posted when tasks have changed in the database (general notification)
+    static let tasksDidChange = Notification.Name("NoteCove.tasksDidChange")
+
+    /// Posted when a task is synced from another instance
+    /// userInfo contains: ["taskId": String]
+    static let taskDidSyncFromOtherInstance = Notification.Name("NoteCove.taskDidSyncFromOtherInstance")
 }

@@ -249,6 +249,11 @@ class DeletionLogger {
 
     /// Read all entries from a directory with the specified file extension
     private func readAllEntriesFromDirectory(_ directory: URL, extension ext: String) -> [DeletionLogEntry] {
+        Self.readAllEntriesFromDirectory(directory, extension: ext)
+    }
+
+    /// Read all entries from a directory with the specified file extension (static version)
+    private static func readAllEntriesFromDirectory(_ directory: URL, extension ext: String) -> [DeletionLogEntry] {
         do {
             let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
             var entries: [DeletionLogEntry] = []
@@ -263,6 +268,57 @@ class DeletionLogger {
             // Directory might not exist, that's fine
             return []
         }
+    }
+
+    /// Read entries from a file, auto-detecting format (static version)
+    private static func readEntriesFromFile(_ fileURL: URL) -> [DeletionLogEntry] {
+        do {
+            let content = try String(contentsOf: fileURL, encoding: .utf8)
+            let lines = content.split(separator: "\n")
+            var entries: [DeletionLogEntry] = []
+
+            for line in lines {
+                let lineStr = String(line)
+
+                // Try pipe-delimited format first (new format)
+                if let entry = DeletionLogEntry.fromPipeDelimited(lineStr) {
+                    entries.append(entry)
+                    continue
+                }
+
+                // Fall back to JSONL format (legacy iOS format)
+                if let data = lineStr.data(using: .utf8),
+                   let entry = try? JSONDecoder().decode(DeletionLogEntry.self, from: data) {
+                    entries.append(entry)
+                }
+            }
+
+            return entries
+        } catch {
+            print("[DeletionLogger] Failed to read deletions from \(fileURL.lastPathComponent): \(error)")
+            return []
+        }
+    }
+
+    // MARK: - Static Methods (SD URL parameter)
+
+    /// Read deletion entries from all instances in the specified SD directory
+    /// Does not require the shared instance to be configured.
+    /// Checks both new location (deleted/*.log) and legacy location (deletion/*.deletions)
+    /// - Parameter sdURL: The storage directory URL
+    /// - Returns: Array of deletion log entries from all instances
+    static func readAllDeletions(sdURL: URL) -> [DeletionLogEntry] {
+        var allEntries: [DeletionLogEntry] = []
+
+        // Read from new location: deleted/*.log
+        let deletedDir = sdURL.appendingPathComponent("deleted")
+        allEntries.append(contentsOf: readAllEntriesFromDirectory(deletedDir, extension: "log"))
+
+        // Also check legacy location: deletion/*.deletions
+        let legacyDir = sdURL.appendingPathComponent("deletion")
+        allEntries.append(contentsOf: readAllEntriesFromDirectory(legacyDir, extension: "deletions"))
+
+        return allEntries
     }
 
     // MARK: - Testing Support

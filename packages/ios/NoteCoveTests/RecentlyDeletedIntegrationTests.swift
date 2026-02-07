@@ -243,4 +243,322 @@ final class RecentlyDeletedIntegrationTests: XCTestCase {
         print("[Test] Is Recently Deleted: \(isRecentlyDeleted)")
         print("[Test] Folder name: \(recentlyDeletedFolder.name)")
     }
+
+    // MARK: - Deleted Tasks Tests
+
+    /// Test that observeDeletedTasks returns only deleted tasks
+    func testObserveDeletedTasksReturnsOnlyDeletedTasks() throws {
+        // Create a project first (tasks require a project)
+        try dbManager.pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, deleted, created, modified)
+                VALUES (?, ?, ?, ?, NULL, 0, ?, ?)
+            """, arguments: ["test-project", "sd-1", "Test Project", "TST",
+                           Int64(Date().timeIntervalSince1970 * 1000),
+                           Int64(Date().timeIntervalSince1970 * 1000)])
+        }
+
+        // Create two tasks: one active, one deleted
+        // First create their backing notes
+        let activeTaskNote = NoteRecord(
+            id: "active-task",
+            title: "Active Task",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: false,
+            contentPreview: "Active task content",
+            contentText: "Active task content"
+        )
+
+        let deletedTaskNote = NoteRecord(
+            id: "deleted-task",
+            title: "Deleted Task",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: true,  // This makes the task "deleted"
+            pinned: false,
+            contentPreview: "Deleted task content",
+            contentText: "Deleted task content"
+        )
+
+        try dbManager.upsertNote(activeTaskNote)
+        try dbManager.upsertNote(deletedTaskNote)
+
+        // Now create the task records (tasks table)
+        try dbManager.pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count)
+                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0)
+            """, arguments: ["active-task", "test-project", "todo", "TST-act", "TST-active-task"])
+
+            try db.execute(sql: """
+                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count)
+                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0)
+            """, arguments: ["deleted-task", "test-project", "todo", "TST-del", "TST-deleted-task"])
+        }
+
+        // Test observeDeletedTasks returns only the deleted task
+        let observation = dbManager.observeDeletedTasks()
+        let expectation = XCTestExpectation(description: "Observe deleted tasks")
+        var receivedTasks: [TaskRecord] = []
+
+        let cancellable = observation.start(
+            in: dbManager.pool,
+            onError: { error in
+                XCTFail("Observation error: \(error)")
+            },
+            onChange: { tasks in
+                receivedTasks = tasks
+                expectation.fulfill()
+            }
+        )
+
+        wait(for: [expectation], timeout: 2.0)
+        cancellable.cancel()
+
+        XCTAssertEqual(receivedTasks.count, 1, "observeDeletedTasks should return 1 deleted task")
+        XCTAssertEqual(receivedTasks.first?.id, "deleted-task")
+        XCTAssertEqual(receivedTasks.first?.title, "Deleted Task")
+    }
+
+    /// Test that both deleted notes and tasks can be queried for Recently Deleted view
+    func testRecentlyDeletedShowsBothNotesAndTasks() throws {
+        // Create a project for tasks
+        try dbManager.pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, deleted, created, modified)
+                VALUES (?, ?, ?, ?, NULL, 0, ?, ?)
+            """, arguments: ["test-project-2", "sd-1", "Test Project", "TST",
+                           Int64(Date().timeIntervalSince1970 * 1000),
+                           Int64(Date().timeIntervalSince1970 * 1000)])
+        }
+
+        // Create a deleted note (not a task)
+        let deletedNote = NoteRecord(
+            id: "deleted-note-only",
+            title: "Deleted Note",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: true,
+            pinned: false,
+            contentPreview: "Deleted note content",
+            contentText: "Deleted note content"
+        )
+        try dbManager.upsertNote(deletedNote)
+
+        // Create a deleted task (note + task record)
+        let deletedTaskNote = NoteRecord(
+            id: "deleted-task-only",
+            title: "Deleted Task",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: true,
+            pinned: false,
+            contentPreview: "Deleted task content",
+            contentText: "Deleted task content"
+        )
+        try dbManager.upsertNote(deletedTaskNote)
+
+        try dbManager.pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count)
+                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0)
+            """, arguments: ["deleted-task-only", "test-project-2", "todo", "TST-dt", "TST-deleted-task-only"])
+        }
+
+        // Query deleted notes
+        let notesExpectation = XCTestExpectation(description: "Observe deleted notes")
+        var deletedNotes: [NoteRecord] = []
+        let notesCancellable = dbManager.observeDeletedNotes().start(
+            in: dbManager.pool,
+            onError: { _ in },
+            onChange: { notes in
+                deletedNotes = notes
+                notesExpectation.fulfill()
+            }
+        )
+
+        // Query deleted tasks
+        let tasksExpectation = XCTestExpectation(description: "Observe deleted tasks")
+        var deletedTasks: [TaskRecord] = []
+        let tasksCancellable = dbManager.observeDeletedTasks().start(
+            in: dbManager.pool,
+            onError: { _ in },
+            onChange: { tasks in
+                deletedTasks = tasks
+                tasksExpectation.fulfill()
+            }
+        )
+
+        wait(for: [notesExpectation, tasksExpectation], timeout: 2.0)
+        notesCancellable.cancel()
+        tasksCancellable.cancel()
+
+        // observeDeletedNotes() should only return pure notes (excluding tasks)
+        // observeDeletedTasks() should return tasks
+        XCTAssertEqual(deletedNotes.count, 1, "Should have 1 deleted note (tasks are excluded)")
+        XCTAssertEqual(deletedTasks.count, 1, "Should have 1 deleted task")
+
+        // Verify the note returned is the pure note, not the task
+        XCTAssertEqual(deletedNotes.first?.id, "deleted-note-only", "Should only return pure notes")
+        XCTAssertEqual(deletedTasks.first?.id, "deleted-task-only", "Should return the deleted task")
+    }
+
+    /// Test task deletion and restoration flow
+    func testTaskDeletionAndRestorationFlow() throws {
+        // Create a project
+        try dbManager.pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, deleted, created, modified)
+                VALUES (?, ?, ?, ?, NULL, 0, ?, ?)
+            """, arguments: ["test-project-3", "sd-1", "Test Project", "TST",
+                           Int64(Date().timeIntervalSince1970 * 1000),
+                           Int64(Date().timeIntervalSince1970 * 1000)])
+        }
+
+        // Create an active task
+        var taskNote = NoteRecord(
+            id: "task-to-delete",
+            title: "Task To Delete",
+            sdId: "sd-1",
+            folderId: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            modified: Int64(Date().timeIntervalSince1970 * 1000),
+            deleted: false,
+            pinned: false,
+            contentPreview: "Task content",
+            contentText: "Task content"
+        )
+        try dbManager.upsertNote(taskNote)
+
+        try dbManager.pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count)
+                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0)
+            """, arguments: ["task-to-delete", "test-project-3", "todo", "TST-td", "TST-task-to-delete"])
+        }
+
+        // Verify task is active (observeDeletedTasks should be empty)
+        var deletedTasksInitial: [TaskRecord] = []
+        let initialExpectation = XCTestExpectation(description: "Initial deleted tasks")
+        let initialCancellable = dbManager.observeDeletedTasks().start(
+            in: dbManager.pool,
+            onError: { _ in },
+            onChange: { tasks in
+                deletedTasksInitial = tasks
+                initialExpectation.fulfill()
+            }
+        )
+        wait(for: [initialExpectation], timeout: 2.0)
+        initialCancellable.cancel()
+        XCTAssertEqual(deletedTasksInitial.count, 0, "Should have no deleted tasks initially")
+
+        // Delete the task (set note.deleted = true)
+        taskNote.deleted = true
+        taskNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
+        try dbManager.upsertNote(taskNote)
+
+        // Verify task appears in deleted tasks
+        var deletedTasksAfterDelete: [TaskRecord] = []
+        let afterDeleteExpectation = XCTestExpectation(description: "After delete")
+        let afterDeleteCancellable = dbManager.observeDeletedTasks().start(
+            in: dbManager.pool,
+            onError: { _ in },
+            onChange: { tasks in
+                deletedTasksAfterDelete = tasks
+                afterDeleteExpectation.fulfill()
+            }
+        )
+        wait(for: [afterDeleteExpectation], timeout: 2.0)
+        afterDeleteCancellable.cancel()
+        XCTAssertEqual(deletedTasksAfterDelete.count, 1, "Should have 1 deleted task after deletion")
+        XCTAssertEqual(deletedTasksAfterDelete.first?.id, "task-to-delete")
+
+        // Restore the task (set note.deleted = false)
+        taskNote.deleted = false
+        taskNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
+        try dbManager.upsertNote(taskNote)
+
+        // Verify task no longer appears in deleted tasks
+        var deletedTasksAfterRestore: [TaskRecord] = []
+        let afterRestoreExpectation = XCTestExpectation(description: "After restore")
+        let afterRestoreCancellable = dbManager.observeDeletedTasks().start(
+            in: dbManager.pool,
+            onError: { _ in },
+            onChange: { tasks in
+                deletedTasksAfterRestore = tasks
+                afterRestoreExpectation.fulfill()
+            }
+        )
+        wait(for: [afterRestoreExpectation], timeout: 2.0)
+        afterRestoreCancellable.cancel()
+        XCTAssertEqual(deletedTasksAfterRestore.count, 0, "Should have no deleted tasks after restoration")
+    }
+
+    /// Test DeletedItem model correctly wraps notes and tasks
+    func testDeletedItemModelDistinguishesNotesAndTasks() throws {
+        // Create test data
+        let note = Note(
+            id: "note-1",
+            sdId: "sd-1",
+            title: "Test Note",
+            preview: "Preview",
+            folderId: nil,
+            createdAt: Date(),
+            modifiedAt: Date(),
+            isPinned: false
+        )
+
+        let task = Task(
+            id: "task-1",
+            sdId: "sd-1",
+            title: "Test Task",
+            folderId: nil,
+            projectId: "project-1",
+            stateId: "todo",
+            typeId: nil,
+            priority: nil,
+            parentTaskId: nil,
+            slugShort: "TST-1",
+            slugFull: "TST-task-1",
+            childCount: 0,
+            blockerCount: 0,
+            discoveredFromCount: 0,
+            createdAt: Date(),
+            modifiedAt: Date()
+        )
+
+        let project = Project(
+            id: "project-1",
+            sdId: "sd-1",
+            name: "Test Project",
+            slugPrefix: "TST",
+            createdAt: Date(),
+            modifiedAt: Date()
+        )
+
+        // Create DeletedItem for note
+        let noteItem = DeletedItem.note(note)
+        XCTAssertFalse(noteItem.isTask, "Note item should not be a task")
+        XCTAssertEqual(noteItem.id, "note-1")
+
+        // Create DeletedItem for task
+        let taskItem = DeletedItem.task(task, project: project)
+        XCTAssertTrue(taskItem.isTask, "Task item should be a task")
+        XCTAssertEqual(taskItem.id, "task-1")
+
+        // Test sorting by modified date
+        var items = [noteItem, taskItem]
+        items.sort { $0.modifiedAt > $1.modifiedAt }
+        XCTAssertEqual(items.count, 2)
+    }
 }

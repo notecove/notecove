@@ -1306,6 +1306,25 @@ final class CRDTManager: ObservableObject {
             .appendingPathComponent(noteId)
     }
 
+    /// Get the path to a task's directory in a storage directory
+    /// Uses sharded structure: {SD}/tasks/{a}/{b}/{taskId}/
+    func getTaskDirectory(taskId: String, sdURL: URL) -> URL {
+        let tasksDir = sdURL.appendingPathComponent("tasks")
+
+        // Use sharded path structure
+        guard taskId.count >= 2 else {
+            // Fallback for edge cases (very short IDs)
+            return tasksDir.appendingPathComponent(taskId)
+        }
+
+        let firstChar = String(taskId.prefix(1)).lowercased()
+        let secondChar = String(taskId.dropFirst().prefix(1)).lowercased()
+        return tasksDir
+            .appendingPathComponent(firstChar)
+            .appendingPathComponent(secondChar)
+            .appendingPathComponent(taskId)
+    }
+
     /// Load a note and extract its metadata
     /// - Parameter noteId: The note ID
     /// - Returns: NoteInfo with title, preview, folder, dates, etc.
@@ -3189,6 +3208,20 @@ final class CRDTManager: ObservableObject {
         bridge?.invokeMethod("closeNote", withArguments: [noteId])
 
         print("[CRDTManager] Permanently deleted \(itemType): \(noteId)")
+    }
+
+    /**
+     * Permanently delete a task from disk and database.
+     * This delegates to permanentlyDeleteNote which handles both notes and tasks.
+     *
+     * - Parameters:
+     *   - taskId: The ID of the task to permanently delete
+     *   - sdId: The storage directory ID
+     * - Throws: CRDTError if the operation fails
+     */
+    func permanentlyDeleteTask(taskId: String, sdId: String) throws {
+        // Delegate to permanentlyDeleteNote which already handles tasks
+        try permanentlyDeleteNote(noteId: taskId, sdId: sdId)
     }
 }
 

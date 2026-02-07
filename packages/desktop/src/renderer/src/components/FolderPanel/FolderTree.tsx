@@ -1485,38 +1485,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
     }
   };
 
-  // Handle cross-SD confirmation
-  const handleCrossSDConfirm = async (): Promise<void> => {
-    const { noteIds, sourceSdId, targetSdId, targetFolderId } = crossSDDialog;
-
-    // Close dialog
-    setCrossSDDialog({ ...crossSDDialog, open: false });
-
-    try {
-      // Move each note to target SD
-      // TODO: Handle conflicts - for now, we pass null (no conflict resolution)
-      // Full conflict handling will be implemented when backend supports it
-      await Promise.all(
-        noteIds.map((noteId) =>
-          window.electronAPI.note.moveToSD(noteId, sourceSdId, targetSdId, targetFolderId, null)
-        )
-      );
-
-      console.log('[FolderTree] Cross-SD move completed:', {
-        noteIds,
-        sourceSdId,
-        targetSdId,
-        targetFolderId,
-      });
-    } catch (err) {
-      console.error('[FolderTree] Failed to move notes across SDs:', err);
-    }
-  };
-
-  const handleCrossSDCancel = (): void => {
-    setCrossSDDialog({ ...crossSDDialog, open: false });
-  };
-
   // Determine if all folders are expanded (but not if user explicitly collapsed all)
   const allExpanded =
     !isCollapsedAll &&

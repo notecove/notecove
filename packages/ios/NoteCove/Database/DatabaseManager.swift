@@ -496,41 +496,53 @@ final class DatabaseManager: ObservableObject {
     }
 
     /// Fetch notes by folder (for folder view)
+    /// Excludes notes that are actually tasks
     /// Desktop equivalent: getNotesByFolder(folderId)
     func getNotesByFolder(folderId: String?) throws -> [NoteRecord] {
         try pool.read { db in
-            var request = NoteRecord.filter(NoteRecord.Columns.deleted == false)
             if let folderId {
-                request = request.filter(NoteRecord.Columns.folderId == folderId)
+                return try NoteRecord.fetchAll(db, sql: """
+                    SELECT n.* FROM notes n
+                    LEFT JOIN tasks t ON n.id = t.id
+                    WHERE n.deleted = 0 AND t.id IS NULL AND n.folder_id = ?
+                    ORDER BY n.pinned DESC, n.modified DESC
+                """, arguments: [folderId])
             } else {
                 // folderId is nil means root level notes (no folder)
-                request = request.filter(NoteRecord.Columns.folderId == nil)
+                return try NoteRecord.fetchAll(db, sql: """
+                    SELECT n.* FROM notes n
+                    LEFT JOIN tasks t ON n.id = t.id
+                    WHERE n.deleted = 0 AND t.id IS NULL AND n.folder_id IS NULL
+                    ORDER BY n.pinned DESC, n.modified DESC
+                """)
             }
-            return try request
-                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
-                .fetchAll(db)
         }
     }
 
     /// Fetch all notes in a storage directory (for "All Notes" view)
+    /// Excludes notes that are actually tasks
     /// Desktop equivalent: getNotesBySd(sdId)
     func getNotesBySd(sdId: String) throws -> [NoteRecord] {
         try pool.read { db in
-            try NoteRecord
-                .filter(NoteRecord.Columns.deleted == false)
-                .filter(NoteRecord.Columns.sdId == sdId)
-                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
-                .fetchAll(db)
+            try NoteRecord.fetchAll(db, sql: """
+                SELECT n.* FROM notes n
+                LEFT JOIN tasks t ON n.id = t.id
+                WHERE n.deleted = 0 AND t.id IS NULL AND n.sd_id = ?
+                ORDER BY n.pinned DESC, n.modified DESC
+            """, arguments: [sdId])
         }
     }
 
     /// Fetch all notes across all SDs (for global "All Notes" view)
+    /// Excludes notes that are actually tasks
     func getAllNotes() throws -> [NoteRecord] {
         try pool.read { db in
-            try NoteRecord
-                .filter(NoteRecord.Columns.deleted == false)
-                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
-                .fetchAll(db)
+            try NoteRecord.fetchAll(db, sql: """
+                SELECT n.* FROM notes n
+                LEFT JOIN tasks t ON n.id = t.id
+                WHERE n.deleted = 0 AND t.id IS NULL
+                ORDER BY n.pinned DESC, n.modified DESC
+            """)
         }
     }
 
@@ -1007,66 +1019,96 @@ final class DatabaseManager: ObservableObject {
     // MARK: - Database Observation
 
     /// Observe notes in a specific folder
+    /// Excludes notes that are actually tasks
     /// Desktop equivalent: getNotesByFolder observation
     func observeNotesByFolder(folderId: String?) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
-            var request = NoteRecord.filter(NoteRecord.Columns.deleted == false)
             if let folderId {
-                request = request.filter(NoteRecord.Columns.folderId == folderId)
+                return try NoteRecord.fetchAll(db, sql: """
+                    SELECT n.* FROM notes n
+                    LEFT JOIN tasks t ON n.id = t.id
+                    WHERE n.deleted = 0 AND t.id IS NULL AND n.folder_id = ?
+                    ORDER BY n.pinned DESC, n.modified DESC
+                """, arguments: [folderId])
             } else {
-                request = request.filter(NoteRecord.Columns.folderId == nil)
+                return try NoteRecord.fetchAll(db, sql: """
+                    SELECT n.* FROM notes n
+                    LEFT JOIN tasks t ON n.id = t.id
+                    WHERE n.deleted = 0 AND t.id IS NULL AND n.folder_id IS NULL
+                    ORDER BY n.pinned DESC, n.modified DESC
+                """)
             }
-            return try request
-                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
-                .fetchAll(db)
         }
     }
 
     /// Observe all notes in a storage directory
+    /// Excludes notes that are actually tasks
     /// Desktop equivalent: getNotesBySd observation
     func observeNotesBySd(sdId: String) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
-            try NoteRecord
-                .filter(NoteRecord.Columns.deleted == false)
-                .filter(NoteRecord.Columns.sdId == sdId)
-                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
-                .fetchAll(db)
+            try NoteRecord.fetchAll(db, sql: """
+                SELECT n.* FROM notes n
+                LEFT JOIN tasks t ON n.id = t.id
+                WHERE n.deleted = 0 AND t.id IS NULL AND n.sd_id = ?
+                ORDER BY n.pinned DESC, n.modified DESC
+            """, arguments: [sdId])
         }
     }
 
     /// Observe all notes across all SDs
+    /// Excludes notes that are actually tasks
     func observeAllNotes() -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
-            try NoteRecord
-                .filter(NoteRecord.Columns.deleted == false)
-                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
-                .fetchAll(db)
+            try NoteRecord.fetchAll(db, sql: """
+                SELECT n.* FROM notes n
+                LEFT JOIN tasks t ON n.id = t.id
+                WHERE n.deleted = 0 AND t.id IS NULL
+                ORDER BY n.pinned DESC, n.modified DESC
+            """)
         }
     }
 
     /// Observe deleted notes (Recently Deleted folder)
+    /// Excludes notes that are actually tasks (those with a corresponding tasks table entry)
     func observeDeletedNotes() -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
-            try NoteRecord
-                .filter(NoteRecord.Columns.deleted == true)
-                .order(NoteRecord.Columns.modified.desc)
-                .fetchAll(db)
+            // Use SQL to exclude notes that have a task record
+            // This prevents tasks from appearing in both the notes and tasks lists
+            try NoteRecord.fetchAll(db, sql: """
+                SELECT n.* FROM notes n
+                LEFT JOIN tasks t ON n.id = t.id
+                WHERE n.deleted = 1 AND t.id IS NULL
+                ORDER BY n.modified DESC
+            """)
         }
     }
 
     /// Legacy observation method - use specific observe methods instead
+    /// Excludes notes that are actually tasks (those with a corresponding tasks table entry)
     func observeNotes(folderId: String? = nil, sdId: String? = nil) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
-            var request = NoteRecord.filter(NoteRecord.Columns.deleted == false)
+            // Build SQL query to exclude notes that have a task record
+            var conditions = ["n.deleted = 0", "t.id IS NULL"]
+            var arguments: [DatabaseValueConvertible] = []
+
             if let folderId {
-                request = request.filter(NoteRecord.Columns.folderId == folderId)
+                conditions.append("n.folder_id = ?")
+                arguments.append(folderId)
             }
             if let sdId {
-                request = request.filter(NoteRecord.Columns.sdId == sdId)
+                conditions.append("n.sd_id = ?")
+                arguments.append(sdId)
             }
-            return try request
-                .order(NoteRecord.Columns.pinned.desc, NoteRecord.Columns.modified.desc)
-                .fetchAll(db)
+
+            let whereClause = conditions.joined(separator: " AND ")
+            let sql = """
+                SELECT n.* FROM notes n
+                LEFT JOIN tasks t ON n.id = t.id
+                WHERE \(whereClause)
+                ORDER BY n.pinned DESC, n.modified DESC
+            """
+
+            return try NoteRecord.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
         }
     }
 
@@ -1359,6 +1401,30 @@ final class DatabaseManager: ObservableObject {
         }
     }
 
+    /// Permanently delete a task from the database (hard delete)
+    /// Removes from both tasks table and notes table, plus cleans up sync state
+    func hardDeleteTask(id: String) throws {
+        try pool.write { db in
+            // Delete from tasks table first (foreign key constraint)
+            try db.execute(sql: "DELETE FROM tasks WHERE id = ?", arguments: [id])
+            // Delete from notes table
+            try db.execute(sql: "DELETE FROM notes WHERE id = ?", arguments: [id])
+            // Clean up note sync state
+            try db.execute(sql: "DELETE FROM note_sync_state WHERE note_id = ?", arguments: [id])
+        }
+    }
+
+    /// Permanently delete a note from the database (hard delete)
+    /// Alias for deleteNote, kept for consistency with hardDeleteTask naming
+    func hardDeleteNote(id: String) throws {
+        try pool.write { db in
+            // Delete from notes table (cascades to tasks via foreign key)
+            try db.execute(sql: "DELETE FROM notes WHERE id = ?", arguments: [id])
+            // Clean up note sync state
+            try db.execute(sql: "DELETE FROM note_sync_state WHERE note_id = ?", arguments: [id])
+        }
+    }
+
     /// Observe tasks for a project
     func observeTasks(projectId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
@@ -1392,6 +1458,23 @@ final class DatabaseManager: ObservableObject {
                 AND n.deleted = 0
                 ORDER BY n.modified DESC
             """, arguments: [projectId, stateId])
+        }
+    }
+
+    /// Observe deleted tasks (Recently Deleted folder)
+    func observeDeletedTasks() -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+        ValueObservation.tracking { db in
+            try TaskRecord.fetchAll(db, sql: """
+                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       n.created, n.modified
+                FROM tasks t
+                INNER JOIN notes n ON t.id = n.id
+                WHERE n.deleted = 1
+                ORDER BY n.modified DESC
+            """)
         }
     }
 

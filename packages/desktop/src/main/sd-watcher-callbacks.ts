@@ -448,6 +448,7 @@ export function createActivitySyncCallbacks(
           };
           const resolvedTitle = await resolveLinks(newNoteTitle, linkResolver);
           const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
+          const isDeleted = crdtMetadata?.deleted ?? false;
           await database.upsertNote({
             id: itemId,
             title: resolvedTitle,
@@ -455,7 +456,7 @@ export function createActivitySyncCallbacks(
             folderId,
             created: crdtMetadata?.created ?? Date.now(),
             modified: crdtMetadata?.modified ?? Date.now(),
-            deleted: crdtMetadata?.deleted ?? false,
+            deleted: isDeleted,
             pinned: crdtMetadata?.pinned ?? false,
             contentPreview: resolvedPreview,
             contentText,
@@ -467,9 +468,21 @@ export function createActivitySyncCallbacks(
               folderId,
             });
           }
+          // If note was created already deleted, also broadcast deleted event
+          // so the Recently Deleted view can show it
+          if (isDeleted) {
+            console.log(`[ActivitySync] New note ${itemId} synced as already deleted`);
+            for (const window of BrowserWindow.getAllWindows()) {
+              window.webContents.send('note:deleted', {
+                noteId: itemId,
+                folderId,
+              });
+            }
+          }
         } else {
           // Note exists - reload and update
           const wasLoaded = crdtManager.getNoteDoc(itemId) !== undefined;
+          const wasDeletedBefore = existingNote.deleted;
           if (wasLoaded) {
             // Sync incrementally from other instances
             await crdtManager.syncFromOtherInstances(itemId);
@@ -497,7 +510,7 @@ export function createActivitySyncCallbacks(
             const oldFolderId = existingNote.folderId;
             const newFolderId = crdtMetadata?.folderId ?? existingNote.folderId;
             const folderChanged = oldFolderId !== newFolderId;
-            const deletedState = existingNote.deleted ? true : (crdtMetadata?.deleted ?? false);
+            const isDeletedNow = wasDeletedBefore ? true : (crdtMetadata?.deleted ?? false);
             await database.upsertNote({
               id: itemId,
               title: resolvedTitle,
@@ -505,20 +518,35 @@ export function createActivitySyncCallbacks(
               folderId: newFolderId,
               created: existingNote.created,
               modified: crdtMetadata?.modified ?? Date.now(),
-              deleted: deletedState,
+              deleted: isDeletedNow,
               pinned: crdtMetadata?.pinned ?? existingNote.pinned,
               contentPreview: resolvedPreview,
               contentText: extracted.contentText,
             });
-            const syncedModified = crdtMetadata?.modified ?? Date.now();
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('note:title-updated', {
-                noteId: itemId,
-                title: resolvedTitle,
-                modified: syncedModified,
-                contentPreview: resolvedPreview,
-              });
+
+            // Broadcast appropriate event based on deleted state change
+            if (!wasDeletedBefore && isDeletedNow) {
+              // Note was just soft-deleted by another instance
+              console.log(`[ActivitySync] Note ${itemId} was soft-deleted by another instance`);
+              for (const window of BrowserWindow.getAllWindows()) {
+                window.webContents.send('note:deleted', {
+                  noteId: itemId,
+                  folderId: existingNote.folderId,
+                });
+              }
+            } else {
+              // Normal title/content update
+              const syncedModified = crdtMetadata?.modified ?? Date.now();
+              for (const window of BrowserWindow.getAllWindows()) {
+                window.webContents.send('note:title-updated', {
+                  noteId: itemId,
+                  title: resolvedTitle,
+                  modified: syncedModified,
+                  contentPreview: resolvedPreview,
+                });
+              }
             }
+
             if (folderChanged) {
               for (const window of BrowserWindow.getAllWindows()) {
                 window.webContents.send('note:moved', { noteId: itemId, oldFolderId, newFolderId });
@@ -615,6 +643,19 @@ export function createActivitySyncCallbacks(
                   projectId: crdtMetadata.projectId,
                 });
               }
+
+              // If task was created already deleted, also broadcast deleted event
+              // so the Recently Deleted view can show it
+              if (crdtMetadata.deleted) {
+                console.log(`[ActivitySync] New task ${itemId} synced as already deleted`);
+                for (const window of BrowserWindow.getAllWindows()) {
+                  window.webContents.send('task:deleted', {
+                    taskId: itemId,
+                    projectId: crdtMetadata.projectId,
+                    folderId: crdtMetadata.folderId,
+                  });
+                }
+              }
             }
 
             // Unload task to free memory (unless it's being displayed)
@@ -622,6 +663,7 @@ export function createActivitySyncCallbacks(
           } else {
             // Task exists - reload and update
             const wasLoaded = crdtManager.getNoteDoc(itemId) !== undefined;
+            const wasDeletedBefore = existingTask.deleted;
 
             if (wasLoaded) {
               // Sync incrementally from other instances
@@ -633,9 +675,10 @@ export function createActivitySyncCallbacks(
             const noteDoc = crdtManager.getNoteDoc(itemId);
             const doc = crdtManager.getDocument(itemId);
             if (doc) {
+              // Send CRDT update for real-time sync (tasks are stored as notes)
               const stateUpdate = Y.encodeStateAsUpdate(doc);
               for (const window of BrowserWindow.getAllWindows()) {
-                window.webContents.send('task:updated', itemId, stateUpdate);
+                window.webContents.send('note:updated', itemId, stateUpdate);
               }
 
               const crdtMetadata = noteDoc?.getMetadata();
@@ -652,15 +695,18 @@ export function createActivitySyncCallbacks(
               const resolvedTitle = await resolveLinks(newTitle, linkResolver);
               const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
 
+              // Determine deleted state: once deleted, stays deleted; otherwise use CRDT value
+              const isDeletedNow = wasDeletedBefore ? true : (crdtMetadata?.deleted ?? false);
+
               // Upsert task to database
-              await taskRepo.upsertTaskFromSync({
+              const syncedTask = await taskRepo.upsertTaskFromSync({
                 id: itemId,
                 title: resolvedTitle,
                 sdId: existingTask.sdId,
                 folderId: crdtMetadata?.folderId ?? existingTask.folderId,
                 created: existingTask.created,
                 modified: crdtMetadata?.modified ?? Date.now(),
-                deleted: existingTask.deleted ? true : (crdtMetadata?.deleted ?? false),
+                deleted: isDeletedNow,
                 pinned: crdtMetadata?.pinned ?? existingTask.pinned,
                 contentPreview: resolvedPreview,
                 contentText,
@@ -678,13 +724,22 @@ export function createActivitySyncCallbacks(
                 await taskRepo.syncRelationshipsFromCRDT(itemId, blockers, discoveredFrom);
               }
 
-              // Broadcast title update
-              for (const window of BrowserWindow.getAllWindows()) {
-                window.webContents.send('task:title-updated', {
-                  taskId: itemId,
-                  title: resolvedTitle,
-                  modified: crdtMetadata?.modified ?? Date.now(),
-                });
+              // Broadcast appropriate event based on deleted state change
+              if (!wasDeletedBefore && isDeletedNow) {
+                // Task was just soft-deleted by another instance
+                console.log(`[ActivitySync] Task ${itemId} was soft-deleted by another instance`);
+                for (const window of BrowserWindow.getAllWindows()) {
+                  window.webContents.send('task:deleted', {
+                    taskId: itemId,
+                    projectId: existingTask.projectId,
+                    folderId: existingTask.folderId,
+                  });
+                }
+              } else if (syncedTask) {
+                // Normal update - send full task object
+                for (const window of BrowserWindow.getAllWindows()) {
+                  window.webContents.send('task:updated', { task: syncedTask });
+                }
               }
 
               if (!wasLoaded) {
