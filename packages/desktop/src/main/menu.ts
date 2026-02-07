@@ -604,6 +604,46 @@ export function createMenu(deps: MenuDependencies): void {
             },
           ],
         },
+        { type: 'separator' as const },
+        {
+          label: 'CLI',
+          submenu: [
+            {
+              label: 'Install CLI...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:cliInstall');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:cliInstall');
+                }
+              },
+            },
+            {
+              label: 'Uninstall CLI...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:cliUninstall');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:cliUninstall');
+                }
+              },
+            },
+            { type: 'separator' as const },
+            {
+              label: 'CLI Status...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:cliStatus');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:cliStatus');
+                }
+              },
+            },
+          ],
+        },
       ],
     },
     {

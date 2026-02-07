@@ -163,6 +163,15 @@ const mockElectronAPI = {
     onPrint: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onCliInstall: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onCliUninstall: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onCliStatus: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
   },
   featureFlags: {
     get: jest.fn().mockResolvedValue(false),
@@ -213,6 +222,19 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
     reindexNotes: jest.fn(() => Promise.resolve()),
+  },
+  cliIntegration: {
+    getStatus: jest.fn().mockResolvedValue({
+      installed: false,
+      shells: [],
+      cliPath: '/test/path',
+      cliExists: true,
+      version: '1.0.0',
+    }),
+    getShells: jest.fn().mockResolvedValue([]),
+    install: jest.fn().mockResolvedValue({ success: true, results: [] }),
+    uninstall: jest.fn().mockResolvedValue({ success: true, results: [] }),
+    getConfig: jest.fn().mockResolvedValue({ config: '', cliPath: '' }),
   },
   comment: {
     createThread: jest.fn().mockResolvedValue('thread-1'),

@@ -592,6 +592,9 @@ declare global {
         onFeatureFlags: (callback: () => void) => () => void;
         onPrint: (callback: () => void) => () => void;
         onViewItemJSON: (callback: () => void) => () => void;
+        onCliInstall: (callback: () => void) => () => void;
+        onCliUninstall: (callback: () => void) => () => void;
+        onCliStatus: (callback: () => void) => () => void;
       };
 
       tools: {
@@ -601,6 +604,55 @@ declare global {
         ) => () => void;
         onReindexComplete: (callback: () => void) => () => void;
         onReindexError: (callback: (data: { error: string }) => void) => () => void;
+      };
+
+      cliIntegration: {
+        /** Get CLI installation status */
+        getStatus: () => Promise<{
+          installed: boolean;
+          shells: {
+            type: 'bash' | 'zsh' | 'fish' | 'powershell';
+            configPath: string | null;
+            installed: boolean;
+            available: boolean;
+          }[];
+          cliPath: string;
+          cliExists: boolean;
+          version: string;
+        }>;
+        /** Get available shells for CLI installation */
+        getShells: () => Promise<
+          {
+            type: 'bash' | 'zsh' | 'fish' | 'powershell';
+            configPath: string | null;
+            installed: boolean;
+            available: boolean;
+          }[]
+        >;
+        /** Install CLI in specified shells */
+        install: (shells: ('bash' | 'zsh' | 'fish' | 'powershell')[]) => Promise<{
+          success: boolean;
+          results: {
+            shell: 'bash' | 'zsh' | 'fish' | 'powershell';
+            success: boolean;
+            error?: string;
+            backupPath?: string;
+          }[];
+        }>;
+        /** Uninstall CLI from specified shells */
+        uninstall: (shells: ('bash' | 'zsh' | 'fish' | 'powershell')[]) => Promise<{
+          success: boolean;
+          results: {
+            shell: 'bash' | 'zsh' | 'fish' | 'powershell';
+            success: boolean;
+            error?: string;
+            wasInstalled?: boolean;
+          }[];
+        }>;
+        /** Get the shell config that would be installed (for preview) */
+        getConfig: (
+          shell: 'bash' | 'zsh' | 'fish' | 'powershell'
+        ) => Promise<{ config: string; cliPath: string }>;
       };
 
       export: {

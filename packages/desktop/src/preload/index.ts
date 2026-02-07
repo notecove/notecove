@@ -42,6 +42,7 @@ import { fontSettingsApi } from './api/font-settings-api';
 import { taskApi } from './api/task-api';
 import { projectApi } from './api/project-api';
 import { cliAuthApi } from './api/cli-auth-api';
+import { cliIntegrationApi } from './api/cli-integration-api';
 
 // Expose IPC API to renderer
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -169,6 +170,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // CLI authentication operations
   cliAuth: cliAuthApi,
+
+  // CLI shell integration operations
+  cliIntegration: cliIntegrationApi,
 });
 
 // Set window.__NOTECOVE_PROFILE__ for DevTools inspection

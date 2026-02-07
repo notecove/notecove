@@ -298,6 +298,33 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:viewItemJSON', listener);
     };
   },
+  onCliInstall: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:cliInstall', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:cliInstall', listener);
+    };
+  },
+  onCliUninstall: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:cliUninstall', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:cliUninstall', listener);
+    };
+  },
+  onCliStatus: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:cliStatus', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:cliStatus', listener);
+    };
+  },
 };
 
 export const shutdownApi = {

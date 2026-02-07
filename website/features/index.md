@@ -135,6 +135,17 @@ Separate note collections with different privacy levels:
 
 ## Advanced Features
 
+### 💻 Command Line Interface (CLI)
+
+Power users and developers can access NoteCove from the terminal:
+
+- **Shell integration**: Works with bash, zsh, fish, and PowerShell
+- **AI/LLM friendly**: Perfect for Claude Code and other AI assistants
+- **Full access**: Create notes, manage tasks, search content
+- **Desktop only**: Bundled with the NoteCove desktop app
+
+[Learn more about the CLI →](/features/cli)
+
 ### Multi-Window Support
 
 Open multiple windows to view different notes side-by-side. Perfect for research and reference materials.
@@ -230,6 +241,7 @@ Native mobile experience:
 | Link Unfurling   | ✅       | ❌             | ✅     | Plugin   |
 | Privacy Modes    | ✅       | ❌             | ❌     | ❌       |
 | File-Based Sync  | ✅       | ❌             | ❌     | ✅       |
+| CLI              | ✅       | ❌             | ❌     | Plugin   |
 
 ## Next Steps
 

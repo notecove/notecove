@@ -125,6 +125,9 @@ const mockElectronAPI = {
     onImportMarkdown: jest.fn(() => () => {}),
     onFeatureFlags: jest.fn(() => () => {}),
     onPrint: jest.fn(() => () => {}),
+    onCliInstall: jest.fn(() => () => {}),
+    onCliUninstall: jest.fn(() => () => {}),
+    onCliStatus: jest.fn(() => () => {}),
   },
   featureFlags: {
     get: jest.fn().mockResolvedValue(false),
@@ -163,6 +166,19 @@ const mockElectronAPI = {
     onReindexComplete: jest.fn(() => () => {}),
     onReindexError: jest.fn(() => () => {}),
     reindexNotes: jest.fn(() => Promise.resolve()),
+  },
+  cliIntegration: {
+    getStatus: jest.fn().mockResolvedValue({
+      installed: false,
+      shells: [],
+      cliPath: '/test/path',
+      cliExists: true,
+      version: '1.0.0',
+    }),
+    getShells: jest.fn().mockResolvedValue([]),
+    install: jest.fn().mockResolvedValue({ success: true, results: [] }),
+    uninstall: jest.fn().mockResolvedValue({ success: true, results: [] }),
+    getConfig: jest.fn().mockResolvedValue({ config: '', cliPath: '' }),
   },
   comment: {
     createThread: jest.fn().mockResolvedValue('thread-1'),

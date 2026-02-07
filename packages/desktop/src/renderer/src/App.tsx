@@ -19,6 +19,7 @@ import { TaskDetailPanel } from './components/TaskDetailPanel';
 import { ProjectKanbanView } from './components/ProjectKanbanView';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
 import { FeatureFlagsDialog } from './components/FeatureFlagsDialog';
+import { CliDialog } from './components/Settings/CliDialog';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import {
   LinkDisplayPreferenceProvider,
@@ -62,6 +63,8 @@ function App(): React.ReactElement {
   const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [featureFlagsOpen, setFeatureFlagsOpen] = useState(false);
+  const [cliDialogOpen, setCliDialogOpen] = useState(false);
+  const [cliDialogMode, setCliDialogMode] = useState<'install' | 'uninstall' | 'status'>('status');
   const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
 
@@ -1185,6 +1188,20 @@ function App(): React.ReactElement {
       setFeatureFlagsOpen(true);
     });
 
+    // CLI Integration
+    const cleanupCliInstall = window.electronAPI.menu.onCliInstall(() => {
+      setCliDialogMode('install');
+      setCliDialogOpen(true);
+    });
+    const cleanupCliUninstall = window.electronAPI.menu.onCliUninstall(() => {
+      setCliDialogMode('uninstall');
+      setCliDialogOpen(true);
+    });
+    const cleanupCliStatus = window.electronAPI.menu.onCliStatus(() => {
+      setCliDialogMode('status');
+      setCliDialogOpen(true);
+    });
+
     // Print
     const cleanupPrint = window.electronAPI.menu.onPrint(() => {
       if (selectedNoteId) {
@@ -1226,6 +1243,9 @@ function App(): React.ReactElement {
       cleanupReloadFromCRDTLogs();
       cleanupReindexNotes();
       cleanupFeatureFlags();
+      cleanupCliInstall();
+      cleanupCliUninstall();
+      cleanupCliStatus();
       cleanupPrint();
       cleanupFlagChanges();
     };
@@ -1634,6 +1654,15 @@ function App(): React.ReactElement {
                         open={featureFlagsOpen}
                         onClose={() => {
                           setFeatureFlagsOpen(false);
+                        }}
+                      />
+                    )}
+                    {cliDialogOpen && (
+                      <CliDialog
+                        open={cliDialogOpen}
+                        mode={cliDialogMode}
+                        onClose={() => {
+                          setCliDialogOpen(false);
                         }}
                       />
                     )}

@@ -804,6 +804,9 @@ export const webClient: typeof window.electronAPI = {
     onFeatureFlags: noopSubscription,
     onPrint: noopSubscription,
     onViewItemJSON: noopSubscription,
+    onCliInstall: noopSubscription,
+    onCliUninstall: noopSubscription,
+    onCliStatus: noopSubscription,
   },
 
   tools: {
@@ -811,6 +814,14 @@ export const webClient: typeof window.electronAPI = {
     onReindexProgress: noopSubscription,
     onReindexComplete: noopSubscription,
     onReindexError: noopSubscription,
+  },
+
+  cliIntegration: {
+    getStatus: browserNotAvailable('cliIntegration.getStatus'),
+    getShells: browserNotAvailable('cliIntegration.getShells'),
+    install: browserNotAvailable('cliIntegration.install'),
+    uninstall: browserNotAvailable('cliIntegration.uninstall'),
+    getConfig: browserNotAvailable('cliIntegration.getConfig'),
   },
 
   export: {

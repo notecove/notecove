@@ -77,6 +77,10 @@ import { registerMediaHandlers, unregisterMediaHandlers } from './media-handlers
 import { registerAttachmentHandlers, unregisterAttachmentHandlers } from './attachment-handlers';
 import { OEmbedService } from '../../oembed';
 import { OEmbedRepository } from '../../database/oembed-repository';
+import {
+  registerCliIntegrationHandlers,
+  unregisterCliIntegrationHandlers,
+} from './cli-integration-handlers';
 
 // Re-export types for external use
 export type {
@@ -313,6 +317,7 @@ export class IPCHandlers {
     registerMediaHandlers(this.ctx);
     registerAttachmentHandlers(this.ctx);
     registerMiscHandlers(this.ctx);
+    registerCliIntegrationHandlers(this.ctx);
   }
 
   /**
@@ -340,6 +345,7 @@ export class IPCHandlers {
     unregisterMediaHandlers();
     unregisterAttachmentHandlers();
     unregisterMiscHandlers();
+    unregisterCliIntegrationHandlers();
   }
 }
 

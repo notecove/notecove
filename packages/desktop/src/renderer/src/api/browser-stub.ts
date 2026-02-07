@@ -200,6 +200,9 @@ export const browserApiStub: typeof window.electronAPI = {
     onFeatureFlags: stubEventSubscription,
     onPrint: stubEventSubscription,
     onViewItemJSON: stubEventSubscription,
+    onCliInstall: stubEventSubscription,
+    onCliUninstall: stubEventSubscription,
+    onCliStatus: stubEventSubscription,
   },
 
   tools: {
@@ -207,6 +210,14 @@ export const browserApiStub: typeof window.electronAPI = {
     onReindexProgress: stubEventSubscription,
     onReindexComplete: stubEventSubscription,
     onReindexError: stubEventSubscription,
+  },
+
+  cliIntegration: {
+    getStatus: notImplemented('cliIntegration.getStatus'),
+    getShells: notImplemented('cliIntegration.getShells'),
+    install: notImplemented('cliIntegration.install'),
+    uninstall: notImplemented('cliIntegration.uninstall'),
+    getConfig: notImplemented('cliIntegration.getConfig'),
   },
 
   export: {

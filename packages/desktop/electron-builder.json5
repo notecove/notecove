@@ -23,6 +23,12 @@
       "from": "dist-browser",
       "to": "dist-browser",
       "filter": ["**/*"]
+    },
+    {
+      // CLI bundle - bundled JavaScript that runs with Node.js
+      "from": "../cli/dist-bundle",
+      "to": "cli",
+      "filter": ["cli.cjs", "notecove"]
     }
   ],
   "mac": {
