@@ -333,11 +333,13 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
 ### Phase 1.1: ios-editor.ts ✅ COMPLETE
 
 **Commits:**
+
 - `2552f118` - refactor: extract ios-editor.ts into modular directory structure
 - `9642a19c` - chore: update iOS editor build to use new modular entry point
 - `41c1fe15` - chore: exclude ios-editor directory from TypeScript and Jest configs
 
 **Created files:**
+
 ```
 packages/shared/src/ios-editor/
 ├── index.ts                          # Re-exports all modules
@@ -363,10 +365,47 @@ packages/shared/src/ios-editor/
 ```
 
 **Notes:**
+
 - Bundle size: 574.5 KB (unchanged from original)
 - Original ios-editor.ts kept for reference until iOS testing confirms parity
 - eslint ignores ios-editor directory (browser-only code with DOM globals)
 - tsconfig excludes ios-editor directory (built separately with esbuild)
+
+### Phase 1.2: ios-bridge.ts 🚧 IN PROGRESS
+
+**Directory created:** `packages/shared/src/ios-bridge/`
+
+**Extracted files (foundation):**
+
+- `types.ts` - FolderInfo, NoteInfo, TaskInfo, ProjectsInfo, comment types, VectorClock
+- `utils.ts` - base64ToUint8Array, uint8ArrayToBase64, decodeVarintAt
+- `comment-serialization.ts` - serializeCommentThread, deserializeCommentThread, etc.
+- `file-utils.ts` - parseLogFilenameHelper, file I/O wrappers
+
+**Remaining work:**
+The bridge object is monolithic with 80+ interconnected methods that share access to
+module-level Maps (openNotes, openFolderTrees, noteVectorClocks, etc.). Full extraction
+requires careful refactoring to preserve method cross-references.
+
+**Planned structure:**
+
+```
+packages/shared/src/ios-bridge/
+├── index.ts                    # Bridge object composition
+├── types.ts                    # ✅ Created
+├── utils.ts                    # ✅ Created
+├── comment-serialization.ts    # ✅ Created
+├── file-utils.ts               # ✅ Created
+├── note-operations.ts          # Note CRDT operations (~600 lines)
+├── folder-operations.ts        # Folder tree operations (~300 lines)
+├── project-operations.ts       # Projects CRDT operations (~270 lines)
+├── task-operations.ts          # Task metadata operations (~100 lines)
+├── comment-operations.ts       # Comment thread/reply operations (~250 lines)
+├── snapshot-operations.ts      # Snapshot caching/filesystem (~440 lines)
+├── activity-operations.ts      # Activity sync helpers (~180 lines)
+├── polling-operations.ts       # Polling group operations (~90 lines)
+└── zstd-operations.ts          # Zstd decompression (~30 lines)
+```
 
 ---
 
