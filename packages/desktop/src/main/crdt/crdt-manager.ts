@@ -11,7 +11,7 @@ import { NoteDoc, FolderTreeDoc, ProjectsDoc } from '@shared/crdt';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
 import type { VectorClock } from '@shared/storage/note-storage-manager';
-import type { UUID, FolderData } from '@shared/types';
+import type { FolderData } from '@shared/types';
 import type { ActivityItemType } from '@shared/storage';
 import { getCRDTMetrics } from '../telemetry/crdt-metrics';
 import { CRDTCommentObserver } from './crdt-comment-observer';
@@ -1499,13 +1499,20 @@ export class CRDTManagerImpl implements CRDTManager {
   }
 
   /**
-   * Create demo folders for testing (Phase 2.4.1 only)
-   * TODO: Remove in Phase 2.4.2 when we have real folder creation
+   * Create demo folders for new SDs
+   * Uses dynamically generated IDs to ensure uniqueness across SDs
    */
   private createDemoFolders(folderTree: FolderTreeDoc, sdId: string): void {
+    // Generate unique IDs for each folder
+    const workId = generateBase32Id();
+    const projectsId = generateBase32Id();
+    const personalId = generateBase32Id();
+    const ideasId = generateBase32Id();
+    const recipesId = generateBase32Id();
+
     const folders: FolderData[] = [
       {
-        id: 'folder-1' as UUID,
+        id: workId,
         name: 'Work',
         parentId: null,
         sdId,
@@ -1513,15 +1520,15 @@ export class CRDTManagerImpl implements CRDTManager {
         deleted: false,
       },
       {
-        id: 'folder-2' as UUID,
+        id: projectsId,
         name: 'Projects',
-        parentId: 'folder-1' as UUID,
+        parentId: workId,
         sdId,
         order: 0,
         deleted: false,
       },
       {
-        id: 'folder-3' as UUID,
+        id: personalId,
         name: 'Personal',
         parentId: null,
         sdId,
@@ -1529,17 +1536,17 @@ export class CRDTManagerImpl implements CRDTManager {
         deleted: false,
       },
       {
-        id: 'folder-4' as UUID,
+        id: ideasId,
         name: 'Ideas',
-        parentId: 'folder-3' as UUID,
+        parentId: personalId,
         sdId,
         order: 0,
         deleted: false,
       },
       {
-        id: 'folder-5' as UUID,
+        id: recipesId,
         name: 'Recipes',
-        parentId: 'folder-3' as UUID,
+        parentId: personalId,
         sdId,
         order: 1,
         deleted: false,
