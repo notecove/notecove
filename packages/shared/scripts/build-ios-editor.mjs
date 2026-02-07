@@ -20,7 +20,7 @@ async function build() {
 
   // Bundle the editor JavaScript
   const result = await esbuild.build({
-    entryPoints: [join(rootDir, 'src', 'ios-editor.ts')],
+    entryPoints: [join(rootDir, 'src', 'ios-editor', 'editor.ts')],
     bundle: true,
     minify: true,
     format: 'iife',
