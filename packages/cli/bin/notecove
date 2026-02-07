@@ -1,2 +1,10 @@
-#!/usr/bin/env node
-import('../dist/index.js');
+#!/bin/bash
+# NoteCove CLI wrapper - uses tsx for proper ESM module resolution with @notecove/shared
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLI_ROOT="$(dirname "$DIR")"
+
+# Use tsx from the CLI's node_modules
+TSX_PATH="$CLI_ROOT/node_modules/tsx/dist/esm/index.mjs"
+
+# Use node with tsx loader for proper ESM resolution
+exec node --import "$TSX_PATH" "$CLI_ROOT/dist/index.js" "$@"

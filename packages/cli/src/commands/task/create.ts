@@ -25,6 +25,11 @@ export const createCommand = new Command('create')
   .option('--block <slug>', 'Add blocking task (can use multiple times)', collect, [])
   .option('--discovered-from <slug>', 'Add discovered-from relationship')
   .option('--content <text>', 'Task content/description')
+  .option(
+    '--content-format <format>',
+    'Content format: text (plain), markdown (with formatting), json (ProseMirror structure)',
+    'text'
+  )
   .action(async (title: string, options: CreateTaskOptions) => {
     const { config } = getConfigOrFail();
     const client = await getClient(config);
@@ -55,6 +60,7 @@ export const createCommand = new Command('create')
         folderId: options.folder,
         parentTaskId,
         content: options.content,
+        contentFormat: options.contentFormat,
       });
 
       const taskId = task.id;

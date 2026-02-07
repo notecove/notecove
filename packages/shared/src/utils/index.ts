@@ -16,3 +16,5 @@ export * from './folder-path.js';
 export * from './vector-clock.js';
 export * from './sharding.js';
 export * from './id-generation.js';
+export * from './prosemirror-to-markdown.js';
+export * from './xml-fragment-to-json.js';

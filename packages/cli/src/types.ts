@@ -24,6 +24,7 @@ export interface TaskResponse {
   folderPath?: string;
   parentTaskId?: string;
   description?: string;
+  contentJson?: unknown;
   created: number;
   modified: number;
   deleted: boolean;
@@ -42,6 +43,7 @@ export interface CreateTaskOptions {
   block?: string[];
   discoveredFrom?: string;
   content?: string;
+  contentFormat?: 'text' | 'markdown' | 'json';
 }
 
 export interface ListTaskOptions {

@@ -10,7 +10,15 @@ import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
 import type { UpdateTaskInput, TaskPriority, TaskColor } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
-import { formatTaskSlug } from '@notecove/shared';
+import {
+  formatTaskSlug,
+  extractTextFromFragment,
+  xmlFragmentToJson,
+  prosemirrorToMarkdown,
+  markdownToProsemirror,
+  prosemirrorJsonToYXmlFragment,
+  type ProseMirrorNode,
+} from '@notecove/shared';
 
 // Extend FastifyRequest to include cliAuth property
 declare module 'fastify' {
@@ -104,6 +112,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       parentTaskId?: string;
       folderId?: string;
       content?: string;
+      contentFormat?: 'text' | 'markdown' | 'json';
     };
   }>('/cli/tasks', async (request, reply) => {
     if (!handlerContext) {
@@ -121,6 +130,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       parentTaskId,
       folderId,
       content,
+      contentFormat = 'text',
     } = request.body;
 
     try {
@@ -191,27 +201,50 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           boardPositions: null,
         });
 
-        // Add task title and content to CRDT
-        doc.transact(() => {
+        // Add content to CRDT (title is stored as metadata, NOT in content)
+        // This prevents title duplication when viewing tasks
+        if (content) {
           const contentFragment = doc.getXmlFragment('content');
-          if (contentFragment.length > 0 && task.title) {
-            const firstElement = contentFragment.get(0);
-            if (firstElement instanceof Y.XmlElement) {
-              const textNode = new Y.XmlText();
-              textNode.insert(0, task.title);
-              firstElement.insert(0, [textNode]);
+
+          switch (contentFormat) {
+            case 'markdown': {
+              // Parse markdown to ProseMirror JSON and convert to Y.js
+              const prosemirrorDoc = markdownToProsemirror(content);
+              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+              break;
+            }
+
+            case 'json': {
+              // Parse JSON and convert to Y.js
+              let prosemirrorDoc: ProseMirrorNode;
+              try {
+                prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+              } catch {
+                await crdtManager.unloadNote(task.id);
+                reply.code(400).send({ error: 'Invalid JSON content' });
+                return;
+              }
+              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+              break;
+            }
+
+            case 'text':
+            default: {
+              // Plain text: insert into existing first paragraph
+              doc.transact(() => {
+                if (contentFragment.length > 0) {
+                  const firstElement = contentFragment.get(0);
+                  if (firstElement instanceof Y.XmlElement) {
+                    const textNode = new Y.XmlText();
+                    textNode.insert(0, content);
+                    firstElement.insert(0, [textNode]);
+                  }
+                }
+              });
+              break;
             }
           }
-
-          // Add additional content if provided
-          if (content && contentFragment.length > 0) {
-            const paragraph = new Y.XmlElement('paragraph');
-            const textNode = new Y.XmlText();
-            textNode.insert(0, content);
-            paragraph.insert(0, [textNode]);
-            contentFragment.push([paragraph]);
-          }
-        });
+        }
       }
 
       // Unload the note
@@ -235,6 +268,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Get task by ID
   fastify.get<{
     Params: { taskId: string };
+    Querystring: { format?: 'text' | 'markdown' | 'json' };
   }>('/cli/tasks/:taskId', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -242,6 +276,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { taskId } = request.params;
+    const format = request.query.format || 'markdown';
 
     try {
       const { database, crdtManager } = handlerContext;
@@ -254,20 +289,37 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Load the CRDT to extract description
+      // Note: Title is stored as metadata only, NOT in CRDT content
       let description: string | undefined;
+      let contentJson: unknown;
       try {
         await crdtManager.loadNote(task.id, task.sdId, true);
         const doc = crdtManager.getDocument(task.id);
         if (doc) {
           const contentFragment = doc.getXmlFragment('content');
-          // Use extractTextFromFragment to get all text, then skip first line (title)
-          const { extractTextFromFragment } = await import('@notecove/shared');
-          const fullText = extractTextFromFragment(contentFragment);
-          const lines = fullText.split('\n');
-          // Skip first line (title) and get the rest
-          const contentLines = lines.slice(1).filter((line) => line.trim().length > 0);
-          if (contentLines.length > 0) {
-            description = contentLines.join('\n');
+
+          switch (format) {
+            case 'json': {
+              // Return raw ProseMirror JSON structure
+              contentJson = xmlFragmentToJson(contentFragment);
+              break;
+            }
+            case 'markdown': {
+              // Convert to Markdown with formatting preserved
+              const jsonContent = xmlFragmentToJson(contentFragment);
+              description = prosemirrorToMarkdown(jsonContent);
+              break;
+            }
+            case 'text':
+            default: {
+              // Plain text extraction (strips all formatting)
+              const fullText = extractTextFromFragment(contentFragment);
+              const nonEmptyLines = fullText.split('\n').filter((line) => line.trim().length > 0);
+              if (nonEmptyLines.length > 0) {
+                description = nonEmptyLines.join('\n');
+              }
+              break;
+            }
           }
         }
         await crdtManager.unloadNote(task.id);
@@ -279,6 +331,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return {
         ...formatTaskForCLI(task),
         description,
+        ...(contentJson !== undefined ? { contentJson } : {}),
       };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -351,6 +404,124 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       broadcastToAll('task:deleted', {
         taskId,
         projectId: task.projectId,
+      });
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Update task content
+  fastify.put<{
+    Params: { taskId: string };
+    Body: { content: string; format?: 'text' | 'markdown' | 'json' };
+  }>('/cli/tasks/:taskId/content', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const { content, format = 'text' } = request.body;
+
+    if (content === undefined || typeof content !== 'string') {
+      reply.code(400).send({ error: 'Content is required' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const taskRepo = db.getTaskRepository();
+
+      // Verify task exists
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      // Load the task CRDT
+      await crdtManager.loadNote(taskId, task.sdId, true);
+      const doc = crdtManager.getDocument(taskId);
+
+      if (!doc) {
+        await crdtManager.unloadNote(taskId);
+        reply.code(500).send({ error: 'Failed to load task document' });
+        return;
+      }
+
+      // Update the content in CRDT based on format
+      const contentFragment = doc.getXmlFragment('content');
+
+      switch (format) {
+        case 'markdown': {
+          // Parse markdown to ProseMirror JSON and convert to Y.js
+          const prosemirrorDoc = markdownToProsemirror(content);
+          prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+          break;
+        }
+
+        case 'json': {
+          // Parse JSON and convert to Y.js
+          let prosemirrorDoc: ProseMirrorNode;
+          try {
+            prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+          } catch {
+            await crdtManager.unloadNote(taskId);
+            reply.code(400).send({ error: 'Invalid JSON content' });
+            return;
+          }
+          prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+          break;
+        }
+
+        case 'text':
+        default: {
+          // Plain text: split by lines and create paragraphs
+          doc.transact(() => {
+            // Clear existing content
+            while (contentFragment.length > 0) {
+              contentFragment.delete(0, 1);
+            }
+
+            // Add new content if provided
+            if (content.trim().length > 0) {
+              // Split content by lines and create paragraphs
+              const lines = content.split('\n');
+              for (const line of lines) {
+                const paragraph = new Y.XmlElement('paragraph');
+                if (line.length > 0) {
+                  const textNode = new Y.XmlText();
+                  textNode.insert(0, line);
+                  paragraph.insert(0, [textNode]);
+                }
+                contentFragment.push([paragraph]);
+              }
+            } else {
+              // Add empty paragraph
+              const paragraph = new Y.XmlElement('paragraph');
+              contentFragment.push([paragraph]);
+            }
+          });
+          break;
+        }
+      }
+
+      await crdtManager.unloadNote(taskId);
+
+      // Update the modified timestamp directly on the notes table
+      const now = Date.now();
+      await db.getAdapter().exec('UPDATE notes SET modified = ? WHERE id = ?', [now, taskId]);
+
+      // Broadcast event
+      broadcastToAll('task:updated', {
+        task: await taskRepo.getTask(taskId),
+        projectId: task.projectId,
+        updates: { content },
       });
 
       return { success: true };
@@ -581,6 +752,204 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       );
 
       return threadsWithReplies;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Create a comment on a task
+  fastify.post<{
+    Params: { taskId: string };
+    Body: { content: string };
+  }>('/cli/tasks/:taskId/comments', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const { content } = request.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      reply.code(400).send({ error: 'Comment content is required' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll, profileId } = handlerContext;
+      const db = database as SqliteDatabase;
+      const taskRepo = db.getTaskRepository();
+
+      // Verify task exists
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      // Get current user info for comment authorship
+      const username = (await db.getState('username')) ?? 'CLI User';
+      const handle = (await db.getState('user_handle')) ?? 'cli';
+
+      // Load the task CRDT
+      await crdtManager.loadNote(taskId, task.sdId, true);
+      const noteDoc = crdtManager.getNoteDoc(taskId);
+
+      if (!noteDoc) {
+        await crdtManager.unloadNote(taskId);
+        reply.code(500).send({ error: 'Failed to load task document' });
+        return;
+      }
+
+      // Create the comment thread
+      const now = Date.now();
+      const threadData = {
+        noteId: taskId,
+        anchorStart: new Uint8Array(0), // Tasks don't have text anchors
+        anchorEnd: new Uint8Array(0),
+        originalText: '', // No anchored text for task comments
+        authorId: profileId,
+        authorName: username,
+        authorHandle: handle,
+        content: content.trim(),
+        created: now,
+        modified: now,
+        resolved: false,
+      };
+
+      const threadId = noteDoc.addCommentThread(threadData);
+
+      // Update database cache
+      const createdThread = noteDoc.getCommentThread(threadId);
+      if (createdThread) {
+        await db.upsertCommentThread({
+          id: createdThread.id,
+          noteId: createdThread.noteId,
+          anchorStart: createdThread.anchorStart,
+          anchorEnd: createdThread.anchorEnd,
+          originalText: createdThread.originalText,
+          authorId: createdThread.authorId,
+          authorName: createdThread.authorName,
+          authorHandle: createdThread.authorHandle,
+          content: createdThread.content,
+          created: createdThread.created,
+          modified: createdThread.modified,
+          resolved: createdThread.resolved,
+          resolvedBy: null,
+          resolvedAt: null,
+        });
+      }
+
+      await crdtManager.unloadNote(taskId);
+
+      // Broadcast the update
+      broadcastToAll('comment:threadAdded', taskId, threadId);
+
+      return {
+        success: true,
+        threadId,
+        thread: createdThread,
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Reply to a comment on a task
+  fastify.post<{
+    Params: { taskId: string; threadId: string };
+    Body: { content: string };
+  }>('/cli/tasks/:taskId/comments/:threadId/replies', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId, threadId } = request.params;
+    const { content } = request.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      reply.code(400).send({ error: 'Reply content is required' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll, profileId } = handlerContext;
+      const db = database as SqliteDatabase;
+      const taskRepo = db.getTaskRepository();
+
+      // Verify task exists
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      // Get current user info for reply authorship
+      const username = (await db.getState('username')) ?? 'CLI User';
+      const handle = (await db.getState('user_handle')) ?? 'cli';
+
+      // Load the task CRDT
+      await crdtManager.loadNote(taskId, task.sdId, true);
+      const noteDoc = crdtManager.getNoteDoc(taskId);
+
+      if (!noteDoc) {
+        await crdtManager.unloadNote(taskId);
+        reply.code(500).send({ error: 'Failed to load task document' });
+        return;
+      }
+
+      // Verify thread exists
+      const thread = noteDoc.getCommentThread(threadId);
+      if (!thread) {
+        await crdtManager.unloadNote(taskId);
+        reply.code(404).send({ error: 'Comment thread not found' });
+        return;
+      }
+
+      // Create the reply
+      const now = Date.now();
+      const replyData = {
+        threadId,
+        authorId: profileId,
+        authorName: username,
+        authorHandle: handle,
+        content: content.trim(),
+        created: now,
+        modified: now,
+      };
+
+      const replyId = noteDoc.addReply(threadId, replyData);
+
+      // Update database cache
+      const createdReply = noteDoc.getReplies(threadId).find((r) => r.id === replyId);
+      if (createdReply) {
+        await db.upsertCommentReply({
+          id: createdReply.id,
+          threadId: createdReply.threadId,
+          authorId: createdReply.authorId,
+          authorName: createdReply.authorName,
+          authorHandle: createdReply.authorHandle,
+          content: createdReply.content,
+          created: createdReply.created,
+          modified: createdReply.modified,
+        });
+      }
+
+      await crdtManager.unloadNote(taskId);
+
+      // Broadcast the update
+      broadcastToAll('comment:replyAdded', taskId, threadId, replyId);
+
+      return {
+        success: true,
+        replyId,
+        reply: createdReply,
+      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

@@ -151,9 +151,22 @@ function handleCreateTask(ctx: HandlerContext) {
         boardPositions: null,
       });
 
-      // Note: Task title is stored in metadata, content is for description only
-      // If the task has initial content/description, it would be set here via doc.transact()
-      // For now, tasks start with empty content (description)
+      // If content was provided, add it to the CRDT content
+      // Note: Title is stored as metadata, NOT in the CRDT content fragment
+      // This prevents title duplication when viewing tasks
+      if (input.content) {
+        doc.transact(() => {
+          const content = doc.getXmlFragment('content');
+          if (content.length > 0) {
+            const firstElement = content.get(0);
+            if (firstElement instanceof Y.XmlElement) {
+              const textNode = new Y.XmlText();
+              textNode.insert(0, input.content!);
+              firstElement.insert(0, [textNode]);
+            }
+          }
+        });
+      }
     } else {
       console.error(`[Task] Failed to get NoteDoc/Document for ${task.id} after loading`);
     }

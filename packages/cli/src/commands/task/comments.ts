@@ -1,32 +1,36 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { getConfigOrFail, getClient, resolveSlugOrExit } from '../../utils/index.js';
 import chalk from 'chalk';
 
-interface CommentsOptions {
+interface ListCommentsOptions {
   json?: boolean;
 }
 
-export const commentsCommand = new Command('comments')
+interface AddCommentOptions {
+  json?: boolean;
+}
+
+interface ReplyCommentOptions {
+  json?: boolean;
+}
+
+// Create command group for comments
+export const commentsCommand = new Command('comments').description('Manage comments on a task');
+
+// List comments subcommand
+commentsCommand
+  .command('list')
   .description('List comments on a task')
-  .argument('<slug>', 'Task slug (e.g., ABC-123)')
+  .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
   .option('--json', 'Output as JSON')
-  .action(async (slug: string, options: CommentsOptions) => {
+  .action(async (slug: string, options: ListCommentsOptions) => {
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
     try {
-      // Get the task first to find its ID
-      const tasks = await client.listTasks({
-        projectSlugPrefix: config.projectSlugPrefix,
-        limit: 1000,
-      });
-
-      const task = tasks.find((t) => t.slug.short === slug || t.slug.full === slug);
-
-      if (!task) {
-        console.error(chalk.red(`Task not found: ${slug}`));
-        process.exit(1);
-      }
+      // Resolve slug to task ID
+      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
+      const task = await client.getTask(taskId);
 
       // Get comments for the task
       const comments = await client.getTaskComments(task.id);
@@ -49,6 +53,8 @@ export const commentsCommand = new Command('comments')
         const resolvedLabel = thread.resolved ? chalk.green('[Resolved]') : '';
         const date = new Date(thread.created).toLocaleString();
 
+        // Show thread ID for replying
+        console.log(chalk.gray(`Thread ID: ${thread.id}`));
         console.log(
           chalk.bold(`${thread.authorName}`) +
             chalk.gray(` (@${thread.authorHandle})`) +
@@ -82,6 +88,81 @@ export const commentsCommand = new Command('comments')
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(chalk.red('Failed to get comments:'), message);
+      process.exit(1);
+    }
+  });
+
+// Add comment subcommand
+commentsCommand
+  .command('add')
+  .description('Add a comment to a task')
+  .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
+  .argument('<content>', 'Comment content')
+  .option('--json', 'Output as JSON')
+  .action(async (slug: string, content: string, options: AddCommentOptions) => {
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    try {
+      // Resolve slug to task ID
+      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
+
+      // Create the comment
+      const result = await client.createComment(taskId, content);
+
+      if (options.json) {
+        console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+
+      if (result.success) {
+        console.log(chalk.green('Comment added successfully'));
+        console.log(chalk.gray(`Thread ID: ${result.threadId}`));
+      } else {
+        console.error(chalk.red('Failed to add comment'));
+        process.exit(1);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red('Failed to add comment:'), message);
+      process.exit(1);
+    }
+  });
+
+// Reply to comment subcommand
+commentsCommand
+  .command('reply')
+  .description('Reply to a comment on a task')
+  .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
+  .argument('<thread-id>', 'Comment thread ID to reply to')
+  .argument('<content>', 'Reply content')
+  .option('--json', 'Output as JSON')
+  .action(async (slug: string, threadId: string, content: string, options: ReplyCommentOptions) => {
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    try {
+      // Resolve slug to task ID
+      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
+
+      // Create the reply
+      const result = await client.replyToComment(taskId, threadId, content);
+
+      if (options.json) {
+        console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+
+      if (result.success) {
+        console.log(chalk.green('Reply added successfully'));
+        console.log(chalk.gray(`Reply ID: ${result.replyId}`));
+      } else {
+        console.error(chalk.red('Failed to add reply'));
+        process.exit(1);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red('Failed to add reply:'), message);
       process.exit(1);
     }
   });

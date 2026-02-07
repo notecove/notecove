@@ -76,12 +76,16 @@ export class APIClient {
     parentTaskId?: string;
     folderId?: string;
     content?: string;
+    contentFormat?: 'text' | 'markdown' | 'json';
   }): Promise<TaskResponse> {
     return this.request<TaskResponse>('POST', '/cli/tasks', input);
   }
 
-  async getTask(taskId: string): Promise<TaskResponse> {
-    return this.request<TaskResponse>('GET', `/cli/tasks/${taskId}`);
+  async getTask(
+    taskId: string,
+    contentFormat: 'text' | 'markdown' | 'json' = 'markdown'
+  ): Promise<TaskResponse> {
+    return this.request<TaskResponse>('GET', `/cli/tasks/${taskId}?format=${contentFormat}`);
   }
 
   async updateTask(
@@ -95,6 +99,17 @@ export class APIClient {
     }
   ): Promise<TaskResponse> {
     return this.request<TaskResponse>('PATCH', `/cli/tasks/${taskId}`, updates);
+  }
+
+  async updateTaskContent(
+    taskId: string,
+    content: string,
+    format: 'text' | 'markdown' | 'json' = 'text'
+  ): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('PUT', `/cli/tasks/${taskId}/content`, {
+      content,
+      format,
+    });
   }
 
   async deleteTask(taskId: string): Promise<{ success: boolean }> {
@@ -159,6 +174,29 @@ export class APIClient {
 
   async getTaskComments(taskId: string): Promise<CommentThreadResponse[]> {
     return this.request<CommentThreadResponse[]>('GET', `/cli/tasks/${taskId}/comments`);
+  }
+
+  async createComment(
+    taskId: string,
+    content: string
+  ): Promise<{ success: boolean; threadId: string; thread: CommentThreadResponse }> {
+    return this.request<{ success: boolean; threadId: string; thread: CommentThreadResponse }>(
+      'POST',
+      `/cli/tasks/${taskId}/comments`,
+      { content }
+    );
+  }
+
+  async replyToComment(
+    taskId: string,
+    threadId: string,
+    content: string
+  ): Promise<{ success: boolean; replyId: string }> {
+    return this.request<{ success: boolean; replyId: string }>(
+      'POST',
+      `/cli/tasks/${taskId}/comments/${threadId}/replies`,
+      { content }
+    );
   }
 
   async getChildTasks(taskId: string): Promise<TaskResponse[]> {

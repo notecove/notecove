@@ -361,4 +361,153 @@ describe('Task Handlers (Phase 5)', () => {
       expect(taskRepo.deleteTask).not.toHaveBeenCalled();
     });
   });
+
+  describe('Phase 5.4: Task content does not include title', () => {
+    it('should not insert title into CRDT content on create', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const projectId = 'test-project';
+      const folderId = 'test-folder';
+
+      const input: CreateTaskInput = {
+        sdId,
+        projectId,
+        folderId,
+        stateId: 'backlog',
+        title: 'Test Task Title',
+        // No content provided
+      };
+
+      const mockTask = {
+        id: 'task-no-title-dupe',
+        sdId,
+        projectId,
+        folderId,
+        stateId: 'backlog',
+        title: 'Test Task Title',
+        created: Date.now(),
+        modified: Date.now(),
+        priority: 'medium' as const,
+        deleted: false,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        slug: '1',
+        slugPrefix: 'TEST',
+        contentPreview: '',
+        contentText: '',
+        hasUncompletedBlockers: false,
+      };
+
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.initializeNote = jest.fn();
+
+      // Track if transact was called (it shouldn't be for no content)
+      const mockTransact = jest.fn();
+      const mockDoc = {
+        getXmlFragment: jest.fn(),
+        transact: mockTransact,
+      };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        createTask: jest.fn().mockResolvedValue(mockTask),
+        getTask: jest.fn().mockResolvedValue(mockTask),
+      } as any);
+
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      mocks.crdtManager.getDocument.mockReturnValue(mockDoc);
+      mocks.crdtManager.loadNote.mockResolvedValue({} as any);
+      mocks.crdtManager.unloadNote.mockResolvedValue(undefined);
+
+      await invokeHandler('task:create', mockEvent, input);
+
+      // Title should NOT be inserted into CRDT content
+      // Since no content was provided, transact should not be called
+      expect(mockTransact).not.toHaveBeenCalled();
+    });
+
+    it('should insert content (not title) into CRDT when content is provided', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const projectId = 'test-project';
+      const folderId = 'test-folder';
+
+      const input: CreateTaskInput = {
+        sdId,
+        projectId,
+        folderId,
+        stateId: 'backlog',
+        title: 'Test Task Title',
+        content: 'This is the task description',
+      };
+
+      const mockTask = {
+        id: 'task-with-content',
+        sdId,
+        projectId,
+        folderId,
+        stateId: 'backlog',
+        title: 'Test Task Title',
+        created: Date.now(),
+        modified: Date.now(),
+        priority: 'medium' as const,
+        deleted: false,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        slug: '1',
+        slugPrefix: 'TEST',
+        contentPreview: '',
+        contentText: 'This is the task description',
+        hasUncompletedBlockers: false,
+      };
+
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.initializeNote = jest.fn();
+
+      // Create a real Y.XmlElement to satisfy the instanceof check
+      const Y = jest.requireActual('yjs');
+      const realDoc = new Y.Doc();
+      const realFragment = realDoc.getXmlFragment('content');
+      const realParagraph = new Y.XmlElement('paragraph');
+      realFragment.push([realParagraph]);
+
+      // Track what was inserted
+      const originalInsert = realParagraph.insert.bind(realParagraph);
+      let insertedNodes: any[] = [];
+      realParagraph.insert = jest.fn((pos: number, nodes: any[]) => {
+        insertedNodes = nodes;
+        return originalInsert(pos, nodes);
+      }) as any;
+
+      const mockDoc = {
+        getXmlFragment: jest.fn().mockReturnValue(realFragment),
+        transact: jest.fn((fn: () => void) => realDoc.transact(fn)),
+      };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        createTask: jest.fn().mockResolvedValue(mockTask),
+        getTask: jest.fn().mockResolvedValue(mockTask),
+      } as any);
+
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      mocks.crdtManager.getDocument.mockReturnValue(mockDoc);
+      mocks.crdtManager.loadNote.mockResolvedValue({} as any);
+      mocks.crdtManager.unloadNote.mockResolvedValue(undefined);
+
+      await invokeHandler('task:create', mockEvent, input);
+
+      // transact should be called to add content
+      expect(mockDoc.transact).toHaveBeenCalled();
+
+      // Verify insert was called on the paragraph
+      expect(realParagraph.insert).toHaveBeenCalled();
+
+      // Verify the inserted text is the content, NOT the title
+      expect(insertedNodes.length).toBe(1);
+      const insertedNode = insertedNodes[0];
+      expect(insertedNode.toString()).toBe('This is the task description');
+      expect(insertedNode.toString()).not.toBe('Test Task Title');
+    });
+  });
 });

@@ -3,18 +3,26 @@ import { getConfigOrFail, getClient, resolveSlugOrExit } from '../../utils/index
 import type { ShowTaskOptions, TaskResponse } from '../../types.js';
 import chalk from 'chalk';
 
+type ContentFormat = 'text' | 'markdown' | 'json';
+
 export const showCommand = new Command('show')
   .description('Show task details')
   .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
   .option('--json', 'Output as JSON')
-  .action(async (slug: string, options: ShowTaskOptions) => {
+  .option(
+    '--format <format>',
+    'Content format: text (plain), markdown (with formatting), json (raw structure)',
+    'markdown'
+  )
+  .action(async (slug: string, options: ShowTaskOptions & { format?: string }) => {
+    const contentFormat = (options.format || 'markdown') as ContentFormat;
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
     try {
       // Resolve slug to task ID
       const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
-      const task = await client.getTask(taskId);
+      const task = await client.getTask(taskId, contentFormat);
 
       if (options.json) {
         // Fetch all related data for JSON output
@@ -110,7 +118,12 @@ export const showCommand = new Command('show')
         }
       }
 
-      if (task.description) {
+      // Show content based on format
+      if (contentFormat === 'json' && task.contentJson) {
+        console.log('');
+        console.log(chalk.bold('Content (JSON):'));
+        console.log(JSON.stringify(task.contentJson, null, 2));
+      } else if (task.description) {
         console.log('');
         console.log(chalk.bold('Description:'));
         console.log(task.description);

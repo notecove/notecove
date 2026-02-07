@@ -7,12 +7,16 @@ import {
 } from '../../utils/index.js';
 import chalk from 'chalk';
 
+type ContentFormat = 'text' | 'markdown' | 'json';
+
 interface ChangeTaskOptions {
   title?: string;
   state?: string;
   priority?: number;
   type?: string;
   color?: string;
+  content?: string;
+  contentFormat?: ContentFormat;
   parent?: string | false;
   block?: string[];
   unblock?: string[];
@@ -32,6 +36,12 @@ export const changeCommand = new Command('change')
   .option('--priority <n>', 'New priority (1-5)', parseInt)
   .option('--type <name>', 'New type name')
   .option('--color <color>', 'New color (hex color)')
+  .option('--content <text>', 'New task content/description')
+  .option(
+    '--content-format <format>',
+    'Content format: text (plain), markdown (with formatting), json (ProseMirror structure)',
+    'text'
+  )
   .option('--parent <slug>', 'Set parent task')
   .option('--no-parent', 'Remove parent task')
   .option('--block <slug>', 'Add blocking task (can use multiple times)', collect, [])
@@ -48,6 +58,7 @@ export const changeCommand = new Command('change')
       options.priority !== undefined ||
       options.type ||
       options.color ||
+      options.content !== undefined ||
       options.parent !== undefined;
     const hasRelationshipUpdate =
       (options.block && options.block.length > 0) ||
@@ -57,7 +68,7 @@ export const changeCommand = new Command('change')
     if (!hasFieldUpdate && !hasRelationshipUpdate) {
       console.error(chalk.red('Error: At least one option must be provided'));
       console.log(
-        'Field options: --title, --state, --priority, --type, --color, --parent, --no-parent'
+        'Field options: --title, --state, --priority, --type, --color, --content, --parent, --no-parent'
       );
       console.log('Relationship options: --block, --unblock, --discovered-from');
       process.exit(1);
@@ -123,6 +134,12 @@ export const changeCommand = new Command('change')
         await client.updateTask(taskId, updates);
       }
 
+      // Handle content update (separate API call)
+      if (options.content !== undefined) {
+        const contentFormat = options.contentFormat || 'text';
+        await client.updateTaskContent(taskId, options.content, contentFormat);
+      }
+
       // Handle blocking relationships
       if (options.block && options.block.length > 0) {
         const blockerIds = await resolveSlugsOrExit(
@@ -177,6 +194,9 @@ export const changeCommand = new Command('change')
       }
       if (options.color) {
         console.log(`  Color: ${task.color || 'None'}`);
+      }
+      if (options.content !== undefined) {
+        console.log(`  Content: Updated`);
       }
       if (options.parent !== undefined) {
         if (task.parentTaskId) {

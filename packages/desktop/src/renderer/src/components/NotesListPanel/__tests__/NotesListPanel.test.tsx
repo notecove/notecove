@@ -2274,6 +2274,14 @@ describe('NotesListPanel', () => {
     it('should NOT re-run search for events when not searching (regression)', async () => {
       jest.useRealTimers();
 
+      // Wait for any debounced operations from previous tests to complete
+      // The component uses 500ms debounce for search re-runs
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
+      // Clear mocks before starting this test to ensure clean slate
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.searchUnified.mockClear();
+
       const mockNotes = [
         {
           id: 'note1',
@@ -2301,7 +2309,7 @@ describe('NotesListPanel', () => {
         expect(screen.getByText('Folder Note')).toBeInTheDocument();
       });
 
-      // Clear mocks
+      // Clear mocks again before firing event
       mockElectronAPI.note.list.mockClear();
       mockElectronAPI.note.list.mockResolvedValue(mockNotes);
       mockElectronAPI.note.searchUnified.mockClear();
