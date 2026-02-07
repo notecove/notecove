@@ -1,159 +1,317 @@
 # Refactoring Large Files - Analysis & Questions
 
-## Current State
+## Current State (Updated)
 
-| File                         | Current Lines | Target | Over By                |
-| ---------------------------- | ------------- | ------ | ---------------------- |
-| `handlers.ts`                | 5,349         | <750   | 4,599 (needs ~8 files) |
-| `handlers.test.ts`           | 4,464         | <750   | 3,714 (needs ~7 files) |
-| `main/index.ts`              | 4,037         | <750   | 3,287 (needs ~6 files) |
-| `cross-machine-sync.spec.ts` | 3,145         | <750   | 2,395 (needs ~5 files) |
-| `preload/index.ts`           | 2,515         | <750   | 1,765 (needs ~4 files) |
-| `database.ts`                | 1,874         | <750   | 1,124 (needs ~3 files) |
+| File                      | Current Lines | Package | Category              |
+| ------------------------- | ------------- | ------- | --------------------- |
+| `ios-editor.ts`           | 5,317         | shared  | TipTap editor for iOS |
+| `ios-bridge.ts`           | 3,216         | shared  | JavaScriptCore bridge |
+| `CRDTManager.swift`       | 3,154         | ios     | CRDT operations       |
+| `NoteEditorView.swift`    | 2,566         | ios     | SwiftUI editor view   |
+| `NotesListPanel.test.tsx` | 2,364         | desktop | Test file             |
+| `NotesListPanel.tsx`      | 2,004         | desktop | Notes list component  |
+| `database.test.ts`        | 1,973         | desktop | Test file             |
+| `crdt-manager.ts`         | 1,963         | desktop | CRDT operations       |
+| `FolderTree.tsx`          | 1,957         | desktop | Folder tree component |
+| `electron.d.ts`           | 1,936         | desktop | Type definitions      |
 
 ## File Analysis & Proposed Splits
 
-### 1. `handlers.ts` (~5,349 lines → ~8+ files)
+### 1. `ios-editor.ts` (5,317 lines)
 
-The IPCHandlers class contains handlers grouped by domain. Natural split:
+**Purpose:** Standalone TipTap editor for iOS WKWebView with many inline extensions.
 
-- **note-handlers.ts** - note:\* IPC handlers
-- **folder-handlers.ts** - folder:\* IPC handlers
-- **sd-handlers.ts** - sd:\* (storage directory) handlers
-- **sync-handlers.ts** - sync:\* handlers
-- **image-handlers.ts** - image:_, thumbnail:_ handlers
-- **window-handlers.ts** - window:_, windowState:_ handlers
-- **diagnostics-handlers.ts** - diagnostics:_, recovery:_, backup:\* handlers
-- **misc-handlers.ts** - history:_, tag:_, link:_, config:_, telemetry:_, export:_, import:_, comment:_, mention:_, inspector:_, tools:_, appState:_, testing:_, webServer:_ handlers (or split further)
+**Current Structure:**
 
-### 2. `handlers.test.ts` (~4,464 lines → aligned with handlers.ts)
+- Multiple TipTap extensions defined inline (iOSInterNoteLink, iOSHashtag, iOSLinkAutocomplete, iOSAtMention, iOSMentionNode, iOSEmojiSuggestion, and more)
+- Editor setup and message handling with Swift
+- Autocomplete popup logic
 
-Should mirror the handler file structure:
+**Proposed Split:**
 
-- **note-handlers.test.ts**
-- **folder-handlers.test.ts**
-- **sd-handlers.test.ts**
-- etc.
-
-### 3. `main/index.ts` (~4,037 lines → ~6 files)
-
-Contains app initialization, event handlers, and coordination. Natural split:
-
-- **app-lifecycle.ts** - App ready, before-quit, window-all-closed, activate events
-- **window-management.ts** - BrowserWindow creation, window state tracking
-- **ipc-setup.ts** - IPC handler registration and coordination
-- **sd-watchers.ts** - Storage directory file watchers, activity sync coordination
-- **sync-coordination.ts** - Profile presence, stale sync handling
-- **index.ts** - Main entry point that composes the above
-
-### 4. `cross-machine-sync.spec.ts` (~3,145 lines → ~5 files)
-
-Contains multiple test.describe blocks. Natural split by test suite:
-
-- **sync-smoke.spec.ts** - "cross-machine sync - smoke test"
-- **sync-file-simulator.spec.ts** - "cross-machine sync - file sync simulator"
-- **sync-two-instances.spec.ts** - "cross-machine sync - two instances"
-- **sync-note-move.spec.ts** - "cross-machine sync - note move"
-- **sync-move-conflict.spec.ts** - "cross-machine sync - move conflict"
-- **sync-utils.ts** - Shared helpers (getFirstWindow, typeWithMultipleSyncs)
-
-### 5. `preload/index.ts` (~2,515 lines → ~4 files)
-
-The preload exposes IPC API to renderer, grouped by domain. Natural split:
-
-- **note-api.ts** - note operations
-- **folder-sd-api.ts** - folder and SD operations
-- **sync-api.ts** - sync, appState, shutdown operations
-- **window-api.ts** - menu, window, clipboard, shell operations
-- **media-api.ts** - image, thumbnail operations
-- **comment-api.ts** - comment, mention operations
-- **tools-api.ts** - diagnostics, backup, export, import, tools, config, telemetry, recovery
-- **index.ts** - Composes all APIs into electronAPI
-
-### 6. `database.ts` (~1,874 lines → ~3 files)
-
-The SqliteDatabase class has clear sections by entity type:
-
-- **database-notes.ts** - Note Cache Operations, Inter-Note Link Operations
-- **database-folders.ts** - Folder Cache Operations, Tag Operations
-- **database-storage.ts** - Storage Directory Operations, Schema/Migration
-- **database-sync.ts** - NoteSyncState, FolderSyncState, Profile Presence Cache
-- **database-comments.ts** - Comment Thread, Reply, Reaction Operations
-- **database-images.ts** - Image Cache Operations
-- **database.ts** - Core class, initialization, transaction handling
-
-## Questions
-
-### Q1: Module Pattern for handlers.ts?
-
-For splitting `handlers.ts`, should we:
-
-**Option A: Single class with delegation**
-Keep IPCHandlers as a facade class that delegates to domain-specific handler modules. The modules export functions that receive dependencies.
-
-```typescript
-// handlers.ts
-export class IPCHandlers {
-  constructor(deps: Dependencies) {
-    // Register all handlers using imported modules
-    registerNoteHandlers(ipcMain, deps);
-    registerFolderHandlers(ipcMain, deps);
-    // ...
-  }
-}
-```
-
-**Option B: Domain handler classes**
-Create separate handler classes per domain that are instantiated and coordinated.
-
-```typescript
-// handlers.ts
-export class IPCHandlers {
-  private noteHandlers: NoteHandlers;
-  private folderHandlers: FolderHandlers;
-
-  constructor(deps: Dependencies) {
-    this.noteHandlers = new NoteHandlers(deps);
-    this.folderHandlers = new FolderHandlers(deps);
-  }
-}
-```
-
-**My recommendation**: Option A (delegation pattern) is simpler and avoids creating more class instances.
-
-A
-
-### Q2: Shared Test Utilities?
-
-For `handlers.test.ts`, the file has extensive mock setup at the top. Should we:
-
-**Option A**: Keep mocks in each test file (some duplication)
-**Option B**: Create a `handlers-test-utils.ts` with shared mock factories
-
-**My recommendation**: Option B - the mock setup is substantial (~200 lines) and would benefit from centralization.
-
-B
-
-### Q3: Preload Module Bundling
-
-The preload script must be a single file for Electron's security model. We can:
-
-**Option A**: Use TypeScript's namespace/barrel exports that compile to single file
-**Option B**: Keep source split but use a bundler step (already using vite)
-**Option C**: Generate the preload file from domain modules
-
-**My recommendation**: Option A or B - the vite build already handles this, so we just need source-level organization.
-
-B
+- `extensions/ios-inter-note-link.ts` - Inter-note link decoration and navigation
+- `extensions/ios-hashtag.ts` - Hashtag styling extension
+- `extensions/ios-link-autocomplete.ts` - [[link]] autocomplete popup
+- `extensions/ios-mention.ts` - @mention autocomplete
+- `extensions/ios-emoji-suggestion.ts` - Emoji autocomplete
+- `ios-editor.ts` - Editor setup, composition, and Swift message handling
 
 ---
 
-## No More Questions
+### 2. `ios-bridge.ts` (3,216 lines)
 
-After analysis, I have sufficient clarity to proceed. The patterns are consistent across files:
+**Purpose:** JavaScriptCore bridge exposing NoteCoveBridge to Swift.
 
-- Split by domain/entity type
-- Maintain aligned structure between handlers.ts and handlers.test.ts
-- Use barrel exports to maintain clean imports
+**Current Structure:**
 
-Say 'continue' for Phase 2.
+- Single large bridge object with methods for notes, folders, projects, comments, polling
+- File I/O wrappers
+- Serialization helpers (base64, comment serialization)
+
+**Proposed Split:**
+
+- `ios-bridge/note-operations.ts` - Note CRDT operations
+- `ios-bridge/folder-operations.ts` - Folder tree operations
+- `ios-bridge/project-operations.ts` - Projects CRDT operations
+- `ios-bridge/comment-operations.ts` - Comment thread/reply operations
+- `ios-bridge/utils.ts` - Base64, serialization, file I/O helpers
+- `ios-bridge/index.ts` - Bridge object composition
+
+---
+
+### 3. `CRDTManager.swift` (3,154 lines)
+
+**Purpose:** CRDT operations using JavaScriptCore on iOS.
+
+**Current Structure:**
+
+- Single `CRDTManager` class with many methods
+- Handles notes, folders, projects, tasks, comments, snapshots
+- File I/O, log file handling, sync operations
+
+**Proposed Split (using Swift extensions):**
+
+- `CRDTManager.swift` - Core class, initialization, bridge setup
+- `CRDTManager+Notes.swift` - Note operations (load, save, close, update)
+- `CRDTManager+Folders.swift` - Folder tree operations
+- `CRDTManager+Tasks.swift` - Task-specific operations
+- `CRDTManager+Comments.swift` - Comment thread operations
+- `CRDTManager+FileIO.swift` - Log file handling, snapshots
+
+---
+
+### 4. `NoteEditorView.swift` (2,566 lines)
+
+**Purpose:** SwiftUI note viewer/editor using WKWebView with TipTap.
+
+**Current Structure:**
+
+- Main `NoteEditorView` struct with many @State properties
+- Nested `TipTapWebView` UIViewRepresentable with `Coordinator` class
+- Helper structs: PlaceholderEditorView, ReadOnlyNoteWebView
+
+**Proposed Split:**
+
+- `NoteEditorView.swift` - Main view, state, navigation
+- `TipTapWebView.swift` - WKWebView wrapper and Coordinator
+- `ReadOnlyNoteWebView.swift` - Read-only HTML view
+- `NoteEditorView+Handlers.swift` - Message handling extension
+
+---
+
+### 5. `NotesListPanel.test.tsx` (2,364 lines)
+
+**Purpose:** Test suite for NotesListPanel component.
+
+**Current Structure:**
+
+- Single file with describe blocks for: basic rendering, note operations, folder selection, SD deletion, note move handling, task integration, date filter, search preservation
+
+**Proposed Split:**
+
+- `__tests__/NotesListPanel.test.tsx` - Basic rendering, note operations
+- `__tests__/NotesListPanel-folders.test.tsx` - Folder selection, SD operations
+- `__tests__/NotesListPanel-tasks.test.tsx` - Task integration
+- `__tests__/NotesListPanel-filters.test.tsx` - Date filter, search
+- `__tests__/NotesListPanel-utils.ts` - Shared test setup, mocks
+
+---
+
+### 6. `NotesListPanel.tsx` (2,004 lines)
+
+**Purpose:** Notes/tasks list panel component.
+
+**Current Structure:**
+
+- Large React component with many handlers, dialogs, state
+- Contains filtering, context menus, multi-select, drag-drop, export
+
+**Proposed Split:**
+
+- `NotesListPanel.tsx` - Main component, composition
+- `NotesListContextMenu.tsx` - Context menu component
+- `hooks/useNotesListFiltering.ts` - Filter logic hook
+- `hooks/useNotesListSelection.ts` - Multi-select logic
+- `NotesListPanel-dialogs.tsx` - Dialog components
+
+---
+
+### 7. `database.test.ts` (1,973 lines)
+
+**Purpose:** Comprehensive test suite for SQLiteDatabase.
+
+**Current Structure:**
+
+- Test groups: Schema, Note cache, Folder cache, Tags, App state, Users, FTS5 search, Transactions, Storage Directories, Note Counts, Links, Sync State, Profile Presence Cache, Image Cache
+
+**Proposed Split:**
+
+- `__tests__/database-notes.test.ts` - Note cache, links
+- `__tests__/database-folders.test.ts` - Folder cache, tags
+- `__tests__/database-search.test.ts` - FTS5 search
+- `__tests__/database-sync.test.ts` - Sync state, profile presence
+- `__tests__/database-schema.test.ts` - Schema, transactions, app state
+
+---
+
+### 8. `crdt-manager.ts` (1,963 lines, Desktop)
+
+**Purpose:** Core CRDT management for desktop Electron.
+
+**Current Structure:**
+
+- `CRDTManagerImpl` class implementing `CRDTManager`
+- Document loading/unloading, update application, sync events, snapshots
+- Note, folder, and project operations
+
+**Proposed Split:**
+
+- `crdt-manager.ts` - Core class, initialization
+- `crdt-note-operations.ts` - Note load/save/sync
+- `crdt-folder-operations.ts` - Folder tree operations
+- `crdt-project-operations.ts` - Project operations
+- `crdt-snapshot-manager.ts` - Snapshot management
+
+---
+
+### 9. `FolderTree.tsx` (1,957 lines)
+
+**Purpose:** Folder tree component with drag-drop.
+
+**Current Structure:**
+
+- Single large component with tree rendering, drag-drop, context menus, dialogs
+- Complex state management
+
+**Proposed Split:**
+
+- `FolderTree.tsx` - Main component, tree setup
+- `FolderTreeNode.tsx` - Individual node rendering
+- `FolderContextMenu.tsx` - Context menu component
+- `hooks/useFolderDragDrop.ts` - Drag-drop logic
+- `FolderTree-dialogs.tsx` - Rename/delete dialogs
+
+---
+
+### 10. `electron.d.ts` (1,936 lines)
+
+**Purpose:** TypeScript type definitions for window.electronAPI.
+
+**Current Structure:**
+
+- Single `ElectronAPI` interface with all IPC method signatures
+- Some types already extracted to `./electron/` subdirectory
+
+**Proposed Split:**
+
+- `types/electron/note-api.d.ts` - Note operations types
+- `types/electron/folder-api.d.ts` - Folder operations types
+- `types/electron/sync-api.d.ts` - Sync operations types
+- `types/electron/media-api.d.ts` - Image, thumbnail types
+- `types/electron/index.d.ts` - Main interface composition
+
+---
+
+## Questions
+
+### Q1: Target Line Count?
+
+What's the preferred maximum line count per file?
+
+- **A: ~500 lines** (aggressive, more files)
+- **B: ~750 lines** (moderate)
+- **C: ~1000 lines** (minimal, just fix worst offenders)
+
+**My recommendation:** B (~750 lines) - balances organization with avoiding excessive fragmentation.
+
+agree with B
+
+### Q2: Test File Strategy?
+
+For test files (database.test.ts, NotesListPanel.test.tsx), should we:
+
+- **A:** Split into multiple smaller test files
+- **B:** Keep as single files but organize with better internal structure
+- **C:** Only split if they exceed 1500 lines
+
+**My recommendation:** A - Split by functionality for easier navigation and parallel test running.
+
+A agree
+
+### Q3: iOS/Swift Pattern?
+
+For Swift files, should we:
+
+- **A:** Use Swift extensions in separate files (idiomatic Swift)
+- **B:** Use Swift extensions in same file
+- **C:** Split into separate classes
+
+**My recommendation:** A - Extensions in separate files is the common Swift pattern.
+
+A agree
+
+### Q4: Shared Package Directory Structure?
+
+For ios-bridge.ts and ios-editor.ts, should we:
+
+- **A:** Create subdirectories (ios-bridge/, ios-editor/) with index.ts
+- **B:** Keep flat with naming convention (ios-bridge-notes.ts)
+- **C:** Current structure with inline modules
+
+**My recommendation:** A - Subdirectories provide clearer organization.
+
+## A
+
+## Verification Strategy
+
+### Pre-Refactoring
+
+1. Run full test suite and capture results
+2. Record current file sizes and line counts
+3. Document any known flaky tests
+
+### During Refactoring
+
+1. Refactor one file/module at a time
+2. Run relevant tests after each change
+3. Ensure imports/exports are correct
+
+### Post-Refactoring
+
+1. Run full test suite - all tests must pass
+2. Verify no circular dependencies introduced
+3. Verify builds succeed for all packages
+4. Check line counts are within target
+5. Code review for unintended behavioral changes
+
+### Test Commands
+
+```bash
+# Desktop tests
+cd packages/desktop && pnpm test
+
+# Shared package tests
+cd packages/shared && pnpm test
+
+# iOS build verification
+cd packages/ios && xcodebuild -scheme NoteCove -configuration Debug -sdk iphonesimulator
+
+# TypeScript type checking
+pnpm typecheck
+
+# Linting
+pnpm lint
+```
+
+---
+
+## Relevant ADRs
+
+- `ADR/storage/format-design.md` - CRDT file handling
+- `ADR/storage/yjs-sync-architecture.md` - CRDT sync understanding
+- `ADR/integration/ipc-protocol.md` - For electron.d.ts patterns
+- `ADR/testing/unit-tests.md` - Test organization
+
+---
+
+Awaiting answers to Q1-Q4 before creating detailed PLAN.md.

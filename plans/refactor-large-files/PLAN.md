@@ -2,268 +2,345 @@
 
 ## Goal
 
-Refactor 6 large files to be under 750 lines each, maintaining aligned structure between related files (handlers.ts ↔ handlers.test.ts).
+Refactor 10 large files (1,936 - 5,317 lines) to be under ~750 lines each.
 
 ## Design Decisions (from Q&A)
 
-- **Q1**: Delegation pattern for handlers (functions, not classes)
-- **Q2**: Shared test utilities with centralized mock factories
-- **Q3**: Source-level split for preload, vite handles bundling
+- **Target:** ~750 lines per file
+- **Test files:** Split into multiple smaller files (A)
+- **Swift:** Use extensions in separate files (A)
+- **Shared package:** Create subdirectories with index.ts (A)
 
 ---
 
-## Phase 1: handlers.ts & handlers.test.ts (Coordinated Split)
+## Phase 1: Shared Package (Highest Priority - Largest Files)
 
-**Priority**: Highest - largest files, must stay aligned
+### 1.1 ios-editor.ts (5,317 lines → ~8 files)
 
-### 1.1 Create Handler Module Structure
+**Create directory structure:**
 
-Create `/packages/desktop/src/main/ipc/handlers/` directory with:
-
-| File                        | IPC Prefixes                                                                                                                                                                                            | Est. Lines |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| `note-handlers.ts`          | `note:*`                                                                                                                                                                                                | ~600       |
-| `folder-handlers.ts`        | `folder:*`                                                                                                                                                                                              | ~300       |
-| `sd-handlers.ts`            | `sd:*`                                                                                                                                                                                                  | ~400       |
-| `sync-handlers.ts`          | `sync:*`                                                                                                                                                                                                | ~200       |
-| `image-handlers.ts`         | `image:*`, `thumbnail:*`                                                                                                                                                                                | ~500       |
-| `window-handlers.ts`        | `window:*`, `windowState:*`                                                                                                                                                                             | ~200       |
-| `diagnostics-handlers.ts`   | `diagnostics:*`, `recovery:*`, `backup:*`                                                                                                                                                               | ~500       |
-| `export-import-handlers.ts` | `export:*`, `import:*`                                                                                                                                                                                  | ~400       |
-| `misc-handlers.ts`          | `history:*`, `tag:*`, `link:*`, `config:*`, `telemetry:*`, `comment:*`, `mention:*`, `inspector:*`, `tools:*`, `appState:*`, `testing:*`, `webServer:*`, `app:*`, `profile:*`, `shell:*`, `clipboard:*` | ~600       |
-| `types.ts`                  | Callback types, shared interfaces                                                                                                                                                                       | ~100       |
-| `index.ts`                  | IPCHandlers facade class                                                                                                                                                                                | ~150       |
-
-### 1.2 Handler Module Pattern
-
-Each handler module exports a registration function:
-
-```typescript
-// note-handlers.ts
-import { ipcMain } from 'electron';
-import type { HandlerDependencies } from './types';
-
-export function registerNoteHandlers(deps: HandlerDependencies): void {
-  const { crdtManager, database, ... } = deps;
-
-  ipcMain.handle('note:load', async (_event, noteId: string) => {
-    // implementation
-  });
-
-  // ... more handlers
-}
+```
+packages/shared/src/ios-editor/
+├── index.ts                    # Main editor setup, NoteCoveEditor global
+├── extensions/
+│   ├── index.ts                # Re-exports all extensions
+│   ├── inter-note-link.ts      # iOSInterNoteLink extension (~300 lines)
+│   ├── hashtag.ts              # iOSHashtag extension (~100 lines)
+│   ├── link-autocomplete.ts    # [[link]] autocomplete popup (~400 lines)
+│   ├── mention.ts              # @mention + MentionNode (~500 lines)
+│   └── date-suggestion.ts      # Date keyword handling (~200 lines)
+├── swift-bridge.ts             # postToSwift, resolveSwiftRequest (~150 lines)
+├── editor-setup.ts             # Editor creation, extension composition (~400 lines)
+└── utils.ts                    # escapeHtml, hashStringToColor (~100 lines)
 ```
 
-### 1.3 Create Test Module Structure
+**Implementation Steps:**
 
-Create `/packages/desktop/src/main/ipc/__tests__/handlers/` directory with:
+1. Create `ios-editor/` directory
+2. Extract `utils.ts` - escapeHtml, hashStringToColor, shared utilities
+3. Extract `swift-bridge.ts` - postToSwift, pendingSwiftRequests, swiftRequest, resolveSwiftRequest
+4. Extract `extensions/inter-note-link.ts` - findLinkEndingAt, findLinkStartingAt, findAndDecorateLinks, iOSInterNoteLink
+5. Extract `extensions/hashtag.ts` - findHashtags, iOSHashtag
+6. Extract `extensions/link-autocomplete.ts` - suggestion popup, note/heading search, createLinkSuggestion
+7. Extract `extensions/mention.ts` - @mention suggestion, MentionNode, createAtMentionSuggestion
+8. Extract `extensions/date-suggestion.ts` - date picker integration, datePickerCallbacks
+9. Create `editor-setup.ts` - Editor creation with StarterKit, Collaboration, custom extensions
+10. Create `index.ts` - NoteCoveEditor global, composition
+11. Update `packages/shared/build-ios-editor.js` to use new entry point
+12. Run: `cd packages/shared && pnpm test && pnpm build`
 
-| File                             | Tests For                     | Est. Lines |
-| -------------------------------- | ----------------------------- | ---------- |
-| `test-utils.ts`                  | Mock factories, setup helpers | ~300       |
-| `note-handlers.test.ts`          | note-handlers.ts              | ~600       |
-| `folder-handlers.test.ts`        | folder-handlers.ts            | ~400       |
-| `sd-handlers.test.ts`            | sd-handlers.ts                | ~400       |
-| `sync-handlers.test.ts`          | sync-handlers.ts              | ~200       |
-| `image-handlers.test.ts`         | image-handlers.ts             | ~500       |
-| `window-handlers.test.ts`        | window-handlers.ts            | ~200       |
-| `diagnostics-handlers.test.ts`   | diagnostics-handlers.ts       | ~500       |
-| `export-import-handlers.test.ts` | export-import-handlers.ts     | ~400       |
-| `misc-handlers.test.ts`          | misc-handlers.ts              | ~500       |
+### 1.2 ios-bridge.ts (3,216 lines → ~8 files)
 
-### 1.4 Implementation Steps
+**Create directory structure:**
 
-1. **Create types.ts** - Extract callback types and HandlerDependencies interface
-2. **Create test-utils.ts** - Extract mock factories from handlers.test.ts
-3. **For each domain (note, folder, sd, etc.):**
-   - Create `{domain}-handlers.ts` with extracted handlers
-   - Create `{domain}-handlers.test.ts` with extracted tests
-   - Update imports, verify tests pass
-4. **Create index.ts** - IPCHandlers facade that calls all registration functions
-5. **Delete original files** - Replace with re-exports for backwards compatibility
-6. **Run CI** - Verify all tests pass
-
----
-
-## Phase 2: main/index.ts
-
-**Priority**: High - second largest file
-
-### 2.1 Create Main Module Structure
-
-Create `/packages/desktop/src/main/` modules:
-
-| File                   | Responsibility                   | Est. Lines |
-| ---------------------- | -------------------------------- | ---------- |
-| `app-lifecycle.ts`     | App ready, quit, activate events | ~400       |
-| `window-management.ts` | BrowserWindow creation, tracking | ~500       |
-| `ipc-setup.ts`         | IPC handler registration         | ~300       |
-| `sd-watchers.ts`       | File watchers, activity sync     | ~500       |
-| `sync-coordination.ts` | Profile presence, stale sync     | ~400       |
-| `menu-setup.ts`        | Application menu creation        | ~300       |
-| `index.ts`             | Entry point, composition         | ~200       |
-
-### 2.2 Implementation Steps
-
-1. **Extract menu-setup.ts** - Menu creation and handlers
-2. **Extract window-management.ts** - Window creation, state tracking
-3. **Extract sd-watchers.ts** - Storage directory watchers
-4. **Extract sync-coordination.ts** - Sync status, stale entries
-5. **Extract app-lifecycle.ts** - App event handlers
-6. **Extract ipc-setup.ts** - IPC registration coordination
-7. **Refactor index.ts** - Compose modules
-8. **Run CI** - Verify all tests pass
-
----
-
-## Phase 3: cross-machine-sync.spec.ts
-
-**Priority**: Medium - E2E test file
-
-### 3.1 Create Test Module Structure
-
-Split into `/packages/desktop/e2e/` files:
-
-| File                          | Test Suite                                          | Est. Lines |
-| ----------------------------- | --------------------------------------------------- | ---------- |
-| `sync-test-utils.ts`          | getFirstWindow, typeWithMultipleSyncs, shared setup | ~150       |
-| `sync-smoke.spec.ts`          | "cross-machine sync - smoke test"                   | ~250       |
-| `sync-file-simulator.spec.ts` | "cross-machine sync - file sync simulator"          | ~500       |
-| `sync-two-instances.spec.ts`  | "cross-machine sync - two instances"                | ~700       |
-| `sync-note-move.spec.ts`      | "cross-machine sync - note move"                    | ~400       |
-| `sync-move-conflict.spec.ts`  | "cross-machine sync - move conflict"                | ~400       |
-
-### 3.2 Implementation Steps
-
-1. **Create sync-test-utils.ts** - Extract shared helpers
-2. **Create each spec file** - Extract corresponding test.describe block
-3. **Update imports** - Each spec imports from sync-test-utils
-4. **Delete original** - cross-machine-sync.spec.ts
-5. **Run E2E tests** - Verify all pass
-
----
-
-## Phase 4: preload/index.ts
-
-**Priority**: Medium - must remain bundled output
-
-### 4.1 Create Preload Module Structure
-
-Create `/packages/desktop/src/preload/` modules:
-
-| File             | API Domains                                                                                                          | Est. Lines |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------- | ---------- |
-| `note-api.ts`    | note operations + events                                                                                             | ~300       |
-| `folder-api.ts`  | folder operations + events                                                                                           | ~150       |
-| `sd-api.ts`      | sd operations + events                                                                                               | ~150       |
-| `sync-api.ts`    | sync, appState, shutdown                                                                                             | ~150       |
-| `media-api.ts`   | image, thumbnail                                                                                                     | ~300       |
-| `comment-api.ts` | comment, mention                                                                                                     | ~400       |
-| `window-api.ts`  | menu, window, windowState, clipboard, shell                                                                          | ~300       |
-| `tools-api.ts`   | diagnostics, backup, export, import, tools, config, telemetry, recovery, inspector, testing, webServer, profile, app | ~600       |
-| `index.ts`       | Compose all APIs into electronAPI                                                                                    | ~100       |
-
-### 4.2 Module Pattern
-
-Each API module exports an object:
-
-```typescript
-// note-api.ts
-import { ipcRenderer } from 'electron';
-
-export const noteAPI = {
-  load: (noteId: string): Promise<void> =>
-    ipcRenderer.invoke('note:load', noteId),
-  // ...
-  onUpdated: (callback: ...) => { ... },
-};
+```
+packages/shared/src/ios-bridge/
+├── index.ts                    # Bridge object composition (~200 lines)
+├── note-operations.ts          # Note CRDT operations (~400 lines)
+├── folder-operations.ts        # Folder tree operations (~250 lines)
+├── project-operations.ts       # Projects CRDT operations (~200 lines)
+├── comment-operations.ts       # Comment thread/reply operations (~200 lines)
+├── snapshot-operations.ts      # Snapshot caching (~200 lines)
+├── polling-operations.ts       # Polling group operations (~150 lines)
+├── file-utils.ts               # parseLogFilename, file I/O wrappers (~150 lines)
+└── utils.ts                    # base64, serialization (~200 lines)
 ```
 
-### 4.3 Implementation Steps
+**Implementation Steps:**
 
-1. **Create API modules** - One per domain
-2. **Update index.ts** - Import and compose
-3. **Verify vite builds** - Single bundled output
-4. **Run tests** - Verify IPC still works
+1. Create `ios-bridge/` directory
+2. Extract `utils.ts` - base64ToUint8Array, uint8ArrayToBase64, decodeVarintAt
+3. Extract `file-utils.ts` - parseLogFilenameHelper, readFile, writeFile, listFiles, fileExists
+4. Extract `note-operations.ts` - createNote, applyUpdate, applyLogFile, getDocumentState, extractTitle, extractContent, extractNoteMetadata, extractContentAsHTML, closeNote, isNoteOpen, moveNoteToFolder, setPinned
+5. Extract `folder-operations.ts` - createFolderTree, loadFolderTree, extractFolders, createFolder, renameFolder, deleteFolder, moveFolder, reorderFolder
+6. Extract `project-operations.ts` - createProjectsDoc, loadProjectsDoc, extractProjects, applyProjectsUpdate
+7. Extract `comment-operations.ts` - getCommentThreads, addCommentThread, updateCommentThread, deleteCommentThread, getCommentReplies, addCommentReply, getCommentReactions, addCommentReaction, removeCommentReaction
+8. Extract `snapshot-operations.ts` - createSnapshotForFilesystem, parseSnapshotFromFilesystem, listSnapshotFiles, selectSnapshotsForRetention
+9. Extract `polling-operations.ts` - pollingGroup\* methods
+10. Create `index.ts` - compose bridge object, openNotes/openFolderTrees/openProjectsDocs maps
+11. Update `packages/shared/build-ios-bridge.js` to use new entry point
+12. Run: `cd packages/shared && pnpm test && pnpm build`
 
 ---
 
-## Phase 5: database.ts
+## Phase 2: iOS Swift Files
 
-**Priority**: Lower - smallest of the large files
+### 2.1 CRDTManager.swift (3,154 lines → ~6 files)
 
-### 5.1 Create Database Module Structure
+**Create extension files:**
 
-Create `/packages/desktop/src/main/database/` modules:
-
-| File                       | Operations                          | Est. Lines |
-| -------------------------- | ----------------------------------- | ---------- |
-| `note-operations.ts`       | Note CRUD, FTS search               | ~350       |
-| `folder-operations.ts`     | Folder CRUD, tags                   | ~250       |
-| `link-operations.ts`       | Inter-note links                    | ~100       |
-| `storage-operations.ts`    | SD operations, cleanup              | ~250       |
-| `sync-state-operations.ts` | NoteSyncState, FolderSyncState      | ~150       |
-| `profile-operations.ts`    | Profile presence cache              | ~150       |
-| `image-operations.ts`      | Image cache                         | ~150       |
-| `comment-operations.ts`    | Comment threads, replies, reactions | ~300       |
-| `schema.ts`                | Schema creation, migrations         | ~150       |
-| `database.ts`              | SqliteDatabase class, composition   | ~200       |
-
-### 5.2 Module Pattern
-
-Use mixins or composition:
-
-```typescript
-// database.ts
-import { createNoteOperations } from './note-operations';
-import { createFolderOperations } from './folder-operations';
-
-export class SqliteDatabase implements Database {
-  constructor(private readonly adapter: DatabaseAdapter) {}
-
-  // Core methods
-  async initialize(): Promise<void> { ... }
-  async transaction<T>(fn: () => Promise<T>): Promise<T> { ... }
-
-  // Composed operations
-  ...createNoteOperations(this.adapter),
-  ...createFolderOperations(this.adapter),
-}
+```
+packages/ios/NoteCove/CRDT/
+├── CRDTManager.swift           # Core class, initialization (~400 lines)
+├── CRDTManager+Notes.swift     # Note operations (~500 lines)
+├── CRDTManager+Folders.swift   # Folder tree operations (~300 lines)
+├── CRDTManager+Tasks.swift     # Task-specific operations (~300 lines)
+├── CRDTManager+Comments.swift  # Comment operations (~200 lines)
+├── CRDTManager+Snapshots.swift # Snapshot management (~300 lines)
+└── CRDTManager+FileIO.swift    # Log file handling (~500 lines)
 ```
 
-### 5.3 Implementation Steps
+**Implementation Steps:**
 
-1. **Extract schema.ts** - Schema SQL, migrations
-2. **Extract operation modules** - One per entity type
-3. **Refactor database.ts** - Compose operations
-4. **Run tests** - Verify database operations work
+1. Create `CRDTManager+FileIO.swift` - findAppendableLogFile, appendToLogFile, createNewLogFile, compressFinishedLogFiles, readLogFileData, isCrdtLogFile, prepareLogFilesForBridge
+2. Create `CRDTManager+Snapshots.swift` - saveNoteSnapshot, saveSnapshotAndUpdateMetadata, saveSnapshotForNote
+3. Create `CRDTManager+Notes.swift` - loadNoteState, loadNoteStateForEditor, loadNoteInfo, createNewNote, saveNoteUpdate, closeNote, moveNoteToFolder, deleteNote, restoreNote, togglePinNote
+4. Create `CRDTManager+Folders.swift` - loadFolderTree, extractFolders, createFolder, renameFolder, deleteFolder, moveFolder
+5. Create `CRDTManager+Tasks.swift` - loadTaskInfo, createTask, loadTasksFromDirectory, deleteTask, restoreTask
+6. Create `CRDTManager+Comments.swift` - addCommentThread, getCommentThreads, resolveCommentThread, getCommentReplies, addCommentReply
+7. Keep core CRDTManager.swift with: init, initialize, getBridge, registerFileIOCallbacks, resolveSecurityScopedPath, globToRegex
+8. Run: `cd packages/ios && xcodebuild -scheme NoteCove -configuration Debug -sdk iphonesimulator build`
+
+### 2.2 NoteEditorView.swift (2,566 lines → ~4 files)
+
+**Create separate files:**
+
+```
+packages/ios/NoteCove/Views/
+├── NoteEditorView.swift             # Main view (~600 lines)
+├── TipTapWebView.swift              # WKWebView + Coordinator (~1200 lines)
+├── ReadOnlyNoteWebView.swift        # Read-only view (~300 lines)
+└── NoteEditorHelperViews.swift      # PlaceholderEditorView, dialogs (~200 lines)
+```
+
+**Implementation Steps:**
+
+1. Create `TipTapWebView.swift` - TipTapWebView struct, Coordinator class (this is the largest piece)
+2. Create `ReadOnlyNoteWebView.swift` - ReadOnlyNoteWebView struct, wrapWithStyles, Coordinator
+3. Create `NoteEditorHelperViews.swift` - PlaceholderEditorView, CommentInputSheet, DatePickerSheet, etc.
+4. Keep NoteEditorView.swift with main view, state, toolbar, lifecycle
+5. Run: `cd packages/ios && xcodebuild -scheme NoteCove -configuration Debug -sdk iphonesimulator build`
+
+---
+
+## Phase 3: Desktop CRDT Manager
+
+### 3.1 crdt-manager.ts (1,963 lines → ~5 files)
+
+**Create module structure:**
+
+```
+packages/desktop/src/main/crdt/
+├── crdt-manager.ts             # Core CRDTManagerImpl class (~300 lines)
+├── note-operations.ts          # Note load/save/sync (~500 lines)
+├── folder-operations.ts        # Folder tree operations (~300 lines)
+├── project-operations.ts       # Project operations (~300 lines)
+└── snapshot-manager.ts         # Snapshot save/load (~300 lines)
+```
+
+**Implementation Steps:**
+
+1. Analyze current CRDTManagerImpl class methods
+2. Extract `snapshot-manager.ts` - snapshot save/load, cache management
+3. Extract `note-operations.ts` - loadNote, saveNote, closeNote, applyNoteUpdate
+4. Extract `folder-operations.ts` - folder tree operations
+5. Extract `project-operations.ts` - project operations
+6. Refactor CRDTManagerImpl to use extracted modules
+7. Run: `cd packages/desktop && pnpm test`
+
+---
+
+## Phase 4: Desktop React Components
+
+### 4.1 FolderTree.tsx (1,957 lines → ~5 files)
+
+**Create component structure:**
+
+```
+packages/desktop/src/renderer/src/components/FolderPanel/
+├── FolderTree.tsx              # Main component (~400 lines)
+├── FolderTreeNode.tsx          # Node rendering (~300 lines)
+├── FolderContextMenu.tsx       # Context menu (~200 lines)
+├── FolderDialogs.tsx           # Rename/delete dialogs (~200 lines)
+└── hooks/
+    └── useFolderDragDrop.ts    # Drag-drop logic (~300 lines)
+```
+
+**Implementation Steps:**
+
+1. Extract `FolderContextMenu.tsx` - context menu component
+2. Extract `FolderDialogs.tsx` - RenameDialog, DeleteFolderDialog
+3. Extract `hooks/useFolderDragDrop.ts` - drag-drop handlers
+4. Extract `FolderTreeNode.tsx` - CustomNode component
+5. Refactor FolderTree.tsx to use extracted components
+6. Run: `cd packages/desktop && pnpm test`
+
+### 4.2 NotesListPanel.tsx (2,004 lines → ~5 files)
+
+**Create component structure:**
+
+```
+packages/desktop/src/renderer/src/components/NotesListPanel/
+├── NotesListPanel.tsx          # Main component (~500 lines)
+├── NotesListContextMenu.tsx    # Context menu (~300 lines)
+├── NotesListDialogs.tsx        # Dialog components (~300 lines)
+└── hooks/
+    ├── useNotesListFiltering.ts  # Filter logic (~300 lines)
+    └── useNotesListSelection.ts  # Multi-select (~200 lines)
+```
+
+**Implementation Steps:**
+
+1. Extract `NotesListContextMenu.tsx` - context menu
+2. Extract `NotesListDialogs.tsx` - various dialogs
+3. Extract `hooks/useNotesListFiltering.ts` - view filter, date filter, search
+4. Extract `hooks/useNotesListSelection.ts` - multi-select, selection handlers
+5. Refactor NotesListPanel.tsx
+6. Run: `cd packages/desktop && pnpm test`
+
+---
+
+## Phase 5: Test Files
+
+### 5.1 database.test.ts (1,973 lines → ~6 files)
+
+**Create test file structure:**
+
+```
+packages/desktop/src/main/database/__tests__/
+├── test-utils.ts               # Shared setup (~150 lines)
+├── database-schema.test.ts     # Schema, migrations (~300 lines)
+├── database-notes.test.ts      # Note cache, links (~400 lines)
+├── database-folders.test.ts    # Folder cache, tags (~300 lines)
+├── database-search.test.ts     # FTS5 search (~300 lines)
+└── database-sync.test.ts       # Sync state, presence (~300 lines)
+```
+
+**Implementation Steps:**
+
+1. Create `test-utils.ts` - createTestDb, cleanup, common fixtures
+2. Extract tests by describe block into separate files
+3. Update imports to use test-utils
+4. Run: `cd packages/desktop && pnpm test -- --testPathPattern=database`
+
+### 5.2 NotesListPanel.test.tsx (2,364 lines → ~5 files)
+
+**Create test file structure:**
+
+```
+packages/desktop/src/renderer/src/components/NotesListPanel/__tests__/
+├── test-utils.ts                    # Shared mocks (~300 lines)
+├── NotesListPanel.test.tsx          # Basic rendering (~400 lines)
+├── NotesListPanel-folders.test.tsx  # Folder operations (~400 lines)
+├── NotesListPanel-tasks.test.tsx    # Task integration (~400 lines)
+└── NotesListPanel-filters.test.tsx  # Filters, search (~400 lines)
+```
+
+**Implementation Steps:**
+
+1. Create `test-utils.ts` - shared mocks, renderWithProviders
+2. Split tests by functionality
+3. Run: `cd packages/desktop && pnpm test -- --testPathPattern=NotesListPanel`
+
+---
+
+## Phase 6: Type Definitions
+
+### 6.1 electron.d.ts (1,936 lines → ~6 files)
+
+**Create type file structure:**
+
+```
+packages/desktop/src/renderer/src/types/
+├── electron.d.ts               # Main interface composition (~200 lines)
+└── electron/
+    ├── index.d.ts              # Re-exports (~50 lines)
+    ├── note-api.d.ts           # Note types (~300 lines)
+    ├── folder-api.d.ts         # Folder types (~200 lines)
+    ├── sync-api.d.ts           # Sync types (~200 lines)
+    ├── media-api.d.ts          # Media types (~300 lines)
+    └── misc-api.d.ts           # Other types (~400 lines)
+```
+
+**Implementation Steps:**
+
+1. Create domain type files
+2. Use interface extension: `interface ElectronAPI extends NoteAPI, FolderAPI, ...`
+3. Run: `pnpm typecheck`
 
 ---
 
 ## Execution Order
 
-1. **Phase 1** (handlers.ts + handlers.test.ts) - Most critical, highest complexity
-2. **Phase 2** (main/index.ts) - High impact on app structure
-3. **Phase 3** (cross-machine-sync.spec.ts) - Independent E2E tests
-4. **Phase 4** (preload/index.ts) - Must verify bundling works
-5. **Phase 5** (database.ts) - Smallest scope
+1. **Phase 1.1** - ios-editor.ts (largest file, shared package)
+2. **Phase 1.2** - ios-bridge.ts (second largest, shared package)
+3. **Phase 2.1** - CRDTManager.swift (iOS, independent)
+4. **Phase 2.2** - NoteEditorView.swift (iOS, independent)
+5. **Phase 3** - crdt-manager.ts (desktop)
+6. **Phase 4.1** - FolderTree.tsx (desktop component)
+7. **Phase 4.2** - NotesListPanel.tsx (desktop component)
+8. **Phase 5.1** - database.test.ts (test file)
+9. **Phase 5.2** - NotesListPanel.test.tsx (test file)
+10. **Phase 6** - electron.d.ts (types)
+
+---
+
+## Verification After Each Phase
+
+```bash
+# For shared package (Phases 1.1, 1.2)
+cd packages/shared && pnpm test && pnpm build
+
+# For iOS (Phases 2.1, 2.2)
+cd packages/ios && xcodebuild -scheme NoteCove -configuration Debug -sdk iphonesimulator build
+
+# For desktop (Phases 3, 4, 5)
+cd packages/desktop && pnpm test
+
+# For types (Phase 6)
+pnpm typecheck
+
+# Final CI check
+pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
+```
 
 ---
 
 ## Success Criteria
 
-- [ ] All files under 750 lines
-- [ ] handlers.ts structure mirrors handlers.test.ts structure
+- [ ] All files under ~750 lines
 - [ ] All existing tests pass
-- [ ] CI passes (pnpm ci-local)
-- [ ] No runtime regressions
-- [ ] Clean imports (no circular dependencies)
+- [ ] iOS builds successfully
+- [ ] Desktop builds and tests pass
+- [ ] Shared package builds successfully
+- [ ] No circular dependencies
+- [ ] Clean imports throughout
 
 ---
 
-## Risk Mitigation
+## Estimated Results
 
-1. **Incremental commits** - Commit after each successful module extraction
-2. **Run tests frequently** - After each file move
-3. **Keep backwards compatibility** - Re-export from original locations if needed
-4. **Feature branch** - All work on `refactor-large-files` branch
+| Original File           | Lines | New Files | Avg Lines/File |
+| ----------------------- | ----- | --------- | -------------- |
+| ios-editor.ts           | 5,317 | 8         | ~665           |
+| ios-bridge.ts           | 3,216 | 8         | ~400           |
+| CRDTManager.swift       | 3,154 | 7         | ~450           |
+| NoteEditorView.swift    | 2,566 | 4         | ~640           |
+| NotesListPanel.test.tsx | 2,364 | 5         | ~470           |
+| NotesListPanel.tsx      | 2,004 | 5         | ~400           |
+| database.test.ts        | 1,973 | 6         | ~330           |
+| crdt-manager.ts         | 1,963 | 5         | ~390           |
+| FolderTree.tsx          | 1,957 | 5         | ~390           |
+| electron.d.ts           | 1,936 | 6         | ~320           |
+
+**Total:** 10 large files → ~59 smaller files, all under 750 lines

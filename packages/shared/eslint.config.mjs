@@ -47,6 +47,7 @@ export default tseslint.config(
       '**/*.test.ts',
       '**/*.spec.ts',
       '**/ios-editor.ts', // Built separately for iOS with browser globals
+      '**/ios-editor/**', // Modular version of ios-editor, also built for browser
       '**/editor/**', // Built separately for browser contexts with DOM globals
     ],
   }
