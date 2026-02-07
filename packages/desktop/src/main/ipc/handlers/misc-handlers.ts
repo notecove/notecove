@@ -97,6 +97,9 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
   // Theme operations (for cross-window sync)
   ipcMain.handle('theme:set', handleSetTheme(ctx));
 
+  // Font operations (for cross-window sync)
+  ipcMain.handle('font:set', handleSetFont(ctx));
+
   // Test-only operations (only available in NODE_ENV=test)
   if (process.env['NODE_ENV'] === 'test') {
     ipcMain.handle('test:setNoteTimestamp', handleSetNoteTimestamp(ctx));
@@ -132,6 +135,7 @@ export function unregisterMiscHandlers(): void {
   ipcMain.removeHandler('tools:reindexNotes');
 
   ipcMain.removeHandler('theme:set');
+  ipcMain.removeHandler('font:set');
 
   // Test handlers (always try to remove, safe if not registered)
   ipcMain.removeHandler('test:setNoteTimestamp');
@@ -531,6 +535,25 @@ function handleSetTheme(ctx: HandlerContext) {
 
     // Broadcast to all windows
     broadcastToAll('theme:changed', theme);
+  };
+}
+
+/**
+ * Set body font family and broadcast to all windows.
+ * Used by Settings dialog to ensure all windows update font together.
+ */
+function handleSetFont(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    fontFamily: 'system' | 'helvetica' | 'verdana' | 'georgia' | 'times' | 'palatino' | 'monospace'
+  ): Promise<void> => {
+    const { database, broadcastToAll } = ctx;
+
+    // Save to database
+    await database.setState(AppStateKey.BodyFontFamily, fontFamily);
+
+    // Broadcast to all windows
+    broadcastToAll('font:changed', fontFamily);
   };
 }
 

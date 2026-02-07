@@ -162,6 +162,71 @@ test.describe('Settings - Medium Priority Features', () => {
     expect(isChecked).toBe(true);
   });
 
+  test('should change body font family and apply to editor', async () => {
+    // Open Settings via keyboard shortcut
+    const isMac = process.platform === 'darwin';
+    const modifier = isMac ? 'Meta' : 'Control';
+    await window.keyboard.press(`${modifier}+Comma`);
+
+    // Navigate to Appearance tab
+    await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
+    await window.waitForTimeout(500);
+
+    // Find the font family select and verify default is "System Default"
+    const fontSelect = window.locator('[data-testid="font-family-select"]');
+    await expect(fontSelect).toBeVisible({ timeout: 5000 });
+
+    // Change to Georgia font
+    await fontSelect.click();
+    await window.locator('[role="option"]', { hasText: 'Georgia' }).click();
+    await window.waitForTimeout(500);
+
+    // Close settings
+    await window.locator('button', { hasText: 'Close' }).click();
+    await window.waitForTimeout(500);
+
+    // Verify the editor body text has the serif font-family
+    const editorFontFamily = await window.evaluate(() => {
+      const editor = document.querySelector('.ProseMirror');
+      if (!editor) return null;
+      return window.getComputedStyle(editor).fontFamily;
+    });
+
+    // Should contain Georgia (the primary serif font)
+    expect(editorFontFamily).toBeTruthy();
+    expect(editorFontFamily?.toLowerCase()).toContain('georgia');
+
+    // Open settings again and change to Monospace
+    await window.keyboard.press(`${modifier}+Comma`);
+    await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
+    await window.waitForTimeout(500);
+
+    await fontSelect.click();
+    await window.locator('[role="option"]', { hasText: 'Monospace' }).click();
+    await window.waitForTimeout(500);
+
+    // Close settings
+    await window.locator('button', { hasText: 'Close' }).click();
+    await window.waitForTimeout(500);
+
+    // Verify the editor body text has the monospace font-family
+    const monoFontFamily = await window.evaluate(() => {
+      const editor = document.querySelector('.ProseMirror');
+      if (!editor) return null;
+      return window.getComputedStyle(editor).fontFamily;
+    });
+
+    // Should contain Menlo or SF Mono (monospace fonts)
+    expect(monoFontFamily).toBeTruthy();
+    const monoLower = monoFontFamily?.toLowerCase() ?? '';
+    expect(
+      monoLower.includes('menlo') || monoLower.includes('sf mono') || monoLower.includes('monaco')
+    ).toBe(true);
+
+    // Verify code blocks still use monospace regardless of body font setting
+    // (This would require a note with a code block, skip for now)
+  });
+
   test('should show cloud storage quick-add buttons if directories exist', async () => {
     // Create test cloud storage directories
     const testCloudDirs: Record<string, string> = {};

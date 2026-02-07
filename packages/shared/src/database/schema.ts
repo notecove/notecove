@@ -171,6 +171,7 @@ export enum AppStateKey {
   InstanceId = 'instanceId', // Unique per-installation identifier (separate from profileId)
   SelectedFolderId = 'selectedFolderId', // Currently selected folder in main window
   LinkDisplayPreference = 'linkDisplayPreference', // 'none' | 'chip' | 'unfurl' | 'secure'
+  BodyFontFamily = 'bodyFontFamily', // 'system' | 'serif' | 'monospace' (default: 'system')
 
   // Checkbox behavior settings
   CheckboxStrikethrough = 'checkboxStrikethrough', // Apply strikethrough to completed items (default: true)

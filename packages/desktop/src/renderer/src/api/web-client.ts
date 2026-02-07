@@ -1196,6 +1196,12 @@ export const webClient: typeof window.electronAPI = {
     onChanged: noopSubscription,
   },
 
+  // Font settings are synced via appState in browser mode
+  fontSettings: {
+    set: browserNotAvailable('fontSettings.set'),
+    onChanged: noopSubscription,
+  },
+
   // Feature flags are not available in browser mode (desktop-only feature)
   featureFlags: {
     getAll: browserNotAvailable('featureFlags.getAll'),

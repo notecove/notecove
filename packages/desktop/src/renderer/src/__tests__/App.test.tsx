@@ -263,6 +263,12 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
   },
+  fontSettings: {
+    set: jest.fn().mockResolvedValue(undefined),
+    onChanged: jest.fn((_callback: (fontFamily: string) => void) => () => {
+      /* unsubscribe */
+    }),
+  },
   checkboxSettings: {
     onChanged: jest.fn((_callback: () => void) => () => {
       /* unsubscribe */

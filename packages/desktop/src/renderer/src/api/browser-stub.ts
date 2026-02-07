@@ -374,6 +374,11 @@ export const browserApiStub: typeof window.electronAPI = {
     onChanged: stubEventSubscription,
   },
 
+  fontSettings: {
+    set: notImplemented('fontSettings.set'),
+    onChanged: stubEventSubscription,
+  },
+
   featureFlags: {
     getAll: notImplemented('featureFlags.getAll'),
     get: notImplemented('featureFlags.get'),

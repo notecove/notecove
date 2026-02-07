@@ -1459,6 +1459,40 @@ declare global {
         onChanged: (callback: () => void) => () => void;
       };
 
+      /** Font settings operations for sync across windows */
+      fontSettings: {
+        /**
+         * Set the body font family. This saves to database and broadcasts to all windows.
+         * Use this from Settings dialog to ensure all windows update.
+         */
+        set: (
+          fontFamily:
+            | 'system'
+            | 'helvetica'
+            | 'verdana'
+            | 'georgia'
+            | 'times'
+            | 'palatino'
+            | 'monospace'
+        ) => Promise<void>;
+        /**
+         * Listen for font family changes broadcast from main process.
+         * Called when any window changes the font family.
+         */
+        onChanged: (
+          callback: (
+            fontFamily:
+              | 'system'
+              | 'helvetica'
+              | 'verdana'
+              | 'georgia'
+              | 'times'
+              | 'palatino'
+              | 'monospace'
+          ) => void
+        ) => () => void;
+      };
+
       /** Feature flags operations for experimental features */
       featureFlags: {
         /** Get all feature flags with their current values and metadata */

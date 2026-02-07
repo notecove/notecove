@@ -52,6 +52,7 @@ import {
 import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
 import { ImageLightbox } from './ImageLightbox';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
+import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { ImageContextMenu } from './ImageContextMenu';
 import { TableSizePickerDialog } from './TableSizePickerDialog';
 import { EmojiPicker } from './EmojiPicker';
@@ -118,6 +119,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 }) => {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
+  const { fontFamilyCss } = useFontSettings();
   const [yDoc] = useState(() => {
     // CRITICAL: Use noteId as GUID to match main process's Y.Doc
     // This ensures updates from renderer have matching client IDs that main process expects
@@ -1380,7 +1382,12 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   // Note: handleCmdK and handleCmdKRef effect are now managed by useEditorLinkPopovers
 
   return (
-    <Box sx={getTipTapEditorStyles(theme, { strikethroughEnabled: strikethrough })}>
+    <Box
+      sx={getTipTapEditorStyles(theme, {
+        strikethroughEnabled: strikethrough,
+        fontFamily: fontFamilyCss,
+      })}
+    >
       <EditorToolbar
         editor={editor}
         onLinkButtonClick={handleLinkButtonClick}

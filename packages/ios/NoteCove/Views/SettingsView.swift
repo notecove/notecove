@@ -66,6 +66,53 @@ enum LinkDisplayMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// Body font family preference for the editor
+enum BodyFontFamily: String, CaseIterable, Identifiable {
+    // Sans-serif
+    case system = "System Default"
+    case helvetica = "Helvetica"
+    case verdana = "Verdana"
+    // Serif
+    case georgia = "Georgia"
+    case times = "Times New Roman"
+    case palatino = "Palatino"
+    // Monospace
+    case monospace = "Monospace"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .system, .helvetica, .verdana:
+            return "textformat"
+        case .georgia, .times, .palatino:
+            return "text.book.closed"
+        case .monospace:
+            return "terminal"
+        }
+    }
+
+    /// CSS font-family value for the editor
+    var cssValue: String {
+        switch self {
+        case .system:
+            return "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+        case .helvetica:
+            return "Helvetica Neue, Helvetica, Arial, sans-serif"
+        case .verdana:
+            return "Verdana, Geneva, sans-serif"
+        case .georgia:
+            return "Georgia, 'Times New Roman', Times, serif"
+        case .times:
+            return "'Times New Roman', Times, Georgia, serif"
+        case .palatino:
+            return "'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif"
+        case .monospace:
+            return "'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace"
+        }
+    }
+}
+
 /// User-configurable appearance theme
 enum AppTheme: String, CaseIterable, Identifiable {
     case system = "System"
@@ -94,6 +141,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
 /// Settings view for app configuration
 struct SettingsView: View {
     @AppStorage("appTheme") private var appTheme: AppTheme = .system
+    @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
     @AppStorage("paranoidMode") private var paranoidMode: Bool = false
     @AppStorage("linkDisplayMode") private var linkDisplayMode: LinkDisplayMode = .unfurl
     @Environment(\.dismiss) private var dismiss
@@ -169,10 +217,17 @@ struct SettingsView: View {
                                 .tag(theme)
                         }
                     }
+
+                    Picker("Editor Font", selection: $bodyFontFamily) {
+                        ForEach(BodyFontFamily.allCases) { font in
+                            Label(font.rawValue, systemImage: font.icon)
+                                .tag(font)
+                        }
+                    }
                 } header: {
                     Text("Appearance")
                 } footer: {
-                    Text("Choose how NoteCove appears. System follows your device settings.")
+                    Text("Choose how NoteCove appears.")
                 }
 
                 // Privacy section
@@ -519,6 +574,22 @@ extension LinkDisplayMode: RawRepresentable {
         case "Chip": self = .chip
         case "Plain Link": self = .link
         default: self = .unfurl
+        }
+    }
+}
+
+// Make BodyFontFamily work with @AppStorage
+extension BodyFontFamily: RawRepresentable {
+    init?(rawValue: String) {
+        switch rawValue {
+        case "System Default": self = .system
+        case "Helvetica": self = .helvetica
+        case "Verdana": self = .verdana
+        case "Georgia": self = .georgia
+        case "Times New Roman": self = .times
+        case "Palatino": self = .palatino
+        case "Monospace": self = .monospace
+        default: self = .system
         }
     }
 }

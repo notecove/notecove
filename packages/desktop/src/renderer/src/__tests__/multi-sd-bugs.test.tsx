@@ -187,6 +187,10 @@ const mockElectronAPI = {
     set: jest.fn().mockResolvedValue(undefined),
     onChanged: jest.fn((_callback: (theme: 'light' | 'dark') => void) => () => {}),
   },
+  fontSettings: {
+    set: jest.fn().mockResolvedValue(undefined),
+    onChanged: jest.fn((_callback: (fontFamily: string) => void) => () => {}),
+  },
   checkboxSettings: {
     onChanged: jest.fn((_callback: () => void) => () => {}),
   },

@@ -3,12 +3,26 @@
  *
  * Visual/theme settings:
  * - Dark mode toggle
+ * - Font family selection
  * - Checkbox behavior toggles
  */
 
 import React from 'react';
-import { Box, Typography, FormControlLabel, Switch, Divider } from '@mui/material';
+import {
+  Box,
+  Typography,
+  FormControlLabel,
+  Switch,
+  Divider,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  type SelectChangeEvent,
+} from '@mui/material';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
+import { useFontSettings } from '../../contexts/FontSettingsContext';
+import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 
 export interface AppearanceSettingsProps {
   themeMode: 'light' | 'dark';
@@ -26,13 +40,19 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
     setStrikethrough,
     setAutoReorder,
     setNopeEnabled,
-    isLoading,
+    isLoading: checkboxLoading,
   } = useCheckboxSettings();
+
+  const { fontFamily, setFontFamily, isLoading: fontLoading } = useFontSettings();
 
   const handleDarkModeToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     const newMode = event.target.checked ? 'dark' : 'light';
     // Use IPC to set theme - this broadcasts to all windows
     void window.electronAPI.theme.set(newMode);
+  };
+
+  const handleFontFamilyChange = (event: SelectChangeEvent<BodyFontFamily>) => {
+    void setFontFamily(event.target.value as BodyFontFamily);
   };
 
   const handleStrikethroughToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -66,6 +86,29 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
         Enable dark theme for reduced eye strain in low-light environments
       </Typography>
 
+      <Box sx={{ mt: 3 }}>
+        <FormControl fullWidth size="small" disabled={fontLoading}>
+          <InputLabel id="font-family-label">Editor Font</InputLabel>
+          <Select
+            labelId="font-family-label"
+            id="font-family-select"
+            data-testid="font-family-select"
+            value={fontFamily}
+            label="Editor Font"
+            onChange={handleFontFamilyChange}
+          >
+            {FONT_FAMILIES.map((font) => (
+              <MenuItem key={font.id} value={font.id}>
+                {font.label}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <Typography variant="caption" color="text.secondary" display="block" mt={1}>
+          Choose the font family for editor body text
+        </Typography>
+      </Box>
+
       <Divider sx={{ my: 3 }} />
 
       <Typography variant="subtitle1" mb={2}>
@@ -78,7 +121,7 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
             <Switch
               checked={strikethrough}
               onChange={handleStrikethroughToggle}
-              disabled={isLoading}
+              disabled={checkboxLoading}
             />
           }
           label="Strikethrough completed items"
@@ -90,7 +133,11 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
 
         <FormControlLabel
           control={
-            <Switch checked={autoReorder} onChange={handleAutoReorderToggle} disabled={isLoading} />
+            <Switch
+              checked={autoReorder}
+              onChange={handleAutoReorderToggle}
+              disabled={checkboxLoading}
+            />
           }
           label="Move completed items to bottom"
         />
@@ -101,7 +148,11 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
 
         <FormControlLabel
           control={
-            <Switch checked={nopeEnabled} onChange={handleNopeEnabledToggle} disabled={isLoading} />
+            <Switch
+              checked={nopeEnabled}
+              onChange={handleNopeEnabledToggle}
+              disabled={checkboxLoading}
+            />
           }
           label="Enable nope state for checkboxes"
         />

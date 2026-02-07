@@ -21,6 +21,8 @@ export const EDITOR_MAX_WIDTH = 750;
 export interface TipTapEditorStyleOptions {
   /** Whether to apply strikethrough to completed checkbox items (default: true) */
   strikethroughEnabled?: boolean;
+  /** CSS font-family value for body text (default: inherit from theme) */
+  fontFamily?: string;
 }
 
 /**
@@ -35,7 +37,7 @@ export function getTipTapEditorStyles(
   theme: Theme,
   options?: TipTapEditorStyleOptions
 ): SxProps<Theme> {
-  const { strikethroughEnabled = true } = options ?? {};
+  const { strikethroughEnabled = true, fontFamily } = options ?? {};
 
   // Styles for completed checkbox content (checked and nope states)
   const completedContentStyles = strikethroughEnabled
@@ -56,6 +58,8 @@ export function getTipTapEditorStyles(
     '& .ProseMirror': {
       minHeight: '100%',
       outline: 'none',
+      // Custom font family for body text (if set)
+      ...(fontFamily && { fontFamily }),
       // Preserve tab characters and multiple spaces while still allowing text wrap
       whiteSpace: 'pre-wrap',
       // Max-width constraint for comfortable reading (like Google Docs / Dropbox Paper)

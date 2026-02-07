@@ -40,6 +40,7 @@ struct NoteEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
+    @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
 
     init(
         note: Note,
@@ -289,6 +290,7 @@ struct NoteEditorView: View {
             yjsStateBase64: yjsStateBase64,
             htmlContent: nil,
             isNewNote: isNewNoteMode,
+            bodyFontFamilyCss: bodyFontFamily.cssValue,
             webViewBinding: $editorWebView,
             onContentChanged: handleContentChanged,
             onReady: handleEditorReady,
@@ -1139,6 +1141,7 @@ struct TipTapWebView: UIViewRepresentable {
     let yjsStateBase64: String?
     let htmlContent: String?
     let isNewNote: Bool  // Whether this is a newly created note (triggers H1 insertion)
+    let bodyFontFamilyCss: String  // CSS font-family value for body text
     @Binding var webViewBinding: WKWebView?
     let onContentChanged: ((String, Any) -> Void)?
     let onReady: (() -> Void)?
@@ -1154,6 +1157,7 @@ struct TipTapWebView: UIViewRepresentable {
         yjsStateBase64: String? = nil,
         htmlContent: String? = nil,
         isNewNote: Bool = false,
+        bodyFontFamilyCss: String = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
         webViewBinding: Binding<WKWebView?> = .constant(nil),
         onContentChanged: ((String, Any) -> Void)? = nil,
         onReady: (() -> Void)? = nil,
@@ -1168,6 +1172,7 @@ struct TipTapWebView: UIViewRepresentable {
         self.yjsStateBase64 = yjsStateBase64
         self.htmlContent = htmlContent
         self.isNewNote = isNewNote
+        self.bodyFontFamilyCss = bodyFontFamilyCss
         self._webViewBinding = webViewBinding
         self.onContentChanged = onContentChanged
         self.onReady = onReady
@@ -1237,6 +1242,11 @@ struct TipTapWebView: UIViewRepresentable {
             htmlContent = htmlContent.replacingOccurrences(
                 of: "<script src=\"ios-editor-bundle.js\"></script>",
                 with: "<script>\(jsContent)</script>"
+            )
+            // Replace the default font-family with the user's preference
+            htmlContent = htmlContent.replacingOccurrences(
+                of: "font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;",
+                with: "font-family: \(bodyFontFamilyCss);"
             )
             // Use loadHTMLString which has better support for custom URL schemes
             webView.loadHTMLString(htmlContent, baseURL: nil)
