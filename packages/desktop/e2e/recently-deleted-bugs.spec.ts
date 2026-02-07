@@ -7,6 +7,8 @@ import { _electron as electron } from 'playwright';
 import { resolve, join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { getFirstSdId } from './utils/sd-helpers';
+import { createFolder } from './utils/folder-helpers';
 
 /**
  * Helper to get the first window with a longer timeout.
@@ -46,6 +48,10 @@ test.beforeEach(async () => {
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 15000 });
   await page.waitForTimeout(1000);
+
+  // Create Work folder (no longer auto-created) - needed by Bug 4 test
+  const sdId = await getFirstSdId(page);
+  await createFolder(page, sdId, 'Work');
 }, 120000);
 
 test.afterEach(async () => {

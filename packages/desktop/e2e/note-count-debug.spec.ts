@@ -9,6 +9,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId, getAllNotesTestId } from './utils/sd-helpers';
+import { createFolder } from './utils/folder-helpers';
 
 test.describe('Note count badge debugging', () => {
   let electronApp: ElectronApplication;
@@ -50,6 +51,9 @@ test.describe('Note count badge debugging', () => {
 
     // Get the SD ID for use in tests
     sdId = await getFirstSdId(window);
+
+    // Create Personal folder (no longer auto-created)
+    await createFolder(window, sdId, 'Personal');
   });
 
   test.afterEach(async () => {

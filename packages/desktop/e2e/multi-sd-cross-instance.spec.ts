@@ -13,6 +13,8 @@ import { resolve } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { getFirstSdId } from './utils/sd-helpers';
+import { createFolder } from './utils/folder-helpers';
 
 test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
   let instance1: ElectronApplication;
@@ -82,6 +84,10 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     window2 = await instance2.firstWindow();
     await window2.waitForSelector('.ProseMirror', { timeout: 10000 });
     await window2.waitForTimeout(1000);
+
+    // Create Work folder in instance 1 (no longer auto-created) - needed by Bug 9 test
+    const sdId = await getFirstSdId(window1);
+    await createFolder(window1, sdId, 'Work');
 
     console.log('[Test] Both instances ready');
   }, 120000);

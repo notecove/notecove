@@ -6,15 +6,19 @@
  *
  * Bug: Demo folders were created with hardcoded IDs (folder-1, folder-2, etc.)
  * causing duplicate folder IDs across SDs.
+ *
+ * Note: Demo folders are no longer auto-created, so this test manually creates
+ * folders in each SD and verifies they have unique IDs.
  */
 
 import { test, expect, _electron as electron } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { resolve } from 'path';
-import { mkdtempSync, rmSync, mkdirSync } from 'fs';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { getFirstSdId } from './utils/sd-helpers';
+import { createDemoFolders } from './utils/folder-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -72,24 +76,15 @@ test.describe('Multi-SD Folder Isolation', () => {
   });
 
   test('adding second SD should create folders with unique IDs (no duplicates)', async () => {
-    // Step 1: Get the first SD and its folders
+    // Step 1: Get the first SD and create demo folders in it
     const firstSdId = await getFirstSdId(page);
     console.log('[E2E] First SD ID:', firstSdId);
 
-    const firstSdFolders = await page.evaluate(async (sdId: string) => {
-      const folders = await window.electronAPI.folder.list(sdId);
-      return folders.map((f: { id: string; name: string; sdId: string }) => ({
-        id: f.id,
-        name: f.name,
-        sdId: f.sdId,
-      }));
-    }, firstSdId);
-
-    console.log('[E2E] First SD folders:', JSON.stringify(firstSdFolders, null, 2));
-    expect(firstSdFolders.length).toBeGreaterThan(0);
+    // Create demo folders in first SD
+    const firstSdFolderIds = await createDemoFolders(page, firstSdId);
+    console.log('[E2E] First SD folder IDs:', firstSdFolderIds);
 
     // Step 2: Create a second SD
-    // sd.create returns just the SD ID as a string
     const secondSdId = await page.evaluate(async (sdPath: string) => {
       const sdId = await window.electronAPI.sd.create('Second SD', sdPath);
       return sdId;
@@ -101,48 +96,33 @@ test.describe('Multi-SD Folder Isolation', () => {
     // Wait for the SD to be fully initialized
     await page.waitForTimeout(2000);
 
-    // Step 3: Get folders from the second SD
-    const secondSdFolders = await page.evaluate(async (sdId: string) => {
-      const folders = await window.electronAPI.folder.list(sdId);
-      return folders.map((f: { id: string; name: string; sdId: string }) => ({
-        id: f.id,
-        name: f.name,
-        sdId: f.sdId,
-      }));
-    }, secondSdId);
-
-    console.log('[E2E] Second SD folders:', JSON.stringify(secondSdFolders, null, 2));
-    expect(secondSdFolders.length).toBeGreaterThan(0);
+    // Step 3: Create demo folders in second SD (same structure, should get different IDs)
+    const secondSdFolderIds = await createDemoFolders(page, secondSdId);
+    console.log('[E2E] Second SD folder IDs:', secondSdFolderIds);
 
     // Step 4: Verify folder IDs are DISTINCT between the two SDs
-    const firstSdFolderIds = new Set(firstSdFolders.map((f: { id: string }) => f.id));
-    const secondSdFolderIds = new Set(secondSdFolders.map((f: { id: string }) => f.id));
+    const firstIds = new Set(Object.values(firstSdFolderIds));
+    const secondIds = new Set(Object.values(secondSdFolderIds));
 
     // Check for any overlap in folder IDs
     const overlappingIds: string[] = [];
-    for (const id of secondSdFolderIds) {
-      if (firstSdFolderIds.has(id)) {
+    for (const id of secondIds) {
+      if (firstIds.has(id)) {
         overlappingIds.push(id);
       }
     }
 
-    console.log('[E2E] First SD folder IDs:', Array.from(firstSdFolderIds));
-    console.log('[E2E] Second SD folder IDs:', Array.from(secondSdFolderIds));
+    console.log('[E2E] First SD folder IDs:', Array.from(firstIds));
+    console.log('[E2E] Second SD folder IDs:', Array.from(secondIds));
     console.log('[E2E] Overlapping IDs:', overlappingIds);
 
     // This is the key assertion - there should be NO overlapping folder IDs
     expect(overlappingIds).toHaveLength(0);
 
-    // Step 5: Verify both SDs have the expected folder structure
-    // Each SD should have 5 demo folders (Work, Projects, Personal, Ideas, Recipes)
-    expect(firstSdFolders.length).toBe(5);
-    expect(secondSdFolders.length).toBe(5);
+    // Step 5: Verify both SDs have the same folder structure (5 folders each)
+    expect(Object.keys(firstSdFolderIds).length).toBe(5);
+    expect(Object.keys(secondSdFolderIds).length).toBe(5);
 
-    // Verify both SDs have folders with the same names but different IDs
-    const firstSdFolderNames = new Set(firstSdFolders.map((f: { name: string }) => f.name));
-    const secondSdFolderNames = new Set(secondSdFolders.map((f: { name: string }) => f.name));
-
-    expect(firstSdFolderNames).toEqual(secondSdFolderNames);
     console.log('[E2E] Both SDs have the same folder structure with unique IDs - test passed!');
   });
 });

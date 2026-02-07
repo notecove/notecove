@@ -16,6 +16,8 @@ import { tmpdir } from 'os';
 import { mkdtempSync, rmSync } from 'fs';
 import { join } from 'path';
 import { _electron as electron } from 'playwright';
+import { getFirstSdId } from './utils/sd-helpers';
+import { createFolder } from './utils/folder-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -49,6 +51,14 @@ test.afterAll(async () => {
   console.log('[E2E Welcome Note Bug] Cleaning up test userData directory');
   rmSync(userDataDir, { recursive: true, force: true });
   console.log('[E2E Welcome Note Bug] Cleaned up test userData directory');
+});
+
+// Create test folders before running the test
+test.beforeEach(async () => {
+  // Get SD ID and create folders (no longer auto-created)
+  const sdId = await getFirstSdId(page);
+  await createFolder(page, sdId, 'Personal');
+  await createFolder(page, sdId, 'Work');
 });
 
 test('should not move welcome note to Recently Deleted when switching folders', async () => {

@@ -16,6 +16,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
 import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstSdId } from './utils/sd-helpers';
+import { createFolder } from './utils/folder-helpers';
 
 test.describe('cross-machine sync - deletion and sloppy sync', () => {
   let instance1: ElectronApplication;
@@ -441,6 +443,14 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await window2.waitForTimeout(2000);
     console.log('[FolderRenameSync] Instance 2 ready');
 
+    // Create Work folder in instance 1 (no longer auto-created)
+    const sdId1 = await getFirstSdId(window1);
+    await createFolder(window1, sdId1, 'Work');
+    console.log('[FolderRenameSync] Created Work folder in Instance 1');
+
+    // Wait for sync to Instance 2
+    await window1.waitForTimeout(3000);
+
     // Verify both instances have the "Work" folder
     const workFolder1 = window1.locator('text=Work').first();
     await expect(workFolder1).toBeVisible({ timeout: 5000 });
@@ -563,6 +573,14 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
     await window2.waitForTimeout(2000);
     console.log('[SloppyFolderMove] Instance 2 ready');
+
+    // Create Work folder in instance 1 (no longer auto-created)
+    const sdId1 = await getFirstSdId(window1);
+    await createFolder(window1, sdId1, 'Work');
+    console.log('[SloppyFolderMove] Created Work folder in Instance 1');
+
+    // Wait for sync to Instance 2
+    await window1.waitForTimeout(3000);
 
     // Move welcome note to Work folder in Instance 1
     console.log('[SloppyFolderMove] Moving note to folder in Instance 1...');

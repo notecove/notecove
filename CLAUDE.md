@@ -120,6 +120,12 @@ See `ADR/README.md` for a complete index and descriptions.
 - Skipping any tests
 - Claiming test failures are pre-existing
 
+## Test Execution
+
+- **DO NOT** run tests in the background and then poll/sleep to wait for results
+- **DO** run tests in the foreground and block until they complete
+- This applies to all test commands (unit tests, e2e tests, CI checks)
+
 ## Other Rules
 
 - **DO NOT** make time estimates - you're rubbish at that

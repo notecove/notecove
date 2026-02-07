@@ -2,19 +2,19 @@
 
 ## Automated Testing
 
-| Strategy            | Tests                                                             | Status   |
-| ------------------- | ----------------------------------------------------------------- | -------- |
-| E2E Tests (Desktop) | Settings test: change font, verify editor body text style changes | 🟩 Done  |
-| XCTest (iOS)        | SettingsView: font picker persists selection                      | 🟩 Done  |
+| Strategy            | Tests                                                             | Status  |
+| ------------------- | ----------------------------------------------------------------- | ------- |
+| E2E Tests (Desktop) | Settings test: change font, verify editor body text style changes | 🟩 Done |
+| XCTest (iOS)        | SettingsView: font picker persists selection                      | 🟩 Done |
 
 ## Manual Verification
 
 Only include items that CANNOT be automated. For each, explain why automation isn't feasible:
 
-| Check                                 | Why Manual?                                                        | Status   |
-| ------------------------------------- | ------------------------------------------------------------------ | -------- |
-| Visual appearance of each font option | Subjective visual quality - need human judgment on readability     | 🟩 Done  |
-| Cross-platform font rendering         | Fonts render differently per OS - need to verify on actual devices | 🟩 Done  |
+| Check                                 | Why Manual?                                                        | Status  |
+| ------------------------------------- | ------------------------------------------------------------------ | ------- |
+| Visual appearance of each font option | Subjective visual quality - need human judgment on readability     | 🟩 Done |
+| Cross-platform font rendering         | Fonts render differently per OS - need to verify on actual devices | 🟩 Done |
 
 ## Verification Checklist
 

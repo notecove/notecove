@@ -18,13 +18,15 @@ import { resolve } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
-import { getFirstSdId, getAllNotesTestId } from './utils/sd-helpers';
+import { getFirstSdId, getAllNotesTestId, getFolderTestId } from './utils/sd-helpers';
+import { createDemoFolders, DemoFolderIds } from './utils/folder-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
 let testStorageDir: string;
 let testUserDataDir: string;
 let sdId: string;
+let folderIds: DemoFolderIds;
 
 test.beforeEach(async () => {
   // Create a unique temp directory for THIS test's storage
@@ -62,6 +64,9 @@ test.beforeEach(async () => {
   // Wait for app to be ready and get SD ID
   await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
   sdId = await getFirstSdId(page);
+
+  // Create demo folders (no longer auto-created)
+  folderIds = await createDemoFolders(page, sdId);
 }, 60000);
 
 test.afterEach(async () => {
@@ -110,7 +115,7 @@ test.describe('Bug: Right-click rename renames wrong folder', () => {
 
     // Wait for "Projects" folder to be visible (tree starts fully expanded, but expansion is async)
     // Use data-testid to target the folder tree node specifically (avoids matching "Projects" heading section)
-    const projectsFolder = page.getByTestId('folder-tree-node-folder-2');
+    const projectsFolder = page.getByTestId(getFolderTestId(folderIds.projects));
     await expect(projectsFolder).toBeVisible({ timeout: 15000 });
 
     // Right-click on "Projects" folder
@@ -744,7 +749,7 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
     await page.waitForTimeout(500);
 
     // Verify "Projects" folder (child of Work) is visible - use testid to avoid matching Projects heading
-    const projectsFolder = page.getByTestId('folder-tree-node-folder-2');
+    const projectsFolder = page.getByTestId(getFolderTestId(folderIds.projects));
     await expect(projectsFolder).toBeVisible();
 
     // Find the expand/collapse all button by its SVG icon (UnfoldMore or UnfoldLess)
