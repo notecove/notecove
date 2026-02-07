@@ -28,6 +28,7 @@
     "**/*.spec.ts",
     "**/__manual__/**",
     "src/ios-editor.ts",
+    "src/ios-editor/**/*",
     "src/editor/**/*"
   ]
 }

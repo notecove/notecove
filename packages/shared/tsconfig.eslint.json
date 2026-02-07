@@ -1,5 +1,12 @@
 {
   "extends": "./tsconfig.json",
   "include": ["src/**/*", "src/**/*.test.ts"],
-  "exclude": ["node_modules", "dist", "**/__manual__/**", "src/ios-editor.ts", "src/editor/**/*"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/__manual__/**",
+    "src/ios-editor.ts",
+    "src/ios-editor/**/*",
+    "src/editor/**/*"
+  ]
 }
