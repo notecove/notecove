@@ -59,7 +59,9 @@ describe('sync-simulator utilities', () => {
 
     it('should detect note directories with log files', async () => {
       const sdPath = join(testDir, 'sd');
-      const notePath = join(sdPath, 'notes', 'test-note');
+      // Use sharded directory structure: notes/{first}/{second}/{noteId}/
+      const noteId = 'test-note';
+      const notePath = join(sdPath, 'notes', noteId[0], noteId[1], noteId);
       const logsPath = join(notePath, 'logs');
 
       await mkdir(logsPath, { recursive: true });
@@ -87,7 +89,9 @@ describe('sync-simulator utilities', () => {
 
     it('should calculate total log size', async () => {
       const sdPath = join(testDir, 'sd');
-      const notePath = join(sdPath, 'notes', 'test-note');
+      // Use sharded directory structure: notes/{first}/{second}/{noteId}/
+      const noteId = 'test-note';
+      const notePath = join(sdPath, 'notes', noteId[0], noteId[1], noteId);
       const logsPath = join(notePath, 'logs');
 
       await mkdir(logsPath, { recursive: true });
@@ -199,11 +203,12 @@ describe('sync-simulator utilities', () => {
 
       const records: Buffer[] = [];
       for (let seq = 1; seq <= 3; seq++) {
+        // length = 8 (timestamp) + 1 (sequence) + 1 (data) = 10
         const length = Buffer.from([0x0a]); // 10 bytes
         const timestamp = Buffer.alloc(8);
         timestamp.writeBigUInt64BE(BigInt(1000 + seq));
         const sequence = Buffer.from([seq]);
-        const data = Buffer.from('xx');
+        const data = Buffer.from('x'); // 1 byte to match length=10
         records.push(Buffer.concat([length, timestamp, sequence, data]));
       }
 
@@ -242,9 +247,11 @@ describe('sync-simulator utilities', () => {
     it('should validate all notes in an SD', async () => {
       const sdPath = join(testDir, 'sd');
 
-      // Create two notes with valid sequences
-      for (let noteNum = 1; noteNum <= 2; noteNum++) {
-        const logsPath = join(sdPath, 'notes', `note-${noteNum}`, 'logs');
+      // Create two notes with valid sequences using sharded structure
+      const noteIds = ['note-1', 'note-2'];
+      for (const noteId of noteIds) {
+        // Use sharded directory: notes/{first}/{second}/{noteId}/
+        const logsPath = join(sdPath, 'notes', noteId[0], noteId[1], noteId, 'logs');
         await mkdir(logsPath, { recursive: true });
 
         const logPath = join(logsPath, `instance-1_123.crdtlog`);
@@ -265,8 +272,9 @@ describe('sync-simulator utilities', () => {
     it('should detect invalid sequences across multiple notes', async () => {
       const sdPath = join(testDir, 'sd');
 
-      // Note 1: valid
-      const logsPath1 = join(sdPath, 'notes', 'note-1', 'logs');
+      // Note 1: valid (using sharded structure)
+      const noteId1 = 'note-1';
+      const logsPath1 = join(sdPath, 'notes', noteId1[0], noteId1[1], noteId1, 'logs');
       await mkdir(logsPath1, { recursive: true });
       const logPath1 = join(logsPath1, 'instance-1_123.crdtlog');
       const validLog = Buffer.concat([
@@ -277,8 +285,9 @@ describe('sync-simulator utilities', () => {
       ]);
       await writeFile(logPath1, validLog);
 
-      // Note 2: invalid (has gap)
-      const logsPath2 = join(sdPath, 'notes', 'note-2', 'logs');
+      // Note 2: invalid (has gap, using sharded structure)
+      const noteId2 = 'note-2';
+      const logsPath2 = join(sdPath, 'notes', noteId2[0], noteId2[1], noteId2, 'logs');
       await mkdir(logsPath2, { recursive: true });
       const logPath2 = join(logsPath2, 'instance-1_124.crdtlog');
       const invalidLog = Buffer.concat([
@@ -308,10 +317,12 @@ describe('sync-simulator utilities', () => {
  * Helper to create a CRDT log record
  */
 function createRecord(sequence: number, timestamp: number): Buffer {
+  // Record format: length (varint) + timestamp (8 bytes) + sequence (varint) + data
+  // length = size of (timestamp + sequence + data) = 8 + 1 + 1 = 10 bytes
   const length = Buffer.from([0x0a]); // 10 bytes
   const timestampBuf = Buffer.alloc(8);
   timestampBuf.writeBigUInt64BE(BigInt(timestamp));
   const sequenceBuf = Buffer.from([sequence]);
-  const data = Buffer.from('xx');
+  const data = Buffer.from('x'); // 1 byte data so total payload = 10 (8 + 1 + 1)
   return Buffer.concat([length, timestampBuf, sequenceBuf, data]);
 }

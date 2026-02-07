@@ -1,0 +1,58 @@
+# Testing Strategies
+
+This directory documents verification and testing strategies for NoteCove development. Each strategy includes guidance on when to use it, implementation patterns, and pointers to existing code.
+
+## Purpose
+
+The goal is to minimize manual user verification by:
+
+1. Cataloging automated testing approaches
+2. Providing guidance on which strategies apply to which feature types
+3. Documenting how to implement each strategy
+
+## Index
+
+### Active Strategies
+
+| Document                                   | Description                                 | When to Use                        |
+| ------------------------------------------ | ------------------------------------------- | ---------------------------------- |
+| [unit-tests.md](./unit-tests.md)           | Jest unit tests with mocks                  | All code changes (TDD baseline)    |
+| [e2e-playwright.md](./e2e-playwright.md)   | Playwright E2E testing for Electron         | Desktop feature verification       |
+| [multi-instance.md](./multi-instance.md)   | Two Electron instances with shared storage  | Sync behavior, conflict resolution |
+| [sloppy-sync.md](./sloppy-sync.md)         | FileSyncSimulator for unreliable cloud sync | Cross-machine sync robustness      |
+| [crdt-inspection.md](./crdt-inspection.md) | Direct CRDT file inspection and validation  | Storage format, CRDT integrity     |
+| [ios-testing.md](./ios-testing.md)         | iOS XCTest unit and UI tests                | iOS-specific features              |
+
+### Future Strategies
+
+| Document                                       | Description                              | Status       |
+| ---------------------------------------------- | ---------------------------------------- | ------------ |
+| [future-strategies.md](./future-strategies.md) | Potential strategies not yet implemented | Catalog only |
+
+## Strategy Selection Guide
+
+When planning verification for a feature, consider:
+
+| Feature Type                | Primary Strategies                      | Secondary Strategies |
+| --------------------------- | --------------------------------------- | -------------------- |
+| **UI-only changes**         | e2e-playwright                          | -                    |
+| **Business logic**          | unit-tests                              | -                    |
+| **Sync/CRDT operations**    | unit-tests, multi-instance, sloppy-sync | crdt-inspection      |
+| **Cross-machine sync**      | multi-instance, sloppy-sync             | crdt-inspection      |
+| **Storage format changes**  | unit-tests, crdt-inspection             | multi-instance       |
+| **iOS features**            | ios-testing                             | -                    |
+| **Cross-platform features** | unit-tests, e2e-playwright, ios-testing | multi-instance       |
+
+## Adding New Strategies
+
+When adding a new testing strategy:
+
+1. Create a new file using kebab-case naming (e.g., `property-testing.md`)
+2. Include frontmatter with status, date, and tags
+3. Document:
+   - When to use the strategy
+   - How to implement it
+   - Example code or file references
+   - Limitations and trade-offs
+4. Update this README.md index
+5. If the strategy is implemented, move it from "Future Strategies" to "Active Strategies"

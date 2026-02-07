@@ -1,0 +1,209 @@
+---
+status: active
+date: 2026-02-06
+tags: [testing, ios, xctest, swift, ui-tests, coverage]
+---
+
+# iOS Testing (XCTest)
+
+iOS testing uses Apple's XCTest framework for both unit tests and UI tests. See also `packages/ios/TESTING.md` for detailed iOS-specific guidance.
+
+## When to Use
+
+- Testing iOS-specific features
+- Testing Swift business logic
+- Validating iOS UI interactions
+- Cross-platform feature verification (iOS side)
+
+## Test Types
+
+### Unit Tests
+
+Location: `packages/ios/NoteCoveTests/`
+
+| File                            | Description                       |
+| ------------------------------- | --------------------------------- |
+| `DatabaseTests.swift`           | Database operations               |
+| `FolderOperationsTests.swift`   | Folder CRUD + incremental updates |
+| `ImageSchemeHandlerTests.swift` | Image loading                     |
+| `StorageDirectoryTests.swift`   | Storage directory management      |
+
+### UI Tests
+
+Location: `packages/ios/NoteCoveUITests/`
+
+| File                        | Description                           |
+| --------------------------- | ------------------------------------- |
+| `TaskTrackingUITests.swift` | Task swipe-to-delete, UI interactions |
+
+## Running Tests
+
+### Via Xcode
+
+1. Open `NoteCove.xcodeproj`
+2. Press `Cmd+U` to run all tests
+3. Or use Test Navigator (`Cmd+6`) for individual tests
+
+### Via Command Line
+
+```bash
+# Run all tests
+xcodebuild test \
+  -project packages/ios/NoteCove.xcodeproj \
+  -scheme NoteCove \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+  -only-testing:NoteCoveTests
+
+# With prettier output
+xcodebuild test ... | xcbeautify
+```
+
+### Local CI Script
+
+```bash
+# Full CI with coverage gates
+./packages/ios/ci-local.sh
+
+# Fast mode - skip coverage checks
+./packages/ios/ci-local.sh --fast
+```
+
+## Code Coverage
+
+### Current Thresholds
+
+- **Baseline**: 10.0%
+- **Minimum**: 8% (allows for variance)
+- **Goal**: Gradually increase to 80%+
+
+### Viewing Coverage
+
+```bash
+# Generate coverage report
+xcodebuild test \
+  -project NoteCove.xcodeproj \
+  -scheme NoteCove \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+  -enableCodeCoverage YES \
+  -resultBundlePath ./test-results.xcresult
+
+# View summary
+xcrun xccov view --report test-results.xcresult
+
+# View detailed JSON
+xcrun xccov view --report --json test-results.xcresult
+```
+
+## Writing Tests
+
+### Unit Test Template
+
+```swift
+import XCTest
+@testable import NoteCove
+
+class MyFeatureTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // Setup code here
+    }
+
+    override func tearDown() {
+        // Cleanup code here
+        super.tearDown()
+    }
+
+    func testMyFeature() {
+        // Arrange
+        let input = "test"
+
+        // Act
+        let result = myFunction(input)
+
+        // Assert
+        XCTAssertEqual(result, "expected")
+    }
+}
+```
+
+### UI Test Template
+
+```swift
+import XCTest
+
+class MyFeatureUITests: XCTestCase {
+    var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launch()
+    }
+
+    func testUIInteraction() throws {
+        // Find and tap element
+        let button = app.buttons["myButton"]
+        XCTAssertTrue(button.exists)
+        button.tap()
+
+        // Verify result
+        let label = app.staticTexts["resultLabel"]
+        XCTAssertEqual(label.label, "Expected Text")
+    }
+}
+```
+
+### Async Test Pattern
+
+```swift
+func testAsyncOperation() async throws {
+    // Arrange
+    let manager = CRDTManager()
+
+    // Act
+    let result = try await manager.loadDocument()
+
+    // Assert
+    XCTAssertNotNil(result)
+}
+```
+
+## Integration with Desktop Tests
+
+For cross-platform features, ensure both platforms are tested:
+
+1. **Shared logic** (packages/shared) - Test via Jest on desktop
+2. **iOS-specific** - Test via XCTest
+3. **Desktop-specific** - Test via Jest/Playwright
+
+The iOS JavaScript bridge (`ios-bridge.ts`) is tested on both platforms:
+
+- Desktop: Jest unit tests in `packages/shared/src/__tests__/`
+- iOS: Integration via `ios-bridge-bundle.js` execution in Swift
+
+## Troubleshooting
+
+### "No coverage data in result bundle"
+
+1. Ensure `gatherCoverageData: true` in `project.yml`
+2. Regenerate project: `xcodegen generate`
+3. Clean build folder: `Cmd+Shift+K`
+
+### Tests pass locally but fail on CI
+
+1. Run `./ci-local.sh` to simulate CI
+2. Check for local state dependencies
+3. Ensure tests clean up after themselves
+
+## Best Practices
+
+1. **All new features require tests**
+2. **Never decrease coverage**
+3. **Use setUp/tearDown** for test isolation
+4. **Mock external dependencies** (network, file system)
+5. **Run ci-local.sh before commits**
+
+## See Also
+
+- `packages/ios/TESTING.md` - Detailed iOS testing documentation
+- `packages/ios/TESTING-PHASE-7.md` - Phase 7 specific testing

@@ -94,6 +94,7 @@ When working on features or fixing bugs, you may need context from our ADRs loca
 - **Storage/CRDT/Sync work**: Read `ADR/storage/` (format-design.md, supplemental.md, yjs-sync-architecture.md)
 - **Cross-SD operations** (move, copy): Read `ADR/architecture/cross-sd-move-state-machine.md`
 - **IPC/Electron work**: Read `ADR/integration/ipc-protocol.md`
+- **Testing/Verification work**: Read `ADR/testing/` for testing strategies and patterns
 - **If unsure**: Spawn an Explore subagent to determine which ADRs are relevant to your work
 
 **When NOT to read ADRs:**

@@ -52,6 +52,36 @@ Before planning, check if this feature relates to documented architecture:
 - **If unsure**: Use Explore subagent to determine which ADRs are relevant
 - Note any architectural constraints or patterns that must be followed
 
+**Verification Plan:**
+
+Determine the appropriate verification strategy for this feature. Consult `ADR/testing/README.md` for the full catalog of testing strategies.
+
+Ask the user about feature characteristics to suggest strategies:
+
+1. **Does this feature involve sync/CRDT operations?**
+   - Yes → Suggest: multi-instance testing, sloppy-sync, crdt-inspection
+   - No → Continue
+
+2. **Does this feature involve cross-machine scenarios?**
+   - Yes → Suggest: sloppy-sync (FileSyncSimulator), multi-instance testing
+   - No → Continue
+
+3. **Does this feature change storage format or CRDT structure?**
+   - Yes → Suggest: crdt-inspection, unit tests for format compliance
+   - No → Continue
+
+4. **Is this primarily a UI feature?**
+   - Yes → Suggest: e2e-playwright, consider visual regression testing
+   - No → Continue
+
+5. **Does this feature affect iOS?**
+   - Yes → Suggest: ios-testing (XCTest)
+   - No → Continue
+
+After determining applicable strategies, document them in QUESTIONS-1.md under a "Verification Strategy" section. The goal is to **maximize automation** and **minimize manual user verification**.
+
+For each suggested strategy, reference the relevant doc in `ADR/testing/` for implementation patterns.
+
 **Important:**
 
 - Do NOT assume any requirements or scope beyond explicitly described details
@@ -107,6 +137,8 @@ Based on the full exchange, produce a markdown plan document (`plans/{slug}/PLAN
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
+**Verification Strategy:** [VERIFICATION.md](./VERIFICATION.md)
+
 ## Tasks:
 
 - [ ] 🟥 **Step 1: Setup authentication module**
@@ -129,6 +161,40 @@ Based on the full exchange, produce a markdown plan document (`plans/{slug}/PLAN
 
 - None
 ```
+
+**VERIFICATION.md Template:**
+
+Create `plans/{slug}/VERIFICATION.md` with the verification strategy determined in Phase 1:
+
+```markdown
+# Verification Strategy
+
+## Automated Testing
+
+| Strategy   | Tests                                        | Status   |
+| ---------- | -------------------------------------------- | -------- |
+| Unit Tests | `describe('MyFeature', ...)` in `__tests__/` | 🟥 To Do |
+| E2E Tests  | `my-feature.spec.ts`                         | 🟥 To Do |
+
+## Manual Verification
+
+Only include items that CANNOT be automated. For each, explain why automation isn't feasible:
+
+| Check           | Why Manual? | Status |
+| --------------- | ----------- | ------ |
+| (ideally empty) |             |        |
+
+## Verification Checklist
+
+Before marking feature complete:
+
+- [ ] All automated tests pass
+- [ ] CI passes (format, lint, typecheck, test)
+- [ ] Manual checks completed (if any)
+- [ ] User has verified the feature works as expected
+```
+
+**Goal:** The VERIFICATION.md should be mostly automated tests. Manual items should be rare and justified.
 
 **⏸ CHECKPOINT**: When PLAN.md is ready, say "Plan created. Say 'continue' for Phase 3"
 
