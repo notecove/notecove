@@ -6,21 +6,19 @@
  */
 
 import { type FC, useEffect, useState, useRef, type MouseEvent } from 'react';
+import { Box, Typography, ListItemButton, ListItemText } from '@mui/material';
 import {
-  Box,
-  Typography,
-  Menu,
-  MenuItem,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Button,
-  ListItemButton,
-  ListItemText,
-  Snackbar,
-} from '@mui/material';
+  EmptyTrashDialog,
+  RenameFolderDialog,
+  DeleteFolderDialog,
+  SDRenameDialog,
+  SDRenameSnackbar,
+} from './FolderTreeDialogs';
+import {
+  FolderContextMenu,
+  TrashContextMenu,
+  SDContextMenu,
+} from './FolderTreeContextMenus';
 import { Tree, type NodeModel, type DropOptions } from '@minoru/react-dnd-treeview';
 import { DroppableFolderNode } from './DroppableFolderNode';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -1784,241 +1782,72 @@ export const FolderTree: FC<FolderTreeProps> = ({
         />
       </Box>
 
-      {/* Context Menu */}
-      <Menu
+      {/* Context Menus */}
+      <FolderContextMenu
+        anchorEl={contextMenu?.anchorEl ?? null}
         open={contextMenu !== null}
         onClose={handleCloseContextMenu}
-        anchorEl={contextMenu?.anchorEl}
-      >
-        <MenuItem onClick={handleRenameClick}>Rename</MenuItem>
-        <MenuItem
-          onClick={() => {
-            void handleMoveToTopLevel();
-          }}
-        >
-          Move to Top Level
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            void handleDeleteClick();
-          }}
-        >
-          Delete
-        </MenuItem>
-      </Menu>
+        onRename={handleRenameClick}
+        onMoveToTopLevel={() => void handleMoveToTopLevel()}
+        onDelete={() => void handleDeleteClick()}
+      />
 
-      {/* Trash Context Menu */}
-      <Menu
+      <TrashContextMenu
+        anchorEl={trashContextMenu?.anchorEl ?? null}
         open={trashContextMenu !== null}
+        itemCount={trashNoteCount + trashTaskCount}
         onClose={handleCloseTrashContextMenu}
-        anchorEl={trashContextMenu?.anchorEl}
-      >
-        <MenuItem onClick={handleEmptyTrashClick} disabled={trashNoteCount + trashTaskCount === 0}>
-          Empty Trash
-          {trashNoteCount + trashTaskCount === 0 ? '' : ` (${trashNoteCount + trashTaskCount})`}
-        </MenuItem>
-      </Menu>
+        onEmptyTrash={handleEmptyTrashClick}
+      />
 
-      {/* Empty Trash Confirmation Dialog */}
-      <Dialog open={emptyTrashDialog.open} onClose={handleEmptyTrashCancel} maxWidth="xs" fullWidth>
-        <DialogTitle>Empty Trash?</DialogTitle>
-        <DialogContent>
-          <Typography>
-            Permanently delete{' '}
-            {emptyTrashDialog.noteCount > 0 && (
-              <>
-                {emptyTrashDialog.noteCount} note
-                {emptyTrashDialog.noteCount === 1 ? '' : 's'}
-                {emptyTrashDialog.taskCount > 0 ? ' and ' : ''}
-              </>
-            )}
-            {emptyTrashDialog.taskCount > 0 && (
-              <>
-                {emptyTrashDialog.taskCount} task
-                {emptyTrashDialog.taskCount === 1 ? '' : 's'}
-              </>
-            )}
-            ? This action cannot be undone.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleEmptyTrashCancel}>Cancel</Button>
-          <Button
-            onClick={() => {
-              void handleEmptyTrashConfirm();
-            }}
-            variant="contained"
-            color="error"
-          >
-            Empty Trash
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Rename Dialog */}
-      <Dialog open={renameDialog.open} onClose={handleRenameCancel} maxWidth="xs" fullWidth>
-        <DialogTitle>Rename Folder</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            margin="dense"
-            label="Folder Name"
-            type="text"
-            fullWidth
-            value={renameDialog.newName}
-            onChange={(e) => {
-              setRenameDialog({ ...renameDialog, newName: e.target.value });
-            }}
-            error={!!renameDialog.error}
-            helperText={renameDialog.error}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                void handleRenameConfirm();
-              }
-            }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleRenameCancel}>Cancel</Button>
-          <Button
-            onClick={() => {
-              void handleRenameConfirm();
-            }}
-            variant="contained"
-            disabled={!renameDialog.newName.trim()}
-          >
-            Rename
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteDialog.open} onClose={handleDeleteCancel} maxWidth="sm" fullWidth>
-        <DialogTitle>Delete Folder</DialogTitle>
-        <DialogContent>
-          {deleteDialog.hasChildren ? (
-            <Box>
-              <Typography sx={{ mb: 2 }}>
-                &ldquo;{deleteDialog.folderName}&rdquo; contains {deleteDialog.descendantCount}{' '}
-                subfolder{deleteDialog.descendantCount === 1 ? '' : 's'}. How would you like to
-                proceed?
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Notes in deleted folders will be moved to the parent folder.
-              </Typography>
-            </Box>
-          ) : (
-            <Typography>
-              Are you sure you want to delete &ldquo;{deleteDialog.folderName}&rdquo;? Notes in this
-              folder will be moved to the parent folder.
-            </Typography>
-          )}
-        </DialogContent>
-        <DialogActions sx={{ flexDirection: deleteDialog.hasChildren ? 'column' : 'row', gap: 1 }}>
-          {deleteDialog.hasChildren ? (
-            <>
-              <Box
-                sx={{ display: 'flex', justifyContent: 'flex-end', width: '100%', gap: 1, mb: 1 }}
-              >
-                <Button onClick={handleDeleteCancel}>Cancel</Button>
-              </Box>
-              <Button
-                onClick={() => {
-                  void handleDeleteConfirm('reparent');
-                }}
-                variant="outlined"
-                fullWidth
-                sx={{ textTransform: 'none' }}
-              >
-                Delete folder only, move subfolders to parent
-              </Button>
-              <Button
-                onClick={() => {
-                  void handleDeleteConfirm('cascade');
-                }}
-                variant="contained"
-                color="error"
-                fullWidth
-                sx={{ textTransform: 'none' }}
-              >
-                Delete folder and all {deleteDialog.descendantCount} subfolder
-                {deleteDialog.descendantCount === 1 ? '' : 's'}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button onClick={handleDeleteCancel}>Cancel</Button>
-              <Button
-                onClick={() => {
-                  void handleDeleteConfirm('reparent');
-                }}
-                variant="contained"
-                color="error"
-              >
-                Delete
-              </Button>
-            </>
-          )}
-        </DialogActions>
-      </Dialog>
-
-      {/* SD Context Menu */}
-      <Menu
+      <SDContextMenu
+        anchorEl={sdContextMenu?.anchorEl ?? null}
         open={sdContextMenu !== null}
         onClose={handleCloseSdContextMenu}
-        anchorEl={sdContextMenu?.anchorEl}
-      >
-        <MenuItem onClick={handleSdRenameClick}>Rename</MenuItem>
-      </Menu>
+        onRename={handleSdRenameClick}
+      />
 
-      {/* SD Rename Dialog */}
-      <Dialog open={sdRenameDialog.open} onClose={handleSdRenameCancel} maxWidth="xs" fullWidth>
-        <DialogTitle>Rename Storage Directory</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            margin="dense"
-            label="Name"
-            type="text"
-            fullWidth
-            value={sdRenameDialog.newName}
-            onChange={(e) => {
-              setSdRenameDialog({ ...sdRenameDialog, newName: e.target.value });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && sdRenameDialog.newName.trim()) {
-                void handleSdRenameConfirm();
-              } else if (e.key === 'Escape') {
-                handleSdRenameCancel();
-              }
-            }}
-            onFocus={(e) => {
-              // Select all text when focused
-              e.target.select();
-            }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleSdRenameCancel}>Cancel</Button>
-          <Button
-            onClick={() => {
-              void handleSdRenameConfirm();
-            }}
-            variant="contained"
-            disabled={!sdRenameDialog.newName.trim()}
-          >
-            OK
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Dialogs */}
+      <EmptyTrashDialog
+        open={emptyTrashDialog.open}
+        noteCount={emptyTrashDialog.noteCount}
+        taskCount={emptyTrashDialog.taskCount}
+        onCancel={handleEmptyTrashCancel}
+        onConfirm={() => void handleEmptyTrashConfirm()}
+      />
 
-      {/* SD Rename Error Snackbar */}
-      <Snackbar
+      <RenameFolderDialog
+        open={renameDialog.open}
+        currentName={renameDialog.currentName}
+        newName={renameDialog.newName}
+        error={renameDialog.error}
+        onNameChange={(name) => setRenameDialog({ ...renameDialog, newName: name })}
+        onCancel={handleRenameCancel}
+        onConfirm={() => void handleRenameConfirm()}
+      />
+
+      <DeleteFolderDialog
+        open={deleteDialog.open}
+        folderName={deleteDialog.folderName}
+        hasChildren={deleteDialog.hasChildren}
+        descendantCount={deleteDialog.descendantCount}
+        onCancel={handleDeleteCancel}
+        onConfirmReparent={() => void handleDeleteConfirm('reparent')}
+        onConfirmCascade={() => void handleDeleteConfirm('cascade')}
+      />
+
+      <SDRenameDialog
+        open={sdRenameDialog.open}
+        newName={sdRenameDialog.newName}
+        onNameChange={(name) => setSdRenameDialog({ ...sdRenameDialog, newName: name })}
+        onCancel={handleSdRenameCancel}
+        onConfirm={() => void handleSdRenameConfirm()}
+      />
+
+      <SDRenameSnackbar
         open={sdRenameSnackbar.open}
-        autoHideDuration={5000}
-        onClose={handleSdRenameSnackbarClose}
         message={sdRenameSnackbar.message}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        onClose={handleSdRenameSnackbarClose}
       />
     </Box>
   );
