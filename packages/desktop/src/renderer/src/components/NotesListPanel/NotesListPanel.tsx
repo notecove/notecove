@@ -1038,6 +1038,11 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         clearTimeout(reSearchTimeoutRef.current);
         reSearchTimeoutRef.current = null;
       }
+      // Clear the search input debounce timer on cleanup
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+        searchTimeoutRef.current = null;
+      }
     };
   }, [selectedFolderId, fetchNotes, handleNoteSelect, performSearch]);
 

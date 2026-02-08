@@ -1,0 +1,336 @@
+/**
+ * Snapshot Manager
+ *
+ * Manages periodic snapshot creation and flushing for CRDT documents.
+ * Extracted from CRDTManagerImpl for modularity.
+ */
+
+import type { DocumentState } from './types';
+import type { AppendLogManager } from '@shared/storage';
+import { getCRDTMetrics } from '../telemetry/crdt-metrics';
+
+/**
+ * SnapshotManager handles periodic snapshot creation and flushing.
+ * It operates on documents owned by CRDTManagerImpl.
+ */
+export class SnapshotManager {
+  private snapshotCheckTimer: NodeJS.Timeout | undefined;
+
+  constructor(
+    private documents: Map<string, DocumentState>,
+    private applyUpdateQueues: Map<string, Promise<void>>,
+    private storageManager: AppendLogManager
+  ) {}
+
+  /**
+   * Start periodic snapshot checker
+   * Checks all loaded notes every 10 minutes and creates snapshots if needed
+   */
+  startPeriodicSnapshotChecker(): void {
+    // Check every 10 minutes
+    const intervalMs = 10 * 60 * 1000;
+
+    this.snapshotCheckTimer = setInterval(() => {
+      this.checkAllLoadedNotesForSnapshots();
+    }, intervalMs);
+
+    console.log('[SnapshotManager] Started periodic snapshot checker (every 10 minutes)');
+  }
+
+  /**
+   * Check all loaded notes and create snapshots if needed
+   */
+  private checkAllLoadedNotesForSnapshots(): void {
+    const noteIds = Array.from(this.documents.keys());
+
+    if (noteIds.length === 0) {
+      return;
+    }
+
+    console.log(`[SnapshotManager] Periodic snapshot check for ${noteIds.length} loaded notes`);
+
+    for (const noteId of noteIds) {
+      this.checkAndCreateSnapshot(noteId);
+    }
+  }
+
+  /**
+   * Calculate adaptive snapshot threshold based on edit rate
+   * High activity documents get more frequent snapshots
+   */
+  private calculateSnapshotThreshold(state: DocumentState): number {
+    const now = Date.now();
+    const timeSinceLastCheck = now - state.lastSnapshotCheck;
+    const timeSinceLastSnapshot = now - state.lastSnapshotCreated;
+
+    // Calculate edits per minute
+    const minutesSinceCheck = timeSinceLastCheck / (60 * 1000);
+    const editsPerMinute = minutesSinceCheck > 0 ? state.editCount / minutesSinceCheck : 0;
+
+    // Adaptive thresholds based on edit rate:
+    // - Very high activity (>10 edits/min): snapshot every 10 updates
+    // - High activity (5-10 edits/min): snapshot every 20 updates
+    // - Medium activity (1-5 edits/min): snapshot every 50 updates
+    // - Low activity (<1 edit/min): snapshot every 10 updates (TEMPORARY: for debugging)
+    // - Also snapshot if >30 minutes since last snapshot (catch idle documents)
+
+    if (editsPerMinute > 10) {
+      return 10; // Very active
+    } else if (editsPerMinute > 5) {
+      return 20; // High activity
+    } else if (editsPerMinute > 1) {
+      return 50; // Medium activity
+    } else if (timeSinceLastSnapshot > 30 * 60 * 1000) {
+      return 10; // Force snapshot for idle documents (>30 min)
+    } else {
+      return 10; // Low activity - TEMPORARY: reduced from 500 for debugging
+    }
+  }
+
+  /**
+   * Check if a note needs a snapshot and create one if needed
+   * Saves to DB for fast loading on next startup
+   * @param noteId Note ID
+   */
+  checkAndCreateSnapshot(noteId: string): void {
+    console.log(`[SnapshotManager] checkAndCreateSnapshot called for ${noteId}`);
+    const state = this.documents.get(noteId);
+    if (!state) {
+      console.log(`[SnapshotManager] No state found for ${noteId}`);
+      return;
+    }
+
+    try {
+      // Calculate adaptive threshold based on edit rate
+      const threshold = this.calculateSnapshotThreshold(state);
+
+      console.log(
+        `[SnapshotManager] Snapshot check: editCount=${state.editCount}, threshold=${threshold}, snapshotInProgress=${state.snapshotInProgress}`
+      );
+
+      // Check if a snapshot is already in progress - prevents concurrent snapshots
+      if (state.snapshotInProgress) {
+        console.log(`[SnapshotManager] Snapshot already in progress for ${noteId}, skipping`);
+        return;
+      }
+
+      // Check if we've exceeded the edit threshold since last snapshot
+      if (state.editCount < threshold) {
+        console.log(`[SnapshotManager] Below threshold, skipping snapshot`);
+        state.lastSnapshotCheck = Date.now();
+        return;
+      }
+
+      console.log(
+        `[SnapshotManager] Creating DB snapshot for note ${noteId}, editCount=${state.editCount}, threshold=${threshold}`
+      );
+
+      // Mark snapshot as in progress to prevent concurrent snapshots
+      state.snapshotInProgress = true;
+
+      // CRITICAL: Queue the snapshot operation AFTER whatever is currently in the queue
+      // This ensures it waits for ALL pending updates, not just the one that just completed
+      const previousOp = this.applyUpdateQueues.get(noteId) ?? Promise.resolve();
+      console.log(
+        `[SnapshotManager] Snapshot queuing: has pending operations = ${!!this.applyUpdateQueues.get(noteId)}`
+      );
+
+      const snapshotOp = previousOp
+        .then(async () => {
+          // Recheck threshold inside the queued operation to prevent duplicate snapshots
+          // If another snapshot already ran and reset editCount, we skip this one
+          const currentThreshold = this.calculateSnapshotThreshold(state);
+          if (state.editCount < currentThreshold) {
+            console.log(
+              `[SnapshotManager] Skipping snapshot for ${noteId} - editCount (${state.editCount}) below threshold (${currentThreshold}), another snapshot must have run`
+            );
+            return;
+          }
+
+          console.log(`[SnapshotManager] Starting snapshot capture for ${noteId}`);
+          const snapshotStartTime = Date.now();
+
+          // Get snapshot data (doc state and vector clock)
+          // CRITICAL: await this to ensure doc and vector clock are captured atomically
+          const { state: encodedState, vectorClock } = await state.snapshot.getSnapshot();
+
+          console.log(`[SnapshotManager] Saving snapshot for ${noteId}, vector clock:`, vectorClock);
+
+          // Save snapshot to DB using the encoded state we got atomically from getSnapshot()
+          // This ensures the encoded state and vector clock are perfectly paired
+          await this.storageManager.saveNoteSnapshot(state.sdId, noteId, encodedState, vectorClock);
+
+          // Record snapshot creation metrics
+          const now = Date.now();
+          const snapshotDuration = now - snapshotStartTime;
+          getCRDTMetrics().recordSnapshotCreation(snapshotDuration, {
+            note_id: noteId,
+            sd_id: state.sdId,
+            edit_count: state.editCount,
+            threshold,
+          });
+
+          console.log(
+            `[SnapshotManager] DB snapshot saved (threshold: ${threshold}, edits: ${state.editCount})`
+          );
+
+          // Reset edit tracking
+          state.editCount = 0;
+          state.lastSnapshotCreated = now;
+          state.lastSnapshotCheck = now;
+
+          console.log(`[SnapshotManager] Snapshot completed successfully for ${noteId}`);
+        })
+        .catch((error) => {
+          console.error(`[SnapshotManager] Failed to create snapshot for note ${noteId}:`, error);
+        })
+        .finally(() => {
+          // Clear the in-progress flag so new snapshots can be created
+          state.snapshotInProgress = false;
+          console.log(`[SnapshotManager] Cleared snapshotInProgress flag for ${noteId}`);
+
+          // Clean up queue entry if this was the last operation
+          if (this.applyUpdateQueues.get(noteId) === snapshotOp) {
+            this.applyUpdateQueues.delete(noteId);
+          }
+        });
+
+      // Update the operation queue so subsequent operations wait for this snapshot to complete
+      this.applyUpdateQueues.set(noteId, snapshotOp);
+    } catch (error) {
+      console.error(`[SnapshotManager] Failed to create snapshot for note ${noteId}:`, error);
+    }
+  }
+
+  /**
+   * Flush all pending updates to disk and wait for all operation queues
+   * Should be called before destroy() during graceful shutdown
+   */
+  async flush(pendingUpdates: Set<Promise<unknown>>): Promise<void> {
+    const pendingCount = pendingUpdates.size;
+    const queueCount = this.applyUpdateQueues.size;
+
+    if (pendingCount === 0 && queueCount === 0) {
+      console.log('[SnapshotManager] No pending updates or operations to flush');
+      return;
+    }
+
+    console.log(
+      `[SnapshotManager] Flushing ${pendingCount} pending updates and ${queueCount} operation queues...`
+    );
+    const startTime = Date.now();
+
+    // Wait for all pending update writes to complete
+    const updatePromises = Array.from(pendingUpdates);
+
+    // Wait for all operation queues (including snapshot operations) to complete
+    const queuePromises = Array.from(this.applyUpdateQueues.values());
+
+    await Promise.all([...updatePromises, ...queuePromises]);
+
+    const duration = Date.now() - startTime;
+    console.log(`[SnapshotManager] Flushed all pending updates and operations in ${duration}ms`);
+  }
+
+  /**
+   * Get count of notes that have unsaved edits needing snapshots
+   */
+  getPendingSnapshotCount(): number {
+    let count = 0;
+    for (const state of this.documents.values()) {
+      if (state.editCount > 0) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Create snapshots for all loaded documents with unsaved edits
+   * Called during graceful shutdown to ensure all edits are persisted
+   */
+  async flushSnapshots(onProgress?: (current: number, total: number) => void): Promise<void> {
+    // Collect notes that need snapshots (any edits since last snapshot)
+    const notesNeedingSnapshots: string[] = [];
+    for (const [noteId, state] of this.documents.entries()) {
+      if (state.editCount > 0) {
+        notesNeedingSnapshots.push(noteId);
+      }
+    }
+
+    const total = notesNeedingSnapshots.length;
+    if (total === 0) {
+      console.log('[SnapshotManager] No notes need snapshots');
+      return;
+    }
+
+    console.log(`[SnapshotManager] Creating shutdown snapshots for ${total} notes...`);
+
+    for (let i = 0; i < notesNeedingSnapshots.length; i++) {
+      const noteId = notesNeedingSnapshots[i];
+      if (!noteId) continue;
+      const state = this.documents.get(noteId);
+
+      if (state) {
+        try {
+          // Report progress
+          if (onProgress) {
+            onProgress(i + 1, total);
+          }
+
+          console.log(
+            `[SnapshotManager] Creating shutdown snapshot for note ${noteId} (${i + 1}/${total})`
+          );
+
+          // CRITICAL: Wait for any in-progress operations before taking snapshot
+          // This ensures we don't capture state while updates are being applied
+          const pendingOp = this.applyUpdateQueues.get(noteId);
+          if (pendingOp) {
+            console.log(`[SnapshotManager] Waiting for pending operations for note ${noteId}...`);
+            await pendingOp;
+            console.log(`[SnapshotManager] Pending operations completed for note ${noteId}`);
+          } else {
+            console.log(`[SnapshotManager] No pending operations for note ${noteId}`);
+          }
+
+          // Recheck editCount after waiting for pending operations
+          // If another snapshot already ran and reset it, skip this one
+          if (state.editCount === 0) {
+            console.log(
+              `[SnapshotManager] Skipping shutdown snapshot for ${noteId} - editCount is 0, another snapshot must have run`
+            );
+            continue;
+          }
+
+          console.log(
+            `[SnapshotManager] Taking shutdown snapshot for ${noteId}, editCount=${state.editCount}`
+          );
+
+          // Get snapshot data atomically (await ensures vector clock and state are paired)
+          const { state: encodedState, vectorClock } = await state.snapshot.getSnapshot();
+
+          console.log(`[SnapshotManager] Shutdown snapshot captured, vector clock:`, vectorClock);
+
+          await this.storageManager.saveNoteSnapshot(state.sdId, noteId, encodedState, vectorClock);
+          state.editCount = 0;
+        } catch (error) {
+          console.error(`[SnapshotManager] Failed to create shutdown snapshot for ${noteId}:`, error);
+          // Continue with other notes
+        }
+      }
+    }
+
+    console.log(`[SnapshotManager] Completed shutdown snapshots for ${total} notes`);
+  }
+
+  /**
+   * Stop the periodic snapshot checker and clean up
+   */
+  destroy(): void {
+    if (this.snapshotCheckTimer) {
+      clearInterval(this.snapshotCheckTimer);
+      this.snapshotCheckTimer = undefined;
+      console.log('[SnapshotManager] Stopped periodic snapshot checker');
+    }
+  }
+}
