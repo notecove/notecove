@@ -738,8 +738,7 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
 });
 
 test.describe('Bug: Expand/collapse all button does not work', () => {
-  // Skip: TDD test for unfixed bug - button doesn't actually collapse/expand nodes yet
-  test.skip('should actually expand and collapse tree nodes when button is clicked', async () => {
+  test('should actually expand and collapse tree nodes when button is clicked', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
     await page.waitForTimeout(1000);
@@ -753,25 +752,25 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
     const projectsFolder = page.getByTestId(getFolderTestId(folderIds.projects));
     await expect(projectsFolder).toBeVisible();
 
-    // Find the expand/collapse all button by its SVG icon (UnfoldMore or UnfoldLess)
-    // Look for the button in the border-divided section at top of folder panel
-    const expandCollapseButton = page
-      .locator('button')
-      .filter({
-        has: page.locator('svg[data-testid="UnfoldMoreIcon"], svg[data-testid="UnfoldLessIcon"]'),
-      })
-      .first();
+    // Find the expand/collapse all button by its accessible name from the Tooltip
+    // The button says "Collapse All" when expanded, "Expand All" when collapsed
+    const collapseAllButton = page.getByRole('button', { name: 'Collapse All' });
+    await expect(collapseAllButton).toBeVisible();
 
     // Click to collapse all
-    await expandCollapseButton.click();
+    console.log('[TEST] Clicking Collapse All button');
+    await collapseAllButton.click();
     await page.waitForTimeout(500);
 
     // After clicking collapse all, "Projects" folder should NOT be visible (folder closed)
     // This will FAIL initially because the button doesn't actually work (the bug)
     await expect(projectsFolder).not.toBeVisible();
 
-    // Click again to expand all
-    await expandCollapseButton.click();
+    // Click again to expand all - now it should say "Expand All"
+    const expandAllButton = page.getByRole('button', { name: 'Expand All' });
+    await expect(expandAllButton).toBeVisible();
+    console.log('[TEST] Clicking Expand All button');
+    await expandAllButton.click();
     await page.waitForTimeout(500);
 
     // After clicking expand all, "Projects" folder should be visible again

@@ -59,7 +59,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
   const [treeData, setTreeData] = useState<NodeModel[]>([]);
   const [allFolderIds, setAllFolderIds] = useState<string[]>([]); // For initial expansion
   const [remountCounter, setRemountCounter] = useState(0); // Force remount for expand/collapse all
-  const [isCollapsedAll, setIsCollapsedAll] = useState(false); // Track if user clicked collapse all
+  const isCollapsedAllRef = useRef(false); // Track if user clicked collapse all (ref for immediate access)
   const isProgrammaticChange = useRef(false); // Track if change is from expand/collapse all buttons
   const previousExpandedLength = useRef(0); // Track previous length to detect initial expansion
   const scrollContainerRef = useRef<HTMLDivElement>(null); // Ref to scroll container
@@ -109,13 +109,31 @@ export const FolderTree: FC<FolderTreeProps> = ({
     message: '',
   });
 
-  // Force remount when expandedFolderIds changes from empty to populated (initial load)
+  // Force remount when expandedFolderIds changes significantly (initial load, expand all, or collapse all)
   useEffect(() => {
+    // Remount when going from empty to populated (initial load)
     if (previousExpandedLength.current === 0 && expandedFolderIds.length > 0) {
       setRemountCounter((prev) => prev + 1);
     }
+    // Remount when going from populated to empty (collapse all)
+    if (
+      previousExpandedLength.current > 0 &&
+      expandedFolderIds.length === 0 &&
+      isCollapsedAllRef.current
+    ) {
+      setRemountCounter((prev) => prev + 1);
+    }
+    // Remount when going from some to all (expand all) - check if it's a significant change
+    if (
+      previousExpandedLength.current > 0 &&
+      previousExpandedLength.current < allFolderIds.length &&
+      expandedFolderIds.length === allFolderIds.length &&
+      !isCollapsedAllRef.current
+    ) {
+      setRemountCounter((prev) => prev + 1);
+    }
     previousExpandedLength.current = expandedFolderIds.length;
-  }, [expandedFolderIds]);
+  }, [expandedFolderIds, allFolderIds.length]);
 
   // Save scroll position before remount
   useEffect(() => {
@@ -233,14 +251,15 @@ export const FolderTree: FC<FolderTreeProps> = ({
 
           // For default expansion: expand all folders for better discoverability
           // Users can collapse folders they don't need, and the state persists
-          if (expandedFolderIds.length === 0) {
+          // Don't auto-expand if user explicitly clicked "Collapse All"
+          if (expandedFolderIds.length === 0 && !isCollapsedAllRef.current) {
             // Only set default expansion if no saved state - expand everything
             // Call this synchronously so the Tree gets the right initialOpen on first render
             onExpandedChange?.(allIds);
           }
 
           // Also increment remount counter to ensure Tree re-renders with expanded state
-          if (expandedFolderIds.length === 0 && allIds.length > 0) {
+          if (expandedFolderIds.length === 0 && allIds.length > 0 && !isCollapsedAllRef.current) {
             setRemountCounter((prev) => prev + 1);
           }
         } else {
@@ -254,7 +273,8 @@ export const FolderTree: FC<FolderTreeProps> = ({
           setAllFolderIds(folderIds);
 
           // Expand all folders on first load (no saved state)
-          if (expandedFolderIds.length === 0) {
+          // Don't auto-expand if user explicitly clicked "Collapse All"
+          if (expandedFolderIds.length === 0 && !isCollapsedAllRef.current) {
             onExpandedChange?.(folderIds);
           }
         }
@@ -1046,7 +1066,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
     if (isOpen) {
       newExpanded = [...expandedFolderIds, id];
       // If user is expanding a node, exit "collapsed all" mode
-      setIsCollapsedAll(false);
+      isCollapsedAllRef.current = false;
     } else {
       newExpanded = expandedFolderIds.filter((fid) => fid !== id);
     }
@@ -1057,16 +1077,18 @@ export const FolderTree: FC<FolderTreeProps> = ({
   // Expand all folders
   const handleExpandAll = (): void => {
     isProgrammaticChange.current = true;
-    setRemountCounter((prev) => prev + 1); // Force remount
-    setIsCollapsedAll(false);
+    isCollapsedAllRef.current = false;
+    // Don't call setRemountCounter here - the useEffect will trigger remount
+    // after the parent updates expandedFolderIds, ensuring the Tree gets the right props
     onExpandedChange?.(allFolderIds);
   };
 
   // Collapse all folders
   const handleCollapseAll = (): void => {
     isProgrammaticChange.current = true;
-    setRemountCounter((prev) => prev + 1); // Force remount
-    setIsCollapsedAll(true);
+    isCollapsedAllRef.current = true;
+    // Don't call setRemountCounter here - the useEffect will trigger remount
+    // after the parent updates expandedFolderIds, ensuring the Tree gets the right props
     onExpandedChange?.([]);
   };
 
@@ -1192,9 +1214,11 @@ export const FolderTree: FC<FolderTreeProps> = ({
   };
 
   // Determine if all folders are expanded (but not if user explicitly collapsed all)
-  const allExpanded =
-    !isCollapsedAll &&
-    (expandedFolderIds.length === 0 || expandedFolderIds.length === allFolderIds.length);
+  // allExpanded = true means show "Collapse All" button
+  // allExpanded = false means show "Expand All" button
+  // Simple logic: if isCollapsedAllRef is true, we're collapsed. Otherwise, we're expanded.
+  // This is set by the Expand/Collapse All buttons and reset when user manually expands a folder.
+  const allExpanded = !isCollapsedAllRef.current;
 
   return (
     <Box
@@ -1247,22 +1271,15 @@ export const FolderTree: FC<FolderTreeProps> = ({
           onDrop={(tree, options) => void handleDrop(tree, options)}
           canDrag={canDrag}
           canDrop={canDrop}
-          initialOpen={(() => {
-            const result = isCollapsedAll
+          initialOpen={
+            isCollapsedAllRef.current
               ? []
               : expandedFolderIds.length > 0
                 ? expandedFolderIds
                 : allFolderIds.length > 0
                   ? allFolderIds
-                  : [];
-            console.log('[FolderTree] Tree initialOpen:', {
-              isCollapsedAll,
-              expandedFolderIds: expandedFolderIds.length,
-              allFolderIds: allFolderIds.length,
-              result: result.length,
-            });
-            return result;
-          })()}
+                  : []
+          }
           onChangeOpen={(newOpenIds) => {
             // Skip callback if this is a programmatic change (expand/collapse all)
             if (isProgrammaticChange.current) {
