@@ -53,14 +53,11 @@ export class CRDTManagerImpl implements CRDTManager {
     private database?: SqliteDatabase
   ) {
     // Create delegated managers
-    this.folderTreeManager = new FolderTreeManager(
-      storageManager,
-      (sdId) => this.activityLoggers.get(sdId)
+    this.folderTreeManager = new FolderTreeManager(storageManager, (sdId) =>
+      this.activityLoggers.get(sdId)
     );
-    this.projectsManager = new ProjectsManager(
-      storageManager,
-      database,
-      (sdId) => this.activityLoggers.get(sdId)
+    this.projectsManager = new ProjectsManager(storageManager, database, (sdId) =>
+      this.activityLoggers.get(sdId)
     );
     this.snapshotManager = new SnapshotManager(
       this.documents,

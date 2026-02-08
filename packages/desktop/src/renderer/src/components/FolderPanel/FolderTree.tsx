@@ -6,7 +6,7 @@
  */
 
 import { type FC, useEffect, useState, useRef, type MouseEvent } from 'react';
-import { Box, Typography, ListItemButton, ListItemText } from '@mui/material';
+import { Box, Typography, IconButton, Tooltip } from '@mui/material';
 import {
   EmptyTrashDialog,
   RenameFolderDialog,
@@ -14,58 +14,21 @@ import {
   SDRenameDialog,
   SDRenameSnackbar,
 } from './FolderTreeDialogs';
-import {
-  FolderContextMenu,
-  TrashContextMenu,
-  SDContextMenu,
-} from './FolderTreeContextMenus';
+import { FolderContextMenu, TrashContextMenu, SDContextMenu } from './FolderTreeContextMenus';
 import { Tree, type NodeModel, type DropOptions } from '@minoru/react-dnd-treeview';
-import { DroppableFolderNode } from './DroppableFolderNode';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import FolderIcon from '@mui/icons-material/Folder';
-import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import {
+  type FolderData,
+  type StorageDirectory,
+  sortSDsByOrder,
+  buildTreeNodes,
+  buildMultiSDTreeNodes,
+} from './FolderTreeUtils';
+import { FolderTreeNode, FolderDragPreview, DropPlaceholder } from './FolderTreeNode';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
-import StorageIcon from '@mui/icons-material/Storage';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import { IconButton, Tooltip, Chip } from '@mui/material';
 
 // App state key for SD order (per-device, not synced)
 const SD_ORDER_KEY = 'sdOrder';
-
-/**
- * Sort SDs by saved order. SDs not in savedOrder are appended at the end.
- */
-function sortSDsByOrder(sds: StorageDirectory[], savedOrder: string[]): StorageDirectory[] {
-  const orderMap = new Map(savedOrder.map((id, index) => [id, index]));
-  return [...sds].sort((a, b) => {
-    const aOrder = orderMap.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-    const bOrder = orderMap.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-    if (aOrder !== bOrder) {
-      return aOrder - bOrder;
-    }
-    // For SDs not in saved order, sort by creation time
-    return a.created - b.created;
-  });
-}
-
-interface FolderData {
-  id: string;
-  name: string;
-  parentId: string | null;
-  sdId: string;
-  order: number;
-  deleted: boolean;
-}
-
-interface StorageDirectory {
-  id: string;
-  name: string;
-  path: string;
-  created: number;
-  isActive: boolean;
-}
 
 export interface FolderTreeProps {
   sdId?: string; // Optional - if not provided, shows all SDs
@@ -77,261 +40,6 @@ export interface FolderTreeProps {
   onRefresh?: () => void;
   activeSdId?: string; // For multi-SD mode, which SD is currently active
   onActiveSdChange?: (sdId: string) => void; // Callback when active SD changes
-}
-
-/**
- * Custom sort comparator for tree nodes.
- * Ensures: "All Notes" first, "Recently Deleted" last, user folders by order field.
- * Works for both single-SD mode (e.g., "all-notes") and multi-SD mode (e.g., "all-notes:sd-123").
- * Exported for testing.
- */
-export function sortNodes(a: NodeModel, b: NodeModel): number {
-  const aId = String(a.id);
-  const bId = String(b.id);
-
-  // Check if nodes are special items
-  const aIsAllNotes = aId === 'all-notes' || aId.startsWith('all-notes:');
-  const bIsAllNotes = bId === 'all-notes' || bId.startsWith('all-notes:');
-  const aIsRecentlyDeleted = aId === 'recently-deleted' || aId.startsWith('recently-deleted:');
-  const bIsRecentlyDeleted = bId === 'recently-deleted' || bId.startsWith('recently-deleted:');
-  const aIsSD = aId.startsWith('sd:');
-  const bIsSD = bId.startsWith('sd:');
-  const aIsSDSpacerTop = aId === 'sd-spacer-top';
-  const bIsSDSpacerTop = bId === 'sd-spacer-top';
-  const aIsSDSpacerBottom = aId === 'sd-spacer-bottom';
-  const bIsSDSpacerBottom = bId === 'sd-spacer-bottom';
-
-  // SD spacer top: always first at root level
-  if (aIsSDSpacerTop && !bIsSDSpacerTop) return -1;
-  if (!aIsSDSpacerTop && bIsSDSpacerTop) return 1;
-
-  // SD spacer bottom: always last at root level
-  if (aIsSDSpacerBottom && !bIsSDSpacerBottom) return 1;
-  if (!aIsSDSpacerBottom && bIsSDSpacerBottom) return -1;
-
-  // SD headers: keep their original order (don't sort among themselves)
-  if (aIsSD && bIsSD) {
-    return 0;
-  }
-
-  // "All Notes" always first (among siblings)
-  if (aIsAllNotes && !bIsAllNotes) return -1;
-  if (!aIsAllNotes && bIsAllNotes) return 1;
-
-  // "Recently Deleted" always last (among siblings)
-  if (aIsRecentlyDeleted && !bIsRecentlyDeleted) return 1;
-  if (!aIsRecentlyDeleted && bIsRecentlyDeleted) return -1;
-
-  // User folders: sort by order field (from backend), with name as fallback
-  const aOrder = (a.data as { order?: number } | undefined)?.order ?? 0;
-  const bOrder = (b.data as { order?: number } | undefined)?.order ?? 0;
-  if (aOrder !== bOrder) {
-    return aOrder - bOrder;
-  }
-
-  // Fallback to alphabetical (case-insensitive) for same order values
-  return a.text.toLowerCase().localeCompare(b.text.toLowerCase());
-}
-
-/**
- * Sort tree nodes by parent group, applying sortNodes within each parent.
- * This is used when sort={false} on the Tree component to maintain our custom ordering.
- */
-function sortTreeNodesByParent(nodes: NodeModel[]): NodeModel[] {
-  // Group nodes by parent
-  const byParent = new Map<string | number, NodeModel[]>();
-  for (const node of nodes) {
-    const parentKey = node.parent;
-    if (!byParent.has(parentKey)) {
-      byParent.set(parentKey, []);
-    }
-    const parentArray = byParent.get(parentKey);
-    if (parentArray) {
-      parentArray.push(node);
-    }
-  }
-
-  // Sort each parent's children
-  for (const children of byParent.values()) {
-    children.sort(sortNodes);
-  }
-
-  // Flatten back, maintaining parent order (root first, then children in sorted order)
-  const result: NodeModel[] = [];
-  const visited = new Set<string | number>();
-
-  function addNodeAndChildren(nodeId: string | number): void {
-    if (visited.has(nodeId)) return;
-    visited.add(nodeId);
-
-    const children = byParent.get(nodeId) ?? [];
-    for (const child of children) {
-      result.push(child);
-      addNodeAndChildren(child.id);
-    }
-  }
-
-  // Start from root (parent: 0)
-  addNodeAndChildren(0);
-
-  return result;
-}
-
-/**
- * Transform flat folder list into react-dnd-treeview NodeModel format (Single SD mode)
- * Returns nodes pre-sorted for use with sort={false} on Tree component.
- */
-function buildTreeNodes(folders: FolderData[]): NodeModel[] {
-  const nodes: NodeModel[] = [];
-
-  // Add special UI-only items
-  nodes.push({
-    id: 'all-notes',
-    parent: 0,
-    text: 'All Notes/Tasks',
-    droppable: true, // Droppable to allow moving folders to root level (like Apple Notes)
-    data: { isSpecial: true, noExpand: true }, // But don't show expand/collapse button
-  });
-
-  // Add user folders - root folders (parentId === null) go at top level, not under "All Notes"
-  for (const folder of folders) {
-    nodes.push({
-      id: folder.id,
-      parent: folder.parentId ?? 0, // Root folders go at top level (parent: 0)
-      text: folder.name,
-      droppable: true,
-      data: {
-        order: folder.order,
-        sdId: folder.sdId,
-        isSpecial: false,
-      },
-    });
-  }
-
-  // Add "Recently Deleted" at the end
-  nodes.push({
-    id: 'recently-deleted',
-    parent: 0,
-    text: 'Recently Deleted',
-    droppable: false,
-    data: { isSpecial: true },
-  });
-
-  // Pre-sort nodes for use with sort={false}
-  return sortTreeNodesByParent(nodes);
-}
-
-/**
- * Build tree nodes for multi-SD mode
- * Structure:
- * - SD 1 (collapsible)
- *   - All Notes
- *   - User folders
- *   - Recently Deleted
- * - SD 2 (collapsible)
- *   - All Notes
- *   - User folders
- *   - Recently Deleted
- */
-function buildMultiSDTreeNodes(
-  sds: StorageDirectory[],
-  foldersBySd: Map<string, FolderData[]>,
-  activeSdId?: string
-): NodeModel[] {
-  const nodes: NodeModel[] = [];
-
-  // Add invisible spacer at the top for SD reordering drop target
-  // This allows dropping before the first SD
-  if (sds.length > 0) {
-    nodes.push({
-      id: 'sd-spacer-top',
-      parent: 0,
-      text: '',
-      droppable: true,
-      data: {
-        isSDSpacer: true,
-        position: 'top',
-      },
-    });
-  }
-
-  for (const sd of sds) {
-    // Add SD as top-level node
-    // NOTE: droppable must be true for the library to allow reordering of child nodes
-    // (the library checks parent.droppable when calculating edge drop targets)
-    // We control actual drop behavior in canDrop callback
-    nodes.push({
-      id: `sd:${sd.id}`,
-      parent: 0,
-      text: sd.name,
-      droppable: true,
-      data: {
-        isSD: true,
-        sdId: sd.id,
-        isActive: sd.id === activeSdId,
-        path: sd.path,
-      },
-    });
-
-    // Add "All Notes" under this SD
-    nodes.push({
-      id: `all-notes:${sd.id}`,
-      parent: `sd:${sd.id}`,
-      text: 'All Notes/Tasks',
-      droppable: true,
-      data: {
-        isSpecial: true,
-        noExpand: true,
-        sdId: sd.id,
-      },
-    });
-
-    // Add user folders under this SD
-    const folders = foldersBySd.get(sd.id) ?? [];
-    for (const folder of folders) {
-      nodes.push({
-        id: folder.id,
-        parent: folder.parentId ?? `sd:${sd.id}`, // Root folders go under SD
-        text: folder.name,
-        droppable: true,
-        data: {
-          order: folder.order,
-          sdId: sd.id,
-          isSpecial: false,
-        },
-      });
-    }
-
-    // Add "Recently Deleted" under this SD
-    nodes.push({
-      id: `recently-deleted:${sd.id}`,
-      parent: `sd:${sd.id}`,
-      text: 'Recently Deleted',
-      droppable: false,
-      data: {
-        isSpecial: true,
-        sdId: sd.id,
-      },
-    });
-  }
-
-  // Add invisible spacer at the bottom for SD reordering drop target
-  // This allows dropping after the last SD
-  if (sds.length > 0) {
-    nodes.push({
-      id: 'sd-spacer-bottom',
-      parent: 0,
-      text: '',
-      droppable: true,
-      data: {
-        isSDSpacer: true,
-        position: 'bottom',
-      },
-    });
-  }
-
-  // Pre-sort nodes for use with sort={false}
-  return sortTreeNodesByParent(nodes);
 }
 
 export const FolderTree: FC<FolderTreeProps> = ({
@@ -1564,221 +1272,33 @@ export const FolderTree: FC<FolderTreeProps> = ({
             // Sync library's internal state with our parent component (but don't trigger remount)
             onExpandedChange?.(newOpenIds.map(String));
           }}
-          dragPreviewRender={(monitorProps) => {
-            // Custom drag preview to show ONLY the dragged folder, not the entire tree
-            return (
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '4px 8px',
-                  backgroundColor: 'primary.light',
-                  borderRadius: 1,
-                  opacity: 0.8,
-                }}
-              >
-                <FolderIcon fontSize="small" sx={{ mr: 1 }} />
-                <Typography variant="body2">{monitorProps.item.text}</Typography>
-              </Box>
-            );
-          }}
-          placeholderRender={(_node, { depth }) => {
-            // Visual indicator for where the dragged item will be inserted
-            return (
-              <Box
-                sx={{
-                  height: '2px',
-                  backgroundColor: 'primary.main',
-                  marginLeft: `${depth * 24 + 8}px`,
-                  marginRight: '8px',
-                  borderRadius: '1px',
-                }}
-              />
-            );
-          }}
-          render={(node, { depth, onToggle, isDropTarget, handleRef }) => {
-            // Render spacer nodes as thin drop zones
-            const nodeId = String(node.id);
-            if (nodeId === 'sd-spacer-top' || nodeId === 'sd-spacer-bottom') {
-              // Return a thin drop zone that shows highlight when dragging over
-              return (
-                <Box
-                  data-testid={`folder-tree-node-${nodeId}`}
-                  sx={{
-                    height: isDropTarget ? 8 : 4,
-                    backgroundColor: isDropTarget ? 'primary.main' : 'transparent',
-                    transition: 'all 0.2s ease',
-                    mx: 1,
-                    borderRadius: 1,
-                  }}
-                />
-              );
-            }
-
-            const isSelected = nodeId === selectedFolderId;
-            const isExpanded = expandedFolderIds.includes(nodeId);
-            const noExpand = (node.data as { noExpand?: boolean }).noExpand ?? false;
-            const nodeData = node.data as {
-              isSD?: boolean;
-              isActive?: boolean;
-              path?: string;
-              isSpecial?: boolean;
-            };
-            const isSDNode = nodeData.isSD ?? false;
-            const isActiveSD = nodeData.isActive ?? false;
-            const isSpecialNode = nodeData.isSpecial ?? false;
-
-            // Check if this node has children
-            const hasChildren = treeData.some((n) => n.parent === node.id);
-
-            // Determine if this node belongs to the active SD (for test selectors)
-            const nodeDataWithSdId = node.data as {
-              sdId?: string;
-              isSD?: boolean;
-              isActive?: boolean;
-              path?: string;
-            };
-            const belongsToActiveSD =
-              isMultiSDMode &&
-              activeSdId &&
-              ((isSDNode && nodeDataWithSdId.sdId === activeSdId) ||
-                (!isSDNode && nodeDataWithSdId.sdId === activeSdId) ||
-                (nodeId.includes(':') && nodeId.split(':')[1] === activeSdId));
-
-            // SD nodes need a drag handle wrapper for reordering
-            const nodeContent = (
-              <ListItemButton
-                dense
-                data-testid={`folder-tree-node-${nodeId}`}
-                data-active-sd={belongsToActiveSD ? 'true' : undefined}
-                aria-label={node.text}
-                sx={{
-                  pl: depth * 2,
-                  py: 0,
-                  minHeight: 0,
-                  height: 26, // Force compact height
-                  backgroundColor: isDropTarget
-                    ? 'primary.light'
-                    : isSelected
-                      ? 'action.selected'
-                      : isSDNode && isActiveSD
-                        ? 'action.hover'
-                        : 'transparent',
-                  borderLeft: isDropTarget ? 3 : isActiveSD && isSDNode ? 3 : 0,
-                  borderColor: isDropTarget
-                    ? 'primary.main'
-                    : isActiveSD && isSDNode
-                      ? 'primary.main'
-                      : 'transparent',
-                  '&:hover': {
-                    backgroundColor: 'action.hover',
-                  },
-                  fontWeight: isSDNode ? 600 : 400,
-                }}
-                onClick={() => {
-                  handleSelect(node);
-                }}
-                onContextMenu={(e) => {
-                  if (isSDNode) {
-                    // SD nodes get their own context menu with Rename option
-                    const sdId = (node.data as { sdId?: string }).sdId;
-                    if (sdId) {
-                      handleSdContextMenu(e, sdId, node.text);
-                    }
-                  } else {
-                    handleContextMenu(e, String(node.id));
-                  }
-                }}
-              >
-                {/* Expand/collapse chevron */}
-                {(node.droppable ?? isSDNode) && !noExpand && hasChildren && (
-                  <Box
-                    component="span"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggle();
-                      handleToggle(node.id, !isExpanded);
-                    }}
-                    sx={{ mr: 0.5, cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                  >
-                    {isExpanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
-                  </Box>
-                )}
-                {((!node.droppable && !isSDNode) || noExpand || !hasChildren) && (
-                  <Box sx={{ width: 24, mr: 0.5 }} />
-                )}
-
-                {/* Icon */}
-                <Box sx={{ mr: 1, display: 'flex', alignItems: 'center' }}>
-                  {isSDNode ? (
-                    <StorageIcon fontSize="small" color={isActiveSD ? 'primary' : 'action'} />
-                  ) : node.droppable ? (
-                    isExpanded ? (
-                      <FolderOpenIcon fontSize="small" />
-                    ) : (
-                      <FolderIcon fontSize="small" />
-                    )
-                  ) : null}
-                </Box>
-
-                {/* Text and active indicator */}
-                <ListItemText primary={node.text} />
-
-                {/* Note count badge */}
-                {(() => {
-                  const count = noteCounts.get(String(node.id));
-                  return (
-                    count !== undefined &&
-                    count > 0 && (
-                      <Chip
-                        label={count}
-                        size="small"
-                        sx={{
-                          ml: 1,
-                          height: 20,
-                          backgroundColor: 'action.hover',
-                          color: 'text.secondary',
-                          fontSize: '0.75rem',
-                        }}
-                      />
-                    )
-                  );
-                })()}
-
-                {isSDNode && isActiveSD && (
-                  <Chip
-                    label="Active"
-                    size="small"
-                    color="primary"
-                    icon={<CheckCircleIcon />}
-                    sx={{ ml: 1, height: 20 }}
-                  />
-                )}
-              </ListItemButton>
-            );
-
-            // All nodes need handleRef for @minoru/react-dnd-treeview drag-and-drop to work
-            // Get the SD ID for this node (for task drop validation)
-            const nodeSdId = nodeDataWithSdId.sdId ?? activeSdId ?? '';
-
-            return (
-              <div ref={handleRef as React.RefObject<HTMLDivElement>}>
-                <DroppableFolderNode
-                  folderId={nodeId}
-                  folderSdId={nodeSdId}
-                  onDrop={(noteIds, targetFolderId, sourceSdId) => {
-                    void handleNoteDrop(noteIds, targetFolderId, sourceSdId);
-                  }}
-                  onTaskDrop={(taskId, targetFolderId) => {
-                    void handleTaskDrop(taskId, targetFolderId);
-                  }}
-                  isSpecial={isSpecialNode || isSDNode}
-                >
-                  {nodeContent}
-                </DroppableFolderNode>
-              </div>
-            );
-          }}
+          dragPreviewRender={(monitorProps) => <FolderDragPreview text={monitorProps.item.text} />}
+          placeholderRender={(_node, { depth }) => <DropPlaceholder depth={depth} />}
+          render={(node, { depth, onToggle, isDropTarget, handleRef }) => (
+            <FolderTreeNode
+              node={node}
+              depth={depth}
+              isDropTarget={isDropTarget}
+              handleRef={handleRef}
+              onToggle={onToggle}
+              selectedFolderId={selectedFolderId}
+              expandedFolderIds={expandedFolderIds}
+              treeData={treeData}
+              noteCounts={noteCounts}
+              isMultiSDMode={isMultiSDMode}
+              activeSdId={activeSdId}
+              onSelect={handleSelect}
+              onContextMenu={handleContextMenu}
+              onSdContextMenu={handleSdContextMenu}
+              onToggleExpand={handleToggle}
+              onNoteDrop={(noteIds, targetFolderId, sourceSdId) => {
+                void handleNoteDrop(noteIds, targetFolderId, sourceSdId);
+              }}
+              onTaskDrop={(taskId, targetFolderId) => {
+                void handleTaskDrop(taskId, targetFolderId);
+              }}
+            />
+          )}
         />
       </Box>
 

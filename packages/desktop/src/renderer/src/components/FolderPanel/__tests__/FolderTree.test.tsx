@@ -401,7 +401,7 @@ describe('FolderTree', () => {
 });
 
 // Import sortNodes for unit testing
-import { sortNodes } from '../FolderTree';
+import { sortNodes } from '../FolderTreeUtils';
 import type { NodeModel } from '@minoru/react-dnd-treeview';
 
 describe('sortNodes', () => {

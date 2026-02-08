@@ -1,0 +1,301 @@
+/**
+ * FolderTreeNode Component
+ *
+ * Renders individual tree nodes for FolderTree component.
+ * Extracted from FolderTree.tsx for modularity.
+ */
+
+import { type FC, type MouseEvent } from 'react';
+import { Box, Typography, ListItemButton, ListItemText, Chip } from '@mui/material';
+import { type NodeModel } from '@minoru/react-dnd-treeview';
+import { DroppableFolderNode } from './DroppableFolderNode';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import FolderIcon from '@mui/icons-material/Folder';
+import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import StorageIcon from '@mui/icons-material/Storage';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+
+// ============================================================================
+// Types
+// ============================================================================
+
+export interface FolderTreeNodeProps {
+  node: NodeModel;
+  depth: number;
+  isDropTarget: boolean;
+  handleRef: React.RefObject<HTMLDivElement | null>;
+  onToggle: () => void;
+  // State from parent
+  selectedFolderId?: string | null | undefined;
+  expandedFolderIds: string[];
+  treeData: NodeModel[];
+  noteCounts: Map<string, number>;
+  isMultiSDMode: boolean;
+  activeSdId?: string | undefined;
+  // Callbacks
+  onSelect: (node: NodeModel) => void;
+  onContextMenu: (event: MouseEvent<HTMLElement>, folderId: string) => void;
+  onSdContextMenu: (event: MouseEvent<HTMLElement>, sdId: string, sdName: string) => void;
+  onToggleExpand: (nodeId: string | number, isOpen: boolean) => void;
+  onNoteDrop: (noteIds: string[], targetFolderId: string, sourceSdId?: string) => void;
+  onTaskDrop: (taskId: string, targetFolderId: string) => void;
+}
+
+// ============================================================================
+// Components
+// ============================================================================
+
+/**
+ * Spacer node for SD reordering drop targets
+ */
+export const SpacerNode: FC<{
+  nodeId: string;
+  isDropTarget: boolean;
+}> = ({ nodeId, isDropTarget }) => {
+  return (
+    <Box
+      data-testid={`folder-tree-node-${nodeId}`}
+      sx={{
+        height: isDropTarget ? 8 : 4,
+        backgroundColor: isDropTarget ? 'primary.main' : 'transparent',
+        transition: 'all 0.2s ease',
+        mx: 1,
+        borderRadius: 1,
+      }}
+    />
+  );
+};
+
+/**
+ * Main tree node component
+ */
+export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
+  node,
+  depth,
+  isDropTarget,
+  handleRef,
+  onToggle,
+  selectedFolderId,
+  expandedFolderIds,
+  treeData,
+  noteCounts,
+  isMultiSDMode,
+  activeSdId,
+  onSelect,
+  onContextMenu,
+  onSdContextMenu,
+  onToggleExpand,
+  onNoteDrop,
+  onTaskDrop,
+}) => {
+  const nodeId = String(node.id);
+
+  // Handle spacer nodes
+  if (nodeId === 'sd-spacer-top' || nodeId === 'sd-spacer-bottom') {
+    return <SpacerNode nodeId={nodeId} isDropTarget={isDropTarget} />;
+  }
+
+  const isSelected = nodeId === selectedFolderId;
+  const isExpanded = expandedFolderIds.includes(nodeId);
+  const noExpand = (node.data as { noExpand?: boolean }).noExpand ?? false;
+  const nodeData = node.data as {
+    isSD?: boolean;
+    isActive?: boolean;
+    path?: string;
+    isSpecial?: boolean;
+    sdId?: string;
+  };
+  const isSDNode = nodeData.isSD ?? false;
+  const isActiveSD = nodeData.isActive ?? false;
+  const isSpecialNode = nodeData.isSpecial ?? false;
+
+  // Check if this node has children
+  const hasChildren = treeData.some((n) => n.parent === node.id);
+
+  // Determine if this node belongs to the active SD (for test selectors)
+  const belongsToActiveSD =
+    isMultiSDMode &&
+    activeSdId &&
+    ((isSDNode && nodeData.sdId === activeSdId) ||
+      (!isSDNode && nodeData.sdId === activeSdId) ||
+      (nodeId.includes(':') && nodeId.split(':')[1] === activeSdId));
+
+  // Get the SD ID for this node (for task drop validation)
+  const nodeSdId = nodeData.sdId ?? activeSdId ?? '';
+
+  const nodeContent = (
+    <ListItemButton
+      dense
+      data-testid={`folder-tree-node-${nodeId}`}
+      data-active-sd={belongsToActiveSD ? 'true' : undefined}
+      aria-label={node.text}
+      sx={{
+        pl: depth * 2,
+        py: 0,
+        minHeight: 0,
+        height: 26, // Force compact height
+        backgroundColor: isDropTarget
+          ? 'primary.light'
+          : isSelected
+            ? 'action.selected'
+            : isSDNode && isActiveSD
+              ? 'action.hover'
+              : 'transparent',
+        borderLeft: isDropTarget ? 3 : isActiveSD && isSDNode ? 3 : 0,
+        borderColor: isDropTarget
+          ? 'primary.main'
+          : isActiveSD && isSDNode
+            ? 'primary.main'
+            : 'transparent',
+        '&:hover': {
+          backgroundColor: 'action.hover',
+        },
+        fontWeight: isSDNode ? 600 : 400,
+      }}
+      onClick={() => {
+        onSelect(node);
+      }}
+      onContextMenu={(e) => {
+        if (isSDNode) {
+          // SD nodes get their own context menu with Rename option
+          const sdId = nodeData.sdId;
+          if (sdId) {
+            onSdContextMenu(e, sdId, node.text);
+          }
+        } else {
+          onContextMenu(e, String(node.id));
+        }
+      }}
+    >
+      {/* Expand/collapse chevron */}
+      {(node.droppable ?? isSDNode) && !noExpand && hasChildren && (
+        <Box
+          component="span"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle();
+            onToggleExpand(node.id, !isExpanded);
+          }}
+          sx={{ mr: 0.5, cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+        >
+          {isExpanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+        </Box>
+      )}
+      {((!node.droppable && !isSDNode) || noExpand || !hasChildren) && (
+        <Box sx={{ width: 24, mr: 0.5 }} />
+      )}
+
+      {/* Icon */}
+      <Box sx={{ mr: 1, display: 'flex', alignItems: 'center' }}>
+        {isSDNode ? (
+          <StorageIcon fontSize="small" color={isActiveSD ? 'primary' : 'action'} />
+        ) : node.droppable ? (
+          isExpanded ? (
+            <FolderOpenIcon fontSize="small" />
+          ) : (
+            <FolderIcon fontSize="small" />
+          )
+        ) : null}
+      </Box>
+
+      {/* Text and active indicator */}
+      <ListItemText primary={node.text} />
+
+      {/* Note count badge */}
+      {(() => {
+        const count = noteCounts.get(String(node.id));
+        return (
+          count !== undefined &&
+          count > 0 && (
+            <Chip
+              label={count}
+              size="small"
+              sx={{
+                ml: 1,
+                height: 20,
+                backgroundColor: 'action.hover',
+                color: 'text.secondary',
+                fontSize: '0.75rem',
+              }}
+            />
+          )
+        );
+      })()}
+
+      {isSDNode && isActiveSD && (
+        <Chip
+          label="Active"
+          size="small"
+          color="primary"
+          icon={<CheckCircleIcon />}
+          sx={{ ml: 1, height: 20 }}
+        />
+      )}
+    </ListItemButton>
+  );
+
+  // All nodes need handleRef for @minoru/react-dnd-treeview drag-and-drop to work
+  return (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    <div ref={handleRef as any}>
+      <DroppableFolderNode
+        folderId={nodeId}
+        folderSdId={nodeSdId}
+        onDrop={onNoteDrop}
+        onTaskDrop={onTaskDrop}
+        isSpecial={isSpecialNode || isSDNode}
+      >
+        {nodeContent}
+      </DroppableFolderNode>
+    </div>
+  );
+};
+
+// ============================================================================
+// Drag Preview Component
+// ============================================================================
+
+export interface DragPreviewProps {
+  text: string;
+}
+
+export const FolderDragPreview: FC<DragPreviewProps> = ({ text }) => {
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        padding: '4px 8px',
+        backgroundColor: 'primary.light',
+        borderRadius: 1,
+        opacity: 0.8,
+      }}
+    >
+      <FolderIcon fontSize="small" sx={{ mr: 1 }} />
+      <Typography variant="body2">{text}</Typography>
+    </Box>
+  );
+};
+
+// ============================================================================
+// Placeholder Component
+// ============================================================================
+
+export interface PlaceholderProps {
+  depth: number;
+}
+
+export const DropPlaceholder: FC<PlaceholderProps> = ({ depth }) => {
+  return (
+    <Box
+      sx={{
+        height: '2px',
+        backgroundColor: 'primary.main',
+        marginLeft: `${depth * 24 + 8}px`,
+        marginRight: '8px',
+        borderRadius: '1px',
+      }}
+    />
+  );
+};

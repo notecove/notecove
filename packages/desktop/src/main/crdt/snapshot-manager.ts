@@ -154,7 +154,10 @@ export class SnapshotManager {
           // CRITICAL: await this to ensure doc and vector clock are captured atomically
           const { state: encodedState, vectorClock } = await state.snapshot.getSnapshot();
 
-          console.log(`[SnapshotManager] Saving snapshot for ${noteId}, vector clock:`, vectorClock);
+          console.log(
+            `[SnapshotManager] Saving snapshot for ${noteId}, vector clock:`,
+            vectorClock
+          );
 
           // Save snapshot to DB using the encoded state we got atomically from getSnapshot()
           // This ensures the encoded state and vector clock are perfectly paired
@@ -314,7 +317,10 @@ export class SnapshotManager {
           await this.storageManager.saveNoteSnapshot(state.sdId, noteId, encodedState, vectorClock);
           state.editCount = 0;
         } catch (error) {
-          console.error(`[SnapshotManager] Failed to create shutdown snapshot for ${noteId}:`, error);
+          console.error(
+            `[SnapshotManager] Failed to create shutdown snapshot for ${noteId}:`,
+            error
+          );
           // Continue with other notes
         }
       }
