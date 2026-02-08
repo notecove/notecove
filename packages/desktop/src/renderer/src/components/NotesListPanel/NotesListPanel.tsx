@@ -5,7 +5,7 @@
  * Phase 2.5.1: Basic read-only display.
  */
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Box, Typography, List, Button, Divider } from '@mui/material';
 import {
   DeleteNoteDialog,
@@ -15,7 +15,7 @@ import {
 } from './NotesListPanelDialogs';
 import { NoteContextMenu, TaskContextMenu } from './NotesListPanelContextMenus';
 import { DraggableNoteItem } from './DraggableNoteItem';
-import { extractTags, getFolderPathForNote } from '@notecove/shared';
+import { getFolderPathForNote } from '@notecove/shared';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { ExportProgressDialog } from '../ExportProgressDialog/ExportProgressDialog';
 import { FolderPickerDialog } from '../FolderPickerDialog';
@@ -48,6 +48,7 @@ import {
   useNoteContextMenu,
   useNoteEvents,
   useTaskContextMenu,
+  useNotesData,
 } from './hooks';
 
 interface NotesListPanelProps {
@@ -83,9 +84,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Get window state hook for reporting visible notes
   const { reportVisibleNotes } = useWindowState();
 
+  // Notes state is managed here to allow proper integration with filtering hook
   const [notes, setNotes] = useState<Note[]>([]);
-  // Note: selectedFolderId is now passed as prop for window isolation
-  const [loading, setLoading] = useState(true);
 
   // Determine folder type for different behaviors (using imported helpers)
   const isAllNotes = isAllNotesFolder(selectedFolderId);
@@ -110,7 +110,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     : isRecentlyDeleted
       ? deletedTasksLoading
       : folderTasksLoading;
-  const [error, setError] = useState<string | null>(null);
   // Folders for building folder paths - removed, now using StorageDirectoryContext
   const [creating, setCreating] = useState(false);
   // Create Task Dialog state
@@ -118,8 +117,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
   // Storage Directory context for cross-SD folder path display
   const { getSdName, getAllFolders, refresh: refreshStorageDirectories } = useStorageDirectories();
-  // Track previous SD ID to detect actual SD changes (not initial load)
-  const previousSdIdRef = useRef<string | undefined>(undefined);
 
   // Use filtering hook for search, view filter, and date filter
   const {
@@ -141,6 +138,30 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     saveSearchQuery,
     loadSearchQuery,
   } = useNotesListFiltering({ notes, tasks });
+
+  // Use notes data hook for fetching and searching
+  const {
+    loading,
+    error,
+    setError,
+    performSearch,
+    fetchNotes,
+    handleSearchChange,
+    handleClearSearch,
+  } = useNotesData({
+    activeSdId,
+    selectedFolderId,
+    tagFilters,
+    setNotes,
+    searchQueryRef,
+    searchTimeoutRef,
+    setSearchQuery,
+    setIsSearching,
+    setSearchTasks,
+    saveSearchQuery,
+    searchInputRef,
+    refreshStorageDirectories,
+  });
 
   // Use selection hook for multi-select
   const {
@@ -178,164 +199,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Export progress dialog state
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [isExporting, setIsExporting] = useState(false);
-
-  // Note: selectedFolderId loading is now handled by App.tsx for window isolation
-
-  // Load folders for the active SD (for displaying folder paths in notes list)
-  // Folders are now loaded via StorageDirectoryContext - no need for local folder loading
-  const loadFolders = useCallback(async () => {
-    // Kept as no-op for backward compatibility with useEffect dependencies
-  }, []);
-
-  // Perform unified search (notes and tasks)
-  const performSearch = useCallback(async (query: string) => {
-    setLoading(true);
-    setError(null);
-    setIsSearching(true);
-
-    try {
-      const searchResults = await window.electronAPI.note.searchUnified(query, 50);
-
-      // Separate note and task results
-      const noteResults: Note[] = [];
-      const taskResults: TaskCache[] = [];
-
-      for (const result of searchResults) {
-        if (result.type === 'note') {
-          noteResults.push({
-            id: result.noteId,
-            title: result.title,
-            sdId: result.sdId,
-            folderId: result.folderId,
-            created: result.created,
-            modified: result.modified,
-            deleted: false,
-            pinned: false,
-            contentPreview: result.snippet,
-            contentText: result.snippet,
-          });
-        } else {
-          // Task result - convert to TaskCache format
-          taskResults.push({
-            id: result.taskId,
-            title: result.title,
-            sdId: result.sdId,
-            folderId: result.folderId,
-            created: result.created,
-            modified: result.modified,
-            deleted: false,
-            pinned: false,
-            projectId: result.projectId,
-            stateId: result.stateId,
-            priority: result.priority,
-            typeId: null,
-            color: null,
-            parentTaskId: null,
-            contentPreview: result.snippet,
-            stateName: result.stateName,
-            stateColor: result.stateColor,
-            isTerminal: false,
-            typeName: null,
-            childCount: 0,
-            hasUncompletedBlockers: false,
-            projectSlugPrefix: result.projectSlugPrefix,
-          });
-        }
-      }
-
-      setNotes(noteResults);
-      setSearchTasks(taskResults);
-    } catch (err) {
-      console.error('Failed to search:', err);
-      setError(err instanceof Error ? err.message : 'Failed to search');
-      setNotes([]);
-      setSearchTasks([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Note: selectedNoteId is now window-local state, not persisted globally
-
-  // Fetch notes for the selected folder
-  const fetchNotes = useCallback(
-    async (folderId: string | null) => {
-      if (!activeSdId) {
-        setLoading(true); // Show loading until SD is available
-        return;
-      }
-      setLoading(true);
-      setError(null);
-      setIsSearching(false);
-      setSearchTasks([]); // Clear search result tasks
-
-      try {
-        let notesList: Note[];
-
-        if (folderId === 'all-notes' || folderId?.startsWith('all-notes:') || folderId === null) {
-          // Fetch all notes for the SD
-          notesList = await window.electronAPI.note.list(activeSdId);
-        } else {
-          // Fetch notes for specific folder
-          notesList = await window.electronAPI.note.list(activeSdId, folderId);
-        }
-
-        // Filter by tag filters if any (AND logic for includes, AND logic for excludes)
-        if (Object.keys(tagFilters).length > 0) {
-          // Get all tags to map tag IDs to tag names
-          const allTags = await window.electronAPI.tag.getAll();
-          const tagIdToName = new Map(allTags.map((t) => [t.id, t.name]));
-
-          // Separate includes and excludes
-          const includeTags: string[] = [];
-          const excludeTags: string[] = [];
-          for (const [tagId, filterType] of Object.entries(tagFilters)) {
-            const tagName = tagIdToName.get(tagId)?.toLowerCase();
-            if (tagName) {
-              if (filterType === 'include') {
-                includeTags.push(tagName);
-              } else {
-                // filterType === 'exclude'
-                excludeTags.push(tagName);
-              }
-            }
-          }
-
-          // Filter notes using AND logic
-          notesList = notesList.filter((note) => {
-            // Extract tags from note content
-            const noteTags = extractTags(note.contentText);
-            const noteTagsLower = noteTags.map((t) => t.toLowerCase());
-
-            // Check includes: note must have ALL include tags (AND logic)
-            const hasAllIncludes = includeTags.every((tag) => noteTagsLower.includes(tag));
-
-            // Check excludes: note must NOT have ANY exclude tags (AND logic - all excludes satisfied)
-            const hasNoExcludes = excludeTags.every((tag) => !noteTagsLower.includes(tag));
-
-            return hasAllIncludes && hasNoExcludes;
-          });
-        }
-
-        // Sort by pinned status first, then by modified date (newest first)
-        notesList.sort((a, b) => {
-          if (a.pinned !== b.pinned) {
-            return a.pinned ? -1 : 1; // Pinned notes come first
-          }
-          return b.modified - a.modified; // Within each group, sort by modified date
-        });
-
-        setNotes(notesList);
-      } catch (err) {
-        console.error('Failed to fetch notes:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load notes');
-        setNotes([]);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [activeSdId, tagFilters]
-  );
 
   // Use note context menu hook
   const {
@@ -404,67 +267,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     [onNoteSelect, onTaskSelect, clearSelection]
   );
 
-  // Handle search input change
-  const handleSearchChange = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const query = event.target.value;
-      setSearchQuery(query);
-
-      // Clear existing timeout
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current);
-      }
-
-      // Save query to app state
-      void saveSearchQuery(query);
-
-      // Debounce search with 300ms delay
-      if (query.trim()) {
-        searchTimeoutRef.current = setTimeout(() => {
-          void performSearch(query.trim());
-        }, 300);
-      } else {
-        // Clear search, show folder contents
-        setIsSearching(false);
-        if (selectedFolderId !== null) {
-          void fetchNotes(selectedFolderId);
-        }
-      }
-    },
-    [saveSearchQuery, performSearch, selectedFolderId, fetchNotes]
-  );
-
-  // Handle clear search
-  const handleClearSearch = useCallback(() => {
-    setSearchQuery('');
-    void saveSearchQuery('');
-    setIsSearching(false);
-    if (selectedFolderId !== null) {
-      void fetchNotes(selectedFolderId);
-    }
-  }, [saveSearchQuery, selectedFolderId, fetchNotes]);
-
-  // Listen for "Find Note" (⇧⌘F / menu:find) to clear search and focus input
-  useEffect(() => {
-    const handleClearAndFocus = () => {
-      setSearchQuery('');
-      void saveSearchQuery('');
-      setIsSearching(false);
-      if (selectedFolderId !== null) {
-        void fetchNotes(selectedFolderId);
-      }
-      // Focus the search input after clearing
-      setTimeout(() => {
-        searchInputRef.current?.focus();
-      }, 0);
-    };
-
-    window.addEventListener('notecove:clearAndFocusSearch', handleClearAndFocus);
-    return () => {
-      window.removeEventListener('notecove:clearAndFocusSearch', handleClearAndFocus);
-    };
-  }, [saveSearchQuery, selectedFolderId, fetchNotes]);
-
   // Handle note creation
   const handleCreateNote = useCallback(async () => {
     if (creating) return; // Prevent double-clicks
@@ -505,44 +307,10 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
   }, [creating, selectedFolderId, onNoteSelect, fetchNotes, activeSdId, onNoteCreated]);
 
-  // Load search query and folders on mount (selectedFolderId is passed as prop)
+  // Load search query on mount (selectedFolderId is passed as prop)
   useEffect(() => {
     void loadSearchQuery();
-    void loadFolders();
-  }, [loadSearchQuery, loadFolders]);
-
-  // Reload folders and clear search when active SD changes
-  // Note: selectedFolderId is managed by parent (App.tsx) for window isolation
-  useEffect(() => {
-    void loadFolders();
-
-    // Only clear search when SD actually changes (not on initial load)
-    // Skip when: previousSdIdRef.current is undefined (first render)
-    const isActualSdChange =
-      previousSdIdRef.current !== undefined && previousSdIdRef.current !== activeSdId;
-
-    if (isActualSdChange) {
-      setSearchQuery('');
-      void saveSearchQuery('');
-      setIsSearching(false);
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current);
-        searchTimeoutRef.current = null;
-      }
-      // Refresh SD context to pick up any new/renamed SDs
-      void refreshStorageDirectories();
-    }
-
-    // Update the ref to track the current SD
-    previousSdIdRef.current = activeSdId;
-  }, [activeSdId, loadFolders, saveSearchQuery, refreshStorageDirectories]);
-
-  // Fetch notes when selected folder, active SD, or tag filters change (only if not searching)
-  useEffect(() => {
-    if (selectedFolderId !== null && !searchQuery.trim()) {
-      void fetchNotes(selectedFolderId);
-    }
-  }, [selectedFolderId, searchQuery, fetchNotes]);
+  }, [loadSearchQuery]);
 
   // Trigger search when searchQuery changes (loaded from app state)
   useEffect(() => {
@@ -555,24 +323,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, selectedFolderId]);
-
-  // Listen for external search requests (e.g., from mention popover "Find notes mentioning this person")
-  useEffect(() => {
-    const handleExternalSearch = (event: CustomEvent<{ query: string }>) => {
-      const { query } = event.detail;
-      console.log('[NotesListPanel] External search request:', query);
-      setSearchQuery(query);
-      void saveSearchQuery(query);
-      void performSearch(query);
-    };
-
-    window.addEventListener('notecove:searchNotes', handleExternalSearch as EventListener);
-    return () => {
-      window.removeEventListener('notecove:searchNotes', handleExternalSearch as EventListener);
-    };
-  }, [performSearch, saveSearchQuery]);
-
-  // Note: Polling removed - selectedFolderId is now passed as prop for window isolation
 
   // NOTE: We intentionally DON'T clear the selected note when changing folders
   // This allows users to browse folders while keeping their current note open in the editor
@@ -600,63 +350,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }));
     reportVisibleNotes(visibleNotes);
   }, [notes, reportVisibleNotes]);
-
-  // Handle SD deletion - clear notes list and search if viewing deleted SD
-  useEffect(() => {
-    const unsubscribeSdUpdated = window.electronAPI.sd.onUpdated((data) => {
-      if (data.operation !== 'delete') {
-        return;
-      }
-
-      const deletedSdId = data.sdId;
-      console.log('[NotesListPanel] SD deleted:', deletedSdId);
-
-      // If we're viewing the deleted SD, clear everything
-      if (activeSdId === deletedSdId) {
-        console.log('[NotesListPanel] Clearing notes list - viewing deleted SD');
-        setNotes([]);
-        setSearchQuery('');
-        void saveSearchQuery('');
-        setIsSearching(false);
-
-        // Cancel any pending search timeout
-        if (searchTimeoutRef.current) {
-          clearTimeout(searchTimeoutRef.current);
-          searchTimeoutRef.current = null;
-        }
-      }
-    });
-
-    return () => {
-      unsubscribeSdUpdated();
-    };
-  }, [activeSdId, saveSearchQuery]);
-
-  // Clear search when folder selection changes (but not on initial load)
-  // This replaces the old folder:selected broadcast listener
-  const previousFolderIdRef = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    // Skip initial render (undefined means first render)
-    if (previousFolderIdRef.current === undefined) {
-      previousFolderIdRef.current = selectedFolderId;
-      return;
-    }
-
-    // Only clear if the folder actually changed
-    if (previousFolderIdRef.current !== selectedFolderId) {
-      setSearchQuery('');
-      void saveSearchQuery('');
-      setIsSearching(false);
-
-      // Cancel any pending search timeout
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current);
-        searchTimeoutRef.current = null;
-      }
-
-      previousFolderIdRef.current = selectedFolderId;
-    }
-  }, [selectedFolderId, saveSearchQuery]);
 
   // Handle export trigger from app menu
   useEffect(() => {
