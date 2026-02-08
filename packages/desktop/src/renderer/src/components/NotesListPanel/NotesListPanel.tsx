@@ -42,7 +42,12 @@ import {
   DEFAULT_TAG_FILTERS,
 } from './NotesListPanelUtils';
 import { NotesListPanelHeader } from './NotesListPanelHeader';
-import { useNotesListSelection, useNotesListFiltering, useNoteContextMenu } from './hooks';
+import {
+  useNotesListSelection,
+  useNotesListFiltering,
+  useNoteContextMenu,
+  useNoteEvents,
+} from './hooks';
 
 interface NotesListPanelProps {
   selectedNoteId: string | null;
@@ -114,10 +119,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const { getSdName, getAllFolders, refresh: refreshStorageDirectories } = useStorageDirectories();
   // Track previous SD ID to detect actual SD changes (not initial load)
   const previousSdIdRef = useRef<string | undefined>(undefined);
-  // Debounce timer for re-sorting notes list when modified timestamps change
-  const resortTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  // Debounce timer for re-running search when note events fire during active search
-  const reSearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Use filtering hook for search, view filter, and date filter
   const {
@@ -584,288 +585,18 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // This allows users to browse folders while keeping their current note open in the editor
   // The notes list will update to show notes in the new folder, but the editor stays put
 
-  // Listen for note updates from other windows
-  useEffect(() => {
-    // Helper: re-run the active search if searching, otherwise no-op
-    const reSearchIfActive = () => {
-      const query = searchQueryRef.current.trim();
-      if (isSearchingRef.current && query) {
-        void performSearch(query);
-      }
-    };
-
-    // Helper: debounced re-search for frequent events (e.g. title updates)
-    const debouncedReSearch = () => {
-      if (reSearchTimeoutRef.current) {
-        clearTimeout(reSearchTimeoutRef.current);
-      }
-      reSearchTimeoutRef.current = setTimeout(() => {
-        reSearchIfActive();
-      }, 500);
-    };
-
-    const unsubscribeCreated = window.electronAPI.note.onCreated((data) => {
-      console.log('[NotesListPanel] Note created:', data);
-
-      if (isSearchingRef.current) {
-        // Re-run search to pick up the new note if it matches
-        reSearchIfActive();
-        return;
-      }
-
-      // Refresh notes if it's in the current folder
-      if (
-        selectedFolderId === 'all-notes' ||
-        (data.folderId != null && selectedFolderId === data.folderId)
-      ) {
-        void fetchNotes(selectedFolderId);
-      }
-      // Don't auto-select here - let the creating window handle selection
-    });
-
-    const unsubscribeDeleted = window.electronAPI.note.onDeleted((noteId) => {
-      console.log('[NotesListPanel] Note deleted:', noteId);
-
-      if (isSearchingRef.current) {
-        // Optimistically remove from search results — the note is gone
-        setNotes((prev) => prev.filter((note) => note.id !== noteId));
-        return;
-      }
-
-      // If we're viewing a regular folder (including "All Notes"), remove the note from the list
-      // If we're viewing "Recently Deleted", we need to refetch to show the newly deleted note
-      if (
-        selectedFolderId &&
-        (selectedFolderId === 'recently-deleted' ||
-          selectedFolderId.startsWith('recently-deleted:'))
-      ) {
-        // Refresh the Recently Deleted view to show the new note
-        void fetchNotes(selectedFolderId);
-      } else {
-        // Remove from the current view
-        setNotes((prev) => prev.filter((note) => note.id !== noteId));
-      }
-    });
-
-    const unsubscribeRestored = window.electronAPI.note.onRestored((noteId) => {
-      console.log('[NotesListPanel] Note restored:', noteId);
-
-      if (isSearchingRef.current) {
-        // Re-run search — the restored note may now match
-        reSearchIfActive();
-        return;
-      }
-
-      // If we're viewing "Recently Deleted", remove the note from the list
-      // Otherwise, if we're viewing "All Notes" or the note's folder, refetch to show it
-      if (
-        selectedFolderId &&
-        (selectedFolderId === 'recently-deleted' ||
-          selectedFolderId.startsWith('recently-deleted:'))
-      ) {
-        // Remove from Recently Deleted view
-        setNotes((prev) => prev.filter((note) => note.id !== noteId));
-      } else {
-        // Refresh other views to potentially show the restored note
-        if (selectedFolderId !== null) {
-          void fetchNotes(selectedFolderId);
-        }
-      }
-    });
-
-    const unsubscribePermanentDeleted = window.electronAPI.note.onPermanentDeleted((noteId) => {
-      console.log('[NotesListPanel] Note permanently deleted:', noteId);
-      // Remove from notes list (should only happen in Recently Deleted view)
-      setNotes((prev) => prev.filter((note) => note.id !== noteId));
-    });
-
-    const unsubscribeExternal = window.electronAPI.note.onExternalUpdate((data) => {
-      console.log('[NotesListPanel] External update:', data);
-
-      if (isSearchingRef.current) {
-        // Re-run search to reflect external changes
-        reSearchIfActive();
-        return;
-      }
-
-      // Refresh notes list
-      if (selectedFolderId !== null) {
-        void fetchNotes(selectedFolderId);
-      }
-    });
-
-    const unsubscribeTitleUpdated = window.electronAPI.note.onTitleUpdated((data) => {
-      // Update title, modified timestamp, and contentPreview in notes list without refetching
-      setNotes((prevNotes) => {
-        const noteIndex = prevNotes.findIndex((note) => note.id === data.noteId);
-        if (noteIndex !== -1) {
-          const updatedNotes = [...prevNotes];
-          updatedNotes[noteIndex] = {
-            ...updatedNotes[noteIndex]!,
-            title: data.title,
-            modified: data.modified,
-            // Update contentPreview if provided (snippet update)
-            ...(data.contentPreview !== undefined && { contentPreview: data.contentPreview }),
-          };
-          return updatedNotes;
-        }
-        return prevNotes;
-      });
-
-      if (isSearchingRef.current) {
-        // Title change could affect search matching — debounced re-search
-        debouncedReSearch();
-      } else {
-        // Debounce the re-sort to avoid flicker during rapid edits
-        if (resortTimeoutRef.current) {
-          clearTimeout(resortTimeoutRef.current);
-        }
-        resortTimeoutRef.current = setTimeout(() => {
-          setNotes((prevNotes) => {
-            const sorted = [...prevNotes];
-            sorted.sort((a, b) => {
-              if (a.pinned !== b.pinned) {
-                return a.pinned ? -1 : 1;
-              }
-              return b.modified - a.modified;
-            });
-            return sorted;
-          });
-        }, 500);
-      }
-    });
-
-    // Listen for modified timestamp updates to re-sort the notes list
-    const unsubscribeModifiedUpdated = window.electronAPI.note.onModifiedUpdated((data) => {
-      // Update modified timestamp in notes list
-      setNotes((prevNotes) => {
-        const noteIndex = prevNotes.findIndex((note) => note.id === data.noteId);
-        if (noteIndex !== -1) {
-          const updatedNotes = [...prevNotes];
-          updatedNotes[noteIndex] = {
-            ...updatedNotes[noteIndex]!,
-            modified: data.modified,
-          };
-          return updatedNotes;
-        }
-        return prevNotes;
-      });
-
-      // Debounce the re-sort to avoid flicker during rapid edits
-      if (resortTimeoutRef.current) {
-        clearTimeout(resortTimeoutRef.current);
-      }
-      resortTimeoutRef.current = setTimeout(() => {
-        setNotes((prevNotes) => {
-          const sorted = [...prevNotes];
-          sorted.sort((a, b) => {
-            if (a.pinned !== b.pinned) {
-              return a.pinned ? -1 : 1;
-            }
-            return b.modified - a.modified;
-          });
-          return sorted;
-        });
-      }, 500);
-    });
-
-    const unsubscribePinned = window.electronAPI.note.onPinned((data) => {
-      console.log('[NotesListPanel] Note pin toggled:', data);
-      // Update pinned status in notes list and re-sort
-      setNotes((prevNotes) => {
-        const updated = prevNotes.map((note) =>
-          note.id === data.noteId ? { ...note, pinned: data.pinned } : note
-        );
-        // Re-sort with pinned notes first, then by modified date
-        updated.sort((a, b) => {
-          if (a.pinned !== b.pinned) {
-            return a.pinned ? -1 : 1;
-          }
-          return b.modified - a.modified;
-        });
-        return updated;
-      });
-    });
-
-    const unsubscribeMoved = window.electronAPI.note.onMoved((data) => {
-      console.log('[NotesListPanel] Note moved:', data);
-
-      // Remove the moved note from multi-select if it's selected
-      setSelectedNoteIds((prev) => {
-        if (prev.has(data.noteId)) {
-          const newSet = new Set(prev);
-          newSet.delete(data.noteId);
-          // If this was the last selected note, clear the lastSelectedIndex
-          if (newSet.size === 0) {
-            lastSelectedIndexRef.current = -1;
-          }
-          return newSet;
-        }
-        return prev;
-      });
-
-      if (isSearchingRef.current) {
-        // Search is global (not folder-scoped), so don't remove the note.
-        // Re-run search to reflect the move (e.g., folder path update).
-        reSearchIfActive();
-        return;
-      }
-
-      // Update note in list based on move
-      setNotes((prevNotes) => {
-        const note = prevNotes.find((n) => n.id === data.noteId);
-        if (!note) return prevNotes;
-
-        // Normalize newFolderId: empty string means root (null)
-        const newFolderId = data.newFolderId === '' ? null : data.newFolderId;
-
-        // If we're viewing "All Notes" (can be 'all-notes' or 'all-notes:sdId'),
-        // keep the note in the list and update its folderId so folder path displays correctly
-        if (selectedFolderId === 'all-notes' || selectedFolderId?.startsWith('all-notes:')) {
-          return prevNotes.map((n) => (n.id === data.noteId ? { ...n, folderId: newFolderId } : n));
-        }
-
-        // If the note is moving OUT of the current folder, remove it
-        if (selectedFolderId === data.oldFolderId) {
-          return prevNotes.filter((n) => n.id !== data.noteId);
-        }
-
-        // If the note is moving INTO the current folder, refresh to show it
-        if (selectedFolderId === data.newFolderId) {
-          void fetchNotes(selectedFolderId);
-        }
-
-        return prevNotes;
-      });
-    });
-
-    return () => {
-      unsubscribeCreated();
-      unsubscribeDeleted();
-      unsubscribeRestored();
-      unsubscribePermanentDeleted();
-      unsubscribeExternal();
-      unsubscribeTitleUpdated();
-      unsubscribeModifiedUpdated();
-      unsubscribePinned();
-      unsubscribeMoved();
-      // Clear the re-sort timer on cleanup
-      if (resortTimeoutRef.current) {
-        clearTimeout(resortTimeoutRef.current);
-        resortTimeoutRef.current = null;
-      }
-      // Clear the re-search timer on cleanup
-      if (reSearchTimeoutRef.current) {
-        clearTimeout(reSearchTimeoutRef.current);
-        reSearchTimeoutRef.current = null;
-      }
-      // Clear the search input debounce timer on cleanup
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current);
-        searchTimeoutRef.current = null;
-      }
-    };
-  }, [selectedFolderId, fetchNotes, onNoteSelect, performSearch]);
+  // Listen for note updates from other windows via hook
+  useNoteEvents({
+    selectedFolderId,
+    fetchNotes,
+    performSearch,
+    setNotes,
+    setSelectedNoteIds,
+    lastSelectedIndexRef,
+    isSearchingRef,
+    searchQueryRef,
+    searchTimeoutRef,
+  });
 
   // Report visible notes to main process for polling group prioritization
   // This helps the sync system prioritize notes that are visible in any window's notes list
