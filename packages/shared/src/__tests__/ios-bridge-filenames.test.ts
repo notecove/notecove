@@ -3,7 +3,7 @@
  * Ensures cross-platform compatibility with desktop format.
  */
 
-import bridge from '../ios-bridge.js';
+import bridge from '../ios-bridge/index.js';
 
 describe('iOS CRDT log filename format', () => {
   describe('generateLogFilename', () => {
