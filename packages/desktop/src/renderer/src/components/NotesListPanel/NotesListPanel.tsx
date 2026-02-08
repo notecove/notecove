@@ -54,68 +54,19 @@ import { useFolderTasks, useAllTasks, useDeletedTasks } from '../../hooks/useTas
 import { DraggableTaskCard } from './DraggableTaskCard';
 import { CreateTaskDialog } from '../CreateTaskDialog';
 import type { TaskCache } from '../../types/electron';
-
-interface Note {
-  id: string;
-  title: string;
-  sdId: string;
-  folderId: string | null;
-  created: number;
-  modified: number;
-  deleted: boolean;
-  pinned: boolean;
-  contentPreview: string;
-  contentText: string;
-}
-
-/** View filter for showing notes, tasks, or both */
-type ViewFilter = 'all' | 'notes' | 'tasks';
-
-/** Date filter presets for filtering by modified timestamp */
-type DateFilter = 'any' | 'today' | 'week' | 'month' | 'quarter';
-
-/** Get the cutoff timestamp for a date filter */
-function getDateFilterCutoff(filter: DateFilter): number | null {
-  if (filter === 'any') return null;
-
-  const now = Date.now();
-  const day = 24 * 60 * 60 * 1000;
-
-  switch (filter) {
-    case 'today':
-      // Start of today
-      return now - (now % day);
-    case 'week':
-      return now - 7 * day;
-    case 'month':
-      return now - 30 * day;
-    case 'quarter':
-      return now - 90 * day;
-    default:
-      return null;
-  }
-}
-
-/** Build folder path string from folder ID by traversing parent folders */
-function buildFolderPath(
-  folderId: string,
-  folders: { id: string; name: string; parentId: string | null }[]
-): string {
-  const folder = folders.find((f) => f.id === folderId);
-  if (!folder) return '';
-
-  const pathParts: string[] = [folder.name];
-  let currentParentId = folder.parentId;
-
-  while (currentParentId) {
-    const parentFolder = folders.find((f) => f.id === currentParentId);
-    if (!parentFolder) break;
-    pathParts.unshift(parentFolder.name);
-    currentParentId = parentFolder.parentId;
-  }
-
-  return pathParts.join(' / ');
-}
+import {
+  type Note,
+  type ViewFilter,
+  type DateFilter,
+  getDateFilterCutoff,
+  buildFolderPath,
+  truncatePreview,
+  formatDate,
+  isAllNotesFolder,
+  isRecentlyDeletedFolder,
+  isSpecialFolder as isSpecialFolderCheck,
+  DEFAULT_TAG_FILTERS,
+} from './NotesListPanelUtils';
 
 interface NotesListPanelProps {
   selectedNoteId: string | null;
@@ -133,10 +84,6 @@ interface NotesListPanelProps {
   /** Callback when a task is selected */
   onTaskSelect?: (taskId: string | null) => void;
 }
-
-// Default empty object for tagFilters - must be defined outside component
-// to maintain referential equality across renders
-const DEFAULT_TAG_FILTERS: Record<string, 'include' | 'exclude'> = {};
 
 export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   selectedNoteId,
@@ -164,27 +111,25 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Date filter for filtering by modified timestamp
   const [dateFilter, setDateFilter] = useState<DateFilter>('any');
 
-  // Determine folder type for different behaviors
-  const isAllNotesFolder =
-    selectedFolderId === 'all-notes' || selectedFolderId?.startsWith('all-notes:');
-  const isRecentlyDeleted =
-    selectedFolderId === 'recently-deleted' || selectedFolderId?.startsWith('recently-deleted:');
-  // isSpecialFolder is only for null (no folder selected) - recently-deleted should show view filter like all-notes
-  const isSpecialFolder = selectedFolderId === null;
+  // Determine folder type for different behaviors (using imported helpers)
+  const isAllNotes = isAllNotesFolder(selectedFolderId);
+  const isRecentlyDeleted = isRecentlyDeletedFolder(selectedFolderId);
+  // isSpecial is only for null (no folder selected) - recently-deleted should show view filter like all-notes
+  const isSpecial = isSpecialFolderCheck(selectedFolderId);
 
   // Fetch tasks: use appropriate hook based on folder type
   const { tasks: folderTasks, loading: folderTasksLoading } = useFolderTasks(
-    isSpecialFolder || isAllNotesFolder || isRecentlyDeleted ? null : selectedFolderId
+    isSpecial || isAllNotes || isRecentlyDeleted ? null : selectedFolderId
   );
   const { tasks: allTasks, loading: allTasksLoading } = useAllTasks(
-    isAllNotesFolder ? (activeSdId ?? null) : null
+    isAllNotes ? (activeSdId ?? null) : null
   );
   const { tasks: deletedTasks, loading: deletedTasksLoading } = useDeletedTasks(
     isRecentlyDeleted ? (activeSdId ?? null) : null
   );
   // Use appropriate tasks based on folder type
-  const tasks = isAllNotesFolder ? allTasks : isRecentlyDeleted ? deletedTasks : folderTasks;
-  const tasksLoading = isAllNotesFolder
+  const tasks = isAllNotes ? allTasks : isRecentlyDeleted ? deletedTasks : folderTasks;
+  const tasksLoading = isAllNotes
     ? allTasksLoading
     : isRecentlyDeleted
       ? deletedTasksLoading
@@ -1664,41 +1609,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     lastSelectedIndexRef.current = -1;
   }, []);
 
-  // Format date for display - locale-based timestamps
-  const formatDate = (timestamp: number): string => {
-    const date = new Date(timestamp);
-    const now = new Date();
-
-    // Check if the date is today
-    const isToday =
-      date.getFullYear() === now.getFullYear() &&
-      date.getMonth() === now.getMonth() &&
-      date.getDate() === now.getDate();
-
-    if (isToday) {
-      // Today: show time only
-      return date.toLocaleTimeString(undefined, {
-        hour: 'numeric',
-        minute: '2-digit',
-      });
-    }
-
-    // Not today: show full date and time
-    return date.toLocaleString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-  };
-
-  // Truncate preview text
-  const truncatePreview = (text: string, maxLength = 100): string => {
-    if (text.length <= maxLength) return text;
-    return text.substring(0, maxLength) + '...';
-  };
-
   // Helper to get folder path for a note including SD name (for cross-SD scenarios)
   // Now uses shared utility from @notecove/shared
   const getNoteFolderPath = (folderId: string | null, sdId: string): string | null => {
@@ -1744,7 +1654,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         >
           <Typography variant="h6">
             {/* For special folders, always show "Notes" since tasks aren't available */}
-            {isSpecialFolder
+            {isSpecial
               ? `Notes (${filteredNotes.length})`
               : viewFilter === 'tasks'
                 ? `Tasks (${filteredTasks.length})`
@@ -1763,7 +1673,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             <AddIcon />
           </IconButton>
           {/* New Task button - only for regular folders */}
-          {!isSpecialFolder && (
+          {!isSpecial && (
             <IconButton
               size="small"
               onClick={() => {
@@ -1779,7 +1689,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         </Box>
 
         {/* View Filter Toggle - only show for regular folders */}
-        {!isSpecialFolder && (
+        {!isSpecial && (
           <Box sx={{ mb: 1.5 }}>
             <ToggleButtonGroup
               value={viewFilter}
@@ -1910,7 +1820,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             {(viewFilter === 'all' || viewFilter === 'notes') && (
               <>
                 {/* For special folders, always show "No notes" when empty since tasks aren't available */}
-                {filteredNotes.length === 0 && (isSpecialFolder || viewFilter === 'notes') ? (
+                {filteredNotes.length === 0 && (isSpecial || viewFilter === 'notes') ? (
                   <Box sx={{ padding: 2 }}>
                     <Typography variant="body2" color="text.secondary">
                       {isSearching
@@ -1951,7 +1861,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             )}
 
             {/* Tasks Section - only show for regular folders */}
-            {!isSpecialFolder && (viewFilter === 'all' || viewFilter === 'tasks') && (
+            {!isSpecial && (viewFilter === 'all' || viewFilter === 'tasks') && (
               <>
                 {/* Divider between notes and tasks when showing all */}
                 {viewFilter === 'all' && filteredNotes.length > 0 && filteredTasks.length > 0 && (
@@ -1991,7 +1901,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             )}
 
             {/* Show empty message when both are empty in 'all' filter (regular folders only) */}
-            {!isSpecialFolder &&
+            {!isSpecial &&
               viewFilter === 'all' &&
               filteredNotes.length === 0 &&
               filteredTasks.length === 0 && (
@@ -2125,7 +2035,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           setShowCreateTaskDialog(false);
         }}
         onCreated={handleTaskCreated}
-        defaultFolderId={isSpecialFolder || isAllNotesFolder ? null : selectedFolderId}
+        defaultFolderId={isSpecial || isAllNotes ? null : selectedFolderId}
         activeSdId={activeSdId}
       />
     </Box>
