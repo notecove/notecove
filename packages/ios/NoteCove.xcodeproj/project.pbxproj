@@ -98,6 +98,9 @@
 		E988DE53E3E56C35BAF15597 /* DebugView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 663C47D9E5EA43068BEF60EF /* DebugView.swift */; };
 		EA0887F1517CA465A941728C /* InstanceID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16F5C35C1FB68795A41FFB1F /* InstanceID.swift */; };
 		ECB9748285EA4B412A61ABE2 /* NoteEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */; };
+		NEHVB001234567890ABCDEF /* NoteEditorHelperViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = NEHVF001234567890ABCDEF /* NoteEditorHelperViews.swift */; };
+		RONWB001234567890ABCDEF /* ReadOnlyNoteWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RONWF001234567890ABCDEF /* ReadOnlyNoteWebView.swift */; };
+		TTPWB001234567890ABCDEF /* TipTapWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TTPWF001234567890ABCDEF /* TipTapWebView.swift */; };
 		EF5C00E8A66145E096E6D11A /* Base32IdGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74D8DD89B27ACDAB9C70D59 /* Base32IdGenerator.swift */; };
 		F09399B37EB1F977A22A6B42 /* CRDTManager+Projects.swift in Sources */ = {isa = PBXBuildFile; fileRef = 656D96A8BA21514177DBB7EF /* CRDTManager+Projects.swift */; };
 		F17EA9CEAA94A01A8668C786 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CB0D032179A2E5AB04CDAE8A /* Assets.xcassets */; };
@@ -198,6 +201,9 @@
 		9321BEDA245CC75B1AE6EF74 /* FolderTreeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderTreeView.swift; sourceTree = "<group>"; };
 		9764E24E7D5F2C7D7F556884 /* Folder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Folder.swift; sourceTree = "<group>"; };
 		A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditorView.swift; sourceTree = "<group>"; };
+		NEHVF001234567890ABCDEF /* NoteEditorHelperViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditorHelperViews.swift; sourceTree = "<group>"; };
+		RONWF001234567890ABCDEF /* ReadOnlyNoteWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadOnlyNoteWebView.swift; sourceTree = "<group>"; };
+		TTPWF001234567890ABCDEF /* TipTapWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipTapWebView.swift; sourceTree = "<group>"; };
 		A3798D154BAC71E1CEF16849 /* TagsSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagsSheetView.swift; sourceTree = "<group>"; };
 		A675985F6E81909DCD7CDE80 /* DatePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatePickerSheet.swift; sourceTree = "<group>"; };
 		A8504B1BF2CFCDD9DFA7A139 /* LegalConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalConfig.swift; sourceTree = "<group>"; };
@@ -451,6 +457,9 @@
 				F3F80248B42745979EBE4589 /* EmojiPickerSheet.swift */,
 				9321BEDA245CC75B1AE6EF74 /* FolderTreeView.swift */,
 				A04B4A5349B0AEDB73668F75 /* NoteEditorView.swift */,
+				NEHVF001234567890ABCDEF /* NoteEditorHelperViews.swift */,
+				RONWF001234567890ABCDEF /* ReadOnlyNoteWebView.swift */,
+				TTPWF001234567890ABCDEF /* TipTapWebView.swift */,
 				C33BFB685E29C59664FBBDDC /* NoteInfoView.swift */,
 				C45AF0F1375E05AF1DC6C463 /* NoteListView.swift */,
 				FEDF59B5876B5F580178B168 /* OnboardingView.swift */,
@@ -732,6 +741,9 @@
 				35308C91F9FB5404E8B3DF76 /* NoteCoveApp.swift in Sources */,
 				DD582CD7FF958A3B0F0D1732 /* NoteEditorBridge.swift in Sources */,
 				ECB9748285EA4B412A61ABE2 /* NoteEditorView.swift in Sources */,
+				NEHVB001234567890ABCDEF /* NoteEditorHelperViews.swift in Sources */,
+				RONWB001234567890ABCDEF /* ReadOnlyNoteWebView.swift in Sources */,
+				TTPWB001234567890ABCDEF /* TipTapWebView.swift in Sources */,
 				0630BAB6DA4DDA4F37B4CE72 /* NoteInfoView.swift in Sources */,
 				631C5EF5059EB0D16DDE20AA /* NoteListView.swift in Sources */,
 				IMPS0001234567890ABCDEF /* ImageProxyService.swift in Sources */,
