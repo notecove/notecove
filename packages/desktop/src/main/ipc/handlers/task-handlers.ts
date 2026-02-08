@@ -10,6 +10,7 @@ import type { HandlerContext } from './types';
 import type { UUID, CreateTaskInput, UpdateTaskInput, TaskPriority } from '@notecove/shared';
 import { SyncDirectoryStructure } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
+import * as Y from 'yjs';
 import type { TaskCache, TaskFilter } from '../../database/task-repository';
 import type { SqliteDatabase } from '../../database';
 import { getShardedPath } from '@notecove/shared';
