@@ -4,19 +4,13 @@
  * This directory contains domain-specific type definitions that have been
  * extracted from the main electron.d.ts file for better organization.
  *
- * Currently extracted:
- * - task-types.ts: TaskCache, TaskFilter, TaskAPI
- * - project-types.ts: ProjectCache, StateConfig, TypeConfig, ProjectAPI
+ * Note: API interfaces (like NoteAPI, FolderAPI) are kept inline in electron.d.ts
+ * because TypeScript has a limitation where callback parameter types are not properly
+ * inferred when API interfaces are imported and used in `declare global { interface Window { ... } }`.
  *
- * Note: Remaining types are intentionally kept inline in electron.d.ts.
- * TypeScript has a limitation where callback parameter types are not properly
- * inferred when API interfaces (like NoteAPI, FolderAPI) are imported and used
- * in `declare global { interface Window { ... } }`. The inline types work
- * because TypeScript can directly analyze the callback signatures in context.
- *
- * The task and project types work because they're primarily used as return
- * types and parameter types (TaskCache, ProjectCache, etc.), not as complete
- * API interface replacements in the Window interface.
+ * What IS extracted here:
+ * - Data types (TaskCache, ProjectCache, NoteListItem, etc.)
+ * - These work because they're used as return types and parameter types
  */
 
 // Task types
@@ -31,3 +25,132 @@ export type {
   KanbanColumnConfig,
   ProjectAPI,
 } from './project-types';
+
+// Note types
+export type {
+  NoteListItem,
+  NoteInfo,
+  NoteSearchResult,
+  NoteSyncEvent,
+  HistorySession,
+  HistoryStats,
+  LinkAutocompleteResult,
+  NoteHeading,
+} from './note-types';
+
+// Folder types
+export type { FolderListItem, SDListItem, FolderChildInfo, SDFolderGroup } from './folder-types';
+
+// Media types
+export type {
+  ImageMetadata,
+  ThumbnailInfo,
+  ImageCopyResult,
+  ImageStorageStats,
+  MediaSaveResult,
+  MediaListItem,
+  MediaFileMetadata,
+  MediaRefResult,
+  ImageAvailableEvent,
+} from './media-types';
+
+// Comment types
+export type {
+  CommentThread,
+  CommentThreadInput,
+  CommentReply,
+  CommentReplyInput,
+  CommentReaction,
+  CommentReactionInput,
+  MentionUser,
+  UserProfile,
+} from './comment-types';
+
+// Diagnostics and backup types
+export type {
+  DuplicateNoteEntry,
+  OrphanedCRDTFile,
+  MissingCRDTFile,
+  StaleMigrationLock,
+  OrphanedActivityLog,
+  BackupInfo,
+  RestoreResult,
+} from './diagnostics-types';
+
+// Web server types
+export type {
+  WebServerStatus,
+  WebServerSettings,
+  ConnectedClient,
+  CertificateInfo,
+  TelemetrySettings,
+} from './webserver-types';
+
+// CLI types
+export type {
+  ShellType,
+  ShellInfo,
+  CLIStatus,
+  CLIInstallResult,
+  CLIUninstallResult,
+  CLIConfig,
+  CLIAuthorization,
+  CLIAuthRequest,
+} from './cli-types';
+
+// Export/import types
+export type {
+  NoteForExport,
+  ImportScanFile,
+  ImportTreeNode,
+  ImportScanResult,
+  ImportOptions,
+  ImportResult,
+  ImportProgress,
+} from './export-import-types';
+
+// Inspector types
+export type {
+  StorageFileType,
+  StorageChild,
+  StorageContents,
+  FileInfoResult,
+  ParseFieldType,
+  ParseField,
+  CRDTLogRecord,
+  CRDTLogParseResult,
+  VectorClockEntry,
+  SnapshotParseResult,
+  FileParseResult,
+} from './inspector-types';
+
+// oEmbed types
+export type {
+  OEmbedData,
+  OEmbedUnfurlResult,
+  OEmbedUnfurlOptions,
+  OEmbedCacheStats,
+  CachedFavicon,
+  CachedThumbnail,
+  CachedFetchEntry,
+} from './oembed-types';
+
+// Window types
+export type {
+  AppInfo,
+  EditorState,
+  PanelLayout,
+  SavedWindowState,
+  VisibleNoteEntry,
+  TestingWindowOptions,
+  TestingNote,
+  FileWatcherEvent,
+  ActivitySyncCompleteEvent,
+  ActivityWatcherDebugEvent,
+  FeatureFlag,
+  FeatureFlagInfo,
+  FeatureFlagSetResult,
+  FontFamily,
+  ProfileMode,
+  TagInfo,
+} from './window-types';

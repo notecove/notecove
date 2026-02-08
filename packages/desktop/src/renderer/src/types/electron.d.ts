@@ -1,18 +1,16 @@
 /**
  * Electron API Type Definitions for Renderer
  *
- * Note: Some types have been extracted into electron/ subdirectory for better organization.
+ * Note: Data types have been extracted into electron/ subdirectory for better organization.
  * See electron/index.ts for the list of extracted types.
+ *
+ * API interfaces are kept inline due to TypeScript limitations with callback inference.
  */
 
 import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/types';
-import type {
-  PollingGroupStoredSettings,
-  PollingGroupStatus,
-  KanbanBoardConfig,
-  UnifiedSearchResult,
-} from '@notecove/shared';
+import type { PollingGroupStoredSettings, PollingGroupStatus } from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
+import type { UnifiedSearchResult } from '@notecove/shared';
 
 // Re-export from refactored type files
 export type {
@@ -22,7 +20,175 @@ export type {
   ProjectCache,
   StateConfig,
   TypeConfig,
-  ProjectAPI,
+  KanbanBoardConfig,
+  NoteListItem,
+  NoteInfo,
+  NoteSearchResult,
+  NoteSyncEvent,
+  HistorySession,
+  HistoryStats,
+  LinkAutocompleteResult,
+  NoteHeading,
+  FolderListItem,
+  SDListItem,
+  FolderChildInfo,
+  SDFolderGroup,
+  ImageMetadata,
+  ThumbnailInfo,
+  ImageCopyResult,
+  ImageStorageStats,
+  MediaSaveResult,
+  MediaListItem,
+  MediaFileMetadata,
+  MediaRefResult,
+  ImageAvailableEvent,
+  CommentThread,
+  CommentThreadInput,
+  CommentReply,
+  CommentReplyInput,
+  CommentReaction,
+  CommentReactionInput,
+  MentionUser,
+  UserProfile,
+  DuplicateNoteEntry,
+  OrphanedCRDTFile,
+  MissingCRDTFile,
+  StaleMigrationLock,
+  OrphanedActivityLog,
+  BackupInfo,
+  RestoreResult,
+  WebServerStatus,
+  WebServerSettings,
+  ConnectedClient,
+  CertificateInfo,
+  TelemetrySettings,
+  ShellType,
+  ShellInfo,
+  CLIStatus,
+  CLIInstallResult,
+  CLIUninstallResult,
+  CLIConfig,
+  CLIAuthorization,
+  CLIAuthRequest,
+  NoteForExport,
+  ImportScanResult,
+  ImportOptions,
+  ImportResult,
+  ImportProgress,
+  StorageFileType,
+  StorageChild,
+  StorageContents,
+  FileInfoResult,
+  ParseField,
+  CRDTLogRecord,
+  CRDTLogParseResult,
+  VectorClockEntry,
+  SnapshotParseResult,
+  FileParseResult,
+  OEmbedData,
+  OEmbedUnfurlResult,
+  OEmbedUnfurlOptions,
+  OEmbedCacheStats,
+  CachedFavicon,
+  CachedThumbnail,
+  CachedFetchEntry,
+  AppInfo,
+  EditorState,
+  PanelLayout,
+  SavedWindowState,
+  VisibleNoteEntry,
+  TestingWindowOptions,
+  TestingNote,
+  FileWatcherEvent,
+  ActivitySyncCompleteEvent,
+  ActivityWatcherDebugEvent,
+  FeatureFlag,
+  FeatureFlagInfo,
+  FeatureFlagSetResult,
+  FontFamily,
+  ProfileMode,
+  TagInfo,
+} from './electron';
+
+// Import types for use in Window interface
+import type {
+  TaskCache,
+  TaskFilter,
+  ProjectCache,
+  StateConfig,
+  TypeConfig,
+  KanbanBoardConfig,
+  NoteListItem,
+  NoteInfo,
+  NoteSearchResult,
+  NoteSyncEvent,
+  HistorySession,
+  HistoryStats,
+  LinkAutocompleteResult,
+  NoteHeading,
+  FolderListItem,
+  SDListItem,
+  FolderChildInfo,
+  SDFolderGroup,
+  ImageMetadata,
+  ThumbnailInfo,
+  ImageCopyResult,
+  ImageStorageStats,
+  MediaSaveResult,
+  MediaListItem,
+  MediaRefResult,
+  ImageAvailableEvent,
+  CommentThread,
+  CommentThreadInput,
+  CommentReply,
+  CommentReplyInput,
+  CommentReaction,
+  CommentReactionInput,
+  MentionUser,
+  UserProfile,
+  DuplicateNoteEntry,
+  OrphanedCRDTFile,
+  MissingCRDTFile,
+  StaleMigrationLock,
+  OrphanedActivityLog,
+  BackupInfo,
+  WebServerStatus,
+  WebServerSettings,
+  ConnectedClient,
+  CertificateInfo,
+  TelemetrySettings,
+  ShellType,
+  ShellInfo,
+  CLIStatus,
+  CLIInstallResult,
+  CLIUninstallResult,
+  CLIConfig,
+  CLIAuthorization,
+  CLIAuthRequest,
+  NoteForExport,
+  ImportScanResult,
+  ImportResult,
+  ImportProgress,
+  StorageFileType,
+  StorageChild,
+  ParseField,
+  CRDTLogRecord,
+  VectorClockEntry,
+  OEmbedData,
+  OEmbedCacheStats,
+  CachedFavicon,
+  CachedThumbnail,
+  CachedFetchEntry,
+  AppInfo,
+  EditorState,
+  PanelLayout,
+  SavedWindowState,
+  VisibleNoteEntry,
+  TestingNote,
+  FeatureFlag,
+  FeatureFlagInfo,
+  FontFamily,
+  TagInfo,
 } from './electron';
 
 declare global {
@@ -52,34 +218,8 @@ declare global {
         move: (noteId: string, newFolderId: string | null) => Promise<void>;
         getMetadata: (noteId: string) => Promise<NoteMetadata>;
         updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
-        list: (
-          sdId: string,
-          folderId?: string | null
-        ) => Promise<
-          {
-            id: string;
-            title: string;
-            sdId: string;
-            folderId: string | null;
-            created: number;
-            modified: number;
-            deleted: boolean;
-            pinned: boolean;
-            contentPreview: string;
-            contentText: string;
-          }[]
-        >;
-        search: (
-          query: string,
-          limit?: number
-        ) => Promise<
-          {
-            noteId: string;
-            title: string;
-            snippet: string;
-            rank: number;
-          }[]
-        >;
+        list: (sdId: string, folderId?: string | null) => Promise<NoteListItem[]>;
+        search: (query: string, limit?: number) => Promise<NoteSearchResult[]>;
         searchUnified: (query: string, limit?: number) => Promise<UnifiedSearchResult[]>;
         getCountForFolder: (sdId: string, folderId: string | null) => Promise<number>;
         getAllNotesCount: (sdId: string) => Promise<number>;
@@ -88,45 +228,9 @@ declare global {
         createSnapshot: (
           noteId: string
         ) => Promise<{ success: boolean; filename?: string; error?: string }>;
-        getInfo: (noteId: string) => Promise<{
-          id: string;
-          title: string;
-          sdId: string;
-          sdName: string;
-          sdPath: string;
-          folderId: string | null;
-          folderName: string | null;
-          folderPath: string | null;
-          fullFolderPath: string;
-          created: number;
-          modified: number;
-          tags: string[];
-          characterCount: number;
-          wordCount: number;
-          paragraphCount: number;
-          vectorClock: Record<string, { sequence: number; offset: number; file: string }>;
-          documentHash: string;
-          crdtUpdateCount: number;
-          noteDirPath: string;
-          totalFileSize: number;
-          snapshotCount: number;
-          deleted: boolean;
-          pinned: boolean;
-          contentPreview: string;
-        } | null>;
+        getInfo: (noteId: string) => Promise<NoteInfo | null>;
         reloadFromCRDTLogs: (noteId: string) => Promise<{ success: boolean; error?: string }>;
-        getSyncEvents: (noteId: string) => Promise<
-          {
-            id: string;
-            timestamp: number;
-            noteId: string;
-            direction: 'outgoing' | 'incoming';
-            instanceId: string;
-            summary: string;
-            sequence: number;
-            updateSize: number;
-          }[]
-        >;
+        getSyncEvents: (noteId: string) => Promise<NoteSyncEvent[]>;
         onUpdated: (callback: (noteId: string, update: Uint8Array) => void) => () => void;
         onDeleted: (callback: (noteId: string) => void) => () => void;
         onRestored: (callback: (noteId: string) => void) => () => void;
@@ -156,44 +260,12 @@ declare global {
         onModifiedUpdated: (
           callback: (data: { noteId: string; modified: number }) => void
         ) => () => void;
-        onSyncEvent: (
-          callback: (event: {
-            id: string;
-            timestamp: number;
-            noteId: string;
-            direction: 'outgoing' | 'incoming';
-            instanceId: string;
-            summary: string;
-            sequence: number;
-            updateSize: number;
-          }) => void
-        ) => () => void;
+        onSyncEvent: (callback: (event: NoteSyncEvent) => void) => () => void;
       };
 
       history: {
-        getTimeline: (noteId: string) => Promise<
-          {
-            id: string;
-            startTime: number;
-            endTime: number;
-            updateCount: number;
-            instanceIds: string[];
-            updates: {
-              instanceId: string;
-              timestamp: number;
-              sequence: number;
-              data: Uint8Array;
-            }[];
-          }[]
-        >;
-        getStats: (noteId: string) => Promise<{
-          totalUpdates: number;
-          totalSessions: number;
-          firstEdit: number | null;
-          lastEdit: number | null;
-          instanceCount: number;
-          instances: string[];
-        }>;
+        getTimeline: (noteId: string) => Promise<HistorySession[]>;
+        getStats: (noteId: string) => Promise<HistoryStats>;
         reconstructAt: (
           noteId: string,
           point: { timestamp: number; updateIndex?: number }
@@ -205,87 +277,20 @@ declare global {
       };
 
       tag: {
-        getAll: () => Promise<{ id: string; name: string; count: number }[]>;
+        getAll: () => Promise<TagInfo[]>;
       };
 
       link: {
-        getBacklinks: (noteId: string) => Promise<
-          {
-            id: string;
-            title: string;
-            sdId: string;
-            folderId: string | null;
-            created: number;
-            modified: number;
-            deleted: boolean;
-            pinned: boolean;
-            contentPreview: string;
-            contentText: string;
-          }[]
-        >;
-        searchNotesForAutocomplete: (query: string) => Promise<
-          {
-            id: string;
-            title: string;
-            sdId: string;
-            folderId: string | null;
-            folderPath: string;
-            created: number;
-            modified: number;
-          }[]
-        >;
-        /**
-         * Get all headings from a note for autocomplete and display.
-         */
-        getHeadingsForNote: (noteId: string) => Promise<
-          {
-            text: string;
-            level: number;
-            id: string;
-          }[]
-        >;
+        getBacklinks: (noteId: string) => Promise<NoteListItem[]>;
+        searchNotesForAutocomplete: (query: string) => Promise<LinkAutocompleteResult[]>;
+        getHeadingsForNote: (noteId: string) => Promise<NoteHeading[]>;
       };
 
       folder: {
-        list: (sdId: string) => Promise<
-          {
-            id: string;
-            name: string;
-            parentId: string | null;
-            sdId: string;
-            order: number;
-            deleted: boolean;
-          }[]
-        >;
-        listAll: () => Promise<
-          {
-            sdId: string;
-            sdName: string;
-            folders: {
-              id: string;
-              name: string;
-              parentId: string | null;
-              sdId: string;
-              order: number;
-              deleted: boolean;
-            }[];
-          }[]
-        >;
-        get: (
-          sdId: string,
-          folderId: string
-        ) => Promise<{
-          id: string;
-          name: string;
-          parentId: string | null;
-          sdId: string;
-          order: number;
-          deleted: boolean;
-        } | null>;
-        getChildInfo: (
-          sdId: string,
-          folderId: string
-        ) => Promise<{ hasChildren: boolean; childCount: number; descendantCount: number }>;
+        list: (sdId: string) => Promise<FolderListItem[]>;
+        listAll: () => Promise<SDFolderGroup[]>;
+        get: (sdId: string, folderId: string) => Promise<FolderListItem | null>;
+        getChildInfo: (sdId: string, folderId: string) => Promise<FolderChildInfo>;
         create: (sdId: string, parentId: string | null, name: string) => Promise<string>;
         rename: (sdId: string, folderId: string, newName: string) => Promise<void>;
         delete: (
@@ -303,15 +308,7 @@ declare global {
       };
 
       sd: {
-        list: () => Promise<
-          {
-            id: string;
-            name: string;
-            path: string;
-            created: number;
-            isActive: boolean;
-          }[]
-        >;
+        list: () => Promise<SDListItem[]>;
         create: (name: string, path: string) => Promise<string>;
         setActive: (sdId: string) => Promise<void>;
         getActive: () => Promise<string | null>;
@@ -365,138 +362,29 @@ declare global {
       };
 
       webServer: {
-        start: (port?: number) => Promise<{
-          running: boolean;
-          port: number | null;
-          url: string | null;
-          token: string | null;
-          connectedClients: number;
-          localhostOnly: boolean;
-          tlsMode: 'off' | 'self-signed' | 'custom';
-          tlsEnabled: boolean;
-        }>;
+        start: (port?: number) => Promise<WebServerStatus>;
         stop: () => Promise<void>;
-        getStatus: () => Promise<{
-          running: boolean;
-          port: number | null;
-          url: string | null;
-          token: string | null;
-          connectedClients: number;
-          localhostOnly: boolean;
-          tlsMode: 'off' | 'self-signed' | 'custom';
-          tlsEnabled: boolean;
-        }>;
-        getSettings: () => Promise<{
-          port: number;
-          localhostOnly: boolean;
-          tlsMode: 'off' | 'self-signed' | 'custom';
-          customCertPath?: string;
-          customKeyPath?: string;
-        }>;
-        setSettings: (settings: {
-          port?: number;
-          localhostOnly?: boolean;
-          tlsMode?: 'off' | 'self-signed' | 'custom';
-          customCertPath?: string;
-          customKeyPath?: string;
-        }) => Promise<void>;
+        getStatus: () => Promise<WebServerStatus>;
+        getSettings: () => Promise<WebServerSettings>;
+        setSettings: (settings: Partial<WebServerSettings>) => Promise<void>;
         regenerateToken: () => Promise<string>;
-        getConnectedClients: () => Promise<
-          {
-            id: string;
-            ip: string;
-            userAgent: string;
-            connectedAt: number;
-          }[]
-        >;
+        getConnectedClients: () => Promise<ConnectedClient[]>;
         disconnectClient: (clientId: string) => Promise<boolean>;
         disconnectAllClients: () => Promise<void>;
-        getCertificateInfo: () => Promise<{
-          commonName: string;
-          validFrom: string;
-          validTo: string;
-          isSelfSigned: boolean;
-          fingerprint: string;
-          path: string;
-        } | null>;
+        getCertificateInfo: () => Promise<CertificateInfo | null>;
       };
 
       telemetry: {
-        getSettings: () => Promise<{
-          consoleMetricsEnabled: boolean;
-          remoteMetricsEnabled: boolean;
-          datadogApiKey?: string;
-        }>;
-        updateSettings: (settings: {
-          consoleMetricsEnabled?: boolean;
-          remoteMetricsEnabled?: boolean;
-          datadogApiKey?: string;
-        }) => Promise<void>;
+        getSettings: () => Promise<TelemetrySettings>;
+        updateSettings: (settings: Partial<TelemetrySettings>) => Promise<void>;
       };
 
       diagnostics: {
-        getDuplicateNotes: () => Promise<
-          {
-            noteId: string;
-            noteTitle: string;
-            instances: {
-              sdId: number;
-              sdName: string;
-              sdPath: string;
-              modifiedAt: string;
-              size: number;
-              blockCount: number;
-              preview: string;
-            }[];
-          }[]
-        >;
-        getOrphanedCRDTFiles: () => Promise<
-          {
-            noteId: string;
-            sdId: number;
-            sdName: string;
-            sdPath: string;
-            filePath: string;
-            title: string;
-            preview: string;
-            modifiedAt: string;
-            size: number;
-            blockCount: number;
-          }[]
-        >;
-        getMissingCRDTFiles: () => Promise<
-          {
-            noteId: string;
-            noteTitle: string;
-            sdId: number;
-            sdName: string;
-            sdPath: string;
-            expectedPath: string;
-            lastModified: string;
-          }[]
-        >;
-        getStaleMigrationLocks: () => Promise<
-          {
-            sdId: number;
-            sdName: string;
-            sdPath: string;
-            lockPath: string;
-            ageMinutes: number;
-            createdAt: string;
-          }[]
-        >;
-        getOrphanedActivityLogs: () => Promise<
-          {
-            instanceId: string;
-            sdId: number;
-            sdName: string;
-            sdPath: string;
-            logPath: string;
-            lastSeen: string;
-            daysSinceLastSeen: number;
-            sizeBytes: number;
-          }[]
-        >;
+        getDuplicateNotes: () => Promise<DuplicateNoteEntry[]>;
+        getOrphanedCRDTFiles: () => Promise<OrphanedCRDTFile[]>;
+        getMissingCRDTFiles: () => Promise<MissingCRDTFile[]>;
+        getStaleMigrationLocks: () => Promise<StaleMigrationLock[]>;
+        getOrphanedActivityLogs: () => Promise<OrphanedActivityLog[]>;
         removeStaleMigrationLock: (sdId: number) => Promise<void>;
         cleanupOrphanedActivityLog: (sdId: number, instanceId: string) => Promise<void>;
         importOrphanedCRDT: (noteId: string, sdId: number) => Promise<void>;
@@ -509,52 +397,14 @@ declare global {
           sdId: number,
           noteIds: string[],
           description: string
-        ) => Promise<{
-          backupId: string;
-          sdUuid: string;
-          sdName: string;
-          timestamp: number;
-          noteCount: number;
-          folderCount: number;
-          sizeBytes: number;
-          type: 'manual' | 'pre-operation';
-          isPacked: boolean;
-          description?: string;
-          backupPath: string;
-        }>;
+        ) => Promise<BackupInfo>;
         createManualBackup: (
           sdId: string,
           packAndSnapshot: boolean,
           description?: string,
           customBackupPath?: string
-        ) => Promise<{
-          backupId: string;
-          sdUuid: string;
-          sdName: string;
-          timestamp: number;
-          noteCount: number;
-          folderCount: number;
-          sizeBytes: number;
-          type: 'manual' | 'pre-operation';
-          isPacked: boolean;
-          description?: string;
-          backupPath: string;
-        }>;
-        listBackups: () => Promise<
-          {
-            backupId: string;
-            sdUuid: string;
-            sdName: string;
-            timestamp: number;
-            noteCount: number;
-            folderCount: number;
-            sizeBytes: number;
-            type: 'manual' | 'pre-operation';
-            isPacked: boolean;
-            description?: string;
-            backupPath: string;
-          }[]
-        >;
+        ) => Promise<BackupInfo>;
+        listBackups: () => Promise<BackupInfo[]>;
         restoreFromBackup: (
           backupId: string,
           targetPath: string,
@@ -607,52 +457,11 @@ declare global {
       };
 
       cliIntegration: {
-        /** Get CLI installation status */
-        getStatus: () => Promise<{
-          installed: boolean;
-          shells: {
-            type: 'bash' | 'zsh' | 'fish' | 'powershell';
-            configPath: string | null;
-            installed: boolean;
-            available: boolean;
-          }[];
-          cliPath: string;
-          cliExists: boolean;
-          version: string;
-        }>;
-        /** Get available shells for CLI installation */
-        getShells: () => Promise<
-          {
-            type: 'bash' | 'zsh' | 'fish' | 'powershell';
-            configPath: string | null;
-            installed: boolean;
-            available: boolean;
-          }[]
-        >;
-        /** Install CLI in specified shells */
-        install: (shells: ('bash' | 'zsh' | 'fish' | 'powershell')[]) => Promise<{
-          success: boolean;
-          results: {
-            shell: 'bash' | 'zsh' | 'fish' | 'powershell';
-            success: boolean;
-            error?: string;
-            backupPath?: string;
-          }[];
-        }>;
-        /** Uninstall CLI from specified shells */
-        uninstall: (shells: ('bash' | 'zsh' | 'fish' | 'powershell')[]) => Promise<{
-          success: boolean;
-          results: {
-            shell: 'bash' | 'zsh' | 'fish' | 'powershell';
-            success: boolean;
-            error?: string;
-            wasInstalled?: boolean;
-          }[];
-        }>;
-        /** Get the shell config that would be installed (for preview) */
-        getConfig: (
-          shell: 'bash' | 'zsh' | 'fish' | 'powershell'
-        ) => Promise<{ config: string; cliPath: string }>;
+        getStatus: () => Promise<CLIStatus>;
+        getShells: () => Promise<ShellInfo[]>;
+        install: (shells: ShellType[]) => Promise<CLIInstallResult>;
+        uninstall: (shells: ShellType[]) => Promise<CLIUninstallResult>;
+        getConfig: (shell: ShellType) => Promise<CLIConfig>;
       };
 
       export: {
@@ -662,19 +471,7 @@ declare global {
           content: string
         ) => Promise<{ success: boolean; error?: string }>;
         createDirectory: (dirPath: string) => Promise<{ success: boolean; error?: string }>;
-        getNotesForExport: (noteIds: string[]) => Promise<
-          {
-            id: string;
-            title: string;
-            folderId: string | null;
-            sdId: string;
-            content: unknown;
-            isEmpty: boolean;
-            pinned: boolean;
-            created: number;
-            modified: number;
-          }[]
-        >;
+        getNotesForExport: (noteIds: string[]) => Promise<NoteForExport[]>;
         showCompletionMessage: (
           exportedCount: number,
           skippedCount: number,
@@ -693,26 +490,7 @@ declare global {
         selectSource: (type: 'file' | 'folder') => Promise<string | null>;
         scanSource: (sourcePath: string) => Promise<{
           success: boolean;
-          result?: {
-            rootPath: string;
-            isDirectory: boolean;
-            totalFiles: number;
-            totalSize: number;
-            files: {
-              absolutePath: string;
-              relativePath: string;
-              name: string;
-              parentPath: string;
-              size: number;
-              modifiedAt: number;
-            }[];
-            tree: {
-              name: string;
-              path: string;
-              isFolder: boolean;
-              children?: unknown[];
-            };
-          };
+          result?: ImportScanResult;
           error?: string;
         }>;
         execute: (
@@ -724,28 +502,9 @@ declare global {
             containerName?: string;
             duplicateHandling: 'rename' | 'skip';
           }
-        ) => Promise<{
-          success: boolean;
-          notesCreated?: number;
-          foldersCreated?: number;
-          skipped?: number;
-          noteIds?: string[];
-          folderIds?: string[];
-          error?: string;
-        }>;
+        ) => Promise<ImportResult>;
         cancel: () => Promise<{ success: boolean }>;
-        onProgress: (
-          callback: (progress: {
-            phase: 'scanning' | 'folders' | 'notes' | 'complete' | 'cancelled' | 'error';
-            processedFiles: number;
-            totalFiles: number;
-            currentFile?: string;
-            foldersCreated: number;
-            notesCreated: number;
-            notesSkipped: number;
-            errors: { type: string; item: string; message: string }[];
-          }) => void
-        ) => () => void;
+        onProgress: (callback: (progress: ImportProgress) => void) => () => void;
       };
 
       testing: {
@@ -761,17 +520,7 @@ declare global {
         ) => Promise<void>;
         getAllTags: () => Promise<{ id: string; name: string }[]>;
         getTagsForNote: (noteId: string) => Promise<{ id: string; name: string }[]>;
-        getNoteById: (noteId: string) => Promise<{
-          id: string;
-          title: string;
-          sdId: string;
-          folderId: string | null;
-          created: number;
-          modified: number;
-          deleted: boolean;
-          pinned: boolean;
-        } | null>;
-        // Test instrumentation event handlers
+        getNoteById: (noteId: string) => Promise<TestingNote | null>;
         onFileWatcherEvent: (
           callback: (data: {
             sdId: string;
@@ -797,13 +546,7 @@ declare global {
       };
 
       app: {
-        getInfo: () => Promise<{
-          version: string;
-          isDevBuild: boolean;
-          profileId: string | null;
-          profileName: string | null;
-          instanceId: string;
-        }>;
+        getInfo: () => Promise<AppInfo>;
       };
 
       shell: {
@@ -813,257 +556,61 @@ declare global {
       clipboard: {
         writeText: (text: string) => Promise<void>;
         readText: () => Promise<string>;
-        /** Write rich format (HTML + plain text fallback) */
         writeRich: (html: string, text: string) => Promise<void>;
       };
 
       windowState: {
-        /**
-         * Report the current note being viewed in this window.
-         * Called when user navigates to a new note.
-         */
         reportCurrentNote: (windowId: string, noteId: string, sdId?: string) => Promise<void>;
-
-        /**
-         * Report the current editor state (scroll/cursor position).
-         * Called periodically (debounced) and on beforeunload.
-         */
-        reportEditorState: (
-          windowId: string,
-          editorState: { scrollTop: number; cursorPosition: number }
-        ) => Promise<void>;
-
-        /**
-         * Report the current panel layout (sizes and visibility).
-         * Called when panel sizes change or panels are toggled.
-         */
-        reportPanelLayout: (
-          windowId: string,
-          panelLayout: {
-            panelSizes?: number[];
-            leftSidebarSizes?: number[];
-            showFolderPanel?: boolean;
-            showTagPanel?: boolean;
-          }
-        ) => Promise<void>;
-
-        /**
-         * Get the saved window state for this window (used for restoration).
-         * Returns the saved state including editor scroll/cursor position and panel layout.
-         */
-        getSavedState: (windowId: string) => Promise<{
-          noteId?: string;
-          sdId?: string;
-          editorState?: { scrollTop: number; cursorPosition: number };
-          panelLayout?: {
-            panelSizes?: number[];
-            leftSidebarSizes?: number[];
-            showFolderPanel?: boolean;
-            showTagPanel?: boolean;
-          };
-        } | null>;
-
-        /**
-         * Report the notes currently visible in the notes list.
-         * Called when the notes list changes (filtering, scrolling, new notes loaded).
-         */
-        reportVisibleNotes: (
-          windowId: string,
-          notes: { noteId: string; sdId: string }[]
-        ) => Promise<void>;
+        reportEditorState: (windowId: string, editorState: EditorState) => Promise<void>;
+        reportPanelLayout: (windowId: string, panelLayout: PanelLayout) => Promise<void>;
+        getSavedState: (windowId: string) => Promise<SavedWindowState | null>;
+        reportVisibleNotes: (windowId: string, notes: VisibleNoteEntry[]) => Promise<void>;
       };
 
-      // Window operations
       window: {
-        /**
-         * Open a Note Info window for the specified note.
-         * Creates a new window that displays detailed information about the note.
-         */
         openNoteInfo: (noteId: string) => Promise<{ success: boolean; error?: string }>;
-        /**
-         * Open a Storage Inspector window for the specified storage directory.
-         * Creates a new window that displays storage directory contents and allows inspection.
-         */
         openStorageInspector: (
           sdId: string,
           sdPath: string,
           sdName: string
         ) => Promise<{ success: boolean; error?: string }>;
-        /**
-         * Open a Print Preview window for the specified note.
-         * Creates a new window that displays a print-ready view of the note.
-         */
         openPrintPreview: (noteId: string) => Promise<{ success: boolean; error?: string }>;
-        /**
-         * Open a JSON Viewer window to display editor JSON content.
-         * Creates a new window that displays the JSON in a scrollable, copyable format.
-         */
         openJSONViewer: (
           json: unknown,
           noteTitle: string
         ) => Promise<{ success: boolean; error?: string }>;
       };
 
-      // Storage inspector operations
       inspector: {
-        /**
-         * List contents of a storage directory for inspection
-         */
         listSDContents: (sdPath: string) => Promise<{
           root: string;
-          children: {
-            name: string;
-            path: string;
-            type:
-              | 'crdtlog'
-              | 'snapshot'
-              | 'activity'
-              | 'profile'
-              | 'image'
-              | 'identity'
-              | 'directory'
-              | 'unknown';
-            size?: number;
-            modified?: Date;
-            children?: unknown[];
-          }[];
+          children: StorageChild[];
           error?: string;
         }>;
-        /**
-         * Read file info from a storage directory
-         */
         readFileInfo: (
           sdPath: string,
           relativePath: string
         ) => Promise<{
           path: string;
-          type:
-            | 'crdtlog'
-            | 'snapshot'
-            | 'activity'
-            | 'profile'
-            | 'image'
-            | 'identity'
-            | 'directory'
-            | 'unknown';
+          type: StorageFileType;
           size: number;
           modified: Date;
           data: Uint8Array;
           error?: string;
         }>;
-        /**
-         * Parse a file's binary data and return structured result with byte offsets
-         */
         parseFile: (
           data: Uint8Array,
-          type:
-            | 'crdtlog'
-            | 'snapshot'
-            | 'activity'
-            | 'profile'
-            | 'image'
-            | 'identity'
-            | 'directory'
-            | 'unknown'
+          type: StorageFileType
         ) => Promise<{
-          type:
-            | 'crdtlog'
-            | 'snapshot'
-            | 'activity'
-            | 'profile'
-            | 'image'
-            | 'identity'
-            | 'directory'
-            | 'unknown';
+          type: StorageFileType;
           crdtLog?: {
-            fields: {
-              name: string;
-              value: string | number;
-              startOffset: number;
-              endOffset: number;
-              type:
-                | 'magic'
-                | 'version'
-                | 'timestamp'
-                | 'sequence'
-                | 'length'
-                | 'data'
-                | 'error'
-                | 'vectorClock'
-                | 'status';
-              error?: string;
-            }[];
-            records: {
-              index: number;
-              timestamp: number;
-              sequence: number;
-              dataSize: number;
-              startOffset: number;
-              endOffset: number;
-              dataStartOffset: number;
-              fields: {
-                name: string;
-                value: string | number;
-                startOffset: number;
-                endOffset: number;
-                type:
-                  | 'magic'
-                  | 'version'
-                  | 'timestamp'
-                  | 'sequence'
-                  | 'length'
-                  | 'data'
-                  | 'error'
-                  | 'vectorClock'
-                  | 'status';
-                error?: string;
-              }[];
-            }[];
+            fields: ParseField[];
+            records: CRDTLogRecord[];
             error?: string;
           };
           snapshot?: {
-            fields: {
-              name: string;
-              value: string | number;
-              startOffset: number;
-              endOffset: number;
-              type:
-                | 'magic'
-                | 'version'
-                | 'timestamp'
-                | 'sequence'
-                | 'length'
-                | 'data'
-                | 'error'
-                | 'vectorClock'
-                | 'status';
-              error?: string;
-            }[];
-            vectorClockEntries: {
-              instanceId: string;
-              sequence: number;
-              offset: number;
-              filename: string;
-              startOffset: number;
-              endOffset: number;
-              fields: {
-                name: string;
-                value: string | number;
-                startOffset: number;
-                endOffset: number;
-                type:
-                  | 'magic'
-                  | 'version'
-                  | 'timestamp'
-                  | 'sequence'
-                  | 'length'
-                  | 'data'
-                  | 'error'
-                  | 'vectorClock'
-                  | 'status';
-                error?: string;
-              }[];
-            }[];
+            fields: ParseField[];
+            vectorClockEntries: VectorClockEntry[];
             documentStateOffset: number;
             documentStateSize: number;
             complete: boolean;
@@ -1083,254 +630,94 @@ declare global {
         getPath: (sdId: string, imageId: string) => Promise<string | null>;
         delete: (sdId: string, imageId: string) => Promise<void>;
         exists: (sdId: string, imageId: string) => Promise<boolean>;
-        getMetadata: (imageId: string) => Promise<{
-          id: string;
-          sdId: string;
-          filename: string;
-          mimeType: string;
-          width: number | null;
-          height: number | null;
-          size: number;
-          created: number;
-        } | null>;
-        list: (sdId: string) => Promise<
-          {
-            id: string;
-            sdId: string;
-            filename: string;
-            mimeType: string;
-            width: number | null;
-            height: number | null;
-            size: number;
-            created: number;
-          }[]
-        >;
-        getStorageStats: (sdId: string) => Promise<{ totalSize: number; imageCount: number }>;
+        getMetadata: (imageId: string) => Promise<ImageMetadata | null>;
+        list: (sdId: string) => Promise<ImageMetadata[]>;
+        getStorageStats: (sdId: string) => Promise<ImageStorageStats>;
         pickAndSave: (sdId: string) => Promise<string[]>;
         downloadAndSave: (sdId: string, url: string) => Promise<string>;
-        /** Copy image to clipboard */
         copyToClipboard: (sdId: string, imageId: string) => Promise<void>;
-        /** Save image as... (with file dialog) */
         saveAs: (sdId: string, imageId: string) => Promise<string | null>;
-        /** Open image in external application */
         openExternal: (sdId: string, imageId: string) => Promise<void>;
-        /** Copy an image from one sync directory to another */
         copyToSD: (
           sourceSdId: string,
           targetSdId: string,
           imageId: string
-        ) => Promise<{
-          success: boolean;
-          imageId: string;
-          alreadyExists?: boolean;
-          error?: string;
-        }>;
-        /** Subscribe to image availability events (when synced images arrive) */
-        onAvailable: (
-          listener: (event: { sdId: string; imageId: string; filename: string }) => void
-        ) => () => void;
+        ) => Promise<ImageCopyResult>;
+        onAvailable: (listener: (event: ImageAvailableEvent) => void) => () => void;
       };
 
       thumbnail: {
-        /** Get or generate a thumbnail for an image */
-        get: (
-          sdId: string,
-          imageId: string
-        ) => Promise<{
-          path: string;
-          format: 'jpeg' | 'png' | 'gif';
-          width: number;
-          height: number;
-          size: number;
-        } | null>;
-        /** Get thumbnail as data URL (for rendering in browser) */
+        get: (sdId: string, imageId: string) => Promise<ThumbnailInfo | null>;
         getDataUrl: (sdId: string, imageId: string) => Promise<string | null>;
-        /** Check if a thumbnail exists */
         exists: (sdId: string, imageId: string) => Promise<boolean>;
-        /** Delete a thumbnail */
         delete: (sdId: string, imageId: string) => Promise<void>;
-        /** Force regenerate a thumbnail */
-        generate: (
-          sdId: string,
-          imageId: string
-        ) => Promise<{
-          path: string;
-          format: 'jpeg' | 'png' | 'gif';
-          width: number;
-          height: number;
-          size: number;
-        } | null>;
+        generate: (sdId: string, imageId: string) => Promise<ThumbnailInfo | null>;
       };
 
-      /**
-       * New ordinal-based media storage (Phase 12)
-       * Media is stored per-note or per-task with auto-incrementing ordinals.
-       */
       media: {
-        /** Save media for a note */
         saveForNote: (
           sdId: string,
           noteId: string,
           data: Uint8Array,
           mimeType: string,
           originalFilename: string
-        ) => Promise<{
-          ordinal: number;
-          filename: string;
-          metadataFilename: string;
-          mediaRef: string; // "notes_{noteId}_{ordinal}"
-        }>;
-        /** Save media for a task */
+        ) => Promise<MediaSaveResult>;
         saveForTask: (
           sdId: string,
           taskId: string,
           data: Uint8Array,
           mimeType: string,
           originalFilename: string
-        ) => Promise<{
-          ordinal: number;
-          filename: string;
-          metadataFilename: string;
-          mediaRef: string; // "tasks_{taskId}_{ordinal}"
-        }>;
-        /** Get media data URL for a note */
+        ) => Promise<MediaSaveResult>;
         getDataUrlForNote: (
           sdId: string,
           noteId: string,
           ordinal: number,
           mimeType: string
         ) => Promise<string | null>;
-        /** Get media data URL for a task */
         getDataUrlForTask: (
           sdId: string,
           taskId: string,
           ordinal: number,
           mimeType: string
         ) => Promise<string | null>;
-        /** Get media file path for a note */
         getPathForNote: (
           sdId: string,
           noteId: string,
           ordinal: number,
           mimeType: string
         ) => Promise<string | null>;
-        /** Get media file path for a task */
         getPathForTask: (
           sdId: string,
           taskId: string,
           ordinal: number,
           mimeType: string
         ) => Promise<string | null>;
-        /** List all media for a note */
-        listForNote: (
-          sdId: string,
-          noteId: string
-        ) => Promise<
-          {
-            ordinal: number;
-            filename: string;
-            mimeType: string;
-            size: number;
-            metadata: {
-              originalFilename: string;
-              mimeType: string;
-              size: number;
-              createdAt: number;
-            } | null;
-          }[]
-        >;
-        /** List all media for a task */
-        listForTask: (
-          sdId: string,
-          taskId: string
-        ) => Promise<
-          {
-            ordinal: number;
-            filename: string;
-            mimeType: string;
-            size: number;
-            metadata: {
-              originalFilename: string;
-              mimeType: string;
-              size: number;
-              createdAt: number;
-            } | null;
-          }[]
-        >;
-        /** Delete media for a note */
+        listForNote: (sdId: string, noteId: string) => Promise<MediaListItem[]>;
+        listForTask: (sdId: string, taskId: string) => Promise<MediaListItem[]>;
         deleteForNote: (
           sdId: string,
           noteId: string,
           ordinal: number,
           mimeType: string
         ) => Promise<void>;
-        /** Delete media for a task */
         deleteForTask: (
           sdId: string,
           taskId: string,
           ordinal: number,
           mimeType: string
         ) => Promise<void>;
-        /** Get media by reference string (supports both new and legacy formats) */
-        getByRef: (
-          sdId: string,
-          mediaRef: string
-        ) => Promise<{
-          dataUrl: string;
-          mimeType: string;
-          metadata: {
-            originalFilename: string;
-            mimeType: string;
-            size: number;
-            createdAt: number;
-          } | null;
-        } | null>;
-        /** Open file picker and save selected images for a note */
+        getByRef: (sdId: string, mediaRef: string) => Promise<MediaRefResult | null>;
         pickAndSaveForNote: (sdId: string, noteId: string) => Promise<string[]>;
-        /** Open file picker and save selected images for a task */
         pickAndSaveForTask: (sdId: string, taskId: string) => Promise<string[]>;
       };
 
       comment: {
-        /** Get all comment threads for a note */
-        getThreads: (noteId: string) => Promise<
-          {
-            id: string;
-            noteId: string;
-            anchorStart: Uint8Array;
-            anchorEnd: Uint8Array;
-            originalText: string;
-            authorId: string;
-            authorName: string;
-            authorHandle: string;
-            content: string;
-            created: number;
-            modified: number;
-            resolved: boolean;
-            resolvedBy?: string;
-            resolvedAt?: number;
-          }[]
-        >;
-        /** Add a new comment thread to a note */
+        getThreads: (noteId: string) => Promise<CommentThread[]>;
         addThread: (
           noteId: string,
-          thread: {
-            noteId: string;
-            anchorStart: Uint8Array;
-            anchorEnd: Uint8Array;
-            originalText: string;
-            authorId: string;
-            authorName: string;
-            authorHandle: string;
-            content: string;
-            created: number;
-            modified: number;
-            resolved: boolean;
-            resolvedBy?: string;
-            resolvedAt?: number;
-          }
+          thread: CommentThreadInput
         ) => Promise<{ success: boolean; threadId?: string; error?: string }>;
-        /** Update an existing comment thread */
         updateThread: (
           noteId: string,
           threadId: string,
@@ -1341,243 +728,93 @@ declare global {
             resolvedAt?: number;
           }
         ) => Promise<{ success: boolean; error?: string }>;
-        /** Delete a comment thread */
         deleteThread: (
           noteId: string,
           threadId: string
         ) => Promise<{ success: boolean; error?: string }>;
-        /** Add a reply to a thread */
         addReply: (
           noteId: string,
           threadId: string,
-          reply: {
-            threadId: string;
-            authorId: string;
-            authorName: string;
-            authorHandle: string;
-            content: string;
-            created: number;
-            modified: number;
-          }
+          reply: CommentReplyInput
         ) => Promise<{ success: boolean; replyId?: string; error?: string }>;
-        /** Get all replies for a thread */
-        getReplies: (
-          noteId: string,
-          threadId: string
-        ) => Promise<
-          {
-            id: string;
-            threadId: string;
-            authorId: string;
-            authorName: string;
-            authorHandle: string;
-            content: string;
-            created: number;
-            modified: number;
-          }[]
-        >;
-        /** Update a reply */
+        getReplies: (noteId: string, threadId: string) => Promise<CommentReply[]>;
         updateReply: (
           noteId: string,
           threadId: string,
           replyId: string,
           updates: { content?: string }
         ) => Promise<{ success: boolean; error?: string }>;
-        /** Delete a reply */
         deleteReply: (
           noteId: string,
           threadId: string,
           replyId: string
         ) => Promise<{ success: boolean; error?: string }>;
-        /** Get all reactions for a thread */
-        getReactions: (
-          noteId: string,
-          threadId: string
-        ) => Promise<
-          {
-            id: string;
-            targetType: 'thread' | 'reply';
-            targetId: string;
-            emoji: string;
-            authorId: string;
-            authorName: string;
-            created: number;
-          }[]
-        >;
-        /** Add a reaction to a thread or reply */
+        getReactions: (noteId: string, threadId: string) => Promise<CommentReaction[]>;
         addReaction: (
           noteId: string,
           threadId: string,
-          reaction: {
-            targetType: 'thread' | 'reply';
-            targetId: string;
-            emoji: string;
-            authorId: string;
-            authorName: string;
-            created: number;
-          }
+          reaction: CommentReactionInput
         ) => Promise<{ success: boolean; reactionId?: string; error?: string }>;
-        /** Remove a reaction */
         removeReaction: (
           noteId: string,
           threadId: string,
           reactionId: string
         ) => Promise<{ success: boolean; error?: string }>;
-        /** Event listener for when a thread is added */
         onThreadAdded: (callback: (noteId: string, threadId: string) => void) => () => void;
-        /** Event listener for when a thread is updated */
         onThreadUpdated: (callback: (noteId: string, threadId: string) => void) => () => void;
-        /** Event listener for when a thread is deleted */
         onThreadDeleted: (callback: (noteId: string, threadId: string) => void) => () => void;
-        /** Event listener for when a reply is added */
         onReplyAdded: (
           callback: (noteId: string, threadId: string, replyId: string) => void
         ) => () => void;
-        /** Event listener for when a reply is updated */
         onReplyUpdated: (
           callback: (noteId: string, threadId: string, replyId: string) => void
         ) => () => void;
-        /** Event listener for when a reply is deleted */
         onReplyDeleted: (
           callback: (noteId: string, threadId: string, replyId: string) => void
         ) => () => void;
-        /** Event listener for when a reaction is added */
         onReactionAdded: (
           callback: (noteId: string, threadId: string, reactionId: string) => void
         ) => () => void;
-        /** Event listener for when a reaction is removed */
         onReactionRemoved: (
           callback: (noteId: string, threadId: string, reactionId: string) => void
         ) => () => void;
       };
 
-      /** Mention operations for @-mentions in comments */
       mention: {
-        /** Get users available for @-mentions autocomplete */
-        getUsers: () => Promise<
-          {
-            profileId: string;
-            handle: string;
-            name: string;
-          }[]
-        >;
+        getUsers: () => Promise<MentionUser[]>;
       };
 
-      /** User operations for getting current user profile */
       user: {
-        /** Get the current user's profile information for comment authorship */
-        getCurrentProfile: () => Promise<{
-          profileId: string;
-          username: string;
-          handle: string;
-        }>;
-
-        /**
-         * Get the current profile's mode.
-         * Used to determine privacy settings and available features.
-         */
+        getCurrentProfile: () => Promise<UserProfile>;
         getProfileMode: () => Promise<'local' | 'cloud' | 'paranoid' | 'custom'>;
-
-        /**
-         * Listen for profile changes broadcast from main process.
-         * Called when username or handle is changed in settings.
-         * @returns Unsubscribe function
-         */
-        onProfileChanged: (
-          callback: (profile: { profileId: string; username: string; handle: string }) => void
-        ) => () => void;
+        onProfileChanged: (callback: (profile: UserProfile) => void) => () => void;
       };
 
-      /** Theme operations for dark mode sync across windows */
       theme: {
-        /**
-         * Set the theme mode. This saves to database and broadcasts to all windows.
-         * Use this from Settings dialog to ensure all windows update.
-         */
         set: (theme: 'light' | 'dark') => Promise<void>;
-        /**
-         * Listen for theme changes broadcast from main process.
-         * Called when any window changes the theme (via menu or Settings).
-         */
         onChanged: (callback: (theme: 'light' | 'dark') => void) => () => void;
       };
 
-      /** Checkbox settings operations for sync across windows */
       checkboxSettings: {
-        /**
-         * Listen for checkbox settings changes broadcast from main process.
-         * Called when any window changes a checkbox behavior setting.
-         */
         onChanged: (callback: () => void) => () => void;
       };
 
-      /** Font settings operations for sync across windows */
       fontSettings: {
-        /**
-         * Set the body font family. This saves to database and broadcasts to all windows.
-         * Use this from Settings dialog to ensure all windows update.
-         */
-        set: (
-          fontFamily:
-            | 'system'
-            | 'helvetica'
-            | 'verdana'
-            | 'georgia'
-            | 'times'
-            | 'palatino'
-            | 'monospace'
-        ) => Promise<void>;
-        /**
-         * Listen for font family changes broadcast from main process.
-         * Called when any window changes the font family.
-         */
-        onChanged: (
-          callback: (
-            fontFamily:
-              | 'system'
-              | 'helvetica'
-              | 'verdana'
-              | 'georgia'
-              | 'times'
-              | 'palatino'
-              | 'monospace'
-          ) => void
-        ) => () => void;
+        set: (fontFamily: FontFamily) => Promise<void>;
+        onChanged: (callback: (fontFamily: FontFamily) => void) => () => void;
       };
 
-      /** Feature flags operations for experimental features */
       featureFlags: {
-        /** Get all feature flags with their current values and metadata */
-        getAll: () => Promise<
-          {
-            flag: 'telemetry' | 'viewHistory' | 'webServer';
-            enabled: boolean;
-            metadata: {
-              name: string;
-              description: string;
-              requiresRestart: boolean;
-            };
-          }[]
-        >;
-        /** Get a specific feature flag value */
-        get: (flag: 'telemetry' | 'viewHistory' | 'webServer') => Promise<boolean>;
-        /** Set a feature flag value */
+        getAll: () => Promise<FeatureFlagInfo[]>;
+        get: (flag: FeatureFlag) => Promise<boolean>;
         set: (
-          flag: 'telemetry' | 'viewHistory' | 'webServer',
+          flag: FeatureFlag,
           enabled: boolean
         ) => Promise<{ success: boolean; requiresRestart: boolean }>;
-        /** Subscribe to feature flag changes */
-        onChange: (
-          callback: (data: {
-            flag: 'telemetry' | 'viewHistory' | 'webServer';
-            enabled: boolean;
-          }) => void
-        ) => () => void;
+        onChange: (callback: (data: { flag: FeatureFlag; enabled: boolean }) => void) => () => void;
       };
 
-      /** oEmbed link unfurling operations */
       oembed: {
-        /** Unfurl a URL - fetch oEmbed data with caching */
         unfurl: (
           url: string,
           options?: {
@@ -1588,103 +825,32 @@ declare global {
           }
         ) => Promise<{
           success: boolean;
-          data?: {
-            type: 'photo' | 'video' | 'link' | 'rich';
-            version: '1.0';
-            title?: string;
-            author_name?: string;
-            author_url?: string;
-            provider_name?: string;
-            provider_url?: string;
-            cache_age?: number;
-            thumbnail_url?: string;
-            thumbnail_width?: number;
-            thumbnail_height?: number;
-            url?: string;
-            html?: string;
-            width?: number;
-            height?: number;
-          };
+          data?: OEmbedData;
           error?: string;
           errorType?: string;
           fromCache?: boolean;
         }>;
-        /** Force refresh - fetch fresh data bypassing cache */
         refresh: (url: string) => Promise<{
           success: boolean;
-          data?: {
-            type: 'photo' | 'video' | 'link' | 'rich';
-            version: '1.0';
-            title?: string;
-            author_name?: string;
-            author_url?: string;
-            provider_name?: string;
-            provider_url?: string;
-            cache_age?: number;
-            thumbnail_url?: string;
-            thumbnail_width?: number;
-            thumbnail_height?: number;
-            url?: string;
-            html?: string;
-            width?: number;
-            height?: number;
-          };
+          data?: OEmbedData;
           error?: string;
           errorType?: string;
           fromCache?: boolean;
         }>;
-        /** Clear cache - optionally for a specific URL or all */
         clearCache: (url?: string) => Promise<void>;
-        /** Get cache statistics */
-        getCacheStats: () => Promise<{
-          fetchCacheCount: number;
-          faviconCount: number;
-          thumbnailCount: number;
-          thumbnailTotalSizeBytes: number;
-          providerCount: number;
-        } | null>;
-        /** Get favicon for a domain (returns data URL) */
+        getCacheStats: () => Promise<OEmbedCacheStats | null>;
         getFavicon: (domain: string) => Promise<string | null>;
-
-        /** Debug methods for cache inspection */
         debug: {
-          /** List all cached favicons */
-          listFavicons: () => Promise<
-            {
-              domain: string;
-              dataUrl: string;
-              fetchedAt: number;
-            }[]
-          >;
-          /** List all cached thumbnails */
-          listThumbnails: () => Promise<
-            {
-              url: string;
-              dataUrl: string;
-              sizeBytes: number;
-              fetchedAt: number;
-            }[]
-          >;
-          /** List all fetch cache entries */
-          listFetchCache: () => Promise<
-            {
-              url: string;
-              rawJson: string;
-              fetchedAt: number;
-            }[]
-          >;
-          /** Delete a specific cached favicon */
+          listFavicons: () => Promise<CachedFavicon[]>;
+          listThumbnails: () => Promise<CachedThumbnail[]>;
+          listFetchCache: () => Promise<CachedFetchEntry[]>;
           deleteFavicon: (domain: string) => Promise<void>;
-          /** Delete a specific cached thumbnail */
           deleteThumbnail: (url: string) => Promise<void>;
-          /** Clear all cached favicons */
           clearAllFavicons: () => Promise<void>;
-          /** Clear all cached thumbnails */
           clearAllThumbnails: () => Promise<void>;
         };
       };
 
-      /** Task operations */
       task: {
         create: (input: {
           title: string;
@@ -1782,7 +948,6 @@ declare global {
         onBlockerRemoved: (
           callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
         ) => () => void;
-        // Board positions for custom Kanban boards
         setBoardPosition: (input: {
           taskId: string;
           projectId: string;
@@ -1797,7 +962,6 @@ declare global {
         ) => Promise<Array<{ taskId: string; columnId: string | null; position: number }>>;
       };
 
-      /** Project operations */
       project: {
         create: (input: {
           name: string;
@@ -1844,7 +1008,6 @@ declare global {
         ) => Promise<TypeConfig>;
         removeType: (projectId: string, typeId: string) => Promise<void>;
         reorderTypes: (projectId: string, typeIds: string[]) => Promise<void>;
-        // Board configuration
         getBoards: (projectId: string) => Promise<KanbanBoardConfig[]>;
         getBoard: (projectId: string, boardId: string) => Promise<KanbanBoardConfig | null>;
         addBoard: (projectId: string, board: KanbanBoardConfig) => Promise<void>;
@@ -1904,7 +1067,6 @@ declare global {
         onTypesReordered: (
           callback: (data: { projectId: string; typeIds: string[] }) => void
         ) => () => void;
-        // Board events
         onBoardAdded: (
           callback: (data: { projectId: string; board: KanbanBoardConfig }) => void
         ) => () => void;
@@ -1921,28 +1083,14 @@ declare global {
       };
 
       cliAuth: {
-        onAuthRequest: (
-          callback: (request: { requestId: string; projectSlugPrefix: string; cwd: string }) => void
-        ) => () => void;
+        onAuthRequest: (callback: (request: CLIAuthRequest) => void) => () => void;
         approveAuthRequest: (requestId: string) => void;
         denyAuthRequest: (requestId: string) => void;
-        listAuthorizations: () => Promise<
-          {
-            projectSlugPrefix: string;
-            cwd: string;
-            sharedSecret: string;
-            createdAt: number;
-            allowedFolders?: string[];
-          }[]
-        >;
+        listAuthorizations: () => Promise<CLIAuthorization[]>;
         revokeAuthorization: (cwd: string) => Promise<void>;
       };
     };
   }
 }
-
-// Note: TaskCache, TaskFilter, ProjectCache, StateConfig, TypeConfig interfaces
-// are now defined in ./electron/task-types.ts and ./electron/project-types.ts
-// and re-exported from ./electron/index.ts above.
 
 export {};

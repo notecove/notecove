@@ -27,6 +27,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import TerminalIcon from '@mui/icons-material/Terminal';
+import type { ShellInfo } from '../../types/electron';
 
 type ShellType = 'bash' | 'zsh' | 'fish' | 'powershell';
 
@@ -85,12 +86,14 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
       if (mode === 'install') {
         // Select all available but not-yet-installed shells
         const toInstall = cliStatus.shells
-          .filter((s) => s.available && !s.installed)
-          .map((s) => s.type);
+          .filter((s: ShellInfo) => s.available && !s.installed)
+          .map((s: ShellInfo) => s.type);
         setSelectedShells(new Set(toInstall));
       } else if (mode === 'uninstall') {
         // Select all installed shells
-        const toUninstall = cliStatus.shells.filter((s) => s.installed).map((s) => s.type);
+        const toUninstall = cliStatus.shells
+          .filter((s: ShellInfo) => s.installed)
+          .map((s: ShellInfo) => s.type);
         setSelectedShells(new Set(toUninstall));
       }
     } catch (err) {

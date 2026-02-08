@@ -270,7 +270,7 @@ export function useNoteContextMenu({
       const allFolders = await window.electronAPI.folder.listAll();
       const filtered = allFolders.map((sd) => ({
         ...sd,
-        folders: sd.folders.filter((f) => !f.deleted),
+        folders: sd.folders.filter((f: FolderInfo) => !f.deleted),
       }));
       setDuplicateFolders(filtered);
       setNoteToDuplicate(noteId);

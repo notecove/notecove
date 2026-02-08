@@ -1005,7 +1005,10 @@ export const NotecoveImage = Node.create<NotecoveImageOptions>({
               imageDataCache.delete(cacheKey);
 
               // Re-trigger load
-              void loadImage(attrs.imageId, attrs.sdId);
+              const { imageId, sdId } = attrs;
+              if (imageId && sdId) {
+                void loadImage(imageId, sdId);
+              }
             }
           }
         });

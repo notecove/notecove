@@ -118,7 +118,9 @@ export function StorageDirectoryProvider({ children }: { children: React.ReactNo
         const folderData = await window.electronAPI.folder.listAll();
 
         // Flatten folders from all SDs and filter out deleted ones
-        allFolders = folderData.flatMap((sd) => sd.folders.filter((folder) => !folder.deleted));
+        allFolders = folderData.flatMap((sd) =>
+          sd.folders.filter((folder: FolderData) => !folder.deleted)
+        );
       } catch (error) {
         const errorMsg = `Failed to load folders: ${error instanceof Error ? error.message : String(error)}`;
         console.error('[StorageDirectoryContext]', errorMsg);
