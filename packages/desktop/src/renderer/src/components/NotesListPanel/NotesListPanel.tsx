@@ -6,23 +6,7 @@
  */
 
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import {
-  Box,
-  Typography,
-  List,
-  IconButton,
-  TextField,
-  InputAdornment,
-  Button,
-  ToggleButtonGroup,
-  ToggleButton,
-  Divider,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  type SelectChangeEvent,
-} from '@mui/material';
+import { Box, Typography, List, Button, Divider } from '@mui/material';
 import {
   DeleteNoteDialog,
   DeleteTaskDialog,
@@ -30,13 +14,6 @@ import {
   TaskMoveDialog,
 } from './NotesListPanelDialogs';
 import { NoteContextMenu, TaskContextMenu } from './NotesListPanelContextMenus';
-import {
-  Add as AddIcon,
-  AddTask as AddTaskIcon,
-  Clear as ClearIcon,
-  Description as NoteIcon,
-  CheckBox as TaskIcon,
-} from '@mui/icons-material';
 import { DraggableNoteItem } from './DraggableNoteItem';
 import { extractTags, getFolderPathForNote } from '@notecove/shared';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
@@ -67,6 +44,7 @@ import {
   isSpecialFolder as isSpecialFolderCheck,
   DEFAULT_TAG_FILTERS,
 } from './NotesListPanelUtils';
+import { NotesListPanelHeader } from './NotesListPanelHeader';
 
 interface NotesListPanelProps {
   selectedNoteId: string | null;
@@ -1637,130 +1615,22 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   return (
     <Box sx={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
-      <Box
-        sx={{
-          padding: 2,
-          borderBottom: 1,
-          borderColor: 'divider',
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 1.5,
-          }}
-        >
-          <Typography variant="h6">
-            {/* For special folders, always show "Notes" since tasks aren't available */}
-            {isSpecial
-              ? `Notes (${filteredNotes.length})`
-              : viewFilter === 'tasks'
-                ? `Tasks (${filteredTasks.length})`
-                : viewFilter === 'notes'
-                  ? `Notes (${filteredNotes.length})`
-                  : `Items (${filteredNotes.length + filteredTasks.length})`}
-          </Typography>
-          <IconButton
-            size="small"
-            onClick={() => void handleCreateNote()}
-            disabled={creating}
-            title="Create note"
-            aria-label="create note"
-            sx={{ marginLeft: 1 }}
-          >
-            <AddIcon />
-          </IconButton>
-          {/* New Task button - only for regular folders */}
-          {!isSpecial && (
-            <IconButton
-              size="small"
-              onClick={() => {
-                setShowCreateTaskDialog(true);
-              }}
-              title="Create task"
-              aria-label="create task"
-              sx={{ marginLeft: 0.5 }}
-            >
-              <AddTaskIcon />
-            </IconButton>
-          )}
-        </Box>
-
-        {/* View Filter Toggle - only show for regular folders */}
-        {!isSpecial && (
-          <Box sx={{ mb: 1.5 }}>
-            <ToggleButtonGroup
-              value={viewFilter}
-              exclusive
-              onChange={(_e, newValue: ViewFilter | null) => {
-                if (newValue) setViewFilter(newValue);
-              }}
-              size="small"
-              fullWidth
-              aria-label="view filter"
-            >
-              <ToggleButton value="all" aria-label="show all">
-                All
-              </ToggleButton>
-              <ToggleButton value="notes" aria-label="show notes only">
-                <NoteIcon sx={{ fontSize: '1rem', mr: 0.5 }} />
-                Notes ({filteredNotes.length})
-              </ToggleButton>
-              <ToggleButton value="tasks" aria-label="show tasks only">
-                <TaskIcon sx={{ fontSize: '1rem', mr: 0.5 }} />
-                Tasks ({filteredTasks.length})
-              </ToggleButton>
-            </ToggleButtonGroup>
-          </Box>
-        )}
-
-        {/* Date Filter Dropdown */}
-        <FormControl size="small" fullWidth sx={{ mb: 1.5 }}>
-          <InputLabel id="date-filter-label">Modified</InputLabel>
-          <Select
-            labelId="date-filter-label"
-            id="date-filter"
-            value={dateFilter}
-            label="Modified"
-            onChange={(e: SelectChangeEvent) => {
-              setDateFilter(e.target.value as DateFilter);
-            }}
-            aria-label="filter by date"
-          >
-            <MenuItem value="any">Any time</MenuItem>
-            <MenuItem value="today">Today</MenuItem>
-            <MenuItem value="week">Last 7 days</MenuItem>
-            <MenuItem value="month">Last 30 days</MenuItem>
-            <MenuItem value="quarter">Last 90 days</MenuItem>
-          </Select>
-        </FormControl>
-
-        {/* Search Box */}
-        <TextField
-          fullWidth
-          size="small"
-          placeholder="Search notes..."
-          value={searchQuery}
-          onChange={handleSearchChange}
-          inputRef={searchInputRef}
-          InputProps={{
-            endAdornment: searchQuery && (
-              <InputAdornment position="end">
-                <IconButton
-                  size="small"
-                  onClick={handleClearSearch}
-                  edge="end"
-                  aria-label="clear search"
-                >
-                  <ClearIcon fontSize="small" />
-                </IconButton>
-              </InputAdornment>
-            ),
-          }}
-        />
-      </Box>
+      <NotesListPanelHeader
+        filteredNotesCount={filteredNotes.length}
+        filteredTasksCount={filteredTasks.length}
+        isSpecialFolder={isSpecial}
+        viewFilter={viewFilter}
+        dateFilter={dateFilter}
+        searchQuery={searchQuery}
+        creating={creating}
+        searchInputRef={searchInputRef}
+        onViewFilterChange={setViewFilter}
+        onDateFilterChange={setDateFilter}
+        onSearchChange={handleSearchChange}
+        onClearSearch={handleClearSearch}
+        onCreateNote={() => void handleCreateNote()}
+        onCreateTask={() => setShowCreateTaskDialog(true)}
+      />
 
       {/* Multi-select Badge */}
       {selectedNoteIds.size > 0 && (
