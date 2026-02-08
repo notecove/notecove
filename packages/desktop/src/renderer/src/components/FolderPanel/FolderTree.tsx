@@ -15,7 +15,7 @@ import {
   SDRenameSnackbar,
 } from './FolderTreeDialogs';
 import { FolderContextMenu, TrashContextMenu, SDContextMenu } from './FolderTreeContextMenus';
-import { Tree, type NodeModel, type DropOptions } from '@minoru/react-dnd-treeview';
+import { Tree, type NodeModel } from '@minoru/react-dnd-treeview';
 import {
   type FolderData,
   type StorageDirectory,
@@ -26,6 +26,7 @@ import {
 import { FolderTreeNode, FolderDragPreview, DropPlaceholder } from './FolderTreeNode';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
+import { useFolderDragDrop } from './hooks/useFolderDragDrop';
 
 // App state key for SD order (per-device, not synced)
 const SD_ORDER_KEY = 'sdOrder';
@@ -107,6 +108,20 @@ export const FolderTree: FC<FolderTreeProps> = ({
   }>({
     open: false,
     message: '',
+  });
+
+  // Drag-and-drop handlers (extracted to hook)
+  const { handleDrop, canDrag, canDrop, handleNoteDrop, handleTaskDrop } = useFolderDragDrop({
+    treeData,
+    folders,
+    sds,
+    foldersBySd,
+    isMultiSDMode,
+    sdId,
+    activeSdId,
+    setTreeData,
+    setSds,
+    onRefresh,
   });
 
   // Force remount when expandedFolderIds changes significantly (initial load, expand all, or collapse all)
@@ -711,310 +726,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
     }
   };
 
-  // Drag-and-drop handler
-  const handleDrop = async (newTree: NodeModel[], options: DropOptions): Promise<void> => {
-    const { dragSourceId, dropTargetId, relativeIndex } = options;
-    const dragSourceStr = String(dragSourceId);
-    const dropTargetStr = String(dropTargetId);
-
-    // Handle SD reordering (drop on spacer or between SDs)
-    if (dragSourceStr.startsWith('sd:')) {
-      const isDropOnSpacer =
-        dropTargetStr === 'sd-spacer-top' || dropTargetStr === 'sd-spacer-bottom';
-      const isDropOnSD = dropTargetStr.startsWith('sd:');
-      // Also handle drop on root (0) with relativeIndex - this happens for edge drops
-      const isDropOnRoot = dropTargetId === 0 && relativeIndex !== undefined;
-
-      if (isDropOnSpacer || isDropOnSD || isDropOnRoot) {
-        const sdIdToMove = dragSourceStr.replace('sd:', '');
-        const currentSdIds = sds.map((sd) => sd.id);
-        const currentIndex = currentSdIds.indexOf(sdIdToMove);
-
-        if (currentIndex === -1) {
-          console.error('[FolderTree] Cannot find SD to reorder');
-          return;
-        }
-
-        // Create new order by moving the SD
-        const newOrder = [...currentSdIds];
-        newOrder.splice(currentIndex, 1);
-
-        // Determine insertion index based on drop target
-        let insertIndex: number;
-        if (dropTargetStr === 'sd-spacer-top') {
-          // Dropping on top spacer = move to first position
-          insertIndex = 0;
-        } else if (dropTargetStr === 'sd-spacer-bottom') {
-          // Dropping on bottom spacer = move to last position
-          insertIndex = newOrder.length;
-        } else if (relativeIndex !== undefined) {
-          // Dropping between SDs with relativeIndex
-          // Adjust for the spacer-top node at index 0
-          insertIndex = Math.max(0, relativeIndex - 1);
-        } else {
-          // Shouldn't happen, but fallback to end
-          insertIndex = newOrder.length;
-        }
-
-        newOrder.splice(insertIndex, 0, sdIdToMove);
-
-        console.log(`[FolderTree] Reordering SD ${sdIdToMove} to index ${insertIndex}`, newOrder);
-
-        try {
-          // Save new order to app state
-          await window.electronAPI.appState.set(SD_ORDER_KEY, JSON.stringify(newOrder));
-
-          // Update local state immediately
-          const reorderedSds = sortSDsByOrder(sds, newOrder);
-          setSds(reorderedSds);
-
-          // Rebuild tree with new SD order
-          const nodes = buildMultiSDTreeNodes(reorderedSds, foldersBySd, activeSdId);
-          setTreeData(nodes);
-        } catch (err) {
-          console.error('Failed to reorder SDs:', err);
-        }
-        return;
-      }
-    }
-
-    // Don't allow dragging special items (handle both single and multi-SD formats)
-    if (dragSourceStr.includes('all-notes') || dragSourceStr.includes('recently-deleted')) {
-      return;
-    }
-
-    // Don't allow dropping folders on "Recently Deleted"
-    if (dropTargetStr.includes('recently-deleted')) {
-      return;
-    }
-
-    // For SD header drops: allow if this is a reorder operation (relativeIndex provided)
-    // This happens when reordering root-level folders - the library reports the SD header as dropTarget
-    if (dropTargetStr.startsWith('sd:')) {
-      if (relativeIndex === undefined) {
-        // Not a reorder - block the drop (can't nest folders under SD header)
-        return;
-      }
-      // This is a reorder operation - continue to handle it below
-    }
-
-    // In multi-SD mode, prevent cross-SD drag operations
-    if (isMultiSDMode) {
-      const dragNode = newTree.find((n) => n.id === dragSourceId);
-      const dropNode = newTree.find((n) => n.id === dropTargetId);
-
-      if (dragNode && dropNode) {
-        const dragSdId = (dragNode.data as { sdId?: string }).sdId;
-        const dropSdId = (dropNode.data as { sdId?: string }).sdId;
-
-        if (dragSdId && dropSdId && dragSdId !== dropSdId) {
-          console.warn('[FolderTree] Cannot drag folders across different SDs');
-          return;
-        }
-      }
-    }
-
-    // Get the dragged node to check its current parent
-    const dragNode = treeData.find((n) => n.id === dragSourceId);
-    if (!dragNode) {
-      console.error('[FolderTree] Cannot find dragged node');
-      return;
-    }
-
-    const currentParentId = dragNode.parent;
-
-    // Ignore drop if target is the same as source (can't drop onto self)
-    if (dragSourceId === dropTargetId) {
-      return;
-    }
-
-    // Determine which SD this operation is for
-    const targetSdId = isMultiSDMode ? ((dragNode.data as { sdId?: string }).sdId ?? sdId) : sdId;
-
-    if (!targetSdId) {
-      console.error('[FolderTree] Cannot determine SD for folder operation');
-      return;
-    }
-
-    // Check if this is a reorder operation (same parent, relativeIndex provided)
-    // relativeIndex is the position among siblings where the item should be placed
-    const currentParentStr = String(currentParentId);
-    const isReorderOperation =
-      relativeIndex !== undefined &&
-      (currentParentStr === dropTargetStr ||
-        // Handle drop on "All Notes" (root) when folder is already at root
-        (dropTargetStr === 'all-notes' && currentParentStr === '0') ||
-        (dropTargetStr.startsWith('all-notes:') && currentParentStr === `sd:${targetSdId}`) ||
-        // Handle drop on SD header when folder is already under that SD
-        (dropTargetStr === `sd:${targetSdId}` && currentParentStr === `sd:${targetSdId}`));
-
-    try {
-      if (isReorderOperation) {
-        // Reorder within same parent
-        await window.electronAPI.folder.reorder(targetSdId, String(dragSourceId), relativeIndex);
-      } else {
-        // Move to different parent
-        let newParentId: string | null = null;
-
-        if (isMultiSDMode) {
-          // Handle multi-SD special cases
-          if (dropTargetStr.startsWith('all-notes:')) {
-            // Dropping on "All Notes" for a specific SD - root level within that SD
-            newParentId = null;
-          } else if (dropTargetStr.startsWith('sd:')) {
-            // Dropping on SD header - shouldn't happen, but treat as root
-            newParentId = null;
-          } else if (dropTargetId !== 0) {
-            // Dropping on a regular folder
-            newParentId = dropTargetStr;
-          }
-        } else {
-          // Single SD mode: original logic
-          if (dropTargetId !== 'all-notes' && dropTargetId !== 0) {
-            newParentId = dropTargetStr;
-          }
-        }
-
-        console.log(
-          `[FolderTree] Moving folder ${dragSourceId} to parent ${newParentId} in SD ${targetSdId}`
-        );
-        await window.electronAPI.folder.move(targetSdId, String(dragSourceId), newParentId);
-      }
-
-      // Update tree data locally for immediate feedback
-      setTreeData(newTree);
-
-      // Trigger refresh to get updated data from backend
-      onRefresh?.();
-    } catch (err) {
-      console.error('Failed to move/reorder folder:', err);
-      // Revert to original tree data on error
-      if (isMultiSDMode) {
-        const nodes = buildMultiSDTreeNodes(sds, foldersBySd, activeSdId);
-        setTreeData(nodes);
-      } else {
-        setTreeData(buildTreeNodes(folders));
-      }
-    }
-  };
-
-  // Control which nodes can be dragged
-  const canDrag = (node: NodeModel | undefined): boolean => {
-    if (!node) return false;
-    const nodeData = node.data as { isSpecial?: boolean; isSD?: boolean };
-    // Allow SD headers to be dragged (for reordering), but not special items
-    if (nodeData.isSD) return true;
-    return !nodeData.isSpecial;
-  };
-
-  // Control where nodes can be dropped
-  const canDrop = (tree: NodeModel[], options: DropOptions): boolean => {
-    const { dragSourceId, dropTargetId, relativeIndex } = options;
-    const dragSourceStr = String(dragSourceId);
-    const dropTargetStr = String(dropTargetId);
-
-    // SD header reordering: SD can only be dropped at root level (reorder among SDs)
-    if (dragSourceStr.startsWith('sd:')) {
-      // SD can be dropped on spacers (top/bottom) for reordering
-      if (dropTargetStr === 'sd-spacer-top' || dropTargetStr === 'sd-spacer-bottom') {
-        return true;
-      }
-      // SD can be dropped at root level (for reordering among SDs)
-      // NOTE: relativeIndex is always undefined in canDrop (library limitation),
-      // so we just allow drops on root and let handleDrop handle the logic
-      if (dropTargetId === 0) {
-        return true;
-      }
-      // SD can be dropped on another SD (edge drop for reordering)
-      // The library uses the sibling SD as dropTarget for edge detection
-      if (dropTargetStr.startsWith('sd:') && dragSourceStr !== dropTargetStr) {
-        return true;
-      }
-      return false; // Block all other SD drops
-    }
-
-    // Can't drag special items (All Notes, Recently Deleted), spacers
-    if (
-      dragSourceStr.includes('all-notes') ||
-      dragSourceStr.includes('recently-deleted') ||
-      dragSourceStr.startsWith('sd-spacer')
-    ) {
-      return false;
-    }
-
-    // Can't drop folders on "Recently Deleted" or spacers
-    // NOTE: We allow dropping folders on SD headers because the library uses the SD header
-    // as the dropTargetId when reordering root-level folders (it's the parent node).
-    // The handleDrop function will interpret this correctly as a reorder or move-to-root.
-    if (dropTargetStr.includes('recently-deleted') || dropTargetStr.startsWith('sd-spacer')) {
-      return false;
-    }
-
-    // In multi-SD mode, prevent cross-SD drops for folders
-    if (isMultiSDMode) {
-      const dragNode = tree.find((n) => n.id === dragSourceId);
-      const dropNode = tree.find((n) => n.id === dropTargetId);
-
-      if (dragNode && dropNode) {
-        const dragSdId = (dragNode.data as { sdId?: string }).sdId;
-        // For drop target, handle special cases like "all-notes:sd-id"
-        let dropSdId = (dropNode.data as { sdId?: string }).sdId;
-
-        // Extract SD ID from special node IDs
-        if (!dropSdId && dropTargetStr.includes(':')) {
-          const parts = dropTargetStr.split(':');
-          dropSdId = parts[1];
-        }
-
-        if (dragSdId && dropSdId && dragSdId !== dropSdId) {
-          return false; // Cannot drop across SDs
-        }
-      }
-    }
-
-    // Block reordering that would place a folder before "All Notes" or after "Recently Deleted"
-    // This happens when relativeIndex is provided (reorder operation) and the drop target is at root level
-    if (relativeIndex !== undefined) {
-      const isRootLevelDrop =
-        dropTargetId === 0 ||
-        dropTargetStr === 'all-notes' ||
-        dropTargetStr.startsWith('all-notes:') ||
-        dropTargetStr.startsWith('sd:');
-
-      if (isRootLevelDrop) {
-        // Dropping at index 0 would place folder before "All Notes" - block this
-        if (relativeIndex === 0) {
-          return false;
-        }
-
-        // Get sibling count at this level to check if dropping after "Recently Deleted"
-        // Find all siblings at this parent level
-        let parentId: string | number;
-        if (dropTargetId === 0 || dropTargetStr === 'all-notes') {
-          parentId = 0;
-        } else if (dropTargetStr.startsWith('all-notes:')) {
-          const sdId = dropTargetStr.split(':')[1];
-          parentId = `sd:${sdId}`;
-        } else if (dropTargetStr.startsWith('sd:')) {
-          parentId = dropTargetStr;
-        } else {
-          parentId = dropTargetId;
-        }
-
-        const siblings = tree.filter((n) => n.parent === parentId);
-        // If relativeIndex would place after the last real item (which is Recently Deleted), block it
-        // Recently Deleted is always last, so its index is siblings.length - 1
-        // Dropping at siblings.length would be after Recently Deleted
-        if (relativeIndex >= siblings.length) {
-          return false;
-        }
-      }
-    }
-
-    // Allow dropping on "All Notes" (root level) and regular folders
-    return true;
-  };
-
   // Handle tree item selection
   const handleSelect = (node: NodeModel): void => {
     const nodeId = String(node.id);
@@ -1090,127 +801,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
     // Don't call setRemountCounter here - the useEffect will trigger remount
     // after the parent updates expandedFolderIds, ensuring the Tree gets the right props
     onExpandedChange?.([]);
-  };
-
-  // Handle note drop on folder
-  const handleNoteDrop = async (
-    noteIds: string[],
-    targetFolderId: string,
-    sourceSdId?: string
-  ): Promise<void> => {
-    try {
-      // Check if the first note is deleted to detect drag from Recently Deleted
-      if (noteIds.length === 0) {
-        return; // No notes to move
-      }
-      const firstNoteId = noteIds[0];
-      if (!firstNoteId) {
-        return; // Safety check, should never happen due to length check
-      }
-      const firstNoteMetadata = await window.electronAPI.note.getMetadata(firstNoteId);
-      const isDraggingDeletedNotes = firstNoteMetadata.deleted;
-
-      // Use provided sourceSdId or get from note metadata
-      const effectiveSourceSdId = sourceSdId ?? firstNoteMetadata.sdId;
-      console.log('[FolderTree] Note drop:', {
-        noteIds,
-        targetFolderId,
-        sourceSdId: effectiveSourceSdId,
-      });
-
-      // Determine the target SD ID and actual folder ID
-      let targetSdId: string;
-      let actualFolderId: string | null = null;
-
-      // Handle special nodes and extract target SD ID
-      if (targetFolderId.startsWith('all-notes')) {
-        // "All Notes" - extract SD ID from suffix (e.g., "all-notes:default")
-        const parts = targetFolderId.split(':');
-        targetSdId = parts.length > 1 && parts[1] ? parts[1] : effectiveSourceSdId;
-        actualFolderId = null;
-      } else if (targetFolderId.startsWith('recently-deleted')) {
-        // Dropping on "Recently Deleted" should delete the notes (if not already deleted)
-        if (!isDraggingDeletedNotes) {
-          await Promise.all(noteIds.map((noteId) => window.electronAPI.note.delete(noteId)));
-          console.log('[FolderTree] Deleted notes:', noteIds);
-        }
-        return;
-      } else if (targetFolderId.startsWith('sd:')) {
-        // Dropping on an SD node - extract SD ID (e.g., "sd:default")
-        const parts = targetFolderId.split(':');
-        targetSdId = parts.length > 1 && parts[1] ? parts[1] : effectiveSourceSdId;
-        actualFolderId = null;
-      } else {
-        // Regular folder - look up which SD it belongs to
-        let folderSdId = effectiveSourceSdId; // Default to source SD
-
-        // Search through all folders to find this folder's SD
-        for (const [sdId, sdFolders] of foldersBySd.entries()) {
-          if (sdFolders.some((f) => f.id === targetFolderId)) {
-            folderSdId = sdId;
-            break;
-          }
-        }
-
-        targetSdId = folderSdId;
-        actualFolderId = targetFolderId;
-      }
-
-      // If dragging deleted notes to a non-Recently-Deleted folder, restore them first
-      if (isDraggingDeletedNotes && !targetFolderId.startsWith('recently-deleted')) {
-        console.log('[FolderTree] Restoring deleted notes:', noteIds);
-        await Promise.all(noteIds.map((noteId) => window.electronAPI.note.restore(noteId)));
-        // After restoring, we'll continue to move them to the target folder below
-      }
-
-      // Block cross-SD drag-drop (cross-SD operations use "Duplicate to..." instead)
-      if (effectiveSourceSdId !== targetSdId) {
-        console.log('[FolderTree] Cross-SD drag-drop blocked:', {
-          sourceSdId: effectiveSourceSdId,
-          targetSdId,
-        });
-        return;
-      }
-
-      // Same-SD move - proceed normally
-      await Promise.all(
-        noteIds.map((noteId) => window.electronAPI.note.move(noteId, actualFolderId))
-      );
-
-      console.log('[FolderTree] Moved notes:', { noteIds, actualFolderId });
-    } catch (err) {
-      console.error('[FolderTree] Failed to move notes:', err);
-    }
-  };
-
-  // Handle task drop on folder
-  const handleTaskDrop = async (taskId: string, targetFolderId: string): Promise<void> => {
-    try {
-      // Determine actual folder ID (null for "All Notes", the folder ID for regular folders)
-      let actualFolderId: string | null = null;
-
-      if (targetFolderId.startsWith('all-notes')) {
-        // "All Notes" - move to root (null folder)
-        actualFolderId = null;
-      } else if (targetFolderId.startsWith('recently-deleted')) {
-        // Dropping on "Recently Deleted" should soft delete the task
-        await window.electronAPI.task.delete(taskId);
-        console.log('[FolderTree] Deleted task:', taskId);
-        return;
-      } else if (targetFolderId.startsWith('sd:')) {
-        // Dropping on an SD node - move to root (null folder)
-        actualFolderId = null;
-      } else {
-        // Regular folder
-        actualFolderId = targetFolderId;
-      }
-
-      // Move task (this also handles restoring deleted tasks automatically)
-      await window.electronAPI.task.move(taskId, actualFolderId);
-      console.log('[FolderTree] Moved task:', { taskId, actualFolderId });
-    } catch (err) {
-      console.error('[FolderTree] Failed to move task:', err);
-    }
   };
 
   // Determine if all folders are expanded (but not if user explicitly collapsed all)
