@@ -58,7 +58,7 @@ Implement deletion discovery on iOS so that permanent deletions made by other in
   - [x] 🟩 This handles the case where deletion logs synced but activity logs didn't capture it
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟨 **Step 7: Test manually** *(Ready for user)*
+- [ ] 🟨 **Step 7: Test manually** _(Ready for user)_
   - [ ] 🟥 Create a task on desktop
   - [ ] 🟥 Verify it syncs to iOS
   - [ ] 🟥 Permanently delete the task on desktop
@@ -77,7 +77,9 @@ None
 ## Plan Critique
 
 ### Ordering Analysis
+
 The current ordering is correct:
+
 1. DeletionLogger changes first (foundation)
 2. DatabaseManager hard delete methods (dependency for step 2)
 3. BackgroundSyncService helper method (uses steps 1 and 2)
@@ -86,17 +88,22 @@ The current ordering is correct:
 **Improvement:** Move Step 3 (DatabaseManager methods) to Step 2, before the BackgroundSyncService helper. This ensures the helper has all its dependencies available.
 
 ### Feedback Loop
+
 The plan gets to something testable at Step 7 (manual testing). This is acceptable since the changes are internal sync logic with no UI surface until everything is wired up.
 
 ### Debug Tools
+
 The plan includes logging in Step 2. Consider adding:
+
 - Log the count of items removed during deletion discovery
 - Log when an item is in deletion log but files still exist (unusual state)
 
 ### Missing Items
+
 1. **Legacy format handling in old `recordDeletion`**: The iOS CRDTManager.recordDeletion writes OLD format (`noteId|timestamp`) instead of new format. This should be updated to use DeletionLogger.recordDeletion for consistency, but that's a separate issue from discovery.
 
 ### Risk Assessment
+
 - **Low risk**: Hard deleting items that were already permanently deleted on another device
 - **Mitigation**: Verify files are gone before deleting from DB (already in plan)
 
@@ -120,6 +127,7 @@ The plan includes logging in Step 2. Consider adding:
    - No violations found
 
 ### Violations Found
+
 None. The plan correctly implements the "respecting deletion log entries" behavior mentioned in the startup-sync-strategy ADR.
 
 ## Implementation Notes
@@ -173,6 +181,7 @@ Created comprehensive E2E test suite covering the full sync matrix:
 - **Helpers:** `multi-instance-helpers.ts`, `ios-app-controller.ts`
 
 **Test Coverage:**
+
 - Desktop A → Desktop B sync (creation, soft-delete, permanent delete)
 - Desktop → iOS sync (file-based simulation)
 - iOS → Desktop sync (file-based simulation)

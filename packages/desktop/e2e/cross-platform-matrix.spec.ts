@@ -72,12 +72,7 @@ test.describe('Desktop A -> Desktop B Sync', () => {
     console.log(`[Test] SD ID: ${sdId}`);
 
     // Create project on Desktop A
-    const project = await createProject(
-      desktopA.window,
-      sdId,
-      'Sync Test Project',
-      'STP'
-    );
+    const project = await createProject(desktopA.window, sdId, 'Sync Test Project', 'STP');
     console.log(`[Test] Created project on Desktop A: ${project.id}`);
 
     // Wait for project to sync to Desktop B

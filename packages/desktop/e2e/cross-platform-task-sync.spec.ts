@@ -28,7 +28,13 @@ import {
   writeActivityLogEntry,
   loadExistingTaskDoc,
 } from './utils/ios-simulator';
-import { getFirstSdId, createProject, createTask, listTasks, getFirstWindow } from './cross-machine-sync-helpers';
+import {
+  getFirstSdId,
+  createProject,
+  createTask,
+  listTasks,
+  getFirstWindow,
+} from './cross-machine-sync-helpers';
 
 // Increase test timeout for sync operations
 test.setTimeout(120000);
@@ -171,7 +177,10 @@ test.describe('iOS -> Desktop Task Sync', () => {
       const api = window as unknown as {
         electronAPI: {
           task: {
-            list: (opts: { sdId: string; deleted: boolean }) => Promise<{ id: string; title: string }[]>;
+            list: (opts: {
+              sdId: string;
+              deleted: boolean;
+            }) => Promise<{ id: string; title: string }[]>;
           };
         };
       };
@@ -342,7 +351,9 @@ test.describe('Desktop -> iOS Task Sync', () => {
           if (content.includes(`task|${task.id}|`)) {
             found = true;
             console.log(`[Test] Found task in deletion log: ${file}`);
-            console.log(`[Test] Deletion entry: ${content.split('\n').find((l) => l.includes(task.id))}`);
+            console.log(
+              `[Test] Deletion entry: ${content.split('\n').find((l) => l.includes(task.id))}`
+            );
             break;
           }
         }

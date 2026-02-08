@@ -75,11 +75,7 @@ export class ExternalSDTestHarness {
    * Get the deletion log path
    */
   private getDeletionLogPath(): string {
-    return path.join(
-      this.sdPath,
-      'deleted',
-      `${this.profileId}.${this.instanceId}.log`
-    );
+    return path.join(this.sdPath, 'deleted', `${this.profileId}.${this.instanceId}.log`);
   }
 
   // ============================================
@@ -212,10 +208,7 @@ export class ExternalSDTestHarness {
     const activityDir = path.join(this.sdPath, 'activity');
     await fs.mkdir(activityDir, { recursive: true });
 
-    const logPath = path.join(
-      activityDir,
-      `${this.profileId}.${this.instanceId}.log`
-    );
+    const logPath = path.join(activityDir, `${this.profileId}.${this.instanceId}.log`);
 
     const sequence = Date.now();
     // Format: sequence|timestamp|itemType|itemId|action
@@ -376,10 +369,7 @@ export class ExternalSDTestHarness {
  * 4. Wait for the app to discover the deletion
  * 5. Verify the task is removed from the app's database
  */
-export async function testDeletionDiscovery(
-  sdPath: string,
-  taskId: string
-): Promise<void> {
+export async function testDeletionDiscovery(sdPath: string, taskId: string): Promise<void> {
   const harness = new ExternalSDTestHarness(sdPath, 'deletion-test-instance');
 
   console.log('\n=== Deletion Discovery Test ===\n');
@@ -426,7 +416,9 @@ if (require.main === module) {
     console.log('Usage: ts-node external-sd-test-harness.ts <sd-path> <task-id>');
     console.log('');
     console.log('Example:');
-    console.log('  ts-node external-sd-test-harness.ts ~/Library/Mobile\\ Documents/iCloud~com~notecove~app/Documents/sd-abc123 task-xyz789');
+    console.log(
+      '  ts-node external-sd-test-harness.ts ~/Library/Mobile\\ Documents/iCloud~com~notecove~app/Documents/sd-abc123 task-xyz789'
+    );
     process.exit(1);
   }
 

@@ -149,7 +149,9 @@ if (require.main === module) {
     console.log('  npx ts-node src/test/deletion-discovery.external.test.ts /path/to/sd');
     console.log('');
     console.log('  # Delete a specific task');
-    console.log('  npx ts-node src/test/deletion-discovery.external.test.ts /path/to/sd abc123taskid');
+    console.log(
+      '  npx ts-node src/test/deletion-discovery.external.test.ts /path/to/sd abc123taskid'
+    );
     console.log('');
     process.exit(1);
   }

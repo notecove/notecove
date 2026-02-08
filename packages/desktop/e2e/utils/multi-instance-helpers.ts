@@ -44,9 +44,7 @@ export async function launchDesktopInstance(
   instanceName: string
 ): Promise<DesktopInstance> {
   const testId = Date.now().toString();
-  const userDataDir = await mkdtemp(
-    join(tmpdir(), `notecove-e2e-${instanceName}-${testId}-`)
-  );
+  const userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-${instanceName}-${testId}-`));
 
   const instanceId = `${instanceName}-${testId.slice(-6)}`;
 
@@ -93,9 +91,7 @@ export async function launchDesktopInstance(
 /**
  * Create a test context with multiple desktop instances sharing an SD
  */
-export async function createMultiDesktopContext(
-  instanceCount: number
-): Promise<SharedTestContext> {
+export async function createMultiDesktopContext(instanceCount: number): Promise<SharedTestContext> {
   const sdPath = await createSharedSD();
   const desktopInstances: DesktopInstance[] = [];
 
@@ -212,9 +208,10 @@ export async function listTasks(
       const api = window as unknown as {
         electronAPI: {
           task: {
-            list: (opts: { projectId: string; deleted?: boolean }) => Promise<
-              Array<{ id: string; title: string; deleted: boolean }>
-            >;
+            list: (opts: {
+              projectId: string;
+              deleted?: boolean;
+            }) => Promise<Array<{ id: string; title: string; deleted: boolean }>>;
           };
         };
       };
@@ -273,9 +270,10 @@ export async function listDeletedTasks(
     const api = window as unknown as {
       electronAPI: {
         task: {
-          list: (opts: { sdId: string; deleted: boolean }) => Promise<
-            Array<{ id: string; title: string }>
-          >;
+          list: (opts: {
+            sdId: string;
+            deleted: boolean;
+          }) => Promise<Array<{ id: string; title: string }>>;
         };
       };
     };

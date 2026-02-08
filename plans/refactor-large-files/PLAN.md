@@ -371,41 +371,43 @@ packages/shared/src/ios-editor/
 - eslint ignores ios-editor directory (browser-only code with DOM globals)
 - tsconfig excludes ios-editor directory (built separately with esbuild)
 
-### Phase 1.2: ios-bridge.ts 🚧 IN PROGRESS
+### Phase 1.2: ios-bridge.ts ✅ COMPLETE
 
-**Directory created:** `packages/shared/src/ios-bridge/`
+**Commits:**
 
-**Extracted files (foundation):**
+- `9cfb307a` - chore: rebuild iOS editor bundle with modular structure
+- `9007283d` - refactor: extract folder and project operations from ios-bridge.ts
+- `73b084bb` - refactor: extract comment operations from ios-bridge.ts
+- `f90a1809` - refactor: complete ios-bridge.ts modular extraction (Phase 1.2)
 
-- `types.ts` - FolderInfo, NoteInfo, TaskInfo, ProjectsInfo, comment types, VectorClock
-- `utils.ts` - base64ToUint8Array, uint8ArrayToBase64, decodeVarintAt
-- `comment-serialization.ts` - serializeCommentThread, deserializeCommentThread, etc.
-- `file-utils.ts` - parseLogFilenameHelper, file I/O wrappers
-
-**Remaining work:**
-The bridge object is monolithic with 80+ interconnected methods that share access to
-module-level Maps (openNotes, openFolderTrees, noteVectorClocks, etc.). Full extraction
-requires careful refactoring to preserve method cross-references.
-
-**Planned structure:**
+**Created files:**
 
 ```
 packages/shared/src/ios-bridge/
-├── index.ts                    # Bridge object composition
-├── types.ts                    # ✅ Created
-├── utils.ts                    # ✅ Created
-├── comment-serialization.ts    # ✅ Created
-├── file-utils.ts               # ✅ Created
-├── note-operations.ts          # Note CRDT operations (~600 lines)
-├── folder-operations.ts        # Folder tree operations (~300 lines)
-├── project-operations.ts       # Projects CRDT operations (~270 lines)
-├── task-operations.ts          # Task metadata operations (~100 lines)
-├── comment-operations.ts       # Comment thread/reply operations (~250 lines)
-├── snapshot-operations.ts      # Snapshot caching/filesystem (~440 lines)
-├── activity-operations.ts      # Activity sync helpers (~180 lines)
-├── polling-operations.ts       # Polling group operations (~90 lines)
-└── zstd-operations.ts          # Zstd decompression (~30 lines)
+├── index.ts                    # Bridge object composition (162 lines)
+├── types.ts                    # Type definitions (145 lines)
+├── utils.ts                    # Base64 utilities (73 lines)
+├── state.ts                    # Shared module state (40 lines)
+├── comment-serialization.ts    # Comment serialization (97 lines)
+├── file-utils.ts               # File parsing helpers (128 lines)
+├── note-operations.ts          # Note CRDT operations (589 lines)
+├── folder-operations.ts        # Folder tree operations (313 lines)
+├── project-operations.ts       # Projects CRDT operations (292 lines)
+├── comment-operations.ts       # Comment thread/reply operations (277 lines)
+├── snapshot-operations.ts      # Snapshot caching/filesystem (263 lines)
+├── activity-operations.ts      # Activity sync helpers (209 lines)
+├── utility-operations.ts       # Helper functions (216 lines)
+├── polling-operations.ts       # Polling group operations (147 lines)
+└── zstd-operations.ts          # Zstd decompression (33 lines)
 ```
+
+**Notes:**
+
+- Original ios-bridge.ts (3,221 lines) split into 15 modules totaling 2,984 lines
+- Largest file: note-operations.ts at 589 lines (under 750 target)
+- Bundle size: 425.1 KB
+- Build script updated to use new modular entry point
+- eslint and tsconfig updated to exclude ios-bridge directory
 
 ---
 

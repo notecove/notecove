@@ -18,6 +18,7 @@
 ### What's Missing
 
 iOS doesn't scan deletion logs from other instances to:
+
 1. Discover items that were permanently deleted elsewhere
 2. Remove those items from its local database
 
@@ -26,6 +27,7 @@ iOS doesn't scan deletion logs from other instances to:
 ### Q1: When should deletion discovery run?
 
 Options:
+
 - **A)** During `fullSync()` - scan deletion logs and remove items before syncing
 - **B)** During `incrementalSync()` - check for new deletions after activity log processing
 - **C)** During `reconcile()` - as part of the disk vs DB comparison
@@ -38,6 +40,7 @@ D
 ### Q2: Should we remove items from DB immediately or soft-delete first?
 
 When we discover a permanent deletion from another instance:
+
 - **A)** Hard delete from DB immediately (same as desktop behavior)
 - **B)** Soft delete first, then hard delete after some delay
 
@@ -48,6 +51,7 @@ Agree
 ### Q3: Should we verify the item files are actually gone from disk?
 
 When we find an item in the deletion log:
+
 - **A)** Just trust the deletion log and remove from DB
 - **B)** Verify the item's directory no longer exists on disk before removing from DB
 
@@ -60,6 +64,7 @@ B
 `DeletionLogger.shared` requires `configure()` to be called with the active SD info before `readAllDeletions()` works (it needs `deletionDir` to be set). Currently this is done when configuring the deletion logger for recording.
 
 Should deletion discovery:
+
 - **A)** Use `DeletionLogger.shared.readAllDeletions()` (requires configuration)
 - **B)** Implement a standalone function that takes SD URL directly
 - **C)** Add a new method to `DeletionLogger` that accepts SD URL parameter
@@ -75,6 +80,7 @@ This is an internal sync mechanism improvement, not a user-facing feature. **No 
 Please confirm.
 
 agree
+
 ## Non-Questions (Design Decisions Made)
 
 1. **Item types to handle:** notes and tasks (matching desktop behavior)

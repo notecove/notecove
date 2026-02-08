@@ -60,9 +60,7 @@ export class iOSAppController {
     const simulators = await this.listSimulators();
 
     // First, look for an already booted iPhone
-    const booted = simulators.find(
-      (s) => s.state === 'Booted' && s.name.includes('iPhone')
-    );
+    const booted = simulators.find((s) => s.state === 'Booted' && s.name.includes('iPhone'));
     if (booted) {
       this.simulatorUdid = booted.udid;
       console.log(`[iOS] Using booted simulator: ${booted.name} (${booted.udid})`);
@@ -158,9 +156,7 @@ export class iOSAppController {
 
     // Launch the app
     console.log('[iOS] Launching app...');
-    await execAsync(
-      `xcrun simctl launch ${this.simulatorUdid} ${this.bundleId}`
-    );
+    await execAsync(`xcrun simctl launch ${this.simulatorUdid} ${this.bundleId}`);
 
     // Wait for app to start
     await new Promise((r) => setTimeout(r, 3000));
@@ -205,9 +201,7 @@ export class iOSAppController {
     if (!this.simulatorUdid) return;
 
     try {
-      await execAsync(
-        `xcrun simctl terminate ${this.simulatorUdid} ${this.bundleId}`
-      );
+      await execAsync(`xcrun simctl terminate ${this.simulatorUdid} ${this.bundleId}`);
       console.log('[iOS] App terminated');
     } catch {
       // App might not be running
@@ -293,9 +287,7 @@ export class iOSAppController {
       throw new Error('No simulator selected');
     }
 
-    await execAsync(
-      `xcrun simctl io ${this.simulatorUdid} screenshot "${outputPath}"`
-    );
+    await execAsync(`xcrun simctl io ${this.simulatorUdid} screenshot "${outputPath}"`);
     console.log(`[iOS] Screenshot saved: ${outputPath}`);
   }
 
