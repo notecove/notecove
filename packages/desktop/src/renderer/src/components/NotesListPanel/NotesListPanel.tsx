@@ -13,32 +13,29 @@ import {
   IconButton,
   TextField,
   InputAdornment,
-  Menu,
-  MenuItem,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
   Button,
   ToggleButtonGroup,
   ToggleButton,
   Divider,
   Select,
+  MenuItem,
   FormControl,
   InputLabel,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
   type SelectChangeEvent,
 } from '@mui/material';
+import {
+  DeleteNoteDialog,
+  DeleteTaskDialog,
+  PermanentDeleteDialog,
+  TaskMoveDialog,
+} from './NotesListPanelDialogs';
+import { NoteContextMenu, TaskContextMenu } from './NotesListPanelContextMenus';
 import {
   Add as AddIcon,
   AddTask as AddTaskIcon,
   Clear as ClearIcon,
   Description as NoteIcon,
   CheckBox as TaskIcon,
-  Folder as FolderIcon,
 } from '@mui/icons-material';
 import { DraggableNoteItem } from './DraggableNoteItem';
 import { extractTags, getFolderPathForNote } from '@notecove/shared';
@@ -52,7 +49,6 @@ import {
   type FolderInfo,
 } from '../../services/export-service';
 import type { ExportProgress } from '../../utils/markdown-export';
-import { isElectron } from '../../utils/platform';
 import { useWindowState } from '../../hooks/useWindowState';
 import { useFolderTasks, useAllTasks, useDeletedTasks } from '../../hooks/useTasks';
 import { DraggableTaskCard } from './DraggableTaskCard';
@@ -2013,144 +2009,62 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         )}
       </Box>
 
-      {/* Context Menu */}
-      {contextMenu && (
-        <Menu
-          open={true}
-          onClose={handleContextMenuClose}
-          anchorReference="anchorPosition"
-          anchorPosition={{ top: contextMenu.mouseY, left: contextMenu.mouseX }}
-        >
-          {selectedFolderId &&
-          (selectedFolderId === 'recently-deleted' ||
-            selectedFolderId.startsWith('recently-deleted:')) ? (
-            <>
-              <MenuItem onClick={handleRestoreFromMenu}>Restore</MenuItem>
-              <MenuItem onClick={handlePermanentDeleteFromMenu}>Delete Permanently</MenuItem>
-            </>
-          ) : (
-            <>
-              <MenuItem
-                onClick={handleNewNoteFromMenu}
-                disabled={
-                  !!(
-                    selectedFolderId &&
-                    (selectedFolderId === 'recently-deleted' ||
-                      selectedFolderId.startsWith('recently-deleted:'))
-                  )
-                }
-              >
-                New Note
-              </MenuItem>
-              {selectedNoteIds.size === 0 && (
-                <MenuItem onClick={handleTogglePinFromMenu}>
-                  {notes.find((n) => n.id === contextMenu.noteId)?.pinned ? 'Unpin' : 'Pin'}
-                </MenuItem>
-              )}
-              {selectedNoteIds.size === 0 && (
-                <MenuItem onClick={handleDuplicateFromMenu}>Duplicate</MenuItem>
-              )}
-              {selectedNoteIds.size === 0 && (
-                <MenuItem onClick={() => void handleDuplicateToFromMenu()}>
-                  Duplicate to...
-                </MenuItem>
-              )}
-              {/* Note Info is only available in Electron (requires window API) */}
-              {selectedNoteIds.size === 0 && isElectron() && (
-                <MenuItem onClick={handleNoteInfoFromMenu}>Note Info</MenuItem>
-              )}
-              <MenuItem onClick={() => void handleMoveToFromMenu()}>
-                {selectedNoteIds.size > 0
-                  ? `Move ${selectedNoteIds.size} notes to...`
-                  : 'Move to...'}
-              </MenuItem>
-              <MenuItem onClick={handleDeleteFromMenu}>
-                {selectedNoteIds.size > 0 ? `Delete ${selectedNoteIds.size} notes` : 'Delete'}
-              </MenuItem>
-              {/* Export is only available in Electron (requires file save dialog) */}
-              {isElectron() && (
-                <MenuItem onClick={() => void handleExportFromMenu()}>
-                  {selectedNoteIds.size > 0
-                    ? `Export ${selectedNoteIds.size} notes to Markdown`
-                    : 'Export to Markdown'}
-                </MenuItem>
-              )}
-            </>
-          )}
-        </Menu>
-      )}
+      {/* Context Menus */}
+      <NoteContextMenu
+        open={contextMenu !== null}
+        mouseX={contextMenu?.mouseX ?? 0}
+        mouseY={contextMenu?.mouseY ?? 0}
+        isRecentlyDeletedFolder={
+          !!(
+            selectedFolderId &&
+            (selectedFolderId === 'recently-deleted' ||
+              selectedFolderId.startsWith('recently-deleted:'))
+          )
+        }
+        selectedCount={selectedNoteIds.size}
+        isPinned={notes.find((n) => n.id === contextMenu?.noteId)?.pinned ?? false}
+        onClose={handleContextMenuClose}
+        onRestore={handleRestoreFromMenu}
+        onPermanentDelete={handlePermanentDeleteFromMenu}
+        onNewNote={handleNewNoteFromMenu}
+        onTogglePin={handleTogglePinFromMenu}
+        onDuplicate={handleDuplicateFromMenu}
+        onDuplicateTo={() => void handleDuplicateToFromMenu()}
+        onNoteInfo={handleNoteInfoFromMenu}
+        onMoveTo={() => void handleMoveToFromMenu()}
+        onDelete={handleDeleteFromMenu}
+        onExport={() => void handleExportFromMenu()}
+      />
 
-      {/* Task Context Menu */}
-      {taskContextMenu && (
-        <Menu
-          open={true}
-          onClose={handleTaskContextMenuClose}
-          anchorReference="anchorPosition"
-          anchorPosition={{ top: taskContextMenu.mouseY, left: taskContextMenu.mouseX }}
-        >
-          <MenuItem onClick={() => void handleMoveTaskFromMenu()}>Move to...</MenuItem>
-          <MenuItem onClick={handleDeleteTaskFromMenu}>Delete</MenuItem>
-        </Menu>
-      )}
+      <TaskContextMenu
+        open={taskContextMenu !== null}
+        mouseX={taskContextMenu?.mouseX ?? 0}
+        mouseY={taskContextMenu?.mouseY ?? 0}
+        onClose={handleTaskContextMenuClose}
+        onMoveTo={() => void handleMoveTaskFromMenu()}
+        onDelete={handleDeleteTaskFromMenu}
+      />
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteDialogOpen} onClose={handleCancelDelete}>
-        <DialogTitle>
-          {selectedNoteIds.size > 0 ? `Delete ${selectedNoteIds.size} Notes?` : 'Delete Note?'}
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {selectedNoteIds.size > 0
-              ? `These ${selectedNoteIds.size} notes will be moved to Recently Deleted. You can restore them later or permanently delete them from there.`
-              : 'This note will be moved to Recently Deleted. You can restore it later or permanently delete it from there.'}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCancelDelete}>Cancel</Button>
-          <Button onClick={() => void handleConfirmDelete()} color="error" autoFocus>
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Confirmation Dialogs */}
+      <DeleteNoteDialog
+        open={deleteDialogOpen}
+        noteCount={selectedNoteIds.size}
+        onCancel={handleCancelDelete}
+        onConfirm={() => void handleConfirmDelete()}
+      />
 
-      {/* Task Delete Confirmation Dialog */}
-      <Dialog open={taskDeleteDialogOpen} onClose={handleCancelTaskDelete}>
-        <DialogTitle>Delete Task?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            This task will be moved to Recently Deleted. You can restore it later or permanently
-            delete it from there.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCancelTaskDelete}>Cancel</Button>
-          <Button onClick={() => void handleConfirmTaskDelete()} color="error" autoFocus>
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <DeleteTaskDialog
+        open={taskDeleteDialogOpen}
+        onCancel={handleCancelTaskDelete}
+        onConfirm={() => void handleConfirmTaskDelete()}
+      />
 
-      {/* Permanent Delete Confirmation Dialog */}
-      <Dialog open={permanentDeleteDialogOpen} onClose={handleCancelPermanentDelete}>
-        <DialogTitle>
-          {selectedNoteIds.size > 0
-            ? `Permanently Delete ${selectedNoteIds.size} Notes?`
-            : 'Permanently Delete Note?'}
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {selectedNoteIds.size > 0
-              ? `This action cannot be undone. These ${selectedNoteIds.size} notes and all their content will be permanently deleted from disk.`
-              : 'This action cannot be undone. The note and all its content will be permanently deleted from disk.'}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCancelPermanentDelete}>Cancel</Button>
-          <Button onClick={() => void handleConfirmPermanentDelete()} color="error" autoFocus>
-            Delete Permanently
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <PermanentDeleteDialog
+        open={permanentDeleteDialogOpen}
+        noteCount={selectedNoteIds.size}
+        onCancel={handleCancelPermanentDelete}
+        onConfirm={() => void handleConfirmPermanentDelete()}
+      />
 
       {/* Export Progress Dialog */}
       <ExportProgressDialog
@@ -2189,104 +2103,20 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       />
 
       {/* Task Move to Folder Dialog */}
-      <Dialog open={taskMoveDialogOpen} onClose={handleCancelTaskMove} maxWidth="md" fullWidth>
-        <DialogTitle>Move Task to Folder</DialogTitle>
-        <DialogContent>
-          <DialogContentText>Select a destination folder:</DialogContentText>
-          <RadioGroup
-            value={`${selectedDestinationSdId}:${selectedDestinationFolder ?? 'null'}`}
-            onChange={(e) => {
-              const [sdId, folderId] = e.target.value.split(':');
-              setSelectedDestinationSdId(sdId ?? null);
-              setSelectedDestinationFolder(folderId === 'null' ? null : (folderId ?? null));
-            }}
-            sx={{ mt: 2 }}
-          >
-            {availableFolders.map((sd) => {
-              // Find the task to move to get its current SD
-              const task = tasks.find((t) => t.id === taskToMove);
-              // Only show folders from the task's current SD (no cross-SD moves for tasks)
-              if (!task || task.sdId !== sd.sdId) {
-                return null;
-              }
-
-              return (
-                <Box key={sd.sdId} sx={{ mb: 2 }}>
-                  {/* SD Heading */}
-                  <Typography
-                    variant="subtitle2"
-                    sx={{
-                      fontWeight: 'bold',
-                      color: 'text.secondary',
-                      mb: 0.5,
-                      mt: 1,
-                    }}
-                  >
-                    {sd.sdName}
-                  </Typography>
-
-                  {/* "No Folder" option for this SD */}
-                  <FormControlLabel
-                    value={`${sd.sdId}:null`}
-                    control={<Radio />}
-                    label={
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <FolderIcon fontSize="small" />
-                        <Typography>All Tasks (No Folder)</Typography>
-                      </Box>
-                    }
-                    disabled={task.folderId === null && task.sdId === sd.sdId && !task.deleted}
-                  />
-
-                  {/* Folders for this SD */}
-                  {sd.folders.map((folder) => {
-                    const folderPath = buildFolderPath(folder.id, sd.folders);
-                    const isCurrentLocation =
-                      task.folderId === folder.id && task.sdId === sd.sdId && !task.deleted;
-
-                    return (
-                      <FormControlLabel
-                        key={folder.id}
-                        value={`${sd.sdId}:${folder.id}`}
-                        control={<Radio />}
-                        label={
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <FolderIcon fontSize="small" />
-                            <Typography>{folderPath}</Typography>
-                          </Box>
-                        }
-                        disabled={isCurrentLocation}
-                        sx={{ ml: 2 }}
-                      />
-                    );
-                  })}
-                </Box>
-              );
-            })}
-          </RadioGroup>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCancelTaskMove}>Cancel</Button>
-          <Button
-            onClick={() => void handleConfirmTaskMove()}
-            color="primary"
-            autoFocus
-            disabled={
-              !selectedDestinationSdId ||
-              (() => {
-                const task = tasks.find((t) => t.id === taskToMove);
-                return task
-                  ? selectedDestinationFolder === task.folderId &&
-                      selectedDestinationSdId === task.sdId &&
-                      !task.deleted
-                  : false;
-              })()
-            }
-          >
-            Move
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <TaskMoveDialog
+        open={taskMoveDialogOpen}
+        availableFolders={availableFolders}
+        task={tasks.find((t) => t.id === taskToMove)}
+        selectedSdId={selectedDestinationSdId}
+        selectedFolderId={selectedDestinationFolder}
+        onSelectionChange={(sdId, folderId) => {
+          setSelectedDestinationSdId(sdId);
+          setSelectedDestinationFolder(folderId);
+        }}
+        onCancel={handleCancelTaskMove}
+        onConfirm={() => void handleConfirmTaskMove()}
+        buildFolderPath={buildFolderPath}
+      />
 
       {/* Create Task Dialog */}
       <CreateTaskDialog
