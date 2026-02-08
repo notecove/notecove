@@ -16,11 +16,11 @@ import { getCRDTMetrics } from '../telemetry/crdt-metrics';
 import { CRDTCommentObserver } from './crdt-comment-observer';
 import { generateBase32Id } from '@shared/utils';
 import type { SqliteDatabase } from '../database/database';
+import { FolderTreeManager } from './folder-operations';
+import { ProjectsManager } from './project-operations';
 
 export class CRDTManagerImpl implements CRDTManager {
   private documents = new Map<string, DocumentState>();
-  private folderTrees = new Map<string, FolderTreeDoc>();
-  private projectsDocs = new Map<string, ProjectsDoc>();
   private activityLoggers = new Map<string, import('@shared/storage').ActivityLogger>();
   private snapshotCheckTimer: NodeJS.Timeout | undefined;
   // Track pending update writes for graceful shutdown
@@ -39,17 +39,29 @@ export class CRDTManagerImpl implements CRDTManager {
   // Operation queues for serializing applyUpdate() calls per note
   // This prevents race conditions where concurrent IPC calls could cause sequence violations
   private applyUpdateQueues = new Map<string, Promise<void>>();
-  // Operation queues for serializing folder tree reloads per SD
-  // Prevents concurrent reloads from interfering with each other
-  private folderReloadQueues = new Map<string, Promise<void>>();
   // Operation queues for serializing loadNote() calls per note
   // Prevents concurrent loads of the same note
   private loadNoteQueues = new Map<string, Promise<Y.Doc>>();
+
+  // Delegated managers for folder trees and projects
+  private folderTreeManager: FolderTreeManager;
+  private projectsManager: ProjectsManager;
 
   constructor(
     private storageManager: AppendLogManager,
     private database?: SqliteDatabase
   ) {
+    // Create delegated managers
+    this.folderTreeManager = new FolderTreeManager(
+      storageManager,
+      (sdId) => this.activityLoggers.get(sdId)
+    );
+    this.projectsManager = new ProjectsManager(
+      storageManager,
+      database,
+      (sdId) => this.activityLoggers.get(sdId)
+    );
+
     // Start periodic snapshot checker (every 10 minutes)
     this.startPeriodicSnapshotChecker();
     // Note: GC is deferred per STORAGE-FORMAT-DESIGN.md
@@ -1076,418 +1088,58 @@ export class CRDTManagerImpl implements CRDTManager {
     }
   }
 
+  // MARK: - Folder Tree Operations (delegated to FolderTreeManager)
+
   /**
    * Load folder tree for an SD (async - waits for data to load from disk)
    */
   async loadFolderTree(sdId: string): Promise<FolderTreeDoc> {
-    const existing = this.folderTrees.get(sdId);
-    if (existing) {
-      return existing;
-    }
-
-    // Create new FolderTreeDoc
-    const folderTree = new FolderTreeDoc(sdId);
-
-    // Set up update listener to write changes to disk
-    folderTree.doc.on('update', (update: Uint8Array, origin: unknown) => {
-      this.handleFolderUpdate(sdId, update, origin).catch((error: Error) => {
-        console.error(`Failed to handle folder update for ${sdId}:`, error);
-      });
-    });
-
-    this.folderTrees.set(sdId, folderTree);
-
-    // Load updates from disk and wait for completion before returning
-    // This ensures the folder tree is fully populated when returned to the caller
-    await this.loadFolderTreeUpdates(sdId, folderTree);
-
-    return folderTree;
+    return this.folderTreeManager.loadFolderTree(sdId);
   }
 
   /**
    * Reload folder tree from disk (for cross-instance sync)
-   *
-   * Unlike loadFolderTree(), this forces a reload even if the folder tree
-   * is already loaded in memory. Used by activity sync to merge updates
-   * from other instances.
    */
   async reloadFolderTree(sdId: string): Promise<void> {
-    // Serialize reloads for this SD - wait for any in-progress reload to complete first
-    const existingReload = this.folderReloadQueues.get(sdId);
-    if (existingReload) {
-      console.log(
-        `[CRDT Manager] reloadFolderTree called for ${sdId} - waiting for in-progress reload`
-      );
-      await existingReload;
-      console.log(
-        `[CRDT Manager] reloadFolderTree for ${sdId} - previous reload completed, skipping duplicate`
-      );
-      return;
-    }
-
-    console.log(`[CRDT Manager] reloadFolderTree called for ${sdId}`);
-
-    // Create a promise for this reload operation
-    const reloadPromise = (async () => {
-      try {
-        // Ensure folder tree exists in memory
-        const folderTree = await this.loadFolderTree(sdId);
-        const foldersBeforeReload = folderTree.getAllFolders().length;
-        console.log(`[CRDT Manager] Folder tree has ${foldersBeforeReload} folders before reload`);
-
-        // Load latest state from disk
-        const loadResult = await this.storageManager.loadFolderTree(sdId);
-
-        // Create a temporary FolderTreeDoc to inspect what's on disk
-        const tempDoc = FolderTreeDoc.fromUpdate(sdId, Y.encodeStateAsUpdate(loadResult.doc));
-        const foldersOnDisk = tempDoc.getAllFolders().length;
-        console.log(`[CRDT Manager] Loaded ${foldersOnDisk} folders from disk`);
-        tempDoc.destroy();
-
-        // Merge with existing state using Y.applyUpdate with 'load' origin
-        // This will merge any new folders/changes from other instances
-        Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
-        loadResult.doc.destroy();
-
-        const foldersAfterReload = folderTree.getAllFolders().length;
-        console.log(`[CRDT Manager] Folder tree has ${foldersAfterReload} folders after reload`);
-        console.log(`[CRDT Manager] Successfully reloaded folder tree for ${sdId}`);
-      } catch (error) {
-        console.error(`[CRDT Manager] Failed to reload folder tree for ${sdId}:`, error);
-        throw error;
-      } finally {
-        // Remove from queue when done
-        this.folderReloadQueues.delete(sdId);
-      }
-    })();
-
-    // Store the promise
-    this.folderReloadQueues.set(sdId, reloadPromise);
-
-    // Wait for completion
-    await reloadPromise;
-  }
-
-  /**
-   * Load folder tree updates from disk
-   */
-  private async loadFolderTreeUpdates(sdId: string, folderTree: FolderTreeDoc): Promise<void> {
-    try {
-      // Load from storage (handles snapshots, logs, DB cache automatically)
-      const loadResult = await this.storageManager.loadFolderTree(sdId);
-
-      // Apply loaded state with 'load' origin to prevent triggering persistence
-      Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
-      loadResult.doc.destroy();
-    } catch (error) {
-      console.error(`Failed to load folder tree updates for ${sdId}:`, error);
-      // On error, folder tree will be empty - user can create folders as needed
-    }
-  }
-
-  /**
-   * Handle folder tree update by writing to disk
-   */
-  private async handleFolderUpdate(
-    sdId: string,
-    update: Uint8Array,
-    origin: unknown
-  ): Promise<void> {
-    // Don't persist updates that originated from loading (would create duplicate files)
-    if (origin === 'load') {
-      return;
-    }
-
-    // Write update to disk
-    const sequence = await this.storageManager.writeFolderUpdate(sdId, update);
-
-    // Record activity for cross-instance sync (Phase 4: activity log format)
-    // Folders use '0' as itemId since there's only one folder tree per SD
-    const activityLogger = this.activityLoggers.get(sdId);
-    if (activityLogger) {
-      try {
-        console.log(
-          `[CRDT Manager] Recording activity for folder tree in SD ${sdId} (sequence: ${sequence})`
-        );
-        await activityLogger.recordActivity('folder', '0', sequence);
-      } catch (error) {
-        // Don't let activity logging errors break the update
-        console.error(
-          `[CRDT Manager] Failed to record activity for folder tree in SD ${sdId}:`,
-          error
-        );
-      }
-    }
+    return this.folderTreeManager.reloadFolderTree(sdId);
   }
 
   /**
    * Get loaded folder tree
    */
   getFolderTree(sdId: string): FolderTreeDoc | undefined {
-    return this.folderTrees.get(sdId);
+    return this.folderTreeManager.getFolderTree(sdId);
   }
+
+  // MARK: - Project Operations (delegated to ProjectsManager)
 
   /**
    * Load projects doc for an SD (async - waits for data to load from disk)
    * @see plans/task-tracking-system/PLAN-PHASE-4-BIS.md
    */
   async loadProjectsDoc(sdId: string): Promise<ProjectsDoc> {
-    const existing = this.projectsDocs.get(sdId);
-    if (existing) {
-      return existing;
-    }
-
-    // Create new ProjectsDoc
-    const projectsDoc = new ProjectsDoc(sdId);
-
-    // Set up update listener to write changes to disk
-    projectsDoc.doc.on('update', (update: Uint8Array, origin: unknown) => {
-      this.handleProjectsUpdate(sdId, update, origin).catch((error: Error) => {
-        console.error(`Failed to handle projects update for ${sdId}:`, error);
-      });
-    });
-
-    this.projectsDocs.set(sdId, projectsDoc);
-
-    // Load updates from disk and wait for completion before returning
-    await this.loadProjectsDocUpdates(sdId, projectsDoc);
-
-    // Run migration for existing SQLite-only projects (Phase 4-bis)
-    await this.migrateProjectsToCRDT(sdId, projectsDoc);
-
-    return projectsDoc;
-  }
-
-  /**
-   * Load projects doc updates from disk
-   */
-  private async loadProjectsDocUpdates(sdId: string, projectsDoc: ProjectsDoc): Promise<void> {
-    try {
-      // Load from storage (handles snapshots, logs, DB cache automatically)
-      const loadResult = await this.storageManager.loadProjects(sdId);
-
-      // Apply loaded state with 'load' origin to prevent triggering persistence
-      Y.applyUpdate(projectsDoc.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
-      loadResult.doc.destroy();
-
-      // Sync to SQLite cache
-      await this.syncProjectsToDb(sdId);
-    } catch (error) {
-      console.error(`Failed to load projects doc updates for ${sdId}:`, error);
-      // On error, just log it - the doc will be empty
-    }
+    return this.projectsManager.loadProjectsDoc(sdId);
   }
 
   /**
    * Reload projects from disk (for cross-instance sync)
-   * Re-reads all updates from disk and applies them to the in-memory document
    */
   async reloadProjects(sdId: string): Promise<void> {
-    console.log(`[CRDT Manager] reloadProjects called for SD ${sdId}`);
-
-    const projectsDoc = this.projectsDocs.get(sdId);
-    if (!projectsDoc) {
-      console.log(`[CRDT Manager] Projects doc for SD ${sdId} not loaded, skipping reload`);
-      return;
-    }
-
-    try {
-      // Load full state from storage
-      const loadResult = await this.storageManager.loadProjects(sdId);
-
-      // Replace the entire Y.Doc atomically
-      const encodedState = Y.encodeStateAsUpdate(loadResult.doc);
-      Y.applyUpdate(projectsDoc.doc, encodedState, 'reload');
-      loadResult.doc.destroy();
-
-      console.log(`[CRDT Manager] Reloaded projects for SD ${sdId}`);
-
-      // Sync to SQLite cache
-      await this.syncProjectsToDb(sdId);
-    } catch (error) {
-      console.error(`[CRDT Manager] Failed to reload projects for SD ${sdId}:`, error);
-    }
-  }
-
-  /**
-   * Handle projects doc update by writing to disk and syncing to DB
-   */
-  private async handleProjectsUpdate(
-    sdId: string,
-    update: Uint8Array,
-    origin: unknown
-  ): Promise<void> {
-    // Don't persist updates that originated from loading (would create duplicate files)
-    if (origin === 'load') {
-      return;
-    }
-
-    // Write update to disk
-    const sequence = await this.storageManager.writeProjectsUpdate(sdId, update);
-
-    // Record activity for cross-instance sync (Phase 4: activity log format)
-    // Projects use '0' as itemId since there's only one projects doc per SD
-    const activityLogger = this.activityLoggers.get(sdId);
-    if (activityLogger) {
-      try {
-        console.log(
-          `[CRDT Manager] Recording activity for projects in SD ${sdId} (sequence: ${sequence})`
-        );
-        await activityLogger.recordActivity('project', '0', sequence);
-      } catch (error) {
-        // Don't let activity logging errors break the update
-        console.error(
-          `[CRDT Manager] Failed to record activity for projects in SD ${sdId}:`,
-          error
-        );
-      }
-    }
-
-    // Sync to SQLite cache
-    await this.syncProjectsToDb(sdId);
-  }
-
-  /**
-   * Sync projects CRDT to SQLite cache
-   * Extracts all projects from the CRDT and updates the database
-   */
-  private async syncProjectsToDb(sdId: string): Promise<void> {
-    const projectsDoc = this.projectsDocs.get(sdId);
-    if (!projectsDoc || !this.database) {
-      return;
-    }
-
-    try {
-      const projects = projectsDoc.extractAllProjects();
-      const projectRepo = this.database.getProjectRepository();
-      const boardRepo = this.database.getBoardRepository();
-
-      for (const project of projects) {
-        // Upsert project directly via SQL (bypass validation since CRDT is source of truth)
-        const db = this.database.getAdapter();
-        await db.exec(
-          `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, deleted, created, modified)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-             name = excluded.name,
-             slug_prefix = excluded.slug_prefix,
-             default_folder_id = excluded.default_folder_id,
-             modified = excluded.modified`,
-          [
-            project.id,
-            project.sdId,
-            project.name,
-            project.slugPrefix,
-            project.defaultFolderId ?? null,
-            project.deleted ? 1 : 0,
-            project.created,
-            project.modified,
-          ]
-        );
-
-        // Sync states, types, and boards from CRDT
-        const states = projectsDoc.extractStates(project.id);
-        const types = projectsDoc.extractTypes(project.id);
-        const boards = projectsDoc.extractBoards(project.id);
-
-        await projectRepo.syncStatesFromCrdt(project.id, states);
-        await projectRepo.syncTypesFromCrdt(project.id, types);
-        await boardRepo.syncBoardsFromCrdt(project.id, boards);
-      }
-    } catch (error) {
-      console.error(`Failed to sync projects to DB for ${sdId}:`, error);
-    }
+    return this.projectsManager.reloadProjects(sdId);
   }
 
   /**
    * Get loaded projects doc
    */
   getProjectsDoc(sdId: string): ProjectsDoc | undefined {
-    return this.projectsDocs.get(sdId);
+    return this.projectsManager.getProjectsDoc(sdId);
   }
 
   /**
    * Force sync of projects CRDT to SQLite cache
-   * Use this when you need to ensure cache is up-to-date before reading
    */
   async syncProjectsToCache(sdId: string): Promise<void> {
-    return this.syncProjectsToDb(sdId);
-  }
-
-  /**
-   * Migrate existing SQLite-only projects to CRDT system (Phase 4-bis).
-   * This runs automatically when a ProjectsDoc is first loaded.
-   *
-   * Migration logic:
-   * - If ProjectsDoc is empty AND SQLite has projects -> migrate them
-   * - Otherwise, assume migration already done or no projects exist
-   */
-  private async migrateProjectsToCRDT(sdId: string, projectsDoc: ProjectsDoc): Promise<void> {
-    if (!this.database) {
-      return;
-    }
-
-    try {
-      // Check if CRDT already has projects
-      const existingProjects = projectsDoc.extractAllProjects();
-      if (existingProjects.length > 0) {
-        // CRDT already has projects, no migration needed
-        return;
-      }
-
-      // Check if SQLite has projects for this SD
-      const sqliteProjects = await this.database.getProjectRepository().listProjects(sdId, false);
-      if (sqliteProjects.length === 0) {
-        // No projects to migrate
-        return;
-      }
-
-      console.log(
-        `[CRDT Manager] Migrating ${sqliteProjects.length} projects to CRDT for SD ${sdId}`
-      );
-
-      // Migrate each project to CRDT
-      for (const project of sqliteProjects) {
-        try {
-          // Get project configuration from SQLite
-          const states = await this.database.getProjectRepository().getStates(project.id);
-          const types = await this.database.getProjectRepository().getTypes(project.id);
-          const boards = await this.database.getBoardRepository().getBoards(project.id);
-
-          // Create project in CRDT with all its data (preserving IDs and timestamps)
-          projectsDoc.createProjectFromData({
-            id: project.id,
-            name: project.name,
-            slugPrefix: project.slugPrefix,
-            sdId: project.sdId,
-            defaultFolderId: project.defaultFolderId,
-            created: project.created,
-            modified: project.modified,
-            deleted: project.deleted,
-            states,
-            types,
-            boards,
-          });
-
-          console.log(`[CRDT Manager] Migrated project: ${project.name} (${project.id})`);
-        } catch (error) {
-          console.error(`[CRDT Manager] Failed to migrate project ${project.id}:`, error);
-          // Continue with other projects even if one fails
-        }
-      }
-
-      // CRDT update listener will automatically:
-      // - Write the updates to disk
-      // - Sync back to SQLite cache
-      // No manual sync needed here
-
-      console.log(
-        `[CRDT Manager] Migration complete for SD ${sdId}: ${sqliteProjects.length} projects migrated`
-      );
-    } catch (error) {
-      console.error(`[CRDT Manager] Failed to migrate projects for SD ${sdId}:`, error);
-      // Don't throw - migration failure shouldn't block app startup
-    }
+    return this.projectsManager.syncProjectsToCache(sdId);
   }
 
   /**
@@ -1950,14 +1602,8 @@ export class CRDTManagerImpl implements CRDTManager {
     }
     this.documents.clear();
 
-    for (const folderTree of this.folderTrees.values()) {
-      folderTree.destroy();
-    }
-    this.folderTrees.clear();
-
-    for (const projectsDoc of this.projectsDocs.values()) {
-      projectsDoc.destroy();
-    }
-    this.projectsDocs.clear();
+    // Destroy delegated managers
+    this.folderTreeManager.destroy();
+    this.projectsManager.destroy();
   }
 }
