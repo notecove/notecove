@@ -89,8 +89,8 @@ export function createTestFolder(overrides: Partial<FolderCache> = {}): FolderCa
 export function createTestUser(overrides: Partial<User> = {}): User {
   return {
     id: 'user-1' as UUID,
-    name: 'Test User',
-    email: 'test@example.com',
+    username: 'testuser',
+    lastSeen: Date.now(),
     ...overrides,
   };
 }
@@ -102,14 +102,12 @@ export function createTestImage(overrides: Partial<ImageCache> = {}): ImageCache
   return {
     id: 'image-1' as UUID,
     sdId: 'sd-1',
-    noteId: 'note-1' as UUID,
     filename: 'test-image.png',
     width: 100,
     height: 100,
-    sizeBytes: 1000,
+    size: 1000,
     mimeType: 'image/png',
     created: Date.now(),
-    modified: Date.now(),
     ...overrides,
   };
 }
