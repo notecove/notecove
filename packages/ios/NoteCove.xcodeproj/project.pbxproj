@@ -31,6 +31,8 @@
 		3A1D5EF22F38058F00CE285C /* CRDTManager+Comments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1D5EED2F38058F00CE285C /* CRDTManager+Comments.swift */; };
 		3A1D5EF32F38058F00CE285C /* CRDTManager+Folders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1D5EF02F38058F00CE285C /* CRDTManager+Folders.swift */; };
 		3A1D5EF42F38058F00CE285C /* CRDTManager+FileIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1D5EEF2F38058F00CE285C /* CRDTManager+FileIO.swift */; };
+		NOTES2F38058F00CE285C /* CRDTManager+Notes.swift in Sources */ = {isa = PBXBuildFile; fileRef = NOTES1F38058F00CE285C /* CRDTManager+Notes.swift */; };
+		SNAPS2F38058F00CE285C /* CRDTManager+Snapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = SNAPS1F38058F00CE285C /* CRDTManager+Snapshots.swift */; };
 		3BE3FAD8F20C285D45A9B3C7 /* DatabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753B754BA2E1B24FA88ACF63 /* DatabaseManager.swift */; };
 		3DB8E72A9C4F1D6E80B5A2F3 /* SnapshotCompressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CA3F19E5B8D6E0F42A1C3D7 /* SnapshotCompressionTests.swift */; };
 		3E343150EFE2C941340F9337 /* StandaloneLegalAcceptanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F09CFE82DED30D37BF9D0A69 /* StandaloneLegalAcceptanceView.swift */; };
@@ -163,6 +165,8 @@
 		3A1D5EEE2F38058F00CE285C /* CRDTManager+Deletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Deletion.swift"; sourceTree = "<group>"; };
 		3A1D5EEF2F38058F00CE285C /* CRDTManager+FileIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+FileIO.swift"; sourceTree = "<group>"; };
 		3A1D5EF02F38058F00CE285C /* CRDTManager+Folders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Folders.swift"; sourceTree = "<group>"; };
+		NOTES1F38058F00CE285C /* CRDTManager+Notes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Notes.swift"; sourceTree = "<group>"; };
+		SNAPS1F38058F00CE285C /* CRDTManager+Snapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Snapshots.swift"; sourceTree = "<group>"; };
 		40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "ios-bridge-bundle.js"; sourceTree = "<group>"; };
 		458A67B7386D21BEED30FB48 /* ActivityLoggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLoggerTests.swift; sourceTree = "<group>"; };
 		461CE4129B0FD80DE1B4868D /* CRDTManager+Tasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Tasks.swift"; sourceTree = "<group>"; };
@@ -294,6 +298,8 @@
 				3A1D5EEE2F38058F00CE285C /* CRDTManager+Deletion.swift */,
 				3A1D5EEF2F38058F00CE285C /* CRDTManager+FileIO.swift */,
 				3A1D5EF02F38058F00CE285C /* CRDTManager+Folders.swift */,
+				NOTES1F38058F00CE285C /* CRDTManager+Notes.swift */,
+				SNAPS1F38058F00CE285C /* CRDTManager+Snapshots.swift */,
 				68FE2FB0A9EB4603248BAD46 /* CRDTManager.swift */,
 				656D96A8BA21514177DBB7EF /* CRDTManager+Projects.swift */,
 				461CE4129B0FD80DE1B4868D /* CRDTManager+Tasks.swift */,
@@ -767,6 +773,8 @@
 				3A1D5EF22F38058F00CE285C /* CRDTManager+Comments.swift in Sources */,
 				3A1D5EF32F38058F00CE285C /* CRDTManager+Folders.swift in Sources */,
 				3A1D5EF42F38058F00CE285C /* CRDTManager+FileIO.swift in Sources */,
+				NOTES2F38058F00CE285C /* CRDTManager+Notes.swift in Sources */,
+				SNAPS2F38058F00CE285C /* CRDTManager+Snapshots.swift in Sources */,
 				E876014E0A8B668DCE00DCB2 /* StorageDirectoryManager.swift in Sources */,
 				FD00FAC3A917F6B91B40B6E0 /* SyncMonitor.swift in Sources */,
 				E1552CCE7B39BD2297F96FBA /* SnapshotManager.swift in Sources */,
