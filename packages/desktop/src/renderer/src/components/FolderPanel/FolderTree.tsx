@@ -5,7 +5,7 @@
  * Phase 2.4.4: Drag-and-drop reordering using battle-tested react-dnd library.
  */
 
-import { type FC, useEffect, useState, useRef, type MouseEvent } from 'react';
+import { type FC, useEffect, useState, useRef } from 'react';
 import { Box, Typography, IconButton, Tooltip } from '@mui/material';
 import {
   EmptyTrashDialog,
@@ -27,6 +27,9 @@ import { FolderTreeNode, FolderDragPreview, DropPlaceholder } from './FolderTree
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { useFolderDragDrop } from './hooks/useFolderDragDrop';
+import { useFolderContextMenu } from './hooks/useFolderContextMenu';
+import { useTrashContextMenu } from './hooks/useTrashContextMenu';
+import { useSDContextMenu } from './hooks/useSDContextMenu';
 
 // App state key for SD order (per-device, not synced)
 const SD_ORDER_KEY = 'sdOrder';
@@ -74,41 +77,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
   // Note count badges state
   const [noteCounts, setNoteCounts] = useState<Map<string, number>>(new Map());
   const [noteCountRefreshTrigger, setNoteCountRefreshTrigger] = useState(0);
-
-  // Context menu state
-  const [contextMenu, setContextMenu] = useState<{
-    anchorEl: HTMLElement;
-    folderId: string;
-  } | null>(null);
-
-  // SD context menu state (separate from folder context menu)
-  const [sdContextMenu, setSdContextMenu] = useState<{
-    anchorEl: HTMLElement;
-    sdId: string;
-    sdName: string;
-  } | null>(null);
-
-  // SD rename dialog state
-  const [sdRenameDialog, setSdRenameDialog] = useState<{
-    open: boolean;
-    sdId: string;
-    currentName: string;
-    newName: string;
-  }>({
-    open: false,
-    sdId: '',
-    currentName: '',
-    newName: '',
-  });
-
-  // SD rename error snackbar state
-  const [sdRenameSnackbar, setSdRenameSnackbar] = useState<{
-    open: boolean;
-    message: string;
-  }>({
-    open: false,
-    message: '',
-  });
 
   // Drag-and-drop handlers (extracted to hook)
   const { handleDrop, canDrag, canDrop, handleNoteDrop, handleTaskDrop } = useFolderDragDrop({
@@ -164,62 +132,55 @@ export const FolderTree: FC<FolderTreeProps> = ({
     }
   }, [remountCounter, treeData]);
 
-  // Rename dialog state
-  const [renameDialog, setRenameDialog] = useState<{
-    open: boolean;
-    folderId: string;
-    currentName: string;
-    newName: string;
-    error: string | null;
-  }>({
-    open: false,
-    folderId: '',
-    currentName: '',
-    newName: '',
-    error: null,
+  // Trash context menu hook
+  const {
+    trashContextMenu,
+    handleTrashContextMenu,
+    handleCloseTrashContextMenu,
+    trashNoteCount,
+    trashTaskCount,
+    emptyTrashDialog,
+    handleEmptyTrashClick,
+    handleEmptyTrashConfirm,
+    handleEmptyTrashCancel,
+  } = useTrashContextMenu();
+
+  // Folder context menu hook
+  const {
+    contextMenu,
+    handleContextMenu,
+    handleCloseContextMenu,
+    renameDialog,
+    setRenameDialog,
+    handleRenameClick,
+    handleRenameConfirm,
+    handleRenameCancel,
+    deleteDialog,
+    handleDeleteClick,
+    handleDeleteConfirm,
+    handleDeleteCancel,
+    handleMoveToTopLevel,
+  } = useFolderContextMenu({
+    folders,
+    activeSdId,
+    sds,
+    onRefresh,
+    onTrashContextMenu: handleTrashContextMenu,
   });
 
-  // Delete confirmation dialog state
-  const [deleteDialog, setDeleteDialog] = useState<{
-    open: boolean;
-    folderId: string;
-    folderName: string;
-    sdId: string;
-    hasChildren: boolean;
-    childCount: number;
-    descendantCount: number;
-  }>({
-    open: false,
-    folderId: '',
-    folderName: '',
-    sdId: '',
-    hasChildren: false,
-    childCount: 0,
-    descendantCount: 0,
-  });
-
-  // Trash context menu state (separate from folder context menu)
-  const [trashContextMenu, setTrashContextMenu] = useState<{
-    anchorEl: HTMLElement;
-    sdId: string;
-  } | null>(null);
-
-  // Trash counts for Empty Trash menu item
-  const [trashNoteCount, setTrashNoteCount] = useState<number>(0);
-  const [trashTaskCount, setTrashTaskCount] = useState<number>(0);
-
-  // Empty Trash confirmation dialog state
-  const [emptyTrashDialog, setEmptyTrashDialog] = useState<{
-    open: boolean;
-    sdId: string;
-    noteCount: number;
-    taskCount: number;
-  }>({
-    open: false,
-    sdId: '',
-    noteCount: 0,
-    taskCount: 0,
-  });
+  // SD context menu hook
+  const {
+    sdContextMenu,
+    handleSdContextMenu,
+    handleCloseSdContextMenu,
+    sdRenameDialog,
+    setSdRenameDialog,
+    handleSdRenameClick,
+    handleSdRenameConfirm,
+    handleSdRenameCancel,
+    sdRenameSnackbar,
+    handleSdRenameSnackbarClose,
+  } = useSDContextMenu({ onRefresh });
 
   useEffect(() => {
     const loadData = async (): Promise<void> => {
@@ -425,306 +386,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
       </Box>
     );
   }
-
-  // Context menu handlers
-  const handleContextMenu = (event: MouseEvent<HTMLElement>, folderId: string): void => {
-    event.preventDefault();
-    // No context menu for all-notes
-    if (folderId === 'all-notes' || folderId.startsWith('all-notes:')) {
-      return;
-    }
-    // Handle Recently Deleted folders specially
-    if (folderId === 'recently-deleted' || folderId.startsWith('recently-deleted:')) {
-      // Extract sdId from folderId (format: "recently-deleted:sdId" or just "recently-deleted")
-      const sdId = folderId.includes(':')
-        ? (folderId.split(':')[1] ?? '')
-        : (activeSdId ?? sds[0]?.id ?? '');
-      if (sdId) {
-        void handleTrashContextMenu(event, sdId);
-      }
-      return;
-    }
-    setContextMenu({
-      anchorEl: event.currentTarget,
-      folderId,
-    });
-  };
-
-  const handleCloseContextMenu = (): void => {
-    setContextMenu(null);
-  };
-
-  // Trash context menu handlers
-  const handleTrashContextMenu = async (
-    event: MouseEvent<HTMLElement>,
-    sdId: string
-  ): Promise<void> => {
-    // Capture anchor element immediately before any async operations
-    const anchorEl = event.currentTarget;
-
-    // Show menu immediately with loading state (count 0)
-    setTrashNoteCount(0);
-    setTrashTaskCount(0);
-    setTrashContextMenu({
-      anchorEl,
-      sdId,
-    });
-
-    // Fetch the current trash counts and update
-    try {
-      const noteCount = await window.electronAPI.note.getDeletedNoteCount(sdId);
-      setTrashNoteCount(noteCount);
-    } catch (err) {
-      console.error('Failed to get deleted note count:', err);
-      setTrashNoteCount(0);
-    }
-
-    try {
-      const taskCount = await window.electronAPI.task.getDeletedTaskCount(sdId);
-      setTrashTaskCount(taskCount);
-    } catch (err) {
-      console.error('Failed to get deleted task count:', err);
-      setTrashTaskCount(0);
-    }
-  };
-
-  const handleCloseTrashContextMenu = (): void => {
-    setTrashContextMenu(null);
-  };
-
-  const handleEmptyTrashClick = (): void => {
-    if (!trashContextMenu) return;
-    setEmptyTrashDialog({
-      open: true,
-      sdId: trashContextMenu.sdId,
-      noteCount: trashNoteCount,
-      taskCount: trashTaskCount,
-    });
-    handleCloseTrashContextMenu();
-  };
-
-  const handleEmptyTrashConfirm = async (): Promise<void> => {
-    try {
-      // Empty both notes and tasks
-      await Promise.all([
-        window.electronAPI.note.emptyTrash(emptyTrashDialog.sdId),
-        window.electronAPI.task.emptyTrash(emptyTrashDialog.sdId),
-      ]);
-      setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0, taskCount: 0 });
-      // The lists will update via note:permanentDeleted and task:permanentDeleted events
-    } catch (err) {
-      console.error('Failed to empty trash:', err);
-      setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0, taskCount: 0 });
-    }
-  };
-
-  const handleEmptyTrashCancel = (): void => {
-    setEmptyTrashDialog({ open: false, sdId: '', noteCount: 0, taskCount: 0 });
-  };
-
-  // SD context menu handlers
-  const handleSdContextMenu = (
-    event: MouseEvent<HTMLElement>,
-    sdId: string,
-    sdName: string
-  ): void => {
-    event.preventDefault();
-    setSdContextMenu({
-      anchorEl: event.currentTarget,
-      sdId,
-      sdName,
-    });
-  };
-
-  const handleCloseSdContextMenu = (): void => {
-    setSdContextMenu(null);
-  };
-
-  const handleSdRenameClick = (): void => {
-    if (!sdContextMenu) return;
-    setSdRenameDialog({
-      open: true,
-      sdId: sdContextMenu.sdId,
-      currentName: sdContextMenu.sdName,
-      newName: sdContextMenu.sdName,
-    });
-    handleCloseSdContextMenu();
-  };
-
-  const handleSdRenameConfirm = async (): Promise<void> => {
-    const trimmedName = sdRenameDialog.newName.trim();
-
-    // Skip if name hasn't changed
-    if (trimmedName === sdRenameDialog.currentName) {
-      handleSdRenameCancel();
-      return;
-    }
-
-    try {
-      await window.electronAPI.sd.rename(sdRenameDialog.sdId, trimmedName);
-      handleSdRenameCancel();
-      // Trigger refresh to reload SD list with new name
-      onRefresh?.();
-    } catch (err) {
-      console.error('Failed to rename SD:', err);
-      const message = err instanceof Error ? err.message : 'Failed to rename Storage Directory';
-      setSdRenameSnackbar({ open: true, message });
-      handleSdRenameCancel();
-    }
-  };
-
-  const handleSdRenameCancel = (): void => {
-    setSdRenameDialog({
-      open: false,
-      sdId: '',
-      currentName: '',
-      newName: '',
-    });
-  };
-
-  const handleSdRenameSnackbarClose = (): void => {
-    setSdRenameSnackbar({ open: false, message: '' });
-  };
-
-  const handleRenameClick = (): void => {
-    if (!contextMenu) return;
-    const folder = folders.find((f) => f.id === contextMenu.folderId);
-    if (!folder) return;
-
-    setRenameDialog({
-      open: true,
-      folderId: folder.id,
-      currentName: folder.name,
-      newName: folder.name,
-      error: null,
-    });
-    handleCloseContextMenu();
-  };
-
-  const handleRenameConfirm = async (): Promise<void> => {
-    try {
-      // Find the folder to get its SD ID
-      const folder = folders.find((f) => f.id === renameDialog.folderId);
-      if (!folder) {
-        throw new Error('Folder not found');
-      }
-
-      await window.electronAPI.folder.rename(
-        folder.sdId,
-        renameDialog.folderId,
-        renameDialog.newName
-      );
-      setRenameDialog({ ...renameDialog, open: false });
-      onRefresh?.();
-    } catch (err) {
-      setRenameDialog({
-        ...renameDialog,
-        error: err instanceof Error ? err.message : 'Failed to rename folder',
-      });
-    }
-  };
-
-  const handleRenameCancel = (): void => {
-    setRenameDialog({
-      open: false,
-      folderId: '',
-      currentName: '',
-      newName: '',
-      error: null,
-    });
-  };
-
-  const handleDeleteClick = async (): Promise<void> => {
-    if (!contextMenu) return;
-    const folder = folders.find((f) => f.id === contextMenu.folderId);
-    if (!folder) return;
-
-    // Check if folder has children
-    try {
-      const childInfo = await window.electronAPI.folder.getChildInfo(folder.sdId, folder.id);
-      setDeleteDialog({
-        open: true,
-        folderId: folder.id,
-        folderName: folder.name,
-        sdId: folder.sdId,
-        hasChildren: childInfo.hasChildren,
-        childCount: childInfo.childCount,
-        descendantCount: childInfo.descendantCount,
-      });
-    } catch (err) {
-      console.error('Failed to get folder child info:', err);
-      // Fallback to simple delete dialog without child info
-      setDeleteDialog({
-        open: true,
-        folderId: folder.id,
-        folderName: folder.name,
-        sdId: folder.sdId,
-        hasChildren: false,
-        childCount: 0,
-        descendantCount: 0,
-      });
-    }
-    handleCloseContextMenu();
-  };
-
-  const handleDeleteConfirm = async (
-    mode: 'simple' | 'cascade' | 'reparent' = 'simple'
-  ): Promise<void> => {
-    try {
-      await window.electronAPI.folder.delete(deleteDialog.sdId, deleteDialog.folderId, mode);
-      setDeleteDialog({
-        open: false,
-        folderId: '',
-        folderName: '',
-        sdId: '',
-        hasChildren: false,
-        childCount: 0,
-        descendantCount: 0,
-      });
-      onRefresh?.();
-    } catch (err) {
-      console.error('Failed to delete folder:', err);
-      setDeleteDialog({
-        open: false,
-        folderId: '',
-        folderName: '',
-        sdId: '',
-        hasChildren: false,
-        childCount: 0,
-        descendantCount: 0,
-      });
-    }
-  };
-
-  const handleDeleteCancel = (): void => {
-    setDeleteDialog({
-      open: false,
-      folderId: '',
-      folderName: '',
-      sdId: '',
-      hasChildren: false,
-      childCount: 0,
-      descendantCount: 0,
-    });
-  };
-
-  const handleMoveToTopLevel = async (): Promise<void> => {
-    if (!contextMenu) return;
-    try {
-      // Find the folder to get its SD ID
-      const folder = folders.find((f) => f.id === contextMenu.folderId);
-      if (!folder) {
-        throw new Error('Folder not found');
-      }
-
-      await window.electronAPI.folder.move(folder.sdId, contextMenu.folderId, null);
-      handleCloseContextMenu();
-      onRefresh?.();
-    } catch (err) {
-      console.error('Failed to move folder:', err);
-      handleCloseContextMenu();
-    }
-  };
 
   // Handle tree item selection
   const handleSelect = (node: NodeModel): void => {

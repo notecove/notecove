@@ -287,7 +287,7 @@ packages/desktop/src/renderer/src/types/
 3. 🟩 **Phase 2.1** - CRDTManager.swift (iOS, independent) - COMPLETE (330 lines core, 9 extensions all ≤779 lines)
 4. 🟥 **Phase 2.2** - NoteEditorView.swift (iOS, independent) - PARTIAL (877 lines, TipTapWebView 1227 lines)
 5. 🟥 **Phase 3** - crdt-manager.ts (desktop) - PARTIAL (1332 lines, some ops extracted)
-6. 🟨 **Phase 4.1** - FolderTree.tsx (desktop component) - PARTIAL (981 lines, useFolderDragDrop hook extracted)
+6. 🟩 **Phase 4.1** - FolderTree.tsx (desktop component) - COMPLETE (642 lines, 4 hooks extracted)
 7. 🟩 **Phase 4.2** - NotesListPanel.tsx (desktop component) - COMPLETE (783 lines, hooks extracted)
 8. 🟥 **Phase 5.1** - database.test.ts (test file) - PARTIAL (987 lines, some tests extracted)
 9. 🟩 **Phase 5.2** - NotesListPanel.test.tsx (test file) - COMPLETE (830 lines, under target)
@@ -318,7 +318,7 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
 
 ## Success Criteria
 
-- 🟥 All files under ~750 lines (5 files still over: NoteEditorView 877, TipTapWebView 1227, electron.d.ts 1096, crdt-manager 1332, FolderTree 981)
+- 🟥 All files under ~750 lines (4 files still over: NoteEditorView 877, TipTapWebView 1227, electron.d.ts 1096, crdt-manager 1332)
 - 🟩 All existing tests pass
 - 🟩 iOS builds successfully
 - 🟩 Desktop builds and tests pass
@@ -432,24 +432,30 @@ packages/ios/NoteCove/CRDT/
 - All files under 780 lines (CRDTManager+Notes.swift at 779 is the largest)
 - Files added to Xcode project.pbxproj
 
-### Phase 4.1: FolderTree.tsx 🟨 IN PROGRESS
+### Phase 4.1: FolderTree.tsx 🟩 COMPLETE
 
 **Created files:**
 
 ```
 packages/desktop/src/renderer/src/components/FolderPanel/
-├── FolderTree.tsx              # Main component (981 lines, down from 1391)
-├── FolderTreeNode.tsx          # Node rendering (already existed)
-├── FolderTreeUtils.ts          # Utility functions (already existed)
+├── FolderTree.tsx                   # Main component (642 lines, down from 1957)
+├── FolderTreeNode.tsx               # Node rendering (already existed)
+├── FolderTreeUtils.ts               # Utility functions (already existed)
+├── FolderTreeDialogs.tsx            # Dialog components (already existed)
+├── FolderTreeContextMenus.tsx       # Context menu components (already existed)
 └── hooks/
-    └── useFolderDragDrop.ts    # Drag-drop handlers (446 lines)
+    ├── useFolderDragDrop.ts         # Drag-drop handlers (444 lines)
+    ├── useFolderContextMenu.ts      # Folder context menu (260 lines)
+    ├── useTrashContextMenu.ts       # Trash context menu (138 lines)
+    └── useSDContextMenu.ts          # SD context menu (143 lines)
 ```
 
 **Notes:**
 
-- Extracted handleDrop, canDrag, canDrop, handleNoteDrop, handleTaskDrop into useFolderDragDrop hook
-- Reduced main file from 1391 to 981 lines (29% reduction)
-- Still above 750 line target - could extract context menu, dialogs, or more hooks
+- Phase 1: Extracted drag-drop handlers into useFolderDragDrop hook (1391→981 lines)
+- Phase 2: Extracted context menu handlers into 3 additional hooks (981→642 lines)
+- Final reduction: 67% from original 1957 lines
+- All hooks under 450 lines, main component at 642 lines (well under 750 target)
 
 ### Phase 4.2: NotesListPanel.tsx 🟩 COMPLETE
 
@@ -488,10 +494,10 @@ packages/desktop/src/renderer/src/components/NotesListPanel/
 | NotesListPanel.tsx      | 2,004 | 🟩     | 14        | 783       | Complete                     |
 | database.test.ts        | 1,973 | 🟥     | 6         | 987       | Main file needs more splits  |
 | crdt-manager.ts         | 1,963 | 🟥     | 7         | 1,332     | More extraction needed       |
-| FolderTree.tsx          | 1,957 | 🟨     | 5         | 981       | useFolderDragDrop extracted  |
+| FolderTree.tsx          | 1,957 | 🟩     | 8         | 642       | 4 context menu hooks added   |
 | electron.d.ts           | 1,936 | 🟩     | 12        | 1,096     | 44% reduction, TS limitation |
 
-**Summary:** 6/10 complete, 4 files still need work
+**Summary:** 7/10 complete, 3 files still need work (TipTapWebView, crdt-manager, electron.d.ts limited by TS)
 
 ### Phase 6: electron.d.ts 🟩 COMPLETE
 
