@@ -5,7 +5,7 @@
  * Phase 2.5.1: Basic read-only display.
  */
 
-import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Box, Typography, List, Button, Divider } from '@mui/material';
 import {
   DeleteNoteDialog,
@@ -33,9 +33,6 @@ import { CreateTaskDialog } from '../CreateTaskDialog';
 import type { TaskCache } from '../../types/electron';
 import {
   type Note,
-  type ViewFilter,
-  type DateFilter,
-  getDateFilterCutoff,
   buildFolderPath,
   truncatePreview,
   formatDate,
@@ -45,6 +42,7 @@ import {
   DEFAULT_TAG_FILTERS,
 } from './NotesListPanelUtils';
 import { NotesListPanelHeader } from './NotesListPanelHeader';
+import { useNotesListSelection, useNotesListFiltering, useNoteContextMenu } from './hooks';
 
 interface NotesListPanelProps {
   selectedNoteId: string | null;
@@ -80,14 +78,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const { reportVisibleNotes } = useWindowState();
 
   const [notes, setNotes] = useState<Note[]>([]);
-  // Search result tasks (separate from folder tasks)
-  const [searchTasks, setSearchTasks] = useState<TaskCache[]>([]);
   // Note: selectedFolderId is now passed as prop for window isolation
   const [loading, setLoading] = useState(true);
-  // View filter for showing notes, tasks, or both
-  const [viewFilter, setViewFilter] = useState<ViewFilter>('all');
-  // Date filter for filtering by modified timestamp
-  const [dateFilter, setDateFilter] = useState<DateFilter>('any');
 
   // Determine folder type for different behaviors (using imported helpers)
   const isAllNotes = isAllNotesFolder(selectedFolderId);
@@ -117,9 +109,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const [creating, setCreating] = useState(false);
   // Create Task Dialog state
   const [showCreateTaskDialog, setShowCreateTaskDialog] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isSearching, setIsSearching] = useState(false);
-  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
   // Storage Directory context for cross-SD folder path display
   const { getSdName, getAllFolders, refresh: refreshStorageDirectories } = useStorageDirectories();
   // Track previous SD ID to detect actual SD changes (not initial load)
@@ -128,22 +118,40 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const resortTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   // Debounce timer for re-running search when note events fire during active search
   const reSearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  // Refs for search state to avoid adding deps to the event-listener useEffect
-  const isSearchingRef = useRef(false);
-  const searchQueryRef = useRef('');
-  // Ref for the search input to allow programmatic focus
-  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Multi-select state
-  const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
-  const lastSelectedIndexRef = useRef<number>(-1);
+  // Use filtering hook for search, view filter, and date filter
+  const {
+    viewFilter,
+    setViewFilter,
+    dateFilter,
+    setDateFilter,
+    searchQuery,
+    setSearchQuery,
+    isSearching,
+    setIsSearching,
+    isSearchingRef,
+    searchQueryRef,
+    searchInputRef,
+    searchTimeoutRef,
+    setSearchTasks,
+    filteredNotes,
+    filteredTasks,
+    saveSearchQuery,
+    loadSearchQuery,
+  } = useNotesListFiltering({ notes, tasks });
 
-  // Context menu state
-  const [contextMenu, setContextMenu] = useState<{
-    mouseX: number;
-    mouseY: number;
-    noteId: string;
-  } | null>(null);
+  // Use selection hook for multi-select
+  const {
+    selectedNoteIds,
+    setSelectedNoteIds,
+    lastSelectedIndexRef,
+    handleNoteClick,
+    clearSelection,
+  } = useNotesListSelection({
+    notes: filteredNotes, // Use filtered notes for correct range selection
+    onNoteSelect: onNoteSelect,
+    selectedFolderId,
+  });
 
   // Task context menu state
   const [taskContextMenu, setTaskContextMenu] = useState<{
@@ -151,10 +159,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     mouseY: number;
     taskId: string;
   } | null>(null);
-
-  // Delete confirmation dialog state
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [noteToDelete, setNoteToDelete] = useState<string | null>(null);
 
   // Task delete confirmation dialog state
   const [taskDeleteDialogOpen, setTaskDeleteDialogOpen] = useState(false);
@@ -177,92 +181,17 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }[]
   >([]);
 
-  // Permanent delete confirmation dialog state
-  const [permanentDeleteDialogOpen, setPermanentDeleteDialogOpen] = useState(false);
-  const [noteToPermanentDelete, setNoteToPermanentDelete] = useState<string | null>(null);
-
-  // Move to folder dialog state
-  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
-  const [noteToMove, setNoteToMove] = useState<string | null>(null);
-  const [moveFolders, setMoveFolders] = useState<
-    {
-      sdId: string;
-      sdName: string;
-      folders: {
-        id: string;
-        name: string;
-        parentId: string | null;
-        sdId: string;
-        order: number;
-        deleted: boolean;
-      }[];
-    }[]
-  >([]);
-  const [movePreSelectedSdId, setMovePreSelectedSdId] = useState<string>('');
-  const [movePreSelectedFolderId, setMovePreSelectedFolderId] = useState<string | null>(null);
-
-  // Duplicate to folder dialog state
-  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
-  const [noteToDuplicate, setNoteToDuplicate] = useState<string | null>(null);
-  const [duplicateFolders, setDuplicateFolders] = useState<
-    {
-      sdId: string;
-      sdName: string;
-      folders: {
-        id: string;
-        name: string;
-        parentId: string | null;
-        sdId: string;
-        order: number;
-        deleted: boolean;
-      }[];
-    }[]
-  >([]);
-  const [duplicatePreSelectedSdId, setDuplicatePreSelectedSdId] = useState<string>('');
-  const [duplicatePreSelectedFolderId, setDuplicatePreSelectedFolderId] = useState<string | null>(
-    null
-  );
-
   // Export progress dialog state
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
   // Note: selectedFolderId loading is now handled by App.tsx for window isolation
 
-  // Load search query from app state
-  const loadSearchQuery = useCallback(async () => {
-    try {
-      const savedQuery = await window.electronAPI.appState.get('searchQuery');
-      if (savedQuery) {
-        setSearchQuery(savedQuery);
-      }
-    } catch (err) {
-      console.error('Failed to load search query:', err);
-    }
-  }, []);
-
   // Load folders for the active SD (for displaying folder paths in notes list)
   // Folders are now loaded via StorageDirectoryContext - no need for local folder loading
   const loadFolders = useCallback(async () => {
     // Kept as no-op for backward compatibility with useEffect dependencies
   }, []);
-
-  // Save search query to app state
-  const saveSearchQuery = useCallback(async (query: string) => {
-    try {
-      await window.electronAPI.appState.set('searchQuery', query);
-    } catch (err) {
-      console.error('Failed to save search query:', err);
-    }
-  }, []);
-
-  // Keep search state refs in sync (for use in event handlers without adding deps)
-  useEffect(() => {
-    isSearchingRef.current = isSearching;
-  }, [isSearching]);
-  useEffect(() => {
-    searchQueryRef.current = searchQuery;
-  }, [searchQuery]);
 
   // Perform unified search (notes and tasks)
   const performSearch = useCallback(async (query: string) => {
@@ -414,51 +343,48 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     [activeSdId, tagFilters]
   );
 
-  // Handle note selection - delegate to parent
-  const handleNoteSelect = useCallback(
-    (noteId: string) => {
-      onNoteSelect(noteId);
-    },
-    [onNoteSelect]
-  );
-
-  // Handle multi-select click
-  const handleNoteClick = useCallback(
-    (noteId: string, index: number, event: React.MouseEvent) => {
-      const isCmdOrCtrl = event.metaKey || event.ctrlKey;
-      const isShift = event.shiftKey;
-
-      if (isCmdOrCtrl) {
-        // Cmd/Ctrl+Click: Toggle individual note selection
-        setSelectedNoteIds((prev) => {
-          const newSet = new Set(prev);
-          if (newSet.has(noteId)) {
-            newSet.delete(noteId);
-          } else {
-            newSet.add(noteId);
-          }
-          return newSet;
-        });
-        lastSelectedIndexRef.current = index;
-      } else if (isShift && lastSelectedIndexRef.current !== -1) {
-        // Shift+Click: Select range
-        const start = Math.min(lastSelectedIndexRef.current, index);
-        const end = Math.max(lastSelectedIndexRef.current, index);
-        const rangeIds = notes.slice(start, end + 1).map((note) => note.id);
-        setSelectedNoteIds((prev) => {
-          const newSet = new Set(prev);
-          rangeIds.forEach((id) => newSet.add(id));
-          return newSet;
-        });
-      } else {
-        // Normal click: Clear multi-select and select single note for editing
-        setSelectedNoteIds(new Set());
-        handleNoteSelect(noteId);
-        lastSelectedIndexRef.current = index;
-      }
-    },
-    [notes, handleNoteSelect]
-  );
+  // Use note context menu hook
+  const {
+    contextMenu,
+    handleContextMenu,
+    handleContextMenuClose,
+    deleteDialogOpen,
+    handleDeleteFromMenu,
+    handleConfirmDelete,
+    handleCancelDelete,
+    permanentDeleteDialogOpen,
+    handlePermanentDeleteFromMenu,
+    handleConfirmPermanentDelete,
+    handleCancelPermanentDelete,
+    handleRestoreFromMenu,
+    handleTogglePinFromMenu,
+    handleDuplicateFromMenu,
+    duplicateDialogOpen,
+    duplicateFolders,
+    duplicatePreSelectedSdId,
+    duplicatePreSelectedFolderId,
+    handleDuplicateToFromMenu,
+    handleConfirmDuplicate,
+    handleCancelDuplicate,
+    handleNoteInfoFromMenu,
+    moveDialogOpen,
+    moveFolders,
+    movePreSelectedSdId,
+    movePreSelectedFolderId,
+    handleMoveToFromMenu,
+    handleConfirmMove,
+    handleCancelMove,
+  } = useNoteContextMenu({
+    notes,
+    selectedNoteIds,
+    selectedNoteId,
+    activeSdId,
+    selectedFolderId,
+    setSelectedNoteIds,
+    onNoteSelect,
+    fetchNotes,
+    setError,
+  });
 
   // Handle task click
   const handleTaskClick = useCallback(
@@ -466,12 +392,11 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       // Clear note selection when selecting a task
       onNoteSelect(null);
       // Clear multi-select
-      setSelectedNoteIds(new Set());
-      lastSelectedIndexRef.current = -1;
+      clearSelection();
       // Select the task
       onTaskSelect?.(task.id);
     },
-    [onNoteSelect, onTaskSelect]
+    [onNoteSelect, onTaskSelect, clearSelection]
   );
 
   // Handle task created
@@ -479,34 +404,11 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     (task: TaskCache) => {
       // Clear note selection and select the new task
       onNoteSelect(null);
-      setSelectedNoteIds(new Set());
-      lastSelectedIndexRef.current = -1;
+      clearSelection();
       onTaskSelect?.(task.id);
     },
-    [onNoteSelect, onTaskSelect]
+    [onNoteSelect, onTaskSelect, clearSelection]
   );
-
-  // Filter notes by date
-  const filteredNotes = useMemo(() => {
-    const cutoff = getDateFilterCutoff(dateFilter);
-    if (!cutoff) return notes;
-    return notes.filter((note) => note.modified >= cutoff);
-  }, [notes, dateFilter]);
-
-  // Filter tasks by date
-  const filteredTasks = useMemo(() => {
-    // When searching, use search result tasks instead of folder tasks
-    const sourceTasks = isSearching ? searchTasks : tasks;
-    const cutoff = getDateFilterCutoff(dateFilter);
-    if (!cutoff) return sourceTasks;
-    return sourceTasks.filter((task) => task.modified >= cutoff);
-  }, [tasks, searchTasks, dateFilter, isSearching]);
-
-  // Clear multi-select when folder changes
-  useEffect(() => {
-    setSelectedNoteIds(new Set());
-    lastSelectedIndexRef.current = -1;
-  }, [selectedFolderId]);
 
   // Handle search input change
   const handleSearchChange = useCallback(
@@ -595,7 +497,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       onNoteCreated?.(noteId);
 
       // Select the newly created note
-      handleNoteSelect(noteId);
+      onNoteSelect(noteId);
 
       // Refresh notes list to show the new note
       if (selectedFolderId !== null) {
@@ -607,7 +509,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     } finally {
       setCreating(false);
     }
-  }, [creating, selectedFolderId, handleNoteSelect, fetchNotes, activeSdId, onNoteCreated]);
+  }, [creating, selectedFolderId, onNoteSelect, fetchNotes, activeSdId, onNoteCreated]);
 
   // Load search query and folders on mount (selectedFolderId is passed as prop)
   useEffect(() => {
@@ -963,7 +865,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         searchTimeoutRef.current = null;
       }
     };
-  }, [selectedFolderId, fetchNotes, handleNoteSelect, performSearch]);
+  }, [selectedFolderId, fetchNotes, onNoteSelect, performSearch]);
 
   // Report visible notes to main process for polling group prioritization
   // This helps the sync system prioritize notes that are visible in any window's notes list
@@ -1107,82 +1009,11 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     void runExport();
   }, [exportTrigger, selectedNoteIds, selectedNoteId, activeSdId, onExportComplete]);
 
-  // Handle context menu open
-  const handleContextMenu = useCallback(
-    (event: React.MouseEvent, noteId: string) => {
-      event.preventDefault();
-
-      // If right-clicking on a note that's not in the multi-select, add it
-      if (selectedNoteIds.size > 0 && !selectedNoteIds.has(noteId)) {
-        setSelectedNoteIds((prev) => new Set([...prev, noteId]));
-      }
-
-      setContextMenu({
-        mouseX: event.clientX - 2,
-        mouseY: event.clientY - 4,
-        noteId,
-      });
-    },
-    [selectedNoteIds]
-  );
-
-  // Handle context menu close
-  const handleContextMenuClose = useCallback(() => {
-    setContextMenu(null);
-  }, []);
-
   // Handle "New Note" from context menu
   const handleNewNoteFromMenu = useCallback(() => {
     handleContextMenuClose();
     void handleCreateNote();
   }, [handleContextMenuClose, handleCreateNote]);
-
-  // Handle "Delete" from context menu
-  const handleDeleteFromMenu = useCallback(() => {
-    if (contextMenu) {
-      setNoteToDelete(contextMenu.noteId);
-      setDeleteDialogOpen(true);
-      handleContextMenuClose();
-    }
-  }, [contextMenu, handleContextMenuClose]);
-
-  // Handle delete confirmation
-  const handleConfirmDelete = useCallback(async () => {
-    if (!noteToDelete) return;
-
-    try {
-      // If multi-select is active, delete all selected notes
-      const notesToDelete = selectedNoteIds.size > 0 ? Array.from(selectedNoteIds) : [noteToDelete];
-
-      // Clear selection BEFORE the delete so App.tsx can auto-select when the event fires
-      // (If we clear after, it overwrites App's auto-selection)
-      if (selectedNoteId && notesToDelete.includes(selectedNoteId)) {
-        onNoteSelect('');
-      }
-
-      // Delete all notes
-      await Promise.all(notesToDelete.map((id) => window.electronAPI.note.delete(id)));
-
-      // Close dialog
-      setDeleteDialogOpen(false);
-      setNoteToDelete(null);
-
-      // Clear multi-select
-      setSelectedNoteIds(new Set());
-
-      // Note: The notes list will be updated automatically via the onDeleted event handler
-      // which removes the note from the current view, and App.tsx will auto-select another note
-    } catch (err) {
-      console.error('Failed to delete note:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete note');
-    }
-  }, [noteToDelete, selectedNoteId, selectedNoteIds, onNoteSelect]);
-
-  // Handle delete cancellation
-  const handleCancelDelete = useCallback(() => {
-    setDeleteDialogOpen(false);
-    setNoteToDelete(null);
-  }, []);
 
   // Handle export from context menu
   const handleExportFromMenu = useCallback(async () => {
@@ -1211,250 +1042,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       setExportProgress(null);
     }
   }, [contextMenu, handleContextMenuClose, selectedNoteIds, notes]);
-
-  // Handle restore from menu
-  const handleRestoreFromMenu = useCallback(() => {
-    if (!contextMenu) return;
-
-    const { noteId } = contextMenu;
-    handleContextMenuClose();
-
-    // Call IPC to restore note
-    window.electronAPI.note
-      .restore(noteId)
-      .then(() => {
-        console.log('[NotesListPanel] Note restored:', noteId);
-        // If we just restored the selected note, clear selection
-        if (selectedNoteId === noteId) {
-          onNoteSelect('');
-        }
-        // Note: The notes list will be updated automatically via onRestored event
-      })
-      .catch((err) => {
-        console.error('Failed to restore note:', err);
-        setError(err instanceof Error ? err.message : 'Failed to restore note');
-      });
-  }, [contextMenu, handleContextMenuClose, selectedNoteId, onNoteSelect]);
-
-  // Handle permanent delete from menu
-  const handlePermanentDeleteFromMenu = useCallback(() => {
-    if (!contextMenu) return;
-
-    const { noteId } = contextMenu;
-    setNoteToPermanentDelete(noteId);
-    setPermanentDeleteDialogOpen(true);
-    handleContextMenuClose();
-  }, [contextMenu, handleContextMenuClose]);
-
-  // Handle cancel permanent delete
-  const handleCancelPermanentDelete = useCallback(() => {
-    setPermanentDeleteDialogOpen(false);
-    setNoteToPermanentDelete(null);
-  }, []);
-
-  // Handle confirm permanent delete
-  const handleConfirmPermanentDelete = useCallback(async () => {
-    if (!noteToPermanentDelete) return;
-
-    try {
-      // If multi-select is active, delete all selected notes
-      const notesToDelete =
-        selectedNoteIds.size > 0 ? Array.from(selectedNoteIds) : [noteToPermanentDelete];
-
-      // Clear selection BEFORE the delete so App.tsx can auto-select when the event fires
-      // (If we clear after, it overwrites App's auto-selection)
-      if (selectedNoteId && notesToDelete.includes(selectedNoteId)) {
-        onNoteSelect('');
-      }
-
-      // Delete all notes
-      await Promise.all(notesToDelete.map((id) => window.electronAPI.note.permanentDelete(id)));
-
-      console.log('[NotesListPanel] Notes permanently deleted:', notesToDelete);
-
-      // Clear multi-select
-      setSelectedNoteIds(new Set());
-
-      // Refresh notes list (App.tsx will auto-select another note via the event handler)
-      if (selectedFolderId !== null) {
-        await fetchNotes(selectedFolderId);
-      }
-    } catch (err) {
-      console.error('Failed to permanently delete note:', err);
-      setError(err instanceof Error ? err.message : 'Failed to permanently delete note');
-    } finally {
-      handleCancelPermanentDelete();
-    }
-  }, [
-    noteToPermanentDelete,
-    selectedNoteIds,
-    handleCancelPermanentDelete,
-    selectedNoteId,
-    onNoteSelect,
-    selectedFolderId,
-    fetchNotes,
-  ]);
-
-  const handleTogglePinFromMenu = useCallback(() => {
-    if (!contextMenu) return;
-
-    const { noteId } = contextMenu;
-    handleContextMenuClose();
-
-    // Call IPC to toggle pin status
-    window.electronAPI.note
-      .togglePin(noteId)
-      .then(() => {
-        console.log('[NotesListPanel] Note pin toggled:', noteId);
-        // Note: The notes list will be updated automatically via onPinned event
-      })
-      .catch((err) => {
-        console.error('Failed to toggle pin:', err);
-        setError(err instanceof Error ? err.message : 'Failed to toggle pin');
-      });
-  }, [contextMenu, handleContextMenuClose]);
-
-  // Handle "Duplicate" from context menu
-  const handleDuplicateFromMenu = useCallback(() => {
-    if (!contextMenu) return;
-
-    const { noteId } = contextMenu;
-    handleContextMenuClose();
-
-    // Call IPC to duplicate note
-    window.electronAPI.note
-      .duplicate(noteId)
-      .then((newNoteId) => {
-        console.log('[NotesListPanel] Note duplicated:', noteId, '-> New ID:', newNoteId);
-        // Select the new note
-        onNoteSelect(newNoteId);
-        // Refresh notes list to show the duplicate
-        if (selectedFolderId !== null) {
-          void fetchNotes(selectedFolderId);
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to duplicate note:', err);
-        setError(err instanceof Error ? err.message : 'Failed to duplicate note');
-      });
-  }, [contextMenu, handleContextMenuClose, onNoteSelect, selectedFolderId, fetchNotes]);
-
-  // Handle "Duplicate to..." from context menu - opens folder picker with all SDs
-  const handleDuplicateToFromMenu = useCallback(async () => {
-    if (!contextMenu) return;
-
-    const { noteId } = contextMenu;
-    handleContextMenuClose();
-
-    try {
-      const allFolders = await window.electronAPI.folder.listAll();
-      // Filter out deleted folders
-      const filtered = allFolders.map((sd) => ({
-        ...sd,
-        folders: sd.folders.filter((f) => !f.deleted),
-      }));
-      setDuplicateFolders(filtered);
-      setNoteToDuplicate(noteId);
-
-      // Pre-select the note's current SD and folder
-      const note = notes.find((n) => n.id === noteId);
-      setDuplicatePreSelectedSdId(note?.sdId ?? activeSdId ?? '');
-      setDuplicatePreSelectedFolderId(note?.folderId ?? null);
-      setDuplicateDialogOpen(true);
-    } catch (err) {
-      console.error('Failed to load folders for duplicate:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load folders');
-    }
-  }, [contextMenu, handleContextMenuClose, activeSdId, notes]);
-
-  // Handle duplicate-to confirmation via FolderPickerDialog
-  const handleConfirmDuplicate = useCallback(
-    async (sdId: string, folderId: string | null) => {
-      if (!noteToDuplicate) return;
-
-      try {
-        const newNoteId = await window.electronAPI.note.duplicate(noteToDuplicate, sdId, folderId);
-        console.log(
-          '[NotesListPanel] Note duplicated to:',
-          noteToDuplicate,
-          '->',
-          newNoteId,
-          'in SD',
-          sdId,
-          'folder',
-          folderId
-        );
-
-        // If the duplicate is in the current view, select it and refresh
-        if (sdId === activeSdId) {
-          onNoteSelect(newNoteId);
-          if (selectedFolderId !== null) {
-            void fetchNotes(selectedFolderId);
-          }
-        }
-
-        setDuplicateDialogOpen(false);
-        setNoteToDuplicate(null);
-      } catch (err) {
-        console.error('Failed to duplicate note:', err);
-        setError(err instanceof Error ? err.message : 'Failed to duplicate note');
-      }
-    },
-    [noteToDuplicate, activeSdId, onNoteSelect, selectedFolderId, fetchNotes]
-  );
-
-  // Handle duplicate dialog close
-  const handleCancelDuplicate = useCallback(() => {
-    setDuplicateDialogOpen(false);
-    setNoteToDuplicate(null);
-  }, []);
-
-  // Handle "Note Info" from context menu - opens Note Info window
-  const handleNoteInfoFromMenu = useCallback(() => {
-    if (!contextMenu) return;
-
-    const { noteId } = contextMenu;
-    handleContextMenuClose();
-
-    // Call IPC to open Note Info window
-    void window.electronAPI.window.openNoteInfo(noteId).then((result) => {
-      if (!result.success) {
-        console.error('[NotesListPanel] Failed to open Note Info window:', result.error);
-        setError(result.error ?? 'Failed to open Note Info');
-      }
-    });
-  }, [contextMenu, handleContextMenuClose]);
-
-  // Handle "Move to..." from context menu (same-SD folders only)
-  const handleMoveToFromMenu = useCallback(async () => {
-    if (!contextMenu) return;
-
-    const { noteId } = contextMenu;
-    handleContextMenuClose();
-
-    // Get the note's current SD
-    const note = notes.find((n) => n.id === noteId);
-    const noteSdId = note?.sdId ?? activeSdId ?? '';
-
-    // Load folders from this SD only
-    try {
-      const folders = await window.electronAPI.folder.list(noteSdId);
-      setMoveFolders([
-        {
-          sdId: noteSdId,
-          sdName: '',
-          folders: folders.filter((f) => !f.deleted),
-        },
-      ]);
-      setNoteToMove(noteId);
-      setMovePreSelectedSdId(noteSdId);
-      setMovePreSelectedFolderId(note?.folderId ?? null);
-      setMoveDialogOpen(true);
-    } catch (err) {
-      console.error('Failed to load folders:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load folders');
-    }
-  }, [contextMenu, handleContextMenuClose, activeSdId, notes]);
 
   // Task context menu handlers
   const handleTaskContextMenu = useCallback((event: React.MouseEvent, taskId: string) => {
@@ -1555,36 +1142,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     setTaskToMove(null);
     setSelectedDestinationFolder(null);
     setSelectedDestinationSdId(null);
-  }, []);
-
-  // Handle move confirmation via FolderPickerDialog
-  const handleConfirmMove = useCallback(
-    async (_sdId: string, folderId: string | null) => {
-      if (!noteToMove) return;
-
-      try {
-        const notesToMove = selectedNoteIds.size > 0 ? Array.from(selectedNoteIds) : [noteToMove];
-
-        await Promise.all(notesToMove.map((id) => window.electronAPI.note.move(id, folderId)));
-        console.log('[NotesListPanel] Notes moved:', notesToMove, 'to', folderId);
-
-        setMoveDialogOpen(false);
-        setNoteToMove(null);
-        setSelectedNoteIds(new Set());
-      } catch (err) {
-        console.error('Failed to move note:', err);
-        setError(err instanceof Error ? err.message : 'Failed to move note');
-      }
-    },
-    [noteToMove, selectedNoteIds]
-  );
-
-  // Handle move dialog close
-  const handleCancelMove = useCallback(() => {
-    setMoveDialogOpen(false);
-    setNoteToMove(null);
-    setSelectedNoteIds(new Set());
-    lastSelectedIndexRef.current = -1;
   }, []);
 
   // Helper to get folder path for a note including SD name (for cross-SD scenarios)
