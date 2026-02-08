@@ -114,7 +114,7 @@ test('should not move welcome note to Recently Deleted when switching folders', 
   await page.waitForTimeout(1000);
 
   // BUG CHECK: Welcome note should NOT be in "Recently Deleted" notes list
-  await expect(middlePanel).toContainText('No notes in this folder');
+  await expect(middlePanel).toContainText('No items in this folder');
   // But editor still shows welcome note (from previous selection)
   await expect(editorPanel).toContainText('Welcome to NoteCove');
 
