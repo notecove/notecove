@@ -289,7 +289,7 @@ packages/desktop/src/renderer/src/types/
 5. 🟥 **Phase 3** - crdt-manager.ts (desktop) - PARTIAL (1332 lines, some ops extracted)
 6. 🟩 **Phase 4.1** - FolderTree.tsx (desktop component) - COMPLETE (642 lines, 4 hooks extracted)
 7. 🟩 **Phase 4.2** - NotesListPanel.tsx (desktop component) - COMPLETE (783 lines, hooks extracted)
-8. 🟥 **Phase 5.1** - database.test.ts (test file) - PARTIAL (987 lines, some tests extracted)
+8. 🟩 **Phase 5.1** - database.test.ts (test file) - COMPLETE (574 lines, presence/images extracted)
 9. 🟩 **Phase 5.2** - NotesListPanel.test.tsx (test file) - COMPLETE (830 lines, under target)
 10. 🟩 **Phase 6** - electron.d.ts (types) - COMPLETE (1096 lines, 44% reduction)
 
@@ -318,7 +318,7 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
 
 ## Success Criteria
 
-- 🟥 All files under ~750 lines (4 files still over: NoteEditorView 877, TipTapWebView 1227, electron.d.ts 1096, crdt-manager 1332)
+- 🟥 All files under ~750 lines (3 files still over: TipTapWebView 1227, electron.d.ts 1096, crdt-manager 1332; NoteEditorView 877 close to target)
 - 🟩 All existing tests pass
 - 🟩 iOS builds successfully
 - 🟩 Desktop builds and tests pass
@@ -492,12 +492,12 @@ packages/desktop/src/renderer/src/components/NotesListPanel/
 | NoteEditorView.swift    | 2,566 | 🟥     | 4         | 1,227     | TipTapWebView needs work     |
 | NotesListPanel.test.tsx | 2,364 | 🟩     | 1         | 830       | Already under target         |
 | NotesListPanel.tsx      | 2,004 | 🟩     | 14        | 783       | Complete                     |
-| database.test.ts        | 1,973 | 🟥     | 6         | 987       | Main file needs more splits  |
+| database.test.ts        | 1,973 | 🟩     | 8         | 574       | Presence/images extracted    |
 | crdt-manager.ts         | 1,963 | 🟥     | 7         | 1,332     | More extraction needed       |
 | FolderTree.tsx          | 1,957 | 🟩     | 8         | 642       | 4 context menu hooks added   |
 | electron.d.ts           | 1,936 | 🟩     | 12        | 1,096     | 44% reduction, TS limitation |
 
-**Summary:** 7/10 complete, 3 files still need work (TipTapWebView, crdt-manager, electron.d.ts limited by TS)
+**Summary:** 8/10 complete, 2 files still need work (TipTapWebView 1227, crdt-manager 1332; electron.d.ts limited by TS)
 
 ### Phase 6: electron.d.ts 🟩 COMPLETE
 
