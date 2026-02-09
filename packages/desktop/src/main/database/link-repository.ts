@@ -24,7 +24,16 @@ export class LinkRepository {
     } catch (error: unknown) {
       // Handle FOREIGN KEY constraint failure gracefully
       // This happens when the target note hasn't been discovered/synced yet
-      if (error instanceof Error && error.message.includes('FOREIGN KEY constraint failed')) {
+      // Note: SqliteError from better-sqlite3 may not always pass instanceof Error check,
+      // so we use a more robust message extraction
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : error && typeof error === 'object' && 'message' in error
+            ? String((error as { message: unknown }).message)
+            : String(error);
+
+      if (errorMessage.includes('FOREIGN KEY constraint failed')) {
         console.log(
           `[LinkRepository] Skipping link ${sourceNoteId} -> ${targetNoteId}: target note not yet in database`
         );
