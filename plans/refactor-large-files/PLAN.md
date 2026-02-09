@@ -285,7 +285,7 @@ packages/desktop/src/renderer/src/types/
 1. 🟩 **Phase 1.1** - ios-editor.ts (largest file, shared package) - COMPLETE
 2. 🟩 **Phase 1.2** - ios-bridge.ts (second largest, shared package) - COMPLETE
 3. 🟩 **Phase 2.1** - CRDTManager.swift (iOS, independent) - COMPLETE (330 lines core, 9 extensions all ≤779 lines)
-4. 🟥 **Phase 2.2** - NoteEditorView.swift (iOS, independent) - PARTIAL (877 lines, TipTapWebView 1227 lines)
+4. 🟨 **Phase 2.2** - NoteEditorView.swift (iOS, independent) - PARTIAL (877 lines, TipTapWebView 1137 lines)
 5. 🟥 **Phase 3** - crdt-manager.ts (desktop) - PARTIAL (1332 lines, some ops extracted)
 6. 🟩 **Phase 4.1** - FolderTree.tsx (desktop component) - COMPLETE (642 lines, 4 hooks extracted)
 7. 🟩 **Phase 4.2** - NotesListPanel.tsx (desktop component) - COMPLETE (783 lines, hooks extracted)
@@ -318,7 +318,7 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
 
 ## Success Criteria
 
-- 🟥 All files under ~750 lines (3 files still over: TipTapWebView 1227, electron.d.ts 1096, crdt-manager 1332; NoteEditorView 877 close to target)
+- 🟥 All files under ~750 lines (3 files still over: TipTapWebView 1137, electron.d.ts 1096, crdt-manager 1332; NoteEditorView 877 close to target)
 - 🟩 All existing tests pass
 - 🟩 iOS builds successfully
 - 🟩 Desktop builds and tests pass
