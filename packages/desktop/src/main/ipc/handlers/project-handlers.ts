@@ -65,6 +65,12 @@ export function registerProjectHandlers(ctx: HandlerContext): void {
   ipcMain.handle('project:addBoard', handleAddBoard(ctx));
   ipcMain.handle('project:updateBoard', handleUpdateBoard(ctx));
   ipcMain.handle('project:deleteBoard', handleDeleteBoard(ctx));
+
+  // Project window management
+  ipcMain.handle('project:openWindow', handleOpenProjectWindow(ctx));
+  ipcMain.handle('project:closeWindow', handleCloseProjectWindow(ctx));
+  ipcMain.handle('project:getViewMode', handleGetViewMode(ctx));
+  ipcMain.handle('project:setViewMode', handleSetViewMode(ctx));
 }
 
 /**
@@ -94,6 +100,10 @@ export function unregisterProjectHandlers(): void {
   ipcMain.removeHandler('project:addBoard');
   ipcMain.removeHandler('project:updateBoard');
   ipcMain.removeHandler('project:deleteBoard');
+  ipcMain.removeHandler('project:openWindow');
+  ipcMain.removeHandler('project:closeWindow');
+  ipcMain.removeHandler('project:getViewMode');
+  ipcMain.removeHandler('project:setViewMode');
 }
 
 // =============================================================================
@@ -703,5 +713,96 @@ function handleDeleteBoard(ctx: HandlerContext) {
       projectId,
       boardId,
     });
+  };
+}
+
+// =============================================================================
+// Project Window Management Handlers
+// =============================================================================
+
+function handleOpenProjectWindow(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<void> => {
+    const { projectWindowManager, createWindow } = ctx;
+
+    if (!projectWindowManager) {
+      throw new Error('ProjectWindowManager not available');
+    }
+
+    // Check if window already exists
+    const existingWindow = projectWindowManager.getProjectWindow(projectId);
+    if (existingWindow) {
+      // Focus existing window
+      existingWindow.focus();
+      return;
+    }
+
+    // Get project details for window title
+    const projectRepo = getProjectRepo(ctx);
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Create new project window
+    const { window } = createWindow({
+      projectWindow: projectId,
+      projectName: project.name,
+    });
+
+    // Register with ProjectWindowManager
+    projectWindowManager.openProjectWindow(projectId, window);
+
+    // Notify all windows that a project window was opened
+    ctx.broadcastToAll('project:windowOpened', { projectId });
+  };
+}
+
+function handleCloseProjectWindow(ctx: HandlerContext) {
+  return (_event: IpcMainInvokeEvent, projectId: UUID): void => {
+    const { projectWindowManager } = ctx;
+
+    if (!projectWindowManager) {
+      throw new Error('ProjectWindowManager not available');
+    }
+
+    const window = projectWindowManager.getProjectWindow(projectId);
+    if (window && !window.isDestroyed()) {
+      window.close();
+    }
+
+    // Cleanup is handled automatically by ProjectWindowManager's close handler
+    // Notify all windows that a project window was closed
+    ctx.broadcastToAll('project:windowClosed', { projectId });
+  };
+}
+
+function handleGetViewMode(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<'kanban' | 'list'> => {
+    const { projectWindowManager } = ctx;
+
+    if (!projectWindowManager) {
+      return 'kanban'; // Default fallback
+    }
+
+    return await projectWindowManager.getViewMode(projectId);
+  };
+}
+
+function handleSetViewMode(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: UUID,
+    viewMode: 'kanban' | 'list'
+  ): Promise<void> => {
+    const { projectWindowManager } = ctx;
+
+    if (!projectWindowManager) {
+      throw new Error('ProjectWindowManager not available');
+    }
+
+    await projectWindowManager.setViewMode(projectId, viewMode);
+
+    // Notify all windows of view mode change
+    ctx.broadcastToAll('project:viewModeChanged', { projectId, viewMode });
   };
 }

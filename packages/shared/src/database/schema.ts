@@ -168,6 +168,7 @@ export enum AppStateKey {
   Username = 'username', // User's display name
   UserHandle = 'userHandle', // User's @mention handle
   WindowStates = 'windowStates', // Array of WindowState for session restoration
+  ProjectWindowStates = 'projectWindowStates', // JSON object: {projectId: {viewMode: 'kanban'|'list'}}
   InstanceId = 'instanceId', // Unique per-installation identifier (separate from profileId)
   SelectedFolderId = 'selectedFolderId', // Currently selected folder in main window
   LinkDisplayPreference = 'linkDisplayPreference', // 'none' | 'chip' | 'unfurl' | 'secure'
@@ -239,9 +240,11 @@ export interface WindowState {
     | 'storageInspector'
     | 'sdPicker'
     | 'about'
-    | 'printPreview';
+    | 'printPreview'
+    | 'projectWindow';
   noteId?: string | undefined; // For minimal windows, or current note in main
   sdId?: string | undefined; // Storage Directory ID for the note
+  projectId?: string | undefined; // For project windows
   bounds: WindowBounds;
   isMaximized: boolean;
   isFullScreen: boolean;
@@ -250,10 +253,47 @@ export interface WindowState {
 }
 
 /**
+ * Project window preferences (per-project settings)
+ */
+export interface ProjectWindowPreferences {
+  viewMode: 'kanban' | 'list'; // Last used view mode
+}
+
+/**
+ * Map of project ID to project window preferences
+ */
+export type ProjectWindowStatesMap = Record<string, ProjectWindowPreferences>;
+
+/**
  * Serialize window states array to JSON string for storage
  */
 export function serializeWindowStates(states: WindowState[]): string {
   return JSON.stringify(states);
+}
+
+/**
+ * Serialize project window states to JSON string for storage
+ */
+export function serializeProjectWindowStates(states: ProjectWindowStatesMap): string {
+  return JSON.stringify(states);
+}
+
+/**
+ * Deserialize project window states from JSON string
+ */
+export function deserializeProjectWindowStates(json: string | null): ProjectWindowStatesMap {
+  if (!json) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (typeof parsed !== 'object' || parsed === null) {
+      return {};
+    }
+    return parsed as ProjectWindowStatesMap;
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -524,7 +564,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 21;
 
 /**
  * SQL schema definitions
@@ -1050,7 +1090,8 @@ export const SCHEMA_SQL = {
       type_id TEXT,
       color TEXT,
       parent_task_id TEXT REFERENCES tasks(note_id) ON DELETE SET NULL,
-      position REAL,
+      position TEXT,
+      list_position TEXT,
       created INTEGER NOT NULL,
       modified INTEGER NOT NULL
     );
@@ -1062,6 +1103,7 @@ export const SCHEMA_SQL = {
     CREATE INDEX IF NOT EXISTS idx_tasks_modified ON tasks(modified);
     -- Note: idx_tasks_position index is created in migrateToVersion14 for existing databases
     -- For new databases, it will be created when v14 migration runs
+    -- Note: idx_tasks_list_position index is created in migrateToVersion20 for existing databases
   `,
 
   /**

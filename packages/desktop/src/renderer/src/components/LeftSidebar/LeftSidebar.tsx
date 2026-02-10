@@ -27,10 +27,6 @@ export interface LeftSidebarProps {
   initialSizes?: number[];
   /** Callback when panel sizes change */
   onLayoutChange?: (sizes: number[]) => void;
-  /** Currently selected project ID */
-  selectedProjectId?: string | null;
-  /** Callback when project selection changes */
-  onProjectSelect?: (projectId: string | null) => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -46,8 +42,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   showTagPanel,
   initialSizes,
   onLayoutChange,
-  selectedProjectId,
-  onProjectSelect,
 }) => {
   const theme = useTheme();
 
@@ -58,8 +52,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     onActiveSdChange?: (sdId: string) => void;
     selectedFolderId: string | null;
     onFolderSelect: (folderId: string | null) => void;
-    selectedProjectId?: string | null;
-    onProjectSelect?: (projectId: string | null) => void;
   } = {
     selectedFolderId,
     onFolderSelect,
@@ -68,10 +60,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   if (onOpenSettings) folderPanelProps.onOpenSettings = onOpenSettings;
   if (activeSdId) folderPanelProps.activeSdId = activeSdId;
   if (onActiveSdChange) folderPanelProps.onActiveSdChange = onActiveSdChange;
-  if (onProjectSelect) {
-    folderPanelProps.selectedProjectId = selectedProjectId ?? null;
-    folderPanelProps.onProjectSelect = onProjectSelect;
-  }
 
   // If only folder panel is shown (tags hidden)
   if (showFolderPanel && !showTagPanel) {

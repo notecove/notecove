@@ -1,10 +1,10 @@
 /**
  * Task Detail Header
  *
- * Displays task slug, timestamps, and project info.
+ * Displays task title, slug, timestamps, and project info.
  */
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -17,6 +17,7 @@ import {
   DialogContentText,
   DialogActions,
   Button,
+  TextField,
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -27,6 +28,7 @@ interface TaskDetailHeaderProps {
   task: TaskCache;
   project: ProjectCache | null;
   onDelete?: () => void;
+  onTitleUpdate?: (title: string) => void;
 }
 
 /**
@@ -43,11 +45,57 @@ function formatTimestamp(timestamp: number): string {
   });
 }
 
-export function TaskDetailHeader({ task, project, onDelete }: TaskDetailHeaderProps) {
+export function TaskDetailHeader({
+  task,
+  project,
+  onDelete,
+  onTitleUpdate,
+}: TaskDetailHeaderProps) {
   const [showCopied, setShowCopied] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [localTitle, setLocalTitle] = useState(task.title);
+  const titleUpdateTimerRef = useRef<NodeJS.Timeout | null>(null);
   const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
+
+  // Update local title when task title changes externally
+  useEffect(() => {
+    setLocalTitle(task.title);
+  }, [task.title]);
+
+  const handleTitleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const newTitle = event.target.value;
+    setLocalTitle(newTitle);
+
+    // Debounce the actual update
+    if (titleUpdateTimerRef.current) {
+      clearTimeout(titleUpdateTimerRef.current);
+    }
+
+    titleUpdateTimerRef.current = setTimeout(() => {
+      onTitleUpdate?.(newTitle || 'Untitled');
+    }, 500);
+  };
+
+  const handleTitleBlur = () => {
+    // Immediate update on blur
+    if (titleUpdateTimerRef.current) {
+      clearTimeout(titleUpdateTimerRef.current);
+      titleUpdateTimerRef.current = null;
+    }
+    if (localTitle !== task.title) {
+      onTitleUpdate?.(localTitle || 'Untitled');
+    }
+  };
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (titleUpdateTimerRef.current) {
+        clearTimeout(titleUpdateTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCopySlug = () => {
     void (async () => {
@@ -137,6 +185,23 @@ export function TaskDetailHeader({ task, project, onDelete }: TaskDetailHeaderPr
           {project.name}
         </Typography>
       )}
+
+      {/* Task title */}
+      <TextField
+        fullWidth
+        value={localTitle}
+        onChange={handleTitleChange}
+        onBlur={handleTitleBlur}
+        placeholder="Untitled task"
+        variant="standard"
+        sx={{
+          mb: 2,
+          '& .MuiInput-root': {
+            fontSize: '1.25rem',
+            fontWeight: 500,
+          },
+        }}
+      />
 
       {/* Timestamps */}
       <Box

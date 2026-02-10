@@ -9,16 +9,7 @@
  * - Color (picker)
  */
 
-import { useState, useCallback, useEffect } from 'react';
-import {
-  Box,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Typography,
-  TextField,
-} from '@mui/material';
+import { Box, FormControl, InputLabel, Select, MenuItem, Typography } from '@mui/material';
 import type { TaskCache, StateConfig, TypeConfig } from '../../types/electron';
 import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
 
@@ -47,40 +38,6 @@ const PRIORITY_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
 };
 
 export function TaskDetailMetadata({ task, states, types, onUpdate }: TaskDetailMetadataProps) {
-  const [title, setTitle] = useState(task.title);
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-
-  // Sync local title when task changes (e.g., from another source)
-  useEffect(() => {
-    setTitle(task.title);
-  }, [task.title]);
-
-  const handleTitleFocus = useCallback(() => {
-    setIsEditingTitle(true);
-  }, []);
-
-  const handleTitleBlur = useCallback(() => {
-    setIsEditingTitle(false);
-    const trimmedTitle = title.trim();
-    if (trimmedTitle !== task.title) {
-      void onUpdate({ title: trimmedTitle || 'Untitled Task' });
-    }
-  }, [title, task.title, onUpdate]);
-
-  const handleTitleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        (e.target as HTMLInputElement).blur();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        setTitle(task.title);
-        setIsEditingTitle(false);
-      }
-    },
-    [task.title]
-  );
-
   const handleStateChange = (stateId: string) => {
     void onUpdate({ stateId });
   };
@@ -95,42 +52,6 @@ export function TaskDetailMetadata({ task, states, types, onUpdate }: TaskDetail
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      {/* Editable Title */}
-      <Box>
-        <TextField
-          value={title}
-          onChange={(e) => {
-            setTitle(e.target.value);
-          }}
-          onFocus={handleTitleFocus}
-          onBlur={handleTitleBlur}
-          onKeyDown={handleTitleKeyDown}
-          variant="standard"
-          fullWidth
-          placeholder="Untitled Task"
-          InputProps={{
-            disableUnderline: !isEditingTitle,
-            sx: {
-              fontSize: '1.5rem',
-              fontWeight: 500,
-              '& input': {
-                padding: 0,
-              },
-            },
-          }}
-          sx={{
-            '& .MuiInput-root': {
-              '&:hover:not(.Mui-focused)': {
-                '&::after': {
-                  borderBottom: '1px solid',
-                  borderColor: 'divider',
-                },
-              },
-            },
-          }}
-        />
-      </Box>
-
       {/* Metadata grid */}
       <Box
         sx={{

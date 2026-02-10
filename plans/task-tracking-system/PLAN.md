@@ -1,6 +1,8 @@
 # Task Tracking System - Implementation Plan
 
-**Overall Progress:** `50%` (Phases 1-6 complete)
+**Overall Progress:** `60%` (Phases 1-6 complete, Phases 7/10/11 partial)
+
+**Last Audited:** 2026-02-09 - See [Audit Report](../update-task-tracking-plan/AUDIT-REPORT.md)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -16,21 +18,21 @@
 
 ## Phase Overview
 
-| Phase | Name                     | Status   | Description                                  |
-| ----- | ------------------------ | -------- | -------------------------------------------- |
-| 1     | Foundation               | 🟩 Done  | Data models, schema, slug system             |
-| 2     | Core Task System         | 🟩 Done  | Task CRUD, states, relationships, debug CLI  |
-| 3     | Task Views (Desktop)     | 🟩 Done  | Task cards, detail view, comments, E2E tests |
-| 4     | Kanban (Desktop)         | 🟩 Done  | Kanban boards, columns, drag-drop, tests     |
-| 4-bis | Project CRDT Persistence | 🟩 Done  | Store projects in SD for sync (fixed!)       |
-| 5     | CLI Infrastructure       | 🟩 Done  | Instance registry, auth, IPC, init command   |
-| 6     | CLI Task Commands        | 🟩 Done  | Full task CLI with all features              |
-| 7     | iOS Support              | 🟥 To Do | Swift models, bridge, views, E2E tests       |
-| 8     | Virtual Folders          | 🟥 To Do | Saved filter/sort views, E2E tests           |
-| 9     | CLI Document Access      | 🟥 To Do | Document/folder CLI commands                 |
-| 10    | New Attachments          | 🟥 To Do | PDFs, video for notes & tasks                |
-| 11    | Website Docs             | 🟥 To Do | Feature documentation                        |
-| 12    | Fix Flaky Tests          | 🟥 To Do | Fix pre-existing test failures               |
+| Phase | Name                     | Status     | Description                                      |
+| ----- | ------------------------ | ---------- | ------------------------------------------------ |
+| 1     | Foundation               | 🟩 Done    | Data models, schema, slug system                 |
+| 2     | Core Task System         | 🟩 Done    | Task CRUD, states, relationships, debug CLI      |
+| 3     | Task Views (Desktop)     | 🟩 Done    | Task cards, detail view, comments, E2E tests     |
+| 4     | Kanban (Desktop)         | 🟩 Done    | Kanban boards, columns, drag-drop, tests         |
+| 4-bis | Project CRDT Persistence | 🟩 Done    | Store projects in SD for sync (fixed!)           |
+| 5     | CLI Infrastructure       | 🟩 Done    | Instance registry, auth, IPC, init command       |
+| 6     | CLI Task Commands        | 🟩 Done ⚠️ | Features complete, **tests missing**             |
+| 7     | iOS Support              | 🟨 ~65%    | Models/views done, Kanban/project mgmt pending   |
+| 8     | Virtual Folders          | 🟥 To Do   | Saved filter/sort views, E2E tests               |
+| 9     | CLI Document Access      | 🟥 To Do   | Document/folder CLI commands                     |
+| 10    | New Attachments          | 🟨 ~35%    | Infrastructure done, PDF/video pending           |
+| 11    | Website Docs             | 🟨 ~50%    | Task/CLI docs done, feature list updates pending |
+| 12    | Fix Flaky Tests          | 🟥 To Do   | Fix pre-existing test failures                   |
 
 ---
 
@@ -342,8 +344,10 @@ Projects now replicate correctly across instances. The issue was lazy-loading - 
 
 ## Phase 6: CLI Task Commands
 
-**Status:** 🟩 Done (85% - core features complete)
+**Status:** 🟩 Done (Features 95% complete) ⚠️ **Tests Missing (0%)**
 **Detailed Plan:** [PLAN-PHASE-6.md](./PLAN-PHASE-6.md)
+
+**Audit Note (2026-02-09):** All CLI commands and backend endpoints are fully functional. However, **zero tests exist** for any CLI commands. This is a critical gap for production readiness. See [Audit Report](../update-task-tracking-plan/AUDIT-REPORT.md#phase-6-cli-task-commands--features-complete-95-tests-missing-0) for details.
 
 ### Goals
 
@@ -351,6 +355,7 @@ Projects now replicate correctly across instances. The issue was lazy-loading - 
 - Implement list/search/filter commands ✅
 - Implement ready command ✅
 - Support operation without .notecove file (via CLI args) - Deferred
+- **Add CLI command tests** - ⚠️ **NOT DONE**
 
 ### Tasks
 
@@ -412,14 +417,16 @@ Projects now replicate correctly across instances. The issue was lazy-loading - 
 
 ## Phase 7: iOS Support
 
-**Status:** 🟥 To Do
+**Status:** 🟨 ~65% Done (Core features working, Kanban/project mgmt pending)
 **Detailed Plan:** [PLAN-PHASE-7.md](./PLAN-PHASE-7.md)
+
+**Audit Note (2026-02-09):** Core task tracking for iOS is implemented and functional. Task models, list view, detail view, and CRDT sync are working. Missing: Kanban board view and project management UI. See [Audit Report](../update-task-tracking-plan/AUDIT-REPORT.md#phase-7-ios-support--partial-60-70) for details.
 
 ### Goals
 
-- Extend iOS bridge for task operations
-- Build task views for iOS
-- Ensure task sync works on iOS
+- Extend iOS bridge for task operations ✅
+- Build task views for iOS ✅ (list/detail done, Kanban pending)
+- Ensure task sync works on iOS ✅
 
 ### Tasks
 
@@ -587,8 +594,10 @@ Projects now replicate correctly across instances. The issue was lazy-loading - 
 
 ## Phase 10: New Attachments
 
-**Status:** 🟥 To Do
+**Status:** 🟨 ~35% Done (Infrastructure complete, PDF/video pending)
 **Detailed Plan:** [PLAN-PHASE-10.md](./PLAN-PHASE-10.md)
+
+**Audit Note (2026-02-09):** Generic attachment infrastructure is implemented (attachment-handlers.ts with CRUD operations, ordinal-based storage, integration tests). Only image support is complete. PDF and video support not started. See [Audit Report](../update-task-tracking-plan/AUDIT-REPORT.md#phase-10-new-attachments--partial-30-40) for details.
 
 ### Goals
 
@@ -598,11 +607,12 @@ Projects now replicate correctly across instances. The issue was lazy-loading - 
 
 ### Tasks
 
-- [ ] 🟥 **10.1: Attachment Data Model**
-  - [ ] 🟥 Generalize image storage to attachment storage
-  - [ ] 🟥 Define AttachmentType enum (image, pdf, video)
-  - [ ] 🟥 Update database schema for attachments
-  - [ ] 🟥 Write tests
+- [x] 🟩 **10.1: Attachment Infrastructure** (audit discovered this is done)
+  - [x] 🟩 Generalize image storage to attachment storage
+  - [x] 🟩 Ordinal-based attachment storage in note/task directories
+  - [x] 🟩 CRUD operations (save, read, delete, list, exists)
+  - [x] 🟩 Integration tests (media-attachment-integration.test.ts)
+  - [ ] 🟥 Define AttachmentType enum (image, pdf, video) - still needed
   - [ ] 🟥 Update PLAN.md
 
 - [ ] 🟥 **10.2: PDF Support**
@@ -635,22 +645,24 @@ Projects now replicate correctly across instances. The issue was lazy-loading - 
 
 ## Phase 11: Website Documentation
 
-**Status:** 🟥 To Do
+**Status:** 🟨 ~50% Done (Task/CLI docs complete, feature lists pending)
 **Detailed Plan:** [PLAN-PHASE-11.md](./PLAN-PHASE-11.md)
+
+**Audit Note (2026-02-09):** Comprehensive documentation exists for task tracking (`website/features/tasks-projects.md`) and CLI (`website/features/cli.md`). Feature list updates not done. See [Audit Report](../update-task-tracking-plan/AUDIT-REPORT.md#phase-11-website-documentation--partial-50) for details.
 
 ### Goals
 
-- Create task tracking feature page
+- Create task tracking feature page ✅ (exists as tasks-projects.md)
 - Update feature lists for desktop and iOS
 
 ### Tasks
 
-- [ ] 🟥 **11.1: Task Tracking Feature Page**
-  - [ ] 🟥 Create `website/features/task-tracking.md`
-  - [ ] 🟥 Document task features (states, relationships, etc.)
-  - [ ] 🟥 Document Kanban boards
-  - [ ] 🟥 Document CLI usage
-  - [ ] 🟥 Add screenshots
+- [x] 🟩 **11.1: Task Tracking Feature Page** (audit discovered this is done)
+  - [x] 🟩 Created `website/features/tasks-projects.md` (comprehensive docs)
+  - [x] 🟩 Document task features (states, relationships, etc.)
+  - [x] 🟩 Document Kanban boards
+  - [x] 🟩 Document CLI usage
+  - [ ] 🔜 Add screenshots (could be improved)
   - [ ] 🟥 Update PLAN.md
 
 - [ ] 🟥 **11.2: Feature List Updates**
@@ -658,10 +670,10 @@ Projects now replicate correctly across instances. The issue was lazy-loading - 
   - [ ] 🟥 Add task tracking to iOS feature list (when iOS section exists)
   - [ ] 🟥 Update PLAN.md
 
-- [ ] 🟥 **11.3: CLI Documentation**
-  - [ ] 🟥 Create CLI documentation page
-  - [ ] 🟥 Document all commands
-  - [ ] 🟥 Document setup/init process
+- [x] 🟩 **11.3: CLI Documentation** (audit discovered this is done)
+  - [x] 🟩 Created `website/features/cli.md`
+  - [x] 🟩 Document all commands
+  - [x] 🟩 Document setup/init process
   - [ ] 🟥 Update PLAN.md
 
 ---

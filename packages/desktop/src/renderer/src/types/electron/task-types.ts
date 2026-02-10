@@ -20,7 +20,8 @@ export interface TaskCache {
   typeId: string | null;
   color: TaskColor | null;
   parentTaskId: string | null;
-  position: number | null;
+  position: string | null;
+  listPosition: string | null;
   contentPreview: string;
   stateName: string;
   stateColor: string;
@@ -80,7 +81,8 @@ export interface TaskAPI {
       color?: string | null;
       projectId?: string;
       parentTaskId?: string | null;
-      position?: number | null;
+      position?: string | null;
+      listPosition?: string | null;
     }
   ) => Promise<TaskCache>;
   delete: (taskId: string) => Promise<void>;

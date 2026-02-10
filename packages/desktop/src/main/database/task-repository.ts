@@ -7,6 +7,7 @@
  * while task-specific metadata (state, priority, etc.) is in the tasks table.
  */
 
+import { generateKeyBetween } from 'fractional-indexing';
 import type {
   DatabaseAdapter,
   UUID,
@@ -29,6 +30,7 @@ import {
   isBase64UrlPattern,
   parseTaskSlug,
   resolveLinksBatched,
+  extractSnippet,
 } from '@notecove/shared';
 import { transformForFts } from './adapter';
 
@@ -118,6 +120,7 @@ interface TaskRow {
   color: string | null;
   parent_task_id: string | null;
   position: number | null;
+  list_position: number | null;
   task_created: number;
   task_modified: number;
   state_name: string;
@@ -234,17 +237,35 @@ export class TaskRepository {
     const folderId = input.folderId ?? project.default_folder_id;
     const priority = input.priority ?? DEFAULT_PRIORITY;
 
+    // Extract content preview from initial content
+    const contentText = input.content ?? '';
+    const contentPreview = contentText ? extractSnippet(contentText, 200) : '';
+
     // Insert note record (sdId comes from the project)
     await this.adapter.exec(
       `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
-       VALUES (?, ?, ?, ?, ?, ?, 0, 0, '', ?)`,
-      [noteId, input.title, project.sd_id, folderId, now, now, input.content ?? '']
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+      [noteId, input.title, project.sd_id, folderId, now, now, contentPreview, contentText]
     );
+
+    // Get the last task position for this project to append after it
+    const lastTask = await this.adapter.get<{
+      position: string | null;
+      list_position: string | null;
+    }>(
+      `SELECT position, list_position FROM tasks WHERE project_id = ? ORDER BY created DESC LIMIT 1`,
+      [input.projectId]
+    );
+
+    // Generate fractional index positions for new task
+    // Position is for Kanban (null initially), list_position is for list view
+    const initialPosition = null; // Kanban position set when first added to board
+    const initialListPosition = generateKeyBetween(lastTask?.list_position ?? null, null);
 
     // Insert task record
     await this.adapter.exec(
-      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, created, modified)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, list_position, created, modified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         noteId,
         input.projectId,
@@ -253,7 +274,8 @@ export class TaskRepository {
         input.typeId ?? null,
         input.color ?? null,
         input.parentTaskId ?? null,
-        null, // Position is null initially, set when reordering on Kanban
+        initialPosition,
+        initialListPosition,
         now,
         now,
       ]
@@ -383,6 +405,11 @@ export class TaskRepository {
       params.push(input.position);
     }
 
+    if (input.listPosition !== undefined) {
+      updates.push('list_position = ?');
+      params.push(input.listPosition);
+    }
+
     if (updates.length > 0) {
       updates.push('modified = ?');
       params.push(now);
@@ -491,10 +518,23 @@ export class TaskRepository {
         ]
       );
 
+      // Get the last task position for this project to append after it
+      const lastTask = await this.adapter.get<{
+        position: string | null;
+        list_position: string | null;
+      }>(
+        `SELECT position, list_position FROM tasks WHERE project_id = ? ORDER BY created DESC LIMIT 1`,
+        [input.projectId]
+      );
+
+      // Generate fractional index positions for new task
+      const initialPosition = null; // Kanban position set when first added to board
+      const initialListPosition = generateKeyBetween(lastTask?.list_position ?? null, null);
+
       // Insert task record
       await this.adapter.exec(
-        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, created, modified)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, list_position, created, modified)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.id,
           input.projectId,
@@ -503,7 +543,8 @@ export class TaskRepository {
           input.typeId,
           input.color,
           input.parentTaskId,
-          null, // Position is null initially
+          initialPosition,
+          initialListPosition,
           input.created,
           input.modified,
         ]
@@ -1545,6 +1586,7 @@ export class TaskRepository {
         t.color,
         t.parent_task_id,
         t.position,
+        t.list_position,
         t.created as task_created,
         t.modified as task_modified,
         ps.name as state_name,
@@ -1671,6 +1713,7 @@ export class TaskRepository {
       color: row.color as TaskColor | null,
       parentTaskId: row.parent_task_id,
       position: row.position,
+      listPosition: row.list_position,
       stateName: row.state_name,
       stateColor: row.state_color,
       isTerminal: row.is_terminal === 1,

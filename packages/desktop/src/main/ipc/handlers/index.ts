@@ -11,6 +11,7 @@ import type { CRDTManager } from '../../crdt';
 import type { ConfigManager } from '../../config/manager';
 import type { DiagnosticsManager } from '../../diagnostics-manager';
 import type { BackupManager } from '../../backup-manager';
+import type { ProjectWindowManager } from '../../project-window-manager';
 import type {
   HandlerContext,
   WebBroadcastCallback,
@@ -128,7 +129,8 @@ export class IPCHandlers {
     stopWebServer?: StopWebServerFn,
     getPollingGroupStatus?: GetPollingGroupStatusFn,
     recordRecentEdit?: RecordRecentEditFn,
-    getActiveSyncs?: GetActiveSyncsFn
+    getActiveSyncs?: GetActiveSyncsFn,
+    projectWindowManager?: ProjectWindowManager
   ) {
     // Initialize services that need setup
     initializeImageServices(database);
@@ -149,6 +151,8 @@ export class IPCHandlers {
       backupManager,
       profileId,
       createWindowFn,
+      createWindow: createWindowFn!, // Map createWindowFn to createWindow (required)
+      projectWindowManager,
       onStorageDirCreated,
       onStorageDirDeleted,
       getDeletionLogger,

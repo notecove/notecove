@@ -2,7 +2,7 @@
  * Projects Section Component
  *
  * Collapsible section in the FolderPanel that lists all projects.
- * Clicking a project navigates to the Kanban board view.
+ * Clicking a project opens a dedicated project window.
  * Phase 4: Kanban (Desktop)
  */
 
@@ -21,21 +21,10 @@ import {
   ExpandMore as ExpandMoreIcon,
   ChevronRight as ChevronRightIcon,
   ViewKanban as ProjectIcon,
-  Close as CloseIcon,
 } from '@mui/icons-material';
 import { useProjects } from '../../hooks/useTasks';
 
-interface ProjectsSectionProps {
-  /** Currently selected project ID */
-  selectedProjectId: string | null;
-  /** Callback when a project is selected */
-  onProjectSelect: (projectId: string | null) => void;
-}
-
-export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
-  selectedProjectId,
-  onProjectSelect,
-}) => {
+export const ProjectsSection: React.FC = () => {
   const [expanded, setExpanded] = useState(true);
   const { projects, loading } = useProjects();
 
@@ -43,12 +32,12 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
     setExpanded(!expanded);
   };
 
-  const handleProjectClick = (projectId: string) => {
-    // If clicking the already selected project, deselect it
-    if (selectedProjectId === projectId) {
-      onProjectSelect(null);
-    } else {
-      onProjectSelect(projectId);
+  const handleProjectClick = async (projectId: string) => {
+    // Open project in a dedicated window
+    try {
+      await window.electronAPI.project.openWindow(projectId);
+    } catch (error) {
+      console.error('[ProjectsSection] Failed to open project window:', error);
     }
   };
 
@@ -103,51 +92,31 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           </Box>
         ) : (
           <List dense disablePadding sx={{ pb: 1 }}>
-            {activeProjects.map((project) => {
-              const isSelected = selectedProjectId === project.id;
-              return (
-                <ListItemButton
-                  key={project.id}
-                  selected={isSelected}
-                  onClick={() => handleProjectClick(project.id)}
-                  sx={{
-                    pl: 4,
-                    py: 0.5,
-                    '&.Mui-selected': {
-                      backgroundColor: 'action.selected',
-                      '&:hover': {
-                        backgroundColor: 'action.selected',
-                      },
+            {activeProjects.map((project) => (
+              <ListItemButton
+                key={project.id}
+                onClick={() => void handleProjectClick(project.id)}
+                sx={{
+                  pl: 4,
+                  py: 0.5,
+                }}
+              >
+                <ListItemIcon sx={{ minWidth: 28 }}>
+                  <ProjectIcon sx={{ fontSize: 16, color: 'primary.main' }} />
+                </ListItemIcon>
+                <ListItemText
+                  primary={project.name}
+                  primaryTypographyProps={{
+                    variant: 'body2',
+                    sx: {
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
                     },
                   }}
-                >
-                  <ListItemIcon sx={{ minWidth: 28 }}>
-                    <ProjectIcon sx={{ fontSize: 16, color: 'primary.main' }} />
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={project.name}
-                    primaryTypographyProps={{
-                      variant: 'body2',
-                      sx: {
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      },
-                    }}
-                  />
-                  {isSelected && (
-                    <CloseIcon
-                      sx={{
-                        fontSize: 14,
-                        color: 'text.secondary',
-                        opacity: 0.7,
-                        ml: 0.5,
-                      }}
-                    />
-                  )}
-                </ListItemButton>
-              );
-            })}
+                />
+              </ListItemButton>
+            ))}
           </List>
         )}
       </Collapse>

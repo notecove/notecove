@@ -16,7 +16,6 @@ import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
 import { TaskDragLayer } from './components/NotesListPanel/TaskDragLayer';
 import { EditorPanel } from './components/EditorPanel/EditorPanel';
 import { TaskDetailPanel } from './components/TaskDetailPanel';
-import { ProjectKanbanView } from './components/ProjectKanbanView';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
 import { FeatureFlagsDialog } from './components/FeatureFlagsDialog';
 import { CliDialog } from './components/Settings/CliDialog';
@@ -43,6 +42,7 @@ import { SyncStatusPanel } from './components/SyncStatusPanel';
 import { PrintPreviewWindow } from './components/PrintPreview';
 import { ImportDialog } from './components/ImportDialog';
 import { CLIAuthDialog, type CLIAuthRequest } from './components/CLIAuthDialog';
+import { ProjectWindow } from './components/ProjectWindow';
 import { AppStateKey, getEmojiRegistry, replaceEmojiShortcodes } from '@notecove/shared';
 import { useWindowState } from './hooks/useWindowState';
 import { pickNextNote } from './utils/pickNextNote';
@@ -57,8 +57,6 @@ function App(): React.ReactElement {
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  // Project selection - when a project is selected, show ProjectKanbanView instead of NotesListPanel
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   // Heading ID to scroll to after navigating to a note (cleared after use)
   const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -151,6 +149,9 @@ function App(): React.ReactElement {
   // Print preview window mode (dedicated window for print preview)
   const [printPreviewMode, setPrintPreviewMode] = useState(false);
   const [printPreviewNoteId, setPrintPreviewNoteId] = useState<string | null>(null);
+  // Project window mode (dedicated window for project Kanban/List view)
+  const [projectWindowMode, setProjectWindowMode] = useState(false);
+  const [projectWindowId, setProjectWindowId] = useState<string | null>(null);
   // Export trigger from menu (null | 'selected' | 'all')
   const [exportTrigger, setExportTrigger] = useState<'selected' | 'all' | null>(null);
   // Import dialog open state
@@ -196,17 +197,6 @@ function App(): React.ReactElement {
     }
   }, []);
 
-  // Handle project selection - clears note selection, shows Kanban view
-  const handleProjectSelect = useCallback((projectId: string | null) => {
-    setSelectedProjectId(projectId);
-    if (projectId) {
-      // Clear note selection when entering project view
-      setSelectedNoteId(null);
-      // Clear task selection (will be set when user clicks a task in Kanban view)
-      setSelectedTaskId(null);
-    }
-  }, []);
-
   // Parse URL parameters on mount (for minimal window mode with specific noteId)
   useEffect(() => {
     try {
@@ -226,6 +216,7 @@ function App(): React.ReactElement {
       let sdPickerParam = searchParams.get('sdPicker');
       let aboutParam = searchParams.get('about');
       let printPreviewParam = searchParams.get('printPreview');
+      let projectWindowParam = searchParams.get('projectWindow');
 
       // If not in search, try hash (for file:// protocol)
       if (
@@ -237,6 +228,7 @@ function App(): React.ReactElement {
         !sdPickerParam &&
         !aboutParam &&
         !printPreviewParam &&
+        !projectWindowParam &&
         window.location.hash
       ) {
         const hashParams = new URLSearchParams(window.location.hash.substring(1));
@@ -253,6 +245,7 @@ function App(): React.ReactElement {
         sdPickerParam = hashParams.get('sdPicker');
         aboutParam = hashParams.get('about');
         printPreviewParam = hashParams.get('printPreview');
+        projectWindowParam = hashParams.get('projectWindow');
       }
 
       if (noteIdParam) {
@@ -306,6 +299,15 @@ function App(): React.ReactElement {
         console.log('[App] Enabling print preview mode from URL parameter, noteId:', noteIdParam);
         setPrintPreviewMode(true);
         setPrintPreviewNoteId(noteIdParam);
+      }
+
+      if (projectWindowParam) {
+        console.log(
+          '[App] Enabling project window mode from URL parameter, projectId:',
+          projectWindowParam
+        );
+        setProjectWindowMode(true);
+        setProjectWindowId(projectWindowParam);
       }
     } catch (error: unknown) {
       console.error(
@@ -1352,6 +1354,19 @@ function App(): React.ReactElement {
     );
   }
 
+  // Render project window (standalone window for project Kanban/List view)
+  if (projectWindowMode && projectWindowId) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <DndProvider backend={HTML5Backend}>
+          <TaskDragLayer />
+          <ProjectWindow projectId={projectWindowId} />
+        </DndProvider>
+      </ThemeProvider>
+    );
+  }
+
   // Render note info window (standalone window for note information)
   if (noteInfoMode && noteInfoTargetNoteId) {
     return (
@@ -1564,35 +1579,24 @@ function App(): React.ReactElement {
                               showTagPanel={showTagPanel}
                               {...(leftSidebarSizes ? { initialSizes: leftSidebarSizes } : {})}
                               onLayoutChange={handleLeftSidebarLayoutChange}
-                              selectedProjectId={selectedProjectId}
-                              onProjectSelect={handleProjectSelect}
                             />
                           }
                           middlePanel={
-                            selectedProjectId ? (
-                              <ProjectKanbanView
-                                projectId={selectedProjectId}
-                                selectedTaskId={selectedTaskId}
-                                onTaskSelect={handleTaskSelect}
-                                onTaskDoubleClick={handleTaskSelect}
-                              />
-                            ) : (
-                              <NotesListPanel
-                                selectedNoteId={selectedNoteId}
-                                onNoteSelect={handleNoteSelect}
-                                onNoteCreated={setNewlyCreatedNoteId}
-                                activeSdId={activeSdId}
-                                activeSdName={activeSdName}
-                                selectedFolderId={selectedFolderId}
-                                tagFilters={tagFilters}
-                                exportTrigger={exportTrigger}
-                                onExportComplete={() => {
-                                  setExportTrigger(null);
-                                }}
-                                selectedTaskId={selectedTaskId}
-                                onTaskSelect={handleTaskSelect}
-                              />
-                            )
+                            <NotesListPanel
+                              selectedNoteId={selectedNoteId}
+                              onNoteSelect={handleNoteSelect}
+                              onNoteCreated={setNewlyCreatedNoteId}
+                              activeSdId={activeSdId}
+                              activeSdName={activeSdName}
+                              selectedFolderId={selectedFolderId}
+                              tagFilters={tagFilters}
+                              exportTrigger={exportTrigger}
+                              onExportComplete={() => {
+                                setExportTrigger(null);
+                              }}
+                              selectedTaskId={selectedTaskId}
+                              onTaskSelect={handleTaskSelect}
+                            />
                           }
                           rightPanel={
                             selectedTaskId ? (

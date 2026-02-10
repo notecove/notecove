@@ -218,6 +218,16 @@ export class SchemaRepository {
       await this.migrateToVersion19();
     }
 
+    // Migration v19 -> v20: Add list_position column to tasks for list view ordering
+    if (fromVersion < 20) {
+      await this.migrateToVersion20();
+    }
+
+    // Migration v20 -> v21: Convert position columns to TEXT for fractional indexing
+    if (fromVersion < 21) {
+      await this.migrateToVersion21();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -554,5 +564,111 @@ export class SchemaRepository {
       'Added emoji preference columns to users table (emoji_recently_used, emoji_skin_tone_preference, emoji_animations_disabled)'
     );
     console.log('[Database] Migration to v19 complete');
+  }
+
+  /**
+   * Migration to version 20:
+   * - Add list_position column to tasks table for list view ordering
+   * - Create index on (project_id, list_position) for efficient queries
+   * - Initialize list_position to match position for existing tasks
+   */
+  private async migrateToVersion20(): Promise<void> {
+    console.log('[Database] Migrating to v20: Adding list_position column to tasks table');
+
+    // Check if column already exists (idempotent migration)
+    const tableInfo = await this.adapter.all<{ name: string }>("PRAGMA table_info('tasks')");
+    const columnNames = tableInfo.map((col) => col.name);
+
+    // Add list_position column if it doesn't exist
+    if (!columnNames.includes('list_position')) {
+      await this.adapter.exec('ALTER TABLE tasks ADD COLUMN list_position REAL');
+      console.log('[Database] Added list_position column to tasks');
+
+      // Initialize list_position to match existing position values
+      // This preserves existing ordering as a starting point
+      await this.adapter.exec(
+        'UPDATE tasks SET list_position = position WHERE list_position IS NULL'
+      );
+      console.log('[Database] Initialized list_position values from position');
+
+      // Create index for efficient list view queries
+      await this.adapter.exec(
+        'CREATE INDEX IF NOT EXISTS idx_tasks_list_position ON tasks(project_id, list_position)'
+      );
+      console.log('[Database] Created index on (project_id, list_position)');
+    }
+
+    // Record the migration
+    await this.recordVersion(
+      20,
+      'Added list_position column to tasks table for list view ordering with index'
+    );
+    console.log('[Database] Migration to v20 complete');
+  }
+
+  /**
+   * Migration to version 21:
+   * - Convert position and list_position columns from REAL to TEXT for fractional indexing
+   * - Assign fractional indexes to existing tasks based on creation timestamp order
+   * - This enables proper collaborative reordering using the fractional-indexing library
+   */
+  private async migrateToVersion21(): Promise<void> {
+    console.log(
+      '[Database] Migrating to v21: Converting position columns to TEXT for fractional indexing'
+    );
+
+    // Import fractional-indexing for generating keys
+    const { generateNKeysBetween } = await import('fractional-indexing');
+
+    // Get all projects
+    const projects = await this.adapter.all<{ id: string }>('SELECT id FROM projects');
+    console.log(`[Database] Found ${projects.length} projects to migrate`);
+
+    for (const project of projects) {
+      // Get tasks for this project, ordered by creation timestamp
+      const tasks = await this.adapter.all<{
+        note_id: string;
+        position: number | null;
+        list_position: number | null;
+        created: number;
+      }>(
+        `SELECT note_id, position, list_position, created
+         FROM tasks
+         WHERE project_id = ?
+         ORDER BY created ASC`,
+        [project.id]
+      );
+
+      if (tasks.length === 0) continue;
+
+      console.log(`[Database] Migrating ${tasks.length} tasks in project ${project.id}`);
+
+      // Generate fractional indexes for all tasks
+      const fractionalKeys = generateNKeysBetween(null, null, tasks.length);
+
+      // Update each task with its fractional index
+      for (let i = 0; i < tasks.length; i++) {
+        const task = tasks[i];
+        const key = fractionalKeys[i];
+
+        if (!task || !key) continue;
+
+        await this.adapter.exec(
+          `UPDATE tasks
+           SET position = ?, list_position = ?
+           WHERE note_id = ?`,
+          [key, key, task.note_id]
+        );
+      }
+
+      console.log(`[Database] Assigned fractional indexes to ${tasks.length} tasks`);
+    }
+
+    // Record the migration
+    await this.recordVersion(
+      21,
+      'Converted position and list_position columns to TEXT and assigned fractional indexes based on creation order'
+    );
+    console.log('[Database] Migration to v21 complete');
   }
 }

@@ -119,6 +119,19 @@ export const projectApi = {
   deleteBoard: (projectId: UUID, boardId: string): Promise<void> =>
     ipcRenderer.invoke('project:deleteBoard', projectId, boardId) as Promise<void>,
 
+  // Window management
+  openWindow: (projectId: UUID): Promise<void> =>
+    ipcRenderer.invoke('project:openWindow', projectId) as Promise<void>,
+
+  closeWindow: (projectId: UUID): Promise<void> =>
+    ipcRenderer.invoke('project:closeWindow', projectId) as Promise<void>,
+
+  getViewMode: (projectId: UUID): Promise<'kanban' | 'list'> =>
+    ipcRenderer.invoke('project:getViewMode', projectId) as Promise<'kanban' | 'list'>,
+
+  setViewMode: (projectId: UUID, viewMode: 'kanban' | 'list'): Promise<void> =>
+    ipcRenderer.invoke('project:setViewMode', projectId, viewMode) as Promise<void>,
+
   // Event listeners
   onCreated: (callback: (data: { project: ProjectCache; sdId: UUID }) => void): (() => void) => {
     const listener = (
@@ -356,6 +369,41 @@ export const projectApi = {
     ipcRenderer.on('project:boardDeleted', listener);
     return () => {
       ipcRenderer.removeListener('project:boardDeleted', listener);
+    };
+  },
+
+  onWindowOpened: (callback: (data: { projectId: UUID }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { projectId: UUID }): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:windowOpened', listener);
+    return () => {
+      ipcRenderer.removeListener('project:windowOpened', listener);
+    };
+  },
+
+  onWindowClosed: (callback: (data: { projectId: UUID }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { projectId: UUID }): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:windowClosed', listener);
+    return () => {
+      ipcRenderer.removeListener('project:windowClosed', listener);
+    };
+  },
+
+  onViewModeChanged: (
+    callback: (data: { projectId: UUID; viewMode: 'kanban' | 'list' }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { projectId: UUID; viewMode: 'kanban' | 'list' }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:viewModeChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('project:viewModeChanged', listener);
     };
   },
 };

@@ -49,6 +49,7 @@ import { registerCLIAuthHandlers } from './ipc/handlers/cli-auth-handlers';
 import { ProfilePresenceManager } from './profile-presence-manager';
 import { ProfilePresenceReader } from './profile-presence-reader';
 import { WindowStateManager } from './window-state-manager';
+import { ProjectWindowManager } from './project-window-manager';
 import { InstanceRegistry } from './instance-registry';
 import { createCLIServer } from './cli-server/cli-server';
 import { getSocketPath } from '@notecove/shared/constants/paths';
@@ -119,6 +120,7 @@ let storageManager: AppendLogManager | null = null;
 let crdtManager: CRDTManager | null = null;
 let diagnosticsManager: DiagnosticsManager | null = null;
 let backupManager: BackupManager | null = null;
+let projectWindowManager: ProjectWindowManager | null = null;
 let sdMarker: SDMarker | null = null;
 let profileLock: ProfileLock | null = null;
 let profilePresenceManager: ProfilePresenceManager | null = null;
@@ -934,6 +936,11 @@ void app.whenReady().then(async () => {
     );
     console.log('[Init] BackupManager initialized');
 
+    // Initialize ProjectWindowManager for managing project windows
+    projectWindowManager = new ProjectWindowManager();
+    projectWindowManager.setDatabase(database);
+    console.log('[Init] ProjectWindowManager initialized');
+
     // Initialize IPC handlers (pass createWindow for testing support and SD callback)
     // Note: configManager is guaranteed to be initialized earlier in this function
     ipcHandlers = new IPCHandlers(
@@ -1025,7 +1032,8 @@ void app.whenReady().then(async () => {
       // getActiveSyncs callback - returns notes with detected changes currently being synced
       (): { sdId: string; noteId: string }[] => {
         return sdWatcherManager?.getActiveSyncs() ?? [];
-      }
+      },
+      projectWindowManager
     );
 
     // Set CLI server context now that ipcHandlers is initialized

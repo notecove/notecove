@@ -11,8 +11,6 @@ import {
   Box,
   Typography,
   CircularProgress,
-  ToggleButton,
-  ToggleButtonGroup,
   Chip,
   IconButton,
   Menu,
@@ -23,8 +21,6 @@ import {
   Tooltip,
 } from '@mui/material';
 import {
-  ViewKanban as KanbanIcon,
-  ViewList as ListIcon,
   Settings as SettingsIcon,
   Add as AddIcon,
   ArrowDropDown as ArrowDropDownIcon,
@@ -39,8 +35,6 @@ import {
   useProjectStates,
   useProjectBoards,
 } from '../../hooks/useTasks';
-
-type ViewMode = 'kanban' | 'list';
 
 interface ProjectKanbanViewProps {
   /** The project ID to display */
@@ -59,7 +53,6 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   onTaskSelect,
   onTaskDoubleClick,
 }) => {
-  const [viewMode, setViewMode] = useState<ViewMode>('kanban');
   const [creatingBoard, setCreatingBoard] = useState(false);
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
   const [boardMenuAnchor, setBoardMenuAnchor] = useState<HTMLElement | null>(null);
@@ -267,16 +260,6 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     [onTaskSelect]
   );
 
-  // Handle view mode change
-  const handleViewModeChange = (
-    _event: React.MouseEvent<HTMLElement>,
-    newMode: ViewMode | null
-  ) => {
-    if (newMode !== null) {
-      setViewMode(newMode);
-    }
-  };
-
   // Loading state
   const isLoading =
     projectLoading ||
@@ -406,55 +389,28 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
             variant="outlined"
           />
         </Box>
-
-        {/* View mode toggle */}
-        <ToggleButtonGroup value={viewMode} exclusive onChange={handleViewModeChange} size="small">
-          <ToggleButton value="kanban" aria-label="Kanban view">
-            <KanbanIcon sx={{ fontSize: 18 }} />
-          </ToggleButton>
-          <ToggleButton value="list" aria-label="List view">
-            <ListIcon sx={{ fontSize: 18 }} />
-          </ToggleButton>
-        </ToggleButtonGroup>
       </Box>
 
       {/* Main content */}
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        {viewMode === 'kanban' ? (
-          activeBoard ? (
-            <>
-              <TaskDragLayer />
-              <KanbanBoard
-                board={activeBoard}
-                tasks={tasks}
-                states={transformedStates}
-                projectSlugPrefix={project.slugPrefix}
-                projectId={projectId}
-                selectedTaskId={selectedTaskId}
-                boardPositions={activeBoard.boardType === 'custom' ? boardPositions : undefined}
-                onTaskClick={handleTaskClick}
-                onTaskStateChange={handleTaskStateChange}
-                onTaskPositionChange={handleTaskPositionChange}
-                {...(onTaskDoubleClick && { onTaskDoubleClick })}
-              />
-            </>
-          ) : (
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                height: '100%',
-                color: 'text.secondary',
-              }}
-            >
-              <Typography variant="body1">
-                No Kanban board configured. A default board will be created automatically.
-              </Typography>
-            </Box>
-          )
+        {activeBoard ? (
+          <>
+            <TaskDragLayer />
+            <KanbanBoard
+              board={activeBoard}
+              tasks={tasks}
+              states={transformedStates}
+              projectSlugPrefix={project.slugPrefix}
+              projectId={projectId}
+              selectedTaskId={selectedTaskId}
+              boardPositions={activeBoard.boardType === 'custom' ? boardPositions : undefined}
+              onTaskClick={handleTaskClick}
+              onTaskStateChange={handleTaskStateChange}
+              onTaskPositionChange={handleTaskPositionChange}
+              {...(onTaskDoubleClick && { onTaskDoubleClick })}
+            />
+          </>
         ) : (
-          // List view placeholder (for future implementation)
           <Box
             sx={{
               display: 'flex',
@@ -464,7 +420,9 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
               color: 'text.secondary',
             }}
           >
-            <Typography variant="body1">List view coming soon</Typography>
+            <Typography variant="body1">
+              No Kanban board configured. A default board will be created automatically.
+            </Typography>
           </Box>
         )}
       </Box>

@@ -877,6 +877,8 @@ declare global {
             color?: string | null;
             projectId?: string;
             parentTaskId?: string | null;
+            position?: string | null;
+            listPosition?: string | null;
           }
         ) => Promise<TaskCache>;
         delete: (taskId: string) => Promise<void>;
@@ -1017,6 +1019,10 @@ declare global {
           updates: Partial<Omit<KanbanBoardConfig, 'id'>>
         ) => Promise<KanbanBoardConfig>;
         deleteBoard: (projectId: string, boardId: string) => Promise<void>;
+        openWindow: (projectId: string) => Promise<void>;
+        closeWindow: (projectId: string) => Promise<void>;
+        getViewMode: (projectId: string) => Promise<'kanban' | 'list'>;
+        setViewMode: (projectId: string, viewMode: 'kanban' | 'list') => Promise<void>;
         onCreated: (
           callback: (data: { project: ProjectCache; sdId: string }) => void
         ) => () => void;
@@ -1079,6 +1085,11 @@ declare global {
         ) => () => void;
         onBoardDeleted: (
           callback: (data: { projectId: string; boardId: string }) => void
+        ) => () => void;
+        onWindowOpened: (callback: (data: { projectId: string }) => void) => () => void;
+        onWindowClosed: (callback: (data: { projectId: string }) => void) => () => void;
+        onViewModeChanged: (
+          callback: (data: { projectId: string; viewMode: 'kanban' | 'list' }) => void
         ) => () => void;
       };
 

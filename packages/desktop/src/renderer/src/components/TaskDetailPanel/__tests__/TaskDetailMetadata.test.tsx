@@ -45,35 +45,6 @@ const mockTypes: TypeConfig[] = [
 ];
 
 describe('TaskDetailMetadata', () => {
-  it('renders task title', () => {
-    render(
-      <TaskDetailMetadata
-        task={mockTask}
-        states={mockStates}
-        types={mockTypes}
-        onUpdate={jest.fn()}
-      />
-    );
-
-    // Title is now in an editable input field
-    expect(screen.getByDisplayValue('Test Task')).toBeInTheDocument();
-  });
-
-  it('renders "Untitled Task" placeholder for empty title', () => {
-    const taskWithoutTitle = { ...mockTask, title: '' };
-    render(
-      <TaskDetailMetadata
-        task={taskWithoutTitle}
-        states={mockStates}
-        types={mockTypes}
-        onUpdate={jest.fn()}
-      />
-    );
-
-    // Empty title shows placeholder
-    expect(screen.getByPlaceholderText('Untitled Task')).toBeInTheDocument();
-  });
-
   it('renders state selector with current state selected', () => {
     render(
       <TaskDetailMetadata

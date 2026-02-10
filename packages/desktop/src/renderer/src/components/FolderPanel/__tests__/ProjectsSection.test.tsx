@@ -14,6 +14,19 @@ jest.mock('../../../hooks/useTasks', () => ({
 import { useProjects } from '../../../hooks/useTasks';
 const mockUseProjects = useProjects as jest.MockedFunction<typeof useProjects>;
 
+// Mock electronAPI
+const mockOpenWindow = jest.fn();
+
+// Setup window.electronAPI mock
+Object.defineProperty(window, 'electronAPI', {
+  writable: true,
+  value: {
+    project: {
+      openWindow: mockOpenWindow,
+    },
+  },
+});
+
 // Mock project data
 const createMockProject = (
   overrides: Partial<{
@@ -38,11 +51,6 @@ const createMockProject = (
 });
 
 describe('ProjectsSection', () => {
-  const defaultProps = {
-    selectedProjectId: null as string | null,
-    onProjectSelect: jest.fn(),
-  };
-
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseProjects.mockReturnValue({
@@ -50,10 +58,11 @@ describe('ProjectsSection', () => {
       loading: false,
       error: null,
     });
+    mockOpenWindow.mockResolvedValue(undefined);
   });
 
   it('renders Projects header', () => {
-    render(<ProjectsSection {...defaultProps} />);
+    render(<ProjectsSection />);
 
     expect(screen.getByText('Projects')).toBeInTheDocument();
   });
@@ -65,7 +74,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection {...defaultProps} />);
+    render(<ProjectsSection />);
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
@@ -77,7 +86,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection {...defaultProps} />);
+    render(<ProjectsSection />);
 
     expect(screen.getByText('No projects yet')).toBeInTheDocument();
   });
@@ -92,7 +101,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection {...defaultProps} />);
+    render(<ProjectsSection />);
 
     expect(screen.getByText('Project Alpha')).toBeInTheDocument();
     expect(screen.getByText('Project Beta')).toBeInTheDocument();
@@ -109,7 +118,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection {...defaultProps} />);
+    render(<ProjectsSection />);
 
     expect(screen.getByText('3')).toBeInTheDocument();
   });
@@ -124,81 +133,27 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection {...defaultProps} />);
+    render(<ProjectsSection />);
 
     expect(screen.getByText('Active Project')).toBeInTheDocument();
     expect(screen.queryByText('Deleted Project')).not.toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument(); // Only 1 active project
   });
 
-  it('calls onProjectSelect when project is clicked', () => {
-    const handleSelect = jest.fn();
+  it('calls openWindow IPC when project is clicked', async () => {
     mockUseProjects.mockReturnValue({
       projects: [createMockProject({ id: 'proj-1', name: 'Clickable Project' })],
       loading: false,
       error: null,
     });
 
-    render(<ProjectsSection {...defaultProps} onProjectSelect={handleSelect} />);
+    render(<ProjectsSection />);
 
     fireEvent.click(screen.getByText('Clickable Project'));
 
-    expect(handleSelect).toHaveBeenCalledWith('proj-1');
-  });
-
-  it('deselects project when clicking already selected project', () => {
-    const handleSelect = jest.fn();
-    mockUseProjects.mockReturnValue({
-      projects: [createMockProject({ id: 'proj-1', name: 'Selected Project' })],
-      loading: false,
-      error: null,
+    await waitFor(() => {
+      expect(mockOpenWindow).toHaveBeenCalledWith('proj-1');
     });
-
-    render(<ProjectsSection selectedProjectId="proj-1" onProjectSelect={handleSelect} />);
-
-    fireEvent.click(screen.getByText('Selected Project'));
-
-    expect(handleSelect).toHaveBeenCalledWith(null);
-  });
-
-  it('highlights selected project', () => {
-    mockUseProjects.mockReturnValue({
-      projects: [
-        createMockProject({ id: 'proj-1', name: 'Selected Project' }),
-        createMockProject({ id: 'proj-2', name: 'Other Project' }),
-      ],
-      loading: false,
-      error: null,
-    });
-
-    render(<ProjectsSection {...defaultProps} selectedProjectId="proj-1" />);
-
-    // The selected project should have Mui-selected class
-    const selectedButton = screen.getByText('Selected Project').closest('div[role="button"]');
-    expect(selectedButton).toHaveClass('Mui-selected');
-  });
-
-  it('shows close icon on selected project to indicate it can be deselected', () => {
-    mockUseProjects.mockReturnValue({
-      projects: [
-        createMockProject({ id: 'proj-1', name: 'Selected Project' }),
-        createMockProject({ id: 'proj-2', name: 'Other Project' }),
-      ],
-      loading: false,
-      error: null,
-    });
-
-    render(<ProjectsSection {...defaultProps} selectedProjectId="proj-1" />);
-
-    // The selected project should have a close icon (SVG)
-    const selectedButton = screen.getByText('Selected Project').closest('div[role="button"]');
-    const closeIcon = selectedButton?.querySelector('svg[data-testid="CloseIcon"]');
-    expect(closeIcon).toBeInTheDocument();
-
-    // The unselected project should not have a close icon
-    const otherButton = screen.getByText('Other Project').closest('div[role="button"]');
-    const otherCloseIcon = otherButton?.querySelector('svg[data-testid="CloseIcon"]');
-    expect(otherCloseIcon).not.toBeInTheDocument();
   });
 
   it('can collapse and expand the section', async () => {
@@ -208,7 +163,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection {...defaultProps} />);
+    render(<ProjectsSection />);
 
     // Initially expanded, project should be visible
     expect(screen.getByText('Test Project')).toBeVisible();
@@ -228,5 +183,30 @@ describe('ProjectsSection', () => {
     await waitFor(() => {
       expect(screen.getByText('Test Project')).toBeVisible();
     });
+  });
+
+  it('logs error if openWindow fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+    const error = new Error('Failed to open window');
+    mockOpenWindow.mockRejectedValue(error);
+
+    mockUseProjects.mockReturnValue({
+      projects: [createMockProject({ id: 'proj-1', name: 'Project' })],
+      loading: false,
+      error: null,
+    });
+
+    render(<ProjectsSection />);
+
+    fireEvent.click(screen.getByText('Project'));
+
+    await waitFor(() => {
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        '[ProjectsSection] Failed to open project window:',
+        error
+      );
+    });
+
+    consoleErrorSpy.mockRestore();
   });
 });

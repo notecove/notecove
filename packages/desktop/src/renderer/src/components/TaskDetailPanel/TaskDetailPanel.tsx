@@ -79,6 +79,10 @@ export function TaskDetailPanel({ taskId, onTaskClick, onClose }: TaskDetailPane
     }
   };
 
+  const handleTitleUpdate = (title: string) => {
+    void handleUpdate({ title });
+  };
+
   return (
     <Box
       sx={{
@@ -88,7 +92,12 @@ export function TaskDetailPanel({ taskId, onTaskClick, onClose }: TaskDetailPane
         bgcolor: 'background.paper',
       }}
     >
-      <TaskDetailHeader task={task} project={project} {...(onClose ? { onDelete: onClose } : {})} />
+      <TaskDetailHeader
+        task={task}
+        project={project}
+        onTitleUpdate={handleTitleUpdate}
+        {...(onClose ? { onDelete: onClose } : {})}
+      />
 
       <Box
         sx={{

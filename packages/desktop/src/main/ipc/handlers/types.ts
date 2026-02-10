@@ -17,6 +17,8 @@ import type { DiagnosticsManager } from '../../diagnostics-manager';
 import type { BackupManager } from '../../backup-manager';
 import type { SyncStatus } from '../types';
 import type { OEmbedService } from '../../oembed';
+import type { ProjectWindowManager } from '../../project-window-manager';
+import type { CreateWindowOptions as WindowManagerCreateOptions } from '../../window-manager';
 
 /**
  * Callback type for getting deletion logger by SD
@@ -97,8 +99,14 @@ export interface CreateWindowOptions {
 
 /**
  * Function type for creating windows
+ * Returns the created BrowserWindow and other metadata
  */
-export type CreateWindowFn = (options?: CreateWindowOptions) => void;
+export type CreateWindowFn = (options?: WindowManagerCreateOptions) => {
+  window: BrowserWindow;
+  windowId: string | undefined;
+  shouldSetAsMain: boolean;
+  shouldSetAsSyncStatus: boolean;
+};
 
 /**
  * Callback when a storage directory is created
@@ -123,6 +131,7 @@ export interface HandlerDependencies {
   backupManager: BackupManager;
   profileId: string;
   createWindowFn?: CreateWindowFn;
+  projectWindowManager?: ProjectWindowManager;
   onStorageDirCreated?: OnStorageDirCreatedFn;
   onStorageDirDeleted?: OnStorageDirDeletedFn;
   getDeletionLogger?: GetDeletionLoggerFn;
@@ -144,6 +153,11 @@ export interface HandlerContext extends HandlerDependencies {
    * Broadcast an event to all renderer windows and web clients
    */
   broadcastToAll: (channel: string, ...args: unknown[]) => void;
+
+  /**
+   * Create a new window (required - must be provided at runtime)
+   */
+  createWindow: CreateWindowFn;
 
   /**
    * Discover an image across all registered storage directories

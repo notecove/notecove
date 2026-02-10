@@ -25,6 +25,10 @@ const mockSdGetActive = jest.fn();
 const mockSdList = jest.fn();
 const mockSdSetActive = jest.fn();
 const mockSdOnUpdated = jest.fn();
+const mockProjectOnCreated = jest.fn();
+const mockProjectOnUpdated = jest.fn();
+const mockProjectOnDeleted = jest.fn();
+const mockProjectOnRestored = jest.fn();
 
 global.window.electronAPI = {
   appState: {
@@ -46,6 +50,12 @@ global.window.electronAPI = {
     setActive: mockSdSetActive,
     onUpdated: mockSdOnUpdated,
   },
+  project: {
+    onCreated: mockProjectOnCreated,
+    onUpdated: mockProjectOnUpdated,
+    onDeleted: mockProjectOnDeleted,
+    onRestored: mockProjectOnRestored,
+  },
 } as unknown as typeof window.electronAPI;
 
 // Default props for tests (selectedFolderId and onFolderSelect are now required)
@@ -63,6 +73,19 @@ describe('FolderPanel', () => {
       /* unsubscribe */
     });
     mockSdOnUpdated.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    // Make project event handlers return unsubscribe functions
+    mockProjectOnCreated.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    mockProjectOnUpdated.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    mockProjectOnDeleted.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    mockProjectOnRestored.mockReturnValue(() => {
       /* unsubscribe */
     });
     // Mock sd.getActive to return a default SD ID

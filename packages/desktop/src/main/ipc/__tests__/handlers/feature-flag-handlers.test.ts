@@ -51,6 +51,7 @@ describe('Feature Flag Handlers', () => {
     ctx = {
       configManager: mockConfigManager as any,
       broadcastToAll: mockBroadcastToAll,
+      createWindow: jest.fn() as any,
       // Other required fields (not used by feature flag handlers)
       crdtManager: {} as any,
       database: {} as any,

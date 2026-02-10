@@ -29,10 +29,6 @@ export interface FolderPanelProps {
   selectedFolderId: string | null;
   /** Callback when folder selection changes */
   onFolderSelect: (folderId: string | null) => void;
-  /** Currently selected project ID */
-  selectedProjectId?: string | null;
-  /** Callback when project selection changes */
-  onProjectSelect?: (projectId: string | null) => void;
 }
 
 export const FolderPanel: React.FC<FolderPanelProps> = ({
@@ -41,8 +37,6 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   onActiveSdChange,
   selectedFolderId,
   onFolderSelect,
-  selectedProjectId,
-  onProjectSelect,
 }) => {
   const [expandedFolderIds, setExpandedFolderIds] = useState<string[]>([]);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -288,12 +282,7 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
         </Box>
 
         {/* Projects Section */}
-        {onProjectSelect && (
-          <ProjectsSection
-            selectedProjectId={selectedProjectId ?? null}
-            onProjectSelect={onProjectSelect}
-          />
-        )}
+        <ProjectsSection />
       </Box>
 
       {/* Create Folder Dialog */}

@@ -155,6 +155,9 @@ export interface Task {
   /** Position for ordering within Kanban columns (optional) */
   position: number | null;
 
+  /** Position for ordering in list view (optional) */
+  listPosition: number | null;
+
   /** Content preview */
   contentPreview: string;
 }
@@ -221,4 +224,7 @@ export interface UpdateTaskInput {
 
   /** New position for Kanban ordering (use null to clear) */
   position?: number | null;
+
+  /** New position for list view ordering (use null to clear) */
+  listPosition?: number | null;
 }
