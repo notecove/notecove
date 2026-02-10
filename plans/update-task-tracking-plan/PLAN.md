@@ -1,6 +1,6 @@
 # Project Window & List View Implementation Plan
 
-**Overall Progress:** `85%` (Phases 1-5 complete, Phase 6 pending)
+**Overall Progress:** `90%` (Phases 1-5 complete, Phase 6 partially complete: E2E and Unit tests done)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -11,6 +11,13 @@
 - [AUDIT-REPORT.md](./AUDIT-REPORT.md) - Task tracking plan audit
 
 **Recent Changes:**
+
+- **2026-02-10** (Commit 23d5c3c6): Added E2E and unit tests for project windows and list view (Phase 6.1-6.2)
+  - Created project-window.spec.ts E2E test (8 tests)
+  - Created ProjectWindow unit tests (2 tests)
+  - Created TaskListCard unit tests (21 tests)
+  - Created TaskListView unit tests (1 test)
+  - All 24 new tests passing
 
 - **2026-02-10** (Commit a7d87b8d): Implemented project windows and list view (Phases 3-5)
   - Created ProjectWindow component with two-panel resizable layout
