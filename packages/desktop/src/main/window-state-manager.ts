@@ -40,9 +40,11 @@ interface TrackedWindow {
     | 'storageInspector'
     | 'sdPicker'
     | 'about'
-    | 'printPreview';
+    | 'printPreview'
+    | 'projectWindow';
   noteId?: string | undefined;
   sdId?: string | undefined;
+  projectId?: string | undefined;
   editorState?: EditorState | undefined;
   panelLayout?: PanelLayoutState | undefined;
   visibleNotes?: NoteReference[] | undefined;
@@ -75,10 +77,11 @@ export class WindowStateManager {
    * Register a window for state tracking
    *
    * @param window - The BrowserWindow to track
-   * @param type - Window type (main, minimal, syncStatus)
+   * @param type - Window type (main, minimal, syncStatus, projectWindow, etc.)
    * @param noteId - Optional note ID being displayed
    * @param sdId - Optional storage directory ID
    * @param savedWindowId - Optional windowId from previous session (for restoration)
+   * @param projectId - Optional project ID for project windows
    * @returns The assigned window ID (use for IPC communication)
    */
   registerWindow(
@@ -91,10 +94,12 @@ export class WindowStateManager {
       | 'storageInspector'
       | 'sdPicker'
       | 'about'
-      | 'printPreview',
+      | 'printPreview'
+      | 'projectWindow',
     noteId?: string,
     sdId?: string,
-    savedWindowId?: string
+    savedWindowId?: string,
+    projectId?: string
   ): string {
     // Use saved windowId if provided (for session restoration), otherwise generate new
     const windowId = savedWindowId ?? randomUUID();
@@ -117,6 +122,7 @@ export class WindowStateManager {
       type,
       noteId,
       sdId,
+      projectId,
       moveHandler,
       resizeHandler,
       closedHandler,
@@ -125,7 +131,7 @@ export class WindowStateManager {
     this.windows.set(windowId, tracked);
 
     console.log(
-      `[WindowState] Registered window ${windowId} (type=${type}, noteId=${noteId ?? 'none'})`
+      `[WindowState] Registered window ${windowId} (type=${type}, noteId=${noteId ?? 'none'}, projectId=${projectId ?? 'none'})`
     );
 
     return windowId;
@@ -301,6 +307,7 @@ export class WindowStateManager {
         type: tracked.type,
         noteId: tracked.noteId,
         sdId: tracked.sdId,
+        projectId: tracked.projectId,
         bounds: {
           x: bounds.x,
           y: bounds.y,

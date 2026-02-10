@@ -58,6 +58,8 @@ export interface CreateWindowOptions {
   sdPicker?: boolean;
   about?: boolean;
   printPreview?: boolean;
+  projectWindow?: string; // Project ID for project windows
+  projectName?: string; // Project name for window title
   targetNoteId?: string;
   noteTitle?: string;
   parentWindow?: BrowserWindow;
@@ -122,9 +124,11 @@ export function createWindow(
           ? 900
           : options?.syncStatus || options?.noteInfo
             ? 900
-            : options?.minimal
-              ? 800
-              : 1200;
+            : options?.projectWindow
+              ? 1400
+              : options?.minimal
+                ? 800
+                : 1200;
   const defaultHeight = options?.about
     ? 350
     : options?.storageInspector
@@ -135,12 +139,20 @@ export function createWindow(
           ? 700
           : options?.syncStatus || options?.noteInfo
             ? 600
-            : 800;
+            : options?.projectWindow
+              ? 900
+              : 800;
 
   // Determine window title
   const storageInspectorTitle = options?.storageInspector
     ? `Storage Inspector${options.sdName ? ` - ${options.sdName}` : ''}${options.sdPath ? ` (${options.sdPath})` : ''}`
     : '';
+  const projectWindowTitle =
+    options?.projectWindow && options?.projectName
+      ? `${options.projectName} - NoteCove`
+      : options?.projectWindow
+        ? 'Project - NoteCove'
+        : '';
   const windowTitle = options?.about
     ? 'About NoteCove'
     : options?.storageInspector
@@ -151,7 +163,9 @@ export function createWindow(
           ? 'Print Preview'
           : options?.noteInfo && options.noteTitle
             ? `Note Info - ${options.noteTitle}`
-            : getWindowTitle(context.isPackaged, context.selectedProfileName);
+            : options?.projectWindow
+              ? projectWindowTitle
+              : getWindowTitle(context.isPackaged, context.selectedProfileName);
 
   // Create the browser window with saved bounds or defaults
   const windowOptions: Electron.BrowserWindowConstructorOptions = {
@@ -198,7 +212,8 @@ export function createWindow(
     | 'storageInspector'
     | 'sdPicker'
     | 'about'
-    | 'printPreview' = options?.about
+    | 'printPreview'
+    | 'projectWindow' = options?.about
     ? 'about'
     : options?.syncStatus
       ? 'syncStatus'
@@ -210,9 +225,11 @@ export function createWindow(
             ? 'sdPicker'
             : options?.printPreview
               ? 'printPreview'
-              : options?.minimal
-                ? 'minimal'
-                : 'main';
+              : options?.projectWindow
+                ? 'projectWindow'
+                : options?.minimal
+                  ? 'minimal'
+                  : 'main';
 
   // Register window with state manager (if available)
   let windowId: string | undefined;
@@ -222,7 +239,8 @@ export function createWindow(
       windowType,
       options?.noteId,
       options?.sdId,
-      options?.savedWindowId // Use saved ID for session restoration
+      options?.savedWindowId, // Use saved ID for session restoration
+      options?.projectWindow // Project ID for project windows
     );
   }
 
@@ -280,6 +298,9 @@ export function createWindow(
   }
   if (options?.printPreview) {
     params.set('printPreview', 'true');
+  }
+  if (options?.projectWindow) {
+    params.set('projectWindow', options.projectWindow);
   }
   if (options?.targetNoteId) {
     params.set('targetNoteId', options.targetNoteId);
@@ -423,6 +444,9 @@ export async function restoreWindows(
       }
       if (validatedSdId !== undefined) {
         windowOpts.sdId = validatedSdId;
+      }
+      if (state.type === 'projectWindow' && state.projectId) {
+        windowOpts.projectWindow = state.projectId;
       }
       createWindowFn(windowOpts);
       restoredCount++;

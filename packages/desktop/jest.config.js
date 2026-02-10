@@ -32,8 +32,9 @@ module.exports = {
     '^@tiptap/extension-code-block-lowlight$':
       '<rootDir>/src/__mocks__/@tiptap/extension-code-block-lowlight.ts',
     '^@floating-ui/dom$': '<rootDir>/src/__mocks__/@floating-ui/dom.ts',
+    '^fractional-indexing$': '<rootDir>/src/__mocks__/fractional-indexing.ts',
   },
   transformIgnorePatterns: [
-    'node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid)/)',
+    '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid))',
   ],
 };

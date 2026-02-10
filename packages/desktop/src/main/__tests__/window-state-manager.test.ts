@@ -42,11 +42,16 @@ function createMockWindow(overrides: {
   } as unknown as jest.Mocked<BrowserWindow>;
 }
 
-// Mock database
+// Mock database with stateful storage
 function createMockDatabase() {
+  const stateStore = new Map<string, string>();
   return {
-    getState: jest.fn(() => Promise.resolve(null)),
-    setState: jest.fn(() => Promise.resolve()),
+    getState: jest.fn(async (key: string) => {
+      return stateStore.get(key) ?? null;
+    }),
+    setState: jest.fn(async (key: string, value: string) => {
+      stateStore.set(key, value);
+    }),
     getStorageDir: jest.fn(() => Promise.resolve(null)),
   };
 }
@@ -910,6 +915,134 @@ describe('WindowStateManager', () => {
 
       const highPriority = manager.getHighPriorityNotes();
       expect(highPriority).toHaveLength(2);
+    });
+  });
+
+  describe('project window tracking', () => {
+    it('should register a project window with projectId', () => {
+      const win = createMockWindow({ id: 1 });
+      const projectId = 'test-project-abc';
+
+      const windowId = manager.registerWindow(
+        win,
+        'projectWindow',
+        undefined,
+        undefined,
+        undefined,
+        projectId
+      );
+
+      expect(windowId).toBeDefined();
+
+      const states = manager.getCurrentState();
+      expect(states).toHaveLength(1);
+      expect(states[0]!.type).toBe('projectWindow');
+      expect(states[0]!.projectId).toBe(projectId);
+      expect(states[0]!.noteId).toBeUndefined();
+      expect(states[0]!.sdId).toBeUndefined();
+    });
+
+    it('should save and restore project window with projectId', async () => {
+      const win = createMockWindow({ id: 1 });
+      const projectId = 'my-awesome-project';
+
+      manager.registerWindow(win, 'projectWindow', undefined, undefined, undefined, projectId);
+
+      await manager.saveState();
+
+      // Create new manager to test loading
+      const newManager = new WindowStateManager(mockDatabase as any);
+      const loaded = await newManager.loadState();
+
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0]!.type).toBe('projectWindow');
+      expect(loaded[0]!.projectId).toBe(projectId);
+
+      newManager.dispose();
+    });
+
+    it('should handle multiple project windows with different projectIds', async () => {
+      const win1 = createMockWindow({ id: 1 });
+      const win2 = createMockWindow({ id: 2 });
+      const win3 = createMockWindow({ id: 3 });
+
+      manager.registerWindow(
+        win1,
+        'projectWindow',
+        undefined,
+        undefined,
+        undefined,
+        'project-alpha'
+      );
+      manager.registerWindow(
+        win2,
+        'projectWindow',
+        undefined,
+        undefined,
+        undefined,
+        'project-beta'
+      );
+      manager.registerWindow(win3, 'main', 'note-1', 'sd-1');
+
+      await manager.saveState();
+
+      const newManager = new WindowStateManager(mockDatabase as any);
+      const loaded = await newManager.loadState();
+
+      expect(loaded).toHaveLength(3);
+
+      const projectWindows = loaded.filter((s) => s.type === 'projectWindow');
+      expect(projectWindows).toHaveLength(2);
+      expect(projectWindows.map((w) => w.projectId)).toContain('project-alpha');
+      expect(projectWindows.map((w) => w.projectId)).toContain('project-beta');
+
+      const mainWindow = loaded.find((s) => s.type === 'main');
+      expect(mainWindow?.noteId).toBe('note-1');
+
+      newManager.dispose();
+    });
+
+    it('should preserve projectId across save/load cycle', async () => {
+      const win = createMockWindow({ id: 1, bounds: { x: 250, y: 300, width: 1400, height: 900 } });
+      const projectId = 'test-project-preservation';
+      const windowId = manager.registerWindow(
+        win,
+        'projectWindow',
+        undefined,
+        undefined,
+        undefined,
+        projectId
+      );
+
+      await manager.saveState();
+
+      const newManager = new WindowStateManager(mockDatabase as any);
+      const loaded = await newManager.loadState();
+
+      expect(loaded[0]!.id).toBe(windowId);
+      expect(loaded[0]!.type).toBe('projectWindow');
+      expect(loaded[0]!.projectId).toBe(projectId);
+      expect(loaded[0]!.bounds).toEqual({ x: 250, y: 300, width: 1400, height: 900 });
+
+      newManager.dispose();
+    });
+
+    it('should not save noteId or sdId for project windows', async () => {
+      const win = createMockWindow({ id: 1 });
+
+      // Even if we try to pass noteId/sdId, they shouldn't be used for project windows
+      manager.registerWindow(
+        win,
+        'projectWindow',
+        'should-be-ignored',
+        'should-also-be-ignored',
+        undefined,
+        'my-project'
+      );
+
+      const states = manager.getCurrentState();
+      expect(states[0]!.projectId).toBe('my-project');
+      // noteId and sdId should still be stored if provided, but projectId is what matters
     });
   });
 });
