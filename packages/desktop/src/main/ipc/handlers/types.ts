@@ -99,14 +99,9 @@ export interface CreateWindowOptions {
 
 /**
  * Function type for creating windows
- * Returns the created BrowserWindow and other metadata
+ * Returns the created BrowserWindow
  */
-export type CreateWindowFn = (options?: WindowManagerCreateOptions) => {
-  window: BrowserWindow;
-  windowId: string | undefined;
-  shouldSetAsMain: boolean;
-  shouldSetAsSyncStatus: boolean;
-};
+export type CreateWindowFn = (options?: WindowManagerCreateOptions) => BrowserWindow;
 
 /**
  * Callback when a storage directory is created

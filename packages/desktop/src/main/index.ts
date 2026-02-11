@@ -250,6 +250,7 @@ function createMenu(): void {
     database,
     webServerManager,
     windowStateManager,
+    projectWindowManager,
     selectedProfileId,
     createWindow,
     ...(cachedFeatureFlags ? { featureFlags: cachedFeatureFlags } : {}),
@@ -956,6 +957,16 @@ void app.whenReady().then(async () => {
       // onStorageDirDeleted callback - clean up watchers, sync state, and cached data
       async (sdId: string): Promise<void> => {
         console.log(`[SD Delete] Cleaning up SD: ${sdId}`);
+
+        // Close any open project windows for projects in this SD
+        if (projectWindowManager && database) {
+          try {
+            const projects = await database.getProjectRepository().listProjects(sdId);
+            projectWindowManager.closeProjectWindowsForSD(sdId, projects);
+          } catch (error) {
+            console.error(`[SD Delete] Failed to close project windows for SD ${sdId}:`, error);
+          }
+        }
 
         // Clean up watchers and sync state
         if (sdWatcherManager) {

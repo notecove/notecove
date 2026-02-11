@@ -14,6 +14,9 @@ const mockElectronAPI = {
     getViewMode: jest.fn(),
     setViewMode: jest.fn(),
   },
+  task: {
+    onDeleted: jest.fn(() => jest.fn()), // Returns cleanup function
+  },
 };
 
 // Mock the hooks module

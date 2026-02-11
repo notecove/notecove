@@ -113,6 +113,32 @@ export class ProjectWindowManager {
   }
 
   /**
+   * Close all project windows for projects in a specific storage directory
+   *
+   * @param sdId - The storage directory ID
+   * @param projects - List of projects in the SD (to avoid extra DB queries)
+   */
+  closeProjectWindowsForSD(sdId: string, projects: { id: string; name: string }[]): void {
+    let closedCount = 0;
+
+    for (const project of projects) {
+      const window = this.projectWindows.get(project.id);
+      if (window && !window.isDestroyed()) {
+        console.log(
+          `[ProjectWindow] Closing window for project ${project.name} (SD ${sdId} removed)`
+        );
+        window.close();
+        closedCount++;
+      }
+      this.projectWindows.delete(project.id);
+    }
+
+    if (closedCount > 0) {
+      console.log(`[ProjectWindow] Closed ${closedCount} window(s) for SD ${sdId}`);
+    }
+  }
+
+  /**
    * Get all project windows
    *
    * @returns Map of projectId -> BrowserWindow

@@ -41,10 +41,7 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((resolve) => setTimeout(resolve, 5000)),
-    ]);
+    await Promise.race([electronApp.close(), new Promise((resolve) => setTimeout(resolve, 5000))]);
   } catch (error) {
     console.error('[E2E Project Window] Error closing Electron:', error);
   }
@@ -110,16 +107,13 @@ async function createProject(
 }
 
 async function openProjectWindow(projectId: string): Promise<void> {
-  await page.evaluate(
-    async (id) => {
-      await (
-        window as unknown as {
-          electronAPI: { project: { openWindow: (id: string) => Promise<void> } };
-        }
-      ).electronAPI.project.openWindow(id);
-    },
-    projectId
-  );
+  await page.evaluate(async (id) => {
+    await (
+      window as unknown as {
+        electronAPI: { project: { openWindow: (id: string) => Promise<void> } };
+      }
+    ).electronAPI.project.openWindow(id);
+  }, projectId);
 }
 
 async function createTask(
@@ -148,28 +142,25 @@ async function createTask(
 
 async function waitForBoards(projectId: string): Promise<void> {
   // Wait for the project to have at least one board (board creation is async)
-  await page.evaluate(
-    async (id) => {
-      const api = window as unknown as {
-        electronAPI: {
-          project: {
-            getBoards: (projectId: string) => Promise<unknown[]>;
-          };
+  await page.evaluate(async (id) => {
+    const api = window as unknown as {
+      electronAPI: {
+        project: {
+          getBoards: (projectId: string) => Promise<unknown[]>;
         };
       };
+    };
 
-      // Poll for boards to appear (max 5 seconds)
-      for (let i = 0; i < 50; i++) {
-        const boards = await api.electronAPI.project.getBoards(id);
-        if (boards.length > 0) {
-          return;
-        }
-        await new Promise(resolve => setTimeout(resolve, 100));
+    // Poll for boards to appear (max 5 seconds)
+    for (let i = 0; i < 50; i++) {
+      const boards = await api.electronAPI.project.getBoards(id);
+      if (boards.length > 0) {
+        return;
       }
-      throw new Error(`Board creation timed out for project ${id}`);
-    },
-    projectId
-  );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`Board creation timed out for project ${id}`);
+  }, projectId);
 }
 
 // ============================================================================
@@ -339,17 +330,14 @@ test.describe('Project Window Persistence', () => {
 
     // Resize the window using setBounds (changes actual window size, not just viewport)
     const newBounds = { x: 100, y: 100, width: 1000, height: 700 };
-    await electronApp.evaluate(
-      async ({ BrowserWindow }, bounds) => {
-        const wins = BrowserWindow.getAllWindows();
-        // Find the project window (not the main window)
-        const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
-        if (projectWin) {
-          projectWin.setBounds(bounds as Electron.Rectangle);
-        }
-      },
-      newBounds
-    );
+    await electronApp.evaluate(async ({ BrowserWindow }, bounds) => {
+      const wins = BrowserWindow.getAllWindows();
+      // Find the project window (not the main window)
+      const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
+      if (projectWin) {
+        projectWin.setBounds(bounds as Electron.Rectangle);
+      }
+    }, newBounds);
     await projectWindow.waitForTimeout(1000); // Give time for state to save
 
     // Close the app (this should save window state)
