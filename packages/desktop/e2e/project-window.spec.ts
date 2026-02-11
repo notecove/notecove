@@ -242,10 +242,16 @@ test.describe('Project Window Lifecycle', () => {
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-    await projectWindow.waitForTimeout(1000);
 
-    // Click on the task in the kanban board
+    // Give extra time for the board and tasks to load fully
+    // The Kanban board may auto-create itself and tasks need to render
+    await projectWindow.waitForTimeout(2000);
+
+    // Wait for task card to appear (board needs time to load tasks)
     const taskCard = projectWindow.locator('[data-testid="task-card"]').first();
+    await taskCard.waitFor({ state: 'visible', timeout: 15000 });
+
+    // Click on the task
     await taskCard.click();
     await projectWindow.waitForTimeout(500);
 
@@ -301,14 +307,19 @@ test.describe('Project Window Persistence', () => {
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
 
-    // Get initial window bounds
-    const initialBounds = await projectWindow.evaluate(() => ({
-      width: window.outerWidth,
-      height: window.outerHeight,
-    }));
-
-    // Resize the window
-    await projectWindow.setViewportSize({ width: 1000, height: 700 });
+    // Resize the window using setBounds (changes actual window size, not just viewport)
+    const newBounds = { x: 100, y: 100, width: 1000, height: 700 };
+    await electronApp.evaluate(
+      async ({ BrowserWindow }, bounds) => {
+        const wins = BrowserWindow.getAllWindows();
+        // Find the project window (not the main window)
+        const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
+        if (projectWin) {
+          projectWin.setBounds(bounds as Electron.Rectangle);
+        }
+      },
+      newBounds
+    );
     await projectWindow.waitForTimeout(1000); // Give time for state to save
 
     // Close the app (this should save window state)
@@ -351,14 +362,18 @@ test.describe('Project Window Persistence', () => {
 
     if (restoredProjectWindow) {
       // Verify the window size was persisted (within reasonable margin)
-      const restoredBounds = await restoredProjectWindow.evaluate(() => ({
-        width: window.outerWidth,
-        height: window.outerHeight,
-      }));
+      const restoredBounds = await electronApp.evaluate(async ({ BrowserWindow }) => {
+        const wins = BrowserWindow.getAllWindows();
+        const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
+        return projectWin ? projectWin.getBounds() : null;
+      });
 
-      // Allow some margin for window chrome/decorations
-      expect(Math.abs(restoredBounds.width - 1000)).toBeLessThan(100);
-      expect(Math.abs(restoredBounds.height - 700)).toBeLessThan(100);
+      expect(restoredBounds).toBeDefined();
+      if (restoredBounds) {
+        // Allow small margin for timing/rounding
+        expect(Math.abs(restoredBounds.width - 1000)).toBeLessThan(50);
+        expect(Math.abs(restoredBounds.height - 700)).toBeLessThan(50);
+      }
     }
   });
 
