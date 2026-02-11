@@ -146,6 +146,32 @@ async function createTask(
   );
 }
 
+async function waitForBoards(projectId: string): Promise<void> {
+  // Wait for the project to have at least one board (board creation is async)
+  await page.evaluate(
+    async (id) => {
+      const api = window as unknown as {
+        electronAPI: {
+          project: {
+            getBoards: (projectId: string) => Promise<unknown[]>;
+          };
+        };
+      };
+
+      // Poll for boards to appear (max 5 seconds)
+      for (let i = 0; i < 50; i++) {
+        const boards = await api.electronAPI.project.getBoards(id);
+        if (boards.length > 0) {
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw new Error(`Board creation timed out for project ${id}`);
+    },
+    projectId
+  );
+}
+
 // ============================================================================
 // Tests
 // ============================================================================
@@ -228,12 +254,12 @@ test.describe('Project Window Lifecycle', () => {
     }
   });
 
-  // TODO: Fix task rendering issue - task cards don't appear in Kanban board
-  // The test times out waiting for [data-testid="task-card"] to become visible
-  // Possible causes: board not loading, tasks not being fetched, or state/board config issue
-  test.skip('should select task and show detail panel in right pane', async () => {
+  test('should select task and show detail panel in right pane', async () => {
     const sdId = await getSdId();
     const project = await createProject(sdId, 'Test Task Selection', 'TASK');
+
+    // Wait for board to be created (happens async after project creation)
+    await waitForBoards(project.id);
 
     // Create a task
     await createTask(project.id, 'Test Task Detail');
@@ -251,7 +277,8 @@ test.describe('Project Window Lifecycle', () => {
     await projectWindow.waitForTimeout(2000);
 
     // Wait for task card to appear (board needs time to load tasks)
-    const taskCard = projectWindow.locator('[data-testid="task-card"]').first();
+    // Note: task cards have IDs like "task-card-${taskId}", so we need to match the prefix
+    const taskCard = projectWindow.locator('[data-testid^="task-card-"]').first();
     await taskCard.waitFor({ state: 'visible', timeout: 15000 });
 
     // Click on the task
