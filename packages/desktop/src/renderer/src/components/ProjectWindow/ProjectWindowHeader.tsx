@@ -51,7 +51,7 @@ export const ProjectWindowHeader: React.FC<ProjectWindowHeaderProps> = ({
 
       {/* View Mode Toggle */}
       <Tooltip title={viewMode === 'kanban' ? 'Switch to List view' : 'Switch to Kanban view'}>
-        <IconButton onClick={onViewModeToggle} size="small">
+        <IconButton onClick={onViewModeToggle} size="small" aria-label="Toggle view mode">
           {viewMode === 'kanban' ? <ListIcon /> : <KanbanIcon />}
         </IconButton>
       </Tooltip>

@@ -744,7 +744,7 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
     }
 
     // Create new project window
-    const { window } = createWindow({
+    const window = createWindow({
       projectWindow: projectId,
       projectName: project.name,
     });
