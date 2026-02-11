@@ -302,11 +302,11 @@ This feature changes project viewing from rendering in the main window's middle 
   - [ ] 🟥 Test rapid open/close cycles (no crashes/leaks)
   - [ ] 🟥 Update PLAN.md
 
-- [ ] 🟥 **6.4: Edge Cases & Polish**
-  - [ ] 🟥 Handle project deletion while window is open (close window)
+- [ ] 🟡 **6.4: Edge Cases & Polish** (3/6 complete)
+  - [x] 🟩 Handle project deletion while window is open (close window)
   - [ ] 🟥 Handle SD removal while project window is open
-  - [ ] 🟥 Handle task deletion while selected in project window
-  - [ ] 🟥 Window title updates when project name changes
+  - [x] 🟩 Handle task deletion while selected in project window
+  - [x] 🟩 Window title updates when project name changes
   - [ ] 🟥 Focus management (focus window when clicking task in main window)
   - [ ] 🟥 Keyboard shortcuts for window management
   - [ ] 🟥 Update PLAN.md
