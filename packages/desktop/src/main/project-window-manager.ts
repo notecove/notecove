@@ -97,6 +97,22 @@ export class ProjectWindowManager {
   }
 
   /**
+   * Update the window title for a project
+   *
+   * @param projectId - The project ID
+   * @param projectName - The new project name
+   */
+  updateProjectWindowTitle(projectId: string, projectName: string): void {
+    const window = this.projectWindows.get(projectId);
+    if (!window || window.isDestroyed()) {
+      return;
+    }
+
+    window.setTitle(`${projectName} - NoteCove`);
+    console.log(`[ProjectWindow] Updated window title for project ${projectId}: ${projectName}`);
+  }
+
+  /**
    * Get all project windows
    *
    * @returns Map of projectId -> BrowserWindow

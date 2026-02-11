@@ -69,6 +69,22 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     setViewMode((prev) => (prev === 'kanban' ? 'list' : 'kanban'));
   }, []);
 
+  // Listen for task deletion events - deselect if the selected task is deleted
+  React.useEffect(() => {
+    const handleTaskDeleted = (_event: unknown, data: { taskId: string; projectId: string }) => {
+      if (data.projectId === projectId && data.taskId === selectedTaskId) {
+        console.log(`[ProjectWindow] Task ${data.taskId} was deleted, deselecting`);
+        setSelectedTaskId(null);
+      }
+    };
+
+    window.electronAPI.on('task:deleted', handleTaskDeleted);
+
+    return () => {
+      window.electronAPI.off('task:deleted', handleTaskDeleted);
+    };
+  }, [projectId, selectedTaskId]);
+
   return (
     <Box
       sx={{

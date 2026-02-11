@@ -196,7 +196,7 @@ function handleUpdateProject(ctx: HandlerContext) {
     projectId: UUID,
     updates: UpdateProjectInput
   ): Promise<ProjectCache> => {
-    const { broadcastToAll, crdtManager } = ctx;
+    const { broadcastToAll, crdtManager, projectWindowManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
     // Get project to find its SD
@@ -217,6 +217,11 @@ function handleUpdateProject(ctx: HandlerContext) {
       throw new Error(`Failed to update project: ${projectId}`);
     }
 
+    // If project name changed and window is open, update window title
+    if (updates.name && projectWindowManager && projectWindowManager.hasProjectWindow(projectId)) {
+      projectWindowManager.updateProjectWindowTitle(projectId, updates.name);
+    }
+
     broadcastToAll('project:updated', {
       project,
       sdId: project.sdId,
@@ -229,13 +234,23 @@ function handleUpdateProject(ctx: HandlerContext) {
 
 function handleDeleteProject(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<void> => {
-    const { broadcastToAll, crdtManager } = ctx;
+    const { broadcastToAll, crdtManager, projectWindowManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
     // Get project info before deletion for broadcast
     const project = await projectRepo.getProject(projectId);
     if (!project) {
       throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Close any open project window before deleting
+    if (projectWindowManager && projectWindowManager.hasProjectWindow(projectId)) {
+      const window = projectWindowManager.getProjectWindow(projectId);
+      if (window && !window.isDestroyed()) {
+        window.close();
+      }
+      projectWindowManager.closeProjectWindow(projectId);
+      console.log(`[ProjectHandler] Closed project window for deleted project: ${projectId}`);
     }
 
     // Load ProjectsDoc for the SD
