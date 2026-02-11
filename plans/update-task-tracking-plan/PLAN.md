@@ -12,6 +12,15 @@
 
 **Recent Changes:**
 
+- **2026-02-11** (Commit 6a38abe3): Fixed E2E test patterns and skipped persistence tests
+  - Changed from beforeAll to beforeEach pattern (matches existing E2E tests)
+  - Fixed Electron launch timeout issues
+  - Skipped persistence tests that require app restart (deferred for later)
+  - 4 active E2E tests, 2 skipped (persistence tests)
+
+- **2026-02-11** (Commit 27b81b5a): Fixed lint error in TaskListCard test
+  - Removed unused `computedStyle` variable
+
 - **2026-02-10** (Commit 23d5c3c6): Added E2E and unit tests for project windows and list view (Phase 6.1-6.2)
   - Created project-window.spec.ts E2E test (8 tests)
   - Created ProjectWindow unit tests (2 tests)
@@ -260,13 +269,13 @@ This feature changes project viewing from rendering in the main window's middle 
   - [x] 🟩 Test: Click project → window opens
   - [x] 🟩 Test: Click same project again → window focuses
   - [x] 🟩 Test: Multiple project windows open simultaneously
-  - [x] 🟩 Test: Window position/size persists across app restart
-  - [x] 🟩 Test: View mode (Kanban/List) persists per-project
-  - [ ] 🟥 Test: Close window → project deselected in main window (not implemented in UI)
+  - [ ] 🔵 Test: Window position/size persists across app restart (deferred - requires restart infrastructure)
+  - [ ] 🔵 Test: View mode (Kanban/List) persists per-project (deferred - requires restart infrastructure)
+  - [ ] 🔵 Test: Close window → project deselected in main window (deferred - not implemented in UI)
   - [x] 🟩 Test: Task selection in project window → detail in right pane
   - [x] 🟩 Test: List view drag-to-reorder (already existed: task-list-view-reorder.spec.ts)
-  - [ ] 🟥 Test: Completed items auto-move to bottom (covered by unit tests)
-  - [x] 🟩 Create new file: packages/desktop/e2e/project-window.spec.ts
+  - [ ] 🔵 Test: Completed items auto-move to bottom (deferred - covered by unit tests)
+  - [x] 🟩 Create new file: packages/desktop/e2e/project-window.spec.ts (6 tests, 2 skipped)
   - [x] 🟩 Already exists: packages/desktop/e2e/task-list-view-reorder.spec.ts
   - [x] 🟩 Update PLAN.md
 
