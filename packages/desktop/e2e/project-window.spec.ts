@@ -85,7 +85,9 @@ test.describe('Project Window Lifecycle', () => {
     const initialWindowCount = windowsAfterFirstClick.length;
 
     // Click the same project again
-    const projectItem = page.locator('[data-testid="project-item"]').filter({ hasText: 'Test Focus Project' });
+    const projectItem = page
+      .locator('[data-testid="project-item"]')
+      .filter({ hasText: 'Test Focus Project' });
     await projectItem.click();
     await page.waitForTimeout(500);
 

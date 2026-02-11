@@ -94,9 +94,8 @@ describe('TaskListCard', () => {
     const { container } = render(<TaskListCard {...defaultProps} isSelected={true} />);
 
     const card = container.firstChild as HTMLElement;
-    // When selected, backgroundColor should change
-    const computedStyle = window.getComputedStyle(card);
-    // Just check that the card exists - specific styling depends on theme
+    // When selected, backgroundColor should change (theme-dependent)
+    // Just check that the card exists and renders without error
     expect(card).toBeInTheDocument();
   });
 
@@ -224,7 +223,9 @@ describe('TaskListCard', () => {
     const onSelect = jest.fn();
     const onMoveUp = jest.fn();
 
-    render(<TaskListCard {...defaultProps} onSelect={onSelect} onMoveUp={onMoveUp} canMoveUp={true} />);
+    render(
+      <TaskListCard {...defaultProps} onSelect={onSelect} onMoveUp={onMoveUp} canMoveUp={true} />
+    );
 
     const moveUpButton = screen.getByLabelText('Move task up');
     fireEvent.click(moveUpButton);
