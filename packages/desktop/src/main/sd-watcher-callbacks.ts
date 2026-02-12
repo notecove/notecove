@@ -737,6 +737,9 @@ export function createActivitySyncCallbacks(
                 }
               } else if (syncedTask) {
                 // Normal update - send full task object
+                console.log(
+                  `[sd-watcher-callbacks] Broadcasting task:updated for ${syncedTask.id.substring(0, 8)}... to ${BrowserWindow.getAllWindows().length} window(s)`
+                );
                 for (const window of BrowserWindow.getAllWindows()) {
                   window.webContents.send('task:updated', { task: syncedTask });
                 }

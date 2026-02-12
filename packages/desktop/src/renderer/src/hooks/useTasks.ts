@@ -61,7 +61,11 @@ export function useTask(taskId: string | null) {
         console.warn('[useTask] Received onUpdated event with invalid task data:', data);
         return;
       }
+      console.log(
+        `[useTask] Received task:updated for ${data.task.id.substring(0, 8)}..., watching ${taskId?.substring(0, 8)}..., match: ${data.task.id === taskId}, active: ${isActive}`
+      );
       if (data.task.id === taskId && isActive) {
+        console.log(`[useTask] Updating task ${taskId.substring(0, 8)}...`);
         setTask(data.task);
       }
     });
@@ -320,25 +324,43 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
     });
 
     const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      console.log(
+        `[useProjectTasks] Received task:updated for ${data?.task?.id?.substring(0, 8) ?? 'unknown'}, project ${projectId?.substring(0, 8)}..., active: ${isActive}`
+      );
       if (!isActive) return;
       // Guard against undefined task data
       if (!data || !data.task || !data.task.id) {
         console.warn('[useProjectTasks] Received onUpdated event with invalid task data:', data);
         return;
       }
+      console.log(
+        `[useProjectTasks] Processing update for task ${data.task.id.substring(0, 8)}...`
+      );
       setTasks((prev) => {
         const index = prev.findIndex((t) => t && t.id === data.task.id);
         if (index >= 0) {
           if (data.task.projectId === projectId) {
+            console.log(
+              `[useProjectTasks] Updating existing task ${data.task.id.substring(0, 8)}... in project`
+            );
             const newTasks = [...prev];
             newTasks[index] = data.task;
             return newTasks;
           } else {
+            console.log(
+              `[useProjectTasks] Removing task ${data.task.id.substring(0, 8)}... (moved to different project)`
+            );
             return prev.filter((t) => t && t.id !== data.task.id);
           }
         } else if (data.task.projectId === projectId) {
+          console.log(
+            `[useProjectTasks] Adding new task ${data.task.id.substring(0, 8)}... to project`
+          );
           return [...prev, data.task];
         }
+        console.log(
+          `[useProjectTasks] Task ${data.task.id.substring(0, 8)}... not in this project`
+        );
         return prev;
       });
     });
