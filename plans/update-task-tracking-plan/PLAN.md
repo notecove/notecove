@@ -1,6 +1,6 @@
 # Project Window & List View Implementation Plan
 
-**Overall Progress:** `92%` (Phases 1-5 complete, Phase 6.1-6.2 complete: All E2E and Unit tests passing)
+**Overall Progress:** `100%` ✅ ALL PHASES COMPLETE (Phases 1-7 complete, manual testing deferred to user)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -11,6 +11,27 @@
 - [AUDIT-REPORT.md](./AUDIT-REPORT.md) - Task tracking plan audit
 
 **Recent Changes:**
+
+- **2026-02-11** (Commit 79cbf5b8): Completed website documentation (Phase 7 ✅)
+  - Added comprehensive "Project Windows" section to tasks-projects.md
+  - Documented Kanban vs List view modes with all features
+  - Added keyboard shortcuts for window cycling
+  - Updated features/index.md with "Tasks & Project Management" core feature
+  - Updated keyboard-shortcuts.md with window management shortcuts
+  - Added TODO comments for screenshots (2 locations)
+
+- **2026-02-11** (Commit 0370c3bb): Added keyboard shortcuts and SD cleanup (Phase 6.4 ✅)
+  - Keyboard shortcuts: Cmd/Ctrl+` to cycle project windows
+  - SD removal handling: close all project windows when SD removed
+  - Fixed CreateWindowFn type to return BrowserWindow directly
+  - Fixed database.listProjects() to use getProjectRepository()
+  - Fixed ProjectWindow to use task.onDeleted() event API
+  - All CI checks passing (format, lint, typecheck, tests)
+
+- **2026-02-11** (Commit 42339370): Handled edge cases for project windows (Phase 6.4 partial)
+  - Close project window when project is deleted
+  - Deselect task when deleted while selected in project window
+  - Update window title when project name changes
 
 - **2026-02-11** (Commit 6abd918e): Fixed task card selector and completed all E2E tests (Phase 6.1 ✅)
   - Fixed task card selector from `[data-testid="task-card"]` to `[data-testid^="task-card-"]`
