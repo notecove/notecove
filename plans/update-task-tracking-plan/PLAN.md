@@ -313,17 +313,19 @@ This feature changes project viewing from rendering in the main window's middle 
 
 ### Phase 7: Website Documentation Update
 
-- [ ] 🟥 **7.1: Update Task Tracking Documentation**
-  - [ ] 🟥 Update website/features/tasks-projects.md
-  - [ ] 🟥 Add section on project windows
-  - [ ] 🟥 Add screenshots of project window
-  - [ ] 🟥 Document Kanban vs List view
-  - [ ] 🟥 Document list view reordering
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **7.1: Update Task Tracking Documentation** ✅ COMPLETE
+  - [x] 🟩 Update website/features/tasks-projects.md
+  - [x] 🟩 Add section on project windows (with TODO for screenshots)
+  - [x] 🔵 Add screenshots of project window (marked with TODO comments for later)
+  - [x] 🟩 Document Kanban vs List view
+  - [x] 🟩 Document list view reordering
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **7.2: Update Feature List**
-  - [ ] 🟥 Add "Multi-window project management" to feature list
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **7.2: Update Feature List** ✅ COMPLETE
+  - [x] 🟩 Add "Tasks & Project Management" to core features (features/index.md)
+  - [x] 🟩 Update "Multi-Window Support" section to mention project windows
+  - [x] 🟩 Add keyboard shortcuts to guide/keyboard-shortcuts.md
+  - [x] 🟩 Update PLAN.md
 
 ---
 

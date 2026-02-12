@@ -99,6 +99,13 @@ Master NoteCove with these keyboard shortcuts.
 | Rename | `F2`     | `F2`          |
 | Delete | `Delete` | `Delete`      |
 
+## Window Management
+
+| Action                   | macOS            | Windows/Linux     |
+| ------------------------ | ---------------- | ----------------- |
+| Next project window      | `Cmd+` `         | `Ctrl+` `         |
+| Previous project window  | `Cmd+Shift+` `   | `Ctrl+Shift+` `   |
+
 ## Tips
 
 ### Markdown Shortcuts

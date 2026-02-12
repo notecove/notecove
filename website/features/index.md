@@ -104,6 +104,20 @@ Organize notes your way:
 
 [Learn more about organization →](/features/folders-organization)
 
+### ✅ Tasks & Project Management
+
+Built-in task management with Kanban boards and custom workflows:
+
+- **Tasks as first-class entities**: Separate from notes with their own storage and sync
+- **Project windows**: Dedicated windows for each project with Kanban or List view
+- **Custom workflows**: Define your own states, types, and priorities per project
+- **Multiple boards**: Create different Kanban board views per project
+- **Task relationships**: Parent tasks, blockers, and discovered-from tracking
+- **Rich task cards**: Description previews, metadata, and relationship indicators
+- **Multi-window workflow**: Work on multiple projects simultaneously in separate windows
+
+[Learn more about tasks & projects →](/features/tasks-projects)
+
 ### 🖥️ Cross-Platform
 
 Native apps for every device:
@@ -148,7 +162,13 @@ Power users and developers can access NoteCove from the terminal:
 
 ### Multi-Window Support
 
-Open multiple windows to view different notes side-by-side. Perfect for research and reference materials.
+Work with multiple windows simultaneously:
+
+- **Note windows**: Open different notes side-by-side for research and reference
+- **Project windows**: Each project opens in its own dedicated window
+- **Keyboard navigation**: Cycle between project windows with `Cmd/Ctrl + ` `
+- **Window persistence**: Size, position, and view mode remembered per window
+- **Multi-project workflow**: Work on multiple projects at once
 
 ### Real-Time Collaboration
 

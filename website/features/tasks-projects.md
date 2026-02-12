@@ -85,32 +85,116 @@ Task types enable filtering and organization:
 - **Color**: Visual indicator
 - **Order**: Sort order in type list
 
+## Project Windows
+
+<!-- TODO: Add screenshot of project window in Kanban view showing split-pane layout -->
+
+### Dedicated Windows for Projects
+
+Each project can open in its own dedicated window, giving you a focused view of that project's tasks. This allows you to:
+
+- **Work on multiple projects simultaneously**: Open several project windows side-by-side
+- **Separate concerns**: Keep project work separate from note-taking in the main window
+- **Maintain context**: Each window remembers its view mode, size, and position
+
+### Opening Project Windows
+
+**From the Projects Panel**:
+
+1. Click on any project in the left sidebar
+2. A new window opens showing that project's tasks
+3. Clicking the same project again focuses the existing window
+
+**Window Behavior**:
+
+- One window per project maximum (clicking opens or focuses)
+- Windows remember their size and position across app restarts
+- Window title shows project name: "Project Name - NoteCove"
+
+### View Modes
+
+Project windows support two view modes that you can toggle between:
+
+#### Kanban View
+
+Board-style visualization with columns for each state:
+
+- **Drag & Drop**: Move tasks between states by dragging cards
+- **Visual Grouping**: See workflow stages at a glance
+- **Board Positions**: Task order within columns is preserved
+- **State Columns**: One column per project state
+
+#### List View
+
+<!-- TODO: Add screenshot of project window in List view showing task cards with metadata -->
+
+Linear list of all tasks with enhanced details:
+
+- **Two Sections**: Active tasks (top) and Completed tasks (bottom)
+- **Rich Task Cards**: Show description preview, relationships, metadata
+- **Manual Ordering**: Drag to reorder within each section
+- **Description Preview**: First 2 lines of task description shown
+- **Metadata Display**: State, priority, type, assignee, due date
+- **Relationship Indicators**: Parent task, blockers, child count badges
+- **Comment Count**: Number of comments on each task
+
+**Toggle Between Views**:
+
+- Click the view toggle button in the project window header
+- View mode preference is saved per-project
+- Persists across app restarts
+
+### Window Management
+
+**Keyboard Shortcuts**:
+
+- `Cmd/Ctrl + ` ` - Cycle to next project window
+- `Cmd/Ctrl + Shift + ` ` - Cycle to previous project window
+
+**Window Cleanup**:
+
+- Deleting a project automatically closes its window
+- Removing a Storage Directory closes all project windows for that SD
+- Deleting a selected task in a project window deselects it
+
+### Task Detail Panel
+
+Project windows use a split-pane layout:
+
+- **Left Pane**: Kanban board or List view
+- **Right Pane**: Task detail panel (when a task is selected)
+
+Click any task to view and edit its details in the right pane:
+
+- Full task editor with rich text description
+- All task metadata (state, priority, type, etc.)
+- Comments, relationships, and attachments
+- Close the detail panel to return to full-width board/list
+
 ## Kanban Boards
 
-### Built-in Boards
+Kanban boards are displayed in project windows, providing a visual workflow view.
 
-NoteCove provides default boards:
+### Board Types
 
-- **All Tasks**: All tasks across all projects
-- **Project Board**: Tasks filtered by project
-- **Folder Board**: Tasks in current folder
+Each project can have multiple custom boards with different filters and configurations.
 
 ### Custom Boards
 
-Create custom boards with:
+Create multiple boards per project with different filters:
 
 - **State Filters**: Show only specific states
 - **Type Filters**: Show only specific types
-- **Project Filter**: Focus on one project
-- **Folder Filter**: Tasks in a folder tree
+- **Multiple Views**: Different boards for different purposes (e.g., "Current Sprint", "Backlog Review")
 
 ### Board Features
 
-- **Drag & Drop**: Move tasks between states
-- **Visual Indicators**: Priority badges, task types, blockers
-- **Quick Actions**: Edit, delete, view details
-- **Persistent Positions**: Task order saved per board
-- **Live Updates**: Boards update in real-time across instances
+- **Drag & Drop**: Move tasks between state columns
+- **Visual Indicators**: Priority badges, task types, blocker warnings
+- **Task Selection**: Click task to view details in right pane
+- **Persistent Positions**: Task order within columns saved per board
+- **Live Updates**: Boards sync in real-time across instances
+- **Board Switching**: Dropdown in project window header to switch between boards
 
 ## Task Relationships
 
@@ -158,6 +242,17 @@ Each task gets a unique slug in the format `{PROJECT_PREFIX}-{NUMBER}`:
 - **Link from notes**: Reference tasks in note content
 
 ## Desktop-Specific Features
+
+### Project Windows
+
+The dedicated project window feature is desktop-only, providing:
+
+- Multiple windows open simultaneously
+- Native window management (minimize, maximize, full-screen)
+- Keyboard shortcuts for cycling between project windows
+- Persistent window positions across restarts
+
+See the [Project Windows](#project-windows) section above for full details.
 
 ### Storage Inspector
 
