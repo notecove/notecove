@@ -84,6 +84,28 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   // Select the active board (use selectedBoardId or default to first)
   const activeBoard = boards.find((b) => b.id === selectedBoardId) ?? boards[0] ?? null;
 
+  // For state-based boards, dynamically generate columns from current project states
+  // instead of using the stored board.columns (which may be outdated)
+  const boardWithCurrentStates = React.useMemo(() => {
+    if (!activeBoard || activeBoard.boardType !== 'state-based') {
+      return activeBoard;
+    }
+
+    // Generate columns from current states
+    const columns = states.map((state) => ({
+      id: state.id, // Use state ID as column ID for state-based boards
+      name: state.name,
+      stateId: state.id,
+      color: state.color,
+      order: state.order,
+    }));
+
+    return {
+      ...activeBoard,
+      columns,
+    };
+  }, [activeBoard, states]);
+
   // Auto-create default board for existing projects that don't have one
   useEffect(() => {
     const createDefaultBoard = async () => {
@@ -398,17 +420,19 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
 
       {/* Main content */}
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        {activeBoard ? (
+        {boardWithCurrentStates ? (
           <>
             <TaskDragLayer />
             <KanbanBoard
-              board={activeBoard}
+              board={boardWithCurrentStates}
               tasks={tasks}
               states={transformedStates}
               projectSlugPrefix={project.slugPrefix}
               projectId={projectId}
               selectedTaskId={selectedTaskId}
-              boardPositions={activeBoard.boardType === 'custom' ? boardPositions : undefined}
+              boardPositions={
+                boardWithCurrentStates.boardType === 'custom' ? boardPositions : undefined
+              }
               onTaskClick={handleTaskClick}
               onTaskStateChange={handleTaskStateChange}
               onTaskPositionChange={handleTaskPositionChange}
