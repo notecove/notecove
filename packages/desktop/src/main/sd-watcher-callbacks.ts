@@ -682,6 +682,9 @@ export function createActivitySyncCallbacks(
               }
 
               const crdtMetadata = noteDoc?.getMetadata();
+              console.log(
+                `[sd-watcher-callbacks] CRDT metadata for ${itemId.substring(0, 8)}...: stateId=${crdtMetadata?.stateId ?? 'undefined'}, existingTask.stateId=${existingTask.stateId}, wasLoaded=${wasLoaded}`
+              );
               // Read title from CRDT metadata (tasks store title separately from content)
               const newTitle = crdtMetadata?.title ?? 'Untitled Task';
 
@@ -717,6 +720,9 @@ export function createActivitySyncCallbacks(
                 color: crdtMetadata?.color ?? existingTask.color,
                 parentTaskId: crdtMetadata?.parentTaskId ?? existingTask.parentTaskId,
               });
+              console.log(
+                `[sd-watcher-callbacks] syncedTask for ${itemId.substring(0, 8)}...: stateId=${syncedTask.stateId}, title="${syncedTask.title}"`
+              );
 
               // Sync task relationships from CRDT to SQL
               if (noteDoc) {

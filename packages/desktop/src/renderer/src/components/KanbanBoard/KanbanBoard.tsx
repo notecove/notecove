@@ -121,6 +121,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   // Group tasks by column (based on stateId for state-based boards)
   const tasksByColumn = useMemo(() => {
     console.log(`[KanbanBoard] Recomputing tasksByColumn with ${tasks.length} tasks`);
+    console.log(
+      `[KanbanBoard] Board columns:`,
+      board.columns.map((c) => ({ id: c.id, name: c.name, stateId: c.stateId }))
+    );
     const result: Record<string, KanbanTask[]> = {};
 
     // Initialize all columns with empty arrays
@@ -138,7 +142,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         const column = board.columns.find((c) => c.stateId === task.stateId);
         if (column) {
           const kanbanTask = mapTaskToKanbanTask(task, states, projectSlugPrefix, projectId);
+          console.log(
+            `[KanbanBoard] Adding task ${task.id.substring(0, 8)}... to column "${column.name}" (stateId: ${column.stateId})`
+          );
           result[column.id]?.push(kanbanTask);
+        } else {
+          console.warn(
+            `[KanbanBoard] No column found for task ${task.id.substring(0, 8)}... with stateId: ${task.stateId}`
+          );
         }
       } else {
         // Custom boards: check for explicit position first, then fall back to filter matching

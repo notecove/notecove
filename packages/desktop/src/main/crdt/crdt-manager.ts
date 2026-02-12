@@ -972,12 +972,12 @@ export class CRDTManagerImpl implements CRDTManager {
    * @param sdId The storage directory ID
    */
   async syncFromOtherInstances(noteId: string, sdId?: string): Promise<void> {
-    console.log(`[CRDT Manager] syncFromOtherInstances called for ${noteId}`);
+    console.log(`[CRDT Manager] syncFromOtherInstances called for ${noteId.substring(0, 8)}...`);
 
     const state = this.documents.get(noteId);
     if (!state) {
       // Note not loaded, nothing to do
-      console.log(`[CRDT Manager] Note ${noteId} not in documents, skipping sync`);
+      console.log(`[CRDT Manager] Note ${noteId.substring(0, 8)}... not in documents, skipping sync`);
       return;
     }
 
@@ -988,12 +988,31 @@ export class CRDTManagerImpl implements CRDTManager {
       const currentDoc = state.snapshot.getDoc();
       const currentStateVector = Y.encodeStateVector(currentDoc);
 
+      // Log current metadata BEFORE sync
+      const noteDoc = state.noteDoc;
+      if (noteDoc) {
+        const metadataBefore = noteDoc.getMetadata();
+        console.log(
+          `[CRDT Manager] BEFORE sync - ${noteId.substring(0, 8)}... metadata: stateId=${metadataBefore.stateId}, modified=${metadataBefore.modified}`
+        );
+      }
+
       // Load from storage - this uses vector clock to only read new log files
+      console.log(`[CRDT Manager] Loading ${noteId.substring(0, 8)}... from storage (SD: ${noteSdId.substring(0, 8)}...)`);
       const loadResult = await this.storageManager.loadNote(noteSdId, noteId);
+      console.log(
+        `[CRDT Manager] Loaded result for ${noteId.substring(0, 8)}..., checking for new data vs current state`
+      );
 
       // Encode the new state as an update, excluding what we already have
       // This gives us ONLY the incremental changes
       const incrementalUpdate = Y.encodeStateAsUpdate(loadResult.doc, currentStateVector);
+
+      // Log loaded metadata
+      const loadedMetadata = Y.Doc.getMap(loadResult.doc, 'metadata');
+      console.log(
+        `[CRDT Manager] Loaded doc metadata: stateId=${loadedMetadata.get('stateId')}, modified=${loadedMetadata.get('modified')}`
+      );
 
       // Clean up the temporary doc from storage
       loadResult.doc.destroy();
@@ -1001,17 +1020,32 @@ export class CRDTManagerImpl implements CRDTManager {
       // If there's actual new content (update not empty), apply it
       if (incrementalUpdate.length > 0) {
         console.log(
-          `[CRDT Manager] Applying ${incrementalUpdate.length} bytes of incremental updates to ${noteId}`
+          `[CRDT Manager] Applying ${incrementalUpdate.length} bytes of incremental updates to ${noteId.substring(0, 8)}...`
         );
 
         // Apply the incremental update to our existing doc
         // Using 'sync' origin to distinguish from local edits
         Y.applyUpdate(currentDoc, incrementalUpdate, 'sync');
 
+        // Log metadata AFTER applying update
+        if (noteDoc) {
+          const metadataAfter = noteDoc.getMetadata();
+          console.log(
+            `[CRDT Manager] AFTER sync - ${noteId.substring(0, 8)}... metadata: stateId=${metadataAfter.stateId}, modified=${metadataAfter.modified}`
+          );
+        }
+
         // Broadcast the incremental update to renderer
         this.broadcastUpdate(noteId, incrementalUpdate);
       } else {
-        console.log(`[CRDT Manager] No new updates for ${noteId}, vector clock already current`);
+        console.log(`[CRDT Manager] No new updates for ${noteId.substring(0, 8)}..., vector clock already current`);
+        // Log current metadata even when no updates
+        if (noteDoc) {
+          const metadataCurrent = noteDoc.getMetadata();
+          console.log(
+            `[CRDT Manager] Current metadata (no updates): stateId=${metadataCurrent.stateId}, modified=${metadataCurrent.modified}`
+          );
+        }
       }
 
       // Update our vector clock to match what's in storage
