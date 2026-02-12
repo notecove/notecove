@@ -81,6 +81,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     deleteBoard,
   } = useProjectBoards(projectId);
 
+  console.log(
+    `[ProjectKanbanView] Rendered with ${tasks.length} tasks for project ${projectId.substring(0, 8)}...`
+  );
+
   // Select the active board (use selectedBoardId or default to first)
   const activeBoard = boards.find((b) => b.id === selectedBoardId) ?? boards[0] ?? null;
 

@@ -97,6 +97,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onTaskStateChange,
   onTaskPositionChange,
 }) => {
+  console.log(
+    `[KanbanBoard] Rendered with ${tasks.length} tasks, board: ${board.name}, selected: ${selectedTaskId?.substring(0, 8) ?? 'none'}`
+  );
+
   // Create a map of positions by taskId for quick lookup
   const positionsByTaskId = useMemo(() => {
     const map = new Map<string, BoardPositionEntry>();
@@ -110,6 +114,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
   // Group tasks by column (based on stateId for state-based boards)
   const tasksByColumn = useMemo(() => {
+    console.log(`[KanbanBoard] Recomputing tasksByColumn with ${tasks.length} tasks`);
     const result: Record<string, KanbanTask[]> = {};
 
     // Initialize all columns with empty arrays
