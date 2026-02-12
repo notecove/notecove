@@ -63,7 +63,7 @@ function mapTaskToKanbanTask(
 ): KanbanTask {
   const state = states.find((s) => s.id === task.stateId);
 
-  return {
+  const mapped = {
     // TaskCardData fields
     id: task.id,
     title: task.title || 'Untitled Task',
@@ -82,6 +82,12 @@ function mapTaskToKanbanTask(
     projectId,
     stateId: task.stateId,
   };
+
+  console.log(
+    `[mapTaskToKanbanTask] Mapped ${task.id.substring(0, 8)}..., title: "${mapped.title}", state: ${task.stateId} -> ${mapped.stateName}, modified: ${task.modified}`
+  );
+
+  return mapped;
 }
 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({

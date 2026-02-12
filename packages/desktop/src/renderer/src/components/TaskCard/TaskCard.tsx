@@ -66,6 +66,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onDoubleClick,
   onContextMenu,
 }) => {
+  console.log(
+    `[TaskCard] Rendering ${task.id.substring(0, 8)}..., title: "${task.title}", state: ${task.stateName}, modified: ${task.modified}`
+  );
+
   // Format slug using minimum prefix length (actual unique prefix calculated server-side if needed)
   const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
 
