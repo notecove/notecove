@@ -26,11 +26,14 @@ jest.mock('../../../hooks/useTasks', () => ({
       id: '550e8400-e29b-41d4-a716-446655440000',
       name: 'Test Project',
       slugPrefix: 'PROJ',
+      sdId: 'test-sd-id',
     },
     loading: false,
   }),
+  useProjects: () => ({ projects: [], loading: false }),
   useProjectTasks: () => ({ tasks: [], loading: false }),
   useProjectStates: () => ({ states: [], loading: false }),
+  useProjectTypes: () => ({ types: [], loading: false }),
   useProjectBoards: () => ({ boards: [], loading: false }),
 }));
 

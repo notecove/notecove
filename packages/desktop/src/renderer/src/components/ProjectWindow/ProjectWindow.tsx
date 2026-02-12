@@ -23,6 +23,10 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const hasLoadedInitialViewMode = React.useRef(false);
 
+  // Separate split widths for Kanban and List views
+  const [kanbanSplitWidth, setKanbanSplitWidth] = useState(400);
+  const [listSplitWidth, setListSplitWidth] = useState(700); // 50/50 default for list view
+
   // Load view mode preference on mount
   React.useEffect(() => {
     const loadViewMode = async (): Promise<void> => {
@@ -69,6 +73,17 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     setViewMode((prev) => (prev === 'kanban' ? 'list' : 'kanban'));
   }, []);
 
+  const handleSplitWidthChange = useCallback(
+    (width: number) => {
+      if (viewMode === 'kanban') {
+        setKanbanSplitWidth(width);
+      } else {
+        setListSplitWidth(width);
+      }
+    },
+    [viewMode]
+  );
+
   // Listen for task deletion events - deselect if the selected task is deleted
   React.useEffect(() => {
     const unsubscribe = window.electronAPI.task.onDeleted((data) => {
@@ -99,9 +114,11 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
 
       {/* Two-panel layout: main content + task detail */}
       <ResizableSplitter
-        initialWidth={400}
+        key={viewMode} // Re-initialize splitter when view mode changes
+        initialWidth={viewMode === 'kanban' ? kanbanSplitWidth : listSplitWidth}
         minWidth={200}
-        maxWidth={800}
+        maxWidth={1000}
+        onWidthChange={handleSplitWidthChange}
         leftPanel={
           viewMode === 'kanban' ? (
             <ProjectKanbanView
@@ -109,6 +126,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               selectedTaskId={selectedTaskId}
               onTaskSelect={handleTaskSelect}
               onTaskDoubleClick={handleTaskSelect}
+              hideProjectName={true}
             />
           ) : (
             <TaskListView

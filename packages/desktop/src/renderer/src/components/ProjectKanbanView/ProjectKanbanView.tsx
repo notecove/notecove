@@ -45,6 +45,8 @@ interface ProjectKanbanViewProps {
   onTaskSelect: (taskId: string | null) => void;
   /** Callback when a task is double-clicked (to open detail) */
   onTaskDoubleClick?: (taskId: string) => void;
+  /** Hide the project name in the header (used when in project window) */
+  hideProjectName?: boolean;
 }
 
 export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
@@ -52,6 +54,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   selectedTaskId,
   onTaskSelect,
   onTaskDoubleClick,
+  hideProjectName = false,
 }) => {
   const [creatingBoard, setCreatingBoard] = useState(false);
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
@@ -332,9 +335,11 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       >
         {/* Project name, board selector, and task count */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Typography variant="h6" fontWeight={600}>
-            {project.name}
-          </Typography>
+          {!hideProjectName && (
+            <Typography variant="h6" fontWeight={600}>
+              {project.name}
+            </Typography>
+          )}
 
           {/* Board selector */}
           {boards.length > 0 && (

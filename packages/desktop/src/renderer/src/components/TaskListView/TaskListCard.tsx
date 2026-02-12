@@ -48,8 +48,11 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
         mb: 1,
         cursor: 'pointer',
         backgroundColor: isSelected ? 'action.selected' : 'background.paper',
-        borderLeft: isSelected ? '4px solid' : 'none',
-        borderColor: 'primary.main',
+        borderLeft: isSelected ? '4px solid' : '1px solid',
+        borderTop: '1px solid',
+        borderRight: '1px solid',
+        borderBottom: '1px solid',
+        borderColor: isSelected ? 'primary.main' : 'divider',
         transition: 'all 0.2s',
         '&:hover': {
           backgroundColor: isSelected ? 'action.selected' : 'action.hover',
@@ -61,8 +64,8 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
           display: 'flex',
           alignItems: 'flex-start',
           gap: 1.5,
-          p: 2,
-          '&:last-child': { pb: 2 },
+          p: 1,
+          '&:last-child': { pb: 1 },
         }}
       >
         {/* Task content */}

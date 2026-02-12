@@ -101,10 +101,10 @@ Master NoteCove with these keyboard shortcuts.
 
 ## Window Management
 
-| Action                   | macOS            | Windows/Linux     |
-| ------------------------ | ---------------- | ----------------- |
-| Next project window      | `Cmd+` `         | `Ctrl+` `         |
-| Previous project window  | `Cmd+Shift+` `   | `Ctrl+Shift+` `   |
+| Action                  | macOS          | Windows/Linux   |
+| ----------------------- | -------------- | --------------- |
+| Next project window     | `Cmd+` `       | `Ctrl+` `       |
+| Previous project window | `Cmd+Shift+` ` | `Ctrl+Shift+` ` |
 
 ## Tips
 

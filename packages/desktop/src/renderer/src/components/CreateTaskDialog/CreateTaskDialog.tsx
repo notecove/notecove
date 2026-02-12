@@ -46,6 +46,8 @@ interface CreateTaskDialogProps {
   defaultFolderId?: string | null | undefined;
   /** Active storage directory ID */
   activeSdId?: string | undefined;
+  /** Default project ID (project selector will be disabled if provided) */
+  defaultProjectId?: string | undefined;
 }
 
 export function CreateTaskDialog({
@@ -54,6 +56,7 @@ export function CreateTaskDialog({
   onCreated,
   defaultFolderId,
   activeSdId,
+  defaultProjectId,
 }: CreateTaskDialogProps) {
   const [title, setTitle] = useState('');
   const [projectId, setProjectId] = useState<string>('');
@@ -96,13 +99,13 @@ export function CreateTaskDialog({
   useEffect(() => {
     if (open) {
       setTitle('');
-      setProjectId('');
+      setProjectId(defaultProjectId ?? '');
       setFolderId(defaultFolderId ?? null);
       setTypeId(null);
       setPriority(3);
       setError(null);
     }
-  }, [open, defaultFolderId]);
+  }, [open, defaultFolderId, defaultProjectId]);
 
   const handleCreate = useCallback(async () => {
     if (!title.trim() || !projectId) return;
@@ -171,7 +174,7 @@ export function CreateTaskDialog({
           />
 
           {/* Project Selector */}
-          <FormControl fullWidth required disabled={creating}>
+          <FormControl fullWidth required disabled={creating || !!defaultProjectId}>
             <InputLabel id="project-select-label">Project</InputLabel>
             <Select
               labelId="project-select-label"
