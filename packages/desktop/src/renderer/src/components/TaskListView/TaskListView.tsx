@@ -150,11 +150,6 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   // Handle task reordering
   const handleReorder = useCallback(
     (dragTaskId: string, targetIndex: number) => {
-      // Manual reordering should reset sort to manual mode
-      if (sortMode !== 'manual') {
-        setSortMode('manual');
-      }
-
       const dragIndex = sortedTasks.findIndex((t) => t.id === dragTaskId);
       if (dragIndex === -1) return;
 
@@ -163,36 +158,59 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
         return;
       }
 
-      // Filter out the dragged item to get the correct neighbors
-      const tasksWithoutDragged = sortedTasks.filter((t) => t.id !== dragTaskId);
+      // If we're in a sorted mode (not manual), we need to materialize the current
+      // visual order by assigning listPositions to all tasks, then apply the drag
+      if (sortMode !== 'manual') {
+        // Create new order: current visual order with dragged task moved to target
+        const newOrder = [...sortedTasks];
+        const [draggedTask] = newOrder.splice(dragIndex, 1);
+        if (!draggedTask) return;
 
-      // Adjust targetIndex to account for removed item
-      const adjustedTarget = dragIndex < targetIndex ? targetIndex - 1 : targetIndex;
+        // Adjust target index if needed
+        const adjustedTarget = dragIndex < targetIndex ? targetIndex - 1 : targetIndex;
+        newOrder.splice(adjustedTarget, 0, draggedTask);
 
-      // Calculate new fractional index position
-      let newPosition: string;
+        // Generate listPositions for all tasks in this new order
+        let prevPos: string | null = null;
+        const updates: Array<Promise<void>> = [];
 
-      if (adjustedTarget === 0) {
-        // Moving to first position
-        const nextTask = tasksWithoutDragged[0];
-        const nextPos = nextTask?.listPosition ?? nextTask?.position ?? null;
-        newPosition = generateKeyBetween(null, nextPos);
-      } else if (adjustedTarget >= tasksWithoutDragged.length) {
-        // Moving to last position
-        const prevTask = tasksWithoutDragged[tasksWithoutDragged.length - 1];
-        const prevPos = prevTask?.listPosition ?? prevTask?.position ?? null;
-        newPosition = generateKeyBetween(prevPos, null);
+        for (const task of newOrder) {
+          const newPos = generateKeyBetween(prevPos, null);
+          updates.push(
+            window.electronAPI.task.update(task.id, { listPosition: newPos }).then(() => {})
+          );
+          prevPos = newPos;
+        }
+
+        // Apply all updates and switch to manual mode
+        void Promise.all(updates).then(() => {
+          setSortMode('manual');
+        });
       } else {
-        // Moving between two tasks
-        const prevTask = tasksWithoutDragged[adjustedTarget - 1];
-        const nextTask = tasksWithoutDragged[adjustedTarget];
-        const prevPos = prevTask?.listPosition ?? prevTask?.position ?? null;
-        const nextPos = nextTask?.listPosition ?? nextTask?.position ?? null;
-        newPosition = generateKeyBetween(prevPos, nextPos);
-      }
+        // Already in manual mode - just update the dragged task's position
+        const tasksWithoutDragged = sortedTasks.filter((t) => t.id !== dragTaskId);
+        const adjustedTarget = dragIndex < targetIndex ? targetIndex - 1 : targetIndex;
 
-      // Update in database - the hook will trigger a re-render with new data
-      void window.electronAPI.task.update(dragTaskId, { listPosition: newPosition });
+        let newPosition: string;
+
+        if (adjustedTarget === 0) {
+          const nextTask = tasksWithoutDragged[0];
+          const nextPos = nextTask?.listPosition ?? nextTask?.position ?? null;
+          newPosition = generateKeyBetween(null, nextPos);
+        } else if (adjustedTarget >= tasksWithoutDragged.length) {
+          const prevTask = tasksWithoutDragged[tasksWithoutDragged.length - 1];
+          const prevPos = prevTask?.listPosition ?? prevTask?.position ?? null;
+          newPosition = generateKeyBetween(prevPos, null);
+        } else {
+          const prevTask = tasksWithoutDragged[adjustedTarget - 1];
+          const nextTask = tasksWithoutDragged[adjustedTarget];
+          const prevPos = prevTask?.listPosition ?? prevTask?.position ?? null;
+          const nextPos = nextTask?.listPosition ?? nextTask?.position ?? null;
+          newPosition = generateKeyBetween(prevPos, nextPos);
+        }
+
+        void window.electronAPI.task.update(dragTaskId, { listPosition: newPosition });
+      }
     },
     [sortedTasks, sortMode]
   );
@@ -200,32 +218,49 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   // Handle moving task up in the list
   const handleMoveUp = useCallback(
     (taskId: string) => {
-      // Manual reordering should reset sort to manual mode
-      if (sortMode !== 'manual') {
-        setSortMode('manual');
-      }
-
       const currentIndex = sortedTasks.findIndex((t) => t.id === taskId);
       if (currentIndex <= 0) return; // Already at top
 
-      const targetIndex = currentIndex - 1;
-      const prevTask = sortedTasks[targetIndex];
+      // If we're in a sorted mode, materialize the order first
+      if (sortMode !== 'manual') {
+        const newOrder = [...sortedTasks];
+        const [movedTask] = newOrder.splice(currentIndex, 1);
+        if (!movedTask) return;
+        newOrder.splice(currentIndex - 1, 0, movedTask);
 
-      // Calculate new fractional index position to be before the previous task
-      let newPosition: string;
-      if (targetIndex === 0) {
-        // Moving to first position
-        const prevPos = prevTask.listPosition ?? prevTask.position ?? null;
-        newPosition = generateKeyBetween(null, prevPos);
+        let prevPos: string | null = null;
+        const updates: Array<Promise<void>> = [];
+
+        for (const task of newOrder) {
+          const newPos = generateKeyBetween(prevPos, null);
+          updates.push(
+            window.electronAPI.task.update(task.id, { listPosition: newPos }).then(() => {})
+          );
+          prevPos = newPos;
+        }
+
+        void Promise.all(updates).then(() => {
+          setSortMode('manual');
+        });
       } else {
-        // Moving between two tasks
-        const beforePrevTask = sortedTasks[targetIndex - 1];
-        const beforePos = beforePrevTask.listPosition ?? beforePrevTask.position ?? null;
-        const prevPos = prevTask.listPosition ?? prevTask.position ?? null;
-        newPosition = generateKeyBetween(beforePos, prevPos);
-      }
+        // Already in manual mode
+        const targetIndex = currentIndex - 1;
+        const prevTask = sortedTasks[targetIndex];
+        if (!prevTask) return;
 
-      void window.electronAPI.task.update(taskId, { listPosition: newPosition });
+        let newPosition: string;
+        if (targetIndex === 0) {
+          const prevPos = prevTask.listPosition ?? prevTask.position ?? null;
+          newPosition = generateKeyBetween(null, prevPos);
+        } else {
+          const beforePrevTask = sortedTasks[targetIndex - 1];
+          const beforePos = beforePrevTask?.listPosition ?? beforePrevTask?.position ?? null;
+          const prevPos = prevTask.listPosition ?? prevTask.position ?? null;
+          newPosition = generateKeyBetween(beforePos, prevPos);
+        }
+
+        void window.electronAPI.task.update(taskId, { listPosition: newPosition });
+      }
     },
     [sortedTasks, sortMode]
   );
@@ -233,32 +268,49 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   // Handle moving task down in the list
   const handleMoveDown = useCallback(
     (taskId: string) => {
-      // Manual reordering should reset sort to manual mode
-      if (sortMode !== 'manual') {
-        setSortMode('manual');
-      }
-
       const currentIndex = sortedTasks.findIndex((t) => t.id === taskId);
       if (currentIndex === -1 || currentIndex >= sortedTasks.length - 1) return; // Already at bottom
 
-      const targetIndex = currentIndex + 1;
-      const nextTask = sortedTasks[targetIndex];
+      // If we're in a sorted mode, materialize the order first
+      if (sortMode !== 'manual') {
+        const newOrder = [...sortedTasks];
+        const [movedTask] = newOrder.splice(currentIndex, 1);
+        if (!movedTask) return;
+        newOrder.splice(currentIndex + 1, 0, movedTask);
 
-      // Calculate new fractional index position to be after the next task
-      let newPosition: string;
-      if (targetIndex >= sortedTasks.length - 1) {
-        // Moving to last position
-        const nextPos = nextTask.listPosition ?? nextTask.position ?? null;
-        newPosition = generateKeyBetween(nextPos, null);
+        let prevPos: string | null = null;
+        const updates: Array<Promise<void>> = [];
+
+        for (const task of newOrder) {
+          const newPos = generateKeyBetween(prevPos, null);
+          updates.push(
+            window.electronAPI.task.update(task.id, { listPosition: newPos }).then(() => {})
+          );
+          prevPos = newPos;
+        }
+
+        void Promise.all(updates).then(() => {
+          setSortMode('manual');
+        });
       } else {
-        // Moving between two tasks
-        const afterNextTask = sortedTasks[targetIndex + 1];
-        const nextPos = nextTask.listPosition ?? nextTask.position ?? null;
-        const afterPos = afterNextTask.listPosition ?? afterNextTask.position ?? null;
-        newPosition = generateKeyBetween(nextPos, afterPos);
-      }
+        // Already in manual mode
+        const targetIndex = currentIndex + 1;
+        const nextTask = sortedTasks[targetIndex];
+        if (!nextTask) return;
 
-      void window.electronAPI.task.update(taskId, { listPosition: newPosition });
+        let newPosition: string;
+        if (targetIndex >= sortedTasks.length - 1) {
+          const nextPos = nextTask.listPosition ?? nextTask.position ?? null;
+          newPosition = generateKeyBetween(nextPos, null);
+        } else {
+          const afterNextTask = sortedTasks[targetIndex + 1];
+          const nextPos = nextTask.listPosition ?? nextTask.position ?? null;
+          const afterPos = afterNextTask?.listPosition ?? afterNextTask?.position ?? null;
+          newPosition = generateKeyBetween(nextPos, afterPos);
+        }
+
+        void window.electronAPI.task.update(taskId, { listPosition: newPosition });
+      }
     },
     [sortedTasks, sortMode]
   );

@@ -5,7 +5,7 @@
  * Phase 3.6: Create task flow.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -66,6 +66,9 @@ export function CreateTaskDialog({
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Ref for the title input to manage focus
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
   // Fetch projects
   const { projects, loading: projectsLoading } = useProjects();
 
@@ -106,6 +109,18 @@ export function CreateTaskDialog({
       setError(null);
     }
   }, [open, defaultFolderId, defaultProjectId]);
+
+  // Focus the title input when dialog opens
+  useEffect(() => {
+    if (open) {
+      // Use setTimeout to ensure focus happens after dialog animation
+      const timeoutId = setTimeout(() => {
+        titleInputRef.current?.focus();
+      }, 100);
+      return () => clearTimeout(timeoutId);
+    }
+    return undefined;
+  }, [open]);
 
   const handleCreate = useCallback(async () => {
     if (!title.trim() || !projectId) return;
@@ -165,7 +180,7 @@ export function CreateTaskDialog({
               setTitle(e.target.value);
             }}
             onKeyDown={handleKeyDown}
-            autoFocus
+            inputRef={titleInputRef}
             fullWidth
             required
             placeholder="What needs to be done?"
