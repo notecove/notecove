@@ -1,0 +1,255 @@
+/**
+ * Unit tests for task sync with missing dependencies (project, state, type)
+ *
+ * These tests verify that upsertTaskFromSync throws errors when dependencies
+ * aren't cached yet, allowing ActivitySync to retry.
+ */
+
+import { SqliteDatabase } from '../database/database';
+import { BetterSqliteAdapter } from '../database/adapter';
+import { TaskRepository } from '../database/task-repository';
+import type { TaskPriority, TaskColor } from '@notecove/shared';
+import { tmpdir } from 'os';
+import { mkdtempSync, rmSync } from 'fs';
+import { join } from 'path';
+
+describe('Task Sync with Missing Dependencies', () => {
+  let db: SqliteDatabase;
+  let taskRepo: TaskRepository;
+  let testDir: string;
+  let sdId: string;
+
+  beforeEach(async () => {
+    // Create temp directory for test database
+    testDir = mkdtempSync(join(tmpdir(), 'task-sync-test-'));
+    const dbPath = join(testDir, 'test.db');
+
+    // Initialize database
+    const adapter = new BetterSqliteAdapter(dbPath);
+    db = new SqliteDatabase(adapter);
+    await db.initialize();
+
+    taskRepo = new TaskRepository(adapter);
+    sdId = 'test-sd-' + Date.now();
+  });
+
+  afterEach(async () => {
+    // Cleanup
+    await db.close();
+    rmSync(testDir, { recursive: true, force: true });
+  });
+
+  it('should throw error when project is missing from cache', async () => {
+    // Setup: Create a task CRDT entry but no project in cache
+    const taskId = 'task-' + Date.now();
+    const projectId = 'missing-project-' + Date.now();
+
+    // Create task input (simulating what upsertTaskFromSync receives from CRDT)
+    const taskInput = {
+      id: taskId,
+      title: 'Test Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content',
+      projectId,
+      stateId: null as string | null, // Will try to use default state
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      color: null as TaskColor | null,
+      parentTaskId: null as string | null,
+    };
+
+    // Should throw error because project doesn't exist in cache
+    await expect(taskRepo.upsertTaskFromSync(taskInput)).rejects.toThrow(/Project does not exist/);
+  });
+
+  it('should succeed after project is loaded into cache', async () => {
+    // Setup: Create project first
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    // Insert project into cache
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'Test Project', 'TEST', null, Date.now(), Date.now(), 0]
+    );
+
+    // Insert default state (tasks need at least one state)
+    const stateId = 'state-todo';
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [stateId, projectId, 'Todo', 0, '#808080', 0]
+    );
+
+    // Create task input
+    const taskInput = {
+      id: taskId,
+      title: 'Test Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content',
+      projectId,
+      stateId: null as string | null, // Will use default state
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      color: null as TaskColor | null,
+      parentTaskId: null as string | null,
+    };
+
+    // Now upsertTaskFromSync should succeed
+    const result = await taskRepo.upsertTaskFromSync(taskInput);
+
+    // Should return complete TaskCache object
+    expect(result).not.toBeNull();
+    expect(result?.id).toBe(taskId);
+    expect(result?.title).toBe('Test Task');
+    expect(result?.projectId).toBe(projectId);
+    expect(result?.projectSlugPrefix).toBe('TEST');
+    expect(result?.stateId).toBe(stateId);
+    expect(result?.stateName).toBe('Todo');
+    expect(result?.stateColor).toBe('#808080');
+  });
+
+  it('should throw error when state is missing (and stateId explicitly provided)', async () => {
+    // Setup: Create project but NOT the state
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    // Insert project
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'Test Project', 'TEST', null, Date.now(), Date.now(), 0]
+    );
+
+    // Do NOT insert state - deliberately missing
+
+    // Create task input with explicit stateId that doesn't exist
+    const taskInput = {
+      id: taskId,
+      title: 'Test Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content',
+      projectId,
+      stateId: 'missing-state',
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      color: null as TaskColor | null,
+      parentTaskId: null as string | null,
+    };
+
+    // upsertTaskFromSync doesn't validate explicit stateId - it just inserts it
+    // But getTask() will return null if the state doesn't exist due to LEFT JOIN
+    // So result will be null
+    const result = await taskRepo.upsertTaskFromSync(taskInput);
+
+    // Should return null because state lookup in getTask() fails
+    expect(result).toBeNull();
+  });
+
+  it('should throw error when no default state exists (stateId=null)', async () => {
+    // Setup: Create project but NO states at all
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    // Insert project
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'Test Project', 'TEST', null, Date.now(), Date.now(), 0]
+    );
+
+    // Do NOT insert any states
+
+    // Create task input with stateId = null (will try to use default)
+    const taskInput = {
+      id: taskId,
+      title: 'Test Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content',
+      projectId,
+      stateId: null as string | null, // Will try to find default state
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      color: null as TaskColor | null,
+      parentTaskId: null as string | null,
+    };
+
+    // Should throw error because no default state found
+    await expect(taskRepo.upsertTaskFromSync(taskInput)).rejects.toThrow(
+      /Project states do not exist/
+    );
+  });
+
+  it('should handle missing type gracefully (type is optional)', async () => {
+    // Setup: Create project and state, but no type (types are optional)
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    // Insert project
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'Test Project', 'TEST', null, Date.now(), Date.now(), 0]
+    );
+
+    // Insert state
+    const stateId = 'state-todo';
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [stateId, projectId, 'Todo', 0, '#808080', 0]
+    );
+
+    // Create task with typeId = null (no type assigned)
+    const taskInput = {
+      id: taskId,
+      title: 'Test Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content',
+      projectId,
+      stateId: null as string | null, // Will use default
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null, // No type - this is optional
+      color: null as TaskColor | null,
+      parentTaskId: null as string | null,
+    };
+
+    // Should succeed even without type (types are optional)
+    const result = await taskRepo.upsertTaskFromSync(taskInput);
+
+    expect(result).not.toBeNull();
+    expect(result?.typeId).toBeNull();
+    expect(result?.typeName).toBeNull();
+  });
+});

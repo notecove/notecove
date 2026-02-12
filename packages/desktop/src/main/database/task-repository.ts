@@ -474,9 +474,9 @@ export class TaskRepository {
         // where task sync might race with project sync. Throw error so activity sync
         // can retry with exponential backoff until project is available.
         console.log(
-          `[TaskRepository] Task ${input.id} sync waiting for project ${input.projectId} to sync - will retry`
+          `[TaskRepository] Task ${input.id} sync waiting for project ${input.projectId} - ActivitySync will retry`
         );
-        throw new Error(`Project not yet synced: ${input.projectId} - task sync will retry`);
+        throw new Error(`Project does not exist: ${input.projectId}`);
       }
 
       // Get default state if not provided
@@ -492,11 +492,9 @@ export class TaskRepository {
           // where task sync might race with project sync. Throw error so activity sync
           // can retry with exponential backoff until project states are available.
           console.log(
-            `[TaskRepository] Task ${input.id} sync waiting for project ${input.projectId} states to sync - will retry`
+            `[TaskRepository] Task ${input.id} sync waiting for project ${input.projectId} states - ActivitySync will retry`
           );
-          throw new Error(
-            `Project states not yet synced for project ${input.projectId} - task sync will retry`
-          );
+          throw new Error(`Project states do not exist for project ${input.projectId}`);
         }
       }
 
