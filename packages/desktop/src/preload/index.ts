@@ -34,6 +34,7 @@ import {
   webServerApi,
   inspectorApi,
   featureFlagsApi,
+  internalApi,
 } from './api/misc-api';
 import { themeApi } from './api/theme-api';
 import { oembedApi } from './api/oembed-api';
@@ -173,6 +174,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // CLI shell integration operations
   cliIntegration: cliIntegrationApi,
+
+  // Internal testing operations (only available in NODE_ENV=test)
+  internal: internalApi,
 });
 
 // Set window.__NOTECOVE_PROFILE__ for DevTools inspection

@@ -106,6 +106,7 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
     ipcMain.handle('test:getAllTags', handleTestGetAllTags(ctx));
     ipcMain.handle('test:getTagsForNote', handleTestGetTagsForNote(ctx));
     ipcMain.handle('test:getNoteById', handleTestGetNoteById(ctx));
+    ipcMain.handle('internal:loadTaskCRDT', handleLoadTaskCRDT(ctx));
   }
 }
 
@@ -612,5 +613,31 @@ function handleTestGetTagsForNote(ctx: HandlerContext) {
 function handleTestGetNoteById(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<NoteCache | null> => {
     return await ctx.database.getNote(noteId);
+  };
+}
+
+/**
+ * Load a task's CRDT into memory (for testing multi-instance sync with loaded tasks)
+ *
+ * This simulates having the task detail panel open, which keeps the task CRDT loaded.
+ * Used in E2E tests to reproduce the bug where updates to loaded tasks contain stale data.
+ */
+function handleLoadTaskCRDT(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, taskId: string): Promise<void> => {
+    const { crdtManager, database } = ctx;
+
+    // Get task to find its SD
+    const taskRepo = database.getTaskRepository();
+    const task = await taskRepo.getTask(taskId);
+    if (!task) {
+      throw new Error(`Task ${taskId} not found`);
+    }
+
+    console.log(`[Test] Loading CRDT for task ${taskId.substring(0, 8)}... (SD: ${task.sdId.substring(0, 8)}...)`);
+
+    // Load the task CRDT (pass isTask=true)
+    await crdtManager.loadNote(taskId, task.sdId, true);
+
+    console.log(`[Test] Task CRDT loaded for ${taskId.substring(0, 8)}...`);
   };
 }

@@ -657,3 +657,16 @@ export const featureFlagsApi = {
     };
   },
 };
+
+/**
+ * Internal API for E2E testing
+ * Only available when NODE_ENV=test
+ */
+export const internalApi = {
+  /**
+   * Load a task's CRDT into memory (simulates having task detail panel open)
+   * This is used in E2E tests to reproduce the stale data bug when syncing loaded tasks.
+   */
+  loadTaskCRDT: (taskId: string): Promise<void> =>
+    ipcRenderer.invoke('internal:loadTaskCRDT', taskId) as Promise<void>,
+};

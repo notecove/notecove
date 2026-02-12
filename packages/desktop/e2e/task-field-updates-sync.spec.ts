@@ -414,4 +414,96 @@ test.describe.serial('task field updates sync across instances', () => {
     expect(updatedTask).not.toBeNull();
     expect(updatedTask!.modified).toBeGreaterThan(initialModified);
   });
+
+  test('state change syncs when task is loaded in receiving instance', async () => {
+    const sdId = await getFirstSdId(window1);
+
+    // Create project
+    const project = await createProject(window1, sdId, 'Loaded Task Test', 'lt');
+    await window1.waitForTimeout(5000);
+
+    // Get available states
+    const states = await getStates(window1, project.id);
+    console.log('[Task Updates Test] Available states:', states);
+
+    const firstState = states[0];
+    const secondState = states[1];
+
+    expect(firstState).toBeDefined();
+    expect(secondState).toBeDefined();
+
+    // Create task
+    const task = await createTask(window1, project.id, 'Test Loaded Task State Change');
+    console.log('[Task Updates Test] Task created:', task.id);
+
+    // Wait for initial sync
+    await window1.waitForTimeout(10000);
+    await window2.waitForTimeout(10000);
+
+    // Verify task exists in instance 2
+    const task2Initial = await getTask(window2, task.id);
+    console.log('[Task Updates Test] Initial state in instance 2:', task2Initial?.stateName);
+    expect(task2Initial).not.toBeNull();
+
+    const initialStateId = task2Initial!.stateId;
+
+    // CRITICAL: Load the task CRDT in instance 2 to simulate having it open in detail panel
+    // This keeps the task in memory, which is when the bug occurs
+    console.log('[Task Updates Test] Loading task CRDT in instance 2 (simulating detail panel)');
+    await window2.evaluate(async (taskId) => {
+      const api = (
+        window as unknown as {
+          electronAPI: {
+            internal: {
+              loadTaskCRDT: (taskId: string) => Promise<void>;
+            };
+          };
+        }
+      ).electronAPI;
+      if (api.internal?.loadTaskCRDT) {
+        await api.internal.loadTaskCRDT(taskId);
+        console.log('[Instance 2] Task CRDT loaded for', taskId);
+      } else {
+        console.warn('[Instance 2] internal.loadTaskCRDT not available, skipping CRDT load');
+      }
+    }, task.id);
+
+    // Wait for CRDT to be loaded
+    await window2.waitForTimeout(2000);
+
+    // Change to different state in instance 1
+    const newStateId = initialStateId === firstState!.id ? secondState!.id : firstState!.id;
+    console.log('[Task Updates Test] Changing state from', initialStateId, 'to', newStateId);
+    await updateTask(window1, task.id, { stateId: newStateId });
+
+    // Poll for update in instance 2
+    // This is where the bug manifests: the update will have stale data
+    let updatedTask: typeof task2Initial | null = null;
+    let syncedCorrectly = false;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await window1.waitForTimeout(5000);
+      await window2.waitForTimeout(5000);
+
+      updatedTask = await getTask(window2, task.id);
+      console.log(
+        `[Task Updates Test] Attempt ${attempt + 1}: state in instance 2:`,
+        updatedTask?.stateId,
+        '(want:',
+        newStateId,
+        ')'
+      );
+
+      if (updatedTask?.stateId === newStateId) {
+        syncedCorrectly = true;
+        break;
+      }
+    }
+
+    // This test should FAIL until the bug is fixed
+    expect(updatedTask?.stateId).toBe(newStateId);
+    expect(syncedCorrectly).toBe(true);
+    console.log(
+      '[Task Updates Test] ✅ State change synced correctly even when task was loaded in instance 2'
+    );
+  });
 });
