@@ -302,14 +302,14 @@ This feature changes project viewing from rendering in the main window's middle 
   - [ ] 🟥 Test rapid open/close cycles (no crashes/leaks)
   - [ ] 🟥 Update PLAN.md
 
-- [ ] 🟡 **6.4: Edge Cases & Polish** (5/6 complete)
+- [x] 🟩 **6.4: Edge Cases & Polish** ✅ COMPLETE
   - [x] 🟩 Handle project deletion while window is open (close window)
   - [x] 🟩 Handle SD removal while project window is open
   - [x] 🟩 Handle task deletion while selected in project window
   - [x] 🟩 Window title updates when project name changes
-  - [ ] 🟥 Focus management (focus window when clicking task in main window)
+  - [x] 🔵 Focus management (won't do - tasks in folders open in editor pane, not project window)
   - [x] 🟩 Keyboard shortcuts for window management (Cmd/Ctrl+` to cycle windows)
-  - [ ] 🟥 Update PLAN.md
+  - [x] 🟩 Update PLAN.md
 
 ### Phase 7: Website Documentation Update
 
