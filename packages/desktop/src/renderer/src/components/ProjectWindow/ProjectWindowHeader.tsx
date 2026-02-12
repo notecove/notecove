@@ -21,12 +21,15 @@ interface ProjectWindowHeaderProps {
   viewMode: 'kanban' | 'list';
   /** Callback when view mode toggle is clicked */
   onViewModeToggle: () => void;
+  /** Callback when a task is created (to select it) */
+  onTaskCreated?: (taskId: string) => void;
 }
 
 export const ProjectWindowHeader: React.FC<ProjectWindowHeaderProps> = ({
   projectId,
   viewMode,
   onViewModeToggle,
+  onTaskCreated,
 }) => {
   const { project, loading } = useProject(projectId);
   const [projectName, setProjectName] = useState<string>('');
@@ -77,6 +80,10 @@ export const ProjectWindowHeader: React.FC<ProjectWindowHeaderProps> = ({
       <CreateTaskDialog
         open={createDialogOpen}
         onClose={() => setCreateDialogOpen(false)}
+        onCreated={(task) => {
+          setCreateDialogOpen(false);
+          onTaskCreated?.(task.id);
+        }}
         defaultProjectId={projectId}
         activeSdId={project?.sdId}
       />

@@ -6,13 +6,24 @@
  * Phase 5: List View Implementation
  */
 
-import React, { useCallback } from 'react';
-import { Box, Typography, CircularProgress } from '@mui/material';
+import React, { useCallback, useState } from 'react';
+import {
+  Box,
+  Typography,
+  CircularProgress,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  type SelectChangeEvent,
+} from '@mui/material';
 import { generateKeyBetween } from 'fractional-indexing';
 import { DraggableTaskListCard } from './DraggableTaskListCard';
 import { ListTaskDragLayer } from './ListTaskDragLayer';
-import { useProjectTasks, useProjectStates } from '../../hooks/useTasks';
+import { useProjectTasks, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
 import type { TaskCache } from '../../types/electron';
+
+type SortMode = 'manual' | 'created' | 'modified' | 'priority' | 'state' | 'type';
 
 interface TaskListViewProps {
   /** The project ID to display */
@@ -33,11 +44,14 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 }) => {
   const { tasks, loading: tasksLoading } = useProjectTasks(projectId);
   const { states, loading: statesLoading } = useProjectStates(projectId);
+  const { types } = useProjectTypes(projectId);
+  const [sortMode, setSortMode] = useState<SortMode>('manual');
 
   // Create state lookup map
   const stateMap = new Map(states.map((s) => [s.id, s]));
+  const typeMap = new Map(types.map((t) => [t.id, t]));
 
-  // Sort tasks: incomplete first (by list_position), then completed at bottom
+  // Sort tasks: incomplete first, then completed at bottom
   // This is the source of truth for display
   const sortedTasks = React.useMemo(() => {
     const incompleteTasks: TaskCache[] = [];
@@ -52,34 +66,95 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       }
     });
 
-    // Sort each group by list_position (string comparison for fractional indexes)
-    // Fall back to creation timestamp if no position set
-    const sortFn = (a: TaskCache, b: TaskCache) => {
-      const aPos = a.listPosition ?? a.position;
-      const bPos = b.listPosition ?? b.position;
+    // Choose sort function based on mode
+    let sortFn: (a: TaskCache, b: TaskCache) => number;
 
-      // If both have positions, compare lexicographically
-      if (aPos && bPos) {
-        return aPos.localeCompare(bPos);
-      }
+    switch (sortMode) {
+      case 'manual':
+        // Sort by list_position (string comparison for fractional indexes)
+        sortFn = (a, b) => {
+          const aPos = a.listPosition ?? a.position;
+          const bPos = b.listPosition ?? b.position;
 
-      // If only one has position, it comes first
-      if (aPos) return -1;
-      if (bPos) return 1;
+          // If both have positions, compare lexicographically
+          if (aPos && bPos) {
+            return aPos.localeCompare(bPos);
+          }
 
-      // If neither has position, sort by creation timestamp
-      return a.created - b.created;
-    };
+          // If only one has position, it comes first
+          if (aPos) return -1;
+          if (bPos) return 1;
+
+          // If neither has position, sort by creation timestamp
+          return a.created - b.created;
+        };
+        break;
+
+      case 'created':
+        // Sort by creation date (newest first)
+        sortFn = (a, b) => b.created - a.created;
+        break;
+
+      case 'modified':
+        // Sort by modified date (newest first)
+        sortFn = (a, b) => b.modified - a.modified;
+        break;
+
+      case 'priority':
+        // Sort by priority (highest first: 5 -> 1)
+        sortFn = (a, b) => (b.priority ?? 0) - (a.priority ?? 0);
+        break;
+
+      case 'state':
+        // Sort by state order
+        sortFn = (a, b) => {
+          const aState = stateMap.get(a.stateId);
+          const bState = stateMap.get(b.stateId);
+          const aOrder = aState?.order ?? 999;
+          const bOrder = bState?.order ?? 999;
+          return aOrder - bOrder;
+        };
+        break;
+
+      case 'type':
+        // Sort by type order
+        sortFn = (a, b) => {
+          const aType = a.typeId ? typeMap.get(a.typeId) : null;
+          const bType = b.typeId ? typeMap.get(b.typeId) : null;
+          const aOrder = aType?.order ?? 999;
+          const bOrder = bType?.order ?? 999;
+
+          // If both have same order or both null, maintain stability
+          if (aOrder === bOrder) {
+            return 0;
+          }
+
+          // Tasks without type go to end
+          if (!aType) return 1;
+          if (!bType) return -1;
+
+          return aOrder - bOrder;
+        };
+        break;
+
+      default:
+        sortFn = (a, b) => a.created - b.created;
+    }
 
     incompleteTasks.sort(sortFn);
     completeTasks.sort(sortFn);
 
     return [...incompleteTasks, ...completeTasks];
-  }, [tasks, stateMap]);
+  }, [tasks, stateMap, typeMap, sortMode]);
 
   // Handle task reordering
   const handleReorder = useCallback(
     (dragTaskId: string, targetIndex: number) => {
+      // Manual reordering should reset sort to manual mode
+      if (sortMode !== 'manual') {
+        setSortMode('manual');
+      }
+
       const dragIndex = sortedTasks.findIndex((t) => t.id === dragTaskId);
       if (dragIndex === -1) return;
 
@@ -119,12 +194,17 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       // Update in database - the hook will trigger a re-render with new data
       void window.electronAPI.task.update(dragTaskId, { listPosition: newPosition });
     },
-    [sortedTasks]
+    [sortedTasks, sortMode]
   );
 
   // Handle moving task up in the list
   const handleMoveUp = useCallback(
     (taskId: string) => {
+      // Manual reordering should reset sort to manual mode
+      if (sortMode !== 'manual') {
+        setSortMode('manual');
+      }
+
       const currentIndex = sortedTasks.findIndex((t) => t.id === taskId);
       if (currentIndex <= 0) return; // Already at top
 
@@ -147,12 +227,17 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
       void window.electronAPI.task.update(taskId, { listPosition: newPosition });
     },
-    [sortedTasks]
+    [sortedTasks, sortMode]
   );
 
   // Handle moving task down in the list
   const handleMoveDown = useCallback(
     (taskId: string) => {
+      // Manual reordering should reset sort to manual mode
+      if (sortMode !== 'manual') {
+        setSortMode('manual');
+      }
+
       const currentIndex = sortedTasks.findIndex((t) => t.id === taskId);
       if (currentIndex === -1 || currentIndex >= sortedTasks.length - 1) return; // Already at bottom
 
@@ -175,7 +260,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
       void window.electronAPI.task.update(taskId, { listPosition: newPosition });
     },
-    [sortedTasks]
+    [sortedTasks, sortMode]
   );
 
   if (tasksLoading || statesLoading) {
@@ -213,40 +298,83 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
     );
   }
 
+  const handleSortChange = (event: SelectChangeEvent) => {
+    setSortMode(event.target.value as SortMode);
+  };
+
   return (
     <>
       <ListTaskDragLayer />
       <Box
         sx={{
+          display: 'flex',
+          flexDirection: 'column',
           height: '100%',
-          overflow: 'auto',
-          p: 2,
+          overflow: 'hidden',
         }}
       >
-        {sortedTasks.map((task, index) => {
-          const state = stateMap.get(task.stateId);
-          const isCompleted =
-            state?.name.toLowerCase() === 'completed' || state?.name.toLowerCase() === 'done';
+        {/* Sort controls header */}
+        <Box
+          sx={{
+            px: 2,
+            pt: 2,
+            pb: 1,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            flexShrink: 0,
+          }}
+        >
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel id="sort-select-label">Sort by</InputLabel>
+            <Select
+              labelId="sort-select-label"
+              value={sortMode}
+              label="Sort by"
+              onChange={handleSortChange}
+            >
+              <MenuItem value="manual">Manual Order</MenuItem>
+              <MenuItem value="created">Created Date</MenuItem>
+              <MenuItem value="modified">Modified Date</MenuItem>
+              <MenuItem value="priority">Priority</MenuItem>
+              <MenuItem value="state">State</MenuItem>
+              <MenuItem value="type">Type</MenuItem>
+            </Select>
+          </FormControl>
+        </Box>
 
-          return (
-            <DraggableTaskListCard
-              key={task.id}
-              task={task}
-              state={state}
-              isSelected={selectedTaskId === task.id}
-              isCompleted={isCompleted}
-              projectId={projectId}
-              index={index}
-              onSelect={() => onTaskSelect(task.id)}
-              onDoubleClick={() => onTaskDoubleClick?.(task.id)}
-              onReorder={handleReorder}
-              onMoveUp={() => handleMoveUp(task.id)}
-              onMoveDown={() => handleMoveDown(task.id)}
-              canMoveUp={index > 0}
-              canMoveDown={index < sortedTasks.length - 1}
-            />
-          );
-        })}
+        {/* Task list */}
+        <Box
+          sx={{
+            flex: 1,
+            overflow: 'auto',
+            p: 2,
+          }}
+        >
+          {sortedTasks.map((task, index) => {
+            const state = stateMap.get(task.stateId);
+            const isCompleted =
+              state?.name.toLowerCase() === 'completed' || state?.name.toLowerCase() === 'done';
+
+            return (
+              <DraggableTaskListCard
+                key={task.id}
+                task={task}
+                state={state}
+                isSelected={selectedTaskId === task.id}
+                isCompleted={isCompleted}
+                projectId={projectId}
+                index={index}
+                onSelect={() => onTaskSelect(task.id)}
+                onDoubleClick={() => onTaskDoubleClick?.(task.id)}
+                onReorder={handleReorder}
+                onMoveUp={() => handleMoveUp(task.id)}
+                onMoveDown={() => handleMoveDown(task.id)}
+                canMoveUp={index > 0}
+                canMoveDown={index < sortedTasks.length - 1}
+              />
+            );
+          })}
+        </Box>
       </Box>
     </>
   );

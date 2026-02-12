@@ -110,6 +110,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
         projectId={projectId}
         viewMode={viewMode}
         onViewModeToggle={handleViewModeToggle}
+        onTaskCreated={handleTaskSelect}
       />
 
       {/* Two-panel layout: main content + task detail */}

@@ -20,6 +20,7 @@ const MOCK_PROJECT_ID = '550e8400-e29b-41d4-a716-446655440000';
 jest.mock('../../../hooks/useTasks', () => ({
   useProjectTasks: () => ({ tasks: [], loading: false }),
   useProjectStates: () => ({ states: [], loading: false }),
+  useProjectTypes: () => ({ types: [], loading: false }),
 }));
 
 describe('TaskListView', () => {
