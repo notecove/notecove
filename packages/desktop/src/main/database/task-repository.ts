@@ -561,6 +561,36 @@ export class TaskRepository {
       // Preserve deleted state from database if already deleted (same as notes)
       const deletedState = existingTask.deleted ? true : input.deleted;
 
+      // Validate state exists if being updated (prevent LEFT JOIN failure in getTask)
+      if (input.stateId !== null && input.stateId !== existingTask.stateId) {
+        const stateExists = await this.adapter.get<{ id: string }>(
+          'SELECT id FROM project_states WHERE id = ? AND project_id = ?',
+          [input.stateId, input.projectId]
+        );
+        if (!stateExists) {
+          // State not synced yet - throw error so ActivitySync retries
+          console.log(
+            `[TaskRepository] Task ${input.id} update waiting for state ${input.stateId} - ActivitySync will retry`
+          );
+          throw new Error(`State ${input.stateId} does not exist for project ${input.projectId}`);
+        }
+      }
+
+      // Validate type exists if being updated (prevent LEFT JOIN failure in getTask)
+      if (input.typeId !== null && input.typeId !== existingTask.typeId) {
+        const typeExists = await this.adapter.get<{ id: string }>(
+          'SELECT id FROM project_types WHERE id = ? AND project_id = ?',
+          [input.typeId, input.projectId]
+        );
+        if (!typeExists) {
+          // Type not synced yet - throw error so ActivitySync retries
+          console.log(
+            `[TaskRepository] Task ${input.id} update waiting for type ${input.typeId} - ActivitySync will retry`
+          );
+          throw new Error(`Type ${input.typeId} does not exist for project ${input.projectId}`);
+        }
+      }
+
       // Update note record
       await this.adapter.exec(
         `UPDATE notes SET title = ?, folder_id = ?, modified = ?, deleted = ?, pinned = ?, content_preview = ?, content_text = ?

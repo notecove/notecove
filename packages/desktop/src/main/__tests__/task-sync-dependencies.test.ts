@@ -252,4 +252,177 @@ describe('Task Sync with Missing Dependencies', () => {
     expect(result?.typeId).toBeNull();
     expect(result?.typeName).toBeNull();
   });
+
+  it('should throw error when updating to missing state', async () => {
+    // Setup: Create task with valid state, then try to update to missing state
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    // Insert project
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'Test Project', 'TEST', null, Date.now(), Date.now(), 0]
+    );
+
+    // Insert initial state
+    const initialStateId = 'state-todo';
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [initialStateId, projectId, 'Todo', 0, '#808080', 0]
+    );
+
+    // Create task with initial state
+    const taskInput = {
+      id: taskId,
+      title: 'Test Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content',
+      projectId,
+      stateId: initialStateId,
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      color: null as TaskColor | null,
+      parentTaskId: null as string | null,
+    };
+
+    await taskRepo.upsertTaskFromSync(taskInput);
+
+    // Now try to update to a state that doesn't exist
+    const updateInput = {
+      ...taskInput,
+      stateId: 'state-doing', // This state doesn't exist
+      modified: Date.now(),
+    };
+
+    // Should throw error because state doesn't exist
+    await expect(taskRepo.upsertTaskFromSync(updateInput)).rejects.toThrow(
+      /State .* does not exist/
+    );
+  });
+
+  it('should throw error when updating to missing type', async () => {
+    // Setup: Create task without type, then try to update to missing type
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    // Insert project
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'Test Project', 'TEST', null, Date.now(), Date.now(), 0]
+    );
+
+    // Insert state
+    const stateId = 'state-todo';
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [stateId, projectId, 'Todo', 0, '#808080', 0]
+    );
+
+    // Create task without type
+    const taskInput = {
+      id: taskId,
+      title: 'Test Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content',
+      projectId,
+      stateId,
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      color: null as TaskColor | null,
+      parentTaskId: null as string | null,
+    };
+
+    await taskRepo.upsertTaskFromSync(taskInput);
+
+    // Now try to update to a type that doesn't exist
+    const updateInput = {
+      ...taskInput,
+      typeId: 'type-bug', // This type doesn't exist
+      modified: Date.now(),
+    };
+
+    // Should throw error because type doesn't exist
+    await expect(taskRepo.upsertTaskFromSync(updateInput)).rejects.toThrow(
+      /Type .* does not exist/
+    );
+  });
+
+  it('should succeed when updating to existing state', async () => {
+    // Setup: Create task with one state, then update to another existing state
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    // Insert project
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'Test Project', 'TEST', null, Date.now(), Date.now(), 0]
+    );
+
+    // Insert two states
+    const todoStateId = 'state-todo';
+    const doingStateId = 'state-doing';
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [todoStateId, projectId, 'Todo', 0, '#808080', 0]
+    );
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [doingStateId, projectId, 'Doing', 1, '#0066ff', 0]
+    );
+
+    // Create task with todo state
+    const taskInput = {
+      id: taskId,
+      title: 'Test Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content',
+      projectId,
+      stateId: todoStateId,
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      color: null as TaskColor | null,
+      parentTaskId: null as string | null,
+    };
+
+    await taskRepo.upsertTaskFromSync(taskInput);
+
+    // Update to doing state (which exists)
+    const updateInput = {
+      ...taskInput,
+      stateId: doingStateId,
+      modified: Date.now(),
+    };
+
+    const result = await taskRepo.upsertTaskFromSync(updateInput);
+
+    expect(result).not.toBeNull();
+    expect(result?.stateId).toBe(doingStateId);
+    expect(result?.stateName).toBe('Doing');
+    expect(result?.stateColor).toBe('#0066ff');
+  });
 });
