@@ -61,7 +61,7 @@ export function TaskPickerDialog({
   // Filter out excluded tasks
   const filteredTasks = useMemo(() => {
     const excludeSet = new Set(excludeTaskIds);
-    return tasks.filter((t) => !excludeSet.has(t.id));
+    return tasks.filter((t) => t && t.id && !excludeSet.has(t.id));
   }, [tasks, excludeTaskIds]);
 
   const handleSelect = (task: TaskCache) => {

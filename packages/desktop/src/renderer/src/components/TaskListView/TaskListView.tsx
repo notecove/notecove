@@ -58,6 +58,12 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
     const completeTasks: TaskCache[] = [];
 
     tasks.forEach((task) => {
+      // Defensive: skip null/undefined tasks (data integrity issue during sync)
+      if (!task || !task.id) {
+        console.warn('[TaskListView] Skipping invalid task in tasks array:', task);
+        return;
+      }
+
       const state = stateMap.get(task.stateId);
       if (state?.name.toLowerCase() === 'completed' || state?.name.toLowerCase() === 'done') {
         completeTasks.push(task);
