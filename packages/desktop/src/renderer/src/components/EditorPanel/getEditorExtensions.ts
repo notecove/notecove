@@ -21,6 +21,7 @@ import { TriStateTaskItem } from './extensions/TriStateTaskItem';
 import { WebLink } from './extensions/WebLink';
 import { CommentMark } from './extensions/CommentMark';
 import { NotecoveImage } from './extensions/Image';
+import { NotecovePDF } from './extensions/PDF';
 import { OEmbedUnfurl } from './extensions/OEmbedUnfurl';
 import {
   NotecoveTable,
@@ -55,6 +56,8 @@ export interface EditorExtensionCallbacks {
   getCurrentNoteId: () => string | null;
   /** Called when "Browse all emojis" button is clicked in autocomplete */
   onEmojiPickerOpen: () => void;
+  /** Called when a PDF attachment is clicked to open viewer */
+  onPDFOpen?: (attachmentId: string, sdId: string) => void;
 }
 
 /**
@@ -132,6 +135,10 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     }),
     // Add NotecoveImage extension for image display
     NotecoveImage,
+    // Add NotecovePDF extension for PDF attachments
+    NotecovePDF.configure({
+      onOpenViewer: callbacks.onPDFOpen,
+    }),
     // Add OEmbedUnfurl extension for link preview cards
     OEmbedUnfurl,
     // Add Table extensions for table support
