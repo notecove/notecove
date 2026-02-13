@@ -97,8 +97,11 @@ export class SchemaRepository {
     // Profile presence cache for Stale Sync UI
     await this.adapter.exec(SCHEMA_SQL.profilePresenceCache);
 
-    // Images table for image metadata (v8)
+    // Images table for image metadata (v8) - deprecated in v22
     await this.adapter.exec(SCHEMA_SQL.images);
+
+    // Attachments table for all attachment types (v22) - replaces images
+    await this.adapter.exec(SCHEMA_SQL.attachments);
 
     // Comment tables for note comments (v9)
     await this.adapter.exec(SCHEMA_SQL.commentThreads);
@@ -226,6 +229,11 @@ export class SchemaRepository {
     // Migration v20 -> v21: Convert position columns to TEXT for fractional indexing
     if (fromVersion < 21) {
       await this.migrateToVersion21();
+    }
+
+    // Migration v21 -> v22: Rename images table to attachments and add new columns
+    if (fromVersion < 22) {
+      await this.migrateToVersion22();
     }
 
     // Add future migrations here following the pattern:
@@ -670,5 +678,84 @@ export class SchemaRepository {
       'Converted position and list_position columns to TEXT and assigned fractional indexes based on creation order'
     );
     console.log('[Database] Migration to v21 complete');
+  }
+
+  /**
+   * Migration to version 22:
+   * - Create attachments table with support for images, PDFs, and videos
+   * - Migrate existing image records from images table to attachments table
+   * - Add type column, deleted_at column, and type-specific fields
+   * - Handle both legacy ordinal IDs and base32 IDs
+   * - Keep images table for backward compatibility during transition
+   */
+  private async migrateToVersion22(): Promise<void> {
+    console.log(
+      '[Database] Migrating to v22: Creating attachments table and migrating images data'
+    );
+
+    // Create the attachments table
+    await this.adapter.exec(SCHEMA_SQL.attachments);
+    console.log('[Database] Created attachments table');
+
+    // Check if images table exists and has data
+    const imageCount = await this.adapter.get<{ count: number }>(
+      `SELECT COUNT(*) as count FROM sqlite_master WHERE type='table' AND name='images'`
+    );
+
+    if (imageCount && imageCount.count > 0) {
+      // Get all existing images
+      const images = await this.adapter.all<{
+        id: string;
+        sd_id: string;
+        filename: string;
+        mime_type: string;
+        width: number | null;
+        height: number | null;
+        size: number;
+        created: number;
+      }>('SELECT * FROM images');
+
+      console.log(`[Database] Found ${images.length} images to migrate`);
+
+      // Migrate each image to attachments table
+      for (const image of images) {
+        await this.adapter.exec(
+          `INSERT OR IGNORE INTO attachments (
+            id, sd_id, filename, mime_type, type, size, created, deleted_at,
+            width, height,
+            page_count, pdf_title, pdf_author,
+            duration, codec
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            image.id,
+            image.sd_id,
+            image.filename,
+            image.mime_type,
+            'image', // type
+            image.size,
+            image.created,
+            null, // deleted_at
+            image.width,
+            image.height,
+            null, // page_count
+            null, // pdf_title
+            null, // pdf_author
+            null, // duration
+            null, // codec
+          ]
+        );
+      }
+
+      console.log(`[Database] Migrated ${images.length} images to attachments table`);
+    } else {
+      console.log('[Database] No images table found or no images to migrate');
+    }
+
+    // Record the migration
+    await this.recordVersion(
+      22,
+      'Created attachments table and migrated images data with support for PDFs and videos'
+    );
+    console.log('[Database] Migration to v22 complete');
   }
 }

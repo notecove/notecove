@@ -577,6 +577,74 @@ export interface ImageCacheOperations {
 }
 
 /**
+ * Attachment cache operations
+ * Replaces ImageCacheOperations for all attachment types (images, PDFs, videos)
+ * @see plans/task-attachments/PLAN.md
+ */
+export interface AttachmentCacheOperations {
+  /**
+   * Insert or update an attachment in the cache
+   */
+  upsertAttachment(attachment: AttachmentCache): Promise<void>;
+
+  /**
+   * Get an attachment by ID
+   */
+  getAttachment(attachmentId: string): Promise<AttachmentCache | null>;
+
+  /**
+   * Get all attachments for a storage directory
+   */
+  getAttachmentsBySd(sdId: string): Promise<AttachmentCache[]>;
+
+  /**
+   * Get all non-deleted attachments for a storage directory
+   */
+  getActiveAttachmentsBySd(sdId: string): Promise<AttachmentCache[]>;
+
+  /**
+   * Get all deleted attachments (for garbage collection)
+   */
+  getDeletedAttachments(sdId?: string, olderThanDays?: number): Promise<AttachmentCache[]>;
+
+  /**
+   * Mark an attachment for deletion (soft delete)
+   */
+  markAttachmentDeleted(attachmentId: string): Promise<void>;
+
+  /**
+   * Unmark an attachment (restore from soft deletion)
+   */
+  unmarkAttachmentDeleted(attachmentId: string): Promise<void>;
+
+  /**
+   * Permanently delete an attachment from the cache
+   */
+  deleteAttachment(attachmentId: string): Promise<void>;
+
+  /**
+   * Permanently delete all attachments marked for deletion older than threshold
+   * Returns array of deleted attachment IDs
+   */
+  deleteMarkedAttachments(olderThanDays: number): Promise<string[]>;
+
+  /**
+   * Check if an attachment exists in the cache
+   */
+  attachmentExists(attachmentId: string): Promise<boolean>;
+
+  /**
+   * Get total size of all attachments in a sync directory
+   */
+  getAttachmentStorageSize(sdId: string): Promise<number>;
+
+  /**
+   * Get count of attachments in a sync directory
+   */
+  getAttachmentCount(sdId: string): Promise<number>;
+}
+
+/**
  * Profile presence cache operations
  * @see plans/stale-sync-ux/PROFILE-PRESENCE.md
  */
@@ -731,6 +799,7 @@ export interface Database
     FolderSyncStateOperations,
     ProfilePresenceCacheOperations,
     ImageCacheOperations,
+    AttachmentCacheOperations,
     CommentCacheOperations {
   /**
    * Get the underlying adapter
