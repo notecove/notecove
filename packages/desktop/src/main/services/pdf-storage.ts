@@ -96,33 +96,28 @@ export class PDFStorageService {
    * Generates a PNG thumbnail from the first page of the PDF
    * @param pdfPath Path to PDF file
    * @param outputPath Path where thumbnail should be saved
-   * @param maxWidth Maximum width of thumbnail (maintains aspect ratio)
    * @returns True if successful, false otherwise
    */
-  async generateThumbnail(
-    pdfPath: string,
-    outputPath: string,
-    maxWidth = 300
-  ): Promise<boolean> {
+  async generateThumbnail(pdfPath: string, outputPath: string): Promise<boolean> {
     try {
       // Convert first page to PNG
       const pngPages = await pdfToPng(pdfPath, {
         outputFolder: path.dirname(outputPath),
-        outputFilesPattern: path.basename(outputPath, '.png'),
         pagesToProcess: [1], // Only first page
-        strictPagesToProcess: false,
         verbosityLevel: 0,
         disableFontFace: true, // Faster rendering
       });
 
-      if (pngPages.length > 0) {
+      if (pngPages && pngPages.length > 0 && pngPages[0]) {
         const thumbnailData = pngPages[0].content;
 
-        // Write thumbnail to output path
-        await fs.writeFile(outputPath, thumbnailData);
+        if (thumbnailData) {
+          // Write thumbnail to output path
+          await fs.writeFile(outputPath, thumbnailData);
 
-        console.log(`[PDF Storage] Generated thumbnail: ${outputPath}`);
-        return true;
+          console.log(`[PDF Storage] Generated thumbnail: ${outputPath}`);
+          return true;
+        }
       }
 
       console.warn(`[PDF Storage] No thumbnail generated for: ${pdfPath}`);
@@ -181,14 +176,14 @@ export class PDFStorageService {
     // Read the metadata file that was just written
     const metadataPath = mediaStorage.getMediaMetadataPath(itemType, itemId, actualAttachmentId);
     const metadataJson = await fs.readFile(metadataPath, 'utf-8');
-    const metadata: MediaMetadata = JSON.parse(metadataJson);
+    const metadata = JSON.parse(metadataJson) as MediaMetadata;
 
     // Extend metadata with PDF-specific fields
     const extendedMetadata: MediaMetadata = {
       ...metadata,
       pageCount: pdfMetadata.pageCount,
-      pdfTitle: pdfMetadata.title,
-      pdfAuthor: pdfMetadata.author,
+      ...(pdfMetadata.title && { pdfTitle: pdfMetadata.title }),
+      ...(pdfMetadata.author && { pdfAuthor: pdfMetadata.author }),
     };
 
     // Write extended metadata back to file
@@ -225,7 +220,7 @@ export class PDFStorageService {
     // Generate thumbnail asynchronously (non-blocking)
     const itemPath = mediaStorage.getItemMediaPath(itemType, itemId);
     const thumbnailPath = path.join(itemPath, `${actualAttachmentId}_thumb.jpg`);
-    this.generateThumbnail(filePath, thumbnailPath, 300).catch((error) => {
+    this.generateThumbnail(filePath, thumbnailPath).catch((error) => {
       console.error(`[PDF Storage] Thumbnail generation failed for ${actualAttachmentId}:`, error);
     });
 

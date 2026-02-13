@@ -13,7 +13,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { ImageCache } from '@notecove/shared';
-import { ImageStorage, isSupportedMimeType, SyncDirectoryStructure } from '@notecove/shared';
+import { ImageStorage, isSupportedMimeTypeLegacy as isSupportedMimeType, SyncDirectoryStructure } from '@notecove/shared';
 import { ThumbnailGenerator, type ThumbnailResult } from '../../thumbnail';
 import { ImageCleanupManager, type CleanupStats } from '../../image-cleanup-manager';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';

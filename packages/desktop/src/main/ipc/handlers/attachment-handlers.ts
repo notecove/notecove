@@ -363,6 +363,10 @@ function handlePickAndAddPdf(
     }
 
     const filePath = result.filePaths[0];
+    if (!filePath) {
+      return null;
+    }
+
     const pdfService = new PDFStorageService(database, getActivityLogger);
 
     const pdfResult = await pdfService.storePDF({
@@ -416,11 +420,11 @@ function handleGetPdfPath(ctx: HandlerContext) {
       label: sd.name,
     });
 
-    const itemPath =
+    const itemPaths =
       itemType === 'note'
-        ? sdStructure.getNotePath(itemId)
-        : sdStructure.getTaskPath(itemId);
-    const attachmentsPath = fsAdapter.joinPath(itemPath, 'attachments');
+        ? sdStructure.getNotePaths(itemId)
+        : sdStructure.getTaskPaths(itemId);
+    const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
     const pdfPath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}.pdf`);
 
     // Check if file exists
@@ -515,11 +519,11 @@ function handleGetThumbnailPath(ctx: HandlerContext) {
       label: sd.name,
     });
 
-    const itemPath =
+    const itemPaths =
       itemType === 'note'
-        ? sdStructure.getNotePath(itemId)
-        : sdStructure.getTaskPath(itemId);
-    const attachmentsPath = fsAdapter.joinPath(itemPath, 'attachments');
+        ? sdStructure.getNotePaths(itemId)
+        : sdStructure.getTaskPaths(itemId);
+    const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
     const thumbnailPath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}_thumb.jpg`);
 
     // Check if thumbnail exists

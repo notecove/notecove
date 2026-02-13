@@ -21,7 +21,7 @@ import {
   ImageStorage,
   getMimeTypeFromExtension,
   getExtensionFromMimeType,
-  isSupportedMimeType,
+  isSupportedMimeTypeLegacy as isSupportedMimeType,
   SyncDirectoryStructure,
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';

@@ -2,7 +2,6 @@
  * Tests for PDF Attachment IPC Handlers
  */
 
-import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import type { HandlerContext } from '../types';
 import type { Database, ActivityLogger } from '@notecove/shared';
 
@@ -34,7 +33,7 @@ describe('PDF Attachment IPC Handlers', () => {
   let mockContext: HandlerContext;
   let mockDatabase: jest.Mocked<Database>;
   let mockActivityLogger: jest.Mocked<ActivityLogger>;
-  let getActivityLogger: jest.Mock<(sdId: string) => ActivityLogger | undefined>;
+  let getActivityLogger: jest.Mock<ActivityLogger | undefined, [string]>;
 
   beforeEach(() => {
     // Create mock database
@@ -47,14 +46,14 @@ describe('PDF Attachment IPC Handlers', () => {
     // Create mock context
     mockContext = {
       database: mockDatabase,
-    } as HandlerContext;
+    } as unknown as HandlerContext;
 
     // Create mock activity logger
     mockActivityLogger = {
       recordActivity: jest.fn(),
     } as unknown as jest.Mocked<ActivityLogger>;
 
-    getActivityLogger = jest.fn(() => mockActivityLogger);
+    getActivityLogger = jest.fn<ActivityLogger | undefined, [string]>(() => mockActivityLogger);
 
     // Reset all mocks
     jest.clearAllMocks();

@@ -5,7 +5,6 @@
  * These unit tests focus on service logic and error handling.
  */
 
-import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { PDFStorageService } from '../pdf-storage';
 import type { Database, ActivityLogger } from '@notecove/shared';
 
@@ -13,7 +12,7 @@ describe('PDFStorageService', () => {
   let service: PDFStorageService;
   let mockDatabase: jest.Mocked<Database>;
   let mockActivityLogger: jest.Mocked<ActivityLogger>;
-  let getActivityLogger: jest.Mock<(sdId: string) => ActivityLogger | undefined>;
+  let getActivityLogger: jest.Mock<ActivityLogger | undefined, [string]>;
 
   beforeEach(() => {
     // Create mock database
@@ -29,7 +28,7 @@ describe('PDFStorageService', () => {
       recordActivity: jest.fn(),
     } as unknown as jest.Mocked<ActivityLogger>;
 
-    getActivityLogger = jest.fn(() => mockActivityLogger);
+    getActivityLogger = jest.fn<ActivityLogger | undefined, [string]>(() => mockActivityLogger);
 
     // Create service instance
     service = new PDFStorageService(mockDatabase, getActivityLogger);
@@ -98,11 +97,7 @@ describe('PDFStorageService', () => {
 
   describe('generateThumbnail', () => {
     it('should handle file errors gracefully', async () => {
-      const result = await service.generateThumbnail(
-        '/nonexistent/file.pdf',
-        '/tmp/thumbnail.png',
-        300
-      );
+      const result = await service.generateThumbnail('/nonexistent/file.pdf', '/tmp/thumbnail.png');
 
       // Should return false but not throw
       expect(result).toBe(false);
@@ -111,8 +106,7 @@ describe('PDFStorageService', () => {
     it('should handle invalid PDF files gracefully', async () => {
       const result = await service.generateThumbnail(
         '/path/to/corrupted.pdf',
-        '/tmp/thumbnail.png',
-        300
+        '/tmp/thumbnail.png'
       );
 
       // Should return false but not throw
