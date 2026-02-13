@@ -126,6 +126,47 @@ final class ActivityLoggerTests: XCTestCase {
         XCTAssertEqual(nextSequence, 2, "Should continue sequence from legacy method")
     }
 
+    func testTaskActivityConvenienceMethods() throws {
+        let taskId = "test-task-convenience"
+
+        // Use task convenience method
+        let sequenceNumber = activityLogger.getNextSequenceNumber(forTask: taskId)
+        activityLogger.recordTaskActivity(taskId: taskId, sequenceNumber: sequenceNumber)
+
+        XCTAssertEqual(sequenceNumber, 1, "Task convenience method should work")
+
+        // Verify it's tracked the same as generic method
+        let nextSequence = activityLogger.getNextSequenceNumber(itemType: .task, itemId: taskId)
+        XCTAssertEqual(nextSequence, 2, "Should continue sequence from convenience method")
+    }
+
+    func testMixedNoteAndTaskActivities() throws {
+        let noteId = "test-note-mixed"
+        let taskId = "test-task-mixed"
+
+        // Record activities for both notes and tasks in mixed order
+        let noteSeq1 = activityLogger.getNextSequenceNumber(for: noteId)
+        activityLogger.recordNoteActivity(noteId: noteId, sequenceNumber: noteSeq1)
+
+        let taskSeq1 = activityLogger.getNextSequenceNumber(forTask: taskId)
+        activityLogger.recordTaskActivity(taskId: taskId, sequenceNumber: taskSeq1)
+
+        let noteSeq2 = activityLogger.getNextSequenceNumber(for: noteId)
+        activityLogger.recordNoteActivity(noteId: noteId, sequenceNumber: noteSeq2)
+
+        let taskSeq2 = activityLogger.getNextSequenceNumber(forTask: taskId)
+        activityLogger.recordTaskActivity(taskId: taskId, sequenceNumber: taskSeq2)
+
+        // Verify sequences are independent
+        XCTAssertEqual(noteSeq1, 1)
+        XCTAssertEqual(taskSeq1, 1)
+        XCTAssertEqual(noteSeq2, 2)
+        XCTAssertEqual(taskSeq2, 2)
+
+        // Verify line count includes both
+        XCTAssertEqual(activityLogger.lineCount, 4, "Should have 4 total activity lines")
+    }
+
     // MARK: - Compaction State Tests
 
     func testLineCountStartsAtZeroAfterReset() {

@@ -265,6 +265,21 @@ class ActivityLogger {
         return getNextSequenceNumber(itemType: .note, itemId: noteId)
     }
 
+    /// Record task activity (convenience method)
+    /// - Parameters:
+    ///   - taskId: The task ID that was modified
+    ///   - sequenceNumber: The sequence number of this update
+    func recordTaskActivity(taskId: String, sequenceNumber: Int) {
+        recordActivity(itemType: .task, itemId: taskId, sequenceNumber: sequenceNumber)
+    }
+
+    /// Get the next sequence number for a task (convenience method)
+    /// - Parameter taskId: The task ID
+    /// - Returns: The next sequence number to use
+    func getNextSequenceNumber(forTask taskId: String) -> Int {
+        return getNextSequenceNumber(itemType: .task, itemId: taskId)
+    }
+
     /// Get the path to this instance's activity log
     func getLogPath() -> URL? {
         return logFileURL

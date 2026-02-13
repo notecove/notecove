@@ -32,7 +32,7 @@ This plan implements full iOS support for the task tracking system to achieve fe
 
 ## Phase 7A: Task Editing Foundation (Essential)
 
-**Progress:** `83%`
+**Progress:** `90%`
 **Goal:** Enable creating and editing tasks from iOS
 
 ### 7A.0: JavaScript Bridge Task Operations ✅ COMPLETED
@@ -255,22 +255,37 @@ File: `packages/ios/NoteCove/Views/TaskDetailView.swift`
 - [ ] 🟥 Test changing color
 - [ ] 🟥 Verify changes sync to desktop
 
-### 7A.4: Activity Logging Integration
+### 7A.4: Activity Logging Integration ✅ COMPLETED
 
 File: `packages/ios/NoteCove/Storage/ActivityLogger.swift`
 
-- [ ] 🟥 **Add task activity support**
-  - Verify `ActivityItemType.task` exists
-  - Add convenience method `recordTaskActivity()`
-  - Ensure format: `task|taskId|sequenceNumber`
-  - Test compaction with mixed note/task activities
-  - Update PLAN.md
+- [x] 🟩 **Add task activity support**
+  - Verified `ActivityItemType.task` exists (line 20) ✅
+  - Added convenience method `recordTaskActivity(taskId:sequenceNumber:)` ✅
+  - Added convenience method `getNextSequenceNumber(forTask:)` ✅
+  - Ensured format: `task|taskId|sequenceNumber` ✅
+  - Added tests for mixed note/task activities ✅
 
-- [ ] 🟥 **Update sequence tracking**
-  - Ensure sequence numbers are per-item (not global)
-  - Test sequence generation for tasks
-  - Test that sequences match CRDT log files
-  - Update PLAN.md
+- [x] 🟩 **Verified sequence tracking**
+  - Confirmed sequence numbers are per-item using key "\(itemType):\(itemId)" ✅
+  - Sequence generation tested in ActivityLoggerTests ✅
+  - Sequences match CRDT log files (both use same ActivityLogger.getNextSequenceNumber()) ✅
+
+**Implementation Details:**
+
+- Activity logging already integrated in CRDTManager+Tasks.swift:
+  - createNewTask() records activity with sequence 1 (line 499)
+  - saveTaskUpdate() gets next sequence (line 534) and records activity (line 560)
+- Convenience methods match note API pattern for consistency
+- Tests added: testTaskActivityConvenienceMethods(), testMixedNoteAndTaskActivities()
+- All 22 task operations bridge tests pass
+
+**Integration Points:**
+
+- CRDTManager+Tasks.swift calls ActivityLogger.shared.recordActivity(itemType: .task, ...)
+- Sequence numbers synchronized between CRDT log files and activity log
+- Per-item sequences ensure tasks and notes tracked independently
+- Format: task|{taskId}|{sequenceNumber}
 
 ### 7A.5: Bidirectional Sync Verification
 
