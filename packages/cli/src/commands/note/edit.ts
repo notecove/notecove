@@ -1,0 +1,105 @@
+import { Command } from 'commander';
+import { getConfigOrFail, getClient } from '../../utils/index.js';
+import chalk from 'chalk';
+import fs from 'fs';
+
+type ContentFormat = 'text' | 'markdown' | 'json';
+
+interface EditNoteOptions {
+  title?: string;
+  content?: string;
+  contentFile?: string;
+  append?: string;
+  appendFile?: string;
+  format?: string;
+  json?: boolean;
+}
+
+export const editCommand = new Command('edit')
+  .description('Edit a note')
+  .argument('<id>', 'Note ID (full or prefix)')
+  .option('--title <title>', 'New title')
+  .option('--content <text>', 'Replace content')
+  .option('--content-file <path>', 'Replace content from file')
+  .option('--append <text>', 'Append content')
+  .option('--append-file <path>', 'Append content from file')
+  .option(
+    '--format <format>',
+    'Content format: text, markdown, json',
+    'markdown'
+  )
+  .option('--json', 'Output as JSON')
+  .action(async (id: string, options: EditNoteOptions) => {
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    try {
+      // Validate mutually exclusive options
+      const contentSources = [
+        options.content,
+        options.contentFile,
+        options.append,
+        options.appendFile,
+      ].filter(Boolean).length;
+
+      if (contentSources > 1) {
+        console.error(
+          chalk.red(
+            'Error: Can only specify one of --content, --content-file, --append, or --append-file'
+          )
+        );
+        process.exit(1);
+      }
+
+      let content: string | undefined;
+      let appendContent: string | undefined;
+
+      // Read content from file if specified
+      if (options.contentFile) {
+        try {
+          content = fs.readFileSync(options.contentFile, 'utf-8');
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(chalk.red(`Failed to read file ${options.contentFile}:`), message);
+          process.exit(1);
+        }
+      } else if (options.content) {
+        content = options.content;
+      }
+
+      // Read append content from file if specified
+      if (options.appendFile) {
+        try {
+          appendContent = fs.readFileSync(options.appendFile, 'utf-8');
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(chalk.red(`Failed to read file ${options.appendFile}:`), message);
+          process.exit(1);
+        }
+      } else if (options.append) {
+        appendContent = options.append;
+      }
+
+      const contentFormat = (options.format || 'markdown') as ContentFormat;
+
+      const note = await client.updateNote(id, {
+        title: options.title,
+        content,
+        appendContent,
+        contentFormat,
+      });
+
+      if (options.json) {
+        console.log(JSON.stringify(note, null, 2));
+        return;
+      }
+
+      console.log(chalk.green('✓ Note updated successfully'));
+      console.log(chalk.dim(`ID: ${note.id}`));
+      console.log(chalk.bold(note.title));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red('Failed to edit note:'), message);
+      process.exit(1);
+    }
+  });

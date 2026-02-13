@@ -4,6 +4,7 @@ import { profilesCommand } from './commands/profiles.js';
 import { initCommand } from './commands/init.js';
 import { debugCommand } from './commands/debug.js';
 import { taskCommand } from './commands/task/index.js';
+import { noteCommand } from './commands/note/index.js';
 import { projectCommand } from './commands/project/index.js';
 import { setVerbose } from './utils/logger.js';
 
@@ -20,6 +21,7 @@ program.addCommand(profilesCommand);
 program.addCommand(initCommand);
 program.addCommand(debugCommand);
 program.addCommand(taskCommand);
+program.addCommand(noteCommand);
 program.addCommand(projectCommand);
 
 program.parse();

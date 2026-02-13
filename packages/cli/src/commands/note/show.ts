@@ -1,0 +1,62 @@
+import { Command } from 'commander';
+import { getConfigOrFail, getClient } from '../../utils/index.js';
+import chalk from 'chalk';
+
+type ContentFormat = 'text' | 'markdown' | 'json';
+
+interface ShowNoteOptions {
+  json?: boolean;
+  format?: string;
+}
+
+export const showCommand = new Command('show')
+  .description('Show note details')
+  .argument('<id>', 'Note ID (full or prefix)')
+  .option('--json', 'Output as JSON')
+  .option(
+    '--format <format>',
+    'Content format: text (plain), markdown (with formatting), json (raw structure)',
+    'markdown'
+  )
+  .action(async (id: string, options: ShowNoteOptions) => {
+    const contentFormat = (options.format || 'markdown') as ContentFormat;
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    try {
+      const note = await client.getNote(id, contentFormat);
+
+      if (options.json) {
+        console.log(JSON.stringify(note, null, 2));
+        return;
+      }
+
+      console.log(chalk.bold(`\n${note.title}\n`));
+      console.log(chalk.dim(`ID: ${note.id}`));
+      if (note.folderId) {
+        console.log(chalk.dim(`Folder: ${note.folderId}`));
+      }
+      console.log('');
+      console.log(`Created:  ${new Date(note.created).toLocaleString()}`);
+      console.log(`Modified: ${new Date(note.modified).toLocaleString()}`);
+
+      if (note.pinned) {
+        console.log(chalk.yellow('\n📌 Pinned'));
+      }
+
+      // Show content based on format
+      if (contentFormat === 'json' && note.contentJson) {
+        console.log('');
+        console.log(chalk.bold('Content (JSON):'));
+        console.log(JSON.stringify(note.contentJson, null, 2));
+      } else if (note.content) {
+        console.log('');
+        console.log(chalk.bold('Content:'));
+        console.log(note.content);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red('Failed to get note:'), message);
+      process.exit(1);
+    }
+  });

@@ -1,0 +1,14 @@
+import { Command } from 'commander';
+import { listCommand } from './list.js';
+import { showCommand } from './show.js';
+import { createCommand } from './create.js';
+import { editCommand } from './edit.js';
+import { deleteCommand } from './delete.js';
+
+export const noteCommand = new Command('note')
+  .description('Note operations')
+  .addCommand(listCommand)
+  .addCommand(showCommand)
+  .addCommand(createCommand)
+  .addCommand(editCommand)
+  .addCommand(deleteCommand);
