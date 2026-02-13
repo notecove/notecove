@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import type { NoteCache } from '@notecove/shared';
 
 interface ListNoteOptions {
   folder?: string;
@@ -9,50 +10,56 @@ interface ListNoteOptions {
   json?: boolean;
 }
 
-export const listCommand = new Command('list')
-  .description('List notes')
-  .option('--folder <id>', 'Filter by folder ID')
-  .option('--limit <n>', 'Limit number of results', parseInt, 50)
-  .option('--offset <n>', 'Offset for pagination', parseInt, 0)
-  .option('--json', 'Output as JSON')
-  .action(async (options: ListNoteOptions) => {
-    const { config } = getConfigOrFail();
-    const client = await getClient(config);
+export function createListCommand() {
+  return new Command('list')
+    .description('List notes')
+    .option('--folder <id>', 'Filter by folder ID')
+    .option('--limit <n>', 'Limit number of results', (val) => parseInt(val, 10), 50)
+    .option('--offset <n>', 'Offset for pagination', (val) => parseInt(val, 10), 0)
+    .option('--json', 'Output as JSON')
+    .action(async (options: ListNoteOptions) => {
+      const { config } = getConfigOrFail();
+      const client = await getClient(config);
 
-    try {
-      const result = await client.listNotes({
-        folderId: options.folder,
-        limit: options.limit,
-        offset: options.offset,
-      });
+      try {
+        const result = (await client.listNotes({
+          folderId: options.folder,
+          limit: options.limit,
+          offset: options.offset,
+        })) as { notes: NoteCache[] };
 
-      const notes = result.notes;
+        const notes = result.notes;
 
-      if (options.json) {
-        console.log(JSON.stringify(notes, null, 2));
-        return;
+        if (options.json) {
+          console.log(JSON.stringify(notes, null, 2));
+          return;
+        }
+
+        if (notes.length === 0) {
+          console.log(chalk.yellow('No notes found.'));
+          return;
+        }
+
+        console.log(chalk.bold(`\nNotes (${notes.length}):\n`));
+
+        for (const note of notes) {
+          const id = chalk.cyan(note.id.substring(0, 8));
+          const modified = new Date(note.modified).toLocaleDateString();
+          const preview = note.contentPreview
+            ? chalk.dim(
+                ` - ${note.contentPreview.substring(0, 60)}${note.contentPreview.length > 60 ? '...' : ''}`
+              )
+            : '';
+
+          console.log(`${id} ${chalk.bold(note.title)} ${chalk.gray(`(${modified})`)}${preview}`);
+        }
+        console.log();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(chalk.red('Failed to list notes:'), message);
+        process.exit(1);
       }
+    });
+}
 
-      if (notes.length === 0) {
-        console.log(chalk.yellow('No notes found.'));
-        return;
-      }
-
-      console.log(chalk.bold(`\nNotes (${notes.length}):\n`));
-
-      for (const note of notes) {
-        const id = chalk.cyan(note.id.substring(0, 8));
-        const modified = new Date(note.modified).toLocaleDateString();
-        const preview = note.contentPreview
-          ? chalk.dim(` - ${note.contentPreview.substring(0, 60)}${note.contentPreview.length > 60 ? '...' : ''}`)
-          : '';
-
-        console.log(`${id} ${chalk.bold(note.title)} ${chalk.gray(`(${modified})`)}${preview}`);
-      }
-      console.log();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(chalk.red('Failed to list notes:'), message);
-      process.exit(1);
-    }
-  });
+export const listCommand = createListCommand();

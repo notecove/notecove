@@ -1,6 +1,7 @@
-import { listCommand } from '../list';
+import { createListCommand } from '../list';
 import * as utils from '../../../utils/index';
 import type { APIClient } from '../../../client/api-client';
+import type { Command } from 'commander';
 
 // Mock dependencies
 jest.mock('../../../utils/index', () => ({
@@ -9,15 +10,22 @@ jest.mock('../../../utils/index', () => ({
 }));
 
 describe('note list command', () => {
-  let mockClient: jest.Mocked<Partial<APIClient>>;
+  let listCommand: Command;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockClient: any;
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
 
   beforeEach(() => {
+    // Create fresh command instance for each test
+    listCommand = createListCommand();
+
     // Mock client
     mockClient = {
-      listNotes: jest.fn(),
+      listNotes: jest
+        .fn<ReturnType<APIClient['listNotes']>, Parameters<APIClient['listNotes']>>()
+        .mockResolvedValue({ notes: [] }),
     };
 
     // Mock utils
@@ -97,17 +105,13 @@ describe('note list command', () => {
   });
 
   it('should output JSON when --json flag is used', async () => {
-    const mockNotes = [
-      { id: 'note-1', title: 'Note 1', modified: Date.now(), contentPreview: '' },
-    ];
+    const mockNotes = [{ id: 'note-1', title: 'Note 1', modified: Date.now(), contentPreview: '' }];
 
     mockClient.listNotes!.mockResolvedValue({ notes: mockNotes });
 
     await listCommand.parseAsync(['node', 'test', '--json']);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      expect.stringContaining('"id": "note-1"')
-    );
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "note-1"'));
   });
 
   it('should display message when no notes found', async () => {
@@ -123,10 +127,7 @@ describe('note list command', () => {
 
     await expect(listCommand.parseAsync(['node', 'test'])).rejects.toThrow('process.exit called');
 
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      'Network error'
-    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Network error');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 });

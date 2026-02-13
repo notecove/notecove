@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import type { NoteCache } from '@notecove/shared';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
@@ -24,7 +25,10 @@ export const showCommand = new Command('show')
     const client = await getClient(config);
 
     try {
-      const note = await client.getNote(id, contentFormat);
+      const note = (await client.getNote(id, contentFormat)) as NoteCache & {
+        content?: string;
+        contentJson?: unknown;
+      };
 
       if (options.json) {
         console.log(JSON.stringify(note, null, 2));

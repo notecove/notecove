@@ -1,6 +1,7 @@
-import { deleteCommand } from '../delete';
+import { createDeleteCommand } from '../delete';
 import * as utils from '../../../utils/index';
 import type { APIClient } from '../../../client/api-client';
+import type { Command } from 'commander';
 import readline from 'readline';
 
 // Mock dependencies
@@ -12,22 +13,27 @@ jest.mock('../../../utils/index', () => ({
 jest.mock('readline');
 
 describe('note delete command', () => {
-  let mockClient: jest.Mocked<Partial<APIClient>>;
+  let deleteCommand: Command;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockClient: any;
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
   let mockRlInterface: jest.Mocked<readline.Interface>;
 
   beforeEach(() => {
+    // Create fresh command instance for each test
+    deleteCommand = createDeleteCommand();
+
     // Mock client
     mockClient = {
-      getNote: jest.fn(),
-      deleteNote: jest.fn(),
+      getNote: jest.fn() as unknown as jest.MockedFunction<APIClient['getNote']>,
+      deleteNote: jest.fn() as unknown as jest.MockedFunction<APIClient['deleteNote']>,
     };
 
     // Mock readline interface
     mockRlInterface = {
-      question: jest.fn(),
+      question: jest.fn() as unknown as readline.Interface['question'],
       close: jest.fn(),
     } as unknown as jest.Mocked<readline.Interface>;
 
@@ -69,9 +75,11 @@ describe('note delete command', () => {
     mockClient.deleteNote!.mockResolvedValue({ success: true });
 
     // Mock user confirming with 'y'
-    mockRlInterface.question.mockImplementation((question, callback) => {
-      callback('y');
-    });
+    (mockRlInterface.question as jest.Mock).mockImplementation(
+      (_question: string, callback: (answer: string) => void) => {
+        callback('y');
+      }
+    );
 
     await deleteCommand.parseAsync(['node', 'test', 'note-123']);
 
@@ -95,9 +103,11 @@ describe('note delete command', () => {
     mockClient.deleteNote!.mockResolvedValue({ success: true });
 
     // Mock user confirming with 'YES'
-    mockRlInterface.question.mockImplementation((question, callback) => {
-      callback('YES');
-    });
+    (mockRlInterface.question as jest.Mock).mockImplementation(
+      (_question: string, callback: (answer: string) => void) => {
+        callback('YES');
+      }
+    );
 
     await deleteCommand.parseAsync(['node', 'test', 'note-456']);
 
@@ -117,9 +127,11 @@ describe('note delete command', () => {
     mockClient.getNote!.mockResolvedValue(mockNote);
 
     // Mock user declining with 'n'
-    mockRlInterface.question.mockImplementation((question, callback) => {
-      callback('n');
-    });
+    (mockRlInterface.question as jest.Mock).mockImplementation(
+      (_question: string, callback: (answer: string) => void) => {
+        callback('n');
+      }
+    );
 
     await deleteCommand.parseAsync(['node', 'test', 'note-789']);
 
@@ -140,9 +152,11 @@ describe('note delete command', () => {
     mockClient.getNote!.mockResolvedValue(mockNote);
 
     // Mock user pressing enter (empty response)
-    mockRlInterface.question.mockImplementation((question, callback) => {
-      callback('');
-    });
+    (mockRlInterface.question as jest.Mock).mockImplementation(
+      (_question: string, callback: (answer: string) => void) => {
+        callback('');
+      }
+    );
 
     await deleteCommand.parseAsync(['node', 'test', 'note-abc']);
 
@@ -185,9 +199,7 @@ describe('note delete command', () => {
 
     await deleteCommand.parseAsync(['node', 'test', 'note-json', '--force', '--json']);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      expect.stringContaining('"success": true')
-    );
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"success": true'));
   });
 
   it('should show Recently Deleted message on success', async () => {
@@ -205,22 +217,17 @@ describe('note delete command', () => {
 
     await deleteCommand.parseAsync(['node', 'test', 'note-deleted', '--force']);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Recently Deleted')
-    );
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Recently Deleted'));
   });
 
   it('should handle errors when getting note', async () => {
     mockClient.getNote!.mockRejectedValue(new Error('Note not found'));
 
-    await expect(
-      deleteCommand.parseAsync(['node', 'test', 'note-404', '--force'])
-    ).rejects.toThrow('process.exit called');
-
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      'Note not found'
+    await expect(deleteCommand.parseAsync(['node', 'test', 'note-404', '--force'])).rejects.toThrow(
+      'process.exit called'
     );
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Note not found');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 
@@ -237,14 +244,11 @@ describe('note delete command', () => {
     mockClient.getNote!.mockResolvedValue(mockNote);
     mockClient.deleteNote!.mockRejectedValue(new Error('Delete failed'));
 
-    await expect(
-      deleteCommand.parseAsync(['node', 'test', 'note-err', '--force'])
-    ).rejects.toThrow('process.exit called');
-
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      'Delete failed'
+    await expect(deleteCommand.parseAsync(['node', 'test', 'note-err', '--force'])).rejects.toThrow(
+      'process.exit called'
     );
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Delete failed');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 });

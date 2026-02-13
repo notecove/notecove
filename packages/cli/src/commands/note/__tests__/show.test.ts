@@ -9,7 +9,8 @@ jest.mock('../../../utils/index', () => ({
 }));
 
 describe('note show command', () => {
-  let mockClient: jest.Mocked<Partial<APIClient>>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockClient: any;
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
@@ -17,7 +18,9 @@ describe('note show command', () => {
   beforeEach(() => {
     // Mock client
     mockClient = {
-      getNote: jest.fn(),
+      getNote: jest
+        .fn<ReturnType<APIClient['getNote']>, Parameters<APIClient['getNote']>>()
+        .mockResolvedValue({}),
     };
 
     // Mock utils
@@ -115,9 +118,7 @@ describe('note show command', () => {
 
     await showCommand.parseAsync(['node', 'test', 'note-111', '--json']);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      expect.stringContaining('"id": "note-111"')
-    );
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "note-111"'));
   });
 
   it('should display pinned indicator for pinned notes', async () => {

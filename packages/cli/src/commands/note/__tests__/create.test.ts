@@ -1,6 +1,7 @@
-import { createCommand } from '../create';
+import { createCreateCommand } from '../create';
 import * as utils from '../../../utils/index';
 import type { APIClient } from '../../../client/api-client';
+import type { Command } from 'commander';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -12,19 +13,24 @@ jest.mock('../../../utils/index', () => ({
 }));
 
 describe('note create command', () => {
-  let mockClient: jest.Mocked<Partial<APIClient>>;
+  let createCommand: Command;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockClient: any;
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
   let tempDir: string;
 
   beforeEach(() => {
+    // Create fresh command instance for each test
+    createCommand = createCreateCommand();
+
     // Create temp directory for file tests
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-create-test-'));
 
     // Mock client
     mockClient = {
-      createNote: jest.fn(),
+      createNote: jest.fn() as unknown as jest.MockedFunction<APIClient['createNote']>,
     };
 
     // Mock utils
@@ -120,13 +126,7 @@ describe('note create command', () => {
 
     mockClient.createNote!.mockResolvedValue(mockNote);
 
-    await createCommand.parseAsync([
-      'node',
-      'test',
-      'Note from File',
-      '--content-file',
-      testFile,
-    ]);
+    await createCommand.parseAsync(['node', 'test', 'Note from File', '--content-file', testFile]);
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
       title: 'Note from File',
@@ -147,13 +147,7 @@ describe('note create command', () => {
 
     mockClient.createNote!.mockResolvedValue(mockNote);
 
-    await createCommand.parseAsync([
-      'node',
-      'test',
-      'Folder Note',
-      '--folder',
-      'folder-123',
-    ]);
+    await createCommand.parseAsync(['node', 'test', 'Folder Note', '--folder', 'folder-123']);
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
       title: 'Folder Note',
@@ -205,9 +199,7 @@ describe('note create command', () => {
 
     await createCommand.parseAsync(['node', 'test', 'JSON Output', '--json']);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      expect.stringContaining('"id": "new-note-json"')
-    );
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "new-note-json"'));
   });
 
   it('should error when both --content and --content-file are specified', async () => {
@@ -257,10 +249,7 @@ describe('note create command', () => {
       'process.exit called'
     );
 
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      'Server error'
-    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Server error');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 });

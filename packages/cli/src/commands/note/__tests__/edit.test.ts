@@ -1,6 +1,7 @@
-import { editCommand } from '../edit';
+import { createEditCommand } from '../edit';
 import * as utils from '../../../utils/index';
 import type { APIClient } from '../../../client/api-client';
+import type { Command } from 'commander';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -12,19 +13,24 @@ jest.mock('../../../utils/index', () => ({
 }));
 
 describe('note edit command', () => {
-  let mockClient: jest.Mocked<Partial<APIClient>>;
+  let editCommand: Command;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockClient: any;
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
   let tempDir: string;
 
   beforeEach(() => {
+    // Create fresh command instance for each test
+    editCommand = createEditCommand();
+
     // Create temp directory for file tests
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-edit-test-'));
 
     // Mock client
     mockClient = {
-      updateNote: jest.fn(),
+      updateNote: jest.fn() as unknown as jest.MockedFunction<APIClient['updateNote']>,
     };
 
     // Mock utils
@@ -89,13 +95,7 @@ describe('note edit command', () => {
 
     mockClient.updateNote!.mockResolvedValue(mockNote);
 
-    await editCommand.parseAsync([
-      'node',
-      'test',
-      'note-456',
-      '--content',
-      'New content',
-    ]);
+    await editCommand.parseAsync(['node', 'test', 'note-456', '--content', 'New content']);
 
     expect(mockClient.updateNote).toHaveBeenCalledWith('note-456', {
       title: undefined,
@@ -120,13 +120,7 @@ describe('note edit command', () => {
 
     mockClient.updateNote!.mockResolvedValue(mockNote);
 
-    await editCommand.parseAsync([
-      'node',
-      'test',
-      'note-789',
-      '--content-file',
-      testFile,
-    ]);
+    await editCommand.parseAsync(['node', 'test', 'note-789', '--content-file', testFile]);
 
     expect(mockClient.updateNote).toHaveBeenCalledWith('note-789', {
       title: undefined,
@@ -147,13 +141,7 @@ describe('note edit command', () => {
 
     mockClient.updateNote!.mockResolvedValue(mockNote);
 
-    await editCommand.parseAsync([
-      'node',
-      'test',
-      'note-abc',
-      '--append',
-      'Additional content',
-    ]);
+    await editCommand.parseAsync(['node', 'test', 'note-abc', '--append', 'Additional content']);
 
     expect(mockClient.updateNote).toHaveBeenCalledWith('note-abc', {
       title: undefined,
@@ -178,13 +166,7 @@ describe('note edit command', () => {
 
     mockClient.updateNote!.mockResolvedValue(mockNote);
 
-    await editCommand.parseAsync([
-      'node',
-      'test',
-      'note-def',
-      '--append-file',
-      testFile,
-    ]);
+    await editCommand.parseAsync(['node', 'test', 'note-def', '--append-file', testFile]);
 
     expect(mockClient.updateNote).toHaveBeenCalledWith('note-def', {
       title: undefined,
@@ -265,22 +247,12 @@ describe('note edit command', () => {
 
     await editCommand.parseAsync(['node', 'test', 'note-json', '--title', 'New', '--json']);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      expect.stringContaining('"id": "note-json"')
-    );
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "note-json"'));
   });
 
   it('should error when multiple content sources are specified', async () => {
     await expect(
-      editCommand.parseAsync([
-        'node',
-        'test',
-        'note-err',
-        '--content',
-        'Text',
-        '--append',
-        'More',
-      ])
+      editCommand.parseAsync(['node', 'test', 'note-err', '--content', 'Text', '--append', 'More'])
     ).rejects.toThrow('process.exit called');
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(
@@ -291,13 +263,7 @@ describe('note edit command', () => {
 
   it('should error when content file does not exist', async () => {
     await expect(
-      editCommand.parseAsync([
-        'node',
-        'test',
-        'note-err',
-        '--content-file',
-        '/nonexistent/file.md',
-      ])
+      editCommand.parseAsync(['node', 'test', 'note-err', '--content-file', '/nonexistent/file.md'])
     ).rejects.toThrow('process.exit called');
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(

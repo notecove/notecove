@@ -38,7 +38,7 @@ export const debugCommand = new Command('debug')
       } else {
         console.log(chalk.yellow(`    Permissions: ${mode} (should be 600 for security)`));
       }
-    } catch (err) {
+    } catch {
       console.log(chalk.dim('    Permissions: (unable to check)'));
     }
 
@@ -53,7 +53,9 @@ export const debugCommand = new Command('debug')
     );
 
     if (!instance) {
-      console.log(chalk.red(`  ✗ No running instance for profile "${configResult.config.profileId}"`));
+      console.log(
+        chalk.red(`  ✗ No running instance for profile "${configResult.config.profileId}"`)
+      );
       console.log(chalk.dim('    Make sure Notecove is running'));
       console.log();
       console.log(chalk.bold('Available Profiles'));
