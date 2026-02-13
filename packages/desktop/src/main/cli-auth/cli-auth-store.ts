@@ -2,12 +2,27 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 
+export interface FolderAccessConfig {
+  mode: 'all' | 'allowlist';
+  allowedFolderIds: string[];
+  inheritSubfolders: boolean;
+}
+
+export const DEFAULT_FOLDER_ACCESS: FolderAccessConfig = {
+  mode: 'all', // Default to full access (no restrictions yet)
+  allowedFolderIds: [],
+  inheritSubfolders: true,
+};
+
 export interface CLIAuthorization {
   projectSlugPrefix: string;
   cwd: string;
   sharedSecret: string;
   createdAt: number;
-  allowedFolders?: string[]; // For Phase 9
+
+  // Folder access control (reserved for future Phase 9.x implementation)
+  // Currently defaults to 'all' mode - no restrictions
+  folderAccess?: FolderAccessConfig;
 }
 
 /**

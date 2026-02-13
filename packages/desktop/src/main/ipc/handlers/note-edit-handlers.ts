@@ -131,7 +131,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
       if (newNoteDoc) {
         newNoteDoc.initializeNote({
           id: newNoteId,
-          title: '', // Title will be extracted from content
+          title: null, // Title will be extracted from content
           created: now,
           modified: now,
           sdId: destSdId,

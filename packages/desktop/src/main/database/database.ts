@@ -614,6 +614,14 @@ export class SqliteDatabase implements Database {
   }
 
   /**
+   * Get the note repository for direct access
+   * Useful for IPC handlers that need full repository access
+   */
+  getNoteRepository(): NoteRepository {
+    return this.noteRepo;
+  }
+
+  /**
    * Get the task repository for direct access
    * Useful for IPC handlers that need full repository access
    */

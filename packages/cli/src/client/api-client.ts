@@ -256,4 +256,48 @@ export class APIClient {
   async getProject(slugPrefix: string): Promise<ProjectResponse> {
     return this.request<ProjectResponse>('GET', `/cli/projects/${slugPrefix}`);
   }
+
+  // Note operations (Phase 9.1)
+  async listNotes(options?: {
+    folderId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ notes: any[] }> {
+    const params = new URLSearchParams();
+    if (options?.folderId) params.set('folderId', options.folderId);
+    if (options?.limit !== undefined) params.set('limit', String(options.limit));
+    if (options?.offset !== undefined) params.set('offset', String(options.offset));
+
+    const query = params.toString();
+    return this.request<{ notes: any[] }>('GET', query ? `/cli/notes?${query}` : '/cli/notes');
+  }
+
+  async getNote(noteId: string, format: 'text' | 'markdown' | 'json' = 'markdown'): Promise<any> {
+    return this.request<any>('GET', `/cli/notes/${noteId}?format=${format}`);
+  }
+
+  async createNote(params: {
+    title: string;
+    folderId?: string | null;
+    content?: string;
+    contentFormat?: 'text' | 'markdown' | 'json';
+  }): Promise<any> {
+    return this.request<any>('POST', '/cli/notes', params);
+  }
+
+  async updateNote(
+    noteId: string,
+    updates: {
+      title?: string;
+      content?: string;
+      appendContent?: string;
+      contentFormat?: 'text' | 'markdown' | 'json';
+    }
+  ): Promise<any> {
+    return this.request<any>('PATCH', `/cli/notes/${noteId}`, updates);
+  }
+
+  async deleteNote(noteId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('DELETE', `/cli/notes/${noteId}`);
+  }
 }

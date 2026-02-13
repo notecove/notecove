@@ -1178,6 +1178,480 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Note operations (Phase 9.1)
+  // List notes (excludes tasks: isTask=false only)
+  fastify.get<{
+    Querystring: {
+      folderId?: string;
+      limit?: string;
+      offset?: string;
+    };
+  }>('/cli/notes', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { folderId, limit = '50', offset = '0' } = request.query;
+
+    try {
+      const { database } = handlerContext;
+      const noteRepo = (database as SqliteDatabase).getNoteRepository();
+
+      const limitNum = parseInt(limit, 10);
+      const offsetNum = parseInt(offset, 10);
+
+      // Get notes using repository method (automatically excludes tasks)
+      let allNotes;
+      if (folderId) {
+        allNotes = await noteRepo.getNotesByFolder(folderId);
+      } else {
+        allNotes = await noteRepo.getActiveNotes();
+      }
+
+      // Apply pagination
+      const paginatedNotes = allNotes.slice(offsetNum, offsetNum + limitNum);
+
+      return { notes: paginatedNotes };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get note by ID (includes content by default)
+  fastify.get<{
+    Params: { noteId: string };
+    Querystring: { format?: 'text' | 'markdown' | 'json' };
+  }>('/cli/notes/:noteId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId } = request.params;
+    const format = request.query.format || 'markdown';
+
+    try {
+      const { database, crdtManager } = handlerContext;
+      const noteRepo = (database as SqliteDatabase).getNoteRepository();
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      // Get note metadata from repository
+      const note = await noteRepo.getNote(noteId);
+
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+
+      // Check if it's actually a task (we don't return tasks from note endpoints)
+      const task = await taskRepo.getTask(noteId);
+      if (task) {
+        reply.code(404).send({ error: 'Note not found (this is a task, use /cli/tasks)' });
+        return;
+      }
+
+      // Load CRDT to extract content
+      let content: string | undefined;
+      let contentJson: unknown;
+
+      try {
+        await crdtManager.loadNote(noteId, note.sdId, true);
+        const doc = crdtManager.getDocument(noteId);
+        if (doc) {
+          const contentFragment = doc.getXmlFragment('content');
+
+          switch (format) {
+            case 'json': {
+              contentJson = xmlFragmentToJson(contentFragment);
+              break;
+            }
+            case 'markdown': {
+              const jsonContent = xmlFragmentToJson(contentFragment);
+              content = prosemirrorToMarkdown(jsonContent);
+              break;
+            }
+            case 'text':
+            default: {
+              content = extractTextFromFragment(contentFragment);
+              break;
+            }
+          }
+        }
+        await crdtManager.unloadNote(noteId);
+      } catch (err) {
+        console.error(`Failed to load CRDT for note ${noteId}:`, err);
+      }
+
+      return {
+        ...note,
+        content,
+        ...(contentJson !== undefined ? { contentJson } : {}),
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Create note
+  fastify.post<{
+    Body: {
+      title: string;
+      folderId?: string | null;
+      content?: string;
+      contentFormat?: 'text' | 'markdown' | 'json';
+    };
+  }>('/cli/notes', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { title, folderId = null, content, contentFormat = 'markdown' } = request.body;
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const noteRepo = db.getNoteRepository();
+
+      // Get active storage directory
+      const activeSd = await db.getActiveStorageDir();
+      if (!activeSd) {
+        reply.code(500).send({ error: 'No active storage directory' });
+        return;
+      }
+
+      // Generate note ID
+      const { v4: uuidv4 } = await import('uuid');
+      const noteId = uuidv4();
+      const now = Date.now();
+
+      // Create note in database cache
+      const note = {
+        id: noteId,
+        title,
+        sdId: activeSd.id,
+        folderId,
+        created: now,
+        modified: now,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      };
+      await noteRepo.upsertNote(note);
+
+      // Initialize CRDT
+      await crdtManager.loadNote(noteId, activeSd.id, true);
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+      const doc = crdtManager.getDocument(noteId);
+
+      if (noteDoc && doc) {
+        // Initialize note metadata
+        noteDoc.initializeNote({
+          id: noteId,
+          created: now,
+          modified: now,
+          sdId: activeSd.id,
+          folderId,
+          deleted: false,
+          pinned: false,
+          isTask: false, // This is a note, not a task
+          title: null, // Notes don't store title in metadata (extracted from content)
+          projectId: null,
+          stateId: null,
+          priority: null,
+          typeId: null,
+          color: null,
+          parentTaskId: null,
+          boardPositions: null,
+          listPosition: null,
+        });
+
+        // Add content if provided
+        if (content) {
+          const contentFragment = doc.getXmlFragment('content');
+
+          switch (contentFormat) {
+            case 'markdown': {
+              const prosemirrorDoc = markdownToProsemirror(content);
+              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+              break;
+            }
+
+            case 'json': {
+              let prosemirrorDoc: ProseMirrorNode;
+              try {
+                prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+              } catch {
+                await crdtManager.unloadNote(noteId);
+                reply.code(400).send({ error: 'Invalid JSON content' });
+                return;
+              }
+              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+              break;
+            }
+
+            case 'text':
+            default: {
+              doc.transact(() => {
+                if (contentFragment.length > 0) {
+                  const firstElement = contentFragment.get(0);
+                  if (firstElement instanceof Y.XmlElement) {
+                    const textNode = new Y.XmlText();
+                    textNode.insert(0, content);
+                    firstElement.insert(0, [textNode]);
+                  }
+                }
+              });
+              break;
+            }
+          }
+
+          // Update content_text and content_preview in database
+          const fullText = extractTextFromFragment(contentFragment);
+          const preview = fullText.substring(0, 200);
+
+          note.contentText = fullText;
+          note.contentPreview = preview;
+          await noteRepo.upsertNote(note);
+        }
+      }
+
+      await crdtManager.unloadNote(noteId);
+
+      // Broadcast event
+      broadcastToAll('note:created', {
+        noteId,
+        folderId,
+      });
+
+      // Return the created note
+      const createdNote = await noteRepo.getNote(noteId);
+      return createdNote;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Update note (supports both replace and append)
+  fastify.patch<{
+    Params: { noteId: string };
+    Body: {
+      title?: string;
+      content?: string;
+      appendContent?: string;
+      contentFormat?: 'text' | 'markdown' | 'json';
+    };
+  }>('/cli/notes/:noteId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId } = request.params;
+    const { title, content, appendContent, contentFormat = 'markdown' } = request.body;
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const noteRepo = db.getNoteRepository();
+      const taskRepo = db.getTaskRepository();
+
+      // Check note exists and is not a task
+      const note = await noteRepo.getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+
+      const task = await taskRepo.getTask(noteId);
+      if (task) {
+        reply.code(404).send({ error: 'Cannot update task through note endpoint' });
+        return;
+      }
+
+      const now = Date.now();
+
+      // Update title if provided
+      if (title !== undefined) {
+        note.title = title;
+        note.modified = now;
+        await noteRepo.upsertNote(note);
+      }
+
+      // Update content if provided
+      if (content !== undefined || appendContent !== undefined) {
+        await crdtManager.loadNote(noteId, note.sdId, true);
+        const doc = crdtManager.getDocument(noteId);
+
+        if (doc) {
+          const contentFragment = doc.getXmlFragment('content');
+
+          if (content !== undefined) {
+            // Parse JSON content first if needed (outside transaction)
+            let prosemirrorDoc: ProseMirrorNode | undefined;
+            if (contentFormat === 'json') {
+              try {
+                prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+              } catch {
+                await crdtManager.unloadNote(noteId);
+                reply.code(400).send({ error: 'Invalid JSON content' });
+                return;
+              }
+            }
+
+            // Replace content
+            doc.transact(() => {
+              // Clear existing content
+              contentFragment.delete(0, contentFragment.length);
+
+              // Add new content based on format
+              switch (contentFormat) {
+                case 'markdown': {
+                  const pmDoc = markdownToProsemirror(content);
+                  prosemirrorJsonToYXmlFragment(pmDoc, contentFragment);
+                  break;
+                }
+
+                case 'json': {
+                  if (prosemirrorDoc) {
+                    prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+                  }
+                  break;
+                }
+
+                case 'text':
+                default: {
+                  // Create paragraph with text
+                  const paragraph = new Y.XmlElement('paragraph');
+                  const textNode = new Y.XmlText();
+                  textNode.insert(0, content);
+                  paragraph.insert(0, [textNode]);
+                  contentFragment.insert(0, [paragraph]);
+                  break;
+                }
+              }
+            });
+          } else if (appendContent !== undefined) {
+            // Append content
+            doc.transact(() => {
+              switch (contentFormat) {
+                case 'markdown': {
+                  const prosemirrorDoc = markdownToProsemirror(appendContent);
+                  // Get nodes from ProseMirror doc and append
+                  if (prosemirrorDoc.content && Array.isArray(prosemirrorDoc.content)) {
+                    // Simplified: append as new paragraph
+                    const paragraph = new Y.XmlElement('paragraph');
+                    const textNode = new Y.XmlText();
+                    textNode.insert(0, appendContent);
+                    paragraph.insert(0, [textNode]);
+                    contentFragment.push([paragraph]);
+                  }
+                  break;
+                }
+
+                case 'text':
+                default: {
+                  // Append as new paragraph
+                  const paragraph = new Y.XmlElement('paragraph');
+                  const textNode = new Y.XmlText();
+                  textNode.insert(0, appendContent);
+                  paragraph.insert(0, [textNode]);
+                  contentFragment.push([paragraph]);
+                  break;
+                }
+              }
+            });
+          }
+
+          // Update content_text and content_preview
+          const fullText = extractTextFromFragment(contentFragment);
+          const preview = fullText.substring(0, 200);
+
+          note.contentText = fullText;
+          note.contentPreview = preview;
+          note.modified = now;
+          await noteRepo.upsertNote(note);
+        }
+
+        await crdtManager.unloadNote(noteId);
+      }
+
+      // Broadcast event
+      broadcastToAll('note:updated', { noteId });
+
+      // Return updated note
+      const updatedNote = await noteRepo.getNote(noteId);
+      return updatedNote;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Delete note
+  fastify.delete<{
+    Params: { noteId: string };
+  }>('/cli/notes/:noteId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId } = request.params;
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const noteRepo = db.getNoteRepository();
+      const taskRepo = db.getTaskRepository();
+
+      // Check note exists
+      const note = await noteRepo.getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+
+      const task = await taskRepo.getTask(noteId);
+      if (task) {
+        reply.code(404).send({ error: 'Cannot delete task through note endpoint' });
+        return;
+      }
+
+      // Soft delete in database
+      const now = Date.now();
+      note.deleted = true;
+      note.modified = now;
+      await noteRepo.upsertNote(note);
+
+      // Update CRDT
+      await crdtManager.loadNote(noteId, note.sdId, true);
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+      if (noteDoc) {
+        noteDoc.updateMetadata({ deleted: true, modified: now });
+      }
+      await crdtManager.unloadNote(noteId);
+
+      // Broadcast event
+      broadcastToAll('note:deleted', { noteId });
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Start server on Unix socket or named pipe
   // Ensure socket directory exists on Unix systems
   if (process.platform !== 'win32') {
