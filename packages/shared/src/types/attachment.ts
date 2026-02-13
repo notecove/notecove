@@ -8,8 +8,6 @@
  * @see ADR/storage/supplemental.md for metadata format
  */
 
-import { UUID } from './common';
-
 /**
  * Attachment types supported by NoteCove
  */

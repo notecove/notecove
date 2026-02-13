@@ -20,6 +20,7 @@ import type {
   SequenceState,
   CachedProfilePresence,
   ImageCache,
+  AttachmentCache,
   CommentThreadCache,
   CommentReplyCache,
   CommentReactionCache,

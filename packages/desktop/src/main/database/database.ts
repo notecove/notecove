@@ -23,6 +23,7 @@ import type {
   FolderSyncState,
   CachedProfilePresence,
   ImageCache,
+  AttachmentCache,
   CommentThreadCache,
   CommentReplyCache,
   CommentReactionCache,
@@ -40,6 +41,7 @@ import { SchemaRepository } from './schema-repository';
 import { SyncStateRepository } from './sync-state-repository';
 import { ProfilePresenceRepository } from './profile-presence-repository';
 import { ImageRepository } from './image-repository';
+import { AttachmentRepository } from './attachment-repository';
 import { CommentRepository } from './comment-repository';
 import { ProjectRepository } from './project-repository';
 import { TaskRepository } from './task-repository';
@@ -60,6 +62,7 @@ export class SqliteDatabase implements Database {
   private readonly syncStateRepo: SyncStateRepository;
   private readonly profilePresenceRepo: ProfilePresenceRepository;
   private readonly imageRepo: ImageRepository;
+  private readonly attachmentRepo: AttachmentRepository;
   private readonly commentRepo: CommentRepository;
   private readonly projectRepo: ProjectRepository;
   private readonly taskRepo: TaskRepository;
@@ -80,6 +83,7 @@ export class SqliteDatabase implements Database {
     this.syncStateRepo = new SyncStateRepository(adapter);
     this.profilePresenceRepo = new ProfilePresenceRepository(adapter);
     this.imageRepo = new ImageRepository(adapter);
+    this.attachmentRepo = new AttachmentRepository(adapter);
     this.commentRepo = new CommentRepository(adapter);
     this.projectRepo = new ProjectRepository(adapter);
     this.taskRepo = new TaskRepository(adapter);
@@ -514,6 +518,61 @@ export class SqliteDatabase implements Database {
 
   async getImageCount(sdId: string): Promise<number> {
     return this.imageRepo.getImageCount(sdId);
+  }
+
+  // ============================================================================
+  // Attachment Cache Operations - Delegated to AttachmentRepository
+  // ============================================================================
+
+  async upsertAttachment(attachment: AttachmentCache): Promise<void> {
+    return this.attachmentRepo.upsertAttachment(attachment);
+  }
+
+  async getAttachment(attachmentId: string): Promise<AttachmentCache | null> {
+    return this.attachmentRepo.getAttachment(attachmentId);
+  }
+
+  async getAttachmentsBySd(sdId: string): Promise<AttachmentCache[]> {
+    return this.attachmentRepo.getAttachmentsBySd(sdId);
+  }
+
+  async getActiveAttachmentsBySd(sdId: string): Promise<AttachmentCache[]> {
+    return this.attachmentRepo.getActiveAttachmentsBySd(sdId);
+  }
+
+  async getDeletedAttachments(
+    sdId?: string,
+    olderThanDays?: number
+  ): Promise<AttachmentCache[]> {
+    return this.attachmentRepo.getDeletedAttachments(sdId, olderThanDays);
+  }
+
+  async markAttachmentDeleted(attachmentId: string): Promise<void> {
+    return this.attachmentRepo.markAttachmentDeleted(attachmentId);
+  }
+
+  async unmarkAttachmentDeleted(attachmentId: string): Promise<void> {
+    return this.attachmentRepo.unmarkAttachmentDeleted(attachmentId);
+  }
+
+  async deleteAttachment(attachmentId: string): Promise<void> {
+    return this.attachmentRepo.deleteAttachment(attachmentId);
+  }
+
+  async deleteMarkedAttachments(olderThanDays: number): Promise<string[]> {
+    return this.attachmentRepo.deleteMarkedAttachments(olderThanDays);
+  }
+
+  async attachmentExists(attachmentId: string): Promise<boolean> {
+    return this.attachmentRepo.attachmentExists(attachmentId);
+  }
+
+  async getAttachmentStorageSize(sdId: string): Promise<number> {
+    return this.attachmentRepo.getAttachmentStorageSize(sdId);
+  }
+
+  async getAttachmentCount(sdId: string): Promise<number> {
+    return this.attachmentRepo.getAttachmentCount(sdId);
   }
 
   // ============================================================================

@@ -1,0 +1,715 @@
+# Task Attachments Feature Implementation Plan
+
+**Overall Progress:** `4%`
+
+**Original Prompt:** [PROMPT.md](./PROMPT.md)
+**Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
+**Verification Strategy:** [VERIFICATION.md](./VERIFICATION.md)
+
+---
+
+## Overview
+
+Implement PDF and video attachment support for both notes and tasks in NoteCove. This adapts the original Phase 10 plan from content-addressable storage to the current co-located storage architecture.
+
+**Key Decisions:**
+- Scope: Notes AND tasks
+- Platforms: Desktop (Electron) + iOS
+- Storage: Co-located with items (no global deduplication)
+- Database: Rename `images` → `attachments` table with type-specific metadata
+- Metadata: Extended fields in `.meta.json` (syncs across instances)
+- Thumbnails: Stored alongside attachments, generated asynchronously
+- No file size limits (let cloud storage handle)
+- Supported formats: PDF, MP4, WebM, MOV (if feasible without extra complexity)
+
+---
+
+## Phase 1: Foundation & Data Model
+
+### 1.1: TypeScript Type Definitions
+**Status:** 🟩 Done
+
+- [x] 🟩 Create `packages/shared/src/types/attachment.ts`
+  - [x] 🟩 Define `AttachmentType` enum (image, pdf, video)
+  - [x] 🟩 Define base `Attachment` interface
+  - [x] 🟩 Define `ImageAttachment` interface
+  - [x] 🟩 Define `PDFAttachment` interface (pageCount, title, author)
+  - [x] 🟩 Define `VideoAttachment` interface (width, height, duration, codec)
+  - [x] 🟩 Define `AnyAttachment` union type
+  - [x] 🟩 Define MIME type constants and mappings
+  - [x] 🟩 Write unit tests for type guards (50 tests, all passing)
+  - [x] 🟩 Update PLAN.md progress
+
+### 1.2: Database Schema Migration
+**Status:** 🟩 Done
+
+- [x] 🟩 Create migration `v22` in schema-repository.ts
+  - [x] 🟩 Create `attachments` table (extends images table functionality)
+  - [x] 🟩 Add `type` column (TEXT NOT NULL)
+  - [x] 🟩 Add PDF-specific columns (page_count, pdf_title, pdf_author)
+  - [x] 🟩 Add video-specific columns (duration, codec)
+  - [x] 🟩 Add `deleted_at` column (INTEGER NULL) for soft deletion
+  - [x] 🟩 Add indexes for `type`, `mime_type`, and `deleted_at`
+  - [x] 🟩 Migrate existing image records (set type='image', deleted_at=NULL)
+  - [x] 🟩 Handle both legacy ordinal IDs and new base32 IDs
+  - [x] 🟩 Create AttachmentRepository with full CRUD operations
+  - [x] 🟩 Wire AttachmentRepository into SqliteDatabase
+  - [x] 🟩 Export AttachmentCache from @notecove/shared
+  - [ ] 🟨 Write dedicated migration tests (deferred - basic tests pass)
+  - [ ] 🟨 Test migration with 1000+ existing images (deferred)
+  - [ ] 🟨 Test migration rollback (deferred)
+  - [x] 🟩 Update PLAN.md progress
+
+### 1.3: Metadata File Format
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Update `.meta.json` structure to include extended fields
+  - [ ] 🟥 Document format in `ADR/storage/supplemental.md`
+  - [ ] 🟥 Add type-specific fields (pageCount, duration, etc.)
+  - [ ] 🟥 Update existing metadata write/read functions
+  - [ ] 🟥 Write unit tests for metadata serialization
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 2: Desktop - PDF Support
+
+### 2.1: PDF Storage Service
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create `packages/desktop/src/main/services/pdf-storage.ts`
+  - [ ] 🟥 Implement `storePDF(filePath, noteId/taskId, sdId)` method
+  - [ ] 🟥 Extract PDF metadata (page count, title, author) using `pdf-lib`
+  - [ ] 🟥 Write PDF file to co-located attachments directory
+  - [ ] 🟥 Write `.meta.json` with extended metadata
+  - [ ] 🟥 Insert record into `attachments` database table
+  - [ ] 🟥 **Write activity log entry**: `media-note|{noteId}|{attachmentId}` or `media-task|{taskId}|{attachmentId}`
+  - [ ] 🟥 Handle errors gracefully (corrupted PDFs, missing permissions)
+  - [ ] 🟥 Write unit tests for PDF storage
+  - [ ] 🟥 Write unit tests for activity log writing
+  - [ ] 🟥 Update PLAN.md progress
+
+### 2.2: PDF Thumbnail Generation
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Research PDF thumbnail libraries (evaluate `pdf-to-png-converter`, `canvas`, or alternatives)
+  - [ ] 🟥 Select library that doesn't require external dependencies
+  - [ ] 🟥 Implement thumbnail generation from first page
+  - [ ] 🟥 Save thumbnail as `{attachmentId}_thumb.jpg` in attachments directory
+  - [ ] 🟥 Run generation asynchronously (non-blocking)
+  - [ ] 🟥 Handle failures gracefully (use generic PDF icon as fallback)
+  - [ ] 🟥 Write unit tests for thumbnail generation
+  - [ ] 🟥 Update PLAN.md progress
+
+### 2.3: PDF IPC Handlers
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Add IPC handlers in `packages/desktop/src/main/ipc/handlers/attachment-handlers.ts`
+  - [ ] 🟥 `attachment:add-pdf` - Add PDF to note/task
+  - [ ] 🟥 Ensure activity log entry is written: `media-note|{noteId}|{attachmentId}`
+  - [ ] 🟥 `attachment:get-pdf-path` - Get file path for viewing
+  - [ ] 🟥 `attachment:export-pdf` - Save PDF to user-selected location
+  - [ ] 🟥 `attachment:get-thumbnail` - Get thumbnail path
+  - [ ] 🟥 Write integration tests for IPC handlers
+  - [ ] 🟥 Write integration tests for activity log writing
+  - [ ] 🟥 Update PLAN.md progress
+
+### 2.4: PDF Viewer Component
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create `packages/desktop/src/renderer/src/components/PDFViewer.tsx`
+  - [ ] 🟥 Use `react-pdf` library for rendering
+  - [ ] 🟥 Implement page navigation controls (prev, next, jump to page)
+  - [ ] 🟥 Implement zoom controls (zoom in, zoom out, fit to width)
+  - [ ] 🟥 Implement search within PDF (optional enhancement)
+  - [ ] 🟥 Handle loading states and errors
+  - [ ] 🟥 Add close button to dismiss modal
+  - [ ] 🟥 Write component tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### 2.5: PDF TipTap Extension
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create `packages/desktop/src/renderer/src/components/EditorPanel/extensions/PDF.ts`
+  - [ ] 🟥 Define `notecovePdf` node type (block-level, atomic)
+  - [ ] 🟥 Define attributes: `attachmentId`, `sdId`, `filename`, `pageCount`
+  - [ ] 🟥 Implement `insertPDF` command
+  - [ ] 🟥 Create PDFNodeView component with thumbnail preview
+  - [ ] 🟥 **Copy attachment on cut/paste between notes** (copy file to destination note's attachments directory)
+  - [ ] 🟥 Handle missing attachment files gracefully (show error state)
+  - [ ] 🟥 Click to open modal PDF viewer
+  - [ ] 🟥 Add context menu (export, delete, properties)
+  - [ ] 🟥 Write component and integration tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### 2.6: PDF File Picker Integration
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Add PDF file picker to editor toolbar/menu
+  - [ ] 🟥 Update `packages/desktop/src/renderer/src/components/EditorPanel/EditorToolbar.tsx`
+  - [ ] 🟥 Add "Insert PDF" button/menu item
+  - [ ] 🟥 Trigger file picker dialog (filter: `.pdf`)
+  - [ ] 🟥 Call IPC handler to store PDF
+  - [ ] 🟥 Insert PDF node into editor
+  - [ ] 🟥 Write E2E test for PDF insertion
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 3: Desktop - Video Support
+
+### 3.1: Video Storage Service
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create `packages/desktop/src/main/services/video-storage.ts`
+  - [ ] 🟥 Implement `storeVideo(filePath, noteId/taskId, sdId)` method
+  - [ ] 🟥 Extract video metadata (width, height, duration, codec) using a lightweight library
+  - [ ] 🟥 Research metadata extraction library (evaluate options without ffmpeg dependency)
+  - [ ] 🟥 Write video file to co-located attachments directory
+  - [ ] 🟥 Write `.meta.json` with extended metadata
+  - [ ] 🟥 Insert record into `attachments` database table
+  - [ ] 🟥 **Write activity log entry**: `media-note|{noteId}|{attachmentId}` or `media-task|{taskId}|{attachmentId}`
+  - [ ] 🟥 Handle errors gracefully
+  - [ ] 🟥 Write unit tests for video storage
+  - [ ] 🟥 Write unit tests for activity log writing
+  - [ ] 🟥 Update PLAN.md progress
+
+### 3.2: Video Thumbnail Generation
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Research video thumbnail libraries (no ffmpeg dependency)
+  - [ ] 🟥 Evaluate `@ffmpeg/ffmpeg` (WASM, no external deps)
+  - [ ] 🟥 Evaluate canvas-based extraction from HTML5 video element
+  - [ ] 🟥 Select and implement thumbnail generation from middle frame
+  - [ ] 🟥 Save thumbnail as `{attachmentId}_thumb.jpg`
+  - [ ] 🟥 Run generation asynchronously (non-blocking)
+  - [ ] 🟥 Handle failures gracefully (use generic video icon as fallback)
+  - [ ] 🟥 Write unit tests for thumbnail generation
+  - [ ] 🟥 Update PLAN.md progress
+
+### 3.3: Video IPC Handlers
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Add IPC handlers in `packages/desktop/src/main/ipc/handlers/attachment-handlers.ts`
+  - [ ] 🟥 `attachment:add-video` - Add video to note/task
+  - [ ] 🟥 Ensure activity log entry is written: `media-note|{noteId}|{attachmentId}`
+  - [ ] 🟥 `attachment:get-video-path` - Get file path for playback
+  - [ ] 🟥 `attachment:export-video` - Save video to user-selected location
+  - [ ] 🟥 `attachment:get-thumbnail` - Get thumbnail path
+  - [ ] 🟥 Write integration tests for IPC handlers
+  - [ ] 🟥 Write integration tests for activity log writing
+  - [ ] 🟥 Update PLAN.md progress
+
+### 3.4: Video Player Component
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create `packages/desktop/src/renderer/src/components/VideoPlayer.tsx`
+  - [ ] 🟥 Use HTML5 `<video>` element with custom controls
+  - [ ] 🟥 Implement play/pause controls
+  - [ ] 🟥 Implement progress bar with seeking
+  - [ ] 🟥 Implement volume control
+  - [ ] 🟥 Implement fullscreen toggle
+  - [ ] 🟥 Handle loading states and errors
+  - [ ] 🟥 Add duration display (current time / total time)
+  - [ ] 🟥 Write component tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### 3.5: Video TipTap Extension
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create `packages/desktop/src/renderer/src/components/EditorPanel/extensions/Video.ts`
+  - [ ] 🟥 Define `notecoveVideo` node type (block-level, atomic)
+  - [ ] 🟥 Define attributes: `attachmentId`, `sdId`, `filename`, `duration`
+  - [ ] 🟥 Implement `insertVideo` command
+  - [ ] 🟥 Create VideoNodeView component with inline player
+  - [ ] 🟥 **Copy attachment on cut/paste between notes** (copy file to destination note's attachments directory)
+  - [ ] 🟥 Handle missing attachment files gracefully (show error state)
+  - [ ] 🟥 Show thumbnail when not playing
+  - [ ] 🟥 Play inline when clicked (no modal)
+  - [ ] 🟥 Add context menu (export, delete, properties)
+  - [ ] 🟥 Write component and integration tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### 3.6: Video File Picker Integration
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Add video file picker to editor toolbar/menu
+  - [ ] 🟥 Update `packages/desktop/src/renderer/src/components/EditorPanel/EditorToolbar.tsx`
+  - [ ] 🟥 Add "Insert Video" button/menu item
+  - [ ] 🟥 Trigger file picker dialog (filter: `.mp4`, `.webm`, `.mov`)
+  - [ ] 🟥 Call IPC handler to store video
+  - [ ] 🟥 Insert video node into editor
+  - [ ] 🟥 Write E2E test for video insertion
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 3.7: Attachment Deletion Protocol
+**Status:** 🟥 To Do
+
+This section defines what happens when attachments are deleted or when their parent notes/tasks are deleted.
+
+### 3.7.1: Attachment Node Deletion
+**Status:** 🟥 To Do
+
+**Decision: Option B - Mark for deletion, garbage collect later**
+
+- [ ] 🟥 When attachment node is removed from editor:
+  - [ ] 🟥 Mark attachment as "pending deletion" in database (add `deleted_at` timestamp)
+  - [ ] 🟥 Keep file/thumbnail/metadata on disk (for undo support)
+  - [ ] 🟥 Hide marked attachments from normal queries
+  - [ ] 🟥 Implement in TipTap extension (Phase 2.5, 3.5)
+  - [ ] 🟥 Write unit tests for marking deletion
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement garbage collection process:
+  - [ ] 🟥 Run garbage collector periodically (e.g., on app startup, or every 24 hours)
+  - [ ] 🟥 Delete attachments marked for deletion > 30 days ago (configurable)
+  - [ ] 🟥 Remove files, thumbnails, metadata, and database records
+  - [ ] 🟥 Log garbage collection activity (for debugging)
+  - [ ] 🟥 Write unit tests for garbage collection
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement undo support:
+  - [ ] 🟥 Unmark attachment if note/task is reverted via undo
+  - [ ] 🟥 Restore attachment in editor when unmarked
+  - [ ] 🟥 Write integration tests for undo
+  - [ ] 🟥 Update PLAN.md progress
+
+### 3.7.2: Parent Note/Task Deletion Cleanup
+**Status:** 🟥 To Do
+
+**Note:** Uses same mark-for-deletion approach as individual attachments (Option B)
+
+- [ ] 🟥 When note is deleted, mark all attachments for deletion:
+  - [ ] 🟥 Set `deleted_at` timestamp on all attachments in database
+  - [ ] 🟥 Keep files/thumbnails/metadata on disk (for undo/recovery)
+  - [ ] 🟥 Garbage collector will clean up files after retention period
+  - [ ] 🟥 Verify this integrates with existing note deletion code
+  - [ ] 🟥 Write integration tests
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 When task is deleted, mark all attachments for deletion:
+  - [ ] 🟥 Same mark-for-deletion process as notes
+  - [ ] 🟥 Verify this integrates with existing task deletion code
+  - [ ] 🟥 Write integration tests
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 When note/task is restored from trash:
+  - [ ] 🟥 Unmark all attachments (clear `deleted_at`)
+  - [ ] 🟥 Restore attachment visibility in editor
+  - [ ] 🟥 Write integration tests for restore
+  - [ ] 🟥 Update PLAN.md progress
+
+### 3.7.3: Orphaned Attachment Handling
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Handle case where attachment file is deleted manually (outside NoteCove)
+  - [ ] 🟥 Detect missing file when rendering attachment node
+  - [ ] 🟥 Show error state in TipTap node view
+  - [ ] 🟥 Allow user to delete broken attachment node
+  - [ ] 🟥 Write E2E tests for orphaned attachments
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 4: Task Support
+
+### 4.1: Extend Task Schema
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Verify tasks use same co-located storage structure as notes
+  - [ ] 🟥 Check `{SD}/tasks/{first}/{second}/{taskId}/attachments/` exists
+  - [ ] 🟥 Update task storage service to support attachments (if needed)
+  - [ ] 🟥 Write unit tests for task attachment storage
+  - [ ] 🟥 Update PLAN.md progress
+
+### 4.2: Task Editor Integration
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Verify task editor uses TipTap (like notes)
+  - [ ] 🟥 Add PDF and Video extensions to task editor
+  - [ ] 🟥 Test PDF insertion in task descriptions
+  - [ ] 🟥 Test video insertion in task descriptions
+  - [ ] 🟥 Write E2E tests for task attachments
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 5: iOS - PDF Support
+
+### 5.1: iOS PDF Storage Service
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create/update `packages/ios/NoteCove/Storage/AttachmentStorage.swift`
+  - [ ] 🟥 Implement `storePDF(fileURL:, noteId/taskId:, sdId:)` method
+  - [ ] 🟥 Extract PDF metadata using PDFKit
+  - [ ] 🟥 Write PDF to co-located attachments directory
+  - [ ] 🟥 Write `.meta.json` with extended metadata
+  - [ ] 🟥 Insert record into local database
+  - [ ] 🟥 Handle errors gracefully
+  - [ ] 🟥 Write unit tests (XCTest)
+  - [ ] 🟥 Update PLAN.md progress
+
+### 5.2: iOS PDF Thumbnail Generation
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Implement thumbnail generation using PDFKit
+  - [ ] 🟥 Generate thumbnail from first page
+  - [ ] 🟥 Save as `{attachmentId}_thumb.jpg`
+  - [ ] 🟥 Run asynchronously (background thread)
+  - [ ] 🟥 Handle failures with fallback icon
+  - [ ] 🟥 Write unit tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### 5.3: iOS PDF Viewer
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create `packages/ios/NoteCove/Views/PDFViewerView.swift`
+  - [ ] 🟥 Use PDFKit's PDFView for rendering
+  - [ ] 🟥 Navigation controls (page thumbnails, swipe navigation)
+  - [ ] 🟥 Zoom and scroll support (built into PDFView)
+  - [ ] 🟥 Share button (export PDF via share sheet)
+  - [ ] 🟥 Handle loading states and errors
+  - [ ] 🟥 Write UI tests (XCUITest)
+  - [ ] 🟥 Update PLAN.md progress
+
+### 5.4: iOS PDF File Picker
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Implement PDF import from Files app
+  - [ ] 🟥 Add "Insert PDF" button to editor toolbar
+  - [ ] 🟥 Use `UIDocumentPickerViewController` with `.pdf` filter
+  - [ ] 🟥 Call storage service to save PDF
+  - [ ] 🟥 Insert PDF node into editor (via JavaScript bridge)
+  - [ ] 🟥 Write UI tests for PDF import
+  - [ ] 🟥 Update PLAN.md progress
+
+### 5.5: iOS PDF Bridge Integration
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Update `packages/ios/NoteCove/Editor/Bridge/AttachmentBridge.swift`
+  - [ ] 🟥 Add `insertPDF` JavaScript bridge method
+  - [ ] 🟥 Add `openPDF` bridge method (opens PDFViewerView)
+  - [ ] 🟥 Add `exportPDF` bridge method (share sheet)
+  - [ ] 🟥 Handle bridge errors
+  - [ ] 🟥 Write integration tests
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 6: iOS - Video Support
+
+### 6.1: iOS Video Storage Service
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Update `packages/ios/NoteCove/Storage/AttachmentStorage.swift`
+  - [ ] 🟥 Implement `storeVideo(fileURL:, noteId/taskId:, sdId:)` method
+  - [ ] 🟥 Extract video metadata using AVFoundation
+  - [ ] 🟥 Write video to co-located attachments directory
+  - [ ] 🟥 Write `.meta.json` with extended metadata
+  - [ ] 🟥 Insert record into local database
+  - [ ] 🟥 Handle errors gracefully
+  - [ ] 🟥 Write unit tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### 6.2: iOS Video Thumbnail Generation
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Implement thumbnail generation using AVFoundation
+  - [ ] 🟥 Generate thumbnail from middle frame
+  - [ ] 🟥 Save as `{attachmentId}_thumb.jpg`
+  - [ ] 🟥 Run asynchronously
+  - [ ] 🟥 Handle failures with fallback icon
+  - [ ] 🟥 Write unit tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### 6.3: iOS Video Player
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create `packages/ios/NoteCove/Views/VideoPlayerView.swift`
+  - [ ] 🟥 Use AVKit's VideoPlayer for playback
+  - [ ] 🟥 Play/pause controls (built-in)
+  - [ ] 🟥 Scrubbing and seek support (built-in)
+  - [ ] 🟥 Fullscreen support (built-in)
+  - [ ] 🟥 Handle loading states and errors
+  - [ ] 🟥 Write UI tests
+  - [ ] 🟥 Update PLAN.md progress
+
+### 6.4: iOS Video File Picker
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Implement video import from Files and Photos
+  - [ ] 🟥 Add "Insert Video" button to editor toolbar
+  - [ ] 🟥 Use `UIDocumentPickerViewController` for Files app (filter: video types)
+  - [ ] 🟥 Use `PHPickerViewController` for Photos app (filter: videos)
+  - [ ] 🟥 **Handle iOS-specific video formats** (HEVC, etc.)
+  - [ ] 🟥 Detect if video needs transcoding for cross-platform compatibility
+  - [ ] 🟥 Transcode HEVC to H.264 if needed (or document format limitations)
+  - [ ] 🟥 Call storage service to save video
+  - [ ] 🟥 Insert video node into editor (via JavaScript bridge)
+  - [ ] 🟥 Write UI tests for both import methods
+  - [ ] 🟥 Write UI test for HEVC video import
+  - [ ] 🟥 Update PLAN.md progress
+
+### 6.5: iOS Video Bridge Integration
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Update `packages/ios/NoteCove/Editor/Bridge/AttachmentBridge.swift`
+  - [ ] 🟥 Add `insertVideo` JavaScript bridge method
+  - [ ] 🟥 Add `playVideo` bridge method (opens VideoPlayerView inline)
+  - [ ] 🟥 Add `exportVideo` bridge method (share sheet)
+  - [ ] 🟥 Handle bridge errors
+  - [ ] 🟥 Write integration tests
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 7: Export/Save Functionality
+
+### 7.1: Desktop Export
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Implement "Save As..." for PDF attachments
+  - [ ] 🟥 Add context menu item on PDF nodes
+  - [ ] 🟥 Trigger native save dialog
+  - [ ] 🟥 Copy attachment to user-selected location
+  - [ ] 🟥 Write E2E test
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement "Save As..." for video attachments
+  - [ ] 🟥 Add context menu item on video nodes
+  - [ ] 🟥 Trigger native save dialog
+  - [ ] 🟥 Copy attachment to user-selected location
+  - [ ] 🟥 Write E2E test
+  - [ ] 🟥 Update PLAN.md progress
+
+### 7.2: iOS Export
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Implement share sheet for PDF attachments
+  - [ ] 🟥 Add "Share" button in PDF viewer
+  - [ ] 🟥 Use `UIActivityViewController` to share PDF file
+  - [ ] 🟥 Support Save to Files, AirDrop, etc.
+  - [ ] 🟥 Write UI test
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement share sheet for video attachments
+  - [ ] 🟥 Add "Share" button in video player/context menu
+  - [ ] 🟥 Use `UIActivityViewController` to share video file
+  - [ ] 🟥 Support Save to Photos, Files, AirDrop, etc.
+  - [ ] 🟥 Write UI test
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 8: Debug Tools
+
+### 8.1: Attachment Inspector UI
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create admin/debug panel for attachment management
+  - [ ] 🟥 List all attachments in current SD
+  - [ ] 🟥 Show attachment metadata (filename, type, size, created date)
+  - [ ] 🟥 Show extended metadata (page count, duration, codec, etc.)
+  - [ ] 🟥 Show file path and thumbnail path
+  - [ ] 🟥 Button to open attachment in external viewer
+  - [ ] 🟥 Button to open containing folder in file browser
+  - [ ] 🟥 Update PLAN.md progress
+
+### 8.2: Thumbnail Regeneration
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Add "Regenerate Thumbnail" button in attachment inspector
+  - [ ] 🟥 Implement regeneration for PDFs
+  - [ ] 🟥 Implement regeneration for videos
+  - [ ] 🟥 Show progress indicator during regeneration
+  - [ ] 🟥 Handle errors gracefully
+  - [ ] 🟥 Update PLAN.md progress
+
+### 8.3: Activity Log Viewer
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Add activity log viewer for debugging sync issues
+  - [ ] 🟥 Display activity log entries for selected note/task
+  - [ ] 🟥 Show `media-note|{noteId}|{attachmentId}` entries
+  - [ ] 🟥 Show `media-task|{taskId}|{attachmentId}` entries
+  - [ ] 🟥 Filter by item type (note, task, media-note, media-task)
+  - [ ] 🟥 Show sequence numbers and timestamps
+  - [ ] 🟥 Update PLAN.md progress
+
+### 8.4: Metadata File Viewer
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Add viewer for `.meta.json` files
+  - [ ] 🟥 Display formatted JSON contents
+  - [ ] 🟥 Syntax highlighting
+  - [ ] 🟥 Copy to clipboard button
+  - [ ] 🟥 Validate metadata against schema
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 9: Testing & Polish
+
+### 9.1: Desktop E2E Tests
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Write Playwright E2E tests
+  - [ ] 🟥 Test: Insert PDF into note
+  - [ ] 🟥 Test: Open PDF viewer and navigate pages
+  - [ ] 🟥 Test: Export PDF to filesystem
+  - [ ] 🟥 Test: Insert video into note
+  - [ ] 🟥 Test: Play video inline
+  - [ ] 🟥 Test: Export video to filesystem
+  - [ ] 🟥 Test: Delete PDF attachment
+  - [ ] 🟥 Test: Delete video attachment
+  - [ ] 🟥 Test: PDF attachment syncs to second instance
+  - [ ] 🟥 Test: Video attachment syncs to second instance
+  - [ ] 🟥 Update PLAN.md progress
+
+### 9.2: iOS UI Tests
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Write XCUITest UI tests
+  - [ ] 🟥 Test: Import PDF from Files app
+  - [ ] 🟥 Test: Open PDF viewer
+  - [ ] 🟥 Test: Share PDF via share sheet
+  - [ ] 🟥 Test: Import video from Files app
+  - [ ] 🟥 Test: Import video from Photos app
+  - [ ] 🟥 Test: Play video inline
+  - [ ] 🟥 Test: Share video via share sheet
+  - [ ] 🟥 Test: Delete PDF attachment
+  - [ ] 🟥 Test: Delete video attachment
+  - [ ] 🟥 Update PLAN.md progress
+
+### 9.3: Integration Tests
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Write multi-instance sync tests
+  - [ ] 🟥 Test: PDF added on instance 1 appears on instance 2
+  - [ ] 🟥 Test: Video added on instance 1 appears on instance 2
+  - [ ] 🟥 Test: Thumbnail syncs with attachment
+  - [ ] 🟥 Test: Metadata syncs correctly
+  - [ ] 🟥 Test: Attachment deletion syncs
+  - [ ] 🟥 **Test: Activity log entries are written correctly**
+    - [ ] 🟥 Verify `media-note|{noteId}|{attachmentId}` when PDF added to note
+    - [ ] 🟥 Verify `media-task|{taskId}|{attachmentId}` when video added to task
+    - [ ] 🟥 Verify other instance reads activity log and syncs attachment
+  - [ ] 🟥 Update PLAN.md progress
+
+### 9.4: Error Handling & Edge Cases
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Test corrupted PDF handling
+  - [ ] 🟥 Verify graceful fallback (generic icon, error message)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Test corrupted video handling
+  - [ ] 🟥 Verify graceful fallback
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Test missing attachment file (file deleted manually)
+  - [ ] 🟥 Show error state in editor
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Test attachment with duplicate filename
+  - [ ] 🟥 Verify both attachments work (different IDs)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Test very large PDF (hundreds of pages)
+  - [ ] 🟥 Verify thumbnail generation succeeds
+  - [ ] 🟥 Verify viewer performance is acceptable
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Test very large video (several GB)
+  - [ ] 🟥 Verify thumbnail generation succeeds
+  - [ ] 🟥 Verify playback works
+  - [ ] 🟥 Update PLAN.md progress
+
+### 9.5: Performance Testing
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Test note with 10+ PDF attachments
+  - [ ] 🟥 Verify editor load time is acceptable
+  - [ ] 🟥 Verify thumbnails load without blocking
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Test note with 10+ video attachments
+  - [ ] 🟥 Verify editor load time is acceptable
+  - [ ] 🟥 Verify thumbnails load without blocking
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 10: Documentation
+
+### 10.1: Code Documentation
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Add JSDoc comments to all new TypeScript files
+- [ ] 🟥 Add documentation comments to Swift files
+- [ ] 🟥 **Update ADR/storage/supplemental.md** with:
+  - [ ] 🟥 Extended `.meta.json` format for PDF/video attachments
+  - [ ] 🟥 Document all metadata fields (pageCount, duration, codec, etc.)
+  - [ ] 🟥 Document thumbnail storage convention (`{attachmentId}_thumb.jpg`)
+  - [ ] 🟥 Document activity log format for media attachments
+  - [ ] 🟥 Document attachment deletion protocol
+- [ ] 🟥 Update PLAN.md progress
+
+### 10.2: Website Documentation
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Create feature page: `website/features/attachments.md`
+  - [ ] 🟥 Document supported formats (PDF, MP4, WebM, MOV)
+  - [ ] 🟥 Document how to add attachments (desktop and iOS)
+  - [ ] 🟥 Document how to view attachments
+  - [ ] 🟥 Document how to export/save attachments
+  - [ ] 🟥 Add screenshots for desktop
+  - [ ] 🟥 Add screenshots for iOS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Update existing feature pages
+  - [ ] 🟥 Add mention of attachments to "Rich Editor" page
+  - [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Phase 11: CI and Final Verification
+
+### 11.1: Run Full CI Suite
+**Status:** 🟥 To Do
+
+- [ ] 🟥 Ask user for permission to run CI
+- [ ] 🟥 Run `pnpm format:check` and fix issues
+- [ ] 🟥 Run `pnpm lint` and fix issues
+- [ ] 🟥 Run `pnpm typecheck` and fix issues
+- [ ] 🟥 Run `pnpm test` and fix failures
+- [ ] 🟥 Update PLAN.md progress
+
+### 11.2: Manual Verification
+**Status:** 🟥 To Do
+
+- [ ] 🟥 User verifies PDF quality and rendering on desktop
+- [ ] 🟥 User verifies video playback quality on desktop
+- [ ] 🟥 User verifies PDF quality on iOS
+- [ ] 🟥 User verifies video playback quality on iOS
+- [ ] 🟥 User verifies export functionality works as expected
+- [ ] 🟥 Update PLAN.md progress
+
+---
+
+## Deferred Items
+
+(Items moved here only with user approval)
+
+- None
+
+---
+
+## Notes
+
+- Video thumbnail generation without ffmpeg: Research `@ffmpeg/ffmpeg` (WASM) or canvas-based extraction
+- MOV support: Include if library supports it without extra complexity
+- File size limits: None enforced (cloud storage providers will handle)
+- Metadata in .meta.json: All fields sync across instances (not just in database)
