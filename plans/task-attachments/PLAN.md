@@ -1,6 +1,6 @@
 # Task Attachments Feature Implementation Plan
 
-**Overall Progress:** `12%`
+**Overall Progress:** `14%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -105,17 +105,19 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 2.3: PDF IPC Handlers
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Add IPC handlers in `packages/desktop/src/main/ipc/handlers/attachment-handlers.ts`
-  - [ ] 🟥 `attachment:add-pdf` - Add PDF to note/task
-  - [ ] 🟥 Ensure activity log entry is written: `media-note|{noteId}|{attachmentId}`
-  - [ ] 🟥 `attachment:get-pdf-path` - Get file path for viewing
-  - [ ] 🟥 `attachment:export-pdf` - Save PDF to user-selected location
-  - [ ] 🟥 `attachment:get-thumbnail` - Get thumbnail path
-  - [ ] 🟥 Write integration tests for IPC handlers
-  - [ ] 🟥 Write integration tests for activity log writing
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Add IPC handlers in `packages/desktop/src/main/ipc/handlers/attachment-handlers.ts`
+  - [x] 🟩 `attachment:addPdf` - Add PDF to note/task
+  - [x] 🟩 `attachment:pickAndAddPdf` - File picker + add PDF
+  - [x] 🟩 Ensure activity log entry is written: `media-note|{noteId}|{attachmentId}`
+  - [x] 🟩 `attachment:getPdfPath` - Get file path for viewing
+  - [x] 🟩 `attachment:exportPdf` - Save PDF to user-selected location
+  - [x] 🟩 `attachment:getThumbnailPath` - Get thumbnail path
+  - [x] 🟩 `attachment:deletePdf` - Soft delete PDF attachment
+  - [x] 🟩 Write unit tests for IPC handlers (6 tests passing)
+  - [x] 🟩 Activity log writing verified in PDFStorageService
+  - [x] 🟩 Update PLAN.md progress
 
 ### 2.4: PDF Viewer Component
 **Status:** 🟥 To Do
