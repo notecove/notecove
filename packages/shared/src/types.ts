@@ -54,6 +54,8 @@ export interface NoteMetadata {
   parentTaskId: UUID | null;
   /** Per-board position overrides for custom Kanban boards (boardId -> position) */
   boardPositions: Record<string, TaskBoardPosition> | null;
+  /** Position in task list view (fractional index string for lexicographic ordering) */
+  listPosition: string | null;
 }
 
 /**

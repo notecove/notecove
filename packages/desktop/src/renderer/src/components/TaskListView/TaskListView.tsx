@@ -46,6 +46,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const { types } = useProjectTypes(projectId);
   const [sortMode, setSortMode] = useState<SortMode>('manual');
+  const [isMaterializing, setIsMaterializing] = useState(false);
 
   // Create state lookup map
   const stateMap = new Map(states.map((s) => [s.id, s]));
@@ -82,9 +83,11 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
           const aPos = a.listPosition ?? a.position;
           const bPos = b.listPosition ?? b.position;
 
-          // If both have positions, compare lexicographically
+          // If both have positions, compare lexicographically (CASE-SENSITIVE for fractional indexing)
           if (aPos && bPos) {
-            return aPos.localeCompare(bPos);
+            // Use simple comparison for case-sensitive lexicographic ordering
+            // (localeCompare is case-insensitive by default, but fractional indexing needs case sensitivity)
+            return aPos < bPos ? -1 : aPos > bPos ? 1 : 0;
           }
 
           // If only one has position, it comes first
@@ -150,7 +153,14 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
     incompleteTasks.sort(sortFn);
     completeTasks.sort(sortFn);
 
-    return [...incompleteTasks, ...completeTasks];
+    const result = [...incompleteTasks, ...completeTasks];
+    console.log(
+      `[TaskListView] Sorted ${result.length} tasks (mode: ${sortMode}):`,
+      result
+        .map((t, i) => `${i}:${t.id.substring(0, 8)}(${t.listPosition ?? t.position ?? 'none'})`)
+        .join(', ')
+    );
+    return result;
   }, [tasks, stateMap, typeMap, sortMode]);
 
   // Handle task reordering
@@ -167,6 +177,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       // If we're in a sorted mode (not manual), we need to materialize the current
       // visual order by assigning listPositions to all tasks, then apply the drag
       if (sortMode !== 'manual') {
+        setIsMaterializing(true);
         // Create new order: current visual order with dragged task moved to target
         const newOrder = [...sortedTasks];
         const [draggedTask] = newOrder.splice(dragIndex, 1);
@@ -189,9 +200,13 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
         }
 
         // Apply all updates and switch to manual mode
-        void Promise.all(updates).then(() => {
-          setSortMode('manual');
-        });
+        void Promise.all(updates)
+          .then(() => {
+            setSortMode('manual');
+          })
+          .finally(() => {
+            setIsMaterializing(false);
+          });
       } else {
         // Already in manual mode - just update the dragged task's position
         const tasksWithoutDragged = sortedTasks.filter((t) => t.id !== dragTaskId);
@@ -227,8 +242,14 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       const currentIndex = sortedTasks.findIndex((t) => t.id === taskId);
       if (currentIndex <= 0) return; // Already at top
 
+      const currentTask = sortedTasks[currentIndex];
+      console.log(
+        `[TaskListView] Moving task ${taskId.substring(0, 8)} up from index ${currentIndex}, current listPosition: ${currentTask?.listPosition}, sortMode: ${sortMode}`
+      );
+
       // If we're in a sorted mode, materialize the order first
       if (sortMode !== 'manual') {
+        setIsMaterializing(true);
         const newOrder = [...sortedTasks];
         const [movedTask] = newOrder.splice(currentIndex, 1);
         if (!movedTask) return;
@@ -239,15 +260,22 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
         for (const task of newOrder) {
           const newPos = generateKeyBetween(prevPos, null);
+          console.log(
+            `[TaskListView] Materializing: task ${task.id.substring(0, 8)} gets position ${newPos}`
+          );
           updates.push(
             window.electronAPI.task.update(task.id, { listPosition: newPos }).then(() => {})
           );
           prevPos = newPos;
         }
 
-        void Promise.all(updates).then(() => {
-          setSortMode('manual');
-        });
+        void Promise.all(updates)
+          .then(() => {
+            setSortMode('manual');
+          })
+          .finally(() => {
+            setIsMaterializing(false);
+          });
       } else {
         // Already in manual mode
         const targetIndex = currentIndex - 1;
@@ -257,14 +285,21 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
         let newPosition: string;
         if (targetIndex === 0) {
           const prevPos = prevTask.listPosition ?? prevTask.position ?? null;
+          console.log(`[TaskListView] Moving to top: prevPos=${prevPos}, newPos will be before it`);
           newPosition = generateKeyBetween(null, prevPos);
         } else {
           const beforePrevTask = sortedTasks[targetIndex - 1];
           const beforePos = beforePrevTask?.listPosition ?? beforePrevTask?.position ?? null;
           const prevPos = prevTask.listPosition ?? prevTask.position ?? null;
+          console.log(
+            `[TaskListView] Moving between tasks: beforePos=${beforePos}, prevPos=${prevPos}`
+          );
           newPosition = generateKeyBetween(beforePos, prevPos);
         }
 
+        console.log(
+          `[TaskListView] Updating task ${taskId.substring(0, 8)} to new listPosition: ${newPosition}`
+        );
         void window.electronAPI.task.update(taskId, { listPosition: newPosition });
       }
     },
@@ -277,8 +312,14 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       const currentIndex = sortedTasks.findIndex((t) => t.id === taskId);
       if (currentIndex === -1 || currentIndex >= sortedTasks.length - 1) return; // Already at bottom
 
+      const currentTask = sortedTasks[currentIndex];
+      console.log(
+        `[TaskListView] Moving task ${taskId.substring(0, 8)} down from index ${currentIndex}, current listPosition: ${currentTask?.listPosition}, sortMode: ${sortMode}`
+      );
+
       // If we're in a sorted mode, materialize the order first
       if (sortMode !== 'manual') {
+        setIsMaterializing(true);
         const newOrder = [...sortedTasks];
         const [movedTask] = newOrder.splice(currentIndex, 1);
         if (!movedTask) return;
@@ -289,15 +330,22 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
         for (const task of newOrder) {
           const newPos = generateKeyBetween(prevPos, null);
+          console.log(
+            `[TaskListView] Materializing: task ${task.id.substring(0, 8)} gets position ${newPos}`
+          );
           updates.push(
             window.electronAPI.task.update(task.id, { listPosition: newPos }).then(() => {})
           );
           prevPos = newPos;
         }
 
-        void Promise.all(updates).then(() => {
-          setSortMode('manual');
-        });
+        void Promise.all(updates)
+          .then(() => {
+            setSortMode('manual');
+          })
+          .finally(() => {
+            setIsMaterializing(false);
+          });
       } else {
         // Already in manual mode
         const targetIndex = currentIndex + 1;
@@ -307,14 +355,21 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
         let newPosition: string;
         if (targetIndex >= sortedTasks.length - 1) {
           const nextPos = nextTask.listPosition ?? nextTask.position ?? null;
+          console.log(`[TaskListView] Moving to end: nextPos=${nextPos}, newPos will be after it`);
           newPosition = generateKeyBetween(nextPos, null);
         } else {
           const afterNextTask = sortedTasks[targetIndex + 1];
           const nextPos = nextTask.listPosition ?? nextTask.position ?? null;
           const afterPos = afterNextTask?.listPosition ?? afterNextTask?.position ?? null;
+          console.log(
+            `[TaskListView] Moving between tasks: nextPos=${nextPos}, afterPos=${afterPos}`
+          );
           newPosition = generateKeyBetween(nextPos, afterPos);
         }
 
+        console.log(
+          `[TaskListView] Updating task ${taskId.substring(0, 8)} to new listPosition: ${newPosition}`
+        );
         void window.electronAPI.task.update(taskId, { listPosition: newPosition });
       }
     },
@@ -427,8 +482,8 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                 onReorder={handleReorder}
                 onMoveUp={() => handleMoveUp(task.id)}
                 onMoveDown={() => handleMoveDown(task.id)}
-                canMoveUp={index > 0}
-                canMoveDown={index < sortedTasks.length - 1}
+                canMoveUp={index > 0 && !isMaterializing}
+                canMoveDown={index < sortedTasks.length - 1 && !isMaterializing}
               />
             );
           })}

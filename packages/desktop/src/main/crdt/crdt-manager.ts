@@ -977,7 +977,9 @@ export class CRDTManagerImpl implements CRDTManager {
     const state = this.documents.get(noteId);
     if (!state) {
       // Note not loaded, nothing to do
-      console.log(`[CRDT Manager] Note ${noteId.substring(0, 8)}... not in documents, skipping sync`);
+      console.log(
+        `[CRDT Manager] Note ${noteId.substring(0, 8)}... not in documents, skipping sync`
+      );
       return;
     }
 
@@ -998,8 +1000,12 @@ export class CRDTManagerImpl implements CRDTManager {
       }
 
       // Load from storage - this uses vector clock to only read new log files
-      console.log(`[CRDT Manager] Loading ${noteId.substring(0, 8)}... from storage (SD: ${noteSdId.substring(0, 8)}...)`);
-      const loadResult = await this.storageManager.loadNote(noteSdId, noteId);
+      console.log(
+        `[CRDT Manager] Loading ${noteId.substring(0, 8)}... from storage (SD: ${noteSdId.substring(0, 8)}...)`
+      );
+      const loadResult = state.isTask
+        ? await this.storageManager.loadTask(noteSdId, noteId)
+        : await this.storageManager.loadNote(noteSdId, noteId);
       console.log(
         `[CRDT Manager] Loaded result for ${noteId.substring(0, 8)}..., checking for new data vs current state`
       );
@@ -1009,9 +1015,9 @@ export class CRDTManagerImpl implements CRDTManager {
       const incrementalUpdate = Y.encodeStateAsUpdate(loadResult.doc, currentStateVector);
 
       // Log loaded metadata
-      const loadedMetadata = Y.Doc.getMap(loadResult.doc, 'metadata');
+      const loadedMetadata = loadResult.doc.getMap('metadata');
       console.log(
-        `[CRDT Manager] Loaded doc metadata: stateId=${loadedMetadata.get('stateId')}, modified=${loadedMetadata.get('modified')}`
+        `[CRDT Manager] Loaded doc metadata: stateId=${String(loadedMetadata.get('stateId'))}, modified=${String(loadedMetadata.get('modified'))}`
       );
 
       // Clean up the temporary doc from storage
@@ -1038,7 +1044,9 @@ export class CRDTManagerImpl implements CRDTManager {
         // Broadcast the incremental update to renderer
         this.broadcastUpdate(noteId, incrementalUpdate);
       } else {
-        console.log(`[CRDT Manager] No new updates for ${noteId.substring(0, 8)}..., vector clock already current`);
+        console.log(
+          `[CRDT Manager] No new updates for ${noteId.substring(0, 8)}..., vector clock already current`
+        );
         // Log current metadata even when no updates
         if (noteDoc) {
           const metadataCurrent = noteDoc.getMetadata();

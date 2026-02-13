@@ -150,6 +150,7 @@ function handleCreateTask(ctx: HandlerContext) {
         color: task.color,
         parentTaskId: task.parentTaskId,
         boardPositions: null,
+        listPosition: null,
       });
 
       // If content was provided, add it to the CRDT content
@@ -277,6 +278,7 @@ function handleUpdateTask(ctx: HandlerContext) {
         color: existingTask.color,
         parentTaskId: existingTask.parentTaskId,
         boardPositions: null,
+        listPosition: null,
       });
     }
 
@@ -306,6 +308,14 @@ function handleUpdateTask(ctx: HandlerContext) {
     }
     if (updates.title !== undefined) {
       crdtUpdates.title = updates.title;
+    }
+    if (updates.listPosition !== undefined) {
+      crdtUpdates.listPosition = updates.listPosition;
+    }
+    if (updates.position !== undefined) {
+      // Note: position is stored separately in boardPositions, not as a flat field
+      // This is for backward compatibility with the flat position field
+      // TODO: Consider deprecating flat position in favor of boardPositions
     }
 
     // Update CRDT metadata

@@ -83,6 +83,7 @@ describe('Note Metadata Update', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -147,6 +148,7 @@ describe('Note Metadata Update', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -205,6 +207,7 @@ describe('Note Metadata Update', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -280,6 +283,7 @@ describe('Note Metadata Update', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -365,6 +369,7 @@ describe('Note Metadata Update', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -441,6 +446,7 @@ describe('Note Metadata Update', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -526,6 +532,7 @@ describe('Note Metadata Update', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -599,6 +606,7 @@ describe('Note Metadata Update', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);

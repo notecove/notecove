@@ -71,6 +71,7 @@ export class NoteDoc {
       this.metadata.set('color', meta.color);
       this.metadata.set('parentTaskId', meta.parentTaskId);
       this.metadata.set('boardPositions', meta.boardPositions);
+      this.metadata.set('listPosition', meta.listPosition);
 
       // Initialize task relationships (if this is a task)
       if (meta.isTask) {
@@ -130,6 +131,7 @@ export class NoteDoc {
           | Record<string, TaskBoardPosition>
           | null
           | undefined) ?? null,
+      listPosition: (this.metadata.get('listPosition') as string | null | undefined) ?? null,
     };
   }
 
@@ -215,6 +217,9 @@ export class NoteDoc {
       }
       if (updates.boardPositions !== undefined) {
         this.metadata.set('boardPositions', updates.boardPositions);
+      }
+      if (updates.listPosition !== undefined) {
+        this.metadata.set('listPosition', updates.listPosition);
       }
     }, origin);
   }

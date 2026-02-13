@@ -168,12 +168,19 @@ async function getProjectStates(
   }, projectId);
 }
 
-async function selectProject(projectName: string): Promise<void> {
+async function selectProject(projectName: string): Promise<Page> {
   // Click on the project in the sidebar Projects section
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });
   await projectItem.click();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1000);
+
+  // Get the newly opened project window
+  const windows = electronApp.windows();
+  const projectWindow = windows[windows.length - 1];
+  await projectWindow.waitForLoadState('domcontentloaded');
+
+  return projectWindow;
 }
 
 // ============================================================================
@@ -191,14 +198,14 @@ test.describe('Kanban Board Display', () => {
     await page.waitForTimeout(1000);
 
     // Select the project to open Kanban view
-    await selectProject('Kanban Column Test');
+    const projectWindow = await selectProject('Kanban Column Test');
 
     // Wait for Kanban board to load
-    await page.waitForTimeout(2000);
+    await projectWindow.waitForTimeout(2000);
 
     // Verify each state has a column
     for (const state of states) {
-      const column = page.locator(`[data-testid="kanban-column-${state.id}"]`);
+      const column = projectWindow.locator(`[data-testid="kanban-column-${state.id}"]`);
       await expect(column).toBeVisible({ timeout: 5000 });
 
       // Column header should show state name
@@ -238,17 +245,17 @@ test.describe('Kanban Board Display', () => {
     await page.waitForTimeout(1000);
 
     // Select project to open Kanban view
-    await selectProject('Task Column Test');
-    await page.waitForTimeout(2000);
+    const projectWindow = await selectProject('Task Column Test');
+    await projectWindow.waitForTimeout(2000);
 
     // Verify tasks are in correct columns
     if (todoState) {
-      const todoColumn = page.locator(`[data-testid="kanban-column-${todoState.id}"]`);
+      const todoColumn = projectWindow.locator(`[data-testid="kanban-column-${todoState.id}"]`);
       await expect(todoColumn.locator('text=Todo Task').first()).toBeVisible({ timeout: 5000 });
     }
 
     if (doingState) {
-      const doingColumn = page.locator(`[data-testid="kanban-column-${doingState.id}"]`);
+      const doingColumn = projectWindow.locator(`[data-testid="kanban-column-${doingState.id}"]`);
       await expect(doingColumn.locator('text=Doing Task').first()).toBeVisible({ timeout: 5000 });
     }
   });
@@ -265,15 +272,15 @@ test.describe('Kanban Board Display', () => {
     await page.waitForTimeout(1000);
 
     // Select project
-    await selectProject('Count Test');
-    await page.waitForTimeout(2000);
+    const projectWindow = await selectProject('Count Test');
+    await projectWindow.waitForTimeout(2000);
 
     // Get states and find To Do column
     const states = await getProjectStates(project.id);
     const todoState = states.find((s) => s.name === 'To Do');
 
     if (todoState) {
-      const todoColumn = page.locator(`[data-testid="kanban-column-${todoState.id}"]`);
+      const todoColumn = projectWindow.locator(`[data-testid="kanban-column-${todoState.id}"]`);
       // Column header should show count (3)
       await expect(todoColumn.locator('text=3').first()).toBeVisible({ timeout: 5000 });
     }
@@ -292,11 +299,11 @@ test.describe('Board Selector', () => {
     await page.waitForTimeout(1000);
 
     // Select project
-    await selectProject('Board Selector Test');
-    await page.waitForTimeout(2000);
+    const projectWindow = await selectProject('Board Selector Test');
+    await projectWindow.waitForTimeout(2000);
 
     // Board selector should show "Main Board" (default board name)
-    const boardChip = page.locator('text=Main Board').first();
+    const boardChip = projectWindow.locator('text=Main Board').first();
     await expect(boardChip).toBeVisible({ timeout: 5000 });
   });
 
@@ -307,16 +314,16 @@ test.describe('Board Selector', () => {
     await page.waitForTimeout(1000);
 
     // Select project
-    await selectProject('Board Menu Test');
-    await page.waitForTimeout(2000);
+    const projectWindow = await selectProject('Board Menu Test');
+    await projectWindow.waitForTimeout(2000);
 
     // Click board selector
-    const boardChip = page.locator('text=Main Board').first();
+    const boardChip = projectWindow.locator('text=Main Board').first();
     await boardChip.click();
-    await page.waitForTimeout(300);
+    await projectWindow.waitForTimeout(300);
 
     // Menu should be visible
-    const menu = page.locator('[role="menu"]');
+    const menu = projectWindow.locator('[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5000 });
 
     // Should show "New Board" option
@@ -336,17 +343,17 @@ test.describe('Board Settings', () => {
     await page.waitForTimeout(1000);
 
     // Select project
-    await selectProject('Settings Test');
-    await page.waitForTimeout(2000);
+    const projectWindow = await selectProject('Settings Test');
+    await projectWindow.waitForTimeout(2000);
 
     // Click settings button
-    const settingsButton = page.locator('[aria-label="Board settings"]');
+    const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
     await expect(settingsButton).toBeVisible({ timeout: 5000 });
     await settingsButton.click();
-    await page.waitForTimeout(500);
+    await projectWindow.waitForTimeout(500);
 
     // Dialog should be visible
-    const dialog = page.locator('[role="dialog"]');
+    const dialog = projectWindow.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });
 
     // Dialog should have "Edit Board" title
@@ -360,15 +367,15 @@ test.describe('Board Settings', () => {
     await page.waitForTimeout(1000);
 
     // Select project
-    await selectProject('Rename Board Test');
-    await page.waitForTimeout(2000);
+    const projectWindow = await selectProject('Rename Board Test');
+    await projectWindow.waitForTimeout(2000);
 
     // Open settings
-    const settingsButton = page.locator('[aria-label="Board settings"]');
+    const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
     await settingsButton.click();
-    await page.waitForTimeout(500);
+    await projectWindow.waitForTimeout(500);
 
-    const dialog = page.locator('[role="dialog"]');
+    const dialog = projectWindow.locator('[role="dialog"]');
 
     // Find board name input and change it
     // The input is the first input in the dialog (Board Name field)
@@ -391,10 +398,12 @@ test.describe('Board Settings', () => {
     // 2. Broadcast event to fire
     // 3. Frontend to reload boards
     // 4. UI to re-render
-    await page.waitForTimeout(1000);
+    await projectWindow.waitForTimeout(1000);
 
     // Board selector should now show new name
-    await expect(page.locator('text=My Custom Board').first()).toBeVisible({ timeout: 5000 });
+    await expect(projectWindow.locator('text=My Custom Board').first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 });
 
@@ -412,16 +421,16 @@ test.describe('Task Selection in Kanban', () => {
     await page.waitForTimeout(1000);
 
     // Select project
-    await selectProject('Task Select Test');
-    await page.waitForTimeout(2000);
+    const projectWindow = await selectProject('Task Select Test');
+    await projectWindow.waitForTimeout(2000);
 
     // Click on task card
-    const taskCard = page.locator('text=Selectable Task').first();
+    const taskCard = projectWindow.locator('text=Selectable Task').first();
     await taskCard.click();
-    await page.waitForTimeout(500);
+    await projectWindow.waitForTimeout(500);
 
     // Task should be highlighted (selected)
-    const selectedCard = page.locator('[data-selected="true"]');
+    const selectedCard = projectWindow.locator('[data-selected="true"]');
     await expect(selectedCard).toBeVisible({ timeout: 5000 });
   });
 });

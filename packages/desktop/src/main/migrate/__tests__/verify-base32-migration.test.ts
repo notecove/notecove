@@ -86,6 +86,7 @@ describe('Base32 Migration Verification', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -155,6 +156,7 @@ describe('Base32 Migration Verification', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -226,6 +228,7 @@ describe('Base32 Migration Verification', () => {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -299,6 +302,7 @@ describe('Base32 Migration Verification', () => {
           color: null,
           parentTaskId: null,
           boardPositions: null,
+          listPosition: null,
         });
 
         const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);

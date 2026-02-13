@@ -341,7 +341,7 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
         if (index >= 0) {
           if (data.task.projectId === projectId) {
             console.log(
-              `[useProjectTasks] Updating existing task ${data.task.id.substring(0, 8)}... in project`
+              `[useProjectTasks] Updating existing task ${data.task.id.substring(0, 8)}... in project, new listPosition: ${data.task.listPosition}, old listPosition: ${prev[index]?.listPosition}`
             );
             const newTasks = [...prev];
             newTasks[index] = data.task;
