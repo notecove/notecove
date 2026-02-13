@@ -1,6 +1,6 @@
 # CLI Notes Support - Implementation Plan
 
-**Overall Progress:** 8% (Phase 9.0 complete)
+**Overall Progress:** 28% (Phase 9.0 complete, Phase 9.1 40% complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -126,7 +126,7 @@ Document manual testing of endpoints with curl:
 
 ## Phase 9.1: Basic Note Commands
 
-**Status:** 🟥 To Do
+**Status:** 🟨 In Progress (40% complete - endpoints done, commands pending)
 **Focus:** Core note operations (list, show, create, edit, delete)
 
 ### 9.1.1: Extend CLI Authorization Structure
@@ -152,10 +152,10 @@ export interface CLIAuthorization {
 ```
 
 **Tasks:**
-- [ ] 🟥 Create/update CLIAuthorization type with folderAccess field
-- [ ] 🟥 Update CLI auth storage to include optional folderAccess
-- [ ] 🟥 Document that folderAccess is reserved for future use
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Create/update CLIAuthorization type with folderAccess field
+- [x] 🟩 Update CLI auth storage to include optional folderAccess
+- [x] 🟩 Document that folderAccess is reserved for future use
+- [x] 🟩 Update PLAN.md progress
 
 ### 9.1.2: Add Note Endpoints to CLI Server
 
@@ -183,13 +183,13 @@ Add HTTP endpoints for note operations:
 - Support pagination (limit/offset)
 
 **Tasks:**
-- [ ] 🟥 Implement GET /cli/notes endpoint with isTask=false filter
-- [ ] 🟥 Implement GET /cli/notes/:id endpoint (include content by default)
-- [ ] 🟥 Implement POST /cli/notes endpoint with all content formats
-- [ ] 🟥 Implement PATCH /cli/notes/:id with update and append support
-- [ ] 🟥 Implement DELETE /cli/notes/:id endpoint
-- [ ] 🟥 Add request validation and error handling
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Implement GET /cli/notes endpoint with isTask=false filter
+- [x] 🟩 Implement GET /cli/notes/:id endpoint (include content by default)
+- [x] 🟩 Implement POST /cli/notes endpoint with all content formats
+- [x] 🟩 Implement PATCH /cli/notes/:id with update and append support
+- [x] 🟩 Implement DELETE /cli/notes/:id endpoint
+- [x] 🟩 Add request validation and error handling
+- [x] 🟩 Update PLAN.md progress
 
 ### 9.1.3: Extend CLI API Client
 
