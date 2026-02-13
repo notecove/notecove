@@ -408,6 +408,7 @@ export interface ActivityLogState {
 
 /**
  * Image cache entry
+ * @deprecated Use AttachmentCache instead. This is kept for backward compatibility.
  * Tracks image metadata for images stored in sync directories
  */
 export interface ImageCache {
@@ -419,6 +420,35 @@ export interface ImageCache {
   height: number | null; // Original height in pixels (nullable until analyzed)
   size: number; // File size in bytes
   created: number; // Timestamp when image was added
+}
+
+/**
+ * Attachment cache entry
+ * Tracks metadata for attachments (images, PDFs, videos) stored in sync directories
+ * Replaces ImageCache in schema v22+
+ */
+export interface AttachmentCache {
+  id: string; // 26-char Crockford base32 ID
+  sdId: string; // Which sync directory this attachment belongs to
+  filename: string; // Full filename with extension (e.g., "document.pdf")
+  mimeType: string; // e.g., "application/pdf", "image/png", "video/mp4"
+  type: 'image' | 'pdf' | 'video'; // Attachment type
+  size: number; // File size in bytes
+  created: number; // Unix milliseconds when attachment was created/added
+  deletedAt: number | null; // Soft deletion timestamp (null if not deleted)
+
+  // Image-specific fields
+  width: number | null; // Image/video width in pixels
+  height: number | null; // Image/video height in pixels
+
+  // PDF-specific fields
+  pageCount: number | null; // Number of pages in PDF
+  pdfTitle: string | null; // PDF title from metadata
+  pdfAuthor: string | null; // PDF author from metadata
+
+  // Video-specific fields
+  duration: number | null; // Video duration in seconds
+  codec: string | null; // Video codec (e.g., "h264", "vp9")
 }
 
 /**
@@ -564,7 +594,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 /**
  * SQL schema definitions
@@ -877,6 +907,7 @@ export const SCHEMA_SQL = {
 
   /**
    * Images table
+   * @deprecated Use attachments table instead (schema v22+)
    * Tracks metadata for images stored in sync directory media folders
    * @see plans/add-images/PLAN-PHASE-1.md
    */
@@ -894,6 +925,44 @@ export const SCHEMA_SQL = {
     );
 
     CREATE INDEX IF NOT EXISTS idx_images_sd_id ON images(sd_id);
+  `,
+
+  /**
+   * Attachments table (replaces images table in v22+)
+   * Tracks metadata for all attachments (images, PDFs, videos) stored in sync directories
+   * @see plans/task-attachments/PLAN.md
+   */
+  attachments: `
+    CREATE TABLE IF NOT EXISTS attachments (
+      id TEXT PRIMARY KEY,
+      sd_id TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      type TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      created INTEGER NOT NULL,
+      deleted_at INTEGER,
+
+      -- Image/video fields
+      width INTEGER,
+      height INTEGER,
+
+      -- PDF fields
+      page_count INTEGER,
+      pdf_title TEXT,
+      pdf_author TEXT,
+
+      -- Video fields
+      duration REAL,
+      codec TEXT,
+
+      FOREIGN KEY (sd_id) REFERENCES storage_dirs(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_attachments_sd_id ON attachments(sd_id);
+    CREATE INDEX IF NOT EXISTS idx_attachments_type ON attachments(type);
+    CREATE INDEX IF NOT EXISTS idx_attachments_mime_type ON attachments(mime_type);
+    CREATE INDEX IF NOT EXISTS idx_attachments_deleted_at ON attachments(deleted_at);
   `,
 
   /**
