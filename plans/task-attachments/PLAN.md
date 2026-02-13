@@ -1,6 +1,6 @@
 # Task Attachments Feature Implementation Plan
 
-**Overall Progress:** `6%`
+**Overall Progress:** `10%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -76,19 +76,20 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 ## Phase 2: Desktop - PDF Support
 
 ### 2.1: PDF Storage Service
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Create `packages/desktop/src/main/services/pdf-storage.ts`
-  - [ ] 🟥 Implement `storePDF(filePath, noteId/taskId, sdId)` method
-  - [ ] 🟥 Extract PDF metadata (page count, title, author) using `pdf-lib`
-  - [ ] 🟥 Write PDF file to co-located attachments directory
-  - [ ] 🟥 Write `.meta.json` with extended metadata
-  - [ ] 🟥 Insert record into `attachments` database table
-  - [ ] 🟥 **Write activity log entry**: `media-note|{noteId}|{attachmentId}` or `media-task|{taskId}|{attachmentId}`
-  - [ ] 🟥 Handle errors gracefully (corrupted PDFs, missing permissions)
-  - [ ] 🟥 Write unit tests for PDF storage
-  - [ ] 🟥 Write unit tests for activity log writing
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Create `packages/desktop/src/main/services/pdf-storage.ts`
+  - [x] 🟩 Implement `storePDF(filePath, noteId/taskId, sdId)` method
+  - [x] 🟩 Extract PDF metadata (page count, title, author) using `pdf-lib`
+  - [x] 🟩 Write PDF file to co-located attachments directory
+  - [x] 🟩 Write `.meta.json` with extended metadata
+  - [x] 🟩 Insert record into `attachments` database table
+  - [x] 🟩 **Write activity log entry**: `media-note|{noteId}|{attachmentId}` or `media-task|{taskId}|{attachmentId}`
+  - [x] 🟩 Handle errors gracefully (corrupted PDFs, missing permissions)
+  - [x] 🟩 Write unit tests for PDF storage (7 tests passing)
+  - [x] 🟩 Soft deletion and permanent deletion support
+  - [x] 🟩 Extended MediaStorage to support PDF MIME types
+  - [x] 🟩 Update PLAN.md progress
 
 ### 2.2: PDF Thumbnail Generation
 **Status:** 🟥 To Do

@@ -31,8 +31,10 @@ export type MediaItemType = 'note' | 'task';
 
 /**
  * Supported media MIME types and their file extensions
+ * Extended in Phase 10 to support PDFs and videos
  */
 const MIME_TO_EXTENSION: Record<string, string> = {
+  // Images
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/gif': 'gif',
@@ -40,9 +42,16 @@ const MIME_TO_EXTENSION: Record<string, string> = {
   'image/svg+xml': 'svg',
   'image/heic': 'heic',
   'image/heif': 'heif',
+  // PDFs
+  'application/pdf': 'pdf',
+  // Videos
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
 };
 
 const EXTENSION_TO_MIME: Record<string, string> = {
+  // Images
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -51,6 +60,12 @@ const EXTENSION_TO_MIME: Record<string, string> = {
   svg: 'image/svg+xml',
   heic: 'image/heic',
   heif: 'image/heif',
+  // PDFs
+  pdf: 'application/pdf',
+  // Videos
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
 };
 
 /** Supported media extensions for discovery */
