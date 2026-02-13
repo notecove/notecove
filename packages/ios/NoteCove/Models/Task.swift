@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // MARK: - Task Priority
 
@@ -238,5 +239,38 @@ extension Task {
         self.discoveredFromCount = record.discoveredFromCount
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)
+    }
+}
+
+// MARK: - Task Color
+
+/// Task color options (matches shared task-types.ts)
+enum TaskColor: String, CaseIterable {
+    case red = "red"
+    case orange = "orange"
+    case yellow = "yellow"
+    case green = "green"
+    case teal = "teal"
+    case blue = "blue"
+    case purple = "purple"
+    case pink = "pink"
+    case gray = "gray"
+
+    var displayName: String {
+        rawValue.capitalized
+    }
+
+    var color: Color {
+        switch self {
+        case .red: return .red
+        case .orange: return .orange
+        case .yellow: return .yellow
+        case .green: return .green
+        case .teal: return .teal
+        case .blue: return .blue
+        case .purple: return .purple
+        case .pink: return .pink
+        case .gray: return .gray
+        }
     }
 }

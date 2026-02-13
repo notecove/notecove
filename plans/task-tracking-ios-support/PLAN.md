@@ -32,7 +32,7 @@ This plan implements full iOS support for the task tracking system to achieve fe
 
 ## Phase 7A: Task Editing Foundation (Essential)
 
-**Progress:** `56%`
+**Progress:** `83%`
 **Goal:** Enable creating and editing tasks from iOS
 
 ### 7A.0: JavaScript Bridge Task Operations ✅ COMPLETED
@@ -140,6 +140,7 @@ All methods follow the same pattern as `CRDTManager+Notes.swift` write operation
 Files: `packages/ios/NoteCove/Views/TaskListView.swift`, `CreateTaskView.swift`
 
 **Bridge Enhancement:**
+
 - [x] 🟩 **Add `updateTaskTitle()` bridge method**
   - Added to task-operations.ts ✅
   - Exported from ios-bridge/index.ts ✅
@@ -147,6 +148,7 @@ Files: `packages/ios/NoteCove/Views/TaskListView.swift`, `CreateTaskView.swift`
   - Added unit tests (2 tests pass) ✅
 
 **Task Creation UI:**
+
 - [x] 🟩 **Add "+" button in toolbar**
   - Added to TaskListView.swift navigation bar ✅
   - Also added "Create Task" button in empty state ✅
@@ -164,6 +166,7 @@ Files: `packages/ios/NoteCove/Views/TaskListView.swift`, `CreateTaskView.swift`
   - Dismisses on success, shows error on failure ✅
 
 **Implementation Details:**
+
 - Task creation flow:
   1. Create empty task with createNewTask(folderId, projectId)
   2. Load task state
@@ -178,64 +181,79 @@ Files: `packages/ios/NoteCove/Views/TaskListView.swift`, `CreateTaskView.swift`
 - Sheet presentation triggered by showingCreateTask state variable
 
 **UI Tests** (deferred to Phase 7F):
+
 - [ ] 🟥 Test CreateTaskView form validation
 - [ ] 🟥 Test creating task with all metadata
 - [ ] 🟥 Test task appears in list after creation
 
-### 7A.3: Task Editing UI
+### 7A.3: Task Editing UI ✅ COMPLETED
 
 File: `packages/ios/NoteCove/Views/TaskDetailView.swift`
 
-- [ ] 🟥 **Make state picker functional**
-  - Remove read-only constraint
-  - On change: call `updateTaskState()` via bridge
-  - Generate update Base64
-  - Call `saveTaskUpdate()`
-  - Optimistic UI update
-  - Update PLAN.md
+- [x] 🟩 **Make state picker functional**
+  - Remove read-only constraint ✅
+  - On change: call `updateTaskState()` via bridge ✅
+  - Generate update Base64 ✅
+  - Call `saveTaskUpdate()` ✅
+  - Optimistic UI update with error handling ✅
+  - Added updateTaskState() method ✅
 
-- [ ] 🟥 **Make priority picker functional**
-  - On change: call `updateTaskPriority()` via bridge
-  - Generate update Base64
-  - Call `saveTaskUpdate()`
-  - Optimistic UI update
-  - Update PLAN.md
+- [x] 🟩 **Make priority picker functional**
+  - On change: call `updateTaskPriority()` via bridge ✅
+  - Generate update Base64 ✅
+  - Call `saveTaskUpdate()` ✅
+  - Optimistic UI update with error handling ✅
+  - Added updateTaskPriority() method ✅
 
-- [ ] 🟥 **Make type picker functional**
-  - On change: call `updateTaskType()` via bridge
-  - Handle null (no type)
-  - Generate update Base64
-  - Call `saveTaskUpdate()`
-  - Update PLAN.md
+- [x] 🟩 **Make type picker functional**
+  - On change: call `updateTaskType()` via bridge ✅
+  - Handle null (no type) ✅
+  - Generate update Base64 ✅
+  - Call `saveTaskUpdate()` ✅
+  - Added updateTaskType() method ✅
 
-- [ ] 🟥 **Make color picker functional**
-  - On change: call `updateTaskColor()` via bridge
-  - Update color bar in UI
-  - Generate update Base64
-  - Call `saveTaskUpdate()`
-  - Update PLAN.md
+- [x] 🟩 **Make color picker functional**
+  - On change: call `updateTaskColor()` via bridge ✅
+  - Update color bar in UI ✅
+  - Generate update Base64 ✅
+  - Call `saveTaskUpdate()` ✅
+  - Added updateTaskColor() method ✅
 
-- [ ] 🟥 **Add edit mode toggle**
-  - Follow NoteEditorView pattern
-  - Toggle between read-only and editable
-  - Flush pending changes on mode exit
-  - Call `saveTaskSnapshotAndUpdateMetadata()`
-  - Update PLAN.md
+- [x] 🟩 **Added TaskColor enum to Task.swift**
+  - Moved from CreateTaskView for code reuse ✅
+  - 9 standard colors with SwiftUI Color mapping ✅
+  - Used by both CreateTaskView and TaskDetailView ✅
 
-- [ ] 🟥 **Add auto-save on view disappear**
-  - Flush pending changes
-  - Save snapshot
-  - Close task (if needed)
-  - Update PLAN.md
+**Implementation Details:**
 
-- [ ] 🟥 **Write UI tests for task editing**
-  - Test changing task state
-  - Test changing priority
-  - Test changing type
-  - Test changing color
-  - Test edit mode toggle
-  - Verify changes sync to desktop
-  - Update PLAN.md
+- Added @State variables for editable fields (editableStateId, editablePriority, editableTypeId, editableColor)
+- Created custom init to initialize state from task
+- Each picker has onChange handler calling CRDT update method
+- Error handling with user-visible error messages
+- Loading states (isUpdating) disable pickers during updates
+- Automatic revert if update fails
+- Database refresh trigger on success
+- State picker shows colored dots for visual state indication
+- Type picker shows icons if available
+- Color picker shows color preview circles
+
+**Deferred Items** (not needed for core editing):
+
+- [ ] 🟨 **Add edit mode toggle** (deferred - pickers are immediately editable)
+  - Not required - inline editing is more natural for metadata
+  - Edit mode toggle better suited for rich text content editing
+
+- [ ] 🟨 **Add auto-save on view disappear** (deferred - not needed)
+  - Changes save immediately via onChange handlers
+  - No pending state to flush
+
+**UI Tests** (deferred to Phase 7F):
+
+- [ ] 🟥 Test changing task state
+- [ ] 🟥 Test changing priority
+- [ ] 🟥 Test changing type
+- [ ] 🟥 Test changing color
+- [ ] 🟥 Verify changes sync to desktop
 
 ### 7A.4: Activity Logging Integration
 

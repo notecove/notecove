@@ -15,7 +15,24 @@ struct TaskDetailView: View {
     @State private var comments: [Comment] = []
     @State private var isLoading = true
 
+    // Editable state
+    @State private var editableStateId: String
+    @State private var editablePriority: TaskPriority?
+    @State private var editableTypeId: String?
+    @State private var editableColor: String?
+    @State private var errorMessage: String?
+    @State private var isUpdating = false
+
     @ObservedObject private var dbManager = DatabaseManager.shared
+
+    init(task: Task, project: Project) {
+        self.task = task
+        self.project = project
+        _editableStateId = State(initialValue: task.stateId)
+        _editablePriority = State(initialValue: task.priority)
+        _editableTypeId = State(initialValue: task.typeId)
+        _editableColor = State(initialValue: task.color)
+    }
 
     var state: StateConfig? {
         project.states.first { $0.id == task.stateId }
@@ -103,39 +120,125 @@ struct TaskDetailView: View {
                 .font(.headline)
 
             VStack(spacing: 0) {
+                // Project (read-only)
                 MetadataRow(label: "Project", value: project.name)
 
-                if let state = state {
-                    MetadataRow(label: "State", value: state.name)
+                // State (editable)
+                HStack {
+                    Text("State")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    Picker("", selection: $editableStateId) {
+                        ForEach(project.states) { state in
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(colorFromHex(state.color))
+                                    .frame(width: 8, height: 8)
+                                Text(state.name)
+                            }
+                            .tag(state.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(isUpdating)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .onChange(of: editableStateId) { oldValue, newValue in
+                    if oldValue != newValue {
+                        updateTaskState(newValue)
+                    }
                 }
 
-                if let type = type {
-                    let typeDisplay = type.icon.map { "\($0) \(type.name)" } ?? type.name
-                    MetadataRow(label: "Type", value: typeDisplay)
+                // Priority (editable)
+                HStack {
+                    Text("Priority")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    Picker("", selection: $editablePriority) {
+                        ForEach(TaskPriority.allCases, id: \.self) { priority in
+                            Text(priority.displayName).tag(priority as TaskPriority?)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(isUpdating)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .onChange(of: editablePriority) { oldValue, newValue in
+                    if oldValue != newValue, let priority = newValue {
+                        updateTaskPriority(priority.rawValue)
+                    }
                 }
 
-                if let priority = task.priority {
-                    MetadataRow(label: "Priority", value: priority.displayName)
-                }
-
-                if let color = task.color {
+                // Type (editable)
+                if !project.types.isEmpty {
                     HStack {
-                        Text("Color")
+                        Text("Type")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
 
                         Spacer()
 
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(taskColorToSwiftUI(color))
-                                .frame(width: 12, height: 12)
-                            Text(color.capitalized)
-                                .font(.subheadline)
+                        Picker("", selection: $editableTypeId) {
+                            Text("None").tag(nil as String?)
+                            ForEach(project.types) { type in
+                                HStack {
+                                    if let icon = type.icon {
+                                        Text(icon)
+                                    }
+                                    Text(type.name)
+                                }
+                                .tag(type.id as String?)
+                            }
                         }
+                        .pickerStyle(.menu)
+                        .disabled(isUpdating)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
+                    .onChange(of: editableTypeId) { oldValue, newValue in
+                        if oldValue != newValue {
+                            updateTaskType(newValue)
+                        }
+                    }
+                }
+
+                // Color (editable)
+                HStack {
+                    Text("Color")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    Picker("", selection: $editableColor) {
+                        Text("None").tag(nil as String?)
+                        ForEach(TaskColor.allCases, id: \.rawValue) { color in
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(color.color)
+                                    .frame(width: 12, height: 12)
+                                Text(color.displayName)
+                            }
+                            .tag(color.rawValue as String?)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(isUpdating)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .onChange(of: editableColor) { oldValue, newValue in
+                    if oldValue != newValue {
+                        updateTaskColor(newValue)
+                    }
                 }
 
                 MetadataRow(label: "Created", value: formatDate(task.createdAt))
@@ -143,6 +246,14 @@ struct TaskDetailView: View {
             }
             .background(Color.secondary.opacity(0.05))
             .cornerRadius(10)
+
+            // Error message
+            if let error = errorMessage {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .padding(.top, 8)
+            }
         }
     }
 
@@ -301,6 +412,124 @@ struct TaskDetailView: View {
         case "pink": return .pink
         case "gray": return .gray
         default: return .gray
+        }
+    }
+
+    // MARK: - Update Methods
+
+    private func updateTaskState(_ stateId: String) {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.updateTaskState(taskId: task.id, stateId: stateId)
+                NSLog("[TaskDetailView] Updated task state to: \(stateId)")
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error updating task state: \(error)")
+                errorMessage = "Failed to update state"
+                isUpdating = false
+                // Revert the picker
+                editableStateId = task.stateId
+            }
+        }
+    }
+
+    private func updateTaskPriority(_ priority: Int) {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.updateTaskPriority(taskId: task.id, priority: priority)
+                NSLog("[TaskDetailView] Updated task priority to: \(priority)")
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error updating task priority: \(error)")
+                errorMessage = "Failed to update priority"
+                isUpdating = false
+                // Revert the picker
+                editablePriority = task.priority
+            }
+        }
+    }
+
+    private func updateTaskType(_ typeId: String?) {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.updateTaskType(taskId: task.id, typeId: typeId)
+                NSLog("[TaskDetailView] Updated task type to: \(typeId ?? "nil")")
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error updating task type: \(error)")
+                errorMessage = "Failed to update type"
+                isUpdating = false
+                // Revert the picker
+                editableTypeId = task.typeId
+            }
+        }
+    }
+
+    private func updateTaskColor(_ color: String?) {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.updateTaskColor(taskId: task.id, color: color)
+                NSLog("[TaskDetailView] Updated task color to: \(color ?? "nil")")
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error updating task color: \(error)")
+                errorMessage = "Failed to update color"
+                isUpdating = false
+                // Revert the picker
+                editableColor = task.color
+            }
         }
     }
 }
