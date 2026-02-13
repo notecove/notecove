@@ -20,7 +20,6 @@ import { AppStateKey, type NoteCache, type ProfileMode, type HeadingInfo } from 
 import { getTelemetryManager } from '../../telemetry/config';
 import type { SqliteDatabase } from '../../database/database';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
-import type { SqliteDatabase } from '../../database/database';
 import {
   StorageInspectorService,
   type SDContentsResult,

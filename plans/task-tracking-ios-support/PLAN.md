@@ -1,0 +1,923 @@
+# iOS Task Tracking Support - Implementation Plan
+
+**Overall Progress:** `5%`
+
+**Original Prompt:** [PROMPT.md](./PROMPT.md)
+**Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
+**Verification Strategy:** [VERIFICATION.md](./VERIFICATION.md)
+
+---
+
+## Overview
+
+This plan implements full iOS support for the task tracking system to achieve feature parity with desktop. The implementation follows an incremental approach, building on the existing read-only iOS infrastructure.
+
+### Current State
+
+- ✅ Complete Swift models (Task, Project)
+- ✅ CRDT read operations (loadTaskInfo, loadProjectsInfo)
+- ✅ Database caching with sync
+- ✅ Read-only views (TaskListView, TaskDetailView, ProjectListView)
+
+### Target State
+
+- ✅ Task creation and editing
+- ✅ Relationship management (parent, blockers)
+- ✅ Project creation and configuration
+- ✅ Kanban board with drag-and-drop
+- ✅ Bidirectional sync (iOS ↔ Desktop)
+- ✅ Full feature parity with desktop
+
+---
+
+## Phase 7A: Task Editing Foundation (Essential)
+
+**Progress:** `33%`
+**Goal:** Enable creating and editing tasks from iOS
+
+### 7A.0: JavaScript Bridge Task Operations ✅ COMPLETED
+
+**CRITICAL**: Tasks are notes with `isTask: true`, but we need bridge helper methods for task-specific operations.
+
+File: `packages/shared/src/ios-bridge/task-operations.ts`
+
+- [x] 🟩 **Create `extractTaskInfo()` method**
+  - Extract full TaskInfo from note CRDT
+  - Include: projectId, stateId, typeId, priority, color, parentTaskId ✅
+  - Include computed: slug, childCount, blockerCount, discoveredFromCount ✅
+  - Return TaskInfo type (already defined in types.ts) ✅
+
+- [x] 🟩 **Create `updateTaskState()` method**
+  - Update stateId in note metadata ✅
+  - Return {updateBase64} for iOS to persist ✅
+  - Use transact() for atomic update ✅
+
+- [x] 🟩 **Create `updateTaskPriority()` method**
+  - Update priority in note metadata (1-5) ✅
+  - Return {updateBase64} ✅
+  - Validate priority 1-5 ✅
+
+- [x] 🟩 **Create `updateTaskType()` method**
+  - Update typeId in note metadata ✅
+  - Handle null (no type) ✅
+  - Return {updateBase64} ✅
+
+- [x] 🟩 **Create `updateTaskColor()` method**
+  - Update color in note metadata ✅
+  - Handle null (no color) ✅
+  - Return {updateBase64} ✅
+
+- [x] 🟩 **Create `setTaskParent()` method**
+  - Update parentTaskId in note metadata ✅
+  - Handle null (remove parent) ✅
+  - Return {updateBase64} ✅
+
+- [x] 🟩 **Create `addBlockingTask()` method**
+  - Add to relationships.blockers Y.Array ✅
+  - Check for duplicates ✅
+  - Return {updateBase64} ✅
+
+- [x] 🟩 **Create `removeBlockingTask()` method**
+  - Remove from relationships.blockers Y.Array ✅
+  - Return {updateBase64} ✅
+
+- [x] 🟩 **Create `addDiscoveredFromTask()` method**
+  - Add to relationships.discoveredFrom Y.Array ✅
+  - Check for duplicates ✅
+  - Return {updateBase64} ✅
+
+- [x] 🟩 **Export from `ios-bridge/index.ts`**
+  - Add task operations to bridge object ✅
+  - Export for Swift to call ✅
+
+- [x] 🟩 **Write unit tests for task bridge operations**
+  - Test each operation independently ✅
+  - Test updateBase64 is valid Yjs update ✅
+  - Test metadata changes apply correctly ✅
+  - Test relationship array operations ✅
+  - All 20 tests pass ✅
+
+**Note**: Can reuse existing bridge methods:
+
+- ✅ `createNote()` - Works for tasks (set `isTask: true` in params)
+- ✅ Comment operations - Already work for tasks (same document)
+
+### 7A.1: iOS CRDT Write Operations
+
+File: `packages/ios/NoteCove/CRDT/CRDTManager+Tasks.swift`
+
+- [ ] 🟥 **Add `createTask()` method**
+  - Call JavaScript bridge `createNote(params)` with `isTask: true`
+  - Get {taskId, snapshotBase64, updateBase64}
+  - Write initial snapshot to database
+  - Write update to log file with sequence number
+  - Record activity log entry
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `saveTaskUpdate()` method**
+  - Mirror `saveNoteUpdate()` pattern from `CRDTManager+Notes.swift`
+  - Get sharded path: `tasks/{first}/{second}/{taskId}/logs/`
+  - Get sequence number from ActivityLogger
+  - Append or create log file (with rotation at 10MB)
+  - Record activity with same sequence
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `saveTaskSnapshot()` method**
+  - Get current task state from JavaScript bridge
+  - Compress with zstd
+  - Write to database `task_sync_state` table
+  - Update modification timestamp
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `saveTaskSnapshotAndUpdateMetadata()` method**
+  - Combine snapshot save with metadata extraction
+  - Update task_records table
+  - Debounced version for auto-save
+  - Update PLAN.md
+
+- [ ] 🟥 **Write unit tests for CRDT operations**
+  - Test createTask with valid params
+  - Test saveTaskUpdate with log rotation
+  - Test snapshot save and load
+  - Test sequence number generation
+  - Test activity logging
+  - Update PLAN.md
+
+### 7A.2: Task Creation UI
+
+File: `packages/ios/NoteCove/Views/TaskListView.swift`
+
+- [ ] 🟥 **Add in-place task creation**
+  - Add "+" button in toolbar
+  - Show inline TextField for title
+  - Show project picker (required)
+  - Show optional type picker
+  - Call `CRDTManager.shared.createTask()`
+  - Animate new task into list
+  - Update PLAN.md
+
+- [ ] 🟥 **Add CreateTaskView (detailed form)**
+  - Modal sheet for advanced options
+  - Title TextField
+  - Project Picker
+  - Priority Picker (default: 3)
+  - Type Picker (optional)
+  - Color Picker (optional)
+  - Parent Task Picker (optional)
+  - Default Folder selector
+  - Create button triggers `createTask()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for task creation**
+  - Test inline creation from TaskListView
+  - Test CreateTaskView form validation
+  - Test creating task with all metadata
+  - Test task appears in list after creation
+  - Update PLAN.md
+
+### 7A.3: Task Editing UI
+
+File: `packages/ios/NoteCove/Views/TaskDetailView.swift`
+
+- [ ] 🟥 **Make state picker functional**
+  - Remove read-only constraint
+  - On change: call `updateTaskState()` via bridge
+  - Generate update Base64
+  - Call `saveTaskUpdate()`
+  - Optimistic UI update
+  - Update PLAN.md
+
+- [ ] 🟥 **Make priority picker functional**
+  - On change: call `updateTaskPriority()` via bridge
+  - Generate update Base64
+  - Call `saveTaskUpdate()`
+  - Optimistic UI update
+  - Update PLAN.md
+
+- [ ] 🟥 **Make type picker functional**
+  - On change: call `updateTaskType()` via bridge
+  - Handle null (no type)
+  - Generate update Base64
+  - Call `saveTaskUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Make color picker functional**
+  - On change: call `updateTaskColor()` via bridge
+  - Update color bar in UI
+  - Generate update Base64
+  - Call `saveTaskUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add edit mode toggle**
+  - Follow NoteEditorView pattern
+  - Toggle between read-only and editable
+  - Flush pending changes on mode exit
+  - Call `saveTaskSnapshotAndUpdateMetadata()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add auto-save on view disappear**
+  - Flush pending changes
+  - Save snapshot
+  - Close task (if needed)
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for task editing**
+  - Test changing task state
+  - Test changing priority
+  - Test changing type
+  - Test changing color
+  - Test edit mode toggle
+  - Verify changes sync to desktop
+  - Update PLAN.md
+
+### 7A.4: Activity Logging Integration
+
+File: `packages/ios/NoteCove/Storage/ActivityLogger.swift`
+
+- [ ] 🟥 **Add task activity support**
+  - Verify `ActivityItemType.task` exists
+  - Add convenience method `recordTaskActivity()`
+  - Ensure format: `task|taskId|sequenceNumber`
+  - Test compaction with mixed note/task activities
+  - Update PLAN.md
+
+- [ ] 🟥 **Update sequence tracking**
+  - Ensure sequence numbers are per-item (not global)
+  - Test sequence generation for tasks
+  - Test that sequences match CRDT log files
+  - Update PLAN.md
+
+### 7A.5: Bidirectional Sync Verification
+
+- [ ] 🟥 **Test iOS → Desktop sync**
+  - Create task on iOS
+  - Verify appears on desktop
+  - Edit task on iOS
+  - Verify changes appear on desktop
+  - Update PLAN.md
+
+- [ ] 🟥 **Test Desktop → iOS sync**
+  - Create task on desktop
+  - Verify appears on iOS
+  - Edit task on desktop
+  - Verify changes appear on iOS
+  - Update PLAN.md
+
+- [ ] 🟥 **Test conflict scenarios**
+  - Edit same task on both platforms
+  - Verify CRDT merges correctly
+  - Verify no data loss
+  - Update PLAN.md
+
+---
+
+## Phase 7B: Relationship Management (Important)
+
+**Progress:** `0%`
+**Goal:** Enable managing task relationships from iOS
+
+### 7B.1: CRDT Relationship Operations
+
+File: `packages/ios/NoteCove/CRDT/CRDTManager+Tasks.swift`
+
+- [ ] 🟥 **Add `setTaskParent()` method**
+  - Call JavaScript bridge `setTaskParent(taskId, parentTaskId?)`
+  - Handle null (remove parent)
+  - Generate update Base64
+  - Call `saveTaskUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `addBlockingTask()` method**
+  - Call JavaScript bridge `addBlockingTask(taskId, blockerTaskId)`
+  - Generate update Base64
+  - Call `saveTaskUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `removeBlockingTask()` method**
+  - Call JavaScript bridge `removeBlockingTask(taskId, blockerTaskId)`
+  - Generate update Base64
+  - Call `saveTaskUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `addDiscoveredFromTask()` method**
+  - Call JavaScript bridge `addDiscoveredFromTask(taskId, sourceTaskId)`
+  - Generate update Base64
+  - Call `saveTaskUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Write unit tests for relationships**
+  - Test setting parent
+  - Test removing parent
+  - Test adding blocker
+  - Test removing blocker
+  - Test circular detection (if implemented)
+  - Update PLAN.md
+
+### 7B.2: Relationship UI
+
+File: `packages/ios/NoteCove/Views/TaskDetailView.swift`
+
+- [ ] 🟥 **Add parent task picker**
+  - "Set parent..." button
+  - Modal TaskPickerView
+  - Filter out self and descendants
+  - Call `setTaskParent()` on selection
+  - Update PLAN.md
+
+- [ ] 🟥 **Add blocker management**
+  - "Add blocker..." button
+  - Modal TaskPickerView
+  - Filter out self
+  - Call `addBlockingTask()` on selection
+  - Swipe-to-delete existing blockers
+  - Update PLAN.md
+
+- [ ] 🟥 **Add discovered-from management**
+  - "Discovered from..." button
+  - Modal TaskPickerView
+  - Call `addDiscoveredFromTask()` on selection
+  - Update PLAN.md
+
+- [ ] 🟥 **Create TaskPickerView component**
+  - Searchable list of tasks
+  - Group by project
+  - Show task state and priority
+  - Support filtering
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for relationships**
+  - Test setting parent task
+  - Test adding blocker
+  - Test removing blocker
+  - Test discovered-from relationship
+  - Verify relationships sync to desktop
+  - Update PLAN.md
+
+### 7B.3: Relationship Display Enhancements
+
+- [ ] 🟥 **Improve child tasks display**
+  - Show child task states
+  - Tap to navigate to child
+  - Show completion progress
+  - Update PLAN.md
+
+- [ ] 🟥 **Improve blocker display**
+  - Highlight uncompleted blockers
+  - Show blocker states
+  - Tap to navigate to blocker
+  - Update PLAN.md
+
+- [ ] 🟥 **Add relationship badges**
+  - Show relationship indicators in TaskRowView
+  - Parent badge
+  - Blocker count
+  - Child count
+  - Update PLAN.md
+
+---
+
+## Phase 7C: Project Management (Important)
+
+**Progress:** `0%`
+**Goal:** Enable creating and configuring projects from iOS
+
+### 7C.1: CRDT Project Operations
+
+File: `packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift`
+
+- [ ] 🟥 **Add `createProject()` method**
+  - Call JavaScript bridge `createProject(params)`
+  - Validate slug prefix (lowercase, alphanumeric+underscore, max 10)
+  - Get {projectId, updateBase64}
+  - Write update to projects log file
+  - Record activity log entry (itemType: .project, itemId: "0")
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `saveProjectsUpdate()` method**
+  - Similar to `saveTaskUpdate()` but for projects singleton
+  - Path: `projects/logs/`
+  - Get sequence number for itemId: "0"
+  - Record activity
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `updateProject()` method**
+  - Call JavaScript bridge `updateProject(projectId, updates)`
+  - Support: name, defaultFolderId
+  - Generate update Base64
+  - Call `saveProjectsUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `updateProjectStates()` method**
+  - Call JavaScript bridge `updateProjectStates(projectId, states)`
+  - Generate update Base64
+  - Call `saveProjectsUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `updateProjectTypes()` method**
+  - Call JavaScript bridge `updateProjectTypes(projectId, types)`
+  - Generate update Base64
+  - Call `saveProjectsUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add `archiveProject()` / `restoreProject()` methods**
+  - Set deleted flag
+  - Generate update Base64
+  - Call `saveProjectsUpdate()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Write unit tests for project operations**
+  - Test createProject with validation
+  - Test updateProject
+  - Test state configuration
+  - Test type configuration
+  - Test archive/restore
+  - Update PLAN.md
+
+### 7C.2: Project Creation UI
+
+File: `packages/ios/NoteCove/Views/CreateProjectView.swift`
+
+- [ ] 🟥 **Create project creation form**
+  - Modal NavigationStack
+  - Project name TextField
+  - Slug prefix TextField (validated)
+  - Default folder picker
+  - Create button
+  - Cancel button
+  - Update PLAN.md
+
+- [ ] 🟥 **Add slug prefix validation**
+  - Real-time validation feedback
+  - Rules: lowercase, alphanumeric+underscore, max 10, no hyphens
+  - Check for duplicates
+  - Update PLAN.md
+
+- [ ] 🟥 **Update ProjectListView**
+  - Add "+" button in toolbar
+  - Show CreateProjectView sheet
+  - Reload list after creation
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for project creation**
+  - Test creating project with valid slug
+  - Test validation errors
+  - Test duplicate slug rejection
+  - Verify project appears in list
+  - Update PLAN.md
+
+### 7C.3: Project Configuration UI
+
+File: `packages/ios/NoteCove/Views/ProjectDetailView.swift`
+
+- [ ] 🟥 **Create project detail/settings view**
+  - Navigate from ProjectListView
+  - Show project info (name, slug, task count)
+  - Edit name button
+  - Default folder picker
+  - States section with configuration
+  - Types section with configuration
+  - Archive/restore button
+  - Update PLAN.md
+
+- [ ] 🟥 **Create StateEditorView**
+  - Modal sheet for editing states
+  - List of existing states
+  - Add state button
+  - Edit state: name, color, isTerminal, order
+  - Delete state (with confirmation if in use)
+  - Reorder states (drag handles)
+  - Save button calls `updateProjectStates()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Create TypeEditorView**
+  - Modal sheet for editing types
+  - List of existing types
+  - Add type button
+  - Edit type: name, order
+  - Delete type (with confirmation if in use)
+  - Reorder types
+  - Save button calls `updateProjectTypes()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for project configuration**
+  - Test editing project name
+  - Test adding/editing states
+  - Test adding/editing types
+  - Test reordering states/types
+  - Test archive/restore
+  - Verify changes sync to desktop
+  - Update PLAN.md
+
+---
+
+## Phase 7D: Kanban View (Nice-to-have)
+
+**Progress:** `0%`
+**Goal:** Full Kanban board with drag-and-drop
+
+### 7D.1: Kanban Data Models
+
+File: `packages/ios/NoteCove/Models/KanbanBoard.swift`
+
+- [ ] 🟥 **Create KanbanBoard model**
+  - id, name, projectId, boardType
+  - columns: [KanbanColumn]
+  - JSON parsing from CRDT
+  - Update PLAN.md
+
+- [ ] 🟥 **Create KanbanColumn model**
+  - id, name, color, order
+  - stateId (for state-based columns)
+  - filter (for custom columns)
+  - Update PLAN.md
+
+- [ ] 🟥 **Update Project model**
+  - Add `kanbanBoards: [KanbanBoard]` property
+  - Parse from projects CRDT
+  - Update PLAN.md
+
+### 7D.2: Kanban Board View
+
+File: `packages/ios/NoteCove/Views/KanbanBoardView.swift`
+
+- [ ] 🟥 **Create KanbanBoardView**
+  - Horizontal ScrollView for columns
+  - Column headers with counts
+  - Drag-and-drop support
+  - Board switcher in toolbar
+  - Update PLAN.md
+
+- [ ] 🟥 **Create KanbanColumnView**
+  - Vertical ScrollView for tasks
+  - Column header (name, color, count)
+  - Drop target for tasks
+  - Update PLAN.md
+
+- [ ] 🟥 **Create KanbanTaskCard**
+  - Compact task card design
+  - Color bar (if set)
+  - Slug and title
+  - Priority indicator
+  - Blocker/child indicators
+  - Draggable
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for Kanban view**
+  - Test board rendering
+  - Test column task counts
+  - Test task cards display
+  - Update PLAN.md
+
+### 7D.3: Drag-and-Drop Implementation
+
+- [ ] 🟥 **Implement task dragging**
+  - Use `.onDrag` modifier on KanbanTaskCard
+  - Provide task ID as drag item
+  - Visual feedback during drag
+  - Update PLAN.md
+
+- [ ] 🟥 **Implement column drop target**
+  - Use `.onDrop` modifier on KanbanColumnView
+  - Accept task drops
+  - Update task state based on column
+  - Call `CRDTManager.shared.updateTaskState()`
+  - Optimistic UI update
+  - Update PLAN.md
+
+- [ ] 🟥 **Add drag feedback**
+  - Highlight drop target column
+  - Show placeholder in column
+  - Animate task movement
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for drag-and-drop**
+  - Test dragging task between columns
+  - Test state change on drop
+  - Test optimistic update
+  - Verify sync to desktop
+  - Update PLAN.md
+
+### 7D.4: Board Configuration UI
+
+File: `packages/ios/NoteCove/Views/BoardEditorView.swift`
+
+- [ ] 🟥 **Create BoardEditorView**
+  - Edit board name
+  - Edit board type (state-based vs custom)
+  - Configure columns
+  - Save button calls `updateProjectBoards()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Create ColumnEditorView**
+  - Add/edit/delete columns
+  - For state-based: select state
+  - For custom: edit filter JSON
+  - Reorder columns
+  - Update PLAN.md
+
+- [ ] 🟥 **Add swimlane support**
+  - Group by: none, priority, type, assignee (future)
+  - Horizontal swimlanes within columns
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for board configuration**
+  - Test creating board
+  - Test editing columns
+  - Test changing board type
+  - Test swimlane grouping
+  - Update PLAN.md
+
+### 7D.5: Navigation Integration
+
+- [ ] 🟥 **Add Kanban navigation from ProjectListView**
+  - Tap project to show TaskListView or KanbanBoardView
+  - View switcher (List / Kanban)
+  - Remember last view per project
+  - Update PLAN.md
+
+- [ ] 🟥 **Add Kanban entry point from TaskListView**
+  - Kanban button in toolbar
+  - Navigate to KanbanBoardView
+  - Update PLAN.md
+
+---
+
+## Phase 7E: Attachments, Comments, and Polish (Final)
+
+**Progress:** `0%`
+**Goal:** Enable task attachments, comments, and polish the UI
+
+### 7E.1: Task Attachment Support
+
+**Note**: Tasks use the same attachment infrastructure as notes (already implemented).
+
+File: `packages/ios/NoteCove/Views/TaskDetailView.swift`
+
+- [ ] 🟥 **Add attachment section**
+  - Show existing attachments (images, videos, PDFs)
+  - Thumbnail grid display
+  - Tap to view full screen
+  - Update PLAN.md
+
+- [ ] 🟥 **Add photo picker integration**
+  - "+" button to add attachment
+  - PHPickerViewController for photos/videos
+  - Camera integration
+  - Call existing attachment APIs
+  - Update PLAN.md
+
+- [ ] 🟥 **Add document picker integration**
+  - Support PDF attachments
+  - UIDocumentPickerViewController
+  - Update PLAN.md
+
+- [ ] 🟥 **Reuse existing attachment viewers**
+  - ImageViewer for images
+  - VideoPlayer for videos
+  - PDFViewer for PDFs (if implemented)
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for attachments**
+  - Test adding photo to task
+  - Test viewing attachment
+  - Test removing attachment
+  - Verify attachments sync to desktop
+  - Update PLAN.md
+
+### 7E.2: Comment Operations
+
+**Note**: Comments work for tasks out of the box (tasks are notes). No new bridge methods needed.
+
+File: `packages/ios/NoteCove/CRDT/CRDTManager+Tasks.swift`
+
+- [ ] 🟥 **Verify comment operations work for tasks**
+  - Confirm `addCommentThread()` works with taskId
+  - Get {threadId, updateBase64}
+  - Call `saveTaskUpdate()` (same as notes!)
+  - Update PLAN.md
+
+  - Confirm `addCommentReply()` works with taskId
+  - Confirm reactions work
+  - Comments use `saveNoteUpdate()` (tasks are notes)
+  - Update PLAN.md
+
+### 7E.3: Comment UI
+
+File: `packages/ios/NoteCove/Views/TaskDetailView.swift`
+
+- [ ] 🟥 **Make comments section functional**
+  - Add comment TextField
+  - Send button
+  - Call `addTaskCommentThread()` on send
+  - Optimistic UI update
+  - Update PLAN.md
+
+- [ ] 🟥 **Add comment replies**
+  - Reply button on each comment
+  - Show reply TextField inline
+  - Call `addTaskCommentReply()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Add comment reactions**
+  - Reaction picker (emoji)
+  - Toggle reactions
+  - Call `updateTaskCommentReaction()`
+  - Update PLAN.md
+
+- [ ] 🟥 **Write UI tests for comments**
+  - Test adding comment
+  - Test adding reply
+  - Test reactions
+  - Verify comments sync to desktop
+  - Update PLAN.md
+
+### 7E.4: UI Polish
+
+- [ ] 🟥 **Add loading states**
+  - Skeleton loaders for task lists
+  - Loading indicators during CRDT operations
+  - Update PLAN.md
+
+- [ ] 🟥 **Add error handling**
+  - Toast notifications for errors
+  - Retry mechanisms for failed operations
+  - Update PLAN.md
+
+**Note**: No offline indicators needed - app writes to local CRDT, cloud storage handles sync transparently.
+
+- [ ] 🟥 **Add animations**
+  - Smooth transitions between views
+  - Animated task creation
+  - Drag-and-drop animations
+  - Update PLAN.md
+
+- [ ] 🟥 **Add accessibility**
+  - VoiceOver labels
+  - Dynamic Type support
+  - High contrast mode
+  - Update PLAN.md
+
+- [ ] 🟥 **Optimize performance**
+  - Lazy loading for large task lists
+  - Debounced auto-save
+  - Efficient database queries
+  - Update PLAN.md
+
+---
+
+## Phase 7F: Testing and Documentation (Required)
+
+**Progress:** `0%`
+**Goal:** Comprehensive testing and documentation
+
+### 7F.1: E2E Testing
+
+File: `packages/desktop/e2e/ios-task-sync.spec.ts`
+
+- [ ] 🟥 **Create Playwright E2E tests**
+  - Test iOS WebView integration (if applicable)
+  - Test bidirectional sync scenarios
+  - Test conflict resolution
+  - Run desktop and iOS simulator simultaneously
+  - Update PLAN.md
+
+### 7F.2: Manual Testing Checklist
+
+- [ ] 🟥 **Visual layout testing**
+  - Test on iPhone SE (smallest)
+  - Test on iPhone 16 Pro Max (largest)
+  - Test on iPad
+  - Test landscape orientation
+  - Update PLAN.md
+
+- [ ] 🟥 **Accessibility testing**
+  - VoiceOver navigation
+  - Dynamic Type at largest size
+  - High contrast mode
+  - Update PLAN.md
+
+- [ ] 🟥 **Performance testing**
+  - Create 1000+ tasks
+  - Test scrolling performance
+  - Test sync performance
+  - Test Kanban with many tasks
+  - Update PLAN.md
+
+### 7F.3: Website Documentation
+
+File: `website/features/task-tracking.md`
+
+- [ ] 🟥 **Update task tracking feature page**
+  - Add iOS platform badge
+  - Document iOS-specific features
+  - Add iOS screenshots
+  - Update feature comparison table
+  - Update PLAN.md
+
+File: `website/platforms/ios.md`
+
+- [ ] 🟥 **Update iOS platform page**
+  - Add task tracking to feature list
+  - Mark as "Full support"
+  - Link to task tracking feature page
+  - Update PLAN.md
+
+- [ ] 🟥 **Update changelog**
+  - Add iOS task tracking support entry
+  - List key features
+  - Update PLAN.md
+
+---
+
+## Deferred Items
+
+(Items moved here only with user approval)
+
+- None currently
+
+---
+
+## Design Document Compliance
+
+### Checked Documents:
+
+- ✅ `ADR/storage/format-design.md` - Verified CRDT update patterns, sharding, activity logging
+- ✅ `ADR/storage/supplemental.md` - Verified iOS-specific patterns
+- ✅ Existing `CRDTManager+Notes.swift` - Pattern to follow for tasks
+
+### Compliance Verification:
+
+- ✅ Directory sharding: `tasks/{first}/{second}/{taskId}/` (single chars)
+- ✅ Log file format: `{profileId}.{instanceId}.{timestamp}.crdtlog`
+- ✅ Activity log format: `task|taskId|sequenceNumber`
+- ✅ Sequence numbers match between CRDT logs and activity logs
+- ✅ Snapshot + log architecture maintained
+- ✅ Follow same patterns as notes for consistency
+
+---
+
+## File Summary
+
+### New Shared Files:
+
+- `packages/shared/src/ios-bridge/task-operations.ts` - Task bridge operations
+
+### Modified Shared Files:
+
+- `packages/shared/src/ios-bridge/index.ts` - Export task operations
+
+### Modified iOS Files:
+
+- `packages/ios/NoteCove/CRDT/CRDTManager+Tasks.swift` - Add write operations
+- `packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift` - Add write operations
+- `packages/ios/NoteCove/Views/TaskListView.swift` - Add creation UI
+- `packages/ios/NoteCove/Views/TaskDetailView.swift` - Make editable, add attachments
+- `packages/ios/NoteCove/Storage/ActivityLogger.swift` - Add task support
+
+### New iOS Files:
+
+- `packages/ios/NoteCove/Views/CreateTaskView.swift` - Task creation form
+- `packages/ios/NoteCove/Views/TaskPickerView.swift` - Relationship picker
+- `packages/ios/NoteCove/Views/CreateProjectView.swift` - Project creation
+- `packages/ios/NoteCove/Views/ProjectDetailView.swift` - Project settings
+- `packages/ios/NoteCove/Views/StateEditorView.swift` - State configuration
+- `packages/ios/NoteCove/Views/TypeEditorView.swift` - Type configuration
+- `packages/ios/NoteCove/Views/KanbanBoardView.swift` - Kanban board
+- `packages/ios/NoteCove/Views/BoardEditorView.swift` - Board configuration
+- `packages/ios/NoteCove/Models/KanbanBoard.swift` - Kanban models
+
+### Test Files:
+
+- `packages/shared/src/ios-bridge/__tests__/task-operations.test.ts` - Bridge unit tests
+- `packages/ios/NoteCoveTests/TaskCRDTTests.swift` - iOS unit tests
+- `packages/ios/NoteCoveTests/ProjectCRDTTests.swift` - iOS unit tests
+- `packages/ios/NoteCoveUITests/TaskEditingUITests.swift` - UI tests
+- `packages/ios/NoteCoveUITests/ProjectManagementUITests.swift` - UI tests
+- `packages/ios/NoteCoveUITests/KanbanUITests.swift` - UI tests
+- `packages/desktop/e2e/ios-task-sync.spec.ts` - E2E tests
+
+### Website Files:
+
+- `website/features/task-tracking.md` - Update for iOS
+- `website/platforms/ios.md` - Add task support
+
+---
+
+## Completion Checklist
+
+- [ ] All CRDT write operations implemented
+- [ ] Task creation and editing working
+- [ ] Relationship management working
+- [ ] Project management working
+- [ ] Kanban board with drag-and-drop working
+- [ ] Comments working
+- [ ] All unit tests pass
+- [ ] All UI tests pass
+- [ ] All E2E tests pass
+- [ ] Bidirectional sync verified
+- [ ] Website documentation updated
+- [ ] Manual testing complete
+- [ ] Accessibility verified
+- [ ] Performance acceptable
+- [ ] CI passes (format, lint, typecheck, test)
+- [ ] User approval received

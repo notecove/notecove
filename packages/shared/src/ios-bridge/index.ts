@@ -22,6 +22,7 @@ export type {
 import * as noteOperations from './note-operations.js';
 import * as folderOperations from './folder-operations.js';
 import * as projectOperations from './project-operations.js';
+import * as taskOperations from './task-operations.js';
 import * as commentOperations from './comment-operations.js';
 import * as activityOperations from './activity-operations.js';
 import * as snapshotOperations from './snapshot-operations.js';
@@ -88,6 +89,17 @@ const bridge = {
   getProjectsState: projectOperations.getProjectsState,
   extractProjects: projectOperations.extractProjects,
   closeProjectsDoc: projectOperations.closeProjectsDoc,
+
+  // ==================== Task Operations ====================
+  extractTaskInfo: taskOperations.extractTaskInfo,
+  updateTaskState: taskOperations.updateTaskState,
+  updateTaskPriority: taskOperations.updateTaskPriority,
+  updateTaskType: taskOperations.updateTaskType,
+  updateTaskColor: taskOperations.updateTaskColor,
+  setTaskParent: taskOperations.setTaskParent,
+  addBlockingTask: taskOperations.addBlockingTask,
+  removeBlockingTask: taskOperations.removeBlockingTask,
+  addDiscoveredFromTask: taskOperations.addDiscoveredFromTask,
 
   // ==================== Comment Operations ====================
   getCommentThreads: commentOperations.getCommentThreads,

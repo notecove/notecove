@@ -1,0 +1,500 @@
+/**
+ * Tests for iOS Bridge Task Operations
+ */
+
+import * as Y from 'yjs';
+import { NoteDoc } from '../../crdt/note-doc.js';
+import type { NoteMetadata, TaskColor } from '../../types.js';
+import {
+  extractTaskInfo,
+  updateTaskState,
+  updateTaskPriority,
+  updateTaskType,
+  updateTaskColor,
+  setTaskParent,
+  addBlockingTask,
+  removeBlockingTask,
+  addDiscoveredFromTask,
+} from '../task-operations.js';
+import { openNotes } from '../state.js';
+
+describe('Task Bridge Operations', () => {
+  const TEST_SD_ID = 'test-sd-123';
+  const TEST_TASK_ID = '01hx2y4z6a8b0c2d4e6f8g0h2j';
+  const TEST_PROJECT_ID = 'project-abc123';
+
+  beforeEach(() => {
+    // Clear any open notes
+    openNotes.clear();
+  });
+
+  describe('extractTaskInfo', () => {
+    it('should extract full task info from note CRDT', () => {
+      // Create a task note
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: 'feature',
+        color: 'blue' as TaskColor,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+
+      // Extract task info
+      const taskInfo = extractTaskInfo(TEST_TASK_ID);
+
+      // Verify basic fields
+      expect(taskInfo.id).toBe(TEST_TASK_ID);
+      expect(taskInfo.title).toBe('Test Task');
+      expect(taskInfo.isTask).toBe(true);
+      expect(taskInfo.projectId).toBe(TEST_PROJECT_ID);
+      expect(taskInfo.stateId).toBe('todo');
+      expect(taskInfo.priority).toBe(3);
+      expect(taskInfo.typeId).toBe('feature');
+      expect(taskInfo.color).toBe('blue');
+      expect(taskInfo.parentTaskId).toBe(null);
+
+      // Verify counts (should be 0 for new task)
+      expect(taskInfo.childCount).toBe(0);
+      expect(taskInfo.blockerCount).toBe(0);
+      expect(taskInfo.discoveredFromCount).toBe(0);
+    });
+
+    it('should throw error if task is not open', () => {
+      expect(() => extractTaskInfo(TEST_TASK_ID)).toThrow(`Note ${TEST_TASK_ID} is not open`);
+    });
+
+    it('should throw error if note is not a task', () => {
+      // Create a regular note (not a task)
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: false,
+        title: 'Regular Note',
+        projectId: null,
+        stateId: null,
+        priority: null,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+
+      expect(() => extractTaskInfo(TEST_TASK_ID)).toThrow('Note is not a task');
+    });
+  });
+
+  describe('updateTaskState', () => {
+    beforeEach(() => {
+      // Create a task for testing
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should update task state and return update', () => {
+      const result = updateTaskState(TEST_TASK_ID, 'doing');
+
+      expect(result).toHaveProperty('updateBase64');
+      expect(typeof result.updateBase64).toBe('string');
+
+      // Verify state was updated
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('stateId')).toBe('doing');
+    });
+
+    it('should update modified timestamp', () => {
+      const beforeModified = openNotes.get(TEST_TASK_ID)!.metadata.get('modified') as number;
+
+      // Wait a tick
+      const result = updateTaskState(TEST_TASK_ID, 'doing');
+
+      const afterModified = openNotes.get(TEST_TASK_ID)!.metadata.get('modified') as number;
+      expect(afterModified).toBeGreaterThanOrEqual(beforeModified);
+    });
+
+    it('should throw error if task is not open', () => {
+      expect(() => updateTaskState('nonexistent-task', 'doing')).toThrow();
+    });
+  });
+
+  describe('updateTaskPriority', () => {
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should update priority and return update', () => {
+      const result = updateTaskPriority(TEST_TASK_ID, 5);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('priority')).toBe(5);
+    });
+
+    it('should validate priority is between 1 and 5', () => {
+      expect(() => updateTaskPriority(TEST_TASK_ID, 0)).toThrow('Priority must be between 1 and 5');
+      expect(() => updateTaskPriority(TEST_TASK_ID, 6)).toThrow('Priority must be between 1 and 5');
+    });
+  });
+
+  describe('updateTaskType', () => {
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should update type and return update', () => {
+      const result = updateTaskType(TEST_TASK_ID, 'bug');
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('typeId')).toBe('bug');
+    });
+
+    it('should handle null type (no type)', () => {
+      const result = updateTaskType(TEST_TASK_ID, null);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('typeId')).toBe(null);
+    });
+  });
+
+  describe('updateTaskColor', () => {
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should update color and return update', () => {
+      const result = updateTaskColor(TEST_TASK_ID, 'red');
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('color')).toBe('red');
+    });
+
+    it('should handle null color', () => {
+      const result = updateTaskColor(TEST_TASK_ID, null);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('color')).toBe(null);
+    });
+  });
+
+  describe('setTaskParent', () => {
+    const PARENT_TASK_ID = '01parent-task-id';
+
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should set parent task and return update', () => {
+      const result = setTaskParent(TEST_TASK_ID, PARENT_TASK_ID);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('parentTaskId')).toBe(PARENT_TASK_ID);
+    });
+
+    it('should remove parent task when null', () => {
+      // First set a parent
+      setTaskParent(TEST_TASK_ID, PARENT_TASK_ID);
+
+      // Then remove it
+      const result = setTaskParent(TEST_TASK_ID, null);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('parentTaskId')).toBe(null);
+    });
+  });
+
+  describe('addBlockingTask', () => {
+    const BLOCKER_TASK_ID = '01blocker-task-id';
+
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should add blocker and return update', () => {
+      const result = addBlockingTask(TEST_TASK_ID, BLOCKER_TASK_ID);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      const relationships = noteDoc.doc.getMap('relationships');
+      const blockers = relationships.get('blockers') as Y.Array<string>;
+
+      expect(blockers.toArray()).toContain(BLOCKER_TASK_ID);
+    });
+
+    it('should not add duplicate blocker', () => {
+      // Add blocker twice
+      addBlockingTask(TEST_TASK_ID, BLOCKER_TASK_ID);
+      addBlockingTask(TEST_TASK_ID, BLOCKER_TASK_ID);
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      const relationships = noteDoc.doc.getMap('relationships');
+      const blockers = relationships.get('blockers') as Y.Array<string>;
+
+      // Should only have one entry
+      expect(blockers.toArray().filter((id) => id === BLOCKER_TASK_ID).length).toBe(1);
+    });
+  });
+
+  describe('removeBlockingTask', () => {
+    const BLOCKER_TASK_ID = '01blocker-task-id';
+
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+
+      // Add a blocker first
+      addBlockingTask(TEST_TASK_ID, BLOCKER_TASK_ID);
+    });
+
+    it('should remove blocker and return update', () => {
+      const result = removeBlockingTask(TEST_TASK_ID, BLOCKER_TASK_ID);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      const relationships = noteDoc.doc.getMap('relationships');
+      const blockers = relationships.get('blockers') as Y.Array<string>;
+
+      expect(blockers.toArray()).not.toContain(BLOCKER_TASK_ID);
+    });
+
+    it('should handle removing non-existent blocker', () => {
+      // Should not throw
+      const result = removeBlockingTask(TEST_TASK_ID, 'nonexistent-blocker');
+      expect(result).toHaveProperty('updateBase64');
+    });
+  });
+
+  describe('addDiscoveredFromTask', () => {
+    const SOURCE_TASK_ID = '01source-task-id';
+
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should add discovered-from and return update', () => {
+      const result = addDiscoveredFromTask(TEST_TASK_ID, SOURCE_TASK_ID);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      const relationships = noteDoc.doc.getMap('relationships');
+      const discoveredFrom = relationships.get('discoveredFrom') as Y.Array<string>;
+
+      expect(discoveredFrom.toArray()).toContain(SOURCE_TASK_ID);
+    });
+
+    it('should not add duplicate discovered-from', () => {
+      addDiscoveredFromTask(TEST_TASK_ID, SOURCE_TASK_ID);
+      addDiscoveredFromTask(TEST_TASK_ID, SOURCE_TASK_ID);
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      const relationships = noteDoc.doc.getMap('relationships');
+      const discoveredFrom = relationships.get('discoveredFrom') as Y.Array<string>;
+
+      expect(discoveredFrom.toArray().filter((id) => id === SOURCE_TASK_ID).length).toBe(1);
+    });
+  });
+});
