@@ -1,0 +1,169 @@
+import { showCommand } from '../show';
+import * as utils from '../../../utils/index';
+import type { APIClient } from '../../../client/api-client';
+
+// Mock dependencies
+jest.mock('../../../utils/index', () => ({
+  getConfigOrFail: jest.fn(),
+  getClient: jest.fn(),
+}));
+
+describe('note show command', () => {
+  let mockClient: jest.Mocked<Partial<APIClient>>;
+  let consoleLogSpy: jest.SpyInstance;
+  let consoleErrorSpy: jest.SpyInstance;
+  let processExitSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    // Mock client
+    mockClient = {
+      getNote: jest.fn(),
+    };
+
+    // Mock utils
+    (utils.getConfigOrFail as jest.Mock).mockReturnValue({
+      config: { projectSlugPrefix: 'TEST', sharedSecret: 'secret' },
+      path: '/path/to/.notecove',
+    });
+    (utils.getClient as jest.Mock).mockResolvedValue(mockClient);
+
+    // Spy on console methods
+    consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+    processExitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    consoleLogSpy.mockRestore();
+    consoleErrorSpy.mockRestore();
+    processExitSpy.mockRestore();
+  });
+
+  it('should show note with markdown content by default', async () => {
+    const mockNote = {
+      id: '12345678-1234-1234-1234-123456789012',
+      title: 'Test Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      content: '# Heading\n\nThis is some content.',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-123']);
+
+    expect(mockClient.getNote).toHaveBeenCalledWith('note-123', 'markdown');
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Note'));
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('# Heading'));
+  });
+
+  it('should show note with text format', async () => {
+    const mockNote = {
+      id: 'note-456',
+      title: 'Plain Text Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      content: 'Plain text content',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-456', '--format', 'text']);
+
+    expect(mockClient.getNote).toHaveBeenCalledWith('note-456', 'text');
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Plain text content'));
+  });
+
+  it('should show note with JSON format', async () => {
+    const mockNote = {
+      id: 'note-789',
+      title: 'JSON Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      contentJson: { type: 'doc', content: [] },
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-789', '--format', 'json']);
+
+    expect(mockClient.getNote).toHaveBeenCalledWith('note-789', 'json');
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Content (JSON)'));
+  });
+
+  it('should output full JSON when --json flag is used', async () => {
+    const mockNote = {
+      id: 'note-111',
+      title: 'Full JSON Output',
+      folderId: 'folder-123',
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: true,
+      content: 'Content here',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-111', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"id": "note-111"')
+    );
+  });
+
+  it('should display pinned indicator for pinned notes', async () => {
+    const mockNote = {
+      id: 'note-222',
+      title: 'Pinned Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: true,
+      content: 'Pinned content',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-222']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Pinned'));
+  });
+
+  it('should display folder ID when present', async () => {
+    const mockNote = {
+      id: 'note-333',
+      title: 'Note in Folder',
+      folderId: 'folder-abc',
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      content: 'Content',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-333']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('folder-abc'));
+  });
+
+  it('should handle errors gracefully', async () => {
+    mockClient.getNote!.mockRejectedValue(new Error('Note not found'));
+
+    await expect(showCommand.parseAsync(['node', 'test', 'note-404'])).rejects.toThrow(
+      'process.exit called'
+    );
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Note not found');
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+});

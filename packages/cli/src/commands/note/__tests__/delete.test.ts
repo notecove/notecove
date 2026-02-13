@@ -1,0 +1,250 @@
+import { deleteCommand } from '../delete';
+import * as utils from '../../../utils/index';
+import type { APIClient } from '../../../client/api-client';
+import readline from 'readline';
+
+// Mock dependencies
+jest.mock('../../../utils/index', () => ({
+  getConfigOrFail: jest.fn(),
+  getClient: jest.fn(),
+}));
+
+jest.mock('readline');
+
+describe('note delete command', () => {
+  let mockClient: jest.Mocked<Partial<APIClient>>;
+  let consoleLogSpy: jest.SpyInstance;
+  let consoleErrorSpy: jest.SpyInstance;
+  let processExitSpy: jest.SpyInstance;
+  let mockRlInterface: jest.Mocked<readline.Interface>;
+
+  beforeEach(() => {
+    // Mock client
+    mockClient = {
+      getNote: jest.fn(),
+      deleteNote: jest.fn(),
+    };
+
+    // Mock readline interface
+    mockRlInterface = {
+      question: jest.fn(),
+      close: jest.fn(),
+    } as unknown as jest.Mocked<readline.Interface>;
+
+    (readline.createInterface as jest.Mock).mockReturnValue(mockRlInterface);
+
+    // Mock utils
+    (utils.getConfigOrFail as jest.Mock).mockReturnValue({
+      config: { projectSlugPrefix: 'TEST', sharedSecret: 'secret' },
+      path: '/path/to/.notecove',
+    });
+    (utils.getClient as jest.Mock).mockResolvedValue(mockClient);
+
+    // Spy on console methods
+    consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+    processExitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    consoleLogSpy.mockRestore();
+    consoleErrorSpy.mockRestore();
+    processExitSpy.mockRestore();
+  });
+
+  it('should delete note with confirmation (yes)', async () => {
+    const mockNote = {
+      id: 'note-123',
+      title: 'Note to Delete',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+    mockClient.deleteNote!.mockResolvedValue({ success: true });
+
+    // Mock user confirming with 'y'
+    mockRlInterface.question.mockImplementation((question, callback) => {
+      callback('y');
+    });
+
+    await deleteCommand.parseAsync(['node', 'test', 'note-123']);
+
+    expect(mockClient.getNote).toHaveBeenCalledWith('note-123', 'text');
+    expect(mockRlInterface.question).toHaveBeenCalled();
+    expect(mockClient.deleteNote).toHaveBeenCalledWith('note-123');
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('deleted successfully'));
+  });
+
+  it('should delete note with confirmation (yes uppercase)', async () => {
+    const mockNote = {
+      id: 'note-456',
+      title: 'Another Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+    mockClient.deleteNote!.mockResolvedValue({ success: true });
+
+    // Mock user confirming with 'YES'
+    mockRlInterface.question.mockImplementation((question, callback) => {
+      callback('YES');
+    });
+
+    await deleteCommand.parseAsync(['node', 'test', 'note-456']);
+
+    expect(mockClient.deleteNote).toHaveBeenCalledWith('note-456');
+  });
+
+  it('should cancel deletion when user says no', async () => {
+    const mockNote = {
+      id: 'note-789',
+      title: 'Safe Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    // Mock user declining with 'n'
+    mockRlInterface.question.mockImplementation((question, callback) => {
+      callback('n');
+    });
+
+    await deleteCommand.parseAsync(['node', 'test', 'note-789']);
+
+    expect(mockClient.deleteNote).not.toHaveBeenCalled();
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Deletion cancelled'));
+  });
+
+  it('should cancel deletion on empty response', async () => {
+    const mockNote = {
+      id: 'note-abc',
+      title: 'Protected Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    // Mock user pressing enter (empty response)
+    mockRlInterface.question.mockImplementation((question, callback) => {
+      callback('');
+    });
+
+    await deleteCommand.parseAsync(['node', 'test', 'note-abc']);
+
+    expect(mockClient.deleteNote).not.toHaveBeenCalled();
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Deletion cancelled'));
+  });
+
+  it('should delete without confirmation when --force flag is used', async () => {
+    const mockNote = {
+      id: 'note-force',
+      title: 'Force Delete Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+    mockClient.deleteNote!.mockResolvedValue({ success: true });
+
+    await deleteCommand.parseAsync(['node', 'test', 'note-force', '--force']);
+
+    expect(mockRlInterface.question).not.toHaveBeenCalled();
+    expect(mockClient.deleteNote).toHaveBeenCalledWith('note-force');
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('deleted successfully'));
+  });
+
+  it('should output JSON when --json flag is used', async () => {
+    const mockNote = {
+      id: 'note-json',
+      title: 'JSON Delete',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+    mockClient.deleteNote!.mockResolvedValue({ success: true });
+
+    await deleteCommand.parseAsync(['node', 'test', 'note-json', '--force', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"success": true')
+    );
+  });
+
+  it('should show Recently Deleted message on success', async () => {
+    const mockNote = {
+      id: 'note-deleted',
+      title: 'Recoverable Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+    mockClient.deleteNote!.mockResolvedValue({ success: true });
+
+    await deleteCommand.parseAsync(['node', 'test', 'note-deleted', '--force']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Recently Deleted')
+    );
+  });
+
+  it('should handle errors when getting note', async () => {
+    mockClient.getNote!.mockRejectedValue(new Error('Note not found'));
+
+    await expect(
+      deleteCommand.parseAsync(['node', 'test', 'note-404', '--force'])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      'Note not found'
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should handle errors when deleting note', async () => {
+    const mockNote = {
+      id: 'note-err',
+      title: 'Error Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+    mockClient.deleteNote!.mockRejectedValue(new Error('Delete failed'));
+
+    await expect(
+      deleteCommand.parseAsync(['node', 'test', 'note-err', '--force'])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      'Delete failed'
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+});

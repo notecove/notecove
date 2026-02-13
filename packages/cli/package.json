@@ -13,7 +13,7 @@
     "build": "tsc",
     "build:bundle": "node scripts/bundle.mjs",
     "dev": "tsc --watch",
-    "test": "jest",
+    "test": "jest --runInBand",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src"
   },

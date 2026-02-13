@@ -1,0 +1,132 @@
+import { listCommand } from '../list';
+import * as utils from '../../../utils/index';
+import type { APIClient } from '../../../client/api-client';
+
+// Mock dependencies
+jest.mock('../../../utils/index', () => ({
+  getConfigOrFail: jest.fn(),
+  getClient: jest.fn(),
+}));
+
+describe('note list command', () => {
+  let mockClient: jest.Mocked<Partial<APIClient>>;
+  let consoleLogSpy: jest.SpyInstance;
+  let consoleErrorSpy: jest.SpyInstance;
+  let processExitSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    // Mock client
+    mockClient = {
+      listNotes: jest.fn(),
+    };
+
+    // Mock utils
+    (utils.getConfigOrFail as jest.Mock).mockReturnValue({
+      config: { projectSlugPrefix: 'TEST', sharedSecret: 'secret' },
+      path: '/path/to/.notecove',
+    });
+    (utils.getClient as jest.Mock).mockResolvedValue(mockClient);
+
+    // Spy on console methods
+    consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+    processExitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    consoleLogSpy.mockRestore();
+    consoleErrorSpy.mockRestore();
+    processExitSpy.mockRestore();
+  });
+
+  it('should list notes with default options', async () => {
+    const mockNotes = [
+      {
+        id: '12345678-1234-1234-1234-123456789012',
+        title: 'Test Note 1',
+        modified: Date.now(),
+        contentPreview: 'This is a preview of the note content',
+      },
+      {
+        id: '87654321-4321-4321-4321-210987654321',
+        title: 'Test Note 2',
+        modified: Date.now() - 86400000,
+        contentPreview: 'Another note preview',
+      },
+    ];
+
+    mockClient.listNotes!.mockResolvedValue({ notes: mockNotes });
+
+    await listCommand.parseAsync(['node', 'test']);
+
+    expect(mockClient.listNotes).toHaveBeenCalledWith({
+      folderId: undefined,
+      limit: 50,
+      offset: 0,
+    });
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Notes (2)'));
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Note 1'));
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Note 2'));
+  });
+
+  it('should list notes with folder filter', async () => {
+    mockClient.listNotes!.mockResolvedValue({ notes: [] });
+
+    await listCommand.parseAsync(['node', 'test', '--folder', 'folder-123']);
+
+    expect(mockClient.listNotes).toHaveBeenCalledWith({
+      folderId: 'folder-123',
+      limit: 50,
+      offset: 0,
+    });
+  });
+
+  it('should list notes with custom limit and offset', async () => {
+    mockClient.listNotes!.mockResolvedValue({ notes: [] });
+
+    await listCommand.parseAsync(['node', 'test', '--limit', '10', '--offset', '5']);
+
+    expect(mockClient.listNotes).toHaveBeenCalledWith({
+      folderId: undefined,
+      limit: 10,
+      offset: 5,
+    });
+  });
+
+  it('should output JSON when --json flag is used', async () => {
+    const mockNotes = [
+      { id: 'note-1', title: 'Note 1', modified: Date.now(), contentPreview: '' },
+    ];
+
+    mockClient.listNotes!.mockResolvedValue({ notes: mockNotes });
+
+    await listCommand.parseAsync(['node', 'test', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"id": "note-1"')
+    );
+  });
+
+  it('should display message when no notes found', async () => {
+    mockClient.listNotes!.mockResolvedValue({ notes: [] });
+
+    await listCommand.parseAsync(['node', 'test']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('No notes found'));
+  });
+
+  it('should handle errors gracefully', async () => {
+    mockClient.listNotes!.mockRejectedValue(new Error('Network error'));
+
+    await expect(listCommand.parseAsync(['node', 'test'])).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      'Network error'
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+});

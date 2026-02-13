@@ -1,0 +1,338 @@
+import { editCommand } from '../edit';
+import * as utils from '../../../utils/index';
+import type { APIClient } from '../../../client/api-client';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
+
+// Mock dependencies
+jest.mock('../../../utils/index', () => ({
+  getConfigOrFail: jest.fn(),
+  getClient: jest.fn(),
+}));
+
+describe('note edit command', () => {
+  let mockClient: jest.Mocked<Partial<APIClient>>;
+  let consoleLogSpy: jest.SpyInstance;
+  let consoleErrorSpy: jest.SpyInstance;
+  let processExitSpy: jest.SpyInstance;
+  let tempDir: string;
+
+  beforeEach(() => {
+    // Create temp directory for file tests
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-edit-test-'));
+
+    // Mock client
+    mockClient = {
+      updateNote: jest.fn(),
+    };
+
+    // Mock utils
+    (utils.getConfigOrFail as jest.Mock).mockReturnValue({
+      config: { projectSlugPrefix: 'TEST', sharedSecret: 'secret' },
+      path: '/path/to/.notecove',
+    });
+    (utils.getClient as jest.Mock).mockResolvedValue(mockClient);
+
+    // Spy on console methods
+    consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+    processExitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    consoleLogSpy.mockRestore();
+    consoleErrorSpy.mockRestore();
+    processExitSpy.mockRestore();
+
+    // Clean up temp directory
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  });
+
+  it('should update note title only', async () => {
+    const mockNote = {
+      id: 'note-123',
+      title: 'Updated Title',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync(['node', 'test', 'note-123', '--title', 'Updated Title']);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith('note-123', {
+      title: 'Updated Title',
+      content: undefined,
+      appendContent: undefined,
+      contentFormat: 'markdown',
+    });
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('updated successfully'));
+  });
+
+  it('should replace note content', async () => {
+    const mockNote = {
+      id: 'note-456',
+      title: 'Note Title',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync([
+      'node',
+      'test',
+      'note-456',
+      '--content',
+      'New content',
+    ]);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith('note-456', {
+      title: undefined,
+      content: 'New content',
+      appendContent: undefined,
+      contentFormat: 'markdown',
+    });
+  });
+
+  it('should replace note content from file', async () => {
+    const mockNote = {
+      id: 'note-789',
+      title: 'Note Title',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    // Write test file
+    const testFile = path.join(tempDir, 'new-content.md');
+    fs.writeFileSync(testFile, '# New Content\n\nReplacement text', 'utf-8');
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync([
+      'node',
+      'test',
+      'note-789',
+      '--content-file',
+      testFile,
+    ]);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith('note-789', {
+      title: undefined,
+      content: '# New Content\n\nReplacement text',
+      appendContent: undefined,
+      contentFormat: 'markdown',
+    });
+  });
+
+  it('should append content to note', async () => {
+    const mockNote = {
+      id: 'note-abc',
+      title: 'Note Title',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync([
+      'node',
+      'test',
+      'note-abc',
+      '--append',
+      'Additional content',
+    ]);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith('note-abc', {
+      title: undefined,
+      content: undefined,
+      appendContent: 'Additional content',
+      contentFormat: 'markdown',
+    });
+  });
+
+  it('should append content from file', async () => {
+    const mockNote = {
+      id: 'note-def',
+      title: 'Note Title',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    // Write test file
+    const testFile = path.join(tempDir, 'append-content.md');
+    fs.writeFileSync(testFile, 'Content to append', 'utf-8');
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync([
+      'node',
+      'test',
+      'note-def',
+      '--append-file',
+      testFile,
+    ]);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith('note-def', {
+      title: undefined,
+      content: undefined,
+      appendContent: 'Content to append',
+      contentFormat: 'markdown',
+    });
+  });
+
+  it('should update with text format', async () => {
+    const mockNote = {
+      id: 'note-text',
+      title: 'Text Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync([
+      'node',
+      'test',
+      'note-text',
+      '--content',
+      'Plain text',
+      '--format',
+      'text',
+    ]);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith('note-text', {
+      title: undefined,
+      content: 'Plain text',
+      appendContent: undefined,
+      contentFormat: 'text',
+    });
+  });
+
+  it('should update both title and content', async () => {
+    const mockNote = {
+      id: 'note-both',
+      title: 'New Title',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync([
+      'node',
+      'test',
+      'note-both',
+      '--title',
+      'New Title',
+      '--content',
+      'New content',
+    ]);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith('note-both', {
+      title: 'New Title',
+      content: 'New content',
+      appendContent: undefined,
+      contentFormat: 'markdown',
+    });
+  });
+
+  it('should output JSON when --json flag is used', async () => {
+    const mockNote = {
+      id: 'note-json',
+      title: 'JSON Output',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync(['node', 'test', 'note-json', '--title', 'New', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"id": "note-json"')
+    );
+  });
+
+  it('should error when multiple content sources are specified', async () => {
+    await expect(
+      editCommand.parseAsync([
+        'node',
+        'test',
+        'note-err',
+        '--content',
+        'Text',
+        '--append',
+        'More',
+      ])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Can only specify one of')
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should error when content file does not exist', async () => {
+    await expect(
+      editCommand.parseAsync([
+        'node',
+        'test',
+        'note-err',
+        '--content-file',
+        '/nonexistent/file.md',
+      ])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to read file'),
+      expect.anything()
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should error when append file does not exist', async () => {
+    await expect(
+      editCommand.parseAsync([
+        'node',
+        'test',
+        'note-err',
+        '--append-file',
+        '/nonexistent/append.md',
+      ])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to read file'),
+      expect.anything()
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should handle API errors gracefully', async () => {
+    mockClient.updateNote!.mockRejectedValue(new Error('Update failed'));
+
+    await expect(
+      editCommand.parseAsync(['node', 'test', 'note-err', '--title', 'New'])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Update failed');
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+});
