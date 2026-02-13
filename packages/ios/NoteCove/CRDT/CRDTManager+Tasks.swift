@@ -596,6 +596,387 @@ extension CRDTManager {
 
         return ComputedSlug(short: short, full: full)
     }
+
+    // MARK: - Task Write Operations
+
+    /// Update a task's state (e.g., todo → doing → done)
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - stateId: The new state ID
+    /// - Throws: CRDTError if update fails
+    func updateTaskState(taskId: String, stateId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to update state
+        guard let result = bridge.invokeMethod("updateTaskState", withArguments: [taskId, stateId]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to update task state")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Updated task \(taskId) state to: \(stateId)")
+    }
+
+    /// Update a task's priority (1-5)
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - priority: The new priority (1=highest, 5=lowest)
+    /// - Throws: CRDTError if update fails
+    func updateTaskPriority(taskId: String, priority: Int) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to update priority
+        guard let result = bridge.invokeMethod("updateTaskPriority", withArguments: [taskId, priority]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to update task priority")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Updated task \(taskId) priority to: \(priority)")
+    }
+
+    /// Update a task's type
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - typeId: The new type ID (or nil to clear)
+    /// - Throws: CRDTError if update fails
+    func updateTaskType(taskId: String, typeId: String?) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to update type (use NSNull for nil)
+        let typeIdArg: Any = typeId ?? NSNull()
+        guard let result = bridge.invokeMethod("updateTaskType", withArguments: [taskId, typeIdArg]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to update task type")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Updated task \(taskId) type to: \(typeId ?? "nil")")
+    }
+
+    /// Update a task's color
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - color: The new color (or nil to clear)
+    /// - Throws: CRDTError if update fails
+    func updateTaskColor(taskId: String, color: String?) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to update color (use NSNull for nil)
+        let colorArg: Any = color ?? NSNull()
+        guard let result = bridge.invokeMethod("updateTaskColor", withArguments: [taskId, colorArg]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to update task color")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Updated task \(taskId) color to: \(color ?? "nil")")
+    }
+
+    /// Set a task's parent (for subtask hierarchy)
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - parentTaskId: The parent task ID (or nil to clear)
+    /// - Throws: CRDTError if update fails
+    func setTaskParent(taskId: String, parentTaskId: String?) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to set parent (use NSNull for nil)
+        let parentArg: Any = parentTaskId ?? NSNull()
+        guard let result = bridge.invokeMethod("setTaskParent", withArguments: [taskId, parentArg]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to set task parent")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Set task \(taskId) parent to: \(parentTaskId ?? "nil")")
+    }
+
+    /// Add a blocking task relationship
+    /// - Parameters:
+    ///   - taskId: The task ID being blocked
+    ///   - blockerTaskId: The task ID that blocks it
+    /// - Throws: CRDTError if update fails
+    func addBlockingTask(taskId: String, blockerTaskId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to add blocker
+        guard let result = bridge.invokeMethod("addBlockingTask", withArguments: [taskId, blockerTaskId]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to add blocking task")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Added blocker \(blockerTaskId) to task \(taskId)")
+    }
+
+    /// Remove a blocking task relationship
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - blockerTaskId: The blocker task ID to remove
+    /// - Throws: CRDTError if update fails
+    func removeBlockingTask(taskId: String, blockerTaskId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to remove blocker
+        guard let result = bridge.invokeMethod("removeBlockingTask", withArguments: [taskId, blockerTaskId]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to remove blocking task")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Removed blocker \(blockerTaskId) from task \(taskId)")
+    }
+
+    /// Add a "discovered from" relationship
+    /// - Parameters:
+    ///   - taskId: The task ID that was discovered
+    ///   - sourceTaskId: The source task ID it was discovered from
+    /// - Throws: CRDTError if update fails
+    func addDiscoveredFromTask(taskId: String, sourceTaskId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to add discovered from
+        guard let result = bridge.invokeMethod("addDiscoveredFromTask", withArguments: [taskId, sourceTaskId]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to add discovered from task")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Added discovered from \(sourceTaskId) to task \(taskId)")
+    }
 }
 
 /// Computed task slug components (matches desktop formatTaskSlug output)

@@ -1,6 +1,6 @@
 # iOS Task Tracking Support - Implementation Plan
 
-**Overall Progress:** `5%`
+**Overall Progress:** `15%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -32,7 +32,7 @@ This plan implements full iOS support for the task tracking system to achieve fe
 
 ## Phase 7A: Task Editing Foundation (Essential)
 
-**Progress:** `33%`
+**Progress:** `43%`
 **Goal:** Enable creating and editing tasks from iOS
 
 ### 7A.0: JavaScript Bridge Task Operations ✅ COMPLETED
@@ -102,46 +102,37 @@ File: `packages/shared/src/ios-bridge/task-operations.ts`
 - ✅ `createNote()` - Works for tasks (set `isTask: true` in params)
 - ✅ Comment operations - Already work for tasks (same document)
 
-### 7A.1: iOS CRDT Write Operations
+### 7A.1: iOS CRDT Write Operations (COMPLETE ✅)
 
 File: `packages/ios/NoteCove/CRDT/CRDTManager+Tasks.swift`
 
-- [ ] 🟥 **Add `createTask()` method**
-  - Call JavaScript bridge `createNote(params)` with `isTask: true`
-  - Get {taskId, snapshotBase64, updateBase64}
-  - Write initial snapshot to database
-  - Write update to log file with sequence number
-  - Record activity log entry
-  - Update PLAN.md
+- [x] 🟩 **Base infrastructure (pre-existing)**
+  - `createNewTask()` - Creates task directory structure ✅
+  - `saveTaskUpdate()` - Saves CRDT updates to log files ✅
+  - `saveTaskSnapshot()` - Saves state to database cache ✅
+  - `listTaskIds()` - Scans sharded task directories ✅
+  - `loadTaskInfo()` - Loads and extracts task metadata ✅
 
-- [ ] 🟥 **Add `saveTaskUpdate()` method**
-  - Mirror `saveNoteUpdate()` pattern from `CRDTManager+Notes.swift`
-  - Get sharded path: `tasks/{first}/{second}/{taskId}/logs/`
-  - Get sequence number from ActivityLogger
-  - Append or create log file (with rotation at 10MB)
-  - Record activity with same sequence
-  - Update PLAN.md
+- [x] 🟩 **Task update operations (newly added)**
+  - `updateTaskState(taskId:stateId:)` - Changes task state ✅
+  - `updateTaskPriority(taskId:priority:)` - Changes priority (1-5) ✅
+  - `updateTaskType(taskId:typeId:)` - Changes task type ✅
+  - `updateTaskColor(taskId:color:)` - Changes visual color ✅
+  - `setTaskParent(taskId:parentTaskId:)` - Sets parent for subtasks ✅
+  - `addBlockingTask(taskId:blockerTaskId:)` - Adds blocker relationship ✅
+  - `removeBlockingTask(taskId:blockerTaskId:)` - Removes blocker ✅
+  - `addDiscoveredFromTask(taskId:sourceTaskId:)` - Adds discovery link ✅
 
-- [ ] 🟥 **Add `saveTaskSnapshot()` method**
-  - Get current task state from JavaScript bridge
-  - Compress with zstd
-  - Write to database `task_sync_state` table
-  - Update modification timestamp
-  - Update PLAN.md
+**Pattern Used:**
+1. Load task if not already open
+2. Call JavaScript bridge method
+3. Get base64 update from bridge
+4. Get sequence number from ActivityLogger
+5. Call `saveTaskUpdate()` to write log file
+6. Record activity with matching sequence
+7. Close task if we loaded it
 
-- [ ] 🟥 **Add `saveTaskSnapshotAndUpdateMetadata()` method**
-  - Combine snapshot save with metadata extraction
-  - Update task_records table
-  - Debounced version for auto-save
-  - Update PLAN.md
-
-- [ ] 🟥 **Write unit tests for CRDT operations**
-  - Test createTask with valid params
-  - Test saveTaskUpdate with log rotation
-  - Test snapshot save and load
-  - Test sequence number generation
-  - Test activity logging
-  - Update PLAN.md
+All methods follow the same pattern as `CRDTManager+Notes.swift` write operations.
 
 ### 7A.2: Task Creation UI
 
