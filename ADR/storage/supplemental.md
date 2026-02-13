@@ -384,3 +384,71 @@ print("Extracted title:", title)
 3. Deterministic snapshot cleanup with exponential decay (Phase 12)
 4. Base32 attachment IDs for concurrency safety (Phase 8)
 5. Consistent filename formats across platforms (Phases 2-6)
+
+---
+
+## Attachment Metadata Format
+
+### Storage Structure
+
+Attachments are stored co-located with their parent items:
+
+- **Notes:** `{SD}/notes/{first}/{second}/{noteId}/attachments/`
+- **Tasks:** `{SD}/tasks/{first}/{second}/{taskId}/attachments/`
+
+Each attachment consists of:
+- **Media file:** `{attachmentId}.{ext}` (e.g., `abc123xyz.jpg`, `def456uvw.pdf`)
+- **Metadata file:** `{attachmentId}.meta.json`
+
+Attachment IDs are 26-character Crockford base32 for concurrency safety.
+
+### Metadata File Format
+
+The `.meta.json` file contains core metadata and type-specific extended fields:
+
+```json
+{
+  "filename": "original-filename.pdf",
+  "mimeType": "application/pdf",
+  "size": 524288,
+  "created": 1706745600000,
+  "pageCount": 12,
+  "pdfTitle": "Document Title",
+  "pdfAuthor": "Author Name"
+}
+```
+
+**Core Fields (all attachment types):**
+- `filename` (string): Original filename from user
+- `mimeType` (string): MIME type (e.g., `image/jpeg`, `application/pdf`, `video/mp4`)
+- `size` (number): File size in bytes
+- `created` (number): Unix milliseconds when attachment was added
+
+**Image-specific fields (optional):**
+- `width` (number): Image width in pixels
+- `height` (number): Image height in pixels
+
+**PDF-specific fields (optional):**
+- `pageCount` (number): Number of pages in the PDF
+- `pdfTitle` (string): PDF document title from metadata
+- `pdfAuthor` (string): PDF author from metadata
+
+**Video-specific fields (optional):**
+- `width` (number): Video width in pixels
+- `height` (number): Video height in pixels
+- `duration` (number): Video duration in seconds
+- `codec` (string): Video codec (e.g., "h264", "hevc", "vp9")
+
+### Cross-Instance Synchronization
+
+Metadata files are synced across instances via file synchronization (Dropbox, iCloud, etc.):
+
+1. Instance A adds attachment to note/task
+2. Writes both media file and `.meta.json`
+3. Writes activity log entry: `media-note|{noteId}|{attachmentId}` or `media-task|{taskId}|{attachmentId}`
+4. File sync service syncs files to other devices
+5. Instance B's activity watcher detects change
+6. Instance B reads `.meta.json` to get extended metadata
+7. Instance B upserts record into local `attachments` database table
+
+This ensures extended metadata (page count, duration, etc.) is available on all instances without re-extracting it.

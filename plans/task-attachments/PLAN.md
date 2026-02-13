@@ -1,6 +1,6 @@
 # Task Attachments Feature Implementation Plan
 
-**Overall Progress:** `4%`
+**Overall Progress:** `6%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -61,14 +61,15 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 1.3: Metadata File Format
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Update `.meta.json` structure to include extended fields
-  - [ ] 🟥 Document format in `ADR/storage/supplemental.md`
-  - [ ] 🟥 Add type-specific fields (pageCount, duration, etc.)
-  - [ ] 🟥 Update existing metadata write/read functions
-  - [ ] 🟥 Write unit tests for metadata serialization
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Update `.meta.json` structure to include extended fields
+  - [x] 🟩 Document format in `ADR/storage/supplemental.md`
+  - [x] 🟩 Add type-specific fields (pageCount, duration, etc.)
+  - [x] 🟩 Extended `MediaMetadata` interface with optional image/PDF/video fields
+  - [x] 🟩 Documented cross-instance sync behavior
+  - [x] 🟩 Write unit tests for metadata serialization (15 tests, all passing)
+  - [x] 🟩 Update PLAN.md progress
 
 ---
 

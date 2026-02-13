@@ -58,12 +58,26 @@ const SUPPORTED_EXTENSIONS = Object.keys(EXTENSION_TO_MIME);
 
 /**
  * Media metadata stored in .meta.json files
+ * Extended in Phase 10 to support PDF and video-specific fields
  */
 export interface MediaMetadata {
   filename: string; // Changed from originalFilename in Phase 19.5
   mimeType: string;
   size: number;
   created: number; // Changed from createdAt in Phase 19.5
+
+  // Image-specific fields (optional)
+  width?: number;
+  height?: number;
+
+  // PDF-specific fields (optional)
+  pageCount?: number;
+  pdfTitle?: string;
+  pdfAuthor?: string;
+
+  // Video-specific fields (optional)
+  duration?: number; // Duration in seconds
+  codec?: string; // Video codec (e.g., "h264", "hevc", "vp9")
 }
 
 /**
