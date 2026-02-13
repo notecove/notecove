@@ -93,6 +93,33 @@ export function extractTaskInfo(noteId: string): TaskInfo {
 }
 
 /**
+ * Update a task's title and return the update.
+ *
+ * @param noteId - The task/note ID
+ * @param title - The new title
+ * @returns Object with updateBase64 for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function updateTaskTitle(noteId: string, title: string): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  // Perform update in a transaction
+  noteDoc.doc.transact(() => {
+    noteDoc.metadata.set('title', title);
+    noteDoc.metadata.set('modified', Date.now());
+  });
+
+  // Encode the update
+  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const updateBase64 = uint8ArrayToBase64(update);
+
+  return { updateBase64 };
+}
+
+/**
  * Update a task's state and return the update.
  *
  * @param noteId - The task/note ID

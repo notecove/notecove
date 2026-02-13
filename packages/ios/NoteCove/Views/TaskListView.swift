@@ -14,6 +14,7 @@ struct TaskListView: View {
     @State private var showingDeleteConfirmation = false
     @State private var deletedTaskId: String?
     @State private var showingUndoToast = false
+    @State private var showingCreateTask = false
 
     @ObservedObject private var dbManager = DatabaseManager.shared
 
@@ -67,6 +68,13 @@ struct TaskListView: View {
         .navigationTitle(project.name)
         .navigationBarTitleDisplayMode(.large)
         .toolbar(content: {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: {
+                    showingCreateTask = true
+                }) {
+                    Label("New Task", systemImage: "plus")
+                }
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: {
                     NSLog("[TaskListView] Manual sync triggered")
@@ -85,6 +93,12 @@ struct TaskListView: View {
                 }
             }
         })
+        .sheet(isPresented: $showingCreateTask) {
+            CreateTaskView(project: project) { newTaskId in
+                NSLog("[TaskListView] Task created: \(newTaskId)")
+                // The task list will automatically update via database observation
+            }
+        }
         .onAppear {
             NSLog("[TaskListView] onAppear for project: \(project.name)")
             startObservingTasks()
@@ -157,10 +171,19 @@ struct TaskListView: View {
                     .font(.subheadline)
                     .foregroundStyle(.tertiary)
             } else {
-                Text("Tasks created on desktop will appear here")
+                Text("Tap + to create your first task")
                     .font(.subheadline)
                     .foregroundStyle(.tertiary)
             }
+
+            Button(action: {
+                showingCreateTask = true
+            }) {
+                Label("Create Task", systemImage: "plus.circle.fill")
+                    .font(.headline)
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

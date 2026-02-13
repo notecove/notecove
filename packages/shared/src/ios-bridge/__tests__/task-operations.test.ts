@@ -7,6 +7,7 @@ import { NoteDoc } from '../../crdt/note-doc.js';
 import type { NoteMetadata, TaskColor } from '../../types.js';
 import {
   extractTaskInfo,
+  updateTaskTitle,
   updateTaskState,
   updateTaskPriority,
   updateTaskType,
@@ -104,6 +105,53 @@ describe('Task Bridge Operations', () => {
       openNotes.set(TEST_TASK_ID, noteDoc);
 
       expect(() => extractTaskInfo(TEST_TASK_ID)).toThrow('Note is not a task');
+    });
+  });
+
+  describe('updateTaskTitle', () => {
+    beforeEach(() => {
+      // Create a task for testing
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Original Title',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should update task title and return update', () => {
+      const result = updateTaskTitle(TEST_TASK_ID, 'Updated Title');
+
+      expect(result).toHaveProperty('updateBase64');
+      expect(typeof result.updateBase64).toBe('string');
+      expect(result.updateBase64.length).toBeGreaterThan(0);
+
+      // Verify the title was updated
+      const noteDoc = openNotes.get(TEST_TASK_ID);
+      expect(noteDoc?.metadata.get('title')).toBe('Updated Title');
+    });
+
+    it('should throw error if task is not open', () => {
+      openNotes.delete(TEST_TASK_ID);
+      expect(() => updateTaskTitle(TEST_TASK_ID, 'New Title')).toThrow(
+        `Note ${TEST_TASK_ID} is not open`
+      );
     });
   });
 

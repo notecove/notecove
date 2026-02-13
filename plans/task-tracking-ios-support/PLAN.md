@@ -1,6 +1,6 @@
 # iOS Task Tracking Support - Implementation Plan
 
-**Overall Progress:** `15%`
+**Overall Progress:** `20%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -32,7 +32,7 @@ This plan implements full iOS support for the task tracking system to achieve fe
 
 ## Phase 7A: Task Editing Foundation (Essential)
 
-**Progress:** `43%`
+**Progress:** `56%`
 **Goal:** Enable creating and editing tasks from iOS
 
 ### 7A.0: JavaScript Bridge Task Operations ✅ COMPLETED
@@ -124,6 +124,7 @@ File: `packages/ios/NoteCove/CRDT/CRDTManager+Tasks.swift`
   - `addDiscoveredFromTask(taskId:sourceTaskId:)` - Adds discovery link ✅
 
 **Pattern Used:**
+
 1. Load task if not already open
 2. Call JavaScript bridge method
 3. Get base64 update from bridge
@@ -134,37 +135,52 @@ File: `packages/ios/NoteCove/CRDT/CRDTManager+Tasks.swift`
 
 All methods follow the same pattern as `CRDTManager+Notes.swift` write operations.
 
-### 7A.2: Task Creation UI
+### 7A.2: Task Creation UI (COMPLETE ✅)
 
-File: `packages/ios/NoteCove/Views/TaskListView.swift`
+Files: `packages/ios/NoteCove/Views/TaskListView.swift`, `CreateTaskView.swift`
 
-- [ ] 🟥 **Add in-place task creation**
-  - Add "+" button in toolbar
-  - Show inline TextField for title
-  - Show project picker (required)
-  - Show optional type picker
-  - Call `CRDTManager.shared.createTask()`
-  - Animate new task into list
-  - Update PLAN.md
+**Bridge Enhancement:**
+- [x] 🟩 **Add `updateTaskTitle()` bridge method**
+  - Added to task-operations.ts ✅
+  - Exported from ios-bridge/index.ts ✅
+  - Implemented updateTaskTitle() in CRDTManager+Tasks.swift ✅
+  - Added unit tests (2 tests pass) ✅
 
-- [ ] 🟥 **Add CreateTaskView (detailed form)**
-  - Modal sheet for advanced options
-  - Title TextField
-  - Project Picker
-  - Priority Picker (default: 3)
-  - Type Picker (optional)
-  - Color Picker (optional)
-  - Parent Task Picker (optional)
-  - Default Folder selector
-  - Create button triggers `createTask()`
-  - Update PLAN.md
+**Task Creation UI:**
+- [x] 🟩 **Add "+" button in toolbar**
+  - Added to TaskListView.swift navigation bar ✅
+  - Also added "Create Task" button in empty state ✅
 
-- [ ] 🟥 **Write UI tests for task creation**
-  - Test inline creation from TaskListView
-  - Test CreateTaskView form validation
-  - Test creating task with all metadata
-  - Test task appears in list after creation
-  - Update PLAN.md
+- [x] 🟩 **Add CreateTaskView (detailed modal form)**
+  - Full form with all task metadata fields ✅
+  - Title TextField (required) ✅
+  - Priority Picker (default: P3) ✅
+  - Type Picker (optional, shows project types) ✅
+  - Color Picker (optional, 9 colors) ✅
+  - Parent Task Picker (optional, shows all tasks) ✅
+  - Folder selector (optional) ✅
+  - Calls createNewTask() → updateTaskTitle() → other updates ✅
+  - Sets initial state to first non-terminal state ✅
+  - Dismisses on success, shows error on failure ✅
+
+**Implementation Details:**
+- Task creation flow:
+  1. Create empty task with createNewTask(folderId, projectId)
+  2. Load task state
+  3. Update title (new method!)
+  4. Update priority (if not default P3)
+  5. Update type (if selected)
+  6. Update color (if selected)
+  7. Set parent (if selected)
+  8. Set initial state
+  9. Close task and trigger sync
+- TaskListView updates automatically via database observation
+- Sheet presentation triggered by showingCreateTask state variable
+
+**UI Tests** (deferred to Phase 7F):
+- [ ] 🟥 Test CreateTaskView form validation
+- [ ] 🟥 Test creating task with all metadata
+- [ ] 🟥 Test task appears in list after creation
 
 ### 7A.3: Task Editing UI
 

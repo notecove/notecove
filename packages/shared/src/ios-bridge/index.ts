@@ -92,6 +92,7 @@ const bridge = {
 
   // ==================== Task Operations ====================
   extractTaskInfo: taskOperations.extractTaskInfo,
+  updateTaskTitle: taskOperations.updateTaskTitle,
   updateTaskState: taskOperations.updateTaskState,
   updateTaskPriority: taskOperations.updateTaskPriority,
   updateTaskType: taskOperations.updateTaskType,

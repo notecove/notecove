@@ -599,6 +599,53 @@ extension CRDTManager {
 
     // MARK: - Task Write Operations
 
+    /// Update a task's title
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - title: The new title
+    /// - Throws: CRDTError if update fails
+    func updateTaskTitle(taskId: String, title: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to update title
+        guard let result = bridge.invokeMethod("updateTaskTitle", withArguments: [taskId, title]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to update task title")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Updated task \(taskId) title to: \(title)")
+    }
+
     /// Update a task's state (e.g., todo → doing → done)
     /// - Parameters:
     ///   - taskId: The task ID
