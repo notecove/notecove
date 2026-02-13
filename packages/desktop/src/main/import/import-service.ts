@@ -557,6 +557,7 @@ export class ImportService {
       color: null,
       parentTaskId: null,
       boardPositions: null,
+      listPosition: null,
     });
 
     // Populate content from markdown

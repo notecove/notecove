@@ -199,6 +199,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           color: task.color,
           parentTaskId: task.parentTaskId,
           boardPositions: null,
+          listPosition: null,
         });
 
         // Add content to CRDT (title is stored as metadata, NOT in content)

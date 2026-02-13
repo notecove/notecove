@@ -362,6 +362,7 @@ function handleCreateNote(ctx: HandlerContext) {
         color: null,
         parentTaskId: null,
         boardPositions: null,
+        listPosition: null,
       });
     } else {
       console.error(`[Note] Failed to get NoteDoc for ${noteId} after loading`);

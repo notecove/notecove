@@ -263,6 +263,7 @@ export async function ensureDefaultNote(
       color: null,
       parentTaskId: null,
       boardPositions: null,
+      listPosition: null,
     });
   }
 

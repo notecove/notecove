@@ -119,8 +119,8 @@ interface TaskRow {
   type_id: string | null;
   color: string | null;
   parent_task_id: string | null;
-  position: number | null;
-  list_position: number | null;
+  position: string | null;
+  list_position: string | null;
   task_created: number;
   task_modified: number;
   state_name: string;
@@ -458,6 +458,7 @@ export class TaskRepository {
     typeId: string | null;
     color: TaskColor | null;
     parentTaskId: UUID | null;
+    listPosition?: string | null;
   }): Promise<TaskCache | null> {
     const existingTask = await this.getTask(input.id);
 
@@ -527,7 +528,8 @@ export class TaskRepository {
 
       // Generate fractional index positions for new task
       const initialPosition = null; // Kanban position set when first added to board
-      const initialListPosition = generateKeyBetween(lastTask?.list_position ?? null, null);
+      const initialListPosition =
+        input.listPosition ?? generateKeyBetween(lastTask?.list_position ?? null, null);
 
       // Insert task record
       await this.adapter.exec(
@@ -626,6 +628,10 @@ export class TaskRepository {
       if (input.color !== null) {
         taskUpdates.push('color = ?');
         taskParams.push(input.color);
+      }
+      if (input.listPosition !== undefined && input.listPosition !== null) {
+        taskUpdates.push('list_position = ?');
+        taskParams.push(input.listPosition);
       }
 
       taskParams.push(input.id);

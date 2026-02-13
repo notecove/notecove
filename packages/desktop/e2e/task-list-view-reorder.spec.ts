@@ -82,7 +82,11 @@ async function createTask(
   );
 }
 
-async function selectProject(page: Page, electronApp: ElectronApplication, projectName: string): Promise<Page> {
+async function selectProject(
+  page: Page,
+  electronApp: ElectronApplication,
+  projectName: string
+): Promise<Page> {
   // Click on the project in the sidebar Projects section
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });

@@ -19,6 +19,7 @@ import type { HandlerContext } from './types';
 import { AppStateKey, type NoteCache, type ProfileMode, type HeadingInfo } from '@notecove/shared';
 import { getTelemetryManager } from '../../telemetry/config';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import type { SqliteDatabase } from '../../database/database';
 import {
   StorageInspectorService,
   type SDContentsResult,
@@ -627,13 +628,15 @@ function handleLoadTaskCRDT(ctx: HandlerContext) {
     const { crdtManager, database } = ctx;
 
     // Get task to find its SD
-    const taskRepo = database.getTaskRepository();
+    const taskRepo = (database as SqliteDatabase).getTaskRepository();
     const task = await taskRepo.getTask(taskId);
     if (!task) {
       throw new Error(`Task ${taskId} not found`);
     }
 
-    console.log(`[Test] Loading CRDT for task ${taskId.substring(0, 8)}... (SD: ${task.sdId.substring(0, 8)}...)`);
+    console.log(
+      `[Test] Loading CRDT for task ${taskId.substring(0, 8)}... (SD: ${task.sdId.substring(0, 8)}...)`
+    );
 
     // Load the task CRDT (pass isTask=true)
     await crdtManager.loadNote(taskId, task.sdId, true);

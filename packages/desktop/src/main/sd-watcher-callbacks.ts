@@ -628,6 +628,7 @@ export function createActivitySyncCallbacks(
               typeId: crdtMetadata.typeId,
               color: crdtMetadata.color,
               parentTaskId: crdtMetadata.parentTaskId,
+              listPosition: crdtMetadata.listPosition,
             });
 
             // Sync task relationships from CRDT to SQL
@@ -719,10 +720,13 @@ export function createActivitySyncCallbacks(
                 typeId: crdtMetadata?.typeId ?? existingTask.typeId,
                 color: crdtMetadata?.color ?? existingTask.color,
                 parentTaskId: crdtMetadata?.parentTaskId ?? existingTask.parentTaskId,
+                listPosition: crdtMetadata?.listPosition ?? existingTask.listPosition,
               });
-              console.log(
-                `[sd-watcher-callbacks] syncedTask for ${itemId.substring(0, 8)}...: stateId=${syncedTask.stateId}, title="${syncedTask.title}"`
-              );
+              if (syncedTask) {
+                console.log(
+                  `[sd-watcher-callbacks] syncedTask for ${itemId.substring(0, 8)}...: stateId=${syncedTask.stateId}, title="${syncedTask.title}"`
+                );
+              }
 
               // Sync task relationships from CRDT to SQL
               if (noteDoc) {
