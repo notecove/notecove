@@ -2,17 +2,30 @@
 import { Command } from 'commander';
 import { profilesCommand } from './commands/profiles.js';
 import { initCommand } from './commands/init.js';
+import { debugCommand } from './commands/debug.js';
 import { taskCommand } from './commands/task/index.js';
 import { projectCommand } from './commands/project/index.js';
+import { setVerbose } from './utils/logger.js';
 
 const program = new Command();
 
-program.name('notecove').description('Notecove CLI for task and note management').version('0.3.0');
+program
+  .name('notecove')
+  .description('Notecove CLI for task and note management')
+  .version('0.3.0')
+  .option('-v, --verbose', 'Enable verbose logging');
 
 // Add commands
 program.addCommand(profilesCommand);
 program.addCommand(initCommand);
+program.addCommand(debugCommand);
 program.addCommand(taskCommand);
 program.addCommand(projectCommand);
 
 program.parse();
+
+// Set verbose flag for logging
+const opts = program.opts();
+if (opts.verbose) {
+  setVerbose(true);
+}

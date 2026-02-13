@@ -1,6 +1,7 @@
 import http from 'http';
 import type { NotecoveConfig } from '../config/types.js';
 import type { TaskResponse, CommentThreadResponse, ProjectResponse } from '../types.js';
+import { logRequest, logResponse, logError } from '../utils/logger.js';
 
 export class APIClient {
   constructor(
@@ -9,6 +10,9 @@ export class APIClient {
   ) {}
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const startTime = Date.now();
+    logRequest(method, path);
+
     return new Promise((resolve, reject) => {
       const bodyString = body ? JSON.stringify(body) : undefined;
 
@@ -31,20 +35,29 @@ export class APIClient {
         let data = '';
         res.on('data', (chunk) => (data += chunk));
         res.on('end', () => {
+          const duration = Date.now() - startTime;
+          logResponse(res.statusCode!, duration);
+
           if (res.statusCode !== 200) {
-            reject(new Error(`Request failed: ${res.statusCode} ${data}`));
+            const error = new Error(`Request failed: ${res.statusCode} ${data}`);
+            logError(error);
+            reject(error);
             return;
           }
           try {
             resolve(JSON.parse(data) as T);
-          } catch {
-            reject(new Error(`Invalid JSON response: ${data}`));
+          } catch (err) {
+            const error = new Error(`Invalid JSON response: ${data}`);
+            logError(error instanceof Error ? error : new Error(String(err)));
+            reject(error);
           }
         });
       });
 
       req.on('error', (err) => {
-        reject(new Error(`Connection failed: ${err.message}`));
+        const error = new Error(`Connection failed: ${err.message}`);
+        logError(error);
+        reject(error);
       });
 
       if (bodyString) {
