@@ -1,6 +1,6 @@
 # CLI Notes Support - Implementation Plan
 
-**Overall Progress:** 28% (Phase 9.0 complete, Phase 9.1 40% complete)
+**Overall Progress:** 44% (Phase 9.0 complete, Phase 9.1 80% complete - tests pending)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -126,7 +126,7 @@ Document manual testing of endpoints with curl:
 
 ## Phase 9.1: Basic Note Commands
 
-**Status:** 🟨 In Progress (40% complete - endpoints done, commands pending)
+**Status:** 🟨 In Progress (80% complete - endpoints and commands done, tests pending)
 **Focus:** Core note operations (list, show, create, edit, delete)
 
 ### 9.1.1: Extend CLI Authorization Structure
@@ -225,12 +225,12 @@ async deleteNote(id: string): Promise<void>
 ```
 
 **Tasks:**
-- [ ] 🟥 Add listNotes method
-- [ ] 🟥 Add getNote method
-- [ ] 🟥 Add createNote method with content format support
-- [ ] 🟥 Add updateNote method with append support
-- [ ] 🟥 Add deleteNote method
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Add listNotes method
+- [x] 🟩 Add getNote method
+- [x] 🟩 Add createNote method with content format support
+- [x] 🟩 Add updateNote method with append support
+- [x] 🟩 Add deleteNote method
+- [x] 🟩 Update PLAN.md progress
 
 ### 9.1.4: Implement Note CLI Commands
 
@@ -249,14 +249,14 @@ Commands to implement:
 - Table/list format for human-readable output
 
 **Tasks:**
-- [ ] 🟥 Create `note/list.ts` command
-- [ ] 🟥 Create `note/show.ts` command (content included by default)
-- [ ] 🟥 Create `note/create.ts` command with --content-file support
-- [ ] 🟥 Create `note/edit.ts` command with append operations
-- [ ] 🟥 Create `note/delete.ts` command with confirmation
-- [ ] 🟥 Create `note/index.ts` to wire up commands
-- [ ] 🟥 Register note command group in main CLI
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Create `note/list.ts` command
+- [x] 🟩 Create `note/show.ts` command (content included by default)
+- [x] 🟩 Create `note/create.ts` command with --content-file support
+- [x] 🟩 Create `note/edit.ts` command with append operations
+- [x] 🟩 Create `note/delete.ts` command with confirmation
+- [x] 🟩 Create `note/index.ts` to wire up commands
+- [x] 🟩 Register note command group in main CLI
+- [x] 🟩 Update PLAN.md progress
 
 ### 9.1.5: Unit Tests for Note Commands
 
