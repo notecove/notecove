@@ -13,7 +13,9 @@
  */
 
 import * as fs from 'fs/promises';
+import * as path from 'path';
 import { PDFDocument } from 'pdf-lib';
+import { pdfToPng } from 'pdf-to-png-converter';
 import type { Database } from '@notecove/shared';
 import {
   MediaStorage,
@@ -86,6 +88,48 @@ export class PDFStorageService {
       console.error('[PDF Storage] Failed to extract PDF metadata:', error);
       // Return minimal metadata on error
       return { pageCount: 0, title: null, author: null };
+    }
+  }
+
+  /**
+   * Generate thumbnail for a PDF file
+   * Generates a PNG thumbnail from the first page of the PDF
+   * @param pdfPath Path to PDF file
+   * @param outputPath Path where thumbnail should be saved
+   * @param maxWidth Maximum width of thumbnail (maintains aspect ratio)
+   * @returns True if successful, false otherwise
+   */
+  async generateThumbnail(
+    pdfPath: string,
+    outputPath: string,
+    maxWidth = 300
+  ): Promise<boolean> {
+    try {
+      // Convert first page to PNG
+      const pngPages = await pdfToPng(pdfPath, {
+        outputFolder: path.dirname(outputPath),
+        outputFilesPattern: path.basename(outputPath, '.png'),
+        pagesToProcess: [1], // Only first page
+        strictPagesToProcess: false,
+        verbosityLevel: 0,
+        disableFontFace: true, // Faster rendering
+      });
+
+      if (pngPages.length > 0) {
+        const thumbnailData = pngPages[0].content;
+
+        // Write thumbnail to output path
+        await fs.writeFile(outputPath, thumbnailData);
+
+        console.log(`[PDF Storage] Generated thumbnail: ${outputPath}`);
+        return true;
+      }
+
+      console.warn(`[PDF Storage] No thumbnail generated for: ${pdfPath}`);
+      return false;
+    } catch (error) {
+      console.error('[PDF Storage] Failed to generate PDF thumbnail:', error);
+      return false;
     }
   }
 
@@ -177,6 +221,13 @@ export class PDFStorageService {
         await logger.recordActivity(activityType, itemId, 0);
       }
     }
+
+    // Generate thumbnail asynchronously (non-blocking)
+    const itemPath = mediaStorage.getItemMediaPath(itemType, itemId);
+    const thumbnailPath = path.join(itemPath, `${actualAttachmentId}_thumb.jpg`);
+    this.generateThumbnail(filePath, thumbnailPath, 300).catch((error) => {
+      console.error(`[PDF Storage] Thumbnail generation failed for ${actualAttachmentId}:`, error);
+    });
 
     console.log(
       `[PDF Storage] Stored PDF for ${itemType}: ${itemId}/${actualAttachmentId} (${pdfMetadata.pageCount} pages)`

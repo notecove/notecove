@@ -96,6 +96,30 @@ describe('PDFStorageService', () => {
     });
   });
 
+  describe('generateThumbnail', () => {
+    it('should handle file errors gracefully', async () => {
+      const result = await service.generateThumbnail(
+        '/nonexistent/file.pdf',
+        '/tmp/thumbnail.png',
+        300
+      );
+
+      // Should return false but not throw
+      expect(result).toBe(false);
+    });
+
+    it('should handle invalid PDF files gracefully', async () => {
+      const result = await service.generateThumbnail(
+        '/path/to/corrupted.pdf',
+        '/tmp/thumbnail.png',
+        300
+      );
+
+      // Should return false but not throw
+      expect(result).toBe(false);
+    });
+  });
+
   describe('Service initialization', () => {
     it('should work without activity logger', () => {
       const serviceWithoutLogger = new PDFStorageService(mockDatabase);

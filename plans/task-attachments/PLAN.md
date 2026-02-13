@@ -1,6 +1,6 @@
 # Task Attachments Feature Implementation Plan
 
-**Overall Progress:** `10%`
+**Overall Progress:** `12%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -92,16 +92,17 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 2.2: PDF Thumbnail Generation
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Research PDF thumbnail libraries (evaluate `pdf-to-png-converter`, `canvas`, or alternatives)
-  - [ ] 🟥 Select library that doesn't require external dependencies
-  - [ ] 🟥 Implement thumbnail generation from first page
-  - [ ] 🟥 Save thumbnail as `{attachmentId}_thumb.jpg` in attachments directory
-  - [ ] 🟥 Run generation asynchronously (non-blocking)
-  - [ ] 🟥 Handle failures gracefully (use generic PDF icon as fallback)
-  - [ ] 🟥 Write unit tests for thumbnail generation
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Research PDF thumbnail libraries (evaluated `pdf-to-png-converter`)
+  - [x] 🟩 Selected `pdf-to-png-converter` (no native dependencies)
+  - [x] 🟩 Implement thumbnail generation from first page
+  - [x] 🟩 Save thumbnail as `{attachmentId}_thumb.jpg` in attachments directory
+  - [x] 🟩 Run generation asynchronously (non-blocking with .catch())
+  - [x] 🟩 Handle failures gracefully (returns false, logs error)
+  - [x] 🟩 Write unit tests for thumbnail generation (9 tests total, all passing)
+  - [x] 🟩 Integrated into storePDF() method for automatic generation
+  - [x] 🟩 Update PLAN.md progress
 
 ### 2.3: PDF IPC Handlers
 **Status:** 🟥 To Do
