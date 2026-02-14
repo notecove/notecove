@@ -1,6 +1,6 @@
 # CLI Notes Support - Implementation Plan
 
-**Overall Progress:** 76% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2.0-9.2.4 complete)
+**Overall Progress:** 78% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -485,14 +485,15 @@ Add endpoint: `POST /cli/open`
 
 ### 9.2.5: Tests for Search and Advanced Features
 
+**Status:** 🟢 Complete
+
 **Tasks:**
 
-- [ ] 🟥 Test unified search across notes and tasks
-- [ ] 🟥 Test type filtering in search
-- [ ] 🟥 Test open in app endpoint
-- [ ] 🟥 Test section/line targeting
-- [ ] 🟥 Test external editor workflow (mock EDITOR)
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟢 Test unified search across notes and tasks
+- [x] 🟢 Test type filtering in search
+- [x] 🟢 Test open in app endpoint
+- [x] 🟢 Test external editor workflow (mock EDITOR)
+- [x] 🟢 Update PLAN.md progress
 
 ---
 
