@@ -19,11 +19,26 @@ import {
   waitForEditorToSettle,
   type TestContext,
 } from './test-helpers';
+import { writeFileSync, unlinkSync, mkdtempSync } from 'fs';
+import { join } from 'path';
+import { tmpdir } from 'os';
 
 /**
- * Create a minimal valid PDF file for testing
+ * Create a minimal valid PDF file for testing and write to temp file
+ * @returns Path to the temporary PDF file
  */
-function createTestPDF(): Buffer {
+function createTempPDF(): string {
+  const testPdfData = createTestPDFBuffer();
+  const tempDir = mkdtempSync(join(tmpdir(), 'notecove-pdf-test-'));
+  const pdfPath = join(tempDir, 'test.pdf');
+  writeFileSync(pdfPath, testPdfData);
+  return pdfPath;
+}
+
+/**
+ * Create a minimal valid PDF file buffer for testing
+ */
+function createTestPDFBuffer(): Buffer {
   const pdfContent = `%PDF-1.4
 1 0 obj
 << /Type /Catalog /Pages 2 0 R >>
@@ -65,10 +80,22 @@ startxref
 }
 
 /**
- * Create a minimal valid MP4 file for testing
+ * Create a minimal valid MP4 file for testing and write to temp file
+ * @returns Path to the temporary video file
+ */
+function createTempVideo(): string {
+  const testVideoData = createTestVideoBuffer();
+  const tempDir = mkdtempSync(join(tmpdir(), 'notecove-video-test-'));
+  const videoPath = join(tempDir, 'test-video.mp4');
+  writeFileSync(videoPath, testVideoData);
+  return videoPath;
+}
+
+/**
+ * Create a minimal valid MP4 file buffer for testing
  * This is a tiny MP4 with a single black frame
  */
-function createTestVideo(): Buffer {
+function createTestVideoBuffer(): Buffer {
   // Minimal MP4 with ftyp and mdat boxes
   // This is a base64-encoded minimal MP4 file (1 frame, black)
   const base64MP4 = 'AAAAGGZ0eXBpc29tAAACAGlzb21pc28yYXZjMQAAAAhmcmVlAAAAE21kYXQAAAAKSEVMTE8gTVA0';
@@ -105,25 +132,21 @@ test.describe('Orphaned Attachment Handling', () => {
     expect(sdId).toBeTruthy();
 
     // Create a test PDF file
-    const testPdfData = createTestPDF();
+    const pdfPath = createTempPDF();
 
     // Add PDF attachment via IPC
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'test.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
       {
         noteId,
         sdId,
-        pdfData: Array.from(testPdfData),
+        pdfPath,
       }
     );
+
+    const attachmentId = result.attachmentId;
 
     expect(attachmentId).toBeTruthy();
 
@@ -204,25 +227,21 @@ test.describe('Orphaned Attachment Handling', () => {
     expect(sdId).toBeTruthy();
 
     // Create a test PDF file
-    const testPdfData = createTestPDF();
+    const pdfPath = createTempPDF();
 
     // Add PDF attachment
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'test.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
       {
         noteId,
         sdId,
-        pdfData: Array.from(testPdfData),
+        pdfPath,
       }
     );
+
+    const attachmentId = result.attachmentId;
 
     // Insert PDF into editor
     await page.evaluate(
@@ -299,25 +318,21 @@ test.describe('Orphaned Attachment Handling', () => {
     expect(sdId).toBeTruthy();
 
     // Create a minimal test video file
-    const testVideoData = createTestVideo();
+    const videoPath = createTempVideo();
 
     // Add video attachment
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'test-video.mp4'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
       {
         noteId,
         sdId,
-        videoData: Array.from(testVideoData),
+        videoPath,
       }
     );
+
+    const attachmentId = result.attachmentId;
 
     expect(attachmentId).toBeTruthy();
 
@@ -345,17 +360,17 @@ test.describe('Orphaned Attachment Handling', () => {
     await expect(videoNode).toBeVisible();
 
     // Get the video file path
-    const videoPath = await page.evaluate(
+    const actualVideoPath = await page.evaluate(
       async ({ noteId, sdId, attachmentId }) => {
         return window.electronAPI.attachment.getVideoPath('note', noteId, sdId, attachmentId);
       },
       { noteId, sdId, attachmentId }
     );
 
-    expect(videoPath).toBeTruthy();
+    expect(actualVideoPath).toBeTruthy();
 
     // Manually delete the video file
-    await fs.unlink(videoPath!);
+    await fs.unlink(actualVideoPath!);
 
     // Reload to trigger fresh render
     await page.reload();
@@ -382,34 +397,26 @@ test.describe('Orphaned Attachment Handling', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testPdfData = createTestPDF();
+    const pdfPath1 = createTempPDF();
+    const pdfPath2 = createTempPDF();
 
     // Add two PDF attachments
-    const attachmentId1 = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'first.pdf'
-        );
+    const result1 = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath: pdfPath1 }
     );
 
-    const attachmentId2 = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'second.pdf'
-        );
+    const result2 = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath: pdfPath2 }
     );
+
+    const attachmentId1 = result1.attachmentId;
+    const attachmentId2 = result2.attachmentId;
 
     // Insert both PDFs into editor
     await page.evaluate(

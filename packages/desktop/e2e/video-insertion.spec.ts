@@ -15,12 +15,27 @@ import {
   waitForEditorToSettle,
   type TestContext,
 } from './test-helpers';
+import { writeFileSync, unlinkSync, mkdtempSync } from 'fs';
+import { join } from 'path';
+import { tmpdir } from 'os';
 
 /**
- * Create a minimal valid MP4 file for testing
+ * Create a minimal valid MP4 file for testing and write to temp file
+ * @returns Path to the temporary video file
+ */
+function createTempVideo(): string {
+  const testVideoData = createTestVideoBuffer();
+  const tempDir = mkdtempSync(join(tmpdir(), 'notecove-video-test-'));
+  const videoPath = join(tempDir, 'test-video.mp4');
+  writeFileSync(videoPath, testVideoData);
+  return videoPath;
+}
+
+/**
+ * Create a minimal valid MP4 file buffer for testing
  * This is a tiny MP4 with basic structure
  */
-function createTestVideo(): Buffer {
+function createTestVideoBuffer(): Buffer {
   // Minimal MP4 with ftyp and mdat boxes (very basic structure)
   const base64MP4 = 'AAAAGGZ0eXBpc29tAAACAGlzb21pc28yYXZjMQAAAAhmcmVlAAAAE21kYXQAAAAKSEVMTE8gTVA0';
   return Buffer.from(base64MP4, 'base64');
@@ -54,26 +69,22 @@ test.describe('Video Insertion', () => {
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
     expect(sdId).toBeTruthy();
 
-    // Create test video
-    const testVideoData = createTestVideo();
+    // Create test video and get its path
+    const videoPath = createTempVideo();
 
     // Add video via IPC
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'test-video.mp4'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
       {
         noteId,
         sdId,
-        videoData: Array.from(testVideoData),
+        videoPath,
       }
     );
+
+    const attachmentId = result.attachmentId;
 
     expect(attachmentId).toBeTruthy();
     expect(typeof attachmentId).toBe('string');
@@ -107,21 +118,17 @@ test.describe('Video Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testVideoData = createTestVideo();
+    const videoPath = createTempVideo();
 
     // Add video
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'test-video.mp4'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
-      { noteId, sdId, videoData: Array.from(testVideoData) }
+      { noteId, sdId, videoPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     // Insert video node into editor
     await page.evaluate(
@@ -170,20 +177,16 @@ test.describe('Video Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testVideoData = createTestVideo();
+    const videoPath = createTempVideo();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'test-video.mp4'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
-      { noteId, sdId, videoData: Array.from(testVideoData) }
+      { noteId, sdId, videoPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     await page.evaluate(
       ({ attachmentId, sdId }) => {
@@ -222,34 +225,26 @@ test.describe('Video Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testVideoData = createTestVideo();
+    const videoPath1 = createTempVideo();
+    const videoPath2 = createTempVideo();
 
     // Add two videos
-    const attachmentId1 = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'video1.mp4'
-        );
+    const result1 = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
-      { noteId, sdId, videoData: Array.from(testVideoData) }
+      { noteId, sdId, videoPath: videoPath1 }
     );
 
-    const attachmentId2 = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'video2.mp4'
-        );
+    const result2 = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
-      { noteId, sdId, videoData: Array.from(testVideoData) }
+      { noteId, sdId, videoPath: videoPath2 }
     );
+
+    const attachmentId1 = result1.attachmentId;
+    const attachmentId2 = result2.attachmentId;
 
     // Insert both videos into editor
     await page.evaluate(
@@ -303,20 +298,16 @@ test.describe('Video Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testVideoData = createTestVideo();
+    const videoPath = createTempVideo();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'persistent-video.mp4'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
-      { noteId, sdId, videoData: Array.from(testVideoData) }
+      { noteId, sdId, videoPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     await page.evaluate(
       ({ attachmentId, sdId }) => {
@@ -375,32 +366,28 @@ test.describe('Video Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testVideoData = createTestVideo();
+    const videoPath = createTempVideo();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'export-test.mp4'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
-      { noteId, sdId, videoData: Array.from(testVideoData) }
+      { noteId, sdId, videoPath }
     );
 
+    const attachmentId = result.attachmentId;
+
     // Get video path (verify it exists)
-    const videoPath = await page.evaluate(
+    const retrievedVideoPath = await page.evaluate(
       async ({ noteId, sdId, attachmentId }) => {
         return window.electronAPI.attachment.getVideoPath('note', noteId, sdId, attachmentId);
       },
       { noteId, sdId, attachmentId }
     );
 
-    expect(videoPath).toBeTruthy();
-    expect(typeof videoPath).toBe('string');
-    expect(videoPath).toContain('.mp4');
+    expect(retrievedVideoPath).toBeTruthy();
+    expect(typeof retrievedVideoPath).toBe('string');
+    expect(retrievedVideoPath).toContain('.mp4');
   });
 
   test('should delete video attachment via IPC', async () => {
@@ -414,20 +401,16 @@ test.describe('Video Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testVideoData = createTestVideo();
+    const videoPath = createTempVideo();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, videoData }) => {
-        return window.electronAPI.attachment.addVideo(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(videoData),
-          'delete-test.mp4'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, videoPath }) => {
+        return window.electronAPI.attachment.addVideo('note', noteId, sdId, videoPath);
       },
-      { noteId, sdId, videoData: Array.from(testVideoData) }
+      { noteId, sdId, videoPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     // Verify attachment exists
     let attachment = await page.evaluate(

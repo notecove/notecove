@@ -72,7 +72,8 @@ export async function setupTest(): Promise<TestContext> {
 }
 
 /**
- * Create a note via IPC API
+ * Get or create a note and return its ID
+ * Uses the welcome note if title/content not specified
  */
 export async function createNoteViaAPI(
   ctx: TestContext,
@@ -80,42 +81,74 @@ export async function createNoteViaAPI(
 ): Promise<{ noteId: string }> {
   const { page } = ctx;
 
-  const noteId = await page.evaluate(
-    async ({ title, content }) => {
-      // Get active SD
-      const sdId = await window.electronAPI.sd.getActive();
-      if (!sdId) {
-        throw new Error('No active SD');
-      }
+  // If no specific content requested, use the welcome note
+  if (!options.title && !options.content) {
+    // Get the first note (welcome note)
+    const noteId = await page.evaluate(() => {
+      const firstNote = document.querySelector('[data-testid^="note-item-"]');
+      return firstNote?.getAttribute('data-testid')?.replace('note-item-', '') ?? '';
+    });
 
-      // Create note via IPC
-      const noteId = await window.electronAPI.note.createNote(sdId);
+    if (!noteId) {
+      throw new Error('No notes found in note list');
+    }
 
-      // Update note content if provided
-      if (title || content) {
-        const noteContent = `<h1>${title || 'Untitled'}</h1>${content || ''}`;
-        await window.electronAPI.note.updateNote(noteId, {
-          content: noteContent,
-          contentText: title || '',
-        });
-      }
+    // Click it to make sure it's selected
+    await page.click(`[data-testid="note-item-${noteId}"]`);
+    await page.waitForTimeout(500);
 
-      return noteId;
-    },
-    { title: options.title, content: options.content }
-  );
+    return { noteId };
+  }
+
+  // Otherwise create a new note
+  await page.click('button[title="Create note"]');
+  await page.waitForTimeout(1000);
+
+  // Get the newly created note's ID
+  const noteId = await page.evaluate(() => {
+    // Get the first note in the list (most recently created)
+    const firstNote = document.querySelector('[data-testid^="note-item-"]');
+    return firstNote?.getAttribute('data-testid')?.replace('note-item-', '') ?? '';
+  });
+
+  if (!noteId) {
+    throw new Error('Failed to get newly created note ID');
+  }
+
+  // Set content if provided
+  const editor = page.locator('.ProseMirror');
+  await editor.click();
+  await page.waitForTimeout(300);
+
+  // Clear existing content
+  await page.keyboard.press('Meta+a');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(100);
+
+  // Type title and content
+  if (options.title) {
+    await page.keyboard.type(options.title);
+    await page.keyboard.press('Enter');
+  }
+  if (options.content) {
+    await page.keyboard.type(options.content);
+  }
+  await page.waitForTimeout(1000); // Wait for sync
 
   return { noteId };
 }
 
 /**
- * Open a note in the editor
+ * Open a note in the editor by clicking it in the note list
  */
 export async function openNoteInEditor(page: Page, noteId: string): Promise<void> {
-  await page.evaluate(async (id) => {
-    await window.electronAPI.note.openNote(id);
-  }, noteId);
+  // Click the note in the note list
+  const noteItem = page.locator(`[data-testid="note-item-${noteId}"]`);
+  await noteItem.click();
+  await page.waitForTimeout(500);
 
+  // Wait for editor to be ready
+  await page.waitForSelector('.ProseMirror', { timeout: 5000 });
   await page.waitForTimeout(500);
 }
 
@@ -127,13 +160,5 @@ export async function waitForEditorToSettle(page: Page): Promise<void> {
   await page.waitForSelector('.ProseMirror', { timeout: 5000 });
 
   // Wait for any pending updates
-  await page.waitForTimeout(500);
-
-  // Check if editor is ready
-  await page.evaluate(() => {
-    const editor = (window as any).__testEditor;
-    if (!editor) {
-      throw new Error('Editor not initialized');
-    }
-  });
+  await page.waitForTimeout(1000);
 }

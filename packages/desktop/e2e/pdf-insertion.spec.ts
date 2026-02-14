@@ -15,11 +15,26 @@ import {
   waitForEditorToSettle,
   type TestContext,
 } from './test-helpers';
+import { writeFileSync, unlinkSync, mkdtempSync } from 'fs';
+import { join } from 'path';
+import { tmpdir } from 'os';
 
 /**
- * Create a minimal valid PDF file for testing
+ * Create a minimal valid PDF file for testing and write to temp file
+ * @returns Path to the temporary PDF file
  */
-function createTestPDF(): Buffer {
+function createTempPDF(): string {
+  const testPdfData = createTestPDFBuffer();
+  const tempDir = mkdtempSync(join(tmpdir(), 'notecove-pdf-test-'));
+  const pdfPath = join(tempDir, 'test.pdf');
+  writeFileSync(pdfPath, testPdfData);
+  return pdfPath;
+}
+
+/**
+ * Create a minimal valid PDF file buffer for testing
+ */
+function createTestPDFBuffer(): Buffer {
   const pdfContent = `%PDF-1.4
 1 0 obj
 << /Type /Catalog /Pages 2 0 R >>
@@ -88,26 +103,22 @@ test.describe('PDF Insertion', () => {
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
     expect(sdId).toBeTruthy();
 
-    // Create test PDF
-    const testPdfData = createTestPDF();
+    // Create test PDF and get its path
+    const pdfPath = createTempPDF();
 
     // Add PDF via IPC
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'test.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
       {
         noteId,
         sdId,
-        pdfData: Array.from(testPdfData),
+        pdfPath,
       }
     );
+
+    const attachmentId = result.attachmentId;
 
     expect(attachmentId).toBeTruthy();
     expect(typeof attachmentId).toBe('string');
@@ -141,21 +152,17 @@ test.describe('PDF Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testPdfData = createTestPDF();
+    const pdfPath = createTempPDF();
 
     // Add PDF
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'test.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     // Insert PDF node into editor
     await page.evaluate(
@@ -204,20 +211,16 @@ test.describe('PDF Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testPdfData = createTestPDF();
+    const pdfPath = createTempPDF();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'test.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     await page.evaluate(
       ({ attachmentId, sdId }) => {
@@ -261,34 +264,26 @@ test.describe('PDF Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testPdfData = createTestPDF();
+    const pdfPath1 = createTempPDF();
+    const pdfPath2 = createTempPDF();
 
     // Add two PDFs
-    const attachmentId1 = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'document1.pdf'
-        );
+    const result1 = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath: pdfPath1 }
     );
 
-    const attachmentId2 = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'document2.pdf'
-        );
+    const result2 = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath: pdfPath2 }
     );
+
+    const attachmentId1 = result1.attachmentId;
+    const attachmentId2 = result2.attachmentId;
 
     // Insert both PDFs into editor
     await page.evaluate(
@@ -345,20 +340,16 @@ test.describe('PDF Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testPdfData = createTestPDF();
+    const pdfPath = createTempPDF();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'persistent.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     await page.evaluate(
       ({ attachmentId, sdId }) => {
@@ -415,32 +406,28 @@ test.describe('PDF Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testPdfData = createTestPDF();
+    const pdfPath = createTempPDF();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'path-test.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath }
     );
 
+    const attachmentId = result.attachmentId;
+
     // Get PDF path (verify it exists)
-    const pdfPath = await page.evaluate(
+    const retrievedPdfPath = await page.evaluate(
       async ({ noteId, sdId, attachmentId }) => {
         return window.electronAPI.attachment.getPdfPath('note', noteId, sdId, attachmentId);
       },
       { noteId, sdId, attachmentId }
     );
 
-    expect(pdfPath).toBeTruthy();
-    expect(typeof pdfPath).toBe('string');
-    expect(pdfPath).toContain('.pdf');
+    expect(retrievedPdfPath).toBeTruthy();
+    expect(typeof retrievedPdfPath).toBe('string');
+    expect(retrievedPdfPath).toContain('.pdf');
   });
 
   test('should delete PDF attachment via IPC', async () => {
@@ -454,20 +441,16 @@ test.describe('PDF Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testPdfData = createTestPDF();
+    const pdfPath = createTempPDF();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'delete-test.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     // Verify attachment exists
     let attachment = await page.evaluate(
@@ -514,20 +497,16 @@ test.describe('PDF Insertion', () => {
     await waitForEditorToSettle(page);
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    const testPdfData = createTestPDF();
+    const pdfPath = createTempPDF();
 
-    const attachmentId = await page.evaluate(
-      async ({ noteId, sdId, pdfData }) => {
-        return window.electronAPI.attachment.addPdf(
-          'note',
-          noteId,
-          sdId,
-          new Uint8Array(pdfData),
-          'pages-test.pdf'
-        );
+    const result = await page.evaluate(
+      async ({ noteId, sdId, pdfPath }) => {
+        return window.electronAPI.attachment.addPdf('note', noteId, sdId, pdfPath);
       },
-      { noteId, sdId, pdfData: Array.from(testPdfData) }
+      { noteId, sdId, pdfPath }
     );
+
+    const attachmentId = result.attachmentId;
 
     await page.evaluate(
       ({ attachmentId, sdId }) => {
