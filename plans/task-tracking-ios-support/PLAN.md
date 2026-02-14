@@ -32,7 +32,7 @@ This plan implements full iOS support for the task tracking system to achieve fe
 
 ## Phase 7A: Task Editing Foundation (Essential)
 
-**Progress:** `90%`
+**Progress:** `95%` (Code complete, pending manual testing)
 **Goal:** Enable creating and editing tasks from iOS
 
 ### 7A.0: JavaScript Bridge Task Operations ✅ COMPLETED
@@ -287,27 +287,60 @@ File: `packages/ios/NoteCove/Storage/ActivityLogger.swift`
 - Per-item sequences ensure tasks and notes tracked independently
 - Format: task|{taskId}|{sequenceNumber}
 
-### 7A.5: Bidirectional Sync Verification
+### 7A.5: Bidirectional Sync Verification (Manual Testing Required)
 
-- [ ] 🟥 **Test iOS → Desktop sync**
-  - Create task on iOS
-  - Verify appears on desktop
-  - Edit task on iOS
-  - Verify changes appear on desktop
+**Status:** Ready for manual testing
+
+**Prerequisites:**
+- ⚠️ **BLOCKER**: Fix zstd module dependency error in Xcode project
+  - Error: "Unable to find module dependency: 'zstd'" in ZstdCompression.swift
+  - This prevents iOS simulator builds from succeeding
+  - Blocks automated and manual testing until resolved
+
+**Manual Testing Checklist:**
+
+- [ ] 🟨 **Test iOS → Desktop sync**
+  - Create task on iOS simulator/device
+  - Verify task appears on desktop
+  - Edit task metadata on iOS (title, state, priority, type, color)
+  - Verify changes sync to desktop
+  - Verify activity log entries created
   - Update PLAN.md
 
-- [ ] 🟥 **Test Desktop → iOS sync**
+- [ ] 🟨 **Test Desktop → iOS sync**
   - Create task on desktop
-  - Verify appears on iOS
-  - Edit task on desktop
-  - Verify changes appear on iOS
+  - Verify task appears on iOS
+  - Edit task metadata on desktop
+  - Verify changes sync to iOS
+  - Verify database cache updated
   - Update PLAN.md
 
-- [ ] 🟥 **Test conflict scenarios**
-  - Edit same task on both platforms
-  - Verify CRDT merges correctly
+- [ ] 🟨 **Test conflict scenarios**
+  - Edit same task on both platforms offline
+  - Bring both online
+  - Verify CRDT merges correctly (Last-Write-Wins for metadata)
   - Verify no data loss
+  - Verify UI updates after merge
   - Update PLAN.md
+
+**Test Scenarios:**
+
+1. **Task Creation**
+   - iOS: Create task with all metadata filled
+   - Desktop: Verify all fields correct (title, priority, state, type, color, parent)
+
+2. **State Changes**
+   - iOS: Move task through workflow (To Do → In Progress → Done)
+   - Desktop: Verify state transitions appear
+
+3. **Metadata Updates**
+   - iOS: Change priority, type, color
+   - Desktop: Verify metadata changes
+
+4. **Activity Logging**
+   - iOS: Check activity log file contains task entries
+   - Desktop: Verify sync reads task activity entries
+   - Format: task|{taskId}|{sequenceNumber}
 
 ---
 
