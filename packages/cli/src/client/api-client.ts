@@ -292,6 +292,7 @@ export class APIClient {
     noteId: string,
     updates: {
       title?: string;
+      folderId?: string | null;
       content?: string;
       appendContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';

@@ -1267,6 +1267,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           switch (format) {
             case 'json': {
               contentJson = xmlFragmentToJson(contentFragment);
+              content = JSON.stringify(contentJson, null, 2);
               break;
             }
             case 'markdown': {
@@ -1445,6 +1446,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     Params: { noteId: string };
     Body: {
       title?: string;
+      folderId?: string | null;
       content?: string;
       appendContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
@@ -1456,7 +1458,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { noteId } = request.params;
-    const { title, content, appendContent, contentFormat = 'markdown' } = request.body;
+    const { title, folderId, content, appendContent, contentFormat = 'markdown' } = request.body;
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -1479,11 +1481,27 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const now = Date.now();
 
-      // Update title if provided
-      if (title !== undefined) {
-        note.title = title;
+      // Update title or folder if provided
+      if (title !== undefined || folderId !== undefined) {
+        if (title !== undefined) {
+          note.title = title;
+        }
+        if (folderId !== undefined) {
+          note.folderId = folderId;
+        }
         note.modified = now;
         await noteRepo.upsertNote(note);
+
+        // Update CRDT metadata
+        await crdtManager.loadNote(noteId, note.sdId, true);
+        const noteDoc = crdtManager.getNoteDoc(noteId);
+        if (noteDoc) {
+          noteDoc.updateMetadata({
+            ...(folderId !== undefined ? { folderId } : {}),
+            modified: now,
+          });
+        }
+        await crdtManager.unloadNote(noteId);
       }
 
       // Update content if provided
@@ -1642,7 +1660,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await crdtManager.unloadNote(noteId);
 
       // Broadcast event
-      broadcastToAll('note:deleted', { noteId });
+      broadcastToAll('note:deleted', noteId);
 
       return { success: true };
     } catch (error: unknown) {

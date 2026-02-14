@@ -97,10 +97,7 @@ export function useNoteEvents({
         return;
       }
 
-      if (
-        selectedFolderId === 'all-notes' ||
-        (data.folderId != null && selectedFolderId === data.folderId)
-      ) {
+      if (selectedFolderId === 'all-notes' || data.folderId === selectedFolderId) {
         void fetchNotes(selectedFolderId);
       }
     });

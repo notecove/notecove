@@ -8,6 +8,7 @@ type ContentFormat = 'text' | 'markdown' | 'json';
 
 interface EditNoteOptions {
   title?: string;
+  folder?: string;
   content?: string;
   contentFile?: string;
   append?: string;
@@ -21,6 +22,7 @@ export function createEditCommand() {
     .description('Edit a note')
     .argument('<id>', 'Note ID (full or prefix)')
     .option('--title <title>', 'New title')
+    .option('--folder <id>', 'Move to folder (use empty string for root)')
     .option('--content <text>', 'Replace content')
     .option('--content-file <path>', 'Replace content from file')
     .option('--append <text>', 'Append content')
@@ -80,8 +82,15 @@ export function createEditCommand() {
 
         const contentFormat = (options.format || 'markdown') as ContentFormat;
 
+        // Handle folder: empty string means null (root folder), undefined means don't change
+        let folderId: string | null | undefined = undefined;
+        if (options.folder !== undefined) {
+          folderId = options.folder === '' ? null : options.folder;
+        }
+
         const note = (await client.updateNote(id, {
           title: options.title,
+          folderId,
           content,
           appendContent,
           contentFormat,
