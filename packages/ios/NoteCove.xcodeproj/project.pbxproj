@@ -152,7 +152,6 @@
 		09510681F61BE8B34B6D06FE /* emoji_u1f468_1f3ff_200d_1f9bc.svg in Resources */ = {isa = PBXBuildFile; fileRef = FA2972B1D81F612B80FAADF9 /* emoji_u1f468_1f3ff_200d_1f9bc.svg */; };
 		09541A4431EAC6ADFF391575 /* kiss woman man medium-dark skin tone dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = E92A39441882C23A04071663 /* kiss woman man medium-dark skin tone dark skin tone.svg */; };
 		095492D5AB6B032905134631 /* kiss medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = DD68848612C785F13BBFF57F /* kiss medium-dark skin tone.svg */; };
-		0960094113448A9952005D0B /* ios-bridge-bundle.js in Resources */ = {isa = PBXBuildFile; fileRef = 40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */; };
 		0976CD7296CAB634BD32C762 /* emoji_u1f468_1f3ff_200d_1f33e.svg in Resources */ = {isa = PBXBuildFile; fileRef = 1D9D8F58BB793067D5DBC9CB /* emoji_u1f468_1f3ff_200d_1f33e.svg */; };
 		097B5636AD6E5D2173306D8D /* emoji_u1f939_1f9b3_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = 65F2C3E991DFB7EECAD725B9 /* emoji_u1f939_1f9b3_200d_2640.svg */; };
 		09863972B099F9E4E135D393 /* couple with heart woman man medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 2A08DDEB72D07340CC1E04E2 /* couple with heart woman man medium-light skin tone.svg */; };
@@ -1801,7 +1800,6 @@
 		7A13A0034A164D860C3D32DB /* emoji_u1f468_1f3fb_200d_1f3ed.svg in Resources */ = {isa = PBXBuildFile; fileRef = 555A70BE5F8582193996CCA7 /* emoji_u1f468_1f3fb_200d_1f3ed.svg */; };
 		7A1EA082122B3C7E8330A608 /* emoji_u1f57a_1f3fe.svg in Resources */ = {isa = PBXBuildFile; fileRef = B84C96A89DA4D4850E8247C3 /* emoji_u1f57a_1f3fe.svg */; };
 		7A24FF7C14A4B65812759031 /* emoji_u1f926_1f9b0_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 2A5BA5956AF13690FDBCB1A6 /* emoji_u1f926_1f9b0_200d_2642.svg */; };
-		7A265E4560BAB59B1C406DEC /* ios-bridge-bundle.js in Resources */ = {isa = PBXBuildFile; fileRef = 40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */; };
 		7A5EC95D79D1A457EB640F55 /* emoji_u2618.svg in Resources */ = {isa = PBXBuildFile; fileRef = EA69A4C532FFD2EA10C0DA5A /* emoji_u2618.svg */; };
 		7A7834C7889F91A10825EFE0 /* couple with heart woman man light skin tone medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = EBB9620FA71D4FD96A8DE734 /* couple with heart woman man light skin tone medium-light skin tone.svg */; };
 		7AA9F7E718118C2E3A868862 /* emoji_u1f64e_1f3fe_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = 04359A402629B0518240B1D9 /* emoji_u1f64e_1f3fe_200d_2640.svg */; };
@@ -4638,7 +4636,6 @@
 		40769D01DDE688CCBB976252 /* emoji_u1f44a_1f3fc.svg */ = {isa = PBXFileReference; path = emoji_u1f44a_1f3fc.svg; sourceTree = "<group>"; };
 		40851094D2080177A6273562 /* person medium skin tone white hair.svg */ = {isa = PBXFileReference; path = "person medium skin tone white hair.svg"; sourceTree = "<group>"; };
 		40954FF34085CD83DC1EBE6E /* emoji_u1f7e3.svg */ = {isa = PBXFileReference; path = emoji_u1f7e3.svg; sourceTree = "<group>"; };
-		40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "ios-bridge-bundle.js"; sourceTree = "<group>"; };
 		40D630778328D5D0F78B5839 /* emoji_u26fd.svg */ = {isa = PBXFileReference; path = emoji_u26fd.svg; sourceTree = "<group>"; };
 		40EC1090B5EEDEDBDF4F713E /* emoji_u1f7e0.svg */ = {isa = PBXFileReference; path = emoji_u1f7e0.svg; sourceTree = "<group>"; };
 		40FD4DC25797B2D19C284FB4 /* emoji_u23ed.svg */ = {isa = PBXFileReference; path = emoji_u23ed.svg; sourceTree = "<group>"; };
@@ -7509,7 +7506,6 @@
 				713878229E31DD75B38BC26A /* CRDTManager+Snapshots.swift */,
 				461CE4129B0FD80DE1B4868D /* CRDTManager+Tasks.swift */,
 				C50C86C6390D87F4AA9EF6C9 /* ios-bridge-bundle.js */,
-				9554B43AA72D110A25CE0880 /* Resources */,
 			);
 			path = CRDT;
 			sourceTree = "<group>";
@@ -11211,14 +11207,6 @@
 			path = NoteCoveUITests;
 			sourceTree = "<group>";
 		};
-		9554B43AA72D110A25CE0880 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				40BBFE974D497A5E16D0C7B6 /* ios-bridge-bundle.js */,
-			);
-			path = Resources;
-			sourceTree = "<group>";
-		};
 		967EA917C9D0712C76A7142E /* NoteCove */ = {
 			isa = PBXGroup;
 			children = (
@@ -11355,7 +11343,6 @@
 			buildConfigurationList = 7441D51B08CA4A66CDFD81FC /* Build configuration list for PBXNativeTarget "NoteCoveTests" */;
 			buildPhases = (
 				4694EE26CC8FD2B8BBF9C00D /* Sources */,
-				14AFAD92773E2A4E7956CC86 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -11452,14 +11439,6 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		14AFAD92773E2A4E7956CC86 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				0960094113448A9952005D0B /* ios-bridge-bundle.js in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		22307F784C454FE03ED88E05 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -14325,7 +14304,6 @@
 				0D2D7DE9BCAB225CE0D59B4E /* index pointing at the viewer medium-light skin tone.svg in Resources */,
 				1225A839A28E82C49E404868 /* index pointing at the viewer.svg in Resources */,
 				12EA27E3D4335C0EF10EC0E0 /* ios-bridge-bundle.js in Resources */,
-				7A265E4560BAB59B1C406DEC /* ios-bridge-bundle.js in Resources */,
 				506097A920F8B9AFDD3C2173 /* ios-editor-bundle.js in Resources */,
 				99BD7EACC1F2164596950FFD /* ios-editor.html in Resources */,
 				0547D8BACDED12A29ACC032A /* judge dark skin tone.svg in Resources */,
