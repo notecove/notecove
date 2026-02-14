@@ -14,6 +14,7 @@ import * as Y from 'yjs';
 import type { TaskCache, TaskFilter } from '../../database/task-repository';
 import type { SqliteDatabase } from '../../database';
 import { getShardedPath } from '@notecove/shared';
+import { TaskDeletionService } from '../../services/task-deletion-service.js';
 
 // Helper to get task repository from database
 function getTaskRepo(ctx: HandlerContext) {
@@ -385,6 +386,11 @@ function handleDeleteTask(ctx: HandlerContext) {
 
     await taskRepo.deleteTask(taskId);
 
+    // Mark attachments for deletion (soft delete for undo support)
+    const fs = new NodeFileSystemAdapter();
+    const deletionService = new TaskDeletionService(ctx.database, fs);
+    await deletionService.markTaskAttachmentsDeleted(taskId, task.sdId);
+
     broadcastToAll('task:deleted', {
       taskId,
       projectId: task.projectId,
@@ -467,6 +473,11 @@ function handleMoveTask(ctx: HandlerContext) {
         modified: Date.now(),
         contentText: '', // Tasks don't use contentText in cache, only contentPreview
       });
+
+      // Restore attachments (unmark deleted_at)
+      const fs = new NodeFileSystemAdapter();
+      const deletionService = new TaskDeletionService(ctx.database, fs);
+      await deletionService.unmarkTaskAttachmentsDeleted(taskId, task.sdId);
     }
     await taskRepo.updateTask(taskId, { folderId: newFolderId });
 

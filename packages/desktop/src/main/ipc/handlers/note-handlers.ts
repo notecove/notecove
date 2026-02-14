@@ -21,6 +21,7 @@ import type { UUID } from '@notecove/shared';
 import { generateBase32Id, SyncDirectoryStructure, getShardedPath } from '@notecove/shared';
 import { extractTags, extractLinks } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
+import { NoteDeletionService } from '../../services/note-deletion-service.js';
 
 /**
  * Register all core note IPC handlers
@@ -446,6 +447,11 @@ function handleDeleteNote(ctx: HandlerContext) {
       modified: now,
     });
 
+    // Mark attachments for deletion (soft delete for undo support)
+    const fs = new NodeFileSystemAdapter();
+    const deletionService = new NoteDeletionService(database, fs);
+    await deletionService.markNoteAttachmentsDeleted(noteId, note.sdId);
+
     broadcastToAll('note:deleted', noteId);
   };
 }
@@ -477,6 +483,11 @@ function handleRestoreNote(ctx: HandlerContext) {
       deleted: false,
       modified: Date.now(),
     });
+
+    // Restore attachments (unmark deleted_at)
+    const fs = new NodeFileSystemAdapter();
+    const deletionService = new NoteDeletionService(database, fs);
+    await deletionService.unmarkNoteAttachmentsDeleted(noteId, note.sdId);
 
     broadcastToAll('note:restored', noteId);
   };
