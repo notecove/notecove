@@ -15,11 +15,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-call */
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import MP4Box from 'mp4box';
+import * as MP4Box from 'mp4box';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { fetchFile } from '@ffmpeg/util';
 import type { Database } from '@notecove/shared';
@@ -210,7 +209,8 @@ export class VideoStorageService {
         // Feed file data to mp4box
         const uint8Array = new Uint8Array(arrayBuffer);
         (uint8Array as any).fileStart = 0;
-        mp4boxFile.appendBuffer(uint8Array);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        mp4boxFile.appendBuffer(uint8Array as any);
         mp4boxFile.flush();
       });
     } catch (error) {
@@ -257,70 +257,72 @@ export class VideoStorageService {
     }
 
     // Get SD structure
-    const sd = await this.database.getStorageDirectoryById(sdId);
+    const sd = await this.database.getStorageDir(sdId);
     if (!sd) {
       throw new Error(`Storage directory not found: ${sdId}`);
     }
 
-    const sdStructure = new SyncDirectoryStructure({
+    const fsAdapter = new NodeFileSystemAdapter();
+    const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sd.id,
       path: sd.path,
       label: sd.name,
     });
 
     // Initialize media storage (handles attachments directory creation)
-    const fsAdapter = new NodeFileSystemAdapter();
     const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
 
-    // Create metadata object
-    const metadata: MediaMetadata = {
-      originalFilename,
-      mimeType,
-      width: videoMetadata.width,
-      height: videoMetadata.height,
-      duration: videoMetadata.duration,
-      codec: videoMetadata.codec,
-    };
+    // Read video file data
+    const data = await fs.readFile(filePath);
 
     // Save video file with metadata
-    const saveResult = await mediaStorage.saveMedia({
-      sourcePath: filePath,
-      itemId,
+    const saveResult = await mediaStorage.saveMedia(
       itemType,
-      mediaId: attachmentId,
+      itemId,
+      new Uint8Array(data),
       mimeType,
-      metadata,
-    });
+      originalFilename,
+      attachmentId
+    );
 
     console.log(`[Video Storage] Saved video: ${saveResult.filename}`);
+
+    // Read the metadata file that was just written
+    const metadataPath = mediaStorage.getMediaMetadataPath(itemType, itemId, attachmentId);
+    const metadataJson = await fs.readFile(metadataPath, 'utf-8');
+    const metadata = JSON.parse(metadataJson) as MediaMetadata;
 
     // Insert into database
     await this.database.upsertAttachment({
       id: attachmentId,
-      itemId,
-      itemType,
       sdId,
-      type: 'video',
-      mimeType,
       filename: originalFilename,
-      filePath: saveResult.filename, // Store relative path
-      width: videoMetadata.width,
-      height: videoMetadata.height,
-      duration: videoMetadata.duration,
-      codec: videoMetadata.codec,
+      mimeType,
+      type: 'video',
+      size: data.length,
+      created: metadata.created,
       deletedAt: null,
+      width: videoMetadata.width ?? null,
+      height: videoMetadata.height ?? null,
+      pageCount: null,
+      pdfTitle: null,
+      pdfAuthor: null,
+      duration: videoMetadata.duration ?? null,
+      codec: videoMetadata.codec ?? null,
     });
 
     console.log(`[Video Storage] Inserted video into database: ${attachmentId}`);
 
     // Write activity log entry for sync
-    const activityLogger = this.getActivityLogger?.(sdId);
-    if (activityLogger) {
-      const activityType = itemType === 'note' ? 'media-note' : 'media-task';
-      await activityLogger.log(activityType, `${itemId}|${attachmentId}`);
-      console.log(
-        `[Video Storage] Wrote activity log: ${activityType}|${itemId}|${attachmentId}`
-      );
+    if (this.getActivityLogger) {
+      const logger = this.getActivityLogger(sdId);
+      if (logger) {
+        const activityType = itemType === 'note' ? 'media-note' : 'media-task';
+        await logger.recordActivity(activityType, itemId, 0);
+        console.log(
+          `[Video Storage] Wrote activity log: ${activityType}|${itemId}|${attachmentId}`
+        );
+      }
     }
 
     return {
@@ -340,7 +342,7 @@ export class VideoStorageService {
    */
   async deleteVideo(attachmentId: string): Promise<void> {
     console.log(`[Video Storage] Soft deleting video: ${attachmentId}`);
-    await this.database.softDeleteAttachment(attachmentId);
+    await this.database.markAttachmentDeleted(attachmentId);
   }
 
   /**
@@ -351,38 +353,38 @@ export class VideoStorageService {
    * @param itemType Item type ('note' or 'task')
    */
   async permanentlyDeleteVideo(
-    attachmentId: string,
-    sdId: string,
+    itemType: MediaItemType,
     itemId: string,
-    itemType: MediaItemType
+    sdId: string,
+    attachmentId: string
   ): Promise<void> {
     console.log(`[Video Storage] Permanently deleting video: ${attachmentId}`);
 
     // Get attachment info
-    const attachment = await this.database.getAttachmentById(attachmentId);
+    const attachment = await this.database.getAttachment(attachmentId);
     if (!attachment) {
       console.warn(`[Video Storage] Attachment not found: ${attachmentId}`);
       return;
     }
 
     // Get SD structure
-    const sd = await this.database.getStorageDirectoryById(sdId);
+    const sd = await this.database.getStorageDir(sdId);
     if (!sd) {
       throw new Error(`Storage directory not found: ${sdId}`);
     }
 
-    const sdStructure = new SyncDirectoryStructure({
+    const fsAdapter = new NodeFileSystemAdapter();
+    const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sd.id,
       path: sd.path,
       label: sd.name,
     });
 
     // Delete video file and metadata
-    const fsAdapter = new NodeFileSystemAdapter();
     const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
 
     try {
-      await mediaStorage.deleteMedia(attachmentId, itemId, itemType);
+      await mediaStorage.deleteMedia(itemType, itemId, attachmentId, attachment.mimeType);
       console.log(`[Video Storage] Deleted video file: ${attachmentId}`);
     } catch (error) {
       console.error(`[Video Storage] Failed to delete video file:`, error);

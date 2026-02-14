@@ -24,6 +24,7 @@ import {
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { PDFStorageService, type StorePDFResult } from '../../services/pdf-storage';
+import { VideoStorageService, type StoreVideoResult } from '../../services/video-storage';
 
 /**
  * Register all attachment IPC handlers
@@ -49,6 +50,14 @@ export function registerAttachmentHandlers(
   ipcMain.handle('attachment:getThumbnailPath', handleGetThumbnailPath(ctx));
   ipcMain.handle('attachment:getThumbnailDataUrl', handleGetThumbnailDataUrl(ctx));
   ipcMain.handle('attachment:deletePdf', handleDeletePdf(ctx));
+
+  // Video attachment handlers (Phase 10)
+  ipcMain.handle('attachment:addVideo', handleAddVideo(ctx, getActivityLogger));
+  ipcMain.handle('attachment:pickAndAddVideo', handlePickAndAddVideo(ctx, getActivityLogger));
+  ipcMain.handle('attachment:getVideoPath', handleGetVideoPath(ctx));
+  ipcMain.handle('attachment:exportVideo', handleExportVideo(ctx));
+  ipcMain.handle('attachment:getVideoThumbnailDataUrl', handleGetVideoThumbnailDataUrl(ctx));
+  ipcMain.handle('attachment:deleteVideo', handleDeleteVideo(ctx));
 }
 
 /**
@@ -72,6 +81,14 @@ export function unregisterAttachmentHandlers(): void {
   ipcMain.removeHandler('attachment:getThumbnailPath');
   ipcMain.removeHandler('attachment:getThumbnailDataUrl');
   ipcMain.removeHandler('attachment:deletePdf');
+
+  // Video attachment handlers (Phase 10)
+  ipcMain.removeHandler('attachment:addVideo');
+  ipcMain.removeHandler('attachment:pickAndAddVideo');
+  ipcMain.removeHandler('attachment:getVideoPath');
+  ipcMain.removeHandler('attachment:exportVideo');
+  ipcMain.removeHandler('attachment:getVideoThumbnailDataUrl');
+  ipcMain.removeHandler('attachment:deleteVideo');
 }
 
 // =============================================================================
@@ -595,5 +612,260 @@ function handleDeletePdf(ctx: HandlerContext) {
     await pdfService.deletePDF(attachmentId);
 
     console.log('[PDF] Deleted PDF attachment:', { attachmentId });
+  };
+}
+
+// =============================================================================
+// Video Attachment Handler Factories (Phase 10)
+// =============================================================================
+
+/**
+ * Add a video attachment to a note or task
+ */
+function handleAddVideo(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    filePath: string
+  ): Promise<StoreVideoResult> => {
+    const { database } = ctx;
+    const videoService = new VideoStorageService(database, getActivityLogger);
+
+    const result = await videoService.storeVideo({
+      itemType,
+      itemId,
+      sdId,
+      filePath,
+    });
+
+    console.log('[Video] Added video attachment:', {
+      itemType,
+      itemId,
+      attachmentId: result.attachmentId,
+      duration: result.duration,
+    });
+
+    return result;
+  };
+}
+
+/**
+ * Open file picker and add video attachment
+ */
+function handlePickAndAddVideo(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ): Promise<StoreVideoResult | null> => {
+    const { database } = ctx;
+
+    // Show file picker dialog
+    const result = await dialog.showOpenDialog({
+      title: 'Select Video',
+      buttonLabel: 'Insert',
+      properties: ['openFile'],
+      filters: [
+        {
+          name: 'Video Files',
+          extensions: ['mp4', 'webm', 'mov'],
+        },
+      ],
+    });
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+
+    const filePath = result.filePaths[0];
+    if (!filePath) {
+      return null;
+    }
+
+    const videoService = new VideoStorageService(database, getActivityLogger);
+
+    const videoResult = await videoService.storeVideo({
+      itemType,
+      itemId,
+      sdId,
+      filePath,
+    });
+
+    console.log('[Video] Picked and added video:', {
+      itemType,
+      itemId,
+      attachmentId: videoResult.attachmentId,
+      duration: videoResult.duration,
+    });
+
+    return videoResult;
+  };
+}
+
+/**
+ * Get file path for a video attachment
+ */
+function handleGetVideoPath(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> => {
+    const { database } = ctx;
+
+    // Get SD from database
+    const sd = await database.getStorageDir(sdId);
+    if (!sd) {
+      return null;
+    }
+
+    // Check if attachment exists in database
+    const attachment = await database.getAttachment(attachmentId);
+    if (!attachment || attachment.type !== 'video') {
+      return null;
+    }
+
+    // Create storage path
+    const fsAdapter = new NodeFileSystemAdapter();
+    const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+      id: sdId,
+      path: sd.path,
+      label: sd.name,
+    });
+
+    const itemPaths =
+      itemType === 'note' ? sdStructure.getNotePaths(itemId) : sdStructure.getTaskPaths(itemId);
+    const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
+
+    // Get file extension from attachment
+    const extension = attachment.filename.split('.').pop() || 'mp4';
+    const videoPath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}.${extension}`);
+
+    // Check if file exists
+    const exists = await fsAdapter.exists(videoPath);
+    return exists ? videoPath : null;
+  };
+}
+
+/**
+ * Export video attachment to user-selected location
+ */
+function handleExportVideo(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<boolean> => {
+    const { database } = ctx;
+
+    // Get video path
+    const videoPath = await handleGetVideoPath(ctx)(_event, itemType, itemId, sdId, attachmentId);
+    if (!videoPath) {
+      return false;
+    }
+
+    // Get attachment metadata for original filename
+    const attachment = await database.getAttachment(attachmentId);
+    if (!attachment) {
+      return false;
+    }
+
+    // Show save dialog
+    const result = await dialog.showSaveDialog({
+      title: 'Export Video',
+      defaultPath: attachment.filename,
+      filters: [
+        {
+          name: 'Video Files',
+          extensions: ['mp4', 'webm', 'mov'],
+        },
+      ],
+    });
+
+    if (result.canceled || !result.filePath) {
+      return false;
+    }
+
+    // Copy file to selected location
+    const fsAdapter = new NodeFileSystemAdapter();
+    const videoData = await fsAdapter.readFile(videoPath);
+    await fsAdapter.writeFile(result.filePath, videoData);
+
+    console.log('[Video] Exported video to:', result.filePath);
+    return true;
+  };
+}
+
+/**
+ * Get thumbnail data URL for a video attachment
+ */
+function handleGetVideoThumbnailDataUrl(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> => {
+    const { database } = ctx;
+
+    // Get SD from database
+    const sd = await database.getStorageDir(sdId);
+    if (!sd) {
+      return null;
+    }
+
+    // Create storage path
+    const fsAdapter = new NodeFileSystemAdapter();
+    const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+      id: sdId,
+      path: sd.path,
+      label: sd.name,
+    });
+
+    const itemPaths =
+      itemType === 'note' ? sdStructure.getNotePaths(itemId) : sdStructure.getTaskPaths(itemId);
+    const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
+    const thumbnailPath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}_thumb.jpg`);
+
+    // Check if thumbnail exists
+    const exists = await fsAdapter.exists(thumbnailPath);
+    if (!exists) {
+      return null;
+    }
+
+    // Read thumbnail file
+    const data = await fsAdapter.readFile(thumbnailPath);
+
+    // Convert to base64 data URL
+    const base64 = Buffer.from(data).toString('base64');
+    return `data:image/jpeg;base64,${base64}`;
+  };
+}
+
+/**
+ * Delete video attachment (soft delete)
+ */
+function handleDeleteVideo(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, attachmentId: string): Promise<void> => {
+    const { database } = ctx;
+    const videoService = new VideoStorageService(database);
+
+    await videoService.deleteVideo(attachmentId);
+
+    console.log('[Video] Deleted video attachment:', { attachmentId });
   };
 }

@@ -164,8 +164,8 @@ describe('MediaStorage', () => {
     });
 
     it('should throw for unsupported MIME type', () => {
-      expect(() => mediaStorage.getMediaFilePath('note', 'abc', 0, 'application/pdf')).toThrow(
-        'Unsupported media MIME type: application/pdf'
+      expect(() => mediaStorage.getMediaFilePath('note', 'abc', 0, 'text/plain')).toThrow(
+        'Unsupported media MIME type: text/plain'
       );
     });
   });
@@ -287,8 +287,8 @@ describe('MediaStorage', () => {
 
     it('should reject unsupported MIME types', async () => {
       await expect(
-        mediaStorage.saveMedia('note', 'abc123', testImageData, 'application/pdf', 'doc.pdf')
-      ).rejects.toThrow('Unsupported media MIME type: application/pdf');
+        mediaStorage.saveMedia('note', 'abc123', testImageData, 'text/plain', 'doc.txt')
+      ).rejects.toThrow('Unsupported media MIME type: text/plain');
     });
 
     it('should reject empty data', async () => {
@@ -542,19 +542,19 @@ describe('MediaStorage', () => {
       expect(MediaStorage.getExtensionFromMimeType('image/png')).toBe('png');
       expect(MediaStorage.getExtensionFromMimeType('image/jpeg')).toBe('jpg');
       expect(MediaStorage.getExtensionFromMimeType('image/gif')).toBe('gif');
-      expect(MediaStorage.getExtensionFromMimeType('application/pdf')).toBeNull();
+      expect(MediaStorage.getExtensionFromMimeType('application/pdf')).toBe('pdf');
     });
 
     it('getMimeTypeFromExtension should return correct MIME types', () => {
       expect(MediaStorage.getMimeTypeFromExtension('png')).toBe('image/png');
       expect(MediaStorage.getMimeTypeFromExtension('JPG')).toBe('image/jpeg');
-      expect(MediaStorage.getMimeTypeFromExtension('pdf')).toBeNull();
+      expect(MediaStorage.getMimeTypeFromExtension('pdf')).toBe('application/pdf');
     });
 
     it('isSupportedMimeType should correctly identify supported types', () => {
       expect(MediaStorage.isSupportedMimeType('image/png')).toBe(true);
       expect(MediaStorage.isSupportedMimeType('image/jpeg')).toBe(true);
-      expect(MediaStorage.isSupportedMimeType('application/pdf')).toBe(false);
+      expect(MediaStorage.isSupportedMimeType('application/pdf')).toBe(true);
     });
   });
 });
@@ -577,8 +577,8 @@ describe('getMimeTypeFromExtension', () => {
   });
 
   it('should return null for unsupported extensions', () => {
-    expect(getMimeTypeFromExtension('pdf')).toBeNull();
     expect(getMimeTypeFromExtension('txt')).toBeNull();
+    expect(getMimeTypeFromExtension('doc')).toBeNull();
   });
 });
 
@@ -594,8 +594,8 @@ describe('getExtensionFromMimeType', () => {
   });
 
   it('should return null for unsupported types', () => {
-    expect(getExtensionFromMimeType('application/pdf')).toBeNull();
-    expect(getExtensionFromMimeType('video/mp4')).toBeNull();
+    expect(getExtensionFromMimeType('text/plain')).toBeNull();
+    expect(getExtensionFromMimeType('application/msword')).toBeNull();
   });
 });
 
@@ -611,9 +611,8 @@ describe('isSupportedMimeType', () => {
   });
 
   it('should return false for unsupported types', () => {
-    expect(isSupportedMimeType('application/pdf')).toBe(false);
     expect(isSupportedMimeType('text/plain')).toBe(false);
-    expect(isSupportedMimeType('video/mp4')).toBe(false);
+    expect(isSupportedMimeType('application/msword')).toBe(false);
     expect(isSupportedMimeType('image/bmp')).toBe(false);
   });
 });

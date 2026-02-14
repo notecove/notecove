@@ -17,16 +17,16 @@ describe('VideoStorageService', () => {
   beforeEach(() => {
     // Create mock database
     mockDatabase = {
-      getStorageDirectoryById: jest.fn(),
+      getStorageDir: jest.fn(),
       upsertAttachment: jest.fn(),
-      softDeleteAttachment: jest.fn(),
+      markAttachmentDeleted: jest.fn(),
       deleteAttachment: jest.fn(),
-      getAttachmentById: jest.fn(),
+      getAttachment: jest.fn(),
     } as unknown as jest.Mocked<Database>;
 
     // Create mock activity logger
     mockActivityLogger = {
-      log: jest.fn(),
+      recordActivity: jest.fn(),
     } as unknown as jest.Mocked<ActivityLogger>;
 
     getActivityLogger = jest.fn<ActivityLogger | undefined, [string]>(() => mockActivityLogger);
@@ -61,7 +61,7 @@ describe('VideoStorageService', () => {
 
   describe('storeVideo', () => {
     it('should throw error for missing storage directory', async () => {
-      mockDatabase.getStorageDirectoryById.mockResolvedValue(null);
+      mockDatabase.getStorageDir.mockResolvedValue(null);
 
       await expect(
         service.storeVideo({
@@ -74,13 +74,13 @@ describe('VideoStorageService', () => {
     });
 
     it('should throw error for unsupported video format', async () => {
-      mockDatabase.getStorageDirectoryById.mockResolvedValue({
+      mockDatabase.getStorageDir.mockResolvedValue({
         id: 'sd-123',
         path: '/test/sd',
         name: 'Test SD',
+        uuid: null,
         created: Date.now(),
-        modified: Date.now(),
-        deleted: false,
+        isActive: true,
       });
 
       await expect(
@@ -96,11 +96,11 @@ describe('VideoStorageService', () => {
 
   describe('deleteVideo', () => {
     it('should mark video as deleted (soft delete)', async () => {
-      mockDatabase.softDeleteAttachment.mockResolvedValue(undefined);
+      mockDatabase.markAttachmentDeleted.mockResolvedValue(undefined);
 
       await service.deleteVideo('attach-123');
 
-      expect(mockDatabase.softDeleteAttachment).toHaveBeenCalledWith('attach-123');
+      expect(mockDatabase.markAttachmentDeleted).toHaveBeenCalledWith('attach-123');
     });
   });
 
@@ -110,35 +110,37 @@ describe('VideoStorageService', () => {
     });
 
     it('should handle missing attachment gracefully', async () => {
-      mockDatabase.getAttachmentById.mockResolvedValue(null);
+      mockDatabase.getAttachment.mockResolvedValue(null);
 
       // Should not throw
-      await service.permanentlyDeleteVideo('attach-123', 'sd-123', 'note-abc', 'note');
+      await service.permanentlyDeleteVideo('note', 'note-abc', 'sd-123', 'attach-123');
 
       // Should not attempt database deletion if attachment doesn't exist
       expect(mockDatabase.deleteAttachment).not.toHaveBeenCalled();
     });
 
     it('should throw error for missing storage directory', async () => {
-      mockDatabase.getAttachmentById.mockResolvedValue({
+      mockDatabase.getAttachment.mockResolvedValue({
         id: 'attach-123',
-        itemId: 'note-abc',
-        itemType: 'note',
         sdId: 'sd-123',
         type: 'video',
         mimeType: 'video/mp4',
         filename: 'video.mp4',
-        filePath: 'video.mp4',
+        size: 12345,
+        created: Date.now(),
+        deletedAt: null,
         width: 1920,
         height: 1080,
+        pageCount: null,
+        pdfTitle: null,
+        pdfAuthor: null,
         duration: 120,
         codec: 'avc1',
-        deletedAt: null,
       });
-      mockDatabase.getStorageDirectoryById.mockResolvedValue(null);
+      mockDatabase.getStorageDir.mockResolvedValue(null);
 
       await expect(
-        service.permanentlyDeleteVideo('attach-123', 'invalid-sd', 'note-abc', 'note')
+        service.permanentlyDeleteVideo('note', 'note-abc', 'invalid-sd', 'attach-123')
       ).rejects.toThrow('Storage directory not found: invalid-sd');
     });
   });

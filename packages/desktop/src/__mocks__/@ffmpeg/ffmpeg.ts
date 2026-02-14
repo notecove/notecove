@@ -3,6 +3,8 @@
  * Used in Jest tests to avoid WASM/webpack issues
  */
 
+/* eslint-disable @typescript-eslint/require-await */
+
 export class FFmpeg {
   async load(): Promise<void> {
     // Mock implementation
