@@ -157,6 +157,11 @@ export interface NoteCacheOperations {
   deleteNote(noteId: UUID): Promise<void>;
 
   /**
+   * Delete a task from the cache (tasks are stored as notes)
+   */
+  deleteTask(taskId: UUID): Promise<void>;
+
+  /**
    * Auto-cleanup: Find notes from Recently Deleted that are older than the threshold
    * @param thresholdDays Number of days after which deleted notes should be permanently deleted (default: 30)
    * @returns Array of note IDs that should be permanently deleted
@@ -617,6 +622,20 @@ export interface AttachmentCacheOperations {
    * Unmark an attachment (restore from soft deletion)
    */
   unmarkAttachmentDeleted(attachmentId: string): Promise<void>;
+
+  /**
+   * Mark multiple attachments for deletion (bulk operation)
+   * @param attachmentIds Array of attachment IDs to mark
+   * @returns Number of attachments marked
+   */
+  markAttachmentsDeleted(attachmentIds: string[]): Promise<number>;
+
+  /**
+   * Unmark multiple attachments (bulk restore operation)
+   * @param attachmentIds Array of attachment IDs to unmark
+   * @returns Number of attachments unmarked
+   */
+  unmarkAttachmentsDeleted(attachmentIds: string[]): Promise<number>;
 
   /**
    * Permanently delete an attachment from the cache

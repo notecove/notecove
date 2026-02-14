@@ -286,4 +286,59 @@ export class AttachmentRepository {
     );
     return row?.count ?? 0;
   }
+
+  /**
+   * Mark all attachments for deletion by their IDs
+   * Used when parent note/task is deleted
+   * @param attachmentIds Array of attachment IDs to mark as deleted
+   * @returns Number of attachments marked for deletion
+   */
+  async markAttachmentsDeleted(attachmentIds: string[]): Promise<number> {
+    if (attachmentIds.length === 0) {
+      return 0;
+    }
+
+    const placeholders = attachmentIds.map(() => '?').join(',');
+    const timestamp = Date.now();
+
+    await this.adapter.exec(
+      `UPDATE attachments SET deleted_at = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+      [timestamp, ...attachmentIds]
+    );
+
+    // Return count of actually updated rows
+    const row = await this.adapter.get<{ count: number }>(
+      `SELECT COUNT(*) as count FROM attachments WHERE id IN (${placeholders}) AND deleted_at = ?`,
+      [timestamp, ...attachmentIds]
+    );
+
+    return row?.count ?? 0;
+  }
+
+  /**
+   * Unmark attachments for deletion (restore)
+   * Used when parent note/task is restored from trash
+   * @param attachmentIds Array of attachment IDs to unmark
+   * @returns Number of attachments unmarked
+   */
+  async unmarkAttachmentsDeleted(attachmentIds: string[]): Promise<number> {
+    if (attachmentIds.length === 0) {
+      return 0;
+    }
+
+    const placeholders = attachmentIds.map(() => '?').join(',');
+
+    await this.adapter.exec(
+      `UPDATE attachments SET deleted_at = NULL WHERE id IN (${placeholders}) AND deleted_at IS NOT NULL`,
+      attachmentIds
+    );
+
+    // Return count of actually updated rows
+    const row = await this.adapter.get<{ count: number }>(
+      `SELECT COUNT(*) as count FROM attachments WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+      attachmentIds
+    );
+
+    return row?.count ?? 0;
+  }
 }

@@ -151,6 +151,10 @@ export class SqliteDatabase implements Database {
     return this.noteRepo.deleteNote(noteId);
   }
 
+  async deleteTask(taskId: UUID): Promise<void> {
+    return this.taskRepo.deleteTask(taskId);
+  }
+
   async autoCleanupDeletedNotes(thresholdDays = 30): Promise<UUID[]> {
     return this.noteRepo.autoCleanupDeletedNotes(thresholdDays);
   }
@@ -570,6 +574,14 @@ export class SqliteDatabase implements Database {
 
   async getAttachmentCount(sdId: string): Promise<number> {
     return this.attachmentRepo.getAttachmentCount(sdId);
+  }
+
+  async markAttachmentsDeleted(attachmentIds: string[]): Promise<number> {
+    return this.attachmentRepo.markAttachmentsDeleted(attachmentIds);
+  }
+
+  async unmarkAttachmentsDeleted(attachmentIds: string[]): Promise<number> {
+    return this.attachmentRepo.unmarkAttachmentsDeleted(attachmentIds);
   }
 
   // ============================================================================
