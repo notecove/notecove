@@ -52,11 +52,12 @@ struct CreateTaskView: View {
                         Picker("Type", selection: $selectedTypeId) {
                             Text("None").tag(nil as String?)
                             ForEach(project.types) { type in
-                                HStack {
+                                Label {
+                                    Text(type.name)
+                                } icon: {
                                     if let icon = type.icon {
                                         Text(icon)
                                     }
-                                    Text(type.name)
                                 }
                                 .tag(type.id as String?)
                             }
@@ -170,8 +171,12 @@ struct CreateTaskView: View {
     }
 
     private func createTask() {
-        guard !title.isEmpty else { return }
+        guard !title.isEmpty else {
+            NSLog("[CreateTaskView] Cannot create task: title is empty")
+            return
+        }
 
+        NSLog("[CreateTaskView] Starting task creation with title: '\(title)'")
         isCreating = true
         errorMessage = nil
 
@@ -180,12 +185,16 @@ struct CreateTaskView: View {
                 let crdtManager = CRDTManager.shared
 
                 if !crdtManager.isInitialized {
+                    NSLog("[CreateTaskView] Initializing CRDT manager")
                     try crdtManager.initialize()
                 }
 
                 guard let activeSD = StorageDirectoryManager.shared.activeDirectory else {
+                    NSLog("[CreateTaskView] ERROR: No active storage directory")
                     throw CRDTError.fileNotFound("No active storage directory")
                 }
+
+                NSLog("[CreateTaskView] Using active SD: \(activeSD.id)")
 
                 // Create the task with basic metadata
                 let taskId = try crdtManager.createNewTask(
