@@ -131,9 +131,13 @@ struct CreateTaskView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
+                        NSLog("[CreateTaskView] ⚠️⚠️⚠️ CREATE BUTTON TAPPED - title: '\(title)', isEmpty: \(title.isEmpty), isCreating: \(isCreating)")
                         createTask()
                     }
                     .disabled(title.isEmpty || isCreating)
+                    .onAppear {
+                        NSLog("[CreateTaskView] Create button appeared - disabled: \(title.isEmpty || isCreating)")
+                    }
                 }
             }
             .onAppear {

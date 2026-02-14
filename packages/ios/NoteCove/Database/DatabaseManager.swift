@@ -1149,6 +1149,7 @@ final class DatabaseManager: ObservableObject {
 
     /// Save or update a project
     func saveProject(_ project: Project) throws {
+        NSLog("💾 [DatabaseManager] Saving project: '\(project.name)' (id: \(project.id), sdId: \(project.sdId))")
         try pool.write { db in
             let record = ProjectRecord(
                 id: project.id,
@@ -1161,6 +1162,7 @@ final class DatabaseManager: ObservableObject {
                 modified: Int64(project.modifiedAt.timeIntervalSince1970 * 1000)
             )
             try record.save(db)
+            NSLog("✅ [DatabaseManager] Project record saved to database")
 
             // Save states (delete existing and re-insert)
             try db.execute(sql: "DELETE FROM project_states WHERE project_id = ?", arguments: [project.id])
@@ -1188,6 +1190,8 @@ final class DatabaseManager: ObservableObject {
                 )
                 try typeRecord.insert(db)
             }
+
+            NSLog("✅ [DatabaseManager] Saved \(project.states.count) states and \(project.types.count) types for project '\(project.name)'")
         }
     }
 

@@ -81,7 +81,10 @@ struct ProjectListView: View {
                 }
             },
             onChange: { projectRecords in
-                NSLog("[ProjectListView] Received \(projectRecords.count) projects")
+                NSLog("[ProjectListView] ⚠️⚠️⚠️ Received \(projectRecords.count) projects from database observation")
+                for record in projectRecords {
+                    NSLog("[ProjectListView]   - Project: '\(record.name)' (id: \(record.id))")
+                }
                 _Concurrency.Task { @MainActor in
                     // Load each project with its states and types
                     self.projects = projectRecords.compactMap { record in
@@ -100,6 +103,10 @@ struct ProjectListView: View {
                         NSLog("[ProjectListView] Loaded project \(project.name): \(project.states.count) states, \(project.types.count) types")
 
                         return project
+                    }
+                    NSLog("[ProjectListView] ⚠️⚠️⚠️ Final UI projects array has \(self.projects.count) projects")
+                    for project in self.projects {
+                        NSLog("[ProjectListView]   - UI Project: '\(project.name)'")
                     }
                     self.isLoading = false
                 }
