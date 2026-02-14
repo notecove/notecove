@@ -18,11 +18,13 @@ import { DateChip } from './extensions/DateChip';
 import { InterNoteLink } from './extensions/InterNoteLink';
 import { TaskLinkExtension } from './extensions/TaskLink';
 import { type PDFNodeAttrs } from './extensions/PDF';
+import { type VideoNodeAttrs } from './extensions/Video';
 import { TriStateTaskItem } from './extensions/TriStateTaskItem';
 import { WebLink } from './extensions/WebLink';
 import { CommentMark } from './extensions/CommentMark';
 import { NotecoveImage } from './extensions/Image';
 import { NotecovePDF } from './extensions/PDF';
+import { NotecoveVideo } from './extensions/Video';
 import { OEmbedUnfurl } from './extensions/OEmbedUnfurl';
 import {
   NotecoveTable,
@@ -65,6 +67,14 @@ export interface EditorExtensionCallbacks {
     mouseY: number,
     attrs: PDFNodeAttrs,
     onUpdateAttrs: (attrs: Partial<PDFNodeAttrs>) => void,
+    onDelete: () => void
+  ) => void;
+  /** Called when a video context menu is requested */
+  onVideoContextMenu?: (
+    mouseX: number,
+    mouseY: number,
+    attrs: VideoNodeAttrs,
+    onUpdateAttrs: (attrs: Partial<VideoNodeAttrs>) => void,
     onDelete: () => void
   ) => void;
   /** Get current item type (note or task) */
@@ -152,6 +162,12 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     NotecovePDF.configure({
       ...(callbacks.onPDFOpen && { onOpenViewer: callbacks.onPDFOpen }),
       ...(callbacks.onPDFContextMenu && { onContextMenu: callbacks.onPDFContextMenu }),
+      ...(callbacks.getItemType && { getItemType: callbacks.getItemType }),
+      ...(callbacks.getItemId && { getItemId: callbacks.getItemId }),
+    }),
+    // Add NotecoveVideo extension for video attachments
+    NotecoveVideo.configure({
+      ...(callbacks.onVideoContextMenu && { onContextMenu: callbacks.onVideoContextMenu }),
       ...(callbacks.getItemType && { getItemType: callbacks.getItemType }),
       ...(callbacks.getItemId && { getItemId: callbacks.getItemId }),
     }),

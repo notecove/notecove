@@ -1149,6 +1149,13 @@ export const webClient: typeof window.electronAPI = {
     pickAndAddPdf: browserNotAvailable('attachment.pickAndAddPdf'),
     exportPdf: browserNotAvailable('attachment.exportPdf'),
     deletePdf: browserNotAvailable('attachment.deletePdf'),
+    // Video methods
+    getVideoPath: browserNotAvailable('attachment.getVideoPath'),
+    getVideoThumbnailDataUrl: browserNotAvailable('attachment.getVideoThumbnailDataUrl'),
+    addVideo: browserNotAvailable('attachment.addVideo'),
+    pickAndAddVideo: browserNotAvailable('attachment.pickAndAddVideo'),
+    exportVideo: browserNotAvailable('attachment.exportVideo'),
+    deleteVideo: browserNotAvailable('attachment.deleteVideo'),
   },
 
   // Inspector is not available in web mode (desktop-only feature)

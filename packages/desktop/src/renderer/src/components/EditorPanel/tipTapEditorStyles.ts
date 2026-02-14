@@ -767,6 +767,40 @@ export function getTipTapEditorStyles(
         fontSize: '0.8125rem',
         color: theme.palette.text.secondary,
       },
+      // NotecoveVideo styling
+      '& .notecove-video': {
+        margin: '16px 0',
+        '&.ProseMirror-selectednode': {
+          '& .notecove-video-player-container': {
+            outline: `2px solid ${theme.palette.primary.main}`,
+            outlineOffset: '2px',
+            borderRadius: '8px',
+          },
+        },
+      },
+      '& .notecove-video-container': {
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+      },
+      '& .notecove-video-player-container': {
+        maxWidth: '100%',
+      },
+      '& .notecove-video-error': {
+        padding: '32px',
+        backgroundColor: theme.palette.action.hover,
+        borderRadius: '8px',
+        border: `1px solid ${theme.palette.divider}`,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: '8px',
+        color: theme.palette.error.main,
+      },
+      '& .notecove-video-error-text': {
+        fontSize: '0.875rem',
+        fontWeight: 500,
+      },
       // Table styling
       '& table': {
         borderCollapse: 'collapse',

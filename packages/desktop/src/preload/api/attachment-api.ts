@@ -175,4 +175,141 @@ export const attachmentApi = {
    */
   deletePdf: (attachmentId: string): Promise<void> =>
     ipcRenderer.invoke('attachment:deletePdf', attachmentId) as Promise<void>,
+
+  // Video attachment methods
+
+  /**
+   * Get video file path for playback
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param attachmentId Attachment ID
+   * @returns File path or null if not found
+   */
+  getVideoPath: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke(
+      'attachment:getVideoPath',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<string | null>,
+
+  /**
+   * Get video thumbnail as data URL
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param attachmentId Attachment ID
+   * @returns Data URL or null if not found
+   */
+  getVideoThumbnailDataUrl: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke(
+      'attachment:getVideoThumbnailDataUrl',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<string | null>,
+
+  /**
+   * Add a video attachment from file path
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param sourcePath Source file path
+   * @returns Attachment metadata
+   */
+  addVideo: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    sourcePath: string
+  ): Promise<{
+    attachmentId: string;
+    filename: string;
+    metadataFilename: string;
+    width: number | null;
+    height: number | null;
+    duration: number | null;
+    codec: string | null;
+  }> =>
+    ipcRenderer.invoke('attachment:addVideo', itemType, itemId, sdId, sourcePath) as Promise<{
+      attachmentId: string;
+      filename: string;
+      metadataFilename: string;
+      width: number | null;
+      height: number | null;
+      duration: number | null;
+      codec: string | null;
+    }>,
+
+  /**
+   * Pick and add video via file picker
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @returns Attachment metadata or null if user canceled
+   */
+  pickAndAddVideo: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ): Promise<{
+    attachmentId: string;
+    filename: string;
+    metadataFilename: string;
+    width: number | null;
+    height: number | null;
+    duration: number | null;
+    codec: string | null;
+  } | null> =>
+    ipcRenderer.invoke('attachment:pickAndAddVideo', itemType, itemId, sdId) as Promise<{
+      attachmentId: string;
+      filename: string;
+      metadataFilename: string;
+      width: number | null;
+      height: number | null;
+      duration: number | null;
+      codec: string | null;
+    } | null>,
+
+  /**
+   * Export video to user-selected location
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param attachmentId Attachment ID
+   * @returns true if export succeeded
+   */
+  exportVideo: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<boolean> =>
+    ipcRenderer.invoke(
+      'attachment:exportVideo',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<boolean>,
+
+  /**
+   * Delete a video attachment
+   * @param attachmentId Attachment ID
+   */
+  deleteVideo: (attachmentId: string): Promise<void> =>
+    ipcRenderer.invoke('attachment:deleteVideo', attachmentId) as Promise<void>,
 };

@@ -348,6 +348,13 @@ export const browserApiStub: typeof window.electronAPI = {
     pickAndAddPdf: notImplemented('attachment.pickAndAddPdf'),
     exportPdf: notImplemented('attachment.exportPdf'),
     deletePdf: notImplemented('attachment.deletePdf'),
+    // Video methods
+    getVideoPath: notImplemented('attachment.getVideoPath'),
+    getVideoThumbnailDataUrl: notImplemented('attachment.getVideoThumbnailDataUrl'),
+    addVideo: notImplemented('attachment.addVideo'),
+    pickAndAddVideo: notImplemented('attachment.pickAndAddVideo'),
+    exportVideo: notImplemented('attachment.exportVideo'),
+    deleteVideo: notImplemented('attachment.deleteVideo'),
   },
 
   inspector: {

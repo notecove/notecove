@@ -770,6 +770,53 @@ declare global {
           attachmentId: string
         ) => Promise<boolean>;
         deletePdf: (attachmentId: string) => Promise<void>;
+        // Video methods
+        getVideoPath: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<string | null>;
+        getVideoThumbnailDataUrl: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<string | null>;
+        addVideo: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          filePath: string
+        ) => Promise<{
+          attachmentId: string;
+          filename: string;
+          metadataFilename: string;
+          width: number | null;
+          height: number | null;
+          duration: number | null;
+          codec: string | null;
+        }>;
+        pickAndAddVideo: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string
+        ) => Promise<{
+          attachmentId: string;
+          filename: string;
+          metadataFilename: string;
+          width: number | null;
+          height: number | null;
+          duration: number | null;
+          codec: string | null;
+        } | null>;
+        exportVideo: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<boolean>;
+        deleteVideo: (attachmentId: string) => Promise<void>;
       };
 
       comment: {
