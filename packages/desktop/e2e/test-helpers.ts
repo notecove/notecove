@@ -73,13 +73,17 @@ export async function setupTest(): Promise<TestContext> {
 
 /**
  * Get or create a note and return its ID
- * Uses the welcome note if title/content not specified
+ * Note: The note will be open in the editor after this function returns
  */
 export async function createNoteViaAPI(
   ctx: TestContext,
   options: { title?: string; content?: string }
 ): Promise<{ noteId: string }> {
   const { page } = ctx;
+
+  // Wait for app to be ready with the welcome note
+  await page.waitForSelector('[data-testid^="note-item-"]', { timeout: 10000 });
+  await page.waitForTimeout(1000);
 
   // If no specific content requested, use the welcome note
   if (!options.title && !options.content) {
@@ -93,8 +97,12 @@ export async function createNoteViaAPI(
       throw new Error('No notes found in note list');
     }
 
-    // Click it to make sure it's selected
+    // Click it to make sure it's selected and editor is open
     await page.click(`[data-testid="note-item-${noteId}"]`);
+    await page.waitForTimeout(500);
+
+    // Wait for editor to be visible
+    await page.waitForSelector('.ProseMirror', { timeout: 5000 });
     await page.waitForTimeout(500);
 
     return { noteId };
@@ -102,11 +110,20 @@ export async function createNoteViaAPI(
 
   // Otherwise create a new note
   await page.click('button[title="Create note"]');
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(1500);
+
+  // Wait for editor to appear
+  await page.waitForSelector('.ProseMirror', { timeout: 5000 });
+  await page.waitForTimeout(500);
 
   // Get the newly created note's ID
   const noteId = await page.evaluate(() => {
-    // Get the first note in the list (most recently created)
+    // Get the selected note
+    const selectedNote = document.querySelector('[data-testid^="note-item-"][aria-selected="true"]');
+    if (selectedNote) {
+      return selectedNote.getAttribute('data-testid')?.replace('note-item-', '') ?? '';
+    }
+    // Fallback to first note
     const firstNote = document.querySelector('[data-testid^="note-item-"]');
     return firstNote?.getAttribute('data-testid')?.replace('note-item-', '') ?? '';
   });
@@ -116,36 +133,49 @@ export async function createNoteViaAPI(
   }
 
   // Set content if provided
-  const editor = page.locator('.ProseMirror');
-  await editor.click();
-  await page.waitForTimeout(300);
+  if (options.title || options.content) {
+    const editor = page.locator('.ProseMirror');
+    await editor.click();
+    await page.waitForTimeout(300);
 
-  // Clear existing content
-  await page.keyboard.press('Meta+a');
-  await page.keyboard.press('Backspace');
-  await page.waitForTimeout(100);
+    // Clear existing content (welcome note content)
+    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('Backspace');
+    await page.waitForTimeout(200);
 
-  // Type title and content
-  if (options.title) {
-    await page.keyboard.type(options.title);
-    await page.keyboard.press('Enter');
+    // Type title and content
+    if (options.title) {
+      await page.keyboard.type(options.title);
+      if (options.content) {
+        await page.keyboard.press('Enter');
+      }
+    }
+    if (options.content) {
+      await page.keyboard.type(options.content);
+    }
+    await page.waitForTimeout(1000); // Wait for sync
   }
-  if (options.content) {
-    await page.keyboard.type(options.content);
-  }
-  await page.waitForTimeout(1000); // Wait for sync
 
   return { noteId };
 }
 
 /**
  * Open a note in the editor by clicking it in the note list
+ * Safe to call even if note is already open
  */
 export async function openNoteInEditor(page: Page, noteId: string): Promise<void> {
-  // Click the note in the note list
-  const noteItem = page.locator(`[data-testid="note-item-${noteId}"]`);
-  await noteItem.click();
-  await page.waitForTimeout(500);
+  // Check if this note is already selected
+  const isAlreadySelected = await page.evaluate((id) => {
+    const noteItem = document.querySelector(`[data-testid="note-item-${id}"]`);
+    return noteItem?.getAttribute('aria-selected') === 'true';
+  }, noteId);
+
+  // If not selected, click it
+  if (!isAlreadySelected) {
+    const noteItem = page.locator(`[data-testid="note-item-${noteId}"]`);
+    await noteItem.click();
+    await page.waitForTimeout(500);
+  }
 
   // Wait for editor to be ready
   await page.waitForSelector('.ProseMirror', { timeout: 5000 });
