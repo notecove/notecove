@@ -1,6 +1,6 @@
 # CLI Notes Support - Implementation Plan
 
-**Overall Progress:** 74% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2.0-9.2.3 complete)
+**Overall Progress:** 76% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2.0-9.2.4 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -458,6 +458,8 @@ Add endpoint: `POST /cli/open`
 
 ### 9.2.4: External Editor Support
 
+**Status:** 🟢 Complete
+
 **File:** `packages/cli/src/commands/note/editor.ts`
 
 `notecove note editor <id>` - Opens note content in external editor (EDITOR env var)
@@ -473,13 +475,13 @@ Add endpoint: `POST /cli/open`
 
 **Tasks:**
 
-- [ ] 🟥 Create note editor command
-- [ ] 🟥 Respect EDITOR environment variable
-- [ ] 🟥 Handle platform-specific defaults (vi/nano/notepad)
-- [ ] 🟥 Implement temp file workflow
-- [ ] 🟥 Detect changes and prompt to save
-- [ ] 🟥 Add --wait flag for non-blocking editors
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟢 Create note editor command
+- [x] 🟢 Respect EDITOR environment variable
+- [x] 🟢 Handle platform-specific defaults (vi/nano/notepad)
+- [x] 🟢 Implement temp file workflow
+- [x] 🟢 Detect changes and prompt to save
+- [x] 🟢 Add --wait flag for non-blocking editors
+- [x] 🟢 Update PLAN.md progress
 
 ### 9.2.5: Tests for Search and Advanced Features
 
