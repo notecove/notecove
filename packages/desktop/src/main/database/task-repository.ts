@@ -136,7 +136,8 @@ interface TaskRow {
 
 /**
  * Build an FTS5 query with proper escaping for special characters.
- * Terms containing hyphens, colons, or dots are quoted to prevent FTS5 misinterpretation.
+ * Terms containing FTS5 special characters are quoted to prevent syntax errors.
+ * Special characters include: - : . ` ^ ( ) * "
  * Terms >= 3 chars get prefix matching.
  */
 function buildFts5Query(query: string): string {
@@ -145,8 +146,9 @@ function buildFts5Query(query: string): string {
     .split(/\s+/)
     .filter((word) => word.length > 0)
     .map((word) => {
-      // Quote terms containing special FTS5 characters (hyphen, colon, etc.)
-      const needsQuoting = /[-:.]/.test(word);
+      // Quote terms containing special FTS5 characters
+      // This includes: hyphen, colon, dot, backtick, caret, parentheses, asterisk
+      const needsQuoting = /[-:.`^()*]/.test(word);
       const escaped = word.replace(/"/g, '""'); // Escape any quotes
       if (needsQuoting) {
         // Put wildcard outside the quotes for prefix matching

@@ -613,6 +613,25 @@ describe('TaskRepository', () => {
       const correctResults = await repository.searchTasks(`test-${slug.uniquePrefix}`);
       expect(correctResults.some((t) => t.id === task.id)).toBe(true);
     });
+
+    it('should handle FTS5 special characters in search query', async () => {
+      // Create a task to ensure we have something to search
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Test task for special chars',
+          content: 'Testing special character handling',
+        })
+      );
+
+      // These queries contain FTS5 special characters that would cause syntax errors
+      // if not properly escaped: backtick, caret, asterisk, parentheses
+      const specialQueries = ['test`query', 'test^query', 'test(query)', 'test*query'];
+
+      for (const query of specialQueries) {
+        // Should not throw an error
+        await expect(repository.searchTasks(query)).resolves.toBeDefined();
+      }
+    });
   });
 
   describe('getTaskBySlug', () => {
