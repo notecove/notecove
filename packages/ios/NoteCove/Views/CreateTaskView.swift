@@ -148,7 +148,7 @@ struct CreateTaskView: View {
                 guard let activeSD = StorageDirectoryManager.shared.activeDirectory else {
                     return
                 }
-                let folderRecords = try dbManager.getFolders(sdId: activeSD.id)
+                let folderRecords = try dbManager.fetchFolders(sdId: activeSD.id)
                 folders = folderRecords.map { FolderItem(id: $0.id, name: $0.name) }
             } catch {
                 NSLog("[CreateTaskView] Error loading folders: \(error)")
@@ -160,7 +160,8 @@ struct CreateTaskView: View {
         _Concurrency.Task { @MainActor in
             do {
                 // Load all non-deleted tasks in this project as potential parents
-                let taskRecords = try dbManager.getTasks(projectId: project.id, deleted: false)
+                // getTasks already filters deleted=0
+                let taskRecords = try dbManager.getTasks(projectId: project.id)
                 potentialParents = taskRecords.map { Task(from: $0) }
             } catch {
                 NSLog("[CreateTaskView] Error loading potential parents: \(error)")
