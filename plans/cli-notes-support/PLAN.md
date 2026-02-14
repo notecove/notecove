@@ -1,6 +1,6 @@
 # CLI Notes Support - Implementation Plan
 
-**Overall Progress:** 71% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2.0 complete)
+**Overall Progress:** 73% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2.0-9.2.2 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -346,6 +346,8 @@ Commands to implement:
 
 ### 9.2.1: Unified Search Endpoint
 
+**Status:** 🟢 Complete
+
 **File:** `packages/desktop/src/main/cli-server/cli-server.ts`
 
 Add search endpoint that can search both notes and tasks:
@@ -362,22 +364,24 @@ Add search endpoint that can search both notes and tasks:
     title: string;
     snippet: string; // Matched content
     folderId: string | null;
-    folderPath: string;
     modified: number;
+    sdId: string;
   }>;
 }
 ```
 
 **Tasks:**
 
-- [ ] 🟥 Implement unified search endpoint
-- [ ] 🟥 Support type filtering (all/notes/tasks)
-- [ ] 🟥 Support folder filtering
-- [ ] 🟥 Include matched content snippets
-- [ ] 🟥 Distinguish note vs task in results
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟢 Implement unified search endpoint
+- [x] 🟢 Support type filtering (all/notes/tasks)
+- [x] 🟢 Support folder filtering
+- [x] 🟢 Include matched content snippets
+- [x] 🟢 Distinguish note vs task in results
+- [x] 🟢 Update PLAN.md progress
 
 ### 9.2.2: Search CLI Command
+
+**Status:** 🟢 Complete
 
 **File:** `packages/cli/src/commands/search.ts`
 
@@ -397,12 +401,12 @@ Search results for "algorithm":
 
 **Tasks:**
 
-- [ ] 🟥 Create search command
-- [ ] 🟥 Add type filter option (default: all)
-- [ ] 🟥 Display note/task distinction in output
-- [ ] 🟥 Show matched content snippets
-- [ ] 🟥 Add to API client (searchAll method)
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟢 Create search command
+- [x] 🟢 Add type filter option (default: all)
+- [x] 🟢 Display note/task distinction in output
+- [x] 🟢 Show matched content snippets
+- [x] 🟢 Add to API client (search method)
+- [x] 🟢 Update PLAN.md progress
 
 ### 9.2.3: Open in Desktop App
 
