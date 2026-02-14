@@ -7,6 +7,7 @@ import { taskCommand } from './commands/task/index.js';
 import { noteCommand } from './commands/note/index.js';
 import { projectCommand } from './commands/project/index.js';
 import { searchCommand } from './commands/search.js';
+import { openCommand } from './commands/open.js';
 import { setVerbose } from './utils/logger.js';
 
 const program = new Command();
@@ -25,6 +26,7 @@ program.addCommand(taskCommand);
 program.addCommand(noteCommand);
 program.addCommand(projectCommand);
 program.addCommand(searchCommand);
+program.addCommand(openCommand);
 
 program.parse();
 

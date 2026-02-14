@@ -4,6 +4,7 @@ import { showCommand } from './show.js';
 import { createCommand } from './create.js';
 import { editCommand } from './edit.js';
 import { deleteCommand } from './delete.js';
+import { openCommand } from './open.js';
 
 export const noteCommand = new Command('note')
   .description('Note operations')
@@ -11,4 +12,5 @@ export const noteCommand = new Command('note')
   .addCommand(showCommand)
   .addCommand(createCommand)
   .addCommand(editCommand)
-  .addCommand(deleteCommand);
+  .addCommand(deleteCommand)
+  .addCommand(openCommand);

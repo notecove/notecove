@@ -1753,6 +1753,51 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Open note or task in desktop app
+  fastify.post<{
+    Body: {
+      noteId: string;
+      headingId?: string;
+    };
+  }>('/cli/open', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId, headingId } = request.body;
+
+    if (!noteId) {
+      reply.code(400).send({ error: 'noteId is required' });
+      return;
+    }
+
+    try {
+      const { database, createWindowFn } = handlerContext;
+
+      // Verify note/task exists
+      const note = await database.getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note or task not found' });
+        return;
+      }
+
+      // Open in desktop app (focus main window or create new window, navigate to note)
+      if (createWindowFn) {
+        createWindowFn({
+          noteId,
+          ...(headingId && { headingId }),
+        });
+      }
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Start server on Unix socket or named pipe
   // Ensure socket directory exists on Unix systems
   if (process.platform !== 'win32') {

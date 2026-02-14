@@ -344,4 +344,12 @@ export class APIClient {
 
     return response.results;
   }
+
+  // Open operations (Phase 9.2.3)
+  async openNote(noteId: string, headingId?: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('POST', '/cli/open', {
+      noteId,
+      ...(headingId && { headingId }),
+    });
+  }
 }
