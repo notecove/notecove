@@ -182,20 +182,20 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 
 ### 3.1: Video Storage Service
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Create `packages/desktop/src/main/services/video-storage.ts`
-  - [ ] 🟥 Implement `storeVideo(filePath, noteId/taskId, sdId)` method
-  - [ ] 🟥 Extract video metadata (width, height, duration, codec) using a lightweight library
-  - [ ] 🟥 Research metadata extraction library (evaluate options without ffmpeg dependency)
-  - [ ] 🟥 Write video file to co-located attachments directory
-  - [ ] 🟥 Write `.meta.json` with extended metadata
-  - [ ] 🟥 Insert record into `attachments` database table
-  - [ ] 🟥 **Write activity log entry**: `media-note|{noteId}|{attachmentId}` or `media-task|{taskId}|{attachmentId}`
-  - [ ] 🟥 Handle errors gracefully
-  - [ ] 🟥 Write unit tests for video storage
-  - [ ] 🟥 Write unit tests for activity log writing
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Create `packages/desktop/src/main/services/video-storage.ts`
+  - [x] 🟩 Implement `storeVideo(filePath, noteId/taskId, sdId)` method
+  - [x] 🟩 Extract video metadata (width, height, duration, codec) using mp4box.js
+  - [x] 🟩 Research metadata extraction library (selected mp4box.js - no ffmpeg dependency)
+  - [x] 🟩 Write video file to co-located attachments directory
+  - [x] 🟩 Write `.meta.json` with extended metadata
+  - [x] 🟩 Insert record into `attachments` database table
+  - [x] 🟩 **Write activity log entry**: `media-note|{noteId}|{attachmentId}` or `media-task|{taskId}|{attachmentId}`
+  - [x] 🟩 Handle errors gracefully (corrupted files, missing SD)
+  - [x] 🟩 Write unit tests for video storage (8 tests, all passing)
+  - [x] 🟩 Write unit tests for activity log writing
+  - [x] 🟩 Update PLAN.md progress
 
 ### 3.2: Video Thumbnail Generation
 
