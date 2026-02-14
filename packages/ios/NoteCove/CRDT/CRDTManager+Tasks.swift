@@ -615,7 +615,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
@@ -662,7 +662,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
@@ -709,7 +709,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
@@ -756,7 +756,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
@@ -804,7 +804,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
@@ -852,7 +852,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
@@ -900,7 +900,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
@@ -947,7 +947,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
@@ -994,7 +994,7 @@ extension CRDTManager {
         }
 
         // Load task if not already open
-        let wasOpen = isTaskOpen(taskId)
+        let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }

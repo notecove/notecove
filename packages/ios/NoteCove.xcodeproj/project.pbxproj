@@ -11391,6 +11391,7 @@
 			name = NoteCove;
 			packageProductDependencies = (
 				0C47157B589FE19A8E813B8E /* GRDB */,
+				9A8B7C6D5E4F3210ABCDEF01 /* zstd */,
 			);
 			productName = NoteCove;
 			productReference = 8EDC6C4CECFA6222E0F669EB /* NoteCove.app */;
@@ -11426,6 +11427,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+				A1B2C3D4E5F6789012345678 /* XCRemoteSwiftPackageReference "zstd.swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
@@ -15521,6 +15523,14 @@
 				version = 7.0.0;
 			};
 		};
+		A1B2C3D4E5F6789012345678 /* XCRemoteSwiftPackageReference "zstd.swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/awxkee/zstd.swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -15528,6 +15538,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 78D7938D49BE7431EBAB18E3 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
 			productName = GRDB;
+		};
+		9A8B7C6D5E4F3210ABCDEF01 /* zstd */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6789012345678 /* XCRemoteSwiftPackageReference "zstd.swift" */;
+			productName = zstd;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
