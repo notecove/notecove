@@ -332,8 +332,13 @@ extension CRDTManager {
             }
         }
 
-        // Extract task metadata using the enhanced bridge method
-        guard let result = bridge.invokeMethod("extractTaskMetadata", withArguments: [taskId]) else {
+        // Extract task info using the bridge method
+        NSLog("[CRDTManager+Tasks] Calling extractTaskInfo for task: \(taskId)")
+        guard let result = bridge.invokeMethod("extractTaskInfo", withArguments: [taskId]) else {
+            NSLog("[CRDTManager+Tasks] ERROR: extractTaskInfo returned nil")
+            if let exception = jsContext?.exception {
+                NSLog("[CRDTManager+Tasks] JavaScript exception: \(exception.toString() ?? "unknown")")
+            }
             throw CRDTError.noteNotOpen(taskId)
         }
 

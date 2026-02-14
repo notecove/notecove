@@ -107,6 +107,10 @@ struct TaskListView: View {
             NSLog("[TaskListView] onDisappear")
             observationCancellable?.cancel()
         }
+        .onChange(of: project.id) { oldValue, newValue in
+            NSLog("[TaskListView] ⚠️⚠️⚠️ Project changed from \(oldValue) to \(newValue)")
+            startObservingTasks()
+        }
         .onChange(of: selectedStateId) { oldValue, newValue in
             NSLog("[TaskListView] State filter changed from \(oldValue ?? "nil") to \(newValue ?? "nil")")
             startObservingTasks()
