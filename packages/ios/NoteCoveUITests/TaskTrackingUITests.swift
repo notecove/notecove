@@ -11,6 +11,20 @@ final class TaskTrackingUITests: XCTestCase {
     override func tearDownWithError() throws {
     }
 
+    // MARK: - Test Helpers
+
+    /// Launch app with test data pre-populated
+    private func launchAppWithTestData() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--create-test-data"]
+        app.launch()
+
+        // Wait for test data to be created (can take a few seconds)
+        sleep(5)
+
+        return app
+    }
+
     // MARK: - Project List Tests
 
     /// Test that projects list is accessible from the main navigation
@@ -104,21 +118,14 @@ final class TaskTrackingUITests: XCTestCase {
     /// This test verifies that the composite primary key fix allows multiple projects
     /// with the same state IDs (e.g., "todo", "in-progress") to be saved correctly
     func testAllProjectsDisplay() throws {
-        let app = XCUIApplication()
-        app.launch()
-
-        // Skip test if onboarding is showing
-        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
-            throw XCTSkip("Test requires a configured storage directory with projects")
-        }
+        let app = launchAppWithTestData()
 
         // Navigate to Projects
         let projectsButton = app.buttons["Projects"]
-        if projectsButton.waitForExistence(timeout: 2) {
-            projectsButton.tap()
-        } else {
+        guard projectsButton.waitForExistence(timeout: 5) else {
             throw XCTSkip("Projects navigation not found")
         }
+        projectsButton.tap()
 
         sleep(2)
 
@@ -128,24 +135,21 @@ final class TaskTrackingUITests: XCTestCase {
 
         NSLog("[testAllProjectsDisplay] Found \(projectCount) projects")
 
-        // Verify at least one project exists
-        XCTAssertGreaterThan(projectCount, 0, "At least one project should be displayed")
+        // We created 3 test projects, so we should see at least 3
+        XCTAssertGreaterThanOrEqual(projectCount, 3, "Should display at least 3 test projects")
 
-        // If multiple projects exist, verify they're all unique
-        if projectCount > 1 {
-            var projectNames: Set<String> = []
-            for i in 0..<projectCount {
-                let cell = projectCells.element(boundBy: i)
-                if cell.exists {
-                    let label = cell.label
-                    // Labels might contain multiple elements, but should have unique project names
-                    projectNames.insert(label)
-                }
+        // Verify they're all unique
+        var projectNames: Set<String> = []
+        for i in 0..<projectCount {
+            let cell = projectCells.element(boundBy: i)
+            if cell.exists {
+                let label = cell.label
+                projectNames.insert(label)
             }
-
-            NSLog("[testAllProjectsDisplay] Unique project names: \(projectNames)")
-            XCTAssertEqual(projectNames.count, projectCount, "All displayed projects should be unique")
         }
+
+        NSLog("[testAllProjectsDisplay] Unique project names: \(projectNames)")
+        XCTAssertEqual(projectNames.count, projectCount, "All displayed projects should be unique")
     }
 
     /// Test that empty project list shows appropriate message
@@ -317,21 +321,14 @@ final class TaskTrackingUITests: XCTestCase {
     /// This is a regression test for the bug where tasks didn't update when navigating
     /// between different projects (fixed by adding onChange(of: project.id) handler)
     func testProjectSwitchingRefreshesTaskList() throws {
-        let app = XCUIApplication()
-        app.launch()
-
-        // Skip test if onboarding is showing
-        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
-            throw XCTSkip("Test requires a configured storage directory with multiple projects")
-        }
+        let app = launchAppWithTestData()
 
         // Navigate to Projects
         let projectsButton = app.buttons["Projects"]
-        if projectsButton.waitForExistence(timeout: 2) {
-            projectsButton.tap()
-        } else {
+        guard projectsButton.waitForExistence(timeout: 5) else {
             throw XCTSkip("Projects navigation not found")
         }
+        projectsButton.tap()
 
         sleep(2)
 
@@ -414,11 +411,10 @@ final class TaskTrackingUITests: XCTestCase {
     /// This is a regression test for the bug where extractTaskMetadata was called
     /// instead of extractTaskInfo, causing body text to show as title
     func testTaskTitlesDisplayCorrectly() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchAppWithTestData()
 
         // Navigate to a project with tasks
-        if !navigateToFirstProject(app: app) {
+        guard navigateToFirstProject(app: app) else {
             throw XCTSkip("Could not navigate to project")
         }
 
@@ -780,11 +776,10 @@ final class TaskTrackingUITests: XCTestCase {
     /// This test verifies that CreateTaskView works correctly after fixing
     /// the type picker, database method calls, and JavaScript exception handling
     func testTaskCreationFlow() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchAppWithTestData()
 
         // Navigate to a project
-        if !navigateToFirstProject(app: app) {
+        guard navigateToFirstProject(app: app) else {
             throw XCTSkip("Could not navigate to project")
         }
 
@@ -897,11 +892,10 @@ final class TaskTrackingUITests: XCTestCase {
 
     /// Test that Create button is disabled when title is empty
     func testTaskCreationValidation() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchAppWithTestData()
 
         // Navigate to a project
-        if !navigateToFirstProject(app: app) {
+        guard navigateToFirstProject(app: app) else {
             throw XCTSkip("Could not navigate to project")
         }
 

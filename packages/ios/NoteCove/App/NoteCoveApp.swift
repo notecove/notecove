@@ -44,6 +44,17 @@ struct NoteCoveApp: App {
                 .onAppear {
                     // Restore storage directory access on launch
                     storageManager.restoreAccess()
+
+                    // Create test data if requested (for UI testing)
+                    if CommandLine.arguments.contains("--create-test-data") {
+                        _Concurrency.Task {
+                            do {
+                                try await TestDataSetup.createTestData()
+                            } catch {
+                                NSLog("[NoteCoveApp] Failed to create test data: \(error)")
+                            }
+                        }
+                    }
                 }
         }
     }
@@ -81,10 +92,12 @@ class AppState: ObservableObject {
 
     /// Reset argument for testing
     private let shouldResetState: Bool
+    private let shouldCreateTestData: Bool
 
     init() {
-        // Check for reset argument (for UI testing)
+        // Check for test arguments (for UI testing)
         shouldResetState = CommandLine.arguments.contains("--reset-state")
+        shouldCreateTestData = CommandLine.arguments.contains("--create-test-data")
 
         if shouldResetState {
             // Clear all state for testing
@@ -92,6 +105,21 @@ class AppState: ObservableObject {
             UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
             UserDefaults.standard.removeObject(forKey: "activeStorageDirectoryId")
             LegalAcceptanceManager.shared.resetAcceptance()
+        }
+
+        if shouldCreateTestData {
+            // Set up test environment
+            NSLog("[AppState] Setting up test environment")
+            // Skip onboarding for tests
+            self.hasCompletedOnboarding = true
+            UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+            // Accept legal terms for tests
+            let currentVersion = LegalVersionManager.shared.getCurrentLegalVersion()
+            LegalAcceptanceManager.shared.storeAcceptance(version: currentVersion)
+            self.needsLegalAcceptance = false
+
+            // Test storage will be created by TestDataSetup.createTestData() on app launch
+            return
         }
 
         // Check legal terms acceptance (independent of onboarding)
@@ -112,6 +140,12 @@ class AppState: ObservableObject {
             self.needsLegalAcceptance = false
             self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
         }
+    }
+
+    /// Set up test storage directory for UI tests
+    private nonisolated func setupTestStorageDirectory() async {
+        NSLog("[AppState] Test storage setup will be handled by TestDataSetup.createTestData()")
+        // Actual setup is done in TestDataSetup.createTestData() which is called from NoteCoveApp.onAppear
     }
 
     /// Mark onboarding as complete
