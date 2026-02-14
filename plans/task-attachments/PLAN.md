@@ -1,6 +1,6 @@
 # Task Attachments Feature Implementation Plan
 
-**Overall Progress:** `27%`
+**Overall Progress:** `29%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -234,18 +234,21 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 
 ### 3.4: Video Player Component
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Create `packages/desktop/src/renderer/src/components/VideoPlayer.tsx`
-  - [ ] 🟥 Use HTML5 `<video>` element with custom controls
-  - [ ] 🟥 Implement play/pause controls
-  - [ ] 🟥 Implement progress bar with seeking
-  - [ ] 🟥 Implement volume control
-  - [ ] 🟥 Implement fullscreen toggle
-  - [ ] 🟥 Handle loading states and errors
-  - [ ] 🟥 Add duration display (current time / total time)
-  - [ ] 🟥 Write component tests
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Create `packages/desktop/src/renderer/src/components/VideoPlayer.tsx`
+  - [x] 🟩 Use HTML5 `<video>` element with custom controls
+  - [x] 🟩 Implement play/pause controls (button + click on video)
+  - [x] 🟩 Implement progress bar with seeking (MUI Slider)
+  - [x] 🟩 Implement volume control (slider + mute toggle)
+  - [x] 🟩 Implement fullscreen toggle (with fullscreen API check)
+  - [x] 🟩 Handle loading states and errors (spinner + error message)
+  - [x] 🟩 Add duration display (current time / total time with MM:SS format)
+  - [x] 🟩 Add keyboard shortcuts (Space, K, F, M, arrows)
+  - [x] 🟩 Add auto-hiding controls after 3 seconds
+  - [x] 🟩 Write component tests (21 tests covering all features)
+  - [x] 🟩 All CI checks passing (typecheck, lint, test)
+  - [x] 🟩 Update PLAN.md progress
 
 ### 3.5: Video TipTap Extension
 
