@@ -289,13 +289,24 @@ File: `packages/ios/NoteCove/Storage/ActivityLogger.swift`
 
 ### 7A.5: Bidirectional Sync Verification (Manual Testing Required)
 
-**Status:** ✅ Ready for manual testing - iOS app builds successfully
+**Status:** 🟡 Partially working - several bugs fixed, some limitations remain
 
-**Prerequisites:**
-- ✅ **RESOLVED**: zstd module dependency added (v1.0.1)
-- ✅ **RESOLVED**: CreateTaskView.swift added to Xcode project
-- ✅ **RESOLVED**: DatabaseManager method calls corrected
-- ✅ iOS simulator build succeeds
+**Fixed Issues:**
+- ✅ zstd module dependency added (v1.0.1)
+- ✅ CreateTaskView.swift added to Xcode project
+- ✅ DatabaseManager composite keys for project states/types
+- ✅ All 3 projects now show in project list
+- ✅ Task list refreshes when switching projects (onChange handler)
+- ✅ JavaScript exception handling in updateTaskTitle
+- ✅ Fixed loadTaskInfo to call extractTaskInfo (not extractTaskMetadata)
+
+**Known Limitations (out of scope for Phase 7A):**
+- ⚠️ Task detail view missing body/content display (Phase 7E)
+- ⚠️ Task detail view missing parent task display (Phase 7B.2)
+- ⚠️ Task detail view missing blocker tasks display (Phase 7B.3)
+- ⚠️ Task detail view missing discovered-from display (Phase 7B.3)
+- ⚠️ Task detail view missing comments display (Phase 7E)
+- ⚠️ Task creation fails with JS error (needs investigation)
 
 **Manual Testing Checklist:**
 
