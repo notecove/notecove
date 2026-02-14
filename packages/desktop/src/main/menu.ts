@@ -74,7 +74,6 @@ export function createMenu(deps: MenuDependencies): void {
     database,
     webServerManager,
     windowStateManager,
-    projectWindowManager,
     selectedProfileId,
     createWindow,
     featureFlags,
@@ -663,57 +662,6 @@ export function createMenu(deps: MenuDependencies): void {
               { role: 'window' as const },
             ]
           : [{ role: 'close' as const }]),
-        { type: 'separator' as const },
-        {
-          label: 'Next Project Window',
-          accelerator: 'CmdOrCtrl+`',
-          click: () => {
-            if (!projectWindowManager) return;
-
-            const projectWindows = Array.from(projectWindowManager.getAllProjectWindows().values());
-            if (projectWindows.length === 0) return;
-
-            const focusedWindow = BrowserWindow.getFocusedWindow();
-            const currentIndex = projectWindows.findIndex((w) => w === focusedWindow);
-
-            // If no project window is focused or it's the last one, focus the first
-            // Otherwise, focus the next one
-            const nextIndex =
-              currentIndex === -1 || currentIndex === projectWindows.length - 1
-                ? 0
-                : currentIndex + 1;
-
-            const nextWindow = projectWindows[nextIndex];
-            if (nextWindow && !nextWindow.isDestroyed()) {
-              nextWindow.focus();
-            }
-          },
-        },
-        {
-          label: 'Previous Project Window',
-          accelerator: 'CmdOrCtrl+Shift+`',
-          click: () => {
-            if (!projectWindowManager) return;
-
-            const projectWindows = Array.from(projectWindowManager.getAllProjectWindows().values());
-            if (projectWindows.length === 0) return;
-
-            const focusedWindow = BrowserWindow.getFocusedWindow();
-            const currentIndex = projectWindows.findIndex((w) => w === focusedWindow);
-
-            // If no project window is focused or it's the first one, focus the last
-            // Otherwise, focus the previous one
-            const prevIndex =
-              currentIndex === -1 || currentIndex === 0
-                ? projectWindows.length - 1
-                : currentIndex - 1;
-
-            const prevWindow = projectWindows[prevIndex];
-            if (prevWindow && !prevWindow.isDestroyed()) {
-              prevWindow.focus();
-            }
-          },
-        },
         { type: 'separator' as const },
         {
           label: 'Start Fresh...',

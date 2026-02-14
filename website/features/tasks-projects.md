@@ -146,11 +146,6 @@ Linear list of all tasks with enhanced details:
 
 ### Window Management
 
-**Keyboard Shortcuts**:
-
-- `Cmd/Ctrl + ` ` - Cycle to next project window
-- `Cmd/Ctrl + Shift + ` ` - Cycle to previous project window
-
 **Window Cleanup**:
 
 - Deleting a project automatically closes its window
