@@ -293,7 +293,7 @@ Note: Copy attachment on cut/paste will be handled automatically by the existing
 
 ## Phase 3.7: Attachment Deletion Protocol
 
-**Status:** 🟨 In Progress (3.7.1 Done, 3.7.2 Done, 3.7.3 To Do)
+**Status:** 🟩 Done (3.7.1 Done, 3.7.2 Done, 3.7.3 Done)
 
 This section defines what happens when attachments are deleted or when their parent notes/tasks are deleted.
 
@@ -391,6 +391,7 @@ This section defines what happens when attachments are deleted or when their par
   - [x] 🟩 Update PLAN.md progress
 
 **Implementation Summary:**
+
 - Created `packages/desktop/src/main/services/note-deletion-service.ts`
 - Created `packages/desktop/src/main/services/task-deletion-service.ts`
 - Added bulk operations to AttachmentRepository
@@ -399,14 +400,36 @@ This section defines what happens when attachments are deleted or when their par
 
 ### 3.7.3: Orphaned Attachment Handling
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Handle case where attachment file is deleted manually (outside NoteCove)
-  - [ ] 🟥 Detect missing file when rendering attachment node
-  - [ ] 🟥 Show error state in TipTap node view
-  - [ ] 🟥 Allow user to delete broken attachment node
-  - [ ] 🟥 Write E2E tests for orphaned attachments
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Handle case where attachment file is deleted manually (outside NoteCove)
+  - [x] 🟩 Detect missing file when rendering attachment node
+    - IPC handlers check file existence with `fs.exists()`
+    - `handleGetThumbnailPath()` returns `null` if thumbnail doesn't exist
+    - `handleGetVideoPath()` returns `null` if video doesn't exist
+  - [x] 🟩 Show error state in TipTap node view
+    - PDF extension shows `.notecove-pdf-error` placeholder with "PDF not found" message
+    - Video extension shows `.notecove-video-error` placeholder with "Video not found" message
+    - Error states display when IPC handlers return `null` for missing files
+  - [x] 🟩 Allow user to delete broken attachment node
+    - Context menu works for all PDF/Video nodes regardless of file existence
+    - Delete option calls `onDelete()` callback which removes node from editor
+    - Soft deletes attachment in database (marks with `deleted_at` timestamp)
+  - [x] 🟩 Write E2E tests for orphaned attachments
+    - Created `e2e/orphaned-attachments.spec.ts` with 4 test cases
+    - Test: PDF file manually deleted shows error state
+    - Test: Orphaned PDF can be deleted via context menu
+    - Test: Video file manually deleted shows error state
+    - Test: Multiple orphaned attachments handled correctly
+  - [x] 🟩 Update PLAN.md progress
+
+**Implementation Summary:**
+
+- Error handling already existed in PDF and Video extensions
+- IPC handlers already check file existence before returning paths
+- Context menu delete functionality works for all nodes
+- Added comprehensive E2E test suite (4 tests)
+- Tests use programmatically generated minimal PDF/MP4 files (no binary fixtures)
 
 ---
 
