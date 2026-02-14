@@ -29,8 +29,8 @@ function createTestVideo(): Buffer {
 test.describe('Video Insertion', () => {
   let ctx: TestContext;
 
-  test.beforeEach(async ({ page }) => {
-    ctx = await setupTest(page);
+  test.beforeEach(async () => {
+    ctx = await setupTest();
   });
 
   test.afterEach(async () => {
@@ -39,7 +39,8 @@ test.describe('Video Insertion', () => {
     }
   });
 
-  test('should insert video attachment into note via IPC', async ({ page }) => {
+  test('should insert video attachment into note via IPC', async () => {
+    const { page } = ctx;
     // Create a note
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with video',
@@ -95,7 +96,8 @@ test.describe('Video Insertion', () => {
     expect(attachment.size).toBeGreaterThan(0);
   });
 
-  test('should insert video node into editor', async ({ page }) => {
+  test('should insert video node into editor', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with video node',
       content: '',
@@ -157,7 +159,8 @@ test.describe('Video Insertion', () => {
     expect(videoAttrs.filename).toBe('test-video.mp4');
   });
 
-  test('should load video player component', async ({ page }) => {
+  test('should load video player component', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with video player',
       content: '',
@@ -208,7 +211,8 @@ test.describe('Video Insertion', () => {
     await expect(errorPlaceholder).not.toBeVisible();
   });
 
-  test('should handle multiple video insertions', async ({ page }) => {
+  test('should handle multiple video insertions', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with multiple videos',
       content: '',
@@ -288,7 +292,8 @@ test.describe('Video Insertion', () => {
     expect(attrs2).toBe(attachmentId2);
   });
 
-  test('should persist video attachment after note reload', async ({ page }) => {
+  test('should persist video attachment after note reload', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with persistent video',
       content: '',
@@ -359,7 +364,8 @@ test.describe('Video Insertion', () => {
     expect(attachment.filename).toBe('persistent-video.mp4');
   });
 
-  test('should export video via IPC', async ({ page }) => {
+  test('should export video via IPC', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with exportable video',
       content: '',
@@ -397,7 +403,8 @@ test.describe('Video Insertion', () => {
     expect(videoPath).toContain('.mp4');
   });
 
-  test('should delete video attachment via IPC', async ({ page }) => {
+  test('should delete video attachment via IPC', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with deletable video',
       content: '',

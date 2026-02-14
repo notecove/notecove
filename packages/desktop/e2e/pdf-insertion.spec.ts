@@ -63,8 +63,8 @@ startxref
 test.describe('PDF Insertion', () => {
   let ctx: TestContext;
 
-  test.beforeEach(async ({ page }) => {
-    ctx = await setupTest(page);
+  test.beforeEach(async () => {
+    ctx = await setupTest();
   });
 
   test.afterEach(async () => {
@@ -73,7 +73,8 @@ test.describe('PDF Insertion', () => {
     }
   });
 
-  test('should insert PDF attachment into note via IPC', async ({ page }) => {
+  test('should insert PDF attachment into note via IPC', async () => {
+    const { page } = ctx;
     // Create a note
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with PDF',
@@ -129,7 +130,8 @@ test.describe('PDF Insertion', () => {
     expect(attachment.size).toBeGreaterThan(0);
   });
 
-  test('should insert PDF node into editor', async ({ page }) => {
+  test('should insert PDF node into editor', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with PDF node',
       content: '',
@@ -191,7 +193,8 @@ test.describe('PDF Insertion', () => {
     expect(pdfAttrs.pageCount).toBe('1');
   });
 
-  test('should load PDF thumbnail', async ({ page }) => {
+  test('should load PDF thumbnail', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with PDF thumbnail',
       content: '',
@@ -247,7 +250,8 @@ test.describe('PDF Insertion', () => {
     await expect(errorPlaceholder).not.toBeVisible();
   });
 
-  test('should handle multiple PDF insertions', async ({ page }) => {
+  test('should handle multiple PDF insertions', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with multiple PDFs',
       content: '',
@@ -330,7 +334,8 @@ test.describe('PDF Insertion', () => {
     expect(filename2).toBe('document2.pdf');
   });
 
-  test('should persist PDF attachment after note reload', async ({ page }) => {
+  test('should persist PDF attachment after note reload', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with persistent PDF',
       content: '',
@@ -399,7 +404,8 @@ test.describe('PDF Insertion', () => {
     expect(attachment.filename).toBe('persistent.pdf');
   });
 
-  test('should get PDF path via IPC', async ({ page }) => {
+  test('should get PDF path via IPC', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with PDF path',
       content: '',
@@ -437,7 +443,8 @@ test.describe('PDF Insertion', () => {
     expect(pdfPath).toContain('.pdf');
   });
 
-  test('should delete PDF attachment via IPC', async ({ page }) => {
+  test('should delete PDF attachment via IPC', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with deletable PDF',
       content: '',
@@ -496,7 +503,8 @@ test.describe('PDF Insertion', () => {
     expect(typeof attachment.deleted_at).toBe('number');
   });
 
-  test('should display page count in PDF node', async ({ page }) => {
+  test('should display page count in PDF node', async () => {
+    const { page } = ctx;
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with page count',
       content: '',

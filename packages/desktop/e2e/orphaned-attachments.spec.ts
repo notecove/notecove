@@ -78,8 +78,8 @@ function createTestVideo(): Buffer {
 test.describe('Orphaned Attachment Handling', () => {
   let ctx: TestContext;
 
-  test.beforeEach(async ({ page }) => {
-    ctx = await setupTest(page);
+  test.beforeEach(async () => {
+    ctx = await setupTest();
   });
 
   test.afterEach(async () => {
@@ -88,7 +88,8 @@ test.describe('Orphaned Attachment Handling', () => {
     }
   });
 
-  test('should show error state when PDF file is manually deleted', async ({ page }) => {
+  test('should show error state when PDF file is manually deleted', async () => {
+    const { page } = ctx;
     // Create a note with a PDF attachment
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with PDF',
@@ -188,7 +189,8 @@ test.describe('Orphaned Attachment Handling', () => {
     await expect(errorPlaceholder).toContainText('PDF not found');
   });
 
-  test('should allow deleting orphaned PDF via context menu', async ({ page }) => {
+  test('should allow deleting orphaned PDF via context menu', async () => {
+    const { page } = ctx;
     // Create a note with a PDF attachment
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with orphaned PDF',
@@ -282,7 +284,8 @@ test.describe('Orphaned Attachment Handling', () => {
     expect(attachment.deleted_at).toBeTruthy();
   });
 
-  test('should show error state when video file is manually deleted', async ({ page }) => {
+  test('should show error state when video file is manually deleted', async () => {
+    const { page } = ctx;
     // Create a note with a video attachment
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with video',
@@ -367,7 +370,8 @@ test.describe('Orphaned Attachment Handling', () => {
     await expect(errorPlaceholder).toContainText('Video not found');
   });
 
-  test('should handle multiple orphaned attachments', async ({ page }) => {
+  test('should handle multiple orphaned attachments', async () => {
+    const { page } = ctx;
     // Create a note with multiple attachments
     const { noteId } = await createNoteViaAPI(ctx, {
       title: 'Note with multiple attachments',
