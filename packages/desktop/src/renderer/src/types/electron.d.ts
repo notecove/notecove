@@ -712,6 +712,53 @@ declare global {
         pickAndSaveForTask: (sdId: string, taskId: string) => Promise<string[]>;
       };
 
+      attachment: {
+        getPdfPath: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<string | null>;
+        getThumbnailPath: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<string | null>;
+        addPdf: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          filePath: string
+        ) => Promise<{
+          attachmentId: string;
+          filename: string;
+          metadataFilename: string;
+          pageCount: number | null;
+          pdfTitle: string | null;
+          pdfAuthor: string | null;
+        }>;
+        pickAndAddPdf: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string
+        ) => Promise<{
+          attachmentId: string;
+          filename: string;
+          metadataFilename: string;
+          pageCount: number | null;
+          pdfTitle: string | null;
+          pdfAuthor: string | null;
+        } | null>;
+        exportPdf: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<boolean>;
+        deletePdf: (attachmentId: string) => Promise<void>;
+      };
+
       comment: {
         getThreads: (noteId: string) => Promise<CommentThread[]>;
         addThread: (

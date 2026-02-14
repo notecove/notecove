@@ -338,6 +338,15 @@ export const browserApiStub: typeof window.electronAPI = {
     pickAndSaveForTask: notImplemented('media.pickAndSaveForTask'),
   },
 
+  attachment: {
+    getPdfPath: notImplemented('attachment.getPdfPath'),
+    getThumbnailPath: notImplemented('attachment.getThumbnailPath'),
+    addPdf: notImplemented('attachment.addPdf'),
+    pickAndAddPdf: notImplemented('attachment.pickAndAddPdf'),
+    exportPdf: notImplemented('attachment.exportPdf'),
+    deletePdf: notImplemented('attachment.deletePdf'),
+  },
+
   inspector: {
     listSDContents: notImplemented('inspector.listSDContents'),
     readFileInfo: notImplemented('inspector.readFileInfo'),

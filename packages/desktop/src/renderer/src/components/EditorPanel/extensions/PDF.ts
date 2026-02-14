@@ -39,6 +39,10 @@ export interface NotecovePDFOptions {
   HTMLAttributes: Record<string, unknown>;
   /** Callback when PDF is clicked (opens viewer) */
   onOpenViewer?: (attachmentId: string, sdId: string) => void;
+  /** Get current item type (note or task) */
+  getItemType?: () => 'note' | 'task';
+  /** Get current item ID (note ID or task ID) */
+  getItemId?: () => string | null;
 }
 
 // Extend TipTap's Commands interface
@@ -71,10 +75,11 @@ export const NotecovePDF = Node.create<NotecovePDFOptions>({
 
   draggable: true, // Can be dragged to reorder
 
-  addOptions() {
+  addOptions(): NotecovePDFOptions {
     return {
       HTMLAttributes: {},
-      onOpenViewer: undefined,
+      getItemType: () => 'note' as 'note' | 'task',
+      getItemId: () => null,
     };
   },
 
@@ -245,11 +250,18 @@ export const NotecovePDF = Node.create<NotecovePDFOptions>({
         if (hasLoadedThumbnail) return;
 
         try {
-          // Get the current note ID from editor state
-          // TODO: Need to determine itemType (note vs task) and itemId
-          // For now, assume it's a note - will need to be passed via context
-          const itemType = 'note'; // TODO: Get from editor context
-          const itemId = ''; // TODO: Get from editor context (current note ID)
+          // Get current item context from extension options
+          const itemType = this.options.getItemType ? this.options.getItemType() : 'note';
+          const itemId = this.options.getItemId ? this.options.getItemId() : null;
+
+          if (!itemId) {
+            console.warn('[NotecovePDF] Cannot load thumbnail: no item ID');
+            thumbnail.style.display = 'none';
+            thumbnailPlaceholder.style.display = '';
+            errorPlaceholder.style.display = 'none';
+            hasLoadedThumbnail = true;
+            return;
+          }
 
           // Get thumbnail path via IPC
           const thumbnailPath = await window.electronAPI.attachment.getThumbnailPath(

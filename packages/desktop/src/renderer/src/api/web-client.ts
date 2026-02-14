@@ -1139,6 +1139,15 @@ export const webClient: typeof window.electronAPI = {
     pickAndSaveForTask: browserNotAvailable('media.pickAndSaveForTask'),
   },
 
+  attachment: {
+    getPdfPath: browserNotAvailable('attachment.getPdfPath'),
+    getThumbnailPath: browserNotAvailable('attachment.getThumbnailPath'),
+    addPdf: browserNotAvailable('attachment.addPdf'),
+    pickAndAddPdf: browserNotAvailable('attachment.pickAndAddPdf'),
+    exportPdf: browserNotAvailable('attachment.exportPdf'),
+    deletePdf: browserNotAvailable('attachment.deletePdf'),
+  },
+
   // Inspector is not available in web mode (desktop-only feature)
   inspector: {
     listSDContents: () => {

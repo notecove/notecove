@@ -58,6 +58,10 @@ export interface EditorExtensionCallbacks {
   onEmojiPickerOpen: () => void;
   /** Called when a PDF attachment is clicked to open viewer */
   onPDFOpen?: (attachmentId: string, sdId: string) => void;
+  /** Get current item type (note or task) */
+  getItemType?: () => 'note' | 'task';
+  /** Get current item ID (note ID or task ID) */
+  getItemId?: () => string | null;
 }
 
 /**
@@ -137,7 +141,9 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     NotecoveImage,
     // Add NotecovePDF extension for PDF attachments
     NotecovePDF.configure({
-      onOpenViewer: callbacks.onPDFOpen,
+      ...(callbacks.onPDFOpen && { onOpenViewer: callbacks.onPDFOpen }),
+      ...(callbacks.getItemType && { getItemType: callbacks.getItemType }),
+      ...(callbacks.getItemId && { getItemId: callbacks.getItemId }),
     }),
     // Add OEmbedUnfurl extension for link preview cards
     OEmbedUnfurl,

@@ -52,6 +52,7 @@ import {
 import { useTaskLinkPreview } from './useTaskLinkPreview';
 import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
 import { ImageLightbox } from './ImageLightbox';
+import { PDFViewerWrapper, openPDFViewer } from './PDFViewerWrapper';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { ImageContextMenu } from './ImageContextMenu';
@@ -350,8 +351,23 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
           setEmojiAutocompleteRange(range);
         }
       },
+      onPDFOpen: (attachmentId: string, sdId: string) => {
+        console.log('[PDF] Opening PDF viewer:', { attachmentId, sdId, noteId });
+        if (!noteId) {
+          console.error('[PDF] Cannot open PDF: no active note');
+          return;
+        }
+        openPDFViewer({
+          attachmentId,
+          sdId,
+          itemType: 'note', // TODO: Detect if this is a task
+          itemId: noteId,
+        });
+      },
+      getItemType: () => 'note' as const, // TODO: Detect if this is a task
+      getItemId: () => noteIdRef.current,
     }),
-    [onNavigateToNote, onCommentClick]
+    [onNavigateToNote, onCommentClick, noteId]
   );
 
   // Get configured extensions using the callbacks
@@ -1514,6 +1530,8 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       )}
       {/* Image lightbox - renders via portal */}
       <ImageLightbox />
+      {/* PDF viewer - renders in modal */}
+      <PDFViewerWrapper />
       {/* Image context menu */}
       <ImageContextMenu />
       {/* Table size picker dialog */}
