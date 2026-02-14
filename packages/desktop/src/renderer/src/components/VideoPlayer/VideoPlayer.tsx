@@ -191,9 +191,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     const handleError = () => {
       setHasError(true);
       setIsLoading(false);
-      const errorMsg = video.error
-        ? `Video error: ${video.error.message}`
-        : 'Failed to load video';
+      const errorMsg = video.error ? `Video error: ${video.error.message}` : 'Failed to load video';
       setErrorMessage(errorMsg);
       if (onError) {
         onError(new Error(errorMsg));
@@ -281,10 +279,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         case 'ArrowRight':
           e.preventDefault();
           if (videoRef.current) {
-            videoRef.current.currentTime = Math.min(
-              duration,
-              videoRef.current.currentTime + 5
-            );
+            videoRef.current.currentTime = Math.min(duration, videoRef.current.currentTime + 5);
           }
           break;
         case 'ArrowUp':
@@ -356,7 +351,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       >
         <video
           ref={videoRef}
-          src={`file://${videoPath}`}
+          src={`nc-video://${videoPath}`}
           autoPlay={autoPlay}
           loop={loop}
           style={{

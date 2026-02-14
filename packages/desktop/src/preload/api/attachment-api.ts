@@ -192,13 +192,9 @@ export const attachmentApi = {
     sdId: string,
     attachmentId: string
   ): Promise<string | null> =>
-    ipcRenderer.invoke(
-      'attachment:getVideoPath',
-      itemType,
-      itemId,
-      sdId,
-      attachmentId
-    ) as Promise<string | null>,
+    ipcRenderer.invoke('attachment:getVideoPath', itemType, itemId, sdId, attachmentId) as Promise<
+      string | null
+    >,
 
   /**
    * Get video thumbnail as data URL

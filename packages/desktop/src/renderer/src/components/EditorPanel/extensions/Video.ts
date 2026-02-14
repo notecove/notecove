@@ -289,7 +289,8 @@ export const NotecoveVideo = Node.create<NotecoveVideoOptions>({
           currentVideoPath = videoPath;
 
           // Check if node is selected
-          const isSelected = editor.state.selection.from <= (getPos() ?? -1) &&
+          const isSelected =
+            editor.state.selection.from <= (getPos() ?? -1) &&
             (getPos() ?? -1) < editor.state.selection.to;
 
           // Render VideoPlayer component using React

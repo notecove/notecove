@@ -19,8 +19,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as MP4Box from 'mp4box';
-import { FFmpeg } from '@ffmpeg/ffmpeg';
-import { fetchFile } from '@ffmpeg/util';
+import type { MP4BoxBuffer } from 'mp4box';
 import type { Database } from '@notecove/shared';
 import {
   MediaStorage,
@@ -76,86 +75,25 @@ interface VideoMetadata {
  * Handles video file storage and metadata extraction
  */
 export class VideoStorageService {
-  private ffmpeg: FFmpeg | null = null;
-  private ffmpegLoading: Promise<void> | null = null;
-
   constructor(
     private readonly database: Database,
     private readonly getActivityLogger?: (sdId: string) => ActivityLogger | undefined
   ) {}
 
   /**
-   * Load FFmpeg WASM (lazy loaded on first use)
-   */
-  private async loadFFmpeg(): Promise<FFmpeg> {
-    if (this.ffmpeg) {
-      return this.ffmpeg;
-    }
-
-    // If already loading, wait for it
-    if (this.ffmpegLoading) {
-      await this.ffmpegLoading;
-      return this.ffmpeg!;
-    }
-
-    // Start loading
-    this.ffmpegLoading = (async () => {
-      console.log('[Video Storage] Loading FFmpeg WASM...');
-      this.ffmpeg = new FFmpeg();
-      await this.ffmpeg.load();
-      console.log('[Video Storage] FFmpeg WASM loaded');
-    })();
-
-    await this.ffmpegLoading;
-    return this.ffmpeg!;
-  }
-
-  /**
    * Generate thumbnail for a video file
-   * Extracts a frame from the middle of the video using FFmpeg WASM
+   * TODO: Implement thumbnail generation with fluent-ffmpeg or native solution
+   * Currently a no-op placeholder that returns false
    * @param videoPath Path to video file
    * @param outputPath Path where thumbnail should be saved
-   * @returns True if successful, false otherwise
+   * @returns False (not implemented yet)
    */
-  async generateThumbnail(videoPath: string, outputPath: string): Promise<boolean> {
-    try {
-      const ffmpeg = await this.loadFFmpeg();
-
-      // Read video file
-      const inputData = await fetchFile(videoPath);
-      await ffmpeg.writeFile('input.mp4', inputData);
-
-      // Extract frame from middle of video (-ss 50% seeks to halfway point)
-      // -vframes 1 extracts a single frame
-      // -q:v 2 sets quality (1-31, 2 is very high quality)
-      await ffmpeg.exec([
-        '-i',
-        'input.mp4',
-        '-ss',
-        '00:00:01', // 1 second in (avoids black frames at start)
-        '-vframes',
-        '1',
-        '-q:v',
-        '2',
-        'thumbnail.jpg',
-      ]);
-
-      // Read generated thumbnail
-      const thumbnailData = await ffmpeg.readFile('thumbnail.jpg');
-
-      // Write to output path
-      await fs.writeFile(outputPath, thumbnailData as Uint8Array);
-
-      // Clean up FFmpeg virtual filesystem
-      await ffmpeg.deleteFile('input.mp4');
-      await ffmpeg.deleteFile('thumbnail.jpg');
-
-      console.log(`[Video Storage] Generated thumbnail: ${outputPath}`);
-      return true;
-    } catch (error) {
-      console.error('[Video Storage] Failed to generate video thumbnail:', error);
-      return false;
-    }
+  generateThumbnail(videoPath: string, outputPath: string): Promise<boolean> {
+    console.log(
+      '[Video Storage] Thumbnail generation not yet implemented (requires fluent-ffmpeg)',
+      { videoPath, outputPath }
+    );
+    return Promise.resolve(false);
   }
 
   /**
@@ -167,10 +105,6 @@ export class VideoStorageService {
   async extractVideoMetadata(filePath: string): Promise<VideoMetadata> {
     try {
       const buffer = await fs.readFile(filePath);
-      const arrayBuffer = buffer.buffer.slice(
-        buffer.byteOffset,
-        buffer.byteOffset + buffer.byteLength
-      );
 
       return new Promise<VideoMetadata>((resolve) => {
         const mp4boxFile = MP4Box.createFile();
@@ -206,11 +140,23 @@ export class VideoStorageService {
           }
         };
 
+        // Convert Node.js Buffer to MP4BoxBuffer
+        // Create ArrayBuffer and copy data
+        const arrayBuffer = new ArrayBuffer(buffer.length);
+        const view = new Uint8Array(arrayBuffer);
+        for (let i = 0; i < buffer.length; ++i) {
+          view[i] = buffer[i]!;
+        }
+
+        // Create MP4BoxBuffer with fileStart property
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-explicit-any
+        const mp4boxBuffer: MP4BoxBuffer = (MP4Box as any).MP4BoxBuffer.fromArrayBuffer(
+          arrayBuffer,
+          0
+        );
+
         // Feed file data to mp4box
-        const uint8Array = new Uint8Array(arrayBuffer);
-        (uint8Array as any).fileStart = 0;
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        mp4boxFile.appendBuffer(uint8Array as any);
+        mp4boxFile.appendBuffer(mp4boxBuffer);
         mp4boxFile.flush();
       });
     } catch (error) {

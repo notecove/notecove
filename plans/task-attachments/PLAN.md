@@ -274,16 +274,20 @@ Note: Copy attachment on cut/paste will be handled automatically by the existing
 
 ### 3.6: Video File Picker Integration
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Add video file picker to editor toolbar/menu
-  - [ ] 🟥 Update `packages/desktop/src/renderer/src/components/EditorPanel/EditorToolbar.tsx`
-  - [ ] 🟥 Add "Insert Video" button/menu item
-  - [ ] 🟥 Trigger file picker dialog (filter: `.mp4`, `.webm`, `.mov`)
-  - [ ] 🟥 Call IPC handler to store video
-  - [ ] 🟥 Insert video node into editor
+- [x] 🟩 Add video file picker to editor toolbar/menu
+  - [x] 🟩 Update `packages/desktop/src/renderer/src/components/EditorPanel/EditorToolbar.tsx`
+  - [x] 🟩 Add "Insert Video" button/menu item
+  - [x] 🟩 Trigger file picker dialog (filter: `.mp4`, `.webm`, `.mov`)
+  - [x] 🟩 Call IPC handler to store video
+  - [x] 🟩 Insert video node into editor
+  - [x] 🟩 Created custom `nc-video://` protocol handler for secure video streaming
+  - [x] 🟩 Fixed MP4Box buffer conversion for metadata extraction
+  - [x] 🟩 Removed problematic @ffmpeg dependencies
+  - [x] 🟩 All CI checks passing (format, lint, typecheck, test)
   - [ ] 🟥 Write E2E test for video insertion
-  - [ ] 🟥 Update PLAN.md progress
+  - [x] 🟩 Update PLAN.md progress
 
 ---
 

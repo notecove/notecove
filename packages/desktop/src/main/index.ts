@@ -65,10 +65,14 @@ import {
 import { ensureDefaultNote } from './note-init';
 import { discoverNewNotes } from './note-discovery';
 import { getSelectedProfileMode, setSelectedProfileMode } from './profile-state';
+import { registerProtocolHandlers, setupProtocolHandlers } from './protocol-handlers';
 
 // Set the app name early, before any Electron APIs that depend on it are called.
 // This ensures menus show "NoteCove" instead of the package.json name "@notecove/desktop".
 app.setName('NoteCove');
+
+// Register custom protocols (must be done before app is ready)
+registerProtocolHandlers();
 
 // Disable crash reporter dialogs in test mode to prevent blocking e2e tests
 if (process.env['NODE_ENV'] === 'test') {
@@ -260,6 +264,9 @@ function createMenu(): void {
 
 void app.whenReady().then(async () => {
   try {
+    // Set up custom protocol handlers (nc-video://, etc.)
+    setupProtocolHandlers();
+
     // Hide dock icon in headless/test mode to prevent visual artifacts during E2E tests
     if (process.env['E2E_HEADLESS'] === '1' || process.env['NODE_ENV'] === 'test') {
       app.dock?.hide();

@@ -41,7 +41,7 @@ describe('VideoPlayer', () => {
 
       const video = document.querySelector('video');
       expect(video).toBeInTheDocument();
-      expect(video).toHaveAttribute('src', `file://${defaultProps.videoPath}`);
+      expect(video).toHaveAttribute('src', `nc-video://${defaultProps.videoPath}`);
     });
 
     it('renders filename caption', () => {
@@ -57,9 +57,7 @@ describe('VideoPlayer', () => {
     });
 
     it('applies custom width and height', () => {
-      const { container } = render(
-        <VideoPlayer {...defaultProps} width={800} height={450} />
-      );
+      const { container } = render(<VideoPlayer {...defaultProps} width={800} height={450} />);
 
       const wrapper = container.firstChild as HTMLElement;
       expect(wrapper).toHaveStyle({ width: '800px' });

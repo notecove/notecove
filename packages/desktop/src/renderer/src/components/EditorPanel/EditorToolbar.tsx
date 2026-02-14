@@ -24,6 +24,7 @@ import {
   Link,
   AddPhotoAlternate,
   PictureAsPdf,
+  Videocam,
   TableChart,
   // Table manipulation icons
   AddCircleOutline,
@@ -66,6 +67,11 @@ export interface EditorToolbarProps {
    * Opens file picker to select and attach PDF
    */
   onPDFButtonClick?: () => void;
+  /**
+   * Callback when the video button is clicked
+   * Opens file picker to select and attach video
+   */
+  onVideoButtonClick?: () => void;
   /**
    * Callback when the table button is clicked
    * Called with the button element for popover positioning
@@ -131,6 +137,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   onLinkButtonClick,
   onImageButtonClick,
   onPDFButtonClick,
+  onVideoButtonClick,
   onTableButtonClick,
   onEmojiButtonClick,
   onCommentButtonClick,
@@ -225,6 +232,15 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const handlePDFClick = () => {
     if (onPDFButtonClick) {
       onPDFButtonClick();
+    }
+  };
+
+  /**
+   * Handle video button click
+   */
+  const handleVideoClick = () => {
+    if (onVideoButtonClick) {
+      onVideoButtonClick();
     }
   };
 
@@ -444,6 +460,17 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           data-testid="pdf-button"
         >
           <PictureAsPdf fontSize="small" />
+        </IconButton>
+      </Tooltip>
+
+      <Tooltip title="Insert video">
+        <IconButton
+          size="small"
+          onClick={handleVideoClick}
+          aria-label="Insert video"
+          data-testid="video-button"
+        >
+          <Videocam fontSize="small" />
         </IconButton>
       </Tooltip>
 

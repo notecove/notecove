@@ -1374,6 +1374,56 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   };
 
   /**
+   * Handle video button click from toolbar
+   * Opens file picker and inserts selected video
+   */
+  const handleVideoButtonClick = async () => {
+    if (!editor || !noteId) return;
+
+    try {
+      // Get the active SD
+      const sdId = await window.electronAPI.sd.getActive();
+      if (!sdId) {
+        console.error('[TipTapEditor] No active SD, cannot pick video');
+        return;
+      }
+
+      // Open file picker and save selected video
+      const videoData = await window.electronAPI.attachment.pickAndAddVideo('note', noteId, sdId);
+
+      if (!videoData) {
+        // User canceled or no valid video selected
+        return;
+      }
+
+      // Insert video node
+      // TipTap 3: editor.view throws if not mounted yet (shouldn't happen in click handler)
+      let state, dispatch;
+      try {
+        ({ state, dispatch } = editor.view);
+      } catch {
+        console.error('[TipTapEditor] Editor view not available');
+        return;
+      }
+      const videoNode = state.schema.nodes['notecoveVideo'];
+      if (!videoNode) return;
+
+      const { tr } = state;
+      const node = videoNode.create({
+        attachmentId: videoData.attachmentId,
+        sdId,
+        filename: videoData.filename,
+      });
+      const newTr = tr.replaceSelectionWith(node);
+      dispatch(newTr);
+
+      console.log('[TipTapEditor] Inserted video from toolbar button:', videoData.filename);
+    } catch (err) {
+      console.error('[TipTapEditor] Failed to pick and insert video:', err);
+    }
+  };
+
+  /**
    * Handle table button click from toolbar
    * Opens the table size picker dialog
    */
@@ -1490,6 +1540,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         onLinkButtonClick={handleLinkButtonClick}
         onImageButtonClick={() => void handleImageButtonClick()}
         onPDFButtonClick={() => void handlePDFButtonClick()}
+        onVideoButtonClick={() => void handleVideoButtonClick()}
         onTableButtonClick={handleTableButtonClick}
         onEmojiButtonClick={handleEmojiButtonClick}
         onCommentButtonClick={handleCommentButtonClick}
