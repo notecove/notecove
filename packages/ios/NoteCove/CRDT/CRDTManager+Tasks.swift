@@ -605,28 +605,55 @@ extension CRDTManager {
     ///   - title: The new title
     /// - Throws: CRDTError if update fails
     func updateTaskTitle(taskId: String, title: String) throws {
+        NSLog("[CRDTManager+Tasks] updateTaskTitle called for task: \(taskId), title: '\(title)'")
+
         guard isInitialized, let bridge = bridge else {
+            NSLog("[CRDTManager+Tasks] ERROR: Bridge not initialized")
             throw CRDTError.bridgeNotInitialized
         }
 
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
+            NSLog("[CRDTManager+Tasks] ERROR: No active storage directory")
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
         // Load task if not already open
         let wasOpen = isTaskOpen(taskId: taskId)
+        NSLog("[CRDTManager+Tasks] Task was already open: \(wasOpen)")
         if !wasOpen {
+            NSLog("[CRDTManager+Tasks] Loading task state...")
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
 
         // Call bridge method to update title
-        guard let result = bridge.invokeMethod("updateTaskTitle", withArguments: [taskId, title]),
-              let dict = result.toDictionary() as? [String: Any],
-              let updateBase64 = dict["updateBase64"] as? String else {
+        NSLog("[CRDTManager+Tasks] Calling bridge.invokeMethod('updateTaskTitle', args: [\(taskId), '\(title)'])")
+        guard let result = bridge.invokeMethod("updateTaskTitle", withArguments: [taskId, title]) else {
+            NSLog("[CRDTManager+Tasks] ERROR: invokeMethod returned nil")
+            if let exception = jsContext?.exception {
+                NSLog("[CRDTManager+Tasks] JavaScript exception: \(exception.toString() ?? "unknown")")
+            }
             if !wasOpen { closeTask(taskId: taskId) }
-            throw CRDTError.javaScriptError("Failed to update task title")
+            throw CRDTError.javaScriptError("Failed to update task title - invokeMethod returned nil")
         }
+
+        NSLog("[CRDTManager+Tasks] Bridge returned result: \(result)")
+
+        guard let dict = result.toDictionary() as? [String: Any] else {
+            NSLog("[CRDTManager+Tasks] ERROR: Could not convert result to dictionary")
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to update task title - result not a dictionary")
+        }
+
+        NSLog("[CRDTManager+Tasks] Result dictionary: \(dict)")
+
+        guard let updateBase64 = dict["updateBase64"] as? String else {
+            NSLog("[CRDTManager+Tasks] ERROR: No updateBase64 in result dictionary")
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to update task title - no updateBase64")
+        }
+
+        NSLog("[CRDTManager+Tasks] Got updateBase64, length: \(updateBase64.count)")
 
         if let exception = jsContext?.exception {
             let message = exception.toString() ?? "Unknown error"
