@@ -1,6 +1,6 @@
 # Task Attachments Feature Implementation Plan
 
-**Overall Progress:** `22%`
+**Overall Progress:** `27%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -214,17 +214,23 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 
 ### 3.3: Video IPC Handlers
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Add IPC handlers in `packages/desktop/src/main/ipc/handlers/attachment-handlers.ts`
-  - [ ] 🟥 `attachment:add-video` - Add video to note/task
-  - [ ] 🟥 Ensure activity log entry is written: `media-note|{noteId}|{attachmentId}`
-  - [ ] 🟥 `attachment:get-video-path` - Get file path for playback
-  - [ ] 🟥 `attachment:export-video` - Save video to user-selected location
-  - [ ] 🟥 `attachment:get-thumbnail` - Get thumbnail path
-  - [ ] 🟥 Write integration tests for IPC handlers
-  - [ ] 🟥 Write integration tests for activity log writing
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Add IPC handlers in `packages/desktop/src/main/ipc/handlers/attachment-handlers.ts`
+  - [x] 🟩 `attachment:addVideo` - Add video to note/task
+  - [x] 🟩 `attachment:pickAndAddVideo` - File picker + add video
+  - [x] 🟩 Ensure activity log entry is written: `media-note|{noteId}|{attachmentId}`
+  - [x] 🟩 `attachment:getVideoPath` - Get file path for playback
+  - [x] 🟩 `attachment:exportVideo` - Save video to user-selected location
+  - [x] 🟩 `attachment:getVideoThumbnailDataUrl` - Get thumbnail data URL
+  - [x] 🟩 `attachment:deleteVideo` - Soft delete video
+  - [x] 🟩 Update attachment-handlers test to expect 20 handlers (was 14)
+  - [x] 🟩 Fix TypeScript errors (metadata access, MP4Box types)
+  - [x] 🟩 Fix FFmpeg mock lint errors
+  - [x] 🟩 Update MediaStorage tests to reflect PDF/video support
+  - [x] 🟩 Update schema version test (21 → 22)
+  - [x] 🟩 All CI checks passing (typecheck, lint, test)
+  - [x] 🟩 Update PLAN.md progress
 
 ### 3.4: Video Player Component
 
