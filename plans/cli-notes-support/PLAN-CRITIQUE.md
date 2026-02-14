@@ -11,6 +11,7 @@ This document provides a critical review of the CLI notes support implementation
 ### Phase 9.1: Basic Note Commands
 
 **Current Order:**
+
 1. Extend CLI Authorization Structure
 2. Add Note Endpoints to CLI Server
 3. Extend CLI API Client
@@ -23,10 +24,12 @@ This document provides a critical review of the CLI notes support implementation
 ✅ **No ordering problems** - Dependencies flow correctly (auth → endpoints → client → commands → tests)
 
 **Optimization opportunity:**
+
 - Could start testing endpoints with curl/Postman before CLI commands are built
 - Faster feedback: Build endpoints → test manually → build client/commands
 
 **Recommendation:** Add explicit task for manual endpoint testing after step 2:
+
 ```
 2. Add Note Endpoints to CLI Server
 2a. Manual endpoint testing with curl (smoke test)
@@ -38,6 +41,7 @@ This document provides a critical review of the CLI notes support implementation
 ### Phase 9.2: Search and Advanced Features
 
 **Current Order:**
+
 1. Unified Search Endpoint
 2. Search CLI Command
 3. Open in Desktop App
@@ -51,6 +55,7 @@ This document provides a critical review of the CLI notes support implementation
 The plan says: "Add endpoint: POST /cli/open" and "Implement window focus and navigation logic"
 
 **Questions:**
+
 - Does window management infrastructure exist in desktop app?
 - Can we programmatically focus windows and navigate to notes?
 - Is there existing code to scroll to sections/headings?
@@ -58,6 +63,7 @@ The plan says: "Add endpoint: POST /cli/open" and "Implement window focus and na
 **Risk:** This could be more complex than anticipated if window management doesn't exist.
 
 **Recommendation:** Add discovery task at start of this phase:
+
 ```
 3. Open in Desktop App
    3a. Verify window management capabilities exist
@@ -69,6 +75,7 @@ The plan says: "Add endpoint: POST /cli/open" and "Implement window focus and na
 ⚠️ **External Editor is complex enough to be its own sub-phase**
 
 External editor involves:
+
 - Finding $EDITOR (platform-specific)
 - Temp file management
 - Editor process lifecycle
@@ -82,6 +89,7 @@ External editor involves:
 ### Phase 9.3: Folder Commands
 
 **Current Order:**
+
 1. Folder Endpoints
 2. Folder API Client Methods
 3. Folder CLI Commands
@@ -95,6 +103,7 @@ External editor involves:
 Tree rendering could be tested early with mock data before full integration.
 
 **Recommendation:** Add task for tree rendering utility testing:
+
 ```
 3. Folder CLI Commands
    3a. Implement tree rendering utility
@@ -107,6 +116,7 @@ Tree rendering could be tested early with mock data before full integration.
 ### Phase 9.4: Agent Documentation
 
 **Current Order:**
+
 1. Documentation Generator
 2. Documentation Content
 3. Tests
@@ -122,6 +132,7 @@ Tree rendering could be tested early with mock data before full integration.
 ### Phase 9.5: Properties and Metadata
 
 **Current Order:**
+
 1. Define Metadata Types
 2. CLI Endpoints for Metadata
 3. CLI Commands for Metadata
@@ -137,6 +148,7 @@ Tree rendering could be tested early with mock data before full integration.
 The plan defines types and tables but doesn't mention creating migrations. This must happen BEFORE endpoints.
 
 **Correct order should be:**
+
 ```
 1. Define Metadata Types
 2. Create database migrations (labels, custom_fields tables)
@@ -152,6 +164,7 @@ The plan defines types and tables but doesn't mention creating migrations. This 
 ⚠️ **This phase is very large**
 
 Phase 9.5 includes:
+
 - New database schema (2 tables: labels, custom_fields)
 - 9 new CLI endpoints (tags, labels, fields)
 - 9 new CLI commands
@@ -160,6 +173,7 @@ Phase 9.5 includes:
 - All corresponding tests
 
 **Recommendation:** Split into two phases:
+
 - **Phase 9.5a:** Labels and Custom Fields (CLI only)
 - **Phase 9.5b:** Desktop and iOS UI for Labels/Fields
 
@@ -172,6 +186,7 @@ Or even defer UI to a separate feature.
 ### Current Feedback Loops
 
 **Phase 9.1:**
+
 - Write endpoints → Write tests → See results
 - **First interactive test:** After CLI commands are done
 
@@ -180,17 +195,20 @@ Or even defer UI to a separate feature.
 ### Improved Feedback Loop
 
 **Proposed approach:**
+
 1. **Endpoint implementation** → Manual curl test (immediate feedback)
 2. **Client implementation** → Unit test client methods
 3. **CLI commands** → Interactive CLI testing
 4. **E2E tests** → Full integration verification
 
 **Tools needed for fast feedback:**
+
 - Sample curl commands for each endpoint (add to plan)
 - Script to set up test data
 - Debug logging in CLI server
 
 **Recommendation:** Add "Development Tools" section to plan:
+
 ```
 ## Development Tools (Build Early)
 
@@ -227,6 +245,7 @@ Or even defer UI to a separate feature.
 **Missing from plan:**
 
 1. **CLI Debug Command**
+
    ```bash
    notecove debug
    # Shows:
@@ -237,6 +256,7 @@ Or even defer UI to a separate feature.
    ```
 
 2. **Verbose Logging**
+
    ```bash
    notecove --verbose note list
    # Shows:
@@ -256,6 +276,7 @@ Or even defer UI to a separate feature.
    ```
 
 **Recommendation:** Add Phase 9.0 (Debug Infrastructure):
+
 ```
 ## Phase 9.0: Debug Infrastructure
 
@@ -273,6 +294,7 @@ Or even defer UI to a separate feature.
 ### 1. Database Migrations
 
 **Missing:** Explicit migration creation and testing for:
+
 - `labels` table
 - `note_labels` table
 - `custom_fields` table
@@ -280,6 +302,7 @@ Or even defer UI to a separate feature.
 **Impact:** HIGH - Can't implement Phase 9.5 without migrations
 
 **Recommendation:** Add to Phase 9.5:
+
 ```
 9.5.1: Define Metadata Types
 9.5.2: Create and Test Database Migrations
@@ -296,12 +319,14 @@ Or even defer UI to a separate feature.
 ### 2. Backwards Compatibility
 
 **Missing:** What happens when:
+
 - Old CLI client talks to new server (with labels)?
 - New CLI client talks to old server (without labels)?
 
 **Impact:** MEDIUM - Could cause errors or confusion
 
 **Recommendation:** Add to plan:
+
 ```
 ## Backwards Compatibility
 
@@ -313,6 +338,7 @@ Or even defer UI to a separate feature.
 ### 3. Performance Considerations
 
 **Missing:** What if user has:
+
 - 10,000+ notes?
 - 1,000+ folders?
 - Deep folder nesting (10+ levels)?
@@ -320,6 +346,7 @@ Or even defer UI to a separate feature.
 **Impact:** MEDIUM - Could cause slow CLI performance
 
 **Recommendation:** Add to plan:
+
 ```
 ## Performance Considerations
 
@@ -332,6 +359,7 @@ Or even defer UI to a separate feature.
 ### 4. Error Recovery
 
 **Missing:** What if:
+
 - CRDT write succeeds but SQLite update fails?
 - Network connection drops mid-operation?
 - External editor process crashes?
@@ -339,6 +367,7 @@ Or even defer UI to a separate feature.
 **Impact:** MEDIUM - Could lead to inconsistent state
 
 **Recommendation:** Add to plan:
+
 ```
 ## Error Recovery
 
@@ -351,6 +380,7 @@ Or even defer UI to a separate feature.
 ### 5. Security Audit
 
 **Missing:** Security review of:
+
 - Folder access control (even though deferred, structure should be secure)
 - CLI authorization token storage
 - Temp file handling for external editor (could leak content)
@@ -358,6 +388,7 @@ Or even defer UI to a separate feature.
 **Impact:** HIGH (security)
 
 **Recommendation:** Add to plan:
+
 ```
 ## Security Review
 
@@ -372,6 +403,7 @@ Or even defer UI to a separate feature.
 **Missing:** Explicit verification that desktop app has the necessary window management APIs.
 
 **Required capabilities:**
+
 - Bring window to foreground
 - Navigate to specific note
 - Scroll to section/heading
@@ -380,6 +412,7 @@ Or even defer UI to a separate feature.
 **Impact:** HIGH - Core feature of Phase 9.2
 
 **Recommendation:** Add discovery task:
+
 ```
 ## Phase 9.2.0: Window Management Discovery
 
@@ -395,36 +428,37 @@ Or even defer UI to a separate feature.
 
 ### High Risk Items
 
-| Risk | Impact | Likelihood | Mitigation |
-|------|--------|------------|------------|
-| **Phase 9.5 too large** | Delays entire feature | High | Split into sub-phases or defer UI |
-| **Database migration failure** | Corrupts user data | Low | Thorough testing, migration rollback |
-| **External editor temp file leak** | Security issue | Medium | Strict permissions, cleanup on exit |
-| **Window management doesn't exist** | Can't implement open-in-app | Medium | Discovery task first |
-| **CRDT sync breaks** | Notes don't sync | Low | Proof-of-life test, use existing infra |
+| Risk                                | Impact                      | Likelihood | Mitigation                             |
+| ----------------------------------- | --------------------------- | ---------- | -------------------------------------- |
+| **Phase 9.5 too large**             | Delays entire feature       | High       | Split into sub-phases or defer UI      |
+| **Database migration failure**      | Corrupts user data          | Low        | Thorough testing, migration rollback   |
+| **External editor temp file leak**  | Security issue              | Medium     | Strict permissions, cleanup on exit    |
+| **Window management doesn't exist** | Can't implement open-in-app | Medium     | Discovery task first                   |
+| **CRDT sync breaks**                | Notes don't sync            | Low        | Proof-of-life test, use existing infra |
 
 ### Medium Risk Items
 
-| Risk | Impact | Likelihood | Mitigation |
-|------|--------|------------|------------|
-| **Performance with 10k+ notes** | Slow CLI | Medium | Pagination, testing with large datasets |
-| **Content format conversion bugs** | Garbled content | Medium | Comprehensive test cases |
-| **Search index issues** | Wrong results | Low | Test FTS5 behavior, existing infra |
-| **Tree rendering edge cases** | Broken display | Low | Test with deep/wide trees |
+| Risk                               | Impact          | Likelihood | Mitigation                              |
+| ---------------------------------- | --------------- | ---------- | --------------------------------------- |
+| **Performance with 10k+ notes**    | Slow CLI        | Medium     | Pagination, testing with large datasets |
+| **Content format conversion bugs** | Garbled content | Medium     | Comprehensive test cases                |
+| **Search index issues**            | Wrong results   | Low        | Test FTS5 behavior, existing infra      |
+| **Tree rendering edge cases**      | Broken display  | Low        | Test with deep/wide trees               |
 
 ### Low Risk Items
 
-| Risk | Impact | Likelihood | Mitigation |
-|------|--------|------------|------------|
-| **Basic CRUD bugs** | Wrong data | Low | Standard testing |
-| **CLI output formatting** | Poor UX | Medium | Manual verification |
-| **Documentation incomplete** | Agents confused | Low | Review by user |
+| Risk                         | Impact          | Likelihood | Mitigation          |
+| ---------------------------- | --------------- | ---------- | ------------------- |
+| **Basic CRUD bugs**          | Wrong data      | Low        | Standard testing    |
+| **CLI output formatting**    | Poor UX         | Medium     | Manual verification |
+| **Documentation incomplete** | Agents confused | Low        | Review by user      |
 
 ### Risk Mitigation Strategies
 
 **For High-Risk Phase 9.5:**
 
 Option 1: **Split into smaller phases**
+
 ```
 Phase 9.5a: Labels (CLI + DB)
 Phase 9.5b: Custom Fields (CLI + DB)
@@ -433,6 +467,7 @@ Phase 9.7: iOS UI for Labels/Fields
 ```
 
 Option 2: **Defer UI to separate feature**
+
 ```
 Phase 9.5: Labels and Fields (CLI only)
 Future: Desktop UI for metadata
@@ -440,6 +475,7 @@ Future: iOS UI for metadata
 ```
 
 Option 3: **Make UI optional**
+
 ```
 Phase 9.5: Labels and Fields (required: CLI, optional: UI)
 - Mark UI tasks as "nice to have"
@@ -562,9 +598,11 @@ Beyond what's in VERIFICATION.md:
 **Focus:** Metadata management via CLI (defer UI to future feature)
 
 ### 9.5.1: Define Metadata Types
+
 ... (existing tasks)
 
 ### 9.5.2: Database Migrations
+
 - [ ] 🟥 Create migration for labels table
 - [ ] 🟥 Create migration for note_labels table
 - [ ] 🟥 Create migration for custom_fields table
@@ -573,15 +611,19 @@ Beyond what's in VERIFICATION.md:
 - [ ] 🟥 Test migrations
 
 ### 9.5.3: CLI Endpoints for Metadata
+
 ... (existing tasks)
 
 ### 9.5.4: CLI Commands for Metadata
+
 ... (existing tasks)
 
 ### 9.5.5: Tests
+
 ... (existing tasks)
 
 **DEFERRED to future feature:**
+
 - Desktop UI for labels
 - Desktop UI for custom fields
 - iOS UI for labels and fields
@@ -593,6 +635,7 @@ Beyond what's in VERIFICATION.md:
 **Reason:** Should verify but not blocking
 
 Add to VERIFICATION.md:
+
 ```markdown
 ### Performance Tests (Optional but Recommended)
 
@@ -636,6 +679,7 @@ Phase 9.1 (Basic Notes) ← Required for all other phases
 **Critical path:** 9.0 → 9.1 → (any other phase)
 
 **Parallelizable work:**
+
 - Phase 9.4 can be done anytime
 - Phases 9.2, 9.3, 9.5 can be done in parallel after 9.1
 
@@ -683,6 +727,7 @@ Security Review (before completion)
 ```
 
 **Reasoning:**
+
 - Debug tools first (helps with all phases)
 - Basic notes next (critical path)
 - Other phases can parallelize
@@ -702,6 +747,7 @@ The plan is fundamentally sound but needs:
 5. **Security review** added to completion checklist
 
 With these changes, the plan will be:
+
 - **More testable** (debug tools from start)
 - **Lower risk** (verify assumptions early, defer UI)
 - **Better scoped** (realistic for single feature)

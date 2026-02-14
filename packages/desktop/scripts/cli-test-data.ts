@@ -51,7 +51,10 @@ More content with a [link](https://example.com).
       content: `# Long Note
 
 ${Array.from({ length: 50 })
-  .map((_, i) => `## Section ${i + 1}\n\nThis is section ${i + 1} with some sample content. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.`)
+  .map(
+    (_, i) =>
+      `## Section ${i + 1}\n\nThis is section ${i + 1} with some sample content. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.`
+  )
   .join('\n\n')}`,
     },
     {

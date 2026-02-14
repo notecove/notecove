@@ -1652,6 +1652,107 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Search notes and tasks
+  fastify.get<{
+    Querystring: {
+      q: string;
+      type?: 'all' | 'notes' | 'tasks';
+      folder?: string;
+      limit?: string;
+    };
+  }>('/cli/search', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { q: query, type = 'all', folder: folderId, limit: limitStr } = request.query;
+    const limit = limitStr ? parseInt(limitStr, 10) : 50;
+
+    if (!query || query.trim() === '') {
+      reply.code(400).send({ error: 'Query parameter "q" is required' });
+      return;
+    }
+
+    if (isNaN(limit) || limit < 1 || limit > 1000) {
+      reply.code(400).send({ error: 'Limit must be between 1 and 1000' });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+
+      // Get search results based on type
+      let results: Array<{
+        id: string;
+        type: 'note' | 'task';
+        title: string;
+        snippet: string;
+        folderId: string | null;
+        modified: number;
+        sdId: string;
+      }> = [];
+
+      if (type === 'all') {
+        // Search both notes and tasks
+        const unifiedResults = await db.searchUnified(query, limit);
+
+        results = unifiedResults.map((r) => ({
+          id: r.type === 'note' ? r.noteId : r.taskId,
+          type: r.type,
+          title: r.title,
+          snippet: r.snippet,
+          folderId: r.folderId,
+          modified: r.modified,
+          sdId: r.sdId,
+        }));
+      } else if (type === 'notes') {
+        // Search only notes
+        const noteResults = await db.searchNotes(query, limit);
+
+        results = noteResults.map((r) => ({
+          id: r.noteId,
+          type: 'note' as const,
+          title: r.title,
+          snippet: r.snippet,
+          folderId: r.folderId,
+          modified: r.modified,
+          sdId: r.sdId,
+        }));
+      } else if (type === 'tasks') {
+        // Search only tasks
+        const taskRepo = db.getTaskRepository();
+        const taskResults = await taskRepo.searchTasksWithSnippet(query, limit);
+
+        results = taskResults.map((r) => {
+          // UnifiedSearchResult is a union type - narrow to task type
+          if (r.type !== 'task') throw new Error('Expected task result');
+          return {
+            id: r.taskId,
+            type: 'task' as const,
+            title: r.title,
+            snippet: r.snippet,
+            folderId: r.folderId,
+            modified: r.modified,
+            sdId: r.sdId,
+          };
+        });
+      }
+
+      // Filter by folder if specified
+      if (folderId) {
+        results = results.filter((r) => r.folderId === folderId);
+      }
+
+      return { results };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Start server on Unix socket or named pipe
   // Ensure socket directory exists on Unix systems
   if (process.platform !== 'win32') {

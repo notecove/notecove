@@ -1,6 +1,6 @@
 # CLI Notes Support - Implementation Plan
 
-**Overall Progress:** 70% (Phase 9.0 complete, Phase 9.1 complete)
+**Overall Progress:** 71% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2.0 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -15,11 +15,13 @@
 This plan implements comprehensive CLI support for notes, folders, and agent documentation. Based on Obsidian's CLI capabilities and optimized for agent usage.
 
 **Deferred Items:**
+
 - Folder-level access control (auth structure will accommodate future implementation)
 - SD (Storage Directory) management commands
 - **Desktop/iOS UI for labels and custom fields** (CLI-only implementation for now)
 
 **Key Features:**
+
 - Full note CRUD operations via CLI
 - Folder management commands
 - Open notes/tasks in desktop app with section targeting
@@ -63,6 +65,7 @@ notecove debug
 ```
 
 **Tasks:**
+
 - [x] 🟩 Create debug command
 - [x] 🟩 Check socket connection status
 - [x] 🟩 Verify auth token validity
@@ -86,6 +89,7 @@ notecove --verbose note list
 ```
 
 **Tasks:**
+
 - [x] 🟩 Add --verbose global flag
 - [x] 🟩 Log HTTP requests and responses
 - [x] 🟩 Log timing information
@@ -100,6 +104,7 @@ notecove --verbose note list
 Create scripts to populate test data for CLI development:
 
 **Tasks:**
+
 - [x] 🟩 Script to create sample notes (various sizes/formats)
 - [x] 🟩 Script to create sample folder hierarchy
 - [x] 🟩 Script to create sample tasks
@@ -116,6 +121,7 @@ Create scripts to populate test data for CLI development:
 Document manual testing of endpoints with curl:
 
 **Tasks:**
+
 - [x] 🟩 Create curl examples for all note endpoints
 - [x] 🟩 Create curl examples for all folder endpoints
 - [x] 🟩 Document how to extract auth token for testing
@@ -152,6 +158,7 @@ export interface CLIAuthorization {
 ```
 
 **Tasks:**
+
 - [x] 🟩 Create/update CLIAuthorization type with folderAccess field
 - [x] 🟩 Update CLI auth storage to include optional folderAccess
 - [x] 🟩 Document that folderAccess is reserved for future use
@@ -166,6 +173,7 @@ Add HTTP endpoints for note operations:
 **NOTE:** After implementing each endpoint, test manually with curl before proceeding (see Phase 9.0.4).
 
 **Endpoints to implement:**
+
 - `GET /cli/notes` - List notes (filter: folderId, limit, offset)
 - `GET /cli/notes/:id` - Get note by ID (includes content by default)
 - `POST /cli/notes` - Create note (body: {title, folderId?, content?, contentFormat?})
@@ -173,16 +181,19 @@ Add HTTP endpoints for note operations:
 - `DELETE /cli/notes/:id` - Delete note
 
 **Content format support:**
+
 - Accept: `text`, `markdown`, `prosemirror` (JSON)
 - Use existing conversion utilities from task content handling
 - Default to markdown
 
 **Filtering:**
+
 - `note list` shows only isTask=false notes (exclude tasks)
 - Support folder filtering
 - Support pagination (limit/offset)
 
 **Tasks:**
+
 - [x] 🟩 Implement GET /cli/notes endpoint with isTask=false filter
 - [x] 🟩 Implement GET /cli/notes/:id endpoint (include content by default)
 - [x] 🟩 Implement POST /cli/notes endpoint with all content formats
@@ -225,6 +236,7 @@ async deleteNote(id: string): Promise<void>
 ```
 
 **Tasks:**
+
 - [x] 🟩 Add listNotes method
 - [x] 🟩 Add getNote method
 - [x] 🟩 Add createNote method with content format support
@@ -237,6 +249,7 @@ async deleteNote(id: string): Promise<void>
 **Files:** Create in `packages/cli/src/commands/note/`
 
 Commands to implement:
+
 1. `notecove note list [--folder <id>] [--limit <n>] [--json]`
 2. `notecove note show <id> [--json]` (includes content by default)
 3. `notecove note create <title> [--folder <id>] [--content <text>] [--content-file <path>]`
@@ -244,11 +257,13 @@ Commands to implement:
 5. `notecove note delete <id> [--force]`
 
 **Output formatting:**
+
 - Colored output using chalk (cyan for IDs, dim for metadata)
 - JSON output option for all commands
 - Table/list format for human-readable output
 
 **Tasks:**
+
 - [x] 🟩 Create `note/list.ts` command
 - [x] 🟩 Create `note/show.ts` command (content included by default)
 - [x] 🟩 Create `note/create.ts` command with --content-file support
@@ -263,6 +278,7 @@ Commands to implement:
 **Files:** `packages/cli/src/commands/note/__tests__/`
 
 **Tasks:**
+
 - [x] 🟩 Write tests for note list command
 - [x] 🟩 Write tests for note show command
 - [x] 🟩 Write tests for note create command (with file input)
@@ -279,6 +295,7 @@ Commands to implement:
 **File:** `packages/desktop/src/main/cli-server/__tests__/note-endpoints-integration.test.ts`
 
 **Tasks:**
+
 - [x] 🟩 Test full CLI → Server → Repository → CRDT flow for notes
 - [x] 🟩 Test content format conversions (text, markdown)
 - [x] 🟩 Test isTask=false filtering in list endpoint
@@ -292,27 +309,40 @@ Commands to implement:
 
 ## Phase 9.2: Search and Advanced Features
 
-**Status:** 🟥 To Do
+**Status:** 🟡 In Progress (Discovery complete)
 **Focus:** Search, open in app, section targeting, external editor
 
 ### 9.2.0: Window Management Discovery
 
+**Status:** 🟢 Complete
+
 **Purpose:** Verify desktop app has necessary window management capabilities before implementing open-in-app.
 
 **Required capabilities:**
-- Bring window to foreground
-- Navigate to specific note/task
-- Scroll to section/heading
-- Scroll to line number
+
+- ✅ Bring window to foreground - EXISTS (`window.focus()` in window-manager.ts:107)
+- ✅ Navigate to specific note - EXISTS (`noteId` parameter fully implemented)
+- ✅ Scroll to section/heading - EXISTS AND POLISHED (TipTapEditor.tsx:810-843 with smooth scroll + highlight)
+- ⚠️ Scroll to line number - N/A (WYSIWYG rich-text editor - use headings instead)
+
+**Findings:** See `/tmp/phase-9.2.0-discovery.md` for detailed analysis.
+
+**Key discoveries:**
+
+- Window focus, note navigation, and heading scroll are all production-ready
+- Heading scroll includes smooth animation and temporary highlight for UX
+- Line numbers are not meaningful for rich-text editors - heading navigation is the appropriate alternative
+- CLI "open" endpoint needs to be implemented (Phase 9.2.2)
 
 **Tasks:**
-- [ ] 🟥 Check if window focus API exists
-- [ ] 🟥 Check if note navigation API exists
-- [ ] 🟥 Check if section scrolling exists
-- [ ] 🟥 Check if line scrolling exists
-- [ ] 🟥 Document any required implementation
-- [ ] 🟥 If missing, implement window management APIs first
-- [ ] 🟥 Update PLAN.md progress
+
+- [x] 🟢 Check if window focus API exists
+- [x] 🟢 Check if note navigation API exists
+- [x] 🟢 Check if section scrolling exists
+- [x] 🟢 Check if line scrolling exists
+- [x] 🟢 Document any required implementation
+- [x] 🟢 No missing APIs - all capabilities exist
+- [x] 🟢 Update PLAN.md progress
 
 ### 9.2.1: Unified Search Endpoint
 
@@ -323,21 +353,23 @@ Add search endpoint that can search both notes and tasks:
 - `GET /cli/search?q=<query>&type=<all|notes|tasks>&folder=<id>&limit=<n>`
 
 **Response format:**
+
 ```typescript
 {
   results: Array<{
     id: string;
-    type: 'note' | 'task';  // Distinguish in results
+    type: 'note' | 'task'; // Distinguish in results
     title: string;
-    snippet: string;  // Matched content
+    snippet: string; // Matched content
     folderId: string | null;
     folderPath: string;
     modified: number;
-  }>
+  }>;
 }
 ```
 
 **Tasks:**
+
 - [ ] 🟥 Implement unified search endpoint
 - [ ] 🟥 Support type filtering (all/notes/tasks)
 - [ ] 🟥 Support folder filtering
@@ -352,6 +384,7 @@ Add search endpoint that can search both notes and tasks:
 `notecove search <query> [--type <all|notes|tasks>] [--folder <id>] [--limit <n>] [--json]`
 
 **Output format:**
+
 ```
 Search results for "algorithm":
 
@@ -363,6 +396,7 @@ Search results for "algorithm":
 ```
 
 **Tasks:**
+
 - [ ] 🟥 Create search command
 - [ ] 🟥 Add type filter option (default: all)
 - [ ] 🟥 Display note/task distinction in output
@@ -372,34 +406,48 @@ Search results for "algorithm":
 
 ### 9.2.3: Open in Desktop App
 
+**Status:** 🟥 To Do
+
 **Files:**
+
 - `packages/desktop/src/main/cli-server/cli-server.ts` (add endpoint)
-- `packages/desktop/src/main/app-window.ts` (add open handlers)
+- `packages/cli/src/commands/note/open.ts` (new file)
+- `packages/cli/src/commands/open.ts` (root-level alias)
 
 Add endpoint: `POST /cli/open`
 
 **Request body:**
+
 ```typescript
 {
-  type: 'note' | 'task';
-  id: string;
-  section?: string;  // Section/heading to scroll to
-  line?: number;     // Line number to scroll to
+  noteId: string;
+  headingId?: string;  // Heading ID to scroll to (existing capability!)
 }
 ```
 
 **Behavior:**
-- Bring desktop app to foreground
-- Navigate to the specified note/task
-- Scroll to section/line if specified
-- If section doesn't exist, scroll to top
+
+- Bring desktop app to foreground (use existing `window.focus()`)
+- Navigate to the specified note (use existing `noteId` parameter)
+- Scroll to heading if specified (use existing `headingId` parameter)
+- If heading doesn't exist, scroll to top (existing behavior)
+
+**Discovery findings:**
+
+- ✅ Window focus API exists and works
+- ✅ Note navigation fully implemented
+- ✅ Heading scroll fully implemented with smooth animation and highlight
+- ⚠️ Line numbers not applicable (WYSIWYG editor - use headings instead)
+- ❌ CLI endpoint and command need implementation
 
 **Tasks:**
-- [ ] 🟥 Add POST /cli/open endpoint
-- [ ] 🟥 Implement window focus and navigation logic
-- [ ] 🟥 Add section/heading targeting support
-- [ ] 🟥 Add line number targeting support
-- [ ] 🟥 Create CLI command: `notecove open <id> [--section <name>] [--line <n>]`
+
+- [ ] 🟥 Add POST /cli/open endpoint (leverage existing createWindowFn)
+- [ ] 🟥 Focus main window if exists, otherwise create new window
+- [ ] 🟥 Pass noteId and headingId to createWindowFn
+- [ ] 🟥 Create CLI command: `notecove note open <id> [--heading <heading-id>]`
+- [ ] 🟥 Create root alias: `notecove open <id> [--heading <heading-id>]`
+- [ ] 🟥 Add heading ID discovery to `note show --json` output
 - [ ] 🟥 Support both notes and tasks
 - [ ] 🟥 Update PLAN.md progress
 
@@ -410,6 +458,7 @@ Add endpoint: `POST /cli/open`
 `notecove note editor <id>` - Opens note content in external editor (EDITOR env var)
 
 **Flow:**
+
 1. Fetch note content from API
 2. Write to temp file
 3. Open in $EDITOR (or fall back to vi/nano/notepad)
@@ -418,6 +467,7 @@ Add endpoint: `POST /cli/open`
 6. Update note via API
 
 **Tasks:**
+
 - [ ] 🟥 Create note editor command
 - [ ] 🟥 Respect EDITOR environment variable
 - [ ] 🟥 Handle platform-specific defaults (vi/nano/notepad)
@@ -429,6 +479,7 @@ Add endpoint: `POST /cli/open`
 ### 9.2.5: Tests for Search and Advanced Features
 
 **Tasks:**
+
 - [ ] 🟥 Test unified search across notes and tasks
 - [ ] 🟥 Test type filtering in search
 - [ ] 🟥 Test open in app endpoint
@@ -458,6 +509,7 @@ Add folder management endpoints:
 **Response formats:**
 
 **GET /cli/folders:**
+
 ```typescript
 {
   folders: Array<{
@@ -465,14 +517,15 @@ Add folder management endpoints:
     name: string;
     parentId: string | null;
     path: string;
-    noteCount: number;  // Cached count
-    taskCount: number;  // Cached count
+    noteCount: number; // Cached count
+    taskCount: number; // Cached count
     childCount: number; // Subfolder count
-  }>
+  }>;
 }
 ```
 
 **GET /cli/folders/:id:**
+
 ```typescript
 {
   folder: {
@@ -483,12 +536,13 @@ Add folder management endpoints:
     noteCount: number;
     taskCount: number;
     childCount: number;
-    children: Array<{id: string, name: string}>;
+    children: Array<{ id: string; name: string }>;
   }
 }
 ```
 
 **Tasks:**
+
 - [ ] 🟥 Implement GET /cli/folders endpoint
 - [ ] 🟥 Implement GET /cli/folders/:id endpoint with counts
 - [ ] 🟥 Implement POST /cli/folders endpoint
@@ -510,6 +564,7 @@ async deleteFolder(id: string, recursive?: boolean): Promise<void>
 ```
 
 **Tasks:**
+
 - [ ] 🟥 Add listFolders method
 - [ ] 🟥 Add getFolder method
 - [ ] 🟥 Add createFolder method
@@ -522,6 +577,7 @@ async deleteFolder(id: string, recursive?: boolean): Promise<void>
 **Files:** Create in `packages/cli/src/commands/folder/`
 
 Commands to implement:
+
 1. `notecove folder list [--tree] [--json]`
 2. `notecove folder show <id> [--json]`
 3. `notecove folder create <name> [--parent <id>]`
@@ -531,6 +587,7 @@ Commands to implement:
 **folder list output:**
 
 Normal mode:
+
 ```
 Folders:
 
@@ -540,6 +597,7 @@ a4d5e6f7  Work/Meetings
 ```
 
 Tree mode:
+
 ```
 Folder tree:
 
@@ -552,6 +610,7 @@ Folder tree:
 ```
 
 **folder show output:**
+
 ```
 Projects
 ID: 8a2b3c4d5e6f7g8h
@@ -564,6 +623,7 @@ Children: 2
 ```
 
 **Tasks:**
+
 - [ ] 🟥 Create `folder/list.ts` command with tree view
 - [ ] 🟥 Create `folder/show.ts` command
 - [ ] 🟥 Create `folder/create.ts` command
@@ -576,6 +636,7 @@ Children: 2
 ### 9.3.4: Tests for Folder Commands
 
 **Tasks:**
+
 - [ ] 🟥 Test folder list command (normal and tree modes)
 - [ ] 🟥 Test folder show command
 - [ ] 🟥 Test folder create command
@@ -609,12 +670,14 @@ Generates comprehensive markdown documentation for agents including:
 8. **Error Handling** - Common errors and solutions
 
 **Example workflow sections:**
+
 - "Creating a project task with notes"
 - "Finding and updating notes by search"
 - "Organizing notes into folders"
 - "Batch operations on notes"
 
 **Tasks:**
+
 - [ ] 🟥 Create docs command structure
 - [ ] 🟥 Generate overview and setup sections
 - [ ] 🟥 Generate note operations reference
@@ -634,7 +697,8 @@ Generates comprehensive markdown documentation for agents including:
 Create structured documentation content with:
 
 **Workflow Examples:**
-```markdown
+
+````markdown
 ## Common Workflows for Agents
 
 ### Creating and Linking Notes
@@ -654,6 +718,7 @@ notecove task create "Implement user authentication" \
 notecove note edit <note-id> \
   --append "Implementation task: AUTH-<task-id>"
 ```
+````
 
 ### Finding and Updating Information
 
@@ -669,7 +734,8 @@ notecove note edit <id> \
 # Open in desktop app for visual editing
 notecove open <id>
 ```
-```
+
+````
 
 **Tasks:**
 - [ ] 🟥 Write workflow examples for common operations
@@ -724,9 +790,10 @@ export interface CustomField {
   value: string;
   type: 'text' | 'number' | 'date' | 'boolean';
 }
-```
+````
 
 **Tasks:**
+
 - [ ] 🟥 Define Label and NoteLabel types
 - [ ] 🟥 Define CustomField type
 - [ ] 🟥 Update PLAN.md progress
@@ -734,12 +801,14 @@ export interface CustomField {
 ### 9.5.2: Database Migrations
 
 **Files:**
+
 - `packages/shared/src/database/migrations/v22-labels.ts` (or next version)
 - `packages/shared/src/database/migrations/v23-custom-fields.ts`
 
 Create and test database migrations for new tables:
 
 **Labels schema:**
+
 ```sql
 CREATE TABLE labels (
   id TEXT PRIMARY KEY,
@@ -759,6 +828,7 @@ CREATE INDEX idx_note_labels_label ON note_labels(label_id);
 ```
 
 **Custom fields schema:**
+
 ```sql
 CREATE TABLE custom_fields (
   id TEXT PRIMARY KEY,
@@ -775,6 +845,7 @@ CREATE INDEX idx_custom_fields_note ON custom_fields(note_id);
 ```
 
 **Tasks:**
+
 - [ ] 🟥 Create migration for labels tables
 - [ ] 🟥 Create migration for custom_fields table
 - [ ] 🟥 Write migration up (create tables)
@@ -792,12 +863,14 @@ CREATE INDEX idx_custom_fields_note ON custom_fields(note_id);
 Add endpoints:
 
 **Tags:**
+
 - `GET /cli/tags` - List all tags
 - `GET /cli/notes/:id/tags` - Get note tags
 - `POST /cli/notes/:id/tags` - Add tag to note
 - `DELETE /cli/notes/:id/tags/:tag` - Remove tag from note
 
 **Labels:**
+
 - `GET /cli/labels` - List all labels
 - `POST /cli/labels` - Create label
 - `GET /cli/notes/:id/labels` - Get note labels
@@ -805,11 +878,13 @@ Add endpoints:
 - `DELETE /cli/notes/:id/labels/:labelId` - Remove label
 
 **Custom Fields:**
+
 - `GET /cli/notes/:id/fields` - Get note custom fields
 - `POST /cli/notes/:id/fields` - Add/update custom field
 - `DELETE /cli/notes/:id/fields/:key` - Remove custom field
 
 **Tasks:**
+
 - [ ] 🟥 Implement tag endpoints
 - [ ] 🟥 Implement label endpoints
 - [ ] 🟥 Implement custom field endpoints
@@ -821,12 +896,14 @@ Add endpoints:
 **Files:** Create in `packages/cli/src/commands/`
 
 **Tag commands:**
+
 - `notecove tag list`
 - `notecove note tag <note-id> <tag-name>` - Add tag
 - `notecove note untag <note-id> <tag-name>` - Remove tag
 - `notecove note tags <note-id>` - List note tags
 
 **Label commands:**
+
 - `notecove label list`
 - `notecove label create <name> [--color <color>]`
 - `notecove note label <note-id> <label-name>` - Add label
@@ -834,12 +911,14 @@ Add endpoints:
 - `notecove note labels <note-id>` - List note labels
 
 **Custom field commands:**
+
 - `notecove note field set <note-id> <key> <value> [--type <type>]`
 - `notecove note field get <note-id> <key>`
 - `notecove note field delete <note-id> <key>`
 - `notecove note fields <note-id>` - List all fields
 
 **Tasks:**
+
 - [ ] 🟥 Create tag commands
 - [ ] 🟥 Create label commands
 - [ ] 🟥 Create custom field commands
@@ -849,6 +928,7 @@ Add endpoints:
 ### 9.5.5: Tests for Metadata
 
 **Tasks:**
+
 - [ ] 🟥 Test tag operations (add, remove, list)
 - [ ] 🟥 Test label operations (create, assign, remove)
 - [ ] 🟥 Test custom field operations (set, get, delete)
@@ -865,12 +945,14 @@ Add endpoints:
 When implementing in the future:
 
 ### Desktop UI
+
 - LabelManager component
 - LabelPicker component
 - CustomFieldEditor component
 - Integration with note editor and properties panel
 
 ### iOS UI
+
 - LabelView.swift
 - CustomFieldView.swift
 - Integration with note editor
@@ -884,6 +966,7 @@ When implementing in the future:
 Before marking feature complete, conduct security audit:
 
 **Tasks:**
+
 - [ ] 🟥 Audit temp file permissions for external editor
 - [ ] 🟥 Verify .notecove file is user-only readable (0600 permissions)
 - [ ] 🟥 Review CLI auth token storage security
@@ -904,6 +987,7 @@ Before marking feature complete, conduct security audit:
 **File:** `packages/desktop/src/renderer/components/CLIAuthDialog.tsx` (or similar)
 
 **Tasks:**
+
 - [ ] 🟥 Identify auth dialog component
 - [ ] 🟥 Fix text color contrast for dark mode
 - [ ] 🟥 Test in both light and dark modes
@@ -918,11 +1002,13 @@ Before marking feature complete, conduct security audit:
 One "proof of life" test to verify notes created via CLI sync properly:
 
 **Test scenario:**
+
 1. Create note via CLI in instance A
 2. Wait for sync
 3. Verify note appears in instance B
 
 **Tasks:**
+
 - [ ] 🟥 Create CLI sync E2E test
 - [ ] 🟥 Verify sync works as expected
 - [ ] 🟥 Update PLAN.md progress
@@ -932,12 +1018,14 @@ One "proof of life" test to verify notes created via CLI sync properly:
 ## Completion Checklist
 
 ### Phase 9.0 - Debug Infrastructure
+
 - [x] Debug command implemented
 - [x] Verbose logging works
 - [x] Test data scripts available
 - [x] Curl examples documented
 
 ### Phase 9.1 - Basic Note Commands
+
 - [ ] Authorization structure supports future folder access control
 - [ ] All note endpoints implemented
 - [ ] All note CLI commands working
@@ -945,6 +1033,7 @@ One "proof of life" test to verify notes created via CLI sync properly:
 - [ ] Integration tests pass
 
 ### Phase 9.2 - Search and Advanced Features
+
 - [ ] Window management capabilities verified
 - [ ] Unified search across notes and tasks
 - [ ] Open in app with section targeting
@@ -952,17 +1041,20 @@ One "proof of life" test to verify notes created via CLI sync properly:
 - [ ] Tests pass
 
 ### Phase 9.3 - Folder Commands
+
 - [ ] All folder endpoints implemented
 - [ ] All folder CLI commands working
 - [ ] Tree view rendering
 - [ ] Tests pass
 
 ### Phase 9.4 - Agent Documentation
+
 - [ ] docs command generates complete markdown
 - [ ] Workflow examples included
 - [ ] Examples validated
 
 ### Phase 9.5 - Properties and Metadata (CLI Only)
+
 - [ ] Database migrations created and tested
 - [ ] Labels system implemented (CLI)
 - [ ] Custom fields implemented (CLI)
@@ -970,6 +1062,7 @@ One "proof of life" test to verify notes created via CLI sync properly:
 - [ ] Desktop/iOS UI deferred to future
 
 ### Security Review
+
 - [ ] Temp file permissions audited
 - [ ] .notecove file permissions verified
 - [ ] CLI auth security reviewed
@@ -977,9 +1070,11 @@ One "proof of life" test to verify notes created via CLI sync properly:
 - [ ] Security documentation complete
 
 ### Bug Fixes
+
 - [ ] Dark mode auth popup fixed
 
 ### Cross-Cutting
+
 - [ ] CI passes (format, lint, typecheck, test)
 - [ ] E2E tests pass
 - [ ] E2E sync test passes
@@ -1003,6 +1098,7 @@ One "proof of life" test to verify notes created via CLI sync properly:
 **Critical path:** Phase 9.0 → Phase 9.1 → (other phases can parallelize)
 
 **Recommended order:**
+
 1. **Phase 9.0** (Debug Infrastructure) - Build debugging tools first
 2. **Phase 9.1** (Basic Note Commands) - Core functionality
 3. **Phase 9.2** (Search/Advanced) - Can start after 9.1

@@ -34,8 +34,9 @@ curl --unix-socket "$NOTECOVE_SOCKET" \
 ```
 
 Expected response:
+
 ```json
-{"status":"ok"}
+{ "status": "ok" }
 ```
 
 ## Note Endpoints (Phase 9.1)
@@ -49,6 +50,7 @@ curl --unix-socket "$NOTECOVE_SOCKET" \
 ```
 
 With filters:
+
 ```bash
 curl --unix-socket "$NOTECOVE_SOCKET" \
   -H "Authorization: Bearer $NOTECOVE_TOKEN" \

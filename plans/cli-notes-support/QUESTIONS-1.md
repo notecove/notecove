@@ -34,6 +34,7 @@ Based on my analysis, the following design documents should be consulted:
 The original Phase 9 plan describes both note and folder commands. Looking at Obsidian's CLI capabilities:
 
 **Obsidian CLI Features (2026):**
+
 - Open notes/vaults
 - Create/edit/delete notes
 - Search content
@@ -42,86 +43,95 @@ The original Phase 9 plan describes both note and folder commands. Looking at Ob
 - Vault management
 
 **Current Notecove CLI:**
+
 - Task management (comprehensive)
 - Project management
 - No note-specific commands
 - No folder management
 
 **Questions:**
+
 - **Q1a:** Should we implement a full suite of note commands similar to the task commands (list, show, create, edit, delete, search)?
-yes
+  yes
 - **Q1b:** Should we add folder commands (list, show, create, delete) as in the original Phase 9 plan?
-yes
+  yes
 - **Q1c:** Should we support opening notes in the desktop app from CLI (like Obsidian's URI protocol)?
-yes, and also tasks
+  yes, and also tasks
 - **Q1d:** Should we support section/heading targeting when opening notes?
-yes
+  yes
 
 ### Q2: Folder Access Control
 
 The original Phase 9 plan includes extensive folder-level access control:
+
 - `FolderAccessConfig` with allowlist/all modes
 - UI for configuring which folders a CLI instance can access
 - Per-folder authorization validation
 
 **Current Implementation:**
+
 - CLI authorization is per-project with `projectSlugPrefix`
 - No folder-level restrictions currently
 - Tasks can be in any folder within the project
 
 **Questions:**
+
 - **Q2a:** Is folder-level access control a requirement for this phase, or can we defer it?
-No
+  No
 - **Q2b:** If deferring, should we design the auth structure to accommodate it later (add `folderAccess` field now but leave it unused)?
-yes
+  yes
 - **Q2c:** For the initial implementation, should CLI have access to all notes in the project's SD?
-yes
+  yes
 
 ### Q3: Content Format Handling
 
 The CLI server currently supports multiple content formats for tasks:
+
 - Plain text (converted to Yjs)
 - Markdown (converted to ProseMirror JSON → Yjs)
 - JSON (ProseMirror structure)
 
 **Questions:**
+
 - **Q3a:** For note content operations, which formats should we support? (Plain text, Markdown, ProseMirror JSON)
-all
+  all
 - **Q3b:** Should we support content file input (--content-file) like in Phase 9 plan?
-yes
+  yes
 - **Q3c:** Should we support append operations (--append, --append-file)?
-yes
+  yes
 - **Q3d:** Should `note show` include content by default or require a flag like `--content`?
-show content by default
+  show content by default
 
 ### Q4: Agent Documentation Output
 
 The prompt requests: "the cli to output documentation for consumption by agents on how to use the tool"
 
 **Questions:**
+
 - **Q4a:** What format should this documentation be? (Markdown, JSON schema, plain text)
-markdown - as agents consume this well
+  markdown - as agents consume this well
 
 - **Q4b:** Should this be a CLI command (e.g., `notecove docs`) or generated files?
-cli command
+  cli command
 
 - **Q4c:** Should it include examples of common workflows for agents?
-YES
+  YES
 
 - **Q4d:** Should it cover API-level details (endpoints, request/response formats) or just CLI command usage?
-just CLI usage
+  just CLI usage
 
 ### Q5: Search Capabilities
 
 Current task search uses FTS5 with title and content. Notes also have FTS5 index.
 
 **Questions:**
+
 - **Q5a:** Should note search support the same filters as task search (folder, limit)?
-YES
+  YES
 - **Q5b:** Should we support searching across both notes AND tasks simultaneously?
-YES
+  YES
 - **Q5c:** Should search results distinguish between notes and tasks?
-yes
+  yes
 
 ### Q6: Note vs Task Distinction
 
@@ -130,37 +140,41 @@ Tasks are notes with `isTask=true` and additional metadata. When listing/showing
 ~~!! I don't know that's true -- AFAIK, it's not in any ADRs~~
 
 **UPDATE:** This IS documented in `ADR/task-crdt-structure.md`:
+
 - "Tasks in NoteCove are notes with `isTask=true` metadata"
 - Tasks use the same Y.Doc structure as notes, with additional task-specific fields
 - Notes (isTask=false) extract title from content; tasks (isTask=true) store title separately in metadata
 
 **Questions:**
+
 - **Q6a:** Should `note list` include tasks, or only "pure" notes (isTask=false)?
-Just notes
+  Just notes
 - **Q6b:** If including tasks, should they be visually distinguished in output?
-N/A
+  N/A
 - **Q6c:** Should there be a filter flag like `--include-tasks` or `--only-notes`?
-N/A
+  N/A
 
 ### Q7: Obsidian-Inspired Features
 
 Based on Obsidian CLI (2026 release), they support:
 
 **Additional features to consider:**
+
 - **Properties/Frontmatter management** - Obsidian allows setting/getting note properties
 - **Vault switching** - We have profiles/SDs, should we add SD switching commands?
 - **Opening with editor** - Obsidian's community CLI supports opening in external editor
 
 **Questions:**
+
 - **Q7a:** Should we add property/metadata management for notes (tags, custom fields)?
-in our case, we have tags, but they're something different. But labels yes, and custom fields, yes
-We probably want ui treatment of custom fields in ios and desktop
+  in our case, we have tags, but they're something different. But labels yes, and custom fields, yes
+  We probably want ui treatment of custom fields in ios and desktop
 
 - **Q7b:** Should we support opening notes in external editor (EDITOR env var)?
-yes, if an agent has an editor tool that it uses, that would unlock it.
+  yes, if an agent has an editor tool that it uses, that would unlock it.
 
 - **Q7c:** Should we add SD (Storage Directory) management commands?
-Not today -- maybe at some point, but I'm not ready for it.
+  Not today -- maybe at some point, but I'm not ready for it.
 
 - **Q7d:** Are there other Obsidian CLI features we should prioritize?
 
@@ -188,14 +202,15 @@ Based on `ADR/testing/`, applicable strategies:
    - Multiple concurrent CLI operations
 
 **Questions:**
+
 - **Q8a:** Should we follow the same testing pattern as tasks (unit + integration)?
-yes
+  yes
 
 - **Q8b:** Do we need E2E tests for CLI, or are unit+integration sufficient?
-e2e would be good to have
+  e2e would be good to have
 
 - **Q8c:** Should we test cross-instance sync for notes created via CLI?
-Just one simple one -- it should be using all the normal sync stuff if this is built in any reasonable way I'd think. so just one for "proof of life" should be enough.
+  Just one simple one -- it should be using all the normal sync stuff if this is built in any reasonable way I'd think. so just one for "proof of life" should be enough.
 
 ### Manual Verification
 
@@ -222,6 +237,7 @@ Nothing comes to mind, but in dark mode, the current auth popup is unreadable as
 The original Phase 9 plan is quite large (folder access control + note commands + folder commands).
 
 **Questions:**
+
 - **Q9a:** Should we split this into sub-phases? For example:
   - Phase 9.1: Basic note commands (list, show, create, edit, delete)
   - Phase 9.2: Search and advanced features
@@ -230,37 +246,39 @@ The original Phase 9 plan is quite large (folder access control + note commands 
 - **Q9b:** Or should we implement everything in one phase but defer folder access control?
 
 Sub-phases
+
 ### Q10: Priority Features
 
 Given that we want to enable agent usage:
 
 **Questions:**
+
 - **Q10a:** What are the minimum viable note commands for agent usage? (I'm thinking: list, show, create, edit/append, search)
-yes
+  yes
 - **Q10b:** Are folder commands necessary for agents, or can they work with flat note access?
-yes
+  yes
 - **Q10c:** Should agents be able to manage tags/properties?
-yes
+  yes
 
 ## Feature Matrix
 
 Here's a comparison of what exists vs what's proposed:
 
-| Feature | Tasks (Current) | Notes (Proposed) | Status |
-|---------|----------------|------------------|---------|
-| List | ✅ With filtering | ❓ Needs filters defined | Question Q1a |
-| Show | ✅ With details | ❓ Content included? | Question Q3d |
-| Create | ✅ Rich options | ❓ Content input? | Question Q3b |
-| Edit | ✅ Multi-field | ❓ Append support? | Question Q3c |
-| Delete | ✅ With confirm | ❓ Same pattern? | Question Q1a |
-| Search | ✅ FTS5 | ❓ Filters? | Question Q5a |
-| Comments | ✅ Full CRUD | ❌ Not for notes | Out of scope |
-| Ready | ✅ (task-specific) | N/A | N/A |
-| Folder mgmt | N/A | ❓ Needed? | Question Q1b |
-| Folder auth | N/A | ❓ Defer? | Question Q2a |
-| Open in app | N/A | ❓ Like Obsidian? | Question Q1c |
-| External editor | N/A | ❓ Like notesmd-cli? | Question Q7b |
-| Properties | N/A | ❓ Frontmatter? | Question Q7a |
+| Feature         | Tasks (Current)    | Notes (Proposed)         | Status       |
+| --------------- | ------------------ | ------------------------ | ------------ |
+| List            | ✅ With filtering  | ❓ Needs filters defined | Question Q1a |
+| Show            | ✅ With details    | ❓ Content included?     | Question Q3d |
+| Create          | ✅ Rich options    | ❓ Content input?        | Question Q3b |
+| Edit            | ✅ Multi-field     | ❓ Append support?       | Question Q3c |
+| Delete          | ✅ With confirm    | ❓ Same pattern?         | Question Q1a |
+| Search          | ✅ FTS5            | ❓ Filters?              | Question Q5a |
+| Comments        | ✅ Full CRUD       | ❌ Not for notes         | Out of scope |
+| Ready           | ✅ (task-specific) | N/A                      | N/A          |
+| Folder mgmt     | N/A                | ❓ Needed?               | Question Q1b |
+| Folder auth     | N/A                | ❓ Defer?                | Question Q2a |
+| Open in app     | N/A                | ❓ Like Obsidian?        | Question Q1c |
+| External editor | N/A                | ❓ Like notesmd-cli?     | Question Q7b |
+| Properties      | N/A                | ❓ Frontmatter?          | Question Q7a |
 
 ## Next Steps
 

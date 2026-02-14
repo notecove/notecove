@@ -303,4 +303,45 @@ export class APIClient {
   async deleteNote(noteId: string): Promise<{ success: boolean }> {
     return this.request<{ success: boolean }>('DELETE', `/cli/notes/${noteId}`);
   }
+
+  // Search operations (Phase 9.2.1)
+  async search(
+    query: string,
+    options?: {
+      type?: 'all' | 'notes' | 'tasks';
+      folderId?: string;
+      limit?: number;
+    }
+  ): Promise<
+    Array<{
+      id: string;
+      type: 'note' | 'task';
+      title: string;
+      snippet: string;
+      folderId: string | null;
+      modified: number;
+      sdId: string;
+    }>
+  > {
+    const params = new URLSearchParams();
+    params.set('q', query);
+    if (options?.type) params.set('type', options.type);
+    if (options?.folderId) params.set('folder', options.folderId);
+    if (options?.limit !== undefined) params.set('limit', String(options.limit));
+
+    const queryString = params.toString();
+    const response = await this.request<{
+      results: Array<{
+        id: string;
+        type: 'note' | 'task';
+        title: string;
+        snippet: string;
+        folderId: string | null;
+        modified: number;
+        sdId: string;
+      }>;
+    }>('GET', `/cli/search?${queryString}`);
+
+    return response.results;
+  }
 }
