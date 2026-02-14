@@ -166,6 +166,25 @@ Click any task to view and edit its details in the right pane:
 - Comments, relationships, and attachments
 - Close the detail panel to return to full-width board/list
 
+### Task Search
+
+Filter tasks within a project using the search box in the project window header:
+
+**Search Features**:
+
+- **Full-text search**: Matches task titles and descriptions
+- **Slug search**: Type task slugs (e.g., "PROJ-123") to find specific tasks
+- **Instant filtering**: Results update as you type (with 2+ characters)
+- **Clear search**: Click the X button or press Escape to show all tasks again
+- **Persists across views**: Search query remains when toggling between Kanban and List views
+
+**Search Behavior**:
+
+- Search is scoped to the current project
+- Works in both Kanban and List view modes
+- Selected task is automatically deselected if filtered out by search
+- Shows "No matching tasks" when search returns no results
+
 ## Kanban Boards
 
 Kanban boards are displayed in project windows, providing a visual workflow view.

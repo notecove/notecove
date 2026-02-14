@@ -1,0 +1,135 @@
+/**
+ * ProjectKanbanView Component Tests
+ */
+
+import { render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { DndProvider } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+import { ProjectKanbanView } from '../ProjectKanbanView';
+
+// Wrapper component with DndProvider
+const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <DndProvider backend={HTML5Backend}>{children}</DndProvider>
+);
+
+// Valid UUIDs for testing
+const MOCK_PROJECT_ID = '550e8400-e29b-41d4-a716-446655440000';
+
+// Mock hooks with ability to track which hook was called
+const mockUseProjectTasks = jest.fn((_projectId: string | null) => ({ tasks: [], loading: false }));
+const mockUseSearchTasks = jest.fn((_query: string, _options: { projectId: string }) => ({
+  tasks: [],
+  loading: false,
+}));
+
+jest.mock('../../../hooks/useTasks', () => ({
+  useProject: () => ({
+    project: {
+      id: '550e8400-e29b-41d4-a716-446655440000',
+      name: 'Test Project',
+      slugPrefix: 'PROJ',
+      sdId: 'test-sd-id',
+    },
+    loading: false,
+  }),
+  useProjectTasks: (projectId: string | null) => mockUseProjectTasks(projectId),
+  useSearchTasks: (query: string, options: { projectId: string }) =>
+    mockUseSearchTasks(query, options),
+  useProjectStates: () => ({
+    states: [
+      { id: 'state-1', name: 'Backlog', color: '#888', isTerminal: false, order: 0 },
+      { id: 'state-2', name: 'Done', color: '#0f0', isTerminal: true, order: 1 },
+    ],
+    loading: false,
+  }),
+  useProjectBoards: () => ({
+    boards: [
+      {
+        id: 'board-1',
+        name: 'Main Board',
+        boardType: 'state-based',
+        columns: [],
+      },
+    ],
+    loading: false,
+    addBoard: jest.fn(),
+    updateBoard: jest.fn(),
+    deleteBoard: jest.fn(),
+  }),
+}));
+
+// Mock electronAPI
+const mockElectronAPI = {
+  task: {
+    getBoardPositions: jest.fn().mockResolvedValue([]),
+  },
+};
+
+describe('ProjectKanbanView', () => {
+  const defaultProps = {
+    projectId: MOCK_PROJECT_ID,
+    selectedTaskId: null,
+    onTaskSelect: jest.fn(),
+    onTaskDoubleClick: jest.fn(),
+  };
+
+  beforeAll(() => {
+    Object.defineProperty(window, 'electronAPI', {
+      writable: true,
+      value: mockElectronAPI,
+    });
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseProjectTasks.mockReturnValue({ tasks: [], loading: false });
+    mockUseSearchTasks.mockReturnValue({ tasks: [], loading: false });
+  });
+
+  it('renders component without crashing', () => {
+    render(
+      <DndWrapper>
+        <ProjectKanbanView {...defaultProps} />
+      </DndWrapper>
+    );
+
+    expect(true).toBe(true);
+  });
+
+  describe('Search Query', () => {
+    it('fetches project tasks when searchQuery is empty', () => {
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} searchQuery="" />
+        </DndWrapper>
+      );
+
+      expect(mockUseProjectTasks).toHaveBeenCalledWith(MOCK_PROJECT_ID);
+      expect(mockUseSearchTasks).toHaveBeenCalledWith('', { projectId: MOCK_PROJECT_ID });
+    });
+
+    it('uses search mode when searchQuery has 2+ characters', () => {
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} searchQuery="te" />
+        </DndWrapper>
+      );
+
+      expect(mockUseProjectTasks).toHaveBeenCalledWith(null);
+      expect(mockUseSearchTasks).toHaveBeenCalledWith('te', { projectId: MOCK_PROJECT_ID });
+    });
+
+    it('shows "No matching tasks" when search returns empty results', () => {
+      mockUseSearchTasks.mockReturnValue({ tasks: [], loading: false });
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} searchQuery="nonexistent" />
+        </DndWrapper>
+      );
+
+      expect(screen.getByText('No matching tasks')).toBeInTheDocument();
+    });
+  });
+});

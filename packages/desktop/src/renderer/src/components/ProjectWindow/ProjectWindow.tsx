@@ -21,6 +21,7 @@ interface ProjectWindowProps {
 export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+  const [searchQuery, setSearchQuery] = useState('');
   const hasLoadedInitialViewMode = React.useRef(false);
 
   // Separate split widths for Kanban and List views
@@ -84,6 +85,14 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     [viewMode]
   );
 
+  const handleSearchChange = useCallback((query: string) => {
+    setSearchQuery(query);
+  }, []);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+  }, []);
+
   // Listen for task deletion events - deselect if the selected task is deleted
   React.useEffect(() => {
     const unsubscribe = window.electronAPI.task.onDeleted((data) => {
@@ -111,6 +120,9 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
         viewMode={viewMode}
         onViewModeToggle={handleViewModeToggle}
         onTaskCreated={handleTaskSelect}
+        searchQuery={searchQuery}
+        onSearchChange={handleSearchChange}
+        onClearSearch={handleClearSearch}
       />
 
       {/* Two-panel layout: main content + task detail */}
@@ -128,6 +140,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               onTaskSelect={handleTaskSelect}
               onTaskDoubleClick={handleTaskSelect}
               hideProjectName={true}
+              searchQuery={searchQuery}
             />
           ) : (
             <TaskListView
@@ -135,6 +148,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               selectedTaskId={selectedTaskId}
               onTaskSelect={handleTaskSelect}
               onTaskDoubleClick={handleTaskSelect}
+              searchQuery={searchQuery}
             />
           )
         }

@@ -6,7 +6,7 @@
  * Phase 5: List View Implementation
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -20,7 +20,12 @@ import {
 import { generateKeyBetween } from 'fractional-indexing';
 import { DraggableTaskListCard } from './DraggableTaskListCard';
 import { ListTaskDragLayer } from './ListTaskDragLayer';
-import { useProjectTasks, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
+import {
+  useProjectTasks,
+  useProjectStates,
+  useProjectTypes,
+  useSearchTasks,
+} from '../../hooks/useTasks';
 import type { TaskCache } from '../../types/electron';
 
 type SortMode = 'manual' | 'created' | 'modified' | 'priority' | 'state' | 'type';
@@ -34,6 +39,8 @@ interface TaskListViewProps {
   onTaskSelect: (taskId: string | null) => void;
   /** Callback when a task is double-clicked (to open detail) */
   onTaskDoubleClick?: (taskId: string) => void;
+  /** Search query to filter tasks (optional) */
+  searchQuery?: string;
 }
 
 export const TaskListView: React.FC<TaskListViewProps> = ({
@@ -41,12 +48,34 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   selectedTaskId,
   onTaskSelect,
   onTaskDoubleClick,
+  searchQuery = '',
 }) => {
-  const { tasks, loading: tasksLoading } = useProjectTasks(projectId);
+  // Determine if we should use search mode (2+ characters required)
+  const isSearchMode = searchQuery.length >= 2;
+
+  // Use different hooks based on search mode
+  const projectTasks = useProjectTasks(isSearchMode ? null : projectId);
+  const searchTasks = useSearchTasks(isSearchMode ? searchQuery : '', { projectId });
+
+  // Select the appropriate tasks based on mode
+  const { tasks, loading: tasksLoading } = isSearchMode
+    ? { tasks: searchTasks.tasks, loading: searchTasks.loading }
+    : projectTasks;
+
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const { types } = useProjectTypes(projectId);
   const [sortMode, setSortMode] = useState<SortMode>('manual');
   const [isMaterializing, setIsMaterializing] = useState(false);
+
+  // Deselect task if it's filtered out by search
+  useEffect(() => {
+    if (isSearchMode && selectedTaskId && !tasksLoading) {
+      const selectedTaskInResults = tasks.some((t) => t.id === selectedTaskId);
+      if (!selectedTaskInResults) {
+        onTaskSelect(null);
+      }
+    }
+  }, [isSearchMode, selectedTaskId, tasks, tasksLoading, onTaskSelect]);
 
   // Create state lookup map
   const stateMap = new Map(states.map((s) => [s.id, s]));
@@ -403,10 +432,16 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
           color: 'text.secondary',
         }}
       >
-        <Typography variant="h6" gutterBottom>
-          No tasks yet
-        </Typography>
-        <Typography variant="body2">Create your first task to get started</Typography>
+        {isSearchMode ? (
+          <Typography variant="h6">No matching tasks</Typography>
+        ) : (
+          <>
+            <Typography variant="h6" gutterBottom>
+              No tasks yet
+            </Typography>
+            <Typography variant="body2">Create your first task to get started</Typography>
+          </>
+        )}
       </Box>
     );
   }

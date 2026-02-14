@@ -2,7 +2,7 @@
  * ProjectWindow Component Tests
  */
 
-import { render, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -35,6 +35,12 @@ jest.mock('../../../hooks/useTasks', () => ({
   useProjectStates: () => ({ states: [], loading: false }),
   useProjectTypes: () => ({ types: [], loading: false }),
   useProjectBoards: () => ({ boards: [], loading: false }),
+  useSearchTasks: () => ({ tasks: [], loading: false }),
+}));
+
+// Mock CreateTaskDialog to avoid complex nested dependencies
+jest.mock('../../CreateTaskDialog', () => ({
+  CreateTaskDialog: () => null,
 }));
 
 // Wrapper component with DndProvider
@@ -90,5 +96,82 @@ describe('ProjectWindow', () => {
 
     // setViewMode should not be called during initial load
     expect(mockElectronAPI.project.setViewMode).not.toHaveBeenCalled();
+  });
+
+  describe('Search State', () => {
+    it('renders search input that starts empty', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      const searchInput = screen.getByPlaceholderText('Search tasks...');
+      expect(searchInput).toHaveValue('');
+    });
+
+    it('updates search query when typing', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      const searchInput = screen.getByPlaceholderText('Search tasks...');
+      fireEvent.change(searchInput, { target: { value: 'test search' } });
+
+      expect(searchInput).toHaveValue('test search');
+    });
+
+    it('clears search when clear button is clicked', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      const searchInput = screen.getByPlaceholderText('Search tasks...');
+      fireEvent.change(searchInput, { target: { value: 'test search' } });
+
+      const clearButton = screen.getByLabelText('Clear search');
+      fireEvent.click(clearButton);
+
+      expect(searchInput).toHaveValue('');
+    });
+
+    it('preserves search query when toggling view mode', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // Type a search query
+      const searchInput = screen.getByPlaceholderText('Search tasks...');
+      fireEvent.change(searchInput, { target: { value: 'my query' } });
+
+      // Toggle view mode
+      const viewToggle = screen.getByLabelText('Toggle view mode');
+      fireEvent.click(viewToggle);
+
+      // Search should still be there
+      expect(searchInput).toHaveValue('my query');
+    });
   });
 });

@@ -34,6 +34,7 @@ import {
   useProjectTasks,
   useProjectStates,
   useProjectBoards,
+  useSearchTasks,
 } from '../../hooks/useTasks';
 
 interface ProjectKanbanViewProps {
@@ -47,6 +48,8 @@ interface ProjectKanbanViewProps {
   onTaskDoubleClick?: (taskId: string) => void;
   /** Hide the project name in the header (used when in project window) */
   hideProjectName?: boolean;
+  /** Search query to filter tasks (optional) */
+  searchQuery?: string;
 }
 
 export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
@@ -55,7 +58,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   onTaskSelect,
   onTaskDoubleClick,
   hideProjectName = false,
+  searchQuery = '',
 }) => {
+  // Determine if we should use search mode (2+ characters required)
+  const isSearchMode = searchQuery.length >= 2;
   const [creatingBoard, setCreatingBoard] = useState(false);
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
   const [boardMenuAnchor, setBoardMenuAnchor] = useState<HTMLElement | null>(null);
@@ -71,7 +77,16 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
 
   // Fetch project data
   const { project, loading: projectLoading } = useProject(projectId);
-  const { tasks, loading: tasksLoading } = useProjectTasks(projectId);
+
+  // Use different hooks based on search mode
+  const projectTasks = useProjectTasks(isSearchMode ? null : projectId);
+  const searchTasks = useSearchTasks(isSearchMode ? searchQuery : '', { projectId });
+
+  // Select the appropriate tasks based on mode
+  const { tasks, loading: tasksLoading } = isSearchMode
+    ? { tasks: searchTasks.tasks, loading: searchTasks.loading }
+    : projectTasks;
+
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const {
     boards,
@@ -84,6 +99,16 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   console.log(
     `[ProjectKanbanView] Rendered with ${tasks.length} tasks for project ${projectId.substring(0, 8)}...`
   );
+
+  // Deselect task if it's filtered out by search
+  useEffect(() => {
+    if (isSearchMode && selectedTaskId && !tasksLoading) {
+      const selectedTaskInResults = tasks.some((t) => t.id === selectedTaskId);
+      if (!selectedTaskInResults) {
+        onTaskSelect(null);
+      }
+    }
+  }, [isSearchMode, selectedTaskId, tasks, tasksLoading, onTaskSelect]);
 
   // Select the active board (use selectedBoardId or default to first)
   const activeBoard = boards.find((b) => b.id === selectedBoardId) ?? boards[0] ?? null;
@@ -424,7 +449,20 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
 
       {/* Main content */}
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        {boardWithCurrentStates ? (
+        {/* Show "No matching tasks" when search returns empty */}
+        {isSearchMode && tasks.length === 0 ? (
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '100%',
+              color: 'text.secondary',
+            }}
+          >
+            <Typography variant="h6">No matching tasks</Typography>
+          </Box>
+        ) : boardWithCurrentStates ? (
           <>
             <TaskDragLayer />
             <KanbanBoard

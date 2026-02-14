@@ -315,6 +315,206 @@ test.describe('Project Window Lifecycle', () => {
   });
 });
 
+test.describe('Project Window Search', () => {
+  test('should show search input in project window header', async () => {
+    const sdId = await getSdId();
+    const project = await createProject(sdId, 'Test Search Input', 'SRCH');
+
+    // Open project window
+    await openProjectWindow(project.id);
+    await page.waitForTimeout(1000);
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+    await projectWindow.waitForTimeout(1000);
+
+    // Verify search input exists
+    const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
+    await expect(searchInput).toBeVisible();
+
+    // Close project window
+    await projectWindow.close();
+  });
+
+  test('should filter tasks by search query', async () => {
+    const sdId = await getSdId();
+    const project = await createProject(sdId, 'Test Search Filter', 'FILT');
+
+    // Wait for board to be created
+    await waitForBoards(project.id);
+
+    // Create tasks with distinct names
+    await createTask(project.id, 'Apple Task');
+    await createTask(project.id, 'Banana Task');
+    await createTask(project.id, 'Cherry Task');
+
+    // Open project window
+    await openProjectWindow(project.id);
+    await page.waitForTimeout(1000);
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+    await projectWindow.waitForTimeout(2000);
+
+    // Wait for all tasks to appear
+    await projectWindow
+      .locator('[data-testid^="task-card-"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15000 });
+
+    // Count initial tasks
+    const initialTaskCount = await projectWindow.locator('[data-testid^="task-card-"]').count();
+    expect(initialTaskCount).toBe(3);
+
+    // Search for "Apple"
+    const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
+    await searchInput.fill('Apple');
+    await projectWindow.waitForTimeout(500); // Wait for debounce
+
+    // Should show only Apple task
+    const filteredTaskCount = await projectWindow.locator('[data-testid^="task-card-"]').count();
+    expect(filteredTaskCount).toBe(1);
+
+    // Verify it's the Apple task
+    const taskCard = projectWindow.locator('[data-testid^="task-card-"]').first();
+    await expect(taskCard).toContainText('Apple Task');
+
+    // Close project window
+    await projectWindow.close();
+  });
+
+  test('should clear search and show all tasks', async () => {
+    const sdId = await getSdId();
+    const project = await createProject(sdId, 'Test Clear Search', 'CLR');
+
+    // Wait for board to be created
+    await waitForBoards(project.id);
+
+    // Create tasks
+    await createTask(project.id, 'First Task');
+    await createTask(project.id, 'Second Task');
+
+    // Open project window
+    await openProjectWindow(project.id);
+    await page.waitForTimeout(1000);
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+    await projectWindow.waitForTimeout(2000);
+
+    // Wait for tasks to appear
+    await projectWindow
+      .locator('[data-testid^="task-card-"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15000 });
+
+    // Search for "First"
+    const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
+    await searchInput.fill('First');
+    await projectWindow.waitForTimeout(500);
+
+    // Should show only 1 task
+    expect(await projectWindow.locator('[data-testid^="task-card-"]').count()).toBe(1);
+
+    // Clear search using clear button
+    const clearButton = projectWindow.locator('[aria-label="Clear search"]');
+    await clearButton.click();
+    await projectWindow.waitForTimeout(500);
+
+    // Should show all tasks again
+    expect(await projectWindow.locator('[data-testid^="task-card-"]').count()).toBe(2);
+
+    // Close project window
+    await projectWindow.close();
+  });
+
+  test('should show "No matching tasks" when search finds nothing', async () => {
+    const sdId = await getSdId();
+    const project = await createProject(sdId, 'Test No Results', 'NORES');
+
+    // Wait for board to be created
+    await waitForBoards(project.id);
+
+    // Create a task
+    await createTask(project.id, 'Only Task');
+
+    // Open project window
+    await openProjectWindow(project.id);
+    await page.waitForTimeout(1000);
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+    await projectWindow.waitForTimeout(2000);
+
+    // Wait for task to appear
+    await projectWindow
+      .locator('[data-testid^="task-card-"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15000 });
+
+    // Search for something that doesn't exist
+    const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
+    await searchInput.fill('nonexistent123');
+    await projectWindow.waitForTimeout(500);
+
+    // Should show "No matching tasks" message
+    await expect(projectWindow.locator('text=No matching tasks')).toBeVisible();
+
+    // Close project window
+    await projectWindow.close();
+  });
+
+  test('should preserve search query when toggling view modes', async () => {
+    const sdId = await getSdId();
+    const project = await createProject(sdId, 'Test Search View Toggle', 'SVTOG');
+
+    // Wait for board to be created
+    await waitForBoards(project.id);
+
+    // Create tasks
+    await createTask(project.id, 'Target Task');
+    await createTask(project.id, 'Other Task');
+
+    // Open project window
+    await openProjectWindow(project.id);
+    await page.waitForTimeout(1000);
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+    await projectWindow.waitForTimeout(2000);
+
+    // Wait for tasks to appear
+    await projectWindow
+      .locator('[data-testid^="task-card-"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15000 });
+
+    // Search for "Target"
+    const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
+    await searchInput.fill('Target');
+    await projectWindow.waitForTimeout(500);
+
+    // Toggle to list view
+    const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
+    await viewToggle.click();
+    await projectWindow.waitForTimeout(500);
+
+    // Verify search query is still in input
+    await expect(searchInput).toHaveValue('Target');
+
+    // Verify only target task is shown
+    expect(await projectWindow.locator('[data-testid^="task-card-"]').count()).toBe(1);
+
+    // Close project window
+    await projectWindow.close();
+  });
+});
+
 test.describe('Project Window Persistence', () => {
   test('should restore window position and size across app restart', async () => {
     const sdId = await getSdId();

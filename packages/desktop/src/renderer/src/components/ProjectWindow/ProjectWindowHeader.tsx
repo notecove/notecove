@@ -5,11 +5,20 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, IconButton, Tooltip, Button } from '@mui/material';
+import {
+  Box,
+  Typography,
+  IconButton,
+  Tooltip,
+  Button,
+  TextField,
+  InputAdornment,
+} from '@mui/material';
 import {
   ViewKanban as KanbanIcon,
   ViewList as ListIcon,
   Add as AddIcon,
+  Clear as ClearIcon,
 } from '@mui/icons-material';
 import { useProject } from '../../hooks/useTasks';
 import { CreateTaskDialog } from '../CreateTaskDialog';
@@ -23,6 +32,12 @@ interface ProjectWindowHeaderProps {
   onViewModeToggle: () => void;
   /** Callback when a task is created (to select it) */
   onTaskCreated?: (taskId: string) => void;
+  /** Current search query */
+  searchQuery?: string;
+  /** Callback when search query changes */
+  onSearchChange?: (query: string) => void;
+  /** Callback when search is cleared */
+  onClearSearch?: () => void;
 }
 
 export const ProjectWindowHeader: React.FC<ProjectWindowHeaderProps> = ({
@@ -30,6 +45,9 @@ export const ProjectWindowHeader: React.FC<ProjectWindowHeaderProps> = ({
   viewMode,
   onViewModeToggle,
   onTaskCreated,
+  searchQuery = '',
+  onSearchChange,
+  onClearSearch,
 }) => {
   const { project, loading } = useProject(projectId);
   const [projectName, setProjectName] = useState<string>('');
@@ -54,9 +72,35 @@ export const ProjectWindowHeader: React.FC<ProjectWindowHeaderProps> = ({
       }}
     >
       {/* Project Name */}
-      <Typography variant="h6" sx={{ flex: 1 }}>
+      <Typography variant="h6" sx={{ flexShrink: 0 }}>
         {loading ? 'Loading...' : projectName || 'Project'}
       </Typography>
+
+      {/* Search Input */}
+      <TextField
+        size="small"
+        placeholder="Search tasks..."
+        value={searchQuery}
+        onChange={(e) => onSearchChange?.(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && searchQuery) {
+            onClearSearch?.();
+          }
+        }}
+        inputProps={{
+          'aria-label': 'Search tasks',
+        }}
+        InputProps={{
+          endAdornment: searchQuery ? (
+            <InputAdornment position="end">
+              <IconButton size="small" onClick={onClearSearch} edge="end" aria-label="Clear search">
+                <ClearIcon fontSize="small" />
+              </IconButton>
+            </InputAdornment>
+          ) : null,
+        }}
+        sx={{ flex: 1, maxWidth: 300 }}
+      />
 
       {/* Create Task Button */}
       <Button
