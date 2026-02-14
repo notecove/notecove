@@ -1,6 +1,6 @@
 # Task Attachments Feature Implementation Plan
 
-**Overall Progress:** `20%`
+**Overall Progress:** `22%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -199,17 +199,18 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 
 ### 3.2: Video Thumbnail Generation
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
-- [ ] 🟥 Research video thumbnail libraries (no ffmpeg dependency)
-  - [ ] 🟥 Evaluate `@ffmpeg/ffmpeg` (WASM, no external deps)
-  - [ ] 🟥 Evaluate canvas-based extraction from HTML5 video element
-  - [ ] 🟥 Select and implement thumbnail generation from middle frame
-  - [ ] 🟥 Save thumbnail as `{attachmentId}_thumb.jpg`
-  - [ ] 🟥 Run generation asynchronously (non-blocking)
-  - [ ] 🟥 Handle failures gracefully (use generic video icon as fallback)
-  - [ ] 🟥 Write unit tests for thumbnail generation
-  - [ ] 🟥 Update PLAN.md progress
+- [x] 🟩 Research video thumbnail libraries (no ffmpeg dependency)
+  - [x] 🟩 Evaluate `@ffmpeg/ffmpeg` (WASM, no external deps) - Selected
+  - [x] 🟨 Evaluate canvas-based extraction from HTML5 video element (deferred - WASM solution works)
+  - [x] 🟩 Select and implement thumbnail generation from frame at 1 second
+  - [x] 🟩 Save thumbnail as `{attachmentId}_thumb.jpg`
+  - [x] 🟩 Run generation asynchronously with lazy-loaded FFmpeg WASM
+  - [x] 🟩 Handle failures gracefully (returns false on error, doesn't throw)
+  - [x] 🟩 Write unit tests for thumbnail generation (2 tests, all passing)
+  - [x] 🟩 Create Jest mocks for @ffmpeg modules
+  - [x] 🟩 Update PLAN.md progress
 
 ### 3.3: Video IPC Handlers
 

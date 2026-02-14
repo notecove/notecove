@@ -37,6 +37,9 @@ module.exports = {
     // Mock CSS imports from react-pdf
     '^react-pdf/dist/Page/AnnotationLayer\\.css$': '<rootDir>/src/__mocks__/empty.css',
     '^react-pdf/dist/Page/TextLayer\\.css$': '<rootDir>/src/__mocks__/empty.css',
+    // Mock ffmpeg WASM modules
+    '^@ffmpeg/ffmpeg$': '<rootDir>/src/__mocks__/@ffmpeg/ffmpeg.ts',
+    '^@ffmpeg/util$': '<rootDir>/src/__mocks__/@ffmpeg/util.ts',
   },
   transformIgnorePatterns: [
     '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid))',
