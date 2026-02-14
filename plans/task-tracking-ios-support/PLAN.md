@@ -338,7 +338,23 @@ File: `packages/ios/NoteCove/Storage/ActivityLogger.swift`
   - Verifies button is disabled when title is empty
   - Verifies button enables when title is entered
 
-**Manual Testing Checklist** (Optional - E2E tests cover core functionality):
+**Test Infrastructure**:
+
+- ✅ **Test data framework created**
+  - TestDataSetup.swift creates empty test storage directory
+  - NoteCoveApp detects --create-test-data argument
+  - Skips onboarding and legal acceptance for test runs
+  - TaskTrackingUITests use launchAppWithTestData() helper
+
+- ⚠️ **Test Data Limitation**:
+  - iOS cannot create projects (desktop-only operation)
+  - Tests run and skip gracefully when no data exists
+  - To run with real data, need one of:
+    - Physical device/simulator with synced iCloud data from desktop
+    - Pre-made test fixtures with CRDT files (projects/tasks)
+    - Manual creation of test data on desktop, then sync to test storage
+
+**Manual Testing Checklist** (Optional - E2E tests cover core functionality when data exists):
 
 - [ ] 🟨 **Test iOS → Desktop sync**
   - Create task on iOS simulator/device
