@@ -8,6 +8,7 @@ import { spawn } from 'child_process';
 
 interface EditorOptions {
   wait?: boolean;
+  format?: 'text' | 'markdown' | 'json';
 }
 
 /**
@@ -19,13 +20,16 @@ export function createEditorCommand(): Command {
     .description('Open note in external editor')
     .argument('<note-id>', 'Note ID to edit')
     .option('--wait', 'Wait for non-blocking editors (e.g., VS Code)', false)
+    .option('--format <format>', 'Content format (text|markdown|json)', 'markdown')
     .action(async (noteId: string, options: EditorOptions) => {
       try {
         const { config } = getConfigOrFail();
         const client = await getClient(config);
 
+        const format = options.format || 'markdown';
+
         // Fetch note content
-        const note = (await client.getNote(noteId, 'markdown')) as {
+        const note = (await client.getNote(noteId, format)) as {
           id: string;
           title: string;
           content: string;
@@ -35,9 +39,12 @@ export function createEditorCommand(): Command {
         const editor = getEditor();
         console.log(chalk.dim(`Using editor: ${editor}`));
 
+        // Determine file extension based on format
+        const fileExtension = format === 'json' ? 'json' : format === 'text' ? 'txt' : 'md';
+
         // Create temp file with note content
         const tempDir = os.tmpdir();
-        const tempFile = path.join(tempDir, `notecove-${noteId}.md`);
+        const tempFile = path.join(tempDir, `notecove-${noteId}.${fileExtension}`);
         await fs.writeFile(tempFile, note.content || '', 'utf8');
 
         // Get original content hash for change detection
@@ -59,7 +66,7 @@ export function createEditorCommand(): Command {
           // Update note via API
           await client.updateNote(noteId, {
             content: modifiedContent,
-            contentFormat: 'markdown',
+            contentFormat: format,
           });
 
           console.log(chalk.green(`✓ Note updated successfully`));

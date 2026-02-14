@@ -17,6 +17,7 @@ import {
   prosemirrorToMarkdown,
   markdownToProsemirror,
   prosemirrorJsonToYXmlFragment,
+  generateBase32Id,
   type ProseMirrorNode,
 } from '@notecove/shared';
 
@@ -1326,8 +1327,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Generate note ID
-      const { v4: uuidv4 } = await import('uuid');
-      const noteId = uuidv4();
+      const noteId = generateBase32Id();
       const now = Date.now();
 
       // Create note in database cache

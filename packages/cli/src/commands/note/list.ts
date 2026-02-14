@@ -43,7 +43,7 @@ export function createListCommand() {
         console.log(chalk.bold(`\nNotes (${notes.length}):\n`));
 
         for (const note of notes) {
-          const id = chalk.cyan(note.id.substring(0, 8));
+          const id = chalk.cyan(note.id);
           const modified = new Date(note.modified).toLocaleDateString();
           const preview = note.contentPreview
             ? chalk.dim(

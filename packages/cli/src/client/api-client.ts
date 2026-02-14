@@ -21,7 +21,7 @@ export class APIClient {
         path,
         method,
         headers: {
-          'Content-Type': 'application/json',
+          ...(bodyString ? { 'Content-Type': 'application/json' } : {}),
           ...(bodyString ? { 'Content-Length': Buffer.byteLength(bodyString) } : {}),
           ...(this.config
             ? {
