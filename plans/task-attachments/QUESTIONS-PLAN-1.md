@@ -28,6 +28,7 @@ media-task|{taskId}|{attachmentId}
 **Impact**: Without activity log entries, other instances won't know to sync new attachments.
 
 **Fix Required**: Add to plan:
+
 - When PDF is added: Write activity log entry `media-note|{noteId}|{attachmentId}`
 - When video is added: Write activity log entry (same format)
 - When attachment is deleted: Need to handle activity log (TBD - how are deletions tracked?)
@@ -37,11 +38,13 @@ media-task|{taskId}|{attachmentId}
 #### 2. **Attachment Deletion Handling**
 
 **Finding**: Plan mentions "Delete attachment file, thumbnail, metadata, database record" but doesn't specify:
+
 - Do we write a deletion log entry?
 - Do we remove the activity log entry?
 - What if attachment is referenced in CRDT but file is missing?
 
 **Fix Required**: Clarify attachment deletion protocol:
+
 - When attachment node is deleted from editor, what happens to files?
 - Immediate deletion vs. garbage collection?
 - Activity log handling for deletions?
@@ -53,6 +56,7 @@ media-task|{taskId}|{attachmentId}
 **Finding**: Plan doesn't address what happens to attachments when parent note/task is deleted.
 
 **Fix Required**:
+
 - When note is deleted, delete all attachments in `{noteId}/attachments/`
 - When task is deleted, delete all attachments in `{taskId}/attachments/`
 - Should be part of existing note/task deletion logic
@@ -86,6 +90,7 @@ media-task|{taskId}|{attachmentId}
 **Problem**: Phase 8 bundles all E2E testing at the end. We won't have interactive feedback until all desktop and iOS work is done.
 
 **Recommendation**:
+
 - Write E2E tests incrementally alongside implementation
 - Phase 2.6 (PDF File Picker) should include E2E test for full PDF insertion flow
 - Phase 3.6 (Video File Picker) should include E2E test for full video insertion flow
@@ -97,6 +102,7 @@ media-task|{taskId}|{attachmentId}
 **Problem**: We won't discover iOS-specific issues until Phase 5-6, after all desktop work is done.
 
 **Recommendation**: Consider alternating platforms:
+
 - Phase 2: Desktop PDF
 - Phase 3: iOS PDF (while desktop PDF is fresh in mind)
 - Phase 4: Desktop Video
@@ -112,6 +118,7 @@ media-task|{taskId}|{attachmentId}
 **Problem**: No debug tools for inspecting attachment metadata, triggering thumbnail regeneration, or diagnosing sync issues.
 
 **Recommendation**: Add debug tools phase (or defer to future):
+
 - Admin panel to list all attachments in an SD
 - Button to regenerate thumbnails for an attachment
 - View attachment metadata (.meta.json contents)
@@ -121,8 +128,7 @@ media-task|{taskId}|{attachmentId}
 
 **Decision**: Defer debug tools to future enhancement. Not critical for MVP.
 
-!! no add tools to the plan
----
+## !! no add tools to the plan
 
 ## Missing Items
 
@@ -131,10 +137,12 @@ media-task|{taskId}|{attachmentId}
 **Question**: How are attachments referenced in the note/task CRDT?
 
 **Current Understanding**:
+
 - Images are stored as TipTap nodes with `imageId` and `sdId` attributes
 - PDFs and videos would similarly be TipTap nodes with `attachmentId` and `sdId` attributes
 
 **Missing**:
+
 - What if CRDT references an attachment that doesn't exist (file deleted manually)?
 - Should we validate attachment existence when loading notes?
 - Error handling in TipTap node view when attachment is missing?
@@ -146,6 +154,7 @@ media-task|{taskId}|{attachmentId}
 **Question**: What happens if two instances add different attachments concurrently to the same note?
 
 **Understanding**:
+
 - Each attachment gets a unique base32 ID
 - CRDT will merge both insertions
 - Activity log will have two `media-note|{noteId}|{attachmentId}` entries
@@ -158,6 +167,7 @@ media-task|{taskId}|{attachmentId}
 **Question**: What if a user cuts an attachment from Note A and pastes into Note B?
 
 **Understanding**:
+
 - TipTap will remove the node from Note A and insert into Note B
 - Attachment file stays in Note A's attachments directory
 - Note B references attachment in Note A's directory (cross-note reference)
@@ -165,6 +175,7 @@ media-task|{taskId}|{attachmentId}
 **Problem**: This could lead to dangling references if Note A is deleted.
 
 **Fix Options**:
+
 - A) Copy attachment file to Note B's directory on paste (duplication)
 - B) Don't allow cut/paste of attachments (only delete/re-insert)
 - C) Implement reference counting and garbage collection (complex)
@@ -180,6 +191,7 @@ Disagree - A, copy the attachment
 **Question**: What happens if user adds a large video (500MB) while on cellular network?
 
 **Understanding**:
+
 - Video is saved locally to `{SD}/attachments/`
 - If SD is backed by iCloud Drive, iCloud will sync in background
 - iCloud handles cellular vs WiFi decisions

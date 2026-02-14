@@ -147,10 +147,9 @@ export class AttachmentRepository {
       pdf_author: string | null;
       duration: number | null;
       codec: string | null;
-    }>(
-      'SELECT * FROM attachments WHERE sd_id = ? AND deleted_at IS NULL ORDER BY created DESC',
-      [sdId]
-    );
+    }>('SELECT * FROM attachments WHERE sd_id = ? AND deleted_at IS NULL ORDER BY created DESC', [
+      sdId,
+    ]);
 
     return rows.map((row) => ({
       id: row.id,
@@ -171,10 +170,7 @@ export class AttachmentRepository {
     }));
   }
 
-  async getDeletedAttachments(
-    sdId?: string,
-    olderThanDays?: number
-  ): Promise<AttachmentCache[]> {
+  async getDeletedAttachments(sdId?: string, olderThanDays?: number): Promise<AttachmentCache[]> {
     let query = 'SELECT * FROM attachments WHERE deleted_at IS NOT NULL';
     const params: (string | number)[] = [];
 

@@ -5,7 +5,7 @@
  * Phase 2.4: PDF Viewer Component
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -37,8 +37,8 @@ interface PDFViewerProps {
   open: boolean;
   /** Callback when viewer is closed */
   onClose: () => void;
-  /** File path or URL to the PDF */
-  file: string | null;
+  /** PDF data as buffer or file path */
+  file: Uint8Array | string | null;
   /** Optional title for the PDF */
   title?: string;
 }
@@ -91,6 +91,12 @@ export function PDFViewer({ open, onClose, file, title }: PDFViewerProps) {
     onClose();
   }, [onClose]);
 
+  // Memoize file object to prevent unnecessary reloads
+  const fileObject = useMemo(() => {
+    if (!file || !(file instanceof Uint8Array)) return undefined;
+    return { data: file };
+  }, [file]);
+
   return (
     <Dialog
       open={open}
@@ -135,20 +141,24 @@ export function PDFViewer({ open, onClose, file, title }: PDFViewerProps) {
         }}
       >
         {loading && (
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+          <Box
+            sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}
+          >
             <CircularProgress />
           </Box>
         )}
 
         {error && (
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+          <Box
+            sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}
+          >
             <Typography color="error">{error}</Typography>
           </Box>
         )}
 
-        {file && !error && (
+        {fileObject && !error && (
           <Document
-            file={file}
+            file={fileObject}
             onLoadSuccess={onDocumentLoadSuccess}
             onLoadError={onDocumentLoadError}
             loading={
@@ -163,7 +173,9 @@ export function PDFViewer({ open, onClose, file, title }: PDFViewerProps) {
               renderTextLayer={true}
               renderAnnotationLayer={true}
               loading={
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 4 }}>
+                <Box
+                  sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 4 }}
+                >
                   <CircularProgress />
                 </Box>
               }

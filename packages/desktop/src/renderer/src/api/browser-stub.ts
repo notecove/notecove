@@ -271,6 +271,7 @@ export const browserApiStub: typeof window.electronAPI = {
 
   shell: {
     openExternal: notImplemented('shell.openExternal'),
+    openPath: notImplemented('shell.openPath'),
   },
 
   clipboard: {
@@ -340,7 +341,9 @@ export const browserApiStub: typeof window.electronAPI = {
 
   attachment: {
     getPdfPath: notImplemented('attachment.getPdfPath'),
+    getPdfData: notImplemented('attachment.getPdfData'),
     getThumbnailPath: notImplemented('attachment.getThumbnailPath'),
+    getThumbnailDataUrl: notImplemented('attachment.getThumbnailDataUrl'),
     addPdf: notImplemented('attachment.addPdf'),
     pickAndAddPdf: notImplemented('attachment.pickAndAddPdf'),
     exportPdf: notImplemented('attachment.exportPdf'),

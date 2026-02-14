@@ -13,6 +13,7 @@
 Implement PDF and video attachment support for both notes and tasks in NoteCove. This adapts the original Phase 10 plan from content-addressable storage to the current co-located storage architecture.
 
 **Key Decisions:**
+
 - Scope: Notes AND tasks
 - Platforms: Desktop (Electron) + iOS
 - Storage: Co-located with items (no global deduplication)
@@ -27,6 +28,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 ## Phase 1: Foundation & Data Model
 
 ### 1.1: TypeScript Type Definitions
+
 **Status:** 🟩 Done
 
 - [x] 🟩 Create `packages/shared/src/types/attachment.ts`
@@ -41,6 +43,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 1.2: Database Schema Migration
+
 **Status:** 🟩 Done
 
 - [x] 🟩 Create migration `v22` in schema-repository.ts
@@ -61,6 +64,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 1.3: Metadata File Format
+
 **Status:** 🟩 Done
 
 - [x] 🟩 Update `.meta.json` structure to include extended fields
@@ -76,6 +80,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 ## Phase 2: Desktop - PDF Support
 
 ### 2.1: PDF Storage Service
+
 **Status:** 🟩 Done
 
 - [x] 🟩 Create `packages/desktop/src/main/services/pdf-storage.ts`
@@ -92,6 +97,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 2.2: PDF Thumbnail Generation
+
 **Status:** 🟩 Done
 
 - [x] 🟩 Research PDF thumbnail libraries (evaluated `pdf-to-png-converter`)
@@ -105,6 +111,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 2.3: PDF IPC Handlers
+
 **Status:** 🟩 Done
 
 - [x] 🟩 Add IPC handlers in `packages/desktop/src/main/ipc/handlers/attachment-handlers.ts`
@@ -120,6 +127,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 2.4: PDF Viewer Component
+
 **Status:** 🟩 Done
 
 - [x] 🟩 Create `packages/desktop/src/renderer/src/components/PDFViewer/PDFViewer.tsx`
@@ -137,6 +145,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Update PLAN.md progress
 
 ### 2.5: PDF TipTap Extension
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create `packages/desktop/src/renderer/src/components/EditorPanel/extensions/PDF.ts`
@@ -152,6 +161,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [ ] 🟥 Update PLAN.md progress
 
 ### 2.6: PDF File Picker Integration
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Add PDF file picker to editor toolbar/menu
@@ -168,6 +178,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 ## Phase 3: Desktop - Video Support
 
 ### 3.1: Video Storage Service
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create `packages/desktop/src/main/services/video-storage.ts`
@@ -184,6 +195,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [ ] 🟥 Update PLAN.md progress
 
 ### 3.2: Video Thumbnail Generation
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Research video thumbnail libraries (no ffmpeg dependency)
@@ -197,6 +209,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [ ] 🟥 Update PLAN.md progress
 
 ### 3.3: Video IPC Handlers
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Add IPC handlers in `packages/desktop/src/main/ipc/handlers/attachment-handlers.ts`
@@ -210,6 +223,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [ ] 🟥 Update PLAN.md progress
 
 ### 3.4: Video Player Component
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create `packages/desktop/src/renderer/src/components/VideoPlayer.tsx`
@@ -224,6 +238,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [ ] 🟥 Update PLAN.md progress
 
 ### 3.5: Video TipTap Extension
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create `packages/desktop/src/renderer/src/components/EditorPanel/extensions/Video.ts`
@@ -240,6 +255,7 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [ ] 🟥 Update PLAN.md progress
 
 ### 3.6: Video File Picker Integration
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Add video file picker to editor toolbar/menu
@@ -254,11 +270,13 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
 ---
 
 ## Phase 3.7: Attachment Deletion Protocol
+
 **Status:** 🟥 To Do
 
 This section defines what happens when attachments are deleted or when their parent notes/tasks are deleted.
 
 ### 3.7.1: Attachment Node Deletion
+
 **Status:** 🟥 To Do
 
 **Decision: Option B - Mark for deletion, garbage collect later**
@@ -286,6 +304,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 3.7.2: Parent Note/Task Deletion Cleanup
+
 **Status:** 🟥 To Do
 
 **Note:** Uses same mark-for-deletion approach as individual attachments (Option B)
@@ -311,6 +330,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 3.7.3: Orphaned Attachment Handling
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Handle case where attachment file is deleted manually (outside NoteCove)
@@ -325,6 +345,7 @@ This section defines what happens when attachments are deleted or when their par
 ## Phase 4: Task Support
 
 ### 4.1: Extend Task Schema
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Verify tasks use same co-located storage structure as notes
@@ -334,6 +355,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 4.2: Task Editor Integration
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Verify task editor uses TipTap (like notes)
@@ -348,6 +370,7 @@ This section defines what happens when attachments are deleted or when their par
 ## Phase 5: iOS - PDF Support
 
 ### 5.1: iOS PDF Storage Service
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create/update `packages/ios/NoteCove/Storage/AttachmentStorage.swift`
@@ -361,6 +384,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 5.2: iOS PDF Thumbnail Generation
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Implement thumbnail generation using PDFKit
@@ -372,6 +396,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 5.3: iOS PDF Viewer
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create `packages/ios/NoteCove/Views/PDFViewerView.swift`
@@ -384,6 +409,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 5.4: iOS PDF File Picker
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Implement PDF import from Files app
@@ -395,6 +421,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 5.5: iOS PDF Bridge Integration
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Update `packages/ios/NoteCove/Editor/Bridge/AttachmentBridge.swift`
@@ -410,6 +437,7 @@ This section defines what happens when attachments are deleted or when their par
 ## Phase 6: iOS - Video Support
 
 ### 6.1: iOS Video Storage Service
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Update `packages/ios/NoteCove/Storage/AttachmentStorage.swift`
@@ -423,6 +451,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 6.2: iOS Video Thumbnail Generation
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Implement thumbnail generation using AVFoundation
@@ -434,6 +463,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 6.3: iOS Video Player
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create `packages/ios/NoteCove/Views/VideoPlayerView.swift`
@@ -446,6 +476,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 6.4: iOS Video File Picker
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Implement video import from Files and Photos
@@ -462,6 +493,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 6.5: iOS Video Bridge Integration
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Update `packages/ios/NoteCove/Editor/Bridge/AttachmentBridge.swift`
@@ -477,6 +509,7 @@ This section defines what happens when attachments are deleted or when their par
 ## Phase 7: Export/Save Functionality
 
 ### 7.1: Desktop Export
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Implement "Save As..." for PDF attachments
@@ -494,6 +527,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 7.2: iOS Export
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Implement share sheet for PDF attachments
@@ -515,6 +549,7 @@ This section defines what happens when attachments are deleted or when their par
 ## Phase 8: Debug Tools
 
 ### 8.1: Attachment Inspector UI
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create admin/debug panel for attachment management
@@ -527,6 +562,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 8.2: Thumbnail Regeneration
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Add "Regenerate Thumbnail" button in attachment inspector
@@ -537,6 +573,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 8.3: Activity Log Viewer
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Add activity log viewer for debugging sync issues
@@ -548,6 +585,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 8.4: Metadata File Viewer
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Add viewer for `.meta.json` files
@@ -562,6 +600,7 @@ This section defines what happens when attachments are deleted or when their par
 ## Phase 9: Testing & Polish
 
 ### 9.1: Desktop E2E Tests
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Write Playwright E2E tests
@@ -578,6 +617,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 9.2: iOS UI Tests
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Write XCUITest UI tests
@@ -593,6 +633,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 9.3: Integration Tests
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Write multi-instance sync tests
@@ -608,6 +649,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 9.4: Error Handling & Edge Cases
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Test corrupted PDF handling
@@ -637,6 +679,7 @@ This section defines what happens when attachments are deleted or when their par
   - [ ] 🟥 Update PLAN.md progress
 
 ### 9.5: Performance Testing
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Test note with 10+ PDF attachments
@@ -654,6 +697,7 @@ This section defines what happens when attachments are deleted or when their par
 ## Phase 10: Documentation
 
 ### 10.1: Code Documentation
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Add JSDoc comments to all new TypeScript files
@@ -667,6 +711,7 @@ This section defines what happens when attachments are deleted or when their par
 - [ ] 🟥 Update PLAN.md progress
 
 ### 10.2: Website Documentation
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Create feature page: `website/features/attachments.md`
@@ -687,6 +732,7 @@ This section defines what happens when attachments are deleted or when their par
 ## Phase 11: CI and Final Verification
 
 ### 11.1: Run Full CI Suite
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 Ask user for permission to run CI
@@ -697,6 +743,7 @@ This section defines what happens when attachments are deleted or when their par
 - [ ] 🟥 Update PLAN.md progress
 
 ### 11.2: Manual Verification
+
 **Status:** 🟥 To Do
 
 - [ ] 🟥 User verifies PDF quality and rendering on desktop

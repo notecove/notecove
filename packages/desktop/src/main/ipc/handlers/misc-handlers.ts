@@ -18,6 +18,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import { AppStateKey, type NoteCache, type ProfileMode, type HeadingInfo } from '@notecove/shared';
 import { getTelemetryManager } from '../../telemetry/config';
+import type { SqliteDatabase } from '../../database/database';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import type { SqliteDatabase } from '../../database/database';
 import {
@@ -629,6 +630,7 @@ function handleLoadTaskCRDT(ctx: HandlerContext) {
     const { crdtManager, database } = ctx;
 
     // Get task to find its SD
+    // Cast to SqliteDatabase to access desktop-specific task repository
     const taskRepo = (database as SqliteDatabase).getTaskRepository();
     const task = await taskRepo.getTask(taskId);
     if (!task) {

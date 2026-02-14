@@ -33,6 +33,10 @@ module.exports = {
       '<rootDir>/src/__mocks__/@tiptap/extension-code-block-lowlight.ts',
     '^@floating-ui/dom$': '<rootDir>/src/__mocks__/@floating-ui/dom.ts',
     '^fractional-indexing$': '<rootDir>/src/__mocks__/fractional-indexing.ts',
+    '^react-pdf$': '<rootDir>/src/__mocks__/react-pdf.tsx',
+    // Mock CSS imports from react-pdf
+    '^react-pdf/dist/Page/AnnotationLayer\\.css$': '<rootDir>/src/__mocks__/empty.css',
+    '^react-pdf/dist/Page/TextLayer\\.css$': '<rootDir>/src/__mocks__/empty.css',
   },
   transformIgnorePatterns: [
     '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid))',

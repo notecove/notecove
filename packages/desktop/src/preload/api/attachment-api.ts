@@ -1,0 +1,178 @@
+/**
+ * Attachment API (PDF, Video)
+ */
+
+import { ipcRenderer } from 'electron';
+
+export const attachmentApi = {
+  /**
+   * Get PDF file path for rendering
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param attachmentId Attachment ID
+   * @returns File path or null if not found
+   */
+  getPdfPath: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke('attachment:getPdfPath', itemType, itemId, sdId, attachmentId) as Promise<
+      string | null
+    >,
+
+  /**
+   * Get PDF data as buffer for viewing
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param attachmentId Attachment ID
+   * @returns PDF data or null if not found
+   */
+  getPdfData: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<Uint8Array | null> =>
+    ipcRenderer.invoke(
+      'attachment:getPdfData',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<Uint8Array | null>,
+
+  /**
+   * Get PDF thumbnail path
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param attachmentId Attachment ID
+   * @returns Thumbnail path or null if not found
+   */
+  getThumbnailPath: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke(
+      'attachment:getThumbnailPath',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<string | null>,
+
+  /**
+   * Get PDF thumbnail as data URL
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param attachmentId Attachment ID
+   * @returns Data URL or null if not found
+   */
+  getThumbnailDataUrl: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke(
+      'attachment:getThumbnailDataUrl',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<string | null>,
+
+  /**
+   * Add a PDF attachment from file path
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param sourcePath Source file path
+   * @returns Attachment metadata
+   */
+  addPdf: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    sourcePath: string
+  ): Promise<{
+    attachmentId: string;
+    filename: string;
+    metadataFilename: string;
+    pageCount: number | null;
+    pdfTitle: string | null;
+    pdfAuthor: string | null;
+  }> =>
+    ipcRenderer.invoke('attachment:addPdf', itemType, itemId, sdId, sourcePath) as Promise<{
+      attachmentId: string;
+      filename: string;
+      metadataFilename: string;
+      pageCount: number | null;
+      pdfTitle: string | null;
+      pdfAuthor: string | null;
+    }>,
+
+  /**
+   * Pick and add PDF via file picker
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @returns Attachment metadata or null if user canceled
+   */
+  pickAndAddPdf: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ): Promise<{
+    attachmentId: string;
+    filename: string;
+    metadataFilename: string;
+    pageCount: number | null;
+    pdfTitle: string | null;
+    pdfAuthor: string | null;
+  } | null> =>
+    ipcRenderer.invoke('attachment:pickAndAddPdf', itemType, itemId, sdId) as Promise<{
+      attachmentId: string;
+      filename: string;
+      metadataFilename: string;
+      pageCount: number | null;
+      pdfTitle: string | null;
+      pdfAuthor: string | null;
+    } | null>,
+
+  /**
+   * Export PDF to user-selected location
+   * @param itemType 'note' or 'task'
+   * @param itemId Note ID or task ID
+   * @param sdId Storage directory ID
+   * @param attachmentId Attachment ID
+   * @returns true if export succeeded
+   */
+  exportPdf: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<boolean> =>
+    ipcRenderer.invoke(
+      'attachment:exportPdf',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<boolean>,
+
+  /**
+   * Delete a PDF attachment
+   * @param attachmentId Attachment ID
+   */
+  deletePdf: (attachmentId: string): Promise<void> =>
+    ipcRenderer.invoke('attachment:deletePdf', attachmentId) as Promise<void>,
+};

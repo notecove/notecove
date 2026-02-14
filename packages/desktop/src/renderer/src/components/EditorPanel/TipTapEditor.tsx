@@ -30,6 +30,7 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 // DOMSerializer is used by useEditorContextMenu
 import { EditorToolbar } from './EditorToolbar';
 import { type MentionNodeAttributes } from './extensions/MentionNode';
+import { type PDFNodeAttrs } from './extensions/PDF';
 import { DatePickerDialog } from './DatePickerDialog';
 import { MentionPopover } from './MentionPopover';
 // clearNoteTitleCache and prefetchNoteTitles are used by useNoteSync
@@ -56,6 +57,7 @@ import { PDFViewerWrapper, openPDFViewer } from './PDFViewerWrapper';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { ImageContextMenu } from './ImageContextMenu';
+import { PDFContextMenu, openPDFContextMenu } from './PDFContextMenu';
 import { TableSizePickerDialog } from './TableSizePickerDialog';
 import { EmojiPicker } from './EmojiPicker';
 import { SearchPanel } from './SearchPanel';
@@ -362,6 +364,27 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
           sdId,
           itemType: 'note', // TODO: Detect if this is a task
           itemId: noteId,
+        });
+      },
+      onPDFContextMenu: (
+        mouseX: number,
+        mouseY: number,
+        attrs: PDFNodeAttrs,
+        onUpdateAttrs: (attrs: Partial<PDFNodeAttrs>) => void,
+        onDelete: () => void
+      ) => {
+        if (!noteId) {
+          console.error('[PDF] Cannot open context menu: no active note');
+          return;
+        }
+        openPDFContextMenu({
+          mouseX,
+          mouseY,
+          attrs,
+          itemType: 'note', // TODO: Detect if this is a task
+          itemId: noteId,
+          onUpdateAttrs,
+          onDelete,
         });
       },
       getItemType: () => 'note' as const, // TODO: Detect if this is a task
@@ -1300,6 +1323,57 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   };
 
   /**
+   * Handle PDF button click from toolbar
+   * Opens file picker and inserts selected PDF
+   */
+  const handlePDFButtonClick = async () => {
+    if (!editor || !noteId) return;
+
+    try {
+      // Get the active SD
+      const sdId = await window.electronAPI.sd.getActive();
+      if (!sdId) {
+        console.error('[TipTapEditor] No active SD, cannot pick PDF');
+        return;
+      }
+
+      // Open file picker and save selected PDF
+      const pdfData = await window.electronAPI.attachment.pickAndAddPdf('note', noteId, sdId);
+
+      if (!pdfData) {
+        // User canceled or no valid PDF selected
+        return;
+      }
+
+      // Insert PDF node
+      // TipTap 3: editor.view throws if not mounted yet (shouldn't happen in click handler)
+      let state, dispatch;
+      try {
+        ({ state, dispatch } = editor.view);
+      } catch {
+        console.error('[TipTapEditor] Editor view not available');
+        return;
+      }
+      const pdfNode = state.schema.nodes['notecovePdf'];
+      if (!pdfNode) return;
+
+      const { tr } = state;
+      const node = pdfNode.create({
+        attachmentId: pdfData.attachmentId,
+        sdId,
+        filename: pdfData.filename,
+        pageCount: pdfData.pageCount,
+      });
+      const newTr = tr.replaceSelectionWith(node);
+      dispatch(newTr);
+
+      console.log('[TipTapEditor] Inserted PDF from toolbar button:', pdfData.filename);
+    } catch (err) {
+      console.error('[TipTapEditor] Failed to pick and insert PDF:', err);
+    }
+  };
+
+  /**
    * Handle table button click from toolbar
    * Opens the table size picker dialog
    */
@@ -1415,6 +1489,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         editor={editor}
         onLinkButtonClick={handleLinkButtonClick}
         onImageButtonClick={() => void handleImageButtonClick()}
+        onPDFButtonClick={() => void handlePDFButtonClick()}
         onTableButtonClick={handleTableButtonClick}
         onEmojiButtonClick={handleEmojiButtonClick}
         onCommentButtonClick={handleCommentButtonClick}
@@ -1534,6 +1609,8 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       <PDFViewerWrapper />
       {/* Image context menu */}
       <ImageContextMenu />
+      {/* PDF context menu */}
+      <PDFContextMenu />
       {/* Table size picker dialog */}
       <TableSizePickerDialog
         open={Boolean(tableSizePickerAnchor)}

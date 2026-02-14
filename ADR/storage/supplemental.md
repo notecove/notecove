@@ -397,6 +397,7 @@ Attachments are stored co-located with their parent items:
 - **Tasks:** `{SD}/tasks/{first}/{second}/{taskId}/attachments/`
 
 Each attachment consists of:
+
 - **Media file:** `{attachmentId}.{ext}` (e.g., `abc123xyz.jpg`, `def456uvw.pdf`)
 - **Metadata file:** `{attachmentId}.meta.json`
 
@@ -419,21 +420,25 @@ The `.meta.json` file contains core metadata and type-specific extended fields:
 ```
 
 **Core Fields (all attachment types):**
+
 - `filename` (string): Original filename from user
 - `mimeType` (string): MIME type (e.g., `image/jpeg`, `application/pdf`, `video/mp4`)
 - `size` (number): File size in bytes
 - `created` (number): Unix milliseconds when attachment was added
 
 **Image-specific fields (optional):**
+
 - `width` (number): Image width in pixels
 - `height` (number): Image height in pixels
 
 **PDF-specific fields (optional):**
+
 - `pageCount` (number): Number of pages in the PDF
 - `pdfTitle` (string): PDF document title from metadata
 - `pdfAuthor` (string): PDF author from metadata
 
 **Video-specific fields (optional):**
+
 - `width` (number): Video width in pixels
 - `height` (number): Video height in pixels
 - `duration` (number): Video duration in seconds

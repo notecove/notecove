@@ -722,11 +722,15 @@ export function createActivitySyncCallbacks(
                 parentTaskId: crdtMetadata?.parentTaskId ?? existingTask.parentTaskId,
                 listPosition: crdtMetadata?.listPosition ?? existingTask.listPosition,
               });
-              if (syncedTask) {
-                console.log(
-                  `[sd-watcher-callbacks] syncedTask for ${itemId.substring(0, 8)}...: stateId=${syncedTask.stateId}, title="${syncedTask.title}"`
-                );
+
+              if (!syncedTask) {
+                console.error(`[sd-watcher-callbacks] Failed to upsert task ${itemId} from sync`);
+                return;
               }
+
+              console.log(
+                `[sd-watcher-callbacks] syncedTask for ${itemId.substring(0, 8)}...: stateId=${syncedTask.stateId}, title="${syncedTask.title}"`
+              );
 
               // Sync task relationships from CRDT to SQL
               if (noteDoc) {

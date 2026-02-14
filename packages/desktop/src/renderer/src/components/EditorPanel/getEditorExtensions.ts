@@ -17,6 +17,7 @@ import { MentionNode, type MentionNodeAttributes } from './extensions/MentionNod
 import { DateChip } from './extensions/DateChip';
 import { InterNoteLink } from './extensions/InterNoteLink';
 import { TaskLinkExtension } from './extensions/TaskLink';
+import { type PDFNodeAttrs } from './extensions/PDF';
 import { TriStateTaskItem } from './extensions/TriStateTaskItem';
 import { WebLink } from './extensions/WebLink';
 import { CommentMark } from './extensions/CommentMark';
@@ -58,6 +59,14 @@ export interface EditorExtensionCallbacks {
   onEmojiPickerOpen: () => void;
   /** Called when a PDF attachment is clicked to open viewer */
   onPDFOpen?: (attachmentId: string, sdId: string) => void;
+  /** Called when a PDF context menu is requested */
+  onPDFContextMenu?: (
+    mouseX: number,
+    mouseY: number,
+    attrs: PDFNodeAttrs,
+    onUpdateAttrs: (attrs: Partial<PDFNodeAttrs>) => void,
+    onDelete: () => void
+  ) => void;
   /** Get current item type (note or task) */
   getItemType?: () => 'note' | 'task';
   /** Get current item ID (note ID or task ID) */
@@ -142,6 +151,7 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     // Add NotecovePDF extension for PDF attachments
     NotecovePDF.configure({
       ...(callbacks.onPDFOpen && { onOpenViewer: callbacks.onPDFOpen }),
+      ...(callbacks.onPDFContextMenu && { onContextMenu: callbacks.onPDFContextMenu }),
       ...(callbacks.getItemType && { getItemType: callbacks.getItemType }),
       ...(callbacks.getItemId && { getItemId: callbacks.getItemId }),
     }),

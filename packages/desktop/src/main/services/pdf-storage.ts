@@ -230,7 +230,7 @@ export class PDFStorageService {
 
     return {
       attachmentId: actualAttachmentId,
-      filename: saveResult.filename,
+      filename: originalFilename,
       metadataFilename: saveResult.metadataFilename,
       pageCount: pdfMetadata.pageCount,
       pdfTitle: pdfMetadata.title,

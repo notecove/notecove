@@ -64,6 +64,11 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
     await shell.openExternal(url);
   });
 
+  // Register shell IPC handler for opening local files in default app
+  ipcMain.handle('shell:openPath', async (_event, path: string) => {
+    return await shell.openPath(path);
+  });
+
   // Register clipboard IPC handlers (for copy functionality and testing)
   ipcMain.handle('clipboard:writeText', (_event, text: string) => {
     clipboard.writeText(text);

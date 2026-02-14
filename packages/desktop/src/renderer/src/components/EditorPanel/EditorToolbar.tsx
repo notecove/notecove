@@ -23,6 +23,7 @@ import {
   CheckBoxOutlineBlank,
   Link,
   AddPhotoAlternate,
+  PictureAsPdf,
   TableChart,
   // Table manipulation icons
   AddCircleOutline,
@@ -60,6 +61,11 @@ export interface EditorToolbarProps {
    * Called with the button element for popover positioning
    */
   onImageButtonClick?: (buttonElement: HTMLElement) => void;
+  /**
+   * Callback when the PDF button is clicked
+   * Opens file picker to select and attach PDF
+   */
+  onPDFButtonClick?: () => void;
   /**
    * Callback when the table button is clicked
    * Called with the button element for popover positioning
@@ -124,6 +130,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   editor,
   onLinkButtonClick,
   onImageButtonClick,
+  onPDFButtonClick,
   onTableButtonClick,
   onEmojiButtonClick,
   onCommentButtonClick,
@@ -209,6 +216,15 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const handleImageClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (onImageButtonClick) {
       onImageButtonClick(event.currentTarget);
+    }
+  };
+
+  /**
+   * Handle PDF button click
+   */
+  const handlePDFClick = () => {
+    if (onPDFButtonClick) {
+      onPDFButtonClick();
     }
   };
 
@@ -417,6 +433,17 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           data-testid="image-button"
         >
           <AddPhotoAlternate fontSize="small" />
+        </IconButton>
+      </Tooltip>
+
+      <Tooltip title="Insert PDF">
+        <IconButton
+          size="small"
+          onClick={handlePDFClick}
+          aria-label="Insert PDF"
+          data-testid="pdf-button"
+        >
+          <PictureAsPdf fontSize="small" />
         </IconButton>
       </Tooltip>
 

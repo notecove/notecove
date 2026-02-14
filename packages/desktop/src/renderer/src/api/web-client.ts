@@ -888,6 +888,7 @@ export const webClient: typeof window.electronAPI = {
       await Promise.resolve();
       window.open(url, '_blank');
     },
+    openPath: browserNotAvailable('shell.openPath'),
   },
 
   clipboard: {
@@ -1141,7 +1142,9 @@ export const webClient: typeof window.electronAPI = {
 
   attachment: {
     getPdfPath: browserNotAvailable('attachment.getPdfPath'),
+    getPdfData: browserNotAvailable('attachment.getPdfData'),
     getThumbnailPath: browserNotAvailable('attachment.getThumbnailPath'),
+    getThumbnailDataUrl: browserNotAvailable('attachment.getThumbnailDataUrl'),
     addPdf: browserNotAvailable('attachment.addPdf'),
     pickAndAddPdf: browserNotAvailable('attachment.pickAndAddPdf'),
     exportPdf: browserNotAvailable('attachment.exportPdf'),

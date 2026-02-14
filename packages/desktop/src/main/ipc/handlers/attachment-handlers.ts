@@ -44,8 +44,10 @@ export function registerAttachmentHandlers(
   ipcMain.handle('attachment:addPdf', handleAddPdf(ctx, getActivityLogger));
   ipcMain.handle('attachment:pickAndAddPdf', handlePickAndAddPdf(ctx, getActivityLogger));
   ipcMain.handle('attachment:getPdfPath', handleGetPdfPath(ctx));
+  ipcMain.handle('attachment:getPdfData', handleGetPdfData(ctx));
   ipcMain.handle('attachment:exportPdf', handleExportPdf(ctx));
   ipcMain.handle('attachment:getThumbnailPath', handleGetThumbnailPath(ctx));
+  ipcMain.handle('attachment:getThumbnailDataUrl', handleGetThumbnailDataUrl(ctx));
   ipcMain.handle('attachment:deletePdf', handleDeletePdf(ctx));
 }
 
@@ -65,8 +67,10 @@ export function unregisterAttachmentHandlers(): void {
   ipcMain.removeHandler('attachment:addPdf');
   ipcMain.removeHandler('attachment:pickAndAddPdf');
   ipcMain.removeHandler('attachment:getPdfPath');
+  ipcMain.removeHandler('attachment:getPdfData');
   ipcMain.removeHandler('attachment:exportPdf');
   ipcMain.removeHandler('attachment:getThumbnailPath');
+  ipcMain.removeHandler('attachment:getThumbnailDataUrl');
   ipcMain.removeHandler('attachment:deletePdf');
 }
 
@@ -421,15 +425,37 @@ function handleGetPdfPath(ctx: HandlerContext) {
     });
 
     const itemPaths =
-      itemType === 'note'
-        ? sdStructure.getNotePaths(itemId)
-        : sdStructure.getTaskPaths(itemId);
+      itemType === 'note' ? sdStructure.getNotePaths(itemId) : sdStructure.getTaskPaths(itemId);
     const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
     const pdfPath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}.pdf`);
 
     // Check if file exists
     const exists = await fsAdapter.exists(pdfPath);
     return exists ? pdfPath : null;
+  };
+}
+
+/**
+ * Get PDF data as buffer for viewing
+ */
+function handleGetPdfData(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<Uint8Array | null> => {
+    // Get PDF path
+    const pdfPath = await handleGetPdfPath(ctx)(_event, itemType, itemId, sdId, attachmentId);
+    if (!pdfPath) {
+      return null;
+    }
+
+    // Read file as buffer
+    const fsAdapter = new NodeFileSystemAdapter();
+    const data = await fsAdapter.readFile(pdfPath);
+    return data;
   };
 }
 
@@ -447,13 +473,7 @@ function handleExportPdf(ctx: HandlerContext) {
     const { database } = ctx;
 
     // Get PDF path
-    const pdfPath = await handleGetPdfPath(ctx)(
-      _event,
-      itemType,
-      itemId,
-      sdId,
-      attachmentId
-    );
+    const pdfPath = await handleGetPdfPath(ctx)(_event, itemType, itemId, sdId, attachmentId);
     if (!pdfPath) {
       return false;
     }
@@ -520,9 +540,7 @@ function handleGetThumbnailPath(ctx: HandlerContext) {
     });
 
     const itemPaths =
-      itemType === 'note'
-        ? sdStructure.getNotePaths(itemId)
-        : sdStructure.getTaskPaths(itemId);
+      itemType === 'note' ? sdStructure.getNotePaths(itemId) : sdStructure.getTaskPaths(itemId);
     const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
     const thumbnailPath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}_thumb.jpg`);
 
@@ -533,13 +551,44 @@ function handleGetThumbnailPath(ctx: HandlerContext) {
 }
 
 /**
+ * Get thumbnail data URL for a PDF attachment
+ */
+function handleGetThumbnailDataUrl(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> => {
+    // Get thumbnail path first
+    const thumbnailPath = await handleGetThumbnailPath(ctx)(
+      _event,
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    );
+
+    if (!thumbnailPath) {
+      return null;
+    }
+
+    // Read thumbnail file
+    const fsAdapter = new NodeFileSystemAdapter();
+    const data = await fsAdapter.readFile(thumbnailPath);
+
+    // Convert to base64 data URL
+    const base64 = Buffer.from(data).toString('base64');
+    return `data:image/jpeg;base64,${base64}`;
+  };
+}
+
+/**
  * Delete PDF attachment (soft delete)
  */
 function handleDeletePdf(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    attachmentId: string
-  ): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, attachmentId: string): Promise<void> => {
     const { database } = ctx;
     const pdfService = new PDFStorageService(database);
 

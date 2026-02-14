@@ -64,10 +64,7 @@ describe('PDF Attachment IPC Handlers', () => {
       registerAttachmentHandlers(mockContext, getActivityLogger);
 
       // Verify PDF handlers were registered
-      expect(mockIpcMain.handle).toHaveBeenCalledWith(
-        'attachment:addPdf',
-        expect.any(Function)
-      );
+      expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:addPdf', expect.any(Function));
       expect(mockIpcMain.handle).toHaveBeenCalledWith(
         'attachment:pickAndAddPdf',
         expect.any(Function)
@@ -76,18 +73,12 @@ describe('PDF Attachment IPC Handlers', () => {
         'attachment:getPdfPath',
         expect.any(Function)
       );
-      expect(mockIpcMain.handle).toHaveBeenCalledWith(
-        'attachment:exportPdf',
-        expect.any(Function)
-      );
+      expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:exportPdf', expect.any(Function));
       expect(mockIpcMain.handle).toHaveBeenCalledWith(
         'attachment:getThumbnailPath',
         expect.any(Function)
       );
-      expect(mockIpcMain.handle).toHaveBeenCalledWith(
-        'attachment:deletePdf',
-        expect.any(Function)
-      );
+      expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:deletePdf', expect.any(Function));
     });
 
     it('should register legacy attachment handlers', () => {
@@ -100,15 +91,9 @@ describe('PDF Attachment IPC Handlers', () => {
         'attachment:readMetadata',
         expect.any(Function)
       );
-      expect(mockIpcMain.handle).toHaveBeenCalledWith(
-        'attachment:delete',
-        expect.any(Function)
-      );
+      expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:delete', expect.any(Function));
       expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:list', expect.any(Function));
-      expect(mockIpcMain.handle).toHaveBeenCalledWith(
-        'attachment:exists',
-        expect.any(Function)
-      );
+      expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:exists', expect.any(Function));
     });
   });
 
@@ -142,15 +127,15 @@ describe('PDF Attachment IPC Handlers', () => {
     it('should register all handlers (legacy + PDF)', () => {
       registerAttachmentHandlers(mockContext, getActivityLogger);
 
-      // 6 legacy handlers + 6 PDF handlers = 12 total
-      expect(mockIpcMain.handle).toHaveBeenCalledTimes(12);
+      // 6 legacy handlers + 8 PDF handlers = 14 total
+      expect(mockIpcMain.handle).toHaveBeenCalledTimes(14);
     });
 
     it('should unregister all handlers (legacy + PDF)', () => {
       unregisterAttachmentHandlers();
 
-      // 6 legacy handlers + 6 PDF handlers = 12 total
-      expect(mockIpcMain.removeHandler).toHaveBeenCalledTimes(12);
+      // 6 legacy handlers + 8 PDF handlers = 14 total
+      expect(mockIpcMain.removeHandler).toHaveBeenCalledTimes(14);
     });
   });
 });

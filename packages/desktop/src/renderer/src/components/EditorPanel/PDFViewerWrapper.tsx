@@ -39,7 +39,7 @@ export function openPDFViewer(data: PDFViewerOpenEvent): void {
 export function PDFViewerWrapper(): React.JSX.Element | null {
   const [isOpen, setIsOpen] = useState(false);
   const [currentPDF, setCurrentPDF] = useState<PDFViewerOpenEvent | null>(null);
-  const [pdfPath, setPdfPath] = useState<string | null>(null);
+  const [pdfData, setPdfData] = useState<Uint8Array | null>(null);
 
   // Handle open event
   useEffect(() => {
@@ -55,25 +55,31 @@ export function PDFViewerWrapper(): React.JSX.Element | null {
     };
   }, []);
 
-  // Load PDF path when currentPDF changes
+  // Load PDF data when currentPDF changes
   useEffect(() => {
     if (!currentPDF) {
-      setPdfPath(null);
+      setPdfData(null);
       return;
     }
 
     void (async () => {
       try {
-        const path = await window.electronAPI.attachment.getPdfPath(
+        const data = await window.electronAPI.attachment.getPdfData(
           currentPDF.itemType,
           currentPDF.itemId,
           currentPDF.sdId,
           currentPDF.attachmentId
         );
-        setPdfPath(path);
+        // Clone the buffer to prevent detachment issues with react-pdf worker
+        if (data) {
+          const clonedData = new Uint8Array(data);
+          setPdfData(clonedData);
+        } else {
+          setPdfData(null);
+        }
       } catch (error) {
-        console.error('[PDFViewerWrapper] Failed to load PDF path:', error);
-        setPdfPath(null);
+        console.error('[PDFViewerWrapper] Failed to load PDF data:', error);
+        setPdfData(null);
       }
     })();
   }, [currentPDF]);
@@ -81,7 +87,7 @@ export function PDFViewerWrapper(): React.JSX.Element | null {
   // Close PDF viewer
   const close = useCallback(() => {
     setIsOpen(false);
-    setPdfPath(null);
+    setPdfData(null);
     setCurrentPDF(null);
   }, []);
 
@@ -93,7 +99,7 @@ export function PDFViewerWrapper(): React.JSX.Element | null {
     <PDFViewer
       open={isOpen}
       onClose={close}
-      file={pdfPath}
+      file={pdfData}
       title={currentPDF.filename || 'PDF Document'}
     />
   );

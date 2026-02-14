@@ -39,6 +39,14 @@ export interface NotecovePDFOptions {
   HTMLAttributes: Record<string, unknown>;
   /** Callback when PDF is clicked (opens viewer) */
   onOpenViewer?: (attachmentId: string, sdId: string) => void;
+  /** Callback when context menu is requested */
+  onContextMenu?: (
+    mouseX: number,
+    mouseY: number,
+    attrs: PDFNodeAttrs,
+    onUpdateAttrs: (attrs: Partial<PDFNodeAttrs>) => void,
+    onDelete: () => void
+  ) => void;
   /** Get current item type (note or task) */
   getItemType?: () => 'note' | 'task';
   /** Get current item ID (note ID or task ID) */
@@ -147,11 +155,7 @@ export const NotecovePDF = Node.create<NotecovePDFOptions>({
       [
         'div',
         { class: 'notecove-pdf-info' },
-        [
-          'div',
-          { class: 'notecove-pdf-filename' },
-          attrs.filename || 'Untitled PDF',
-        ],
+        ['div', { class: 'notecove-pdf-filename' }, attrs.filename || 'Untitled PDF'],
         attrs.pageCount
           ? [
               'div',
@@ -263,17 +267,17 @@ export const NotecovePDF = Node.create<NotecovePDFOptions>({
             return;
           }
 
-          // Get thumbnail path via IPC
-          const thumbnailPath = await window.electronAPI.attachment.getThumbnailPath(
+          // Get thumbnail as data URL via IPC
+          const thumbnailDataUrl = await window.electronAPI.attachment.getThumbnailDataUrl(
             itemType,
             itemId,
             sdId,
             attachmentId
           );
 
-          if (thumbnailPath) {
-            // Convert file path to file:// URL for loading
-            thumbnail.src = `file://${thumbnailPath}`;
+          if (thumbnailDataUrl) {
+            // Use data URL directly
+            thumbnail.src = thumbnailDataUrl;
             thumbnail.style.display = '';
             thumbnailPlaceholder.style.display = 'none';
             errorPlaceholder.style.display = 'none';
@@ -353,8 +357,31 @@ export const NotecovePDF = Node.create<NotecovePDFOptions>({
         e.preventDefault();
         e.stopPropagation();
 
-        // TODO: Open context menu with export, delete, properties options
-        console.log('[NotecovePDF] Context menu:', node.attrs);
+        const attrs = node.attrs as PDFNodeAttrs;
+
+        // Callback to update PDF attributes
+        const onUpdateAttrs = (newAttrs: Partial<PDFNodeAttrs>): void => {
+          if (typeof getPos !== 'function') return;
+          const pos = getPos();
+          if (typeof pos !== 'number') return;
+
+          editor.commands.updateAttributes(this.name, newAttrs);
+        };
+
+        // Callback to delete PDF
+        const onDelete = (): void => {
+          if (typeof getPos !== 'function') return;
+          const pos = getPos();
+          if (typeof pos !== 'number') return;
+
+          const tr = editor.state.tr.delete(pos, pos + node.nodeSize);
+          editor.view.dispatch(tr);
+        };
+
+        // Call the onContextMenu callback if provided
+        if (this.options.onContextMenu) {
+          this.options.onContextMenu(e.clientX, e.clientY, attrs, onUpdateAttrs, onDelete);
+        }
       };
 
       wrapper.addEventListener('contextmenu', handleContextMenu);

@@ -551,6 +551,7 @@ declare global {
 
       shell: {
         openExternal: (url: string) => Promise<void>;
+        openPath: (path: string) => Promise<string>;
       };
 
       clipboard: {
@@ -719,7 +720,19 @@ declare global {
           sdId: string,
           attachmentId: string
         ) => Promise<string | null>;
+        getPdfData: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<Uint8Array | null>;
         getThumbnailPath: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<string | null>;
+        getThumbnailDataUrl: (
           itemType: 'note' | 'task',
           itemId: string,
           sdId: string,
