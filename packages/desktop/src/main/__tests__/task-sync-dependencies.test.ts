@@ -8,7 +8,7 @@
 import { SqliteDatabase } from '../database/database';
 import { BetterSqliteAdapter } from '../database/adapter';
 import { TaskRepository } from '../database/task-repository';
-import type { TaskPriority, TaskColor } from '@notecove/shared';
+import type { TaskPriority, TaskColor, TaskBoardPosition } from '@notecove/shared';
 import { tmpdir } from 'os';
 import { mkdtempSync, rmSync } from 'fs';
 import { join } from 'path';
@@ -63,6 +63,7 @@ describe('Task Sync with Missing Dependencies', () => {
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
     };
 
     // Should throw error because project doesn't exist in cache
@@ -108,6 +109,7 @@ describe('Task Sync with Missing Dependencies', () => {
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
     };
 
     // Now upsertTaskFromSync should succeed
@@ -157,6 +159,7 @@ describe('Task Sync with Missing Dependencies', () => {
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
     };
 
     // upsertTaskFromSync doesn't validate explicit stateId - it just inserts it
@@ -201,6 +204,7 @@ describe('Task Sync with Missing Dependencies', () => {
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
     };
 
     // Should throw error because no default state found
@@ -248,6 +252,7 @@ describe('Task Sync with Missing Dependencies', () => {
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
     };
 
     // Should succeed even without type (types are optional)
@@ -297,6 +302,7 @@ describe('Task Sync with Missing Dependencies', () => {
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
     };
 
     await taskRepo.upsertTaskFromSync(taskInput);
@@ -353,6 +359,7 @@ describe('Task Sync with Missing Dependencies', () => {
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
     };
 
     await taskRepo.upsertTaskFromSync(taskInput);
@@ -415,6 +422,7 @@ describe('Task Sync with Missing Dependencies', () => {
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
     };
 
     await taskRepo.upsertTaskFromSync(taskInput);

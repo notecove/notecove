@@ -119,7 +119,9 @@ export async function createNoteViaAPI(
   // Get the newly created note's ID
   const noteId = await page.evaluate(() => {
     // Get the selected note
-    const selectedNote = document.querySelector('[data-testid^="note-item-"][aria-selected="true"]');
+    const selectedNote = document.querySelector(
+      '[data-testid^="note-item-"][aria-selected="true"]'
+    );
     if (selectedNote) {
       return selectedNote.getAttribute('data-testid')?.replace('note-item-', '') ?? '';
     }

@@ -16,6 +16,7 @@ import type {
   UpdateTaskInput,
   TaskPriority,
   TaskColor,
+  TaskBoardPosition,
   FormattedSlug,
   SlugResolutionResult,
   UnifiedSearchResult,
@@ -460,7 +461,8 @@ export class TaskRepository {
     typeId: string | null;
     color: TaskColor | null;
     parentTaskId: UUID | null;
-    listPosition?: string | null;
+    listPosition: string | null;
+    boardPositions: Record<string, TaskBoardPosition> | null;
   }): Promise<TaskCache | null> {
     const existingTask = await this.getTask(input.id);
 
@@ -519,19 +521,19 @@ export class TaskRepository {
         ]
       );
 
-      // Get the last task position for this project to append after it
-      const lastTask = await this.adapter.get<{
-        position: string | null;
-        list_position: string | null;
-      }>(
-        `SELECT position, list_position FROM tasks WHERE project_id = ? ORDER BY created DESC LIMIT 1`,
-        [input.projectId]
-      );
+      // Use positions from CRDT if provided, otherwise generate new ones
+      const position = input.boardPositions ? JSON.stringify(input.boardPositions) : null;
+      let listPosition = input.listPosition;
 
-      // Generate fractional index positions for new task
-      const initialPosition = null; // Kanban position set when first added to board
-      const initialListPosition =
-        input.listPosition ?? generateKeyBetween(lastTask?.list_position ?? null, null);
+      if (!listPosition) {
+        // Generate fractional index position if not provided
+        const lastTask = await this.adapter.get<{
+          list_position: string | null;
+        }>(`SELECT list_position FROM tasks WHERE project_id = ? ORDER BY created DESC LIMIT 1`, [
+          input.projectId,
+        ]);
+        listPosition = generateKeyBetween(lastTask?.list_position ?? null, null);
+      }
 
       // Insert task record
       await this.adapter.exec(
@@ -545,8 +547,8 @@ export class TaskRepository {
           input.typeId,
           input.color,
           input.parentTaskId,
-          initialPosition,
-          initialListPosition,
+          position,
+          listPosition,
           input.created,
           input.modified,
         ]
@@ -631,9 +633,13 @@ export class TaskRepository {
         taskUpdates.push('color = ?');
         taskParams.push(input.color);
       }
-      if (input.listPosition !== undefined && input.listPosition !== null) {
+      if (input.listPosition !== null) {
         taskUpdates.push('list_position = ?');
         taskParams.push(input.listPosition);
+      }
+      if (input.boardPositions !== null) {
+        taskUpdates.push('position = ?');
+        taskParams.push(JSON.stringify(input.boardPositions));
       }
 
       taskParams.push(input.id);
