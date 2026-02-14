@@ -209,6 +209,15 @@ Review the plan in PLAN.md as a staff engineer. Evaluate:
 - **Debug tools**: Do we have debug tools ready when we'll want them if something's not working?
 - **Missing items**: Is there something missing that should be asked about?
 - **Risk assessment**: Have risks been properly assessed? Should we consider additional tests?
+- **TDD compliance**: Are tests written BEFORE implementation in every phase?
+  - Each phase should follow RED-GREEN-REFACTOR cycle:
+    - RED: Write tests first, verify they FAIL (no implementation yet)
+    - GREEN: Implement to make tests PASS
+    - REFACTOR: Clean up if needed
+  - Implementation steps must NOT appear before test steps
+  - Tests must NOT be deferred to end of phase or marked as "write tests after implementation"
+  - If tests appear out of order, restructure the phase to follow proper TDD workflow
+  - This is MANDATORY - test-after-implementation violates TDD principles
 
 **Design Document Compliance Audit:**
 

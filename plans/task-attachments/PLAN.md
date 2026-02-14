@@ -506,63 +506,142 @@ No code changes needed - the infrastructure was already generalized for both not
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Create/update `packages/ios/NoteCove/Storage/AttachmentStorage.swift`
+**TDD Workflow:**
+
+- [ ] 🟥 Write unit tests (XCTest) - RED phase
+  - [ ] 🟥 Test `storePDF(fileURL:, noteId:, sdId:)` creates file at correct path
+  - [ ] 🟥 Test PDF metadata extraction (page count, title, author)
+  - [ ] 🟥 Test `.meta.json` creation with correct fields
+  - [ ] 🟥 Test database record insertion
+  - [ ] 🟥 Test error handling (invalid PDF, missing SD, disk full)
+  - [ ] 🟥 Verify all tests FAIL (no implementation yet)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement `AttachmentStorage.swift` - GREEN phase
   - [ ] 🟥 Implement `storePDF(fileURL:, noteId/taskId:, sdId:)` method
   - [ ] 🟥 Extract PDF metadata using PDFKit
-  - [ ] 🟥 Write PDF to co-located attachments directory
+  - [ ] 🟥 Write PDF to `{SD}/notes/{first}/{second}/{noteId}/attachments/`
   - [ ] 🟥 Write `.meta.json` with extended metadata
   - [ ] 🟥 Insert record into local database
   - [ ] 🟥 Handle errors gracefully
-  - [ ] 🟥 Write unit tests (XCTest)
+  - [ ] 🟥 Verify all tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed - REFACTOR phase
   - [ ] 🟥 Update PLAN.md progress
 
 ### 5.2: iOS PDF Thumbnail Generation
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Implement thumbnail generation using PDFKit
-  - [ ] 🟥 Generate thumbnail from first page
-  - [ ] 🟥 Save as `{attachmentId}_thumb.jpg`
-  - [ ] 🟥 Run asynchronously (background thread)
+**TDD Workflow:**
+
+- [ ] 🟥 Write unit tests - RED phase
+  - [ ] 🟥 Test thumbnail generation from first page of PDF
+  - [ ] 🟥 Test thumbnail saved as `{attachmentId}_thumb.jpg`
+  - [ ] 🟥 Test thumbnail dimensions (e.g., 300x300 max)
+  - [ ] 🟥 Test JPEG quality settings
+  - [ ] 🟥 Test error handling (corrupt PDF, missing file)
+  - [ ] 🟥 Test fallback to placeholder icon on failure
+  - [ ] 🟥 Verify all tests FAIL
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement thumbnail generation - GREEN phase
+  - [ ] 🟥 Generate thumbnail from first page using PDFKit
+  - [ ] 🟥 Save as `{attachmentId}_thumb.jpg` in attachments directory
+  - [ ] 🟥 Run asynchronously (background thread using DispatchQueue)
   - [ ] 🟥 Handle failures with fallback icon
-  - [ ] 🟥 Write unit tests
+  - [ ] 🟥 Verify all tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ### 5.3: iOS PDF Viewer
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Create `packages/ios/NoteCove/Views/PDFViewerView.swift`
-  - [ ] 🟥 Use PDFKit's PDFView for rendering
-  - [ ] 🟥 Navigation controls (page thumbnails, swipe navigation)
-  - [ ] 🟥 Zoom and scroll support (built into PDFView)
-  - [ ] 🟥 Share button (export PDF via share sheet)
-  - [ ] 🟥 Handle loading states and errors
-  - [ ] 🟥 Write UI tests (XCUITest)
+**TDD Workflow:**
+
+- [ ] 🟥 Write UI tests (XCUITest) - RED phase
+  - [ ] 🟥 Test PDF viewer displays when PDF node is tapped
+  - [ ] 🟥 Test page navigation (next/previous buttons work)
+  - [ ] 🟥 Test swipe navigation between pages
+  - [ ] 🟥 Test zoom in/out controls
+  - [ ] 🟥 Test share button opens share sheet
+  - [ ] 🟥 Test close button dismisses viewer
+  - [ ] 🟥 Test loading state appears while PDF loads
+  - [ ] 🟥 Test error state for missing PDF file
+  - [ ] 🟥 Verify all tests FAIL
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement `PDFViewerView.swift` - GREEN phase
+  - [ ] 🟥 Create SwiftUI view with PDFKit's PDFView
+  - [ ] 🟥 Add navigation controls (page thumbnails, prev/next buttons)
+  - [ ] 🟥 Add zoom controls (PDFView has built-in zoom support)
+  - [ ] 🟥 Add share button (export PDF via UIActivityViewController)
+  - [ ] 🟥 Handle loading states (ProgressView while loading)
+  - [ ] 🟥 Handle error states (missing file, corrupt PDF)
+  - [ ] 🟥 Verify all UI tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ### 5.4: iOS PDF File Picker
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Implement PDF import from Files app
+**TDD Workflow:**
+
+- [ ] 🟥 Write UI tests - RED phase
+  - [ ] 🟥 Test "Insert PDF" button appears in editor toolbar
+  - [ ] 🟥 Test tapping button opens file picker
+  - [ ] 🟥 Test file picker filters to `.pdf` files only
+  - [ ] 🟥 Test selecting PDF saves to storage
+  - [ ] 🟥 Test PDF node appears in editor after selection
+  - [ ] 🟥 Test canceling picker does not modify editor
+  - [ ] 🟥 Verify all tests FAIL
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement PDF import - GREEN phase
   - [ ] 🟥 Add "Insert PDF" button to editor toolbar
   - [ ] 🟥 Use `UIDocumentPickerViewController` with `.pdf` filter
-  - [ ] 🟥 Call storage service to save PDF
+  - [ ] 🟥 Call `AttachmentStorage.storePDF()` when file selected
   - [ ] 🟥 Insert PDF node into editor (via JavaScript bridge)
-  - [ ] 🟥 Write UI tests for PDF import
+  - [ ] 🟥 Handle cancellation gracefully
+  - [ ] 🟥 Verify all UI tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ### 5.5: iOS PDF Bridge Integration
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Update `packages/ios/NoteCove/Editor/Bridge/AttachmentBridge.swift`
+**TDD Workflow:**
+
+- [ ] 🟥 Write integration tests - RED phase
+  - [ ] 🟥 Test `insertPDF` JavaScript call inserts node in editor
+  - [ ] 🟥 Test `openPDF` JavaScript call opens PDFViewerView
+  - [ ] 🟥 Test `exportPDF` JavaScript call triggers share sheet
+  - [ ] 🟥 Test bridge handles missing attachment ID gracefully
+  - [ ] 🟥 Test bridge handles missing PDF file gracefully
+  - [ ] 🟥 Test bridge error messages propagate to JavaScript
+  - [ ] 🟥 Verify all tests FAIL
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement bridge methods - GREEN phase
+  - [ ] 🟥 Update `AttachmentBridge.swift`
   - [ ] 🟥 Add `insertPDF` JavaScript bridge method
-  - [ ] 🟥 Add `openPDF` bridge method (opens PDFViewerView)
-  - [ ] 🟥 Add `exportPDF` bridge method (share sheet)
-  - [ ] 🟥 Handle bridge errors
-  - [ ] 🟥 Write integration tests
+  - [ ] 🟥 Add `openPDF` bridge method (presents PDFViewerView)
+  - [ ] 🟥 Add `exportPDF` bridge method (UIActivityViewController)
+  - [ ] 🟥 Handle bridge errors with clear error messages
+  - [ ] 🟥 Verify all integration tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ---
@@ -573,68 +652,150 @@ No code changes needed - the infrastructure was already generalized for both not
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Update `packages/ios/NoteCove/Storage/AttachmentStorage.swift`
+**TDD Workflow:**
+
+- [ ] 🟥 Write unit tests (XCTest) - RED phase
+  - [ ] 🟥 Test `storeVideo(fileURL:, noteId:, sdId:)` creates file at correct path
+  - [ ] 🟥 Test video metadata extraction (duration, dimensions, codec)
+  - [ ] 🟥 Test `.meta.json` creation with correct fields
+  - [ ] 🟥 Test database record insertion
+  - [ ] 🟥 Test error handling (invalid video, missing SD, disk full)
+  - [ ] 🟥 Verify all tests FAIL (no implementation yet)
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement video storage - GREEN phase
+  - [ ] 🟥 Update `AttachmentStorage.swift`
   - [ ] 🟥 Implement `storeVideo(fileURL:, noteId/taskId:, sdId:)` method
-  - [ ] 🟥 Extract video metadata using AVFoundation
-  - [ ] 🟥 Write video to co-located attachments directory
+  - [ ] 🟥 Extract video metadata using AVFoundation (AVAsset)
+  - [ ] 🟥 Write video to `{SD}/notes/{first}/{second}/{noteId}/attachments/`
   - [ ] 🟥 Write `.meta.json` with extended metadata
   - [ ] 🟥 Insert record into local database
   - [ ] 🟥 Handle errors gracefully
-  - [ ] 🟥 Write unit tests
+  - [ ] 🟥 Verify all tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ### 6.2: iOS Video Thumbnail Generation
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Implement thumbnail generation using AVFoundation
-  - [ ] 🟥 Generate thumbnail from middle frame
-  - [ ] 🟥 Save as `{attachmentId}_thumb.jpg`
-  - [ ] 🟥 Run asynchronously
+**TDD Workflow:**
+
+- [ ] 🟥 Write unit tests - RED phase
+  - [ ] 🟥 Test thumbnail generation from middle frame (duration/2)
+  - [ ] 🟥 Test thumbnail saved as `{attachmentId}_thumb.jpg`
+  - [ ] 🟥 Test thumbnail dimensions (e.g., 300x300 max)
+  - [ ] 🟥 Test JPEG quality settings
+  - [ ] 🟥 Test error handling (corrupt video, missing file)
+  - [ ] 🟥 Test fallback to placeholder icon on failure
+  - [ ] 🟥 Verify all tests FAIL
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement thumbnail generation - GREEN phase
+  - [ ] 🟥 Generate thumbnail using AVAssetImageGenerator
+  - [ ] 🟥 Extract frame from middle of video (time = duration/2)
+  - [ ] 🟥 Save as `{attachmentId}_thumb.jpg` in attachments directory
+  - [ ] 🟥 Run asynchronously (background thread using DispatchQueue)
   - [ ] 🟥 Handle failures with fallback icon
-  - [ ] 🟥 Write unit tests
+  - [ ] 🟥 Verify all tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ### 6.3: iOS Video Player
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Create `packages/ios/NoteCove/Views/VideoPlayerView.swift`
-  - [ ] 🟥 Use AVKit's VideoPlayer for playback
-  - [ ] 🟥 Play/pause controls (built-in)
-  - [ ] 🟥 Scrubbing and seek support (built-in)
-  - [ ] 🟥 Fullscreen support (built-in)
-  - [ ] 🟥 Handle loading states and errors
-  - [ ] 🟥 Write UI tests
+**TDD Workflow:**
+
+- [ ] 🟥 Write UI tests (XCUITest) - RED phase
+  - [ ] 🟥 Test video player displays when video node is tapped
+  - [ ] 🟥 Test play/pause controls work
+  - [ ] 🟥 Test scrubbing through video timeline
+  - [ ] 🟥 Test fullscreen toggle
+  - [ ] 🟥 Test close button dismisses player
+  - [ ] 🟥 Test loading state appears while video loads
+  - [ ] 🟥 Test error state for missing video file
+  - [ ] 🟥 Verify all tests FAIL
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement `VideoPlayerView.swift` - GREEN phase
+  - [ ] 🟥 Create SwiftUI view with AVKit's VideoPlayer
+  - [ ] 🟥 Use built-in play/pause controls
+  - [ ] 🟥 Use built-in scrubbing and seek support
+  - [ ] 🟥 Use built-in fullscreen support
+  - [ ] 🟥 Handle loading states (ProgressView while loading)
+  - [ ] 🟥 Handle error states (missing file, unsupported format)
+  - [ ] 🟥 Verify all UI tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ### 6.4: iOS Video File Picker
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Implement video import from Files and Photos
+**TDD Workflow:**
+
+- [ ] 🟥 Write UI tests - RED phase
+  - [ ] 🟥 Test "Insert Video" button appears in editor toolbar
+  - [ ] 🟥 Test tapping button opens picker (Files or Photos)
+  - [ ] 🟥 Test file picker filters to video types only
+  - [ ] 🟥 Test selecting video from Files saves to storage
+  - [ ] 🟥 Test selecting video from Photos saves to storage
+  - [ ] 🟥 Test iOS-specific formats (HEVC) are handled correctly
+  - [ ] 🟥 Test HEVC transcoding to H.264 if needed
+  - [ ] 🟥 Test video node appears in editor after selection
+  - [ ] 🟥 Test canceling picker does not modify editor
+  - [ ] 🟥 Verify all tests FAIL
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement video import - GREEN phase
   - [ ] 🟥 Add "Insert Video" button to editor toolbar
-  - [ ] 🟥 Use `UIDocumentPickerViewController` for Files app (filter: video types)
+  - [ ] 🟥 Use `UIDocumentPickerViewController` for Files app (filter: `.mp4`, `.mov`, etc.)
   - [ ] 🟥 Use `PHPickerViewController` for Photos app (filter: videos)
-  - [ ] 🟥 **Handle iOS-specific video formats** (HEVC, etc.)
+  - [ ] 🟥 Handle iOS-specific video formats (HEVC/H.265)
   - [ ] 🟥 Detect if video needs transcoding for cross-platform compatibility
   - [ ] 🟥 Transcode HEVC to H.264 if needed (or document format limitations)
-  - [ ] 🟥 Call storage service to save video
+  - [ ] 🟥 Call `AttachmentStorage.storeVideo()` when file selected
   - [ ] 🟥 Insert video node into editor (via JavaScript bridge)
-  - [ ] 🟥 Write UI tests for both import methods
-  - [ ] 🟥 Write UI test for HEVC video import
+  - [ ] 🟥 Handle cancellation gracefully
+  - [ ] 🟥 Verify all UI tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ### 6.5: iOS Video Bridge Integration
 
 **Status:** 🟥 To Do
 
-- [ ] 🟥 Update `packages/ios/NoteCove/Editor/Bridge/AttachmentBridge.swift`
+**TDD Workflow:**
+
+- [ ] 🟥 Write integration tests - RED phase
+  - [ ] 🟥 Test `insertVideo` JavaScript call inserts node in editor
+  - [ ] 🟥 Test `playVideo` JavaScript call opens VideoPlayerView
+  - [ ] 🟥 Test `exportVideo` JavaScript call triggers share sheet
+  - [ ] 🟥 Test bridge handles missing attachment ID gracefully
+  - [ ] 🟥 Test bridge handles missing video file gracefully
+  - [ ] 🟥 Test bridge error messages propagate to JavaScript
+  - [ ] 🟥 Verify all tests FAIL
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Implement bridge methods - GREEN phase
+  - [ ] 🟥 Update `AttachmentBridge.swift`
   - [ ] 🟥 Add `insertVideo` JavaScript bridge method
-  - [ ] 🟥 Add `playVideo` bridge method (opens VideoPlayerView inline)
-  - [ ] 🟥 Add `exportVideo` bridge method (share sheet)
-  - [ ] 🟥 Handle bridge errors
-  - [ ] 🟥 Write integration tests
+  - [ ] 🟥 Add `playVideo` bridge method (presents VideoPlayerView)
+  - [ ] 🟥 Add `exportVideo` bridge method (UIActivityViewController)
+  - [ ] 🟥 Handle bridge errors with clear error messages
+  - [ ] 🟥 Verify all integration tests PASS
+  - [ ] 🟥 Update PLAN.md progress
+
+- [ ] 🟥 Refactor if needed
   - [ ] 🟥 Update PLAN.md progress
 
 ---
