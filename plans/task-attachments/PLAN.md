@@ -173,7 +173,9 @@ Implement PDF and video attachment support for both notes and tasks in NoteCove.
   - [x] 🟩 Fix PDF filename display (show original filename, not base32 ID)
   - [x] 🟩 Fix PDF viewer loading (use Uint8Array buffers instead of file paths)
   - [x] 🟩 Fix thumbnail loading (use data URLs instead of blocked file:// URLs)
-  - [x] 🟨 Write E2E test for PDF insertion (deferred - manual testing verified)
+  - [x] 🟩 Write E2E test for PDF insertion
+    - Created `e2e/pdf-insertion.spec.ts` with 9 comprehensive test cases
+    - Tests cover: IPC handlers, editor insertion, thumbnails, multiple PDFs, persistence, export, deletion
   - [x] 🟩 Update PLAN.md progress
 
 ---
@@ -286,7 +288,9 @@ Note: Copy attachment on cut/paste will be handled automatically by the existing
   - [x] 🟩 Fixed MP4Box buffer conversion for metadata extraction
   - [x] 🟩 Removed problematic @ffmpeg dependencies
   - [x] 🟩 All CI checks passing (format, lint, typecheck, test)
-  - [ ] 🟥 Write E2E test for video insertion
+  - [x] 🟩 Write E2E test for video insertion
+    - Created `e2e/video-insertion.spec.ts` with 7 comprehensive test cases
+    - Tests cover: IPC handlers, editor insertion, video player, multiple videos, persistence, export, deletion
   - [x] 🟩 Update PLAN.md progress
 
 ---
