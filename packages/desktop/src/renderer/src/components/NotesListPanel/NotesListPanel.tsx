@@ -223,7 +223,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleDuplicateToFromMenu,
     handleConfirmDuplicate,
     handleCancelDuplicate,
-    handleNoteInfoFromMenu,
     moveDialogOpen,
     moveFolders,
     movePreSelectedSdId,
@@ -425,12 +424,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
     void runExport();
   }, [exportTrigger, selectedNoteIds, selectedNoteId, activeSdId, onExportComplete]);
-
-  // Handle "New Note" from context menu
-  const handleNewNoteFromMenu = useCallback(() => {
-    handleContextMenuClose();
-    void handleCreateNote();
-  }, [handleContextMenuClose, handleCreateNote]);
 
   // Handle export from context menu
   const handleExportFromMenu = useCallback(async () => {
@@ -679,11 +672,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onClose={handleContextMenuClose}
         onRestore={handleRestoreFromMenu}
         onPermanentDelete={handlePermanentDeleteFromMenu}
-        onNewNote={handleNewNoteFromMenu}
         onTogglePin={handleTogglePinFromMenu}
         onDuplicate={handleDuplicateFromMenu}
         onDuplicateTo={() => void handleDuplicateToFromMenu()}
-        onNoteInfo={handleNoteInfoFromMenu}
         onMoveTo={() => void handleMoveToFromMenu()}
         onDelete={handleDeleteFromMenu}
         onExport={() => void handleExportFromMenu()}

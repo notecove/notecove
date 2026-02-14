@@ -326,21 +326,6 @@ export function useNoteContextMenu({
     setNoteToDuplicate(null);
   }, []);
 
-  // Handle "Note Info" from context menu
-  const handleNoteInfoFromMenu = useCallback(() => {
-    if (!contextMenu) return;
-
-    const { noteId } = contextMenu;
-    handleContextMenuClose();
-
-    void window.electronAPI.window.openNoteInfo(noteId).then((result) => {
-      if (!result.success) {
-        console.error('[NotesListPanel] Failed to open Note Info window:', result.error);
-        setError(result.error ?? 'Failed to open Note Info');
-      }
-    });
-  }, [contextMenu, handleContextMenuClose, setError]);
-
   // Handle "Move to..." from context menu
   const handleMoveToFromMenu = useCallback(async () => {
     if (!contextMenu) return;
@@ -434,9 +419,6 @@ export function useNoteContextMenu({
     handleDuplicateToFromMenu,
     handleConfirmDuplicate,
     handleCancelDuplicate,
-
-    // Note info
-    handleNoteInfoFromMenu,
 
     // Move to folder dialog
     moveDialogOpen,

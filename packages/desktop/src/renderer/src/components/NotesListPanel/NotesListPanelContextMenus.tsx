@@ -23,11 +23,9 @@ export interface NoteContextMenuProps {
   onClose: () => void;
   onRestore: () => void;
   onPermanentDelete: () => void;
-  onNewNote: () => void;
   onTogglePin: () => void;
   onDuplicate: () => void;
   onDuplicateTo: () => void;
-  onNoteInfo: () => void;
   onMoveTo: () => void;
   onDelete: () => void;
   onExport: () => void;
@@ -43,11 +41,9 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
   onClose,
   onRestore,
   onPermanentDelete,
-  onNewNote,
   onTogglePin,
   onDuplicate,
   onDuplicateTo,
-  onNoteInfo,
   onMoveTo,
   onDelete,
   onExport,
@@ -68,18 +64,11 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
         </>
       ) : (
         <>
-          <MenuItem onClick={onNewNote} disabled={isRecentlyDeletedFolder}>
-            New Note
-          </MenuItem>
           {selectedCount === 0 && (
             <MenuItem onClick={onTogglePin}>{isPinned ? 'Unpin' : 'Pin'}</MenuItem>
           )}
           {selectedCount === 0 && <MenuItem onClick={onDuplicate}>Duplicate</MenuItem>}
           {selectedCount === 0 && <MenuItem onClick={onDuplicateTo}>Duplicate to...</MenuItem>}
-          {/* Note Info is only available in Electron (requires window API) */}
-          {selectedCount === 0 && isElectron() && (
-            <MenuItem onClick={onNoteInfo}>Note Info</MenuItem>
-          )}
           <MenuItem onClick={onMoveTo}>
             {selectedCount > 0 ? `Move ${selectedCount} notes to...` : 'Move to...'}
           </MenuItem>

@@ -118,26 +118,6 @@ test.describe('Note Context Menu', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('should have "New Note" option in context menu', async () => {
-    // Create a note first
-    const createButton = page.locator('#middle-panel button[title="Create note"]');
-    await createButton.click();
-    await page.waitForTimeout(1000);
-
-    // Right-click the note
-    const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
-    const firstNote = notesList.locator('li').first();
-    await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
-
-    // Look for "New Note" option
-    const newNoteOption = page.locator('[role="menuitem"]:has-text("New Note")');
-    await expect(newNoteOption).toBeVisible();
-
-    // Close menu
-    await page.keyboard.press('Escape');
-  });
-
   test('should have "Delete" option in context menu', async () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
@@ -156,28 +136,6 @@ test.describe('Note Context Menu', () => {
 
     // Close menu
     await page.keyboard.press('Escape');
-  });
-
-  test('should create new note from context menu', async () => {
-    // Create first note
-    const createButton = page.locator('#middle-panel button[title="Create note"]');
-    await createButton.click();
-    await page.waitForTimeout(1000);
-
-    // Count notes before
-    const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
-    const beforeCount = await notesList.locator('li').count();
-
-    // Right-click the note and select "New Note"
-    const firstNote = notesList.locator('li').first();
-    await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
-    await page.locator('[role="menuitem"]:has-text("New Note")').click();
-    await page.waitForTimeout(1000);
-
-    // Should have one more note
-    const afterCount = await notesList.locator('li').count();
-    expect(afterCount).toBe(beforeCount + 1);
   });
 });
 
