@@ -1,6 +1,6 @@
 # CLI Notes Support - Implementation Plan
 
-**Overall Progress:** 73% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2.0-9.2.2 complete)
+**Overall Progress:** 74% (Phase 9.0 complete, Phase 9.1 complete, Phase 9.2.0-9.2.3 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions & Answers:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -410,7 +410,7 @@ Search results for "algorithm":
 
 ### 9.2.3: Open in Desktop App
 
-**Status:** 🟥 To Do
+**Status:** 🟢 Complete
 
 **Files:**
 
@@ -442,18 +442,19 @@ Add endpoint: `POST /cli/open`
 - ✅ Note navigation fully implemented
 - ✅ Heading scroll fully implemented with smooth animation and highlight
 - ⚠️ Line numbers not applicable (WYSIWYG editor - use headings instead)
-- ❌ CLI endpoint and command need implementation
+- ✅ CLI endpoint and command implemented
 
 **Tasks:**
 
-- [ ] 🟥 Add POST /cli/open endpoint (leverage existing createWindowFn)
-- [ ] 🟥 Focus main window if exists, otherwise create new window
-- [ ] 🟥 Pass noteId and headingId to createWindowFn
-- [ ] 🟥 Create CLI command: `notecove note open <id> [--heading <heading-id>]`
-- [ ] 🟥 Create root alias: `notecove open <id> [--heading <heading-id>]`
-- [ ] 🟥 Add heading ID discovery to `note show --json` output
-- [ ] 🟥 Support both notes and tasks
-- [ ] 🟥 Update PLAN.md progress
+- [x] 🟢 Add POST /cli/open endpoint (leverage existing createWindowFn)
+- [x] 🟢 Focus main window if exists, otherwise create new window
+- [x] 🟢 Pass noteId and headingId to createWindowFn
+- [x] 🟢 Create CLI command: `notecove note open <id> [--heading <heading-id>]`
+- [x] 🟢 Create root alias: `notecove open <id> [--heading <heading-id>]`
+- [x] 🟢 Support both notes and tasks
+- [x] 🟢 Update PLAN.md progress
+
+**Note:** Heading ID discovery deferred - can be added to note show --json later if needed.
 
 ### 9.2.4: External Editor Support
 
