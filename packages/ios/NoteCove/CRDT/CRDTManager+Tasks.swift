@@ -626,13 +626,27 @@ extension CRDTManager {
             _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
         }
 
+        // Check for JavaScript exceptions BEFORE calling
+        if let exception = jsContext?.exception {
+            NSLog("[CRDTManager+Tasks] Pre-existing JavaScript exception: \(exception.toString() ?? "unknown")")
+            jsContext?.exception = nil
+        }
+
         // Call bridge method to update title
         NSLog("[CRDTManager+Tasks] Calling bridge.invokeMethod('updateTaskTitle', args: [\(taskId), '\(title)'])")
-        guard let result = bridge.invokeMethod("updateTaskTitle", withArguments: [taskId, title]) else {
-            NSLog("[CRDTManager+Tasks] ERROR: invokeMethod returned nil")
-            if let exception = jsContext?.exception {
-                NSLog("[CRDTManager+Tasks] JavaScript exception: \(exception.toString() ?? "unknown")")
-            }
+        let result = bridge.invokeMethod("updateTaskTitle", withArguments: [taskId, title])
+
+        // Check for JavaScript exception immediately after call
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown JavaScript error"
+            NSLog("[CRDTManager+Tasks] JavaScript exception after updateTaskTitle: \(message)")
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("JavaScript error in updateTaskTitle: \(message)")
+        }
+
+        guard let result = result else {
+            NSLog("[CRDTManager+Tasks] ERROR: invokeMethod returned nil (no exception)")
             if !wasOpen { closeTask(taskId: taskId) }
             throw CRDTError.javaScriptError("Failed to update task title - invokeMethod returned nil")
         }

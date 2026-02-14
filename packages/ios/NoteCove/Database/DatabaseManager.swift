@@ -109,6 +109,11 @@ final class DatabaseManager: ObservableObject {
             try self.createProfilePresenceCacheTable(in: db)
         }
 
+        // Migration 8: Fix project_states and project_types primary keys to be composite
+        migrator.registerMigration("v8_fix_project_composite_keys") { db in
+            try self.fixProjectCompositeKeys(in: db)
+        }
+
         try migrator.migrate(dbPool)
     }
 
@@ -323,12 +328,13 @@ final class DatabaseManager: ObservableObject {
         // Project states table
         try db.execute(sql: """
             CREATE TABLE IF NOT EXISTS project_states (
-                id TEXT PRIMARY KEY NOT NULL,
+                id TEXT NOT NULL,
                 project_id TEXT NOT NULL,
                 name TEXT NOT NULL,
                 color TEXT NOT NULL,
                 is_terminal INTEGER NOT NULL DEFAULT 0,
                 "order" INTEGER NOT NULL,
+                PRIMARY KEY (id, project_id),
                 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
             )
         """)
@@ -337,11 +343,12 @@ final class DatabaseManager: ObservableObject {
         // Project types table
         try db.execute(sql: """
             CREATE TABLE IF NOT EXISTS project_types (
-                id TEXT PRIMARY KEY NOT NULL,
+                id TEXT NOT NULL,
                 project_id TEXT NOT NULL,
                 name TEXT NOT NULL,
                 icon TEXT,
                 "order" INTEGER NOT NULL,
+                PRIMARY KEY (id, project_id),
                 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
             )
         """)
@@ -484,6 +491,43 @@ final class DatabaseManager: ObservableObject {
 
         try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_profile_presence_cache_sd_id ON profile_presence_cache(sd_id)")
         try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_profile_presence_cache_instance_id ON profile_presence_cache(instance_id, sd_id)")
+    }
+
+    /// Fix project_states and project_types to use composite primary keys for v8 migration
+    nonisolated private func fixProjectCompositeKeys(in db: Database) throws {
+        // Recreate project_states with composite primary key
+        try db.execute(sql: "DROP TABLE IF EXISTS project_states")
+        try db.execute(sql: """
+            CREATE TABLE project_states (
+                id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                color TEXT NOT NULL,
+                is_terminal INTEGER NOT NULL DEFAULT 0,
+                "order" INTEGER NOT NULL,
+                PRIMARY KEY (id, project_id),
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_project_states_project_id ON project_states(project_id)")
+
+        // Recreate project_types with composite primary key
+        try db.execute(sql: "DROP TABLE IF EXISTS project_types")
+        try db.execute(sql: """
+            CREATE TABLE project_types (
+                id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                icon TEXT,
+                "order" INTEGER NOT NULL,
+                PRIMARY KEY (id, project_id),
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_project_types_project_id ON project_types(project_id)")
+
+        NSLog("🔄 [DatabaseManager] Migration v8: Fixed project_states and project_types composite primary keys")
+        NSLog("⚠️ [DatabaseManager] Note: Existing project states/types data was cleared - will be repopulated on next sync")
     }
 
     // MARK: - Note Operations
