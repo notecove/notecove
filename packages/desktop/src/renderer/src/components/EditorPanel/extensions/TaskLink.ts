@@ -12,15 +12,25 @@
 
 import { Extension } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { TASK_LINK_PATTERN, parseTaskLink } from '@notecove/shared';
 import type { TaskCache } from '../../../types/electron';
 import { dispatchTaskLinkClick } from '../useTaskLinkPreview';
+import Suggestion from '@tiptap/suggestion';
+import type { SuggestionMatch, SuggestionOptions, SuggestionProps } from '@tiptap/suggestion';
+import { ReactRenderer } from '@tiptap/react';
+import {
+  TaskSuggestionList,
+  type TaskSuggestionListRef,
+  type TaskSuggestionItem,
+} from './TaskSuggestionList';
+import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 
 export interface TaskLinkOptions {
   HTMLAttributes: Record<string, unknown>;
+  suggestion: Omit<SuggestionOptions<TaskSuggestionItem>, 'editor'>;
 }
 
 // Cache for task data to avoid excessive IPC calls
@@ -44,6 +54,44 @@ export function clearTaskLinkCache(): void {
   brokenTaskCache.clear();
   pendingFetches.clear();
   loadingCache.clear();
+}
+
+/**
+ * Custom find suggestion match function for [[T: trigger
+ * Based on TipTap's default findSuggestionMatch but modified for [[T: pattern
+ *
+ * @param $position - The resolved position in the document where the cursor is
+ * @returns A SuggestionMatch with the range to replace and query text, or null if no match
+ */
+export function findTaskLinkMatch($position: ResolvedPos): SuggestionMatch {
+  // Get the text before the current position within the current text block.
+  const textFrom = $position.start();
+  const textTo = $position.pos;
+  const text = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
+
+  // Look for [[T: or [[t: followed by any characters that aren't ] (the query)
+  // Must be at the end of the text (where cursor is)
+  // Pattern: [[T: followed by any non-] characters, ending at cursor position
+  const regex = /\[\[[Tt]:([^\]]*?)$/;
+  const match = regex.exec(text);
+
+  if (!match) {
+    return null;
+  }
+
+  // Calculate the actual position in the document
+  const matchStart = textFrom + match.index;
+  // Use current cursor position as the end
+  const matchEnd = $position.pos;
+
+  return {
+    range: {
+      from: matchStart,
+      to: matchEnd,
+    },
+    query: match[1] ?? '', // The text after [[T:
+    text: match[0], // The full match including [[T:
+  };
 }
 
 /**
@@ -222,6 +270,96 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
   addOptions() {
     return {
       HTMLAttributes: {},
+      suggestion: {
+        // Use custom findSuggestionMatch for [[T: trigger
+        findSuggestionMatch: ({ $position }: { $position: ResolvedPos }) => {
+          return findTaskLinkMatch($position);
+        },
+        pluginKey: new PluginKey('taskLinkSuggestion'),
+
+        command: ({ editor, range, props }) => {
+          // props contains the selected task item
+          const item = props as TaskSuggestionItem;
+
+          // Insert the task link with full slug
+          editor
+            .chain()
+            .focus()
+            .deleteRange({ from: range.from, to: range.to })
+            .insertContent(`[[T:${item.slug}]]`)
+            .run();
+        },
+
+        items: async ({ query }) => {
+          try {
+            // Search tasks using the query
+            const tasks = await window.electronAPI.task.search(query.trim());
+
+            // Convert to TaskSuggestionItem format
+            return tasks.slice(0, 10).map(
+              (task): TaskSuggestionItem => ({
+                id: task.id,
+                slug: `${task.projectSlugPrefix}-${task.id.substring(0, 3)}`,
+                title: task.title,
+                stateName: task.stateName,
+                stateColor: task.stateColor,
+              })
+            );
+          } catch (error) {
+            console.error('[TaskLink] Failed to fetch tasks for autocomplete:', error);
+            return [];
+          }
+        },
+
+        render: () => {
+          let component: ReactRenderer | undefined;
+          let popup: FloatingPopup | undefined;
+
+          return {
+            onStart: (props: SuggestionProps<TaskSuggestionItem>) => {
+              component = new ReactRenderer(TaskSuggestionList, {
+                props,
+                editor: props.editor,
+              });
+
+              if (!props.clientRect) {
+                return;
+              }
+
+              popup = createFloatingPopup({
+                getReferenceClientRect: props.clientRect as () => DOMRect,
+                content: component.element,
+              });
+            },
+
+            onUpdate(props: SuggestionProps<TaskSuggestionItem>) {
+              component?.updateProps(props);
+
+              if (!props.clientRect) {
+                return;
+              }
+
+              popup?.setReferenceClientRect(props.clientRect as () => DOMRect);
+            },
+
+            onKeyDown(props: { event: KeyboardEvent }) {
+              if (props.event.key === 'Escape') {
+                popup?.hide();
+                return true;
+              }
+
+              return (
+                (component?.ref as TaskSuggestionListRef | undefined)?.onKeyDown(props) ?? false
+              );
+            },
+
+            onExit() {
+              popup?.destroy();
+              component?.destroy();
+            },
+          };
+        },
+      },
     };
   },
 
@@ -344,6 +482,11 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
             return true;
           },
         },
+      }),
+      // Suggestion plugin for autocomplete
+      Suggestion({
+        editor: this.editor,
+        ...this.options.suggestion,
       }),
     ];
   },

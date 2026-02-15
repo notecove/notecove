@@ -7,7 +7,7 @@
 
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { TaskLinkExtension, clearTaskLinkCache } from '../TaskLink';
+import { TaskLinkExtension, clearTaskLinkCache, findTaskLinkMatch } from '../TaskLink';
 
 // Sample task data for testing
 const TEST_TASK = {
@@ -192,6 +192,171 @@ describe('TaskLink Extension', () => {
 
       // Should still have exactly one widget
       expect(countTaskLinkWidgets()).toBe(1);
+    });
+  });
+});
+
+/**
+ * Tests for task link autocomplete trigger detection
+ */
+describe('findTaskLinkMatch', () => {
+  let editor: Editor;
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  /**
+   * Helper to get the suggestion match from the current cursor position
+   */
+  function getSuggestionMatch(): ReturnType<typeof findTaskLinkMatch> {
+    const { state } = editor;
+    const { selection } = state;
+    const $position = state.doc.resolve(selection.from);
+    return findTaskLinkMatch($position);
+  }
+
+  describe('trigger detection', () => {
+    it('should match [[T: at cursor position', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>[[T:</p>',
+      });
+      // Position cursor at end of text
+      editor.commands.setTextSelection(5);
+
+      const match = getSuggestionMatch();
+      expect(match).not.toBeNull();
+      expect(match?.query).toBe('');
+      expect(match?.range.from).toBe(1);
+      expect(match?.range.to).toBe(5);
+    });
+
+    it('should match [[t: (lowercase) at cursor position', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>[[t:</p>',
+      });
+      editor.commands.setTextSelection(5);
+
+      const match = getSuggestionMatch();
+      expect(match).not.toBeNull();
+      expect(match?.query).toBe('');
+    });
+
+    it('should include query text after [[T:', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>[[T:my</p>',
+      });
+      editor.commands.setTextSelection(7);
+
+      const match = getSuggestionMatch();
+      expect(match).not.toBeNull();
+      expect(match?.query).toBe('my');
+    });
+
+    it('should include full query with hyphens', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>[[T:proj-ab</p>',
+      });
+      // Position 1 = start of content, so position 12 = after 'proj-ab' (11 chars)
+      editor.commands.setTextSelection(12);
+
+      const match = getSuggestionMatch();
+      expect(match).not.toBeNull();
+      expect(match?.query).toBe('proj-ab');
+    });
+
+    it('should match with preceding text', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>See task [[T:proj</p>',
+      });
+      // "See task [[T:proj" = 17 chars, position 1 = start, so position 18 = end
+      editor.commands.setTextSelection(18);
+
+      const match = getSuggestionMatch();
+      expect(match).not.toBeNull();
+      expect(match?.query).toBe('proj');
+      expect(match?.range.from).toBe(10); // Position of [[
+    });
+  });
+
+  describe('non-matches', () => {
+    it('should NOT match [[ without T:', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>[[query</p>',
+      });
+      editor.commands.setTextSelection(8);
+
+      const match = getSuggestionMatch();
+      expect(match).toBeNull();
+    });
+
+    it('should NOT match [[T without colon', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>[[Tquery</p>',
+      });
+      editor.commands.setTextSelection(9);
+
+      const match = getSuggestionMatch();
+      expect(match).toBeNull();
+    });
+
+    it('should NOT match completed [[T:xxx]] (with closing brackets)', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>[[T:proj-abc]]</p>',
+      });
+      // Position cursor after the ]]
+      editor.commands.setTextSelection(15);
+
+      const match = getSuggestionMatch();
+      expect(match).toBeNull();
+    });
+
+    it('should NOT match [[: without T', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>[[:query</p>',
+      });
+      editor.commands.setTextSelection(9);
+
+      const match = getSuggestionMatch();
+      expect(match).toBeNull();
+    });
+
+    it('should NOT match empty content', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p></p>',
+      });
+
+      const match = getSuggestionMatch();
+      expect(match).toBeNull();
+    });
+  });
+
+  describe('range calculation', () => {
+    it('should return correct range for replacement', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>before [[T:q after</p>',
+      });
+      // Position cursor after [[T:q
+      editor.commands.setTextSelection(13);
+
+      const match = getSuggestionMatch();
+      expect(match).not.toBeNull();
+      // Range should span from [[ to cursor
+      expect(match?.range.from).toBe(8); // Position of [[
+      expect(match?.range.to).toBe(13); // Cursor position
     });
   });
 });

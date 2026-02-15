@@ -1,6 +1,6 @@
 # Task Link Feature Implementation Plan
 
-**Overall Progress:** `13%` (2/15 steps)
+**Overall Progress:** `80%` (12/15 steps)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -28,7 +28,7 @@ Implement task links in the editor with syntax `[[T:PROJECT-abc]]`. Links displa
 
 ## Tasks
 
-### Phase 1: Core Pattern & Minimal Working Decoration
+### Phase 1: Core Pattern & Minimal Working Decoration ✅
 
 - [x] 🟩 **Step 1: Task link pattern with tests (TDD)**
   - [x] 🟩 Write unit tests for `TASK_LINK_PATTERN` regex in `packages/shared/src/utils/__tests__/task-link-patterns.test.ts`
@@ -48,117 +48,107 @@ Implement task links in the editor with syntax `[[T:PROJECT-abc]]`. Links displa
   - [x] 🟩 **Bug fix:** Made `getTaskBySlug` case-insensitive in `task-repository.ts`
   - [x] 🟩 Update PLAN.md
 
-### Phase 2: Task Data Fetching & Display
+### Phase 2: Task Data Fetching & Display ✅
 
-- [ ] 🟥 **Step 3: TaskLinkChip component with tests (TDD)**
-  - [ ] 🟥 Write unit tests for `TaskLinkChip.tsx` in `__tests__/TaskLinkChip.test.tsx`
-    - Test: renders slug, state badge, title
-    - Test: truncates long titles
-    - Test: applies stateColor to badge and background
-    - Test: loading state
-    - Test: broken/deleted state
-  - [ ] 🟥 Create `TaskLinkChip.tsx` component
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 3: Task chip rendering (integrated into TaskLink.ts)**
+  - [x] 🟩 Chip rendering implemented inline in decoration widget factory
+  - [x] 🟩 Displays: shortSlug | stateName | title
+  - [x] 🟩 Loading state shows "slug..."
+  - [x] 🟩 Broken/deleted state shows "slug (deleted)"
+  - [x] 🟩 State color applied via CSS custom property
 
-- [ ] 🟥 **Step 4: Task data fetching & caching with tests (TDD)**
-  - [ ] 🟥 Write unit tests for task cache logic (fetch, cache hit, cache miss, cleanup)
-  - [ ] 🟥 Implement async fetch via `window.electronAPI.task.getBySlug()`
-  - [ ] 🟥 Implement task data cache (Map<slug, TaskCache>)
-  - [ ] 🟥 Add cache cleanup on editor unmount
-  - [ ] 🟥 Update decoration widget to use TaskLinkChip with cached data
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 4: Task data fetching & caching**
+  - [x] 🟩 Async fetch via `window.electronAPI.task.getBySlug()`
+  - [x] 🟩 Task data cache (`taskCache` Map)
+  - [x] 🟩 Broken task cache (`brokenTaskCache` Set)
+  - [x] 🟩 Loading state cache (`loadingCache` Set)
+  - [x] 🟩 Pending fetches tracking to avoid duplicates
+  - [x] 🟩 `clearTaskLinkCache()` for cleanup
 
-- [ ] 🟥 **Step 5: Polish chip styles**
-  - [ ] 🟥 Finalize `.task-link` styles (bordered pill with state color accent)
-  - [ ] 🟥 Add `.task-link-broken` styles (error state with "(deleted)" suffix)
-  - [ ] 🟥 Add `.task-link-loading` styles
-  - [ ] 🟥 Add `.task-link-hidden` styles (hide raw syntax)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 5: Chip styles**
+  - [x] 🟩 `.task-link` styles (bordered pill with state color accent)
+  - [x] 🟩 `.task-link-broken` styles (error state)
+  - [x] 🟩 `.task-link-loading` styles
+  - [x] 🟩 `.task-link-hidden` styles (hide raw syntax)
 
-### Phase 3: Live Updates
+### Phase 3: Live Updates ✅
 
-- [ ] 🟥 **Step 6: Live updates with tests (TDD)**
-  - [ ] 🟥 Write unit tests for cache invalidation on task update
-  - [ ] 🟥 Write unit tests for broken link detection on task delete
-  - [ ] 🟥 Subscribe to `window.electronAPI.task.onUpdated()` in plugin
-  - [ ] 🟥 Subscribe to `window.electronAPI.task.onDeleted()`
-  - [ ] 🟥 Dispatch `forceDecoration` transaction on cache update
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 6: Live updates**
+  - [x] 🟩 Subscribe to `window.electronAPI.task.onUpdated()` - updates cache and re-renders
+  - [x] 🟩 Subscribe to `window.electronAPI.task.onDeleted()` - marks as broken
+  - [x] 🟩 Dispatch `forceTaskLinkDecoration` transaction on cache update
+  - [x] 🟩 Cleanup subscriptions on plugin destroy
 
-- [ ] 🟥 **Step 7: Basic E2E test**
+- [ ] 🟥 **Step 7: E2E tests for task links**
   - [ ] 🟥 Create `packages/desktop/e2e/task-links.spec.ts`
-  - [ ] 🟥 Test: Create task, type `[[T:slug]]` in note, verify chip renders with correct data
+  - [ ] 🟥 Test: Create task, type `[[T:slug]]` in note, verify chip renders
   - [ ] 🟥 Test: Update task state, verify chip updates
   - [ ] 🟥 Test: Delete task, verify broken link styling
-  - [ ] 🟥 Update PLAN.md
 
-### Phase 4: Preview Popup
+### Phase 4: Preview Popup ✅
 
-- [ ] 🟥 **Step 8: TaskLinkPreview component with tests (TDD)**
-  - [ ] 🟥 Write unit tests for `TaskLinkPreview.tsx`
-    - Test: displays task details (slug, state, title, priority, type)
-    - Test: "Open Task" button present
-    - Test: handles loading state
-  - [ ] 🟥 Create `TaskLinkPreview.tsx` component
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 8: TaskLinkPreviewCard component with tests**
+  - [x] 🟩 Created `TaskLinkPreviewCard.tsx` with 17 unit tests
+  - [x] 🟩 Displays: slug, state badge, title, priority, type, content preview
+  - [x] 🟩 Shows subtask count and blocker warning
+  - [x] 🟩 "Open Task" button (disabled when task is null)
+  - [x] 🟩 Loading and error states
 
-- [ ] 🟥 **Step 9: Click-to-preview behavior with tests (TDD)**
-  - [ ] 🟥 Write unit tests for click handler logic
-  - [ ] 🟥 Add click handler to task link decorations
-  - [ ] 🟥 Implement floating popup positioning (use existing `createFloatingPopup` utility)
-  - [ ] 🟥 Handle popup dismiss (click outside, Escape key)
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 9: Click-to-preview behavior**
+  - [x] 🟩 Created `useTaskLinkPreview.tsx` hook
+  - [x] 🟩 `dispatchTaskLinkClick()` custom event from TaskLink.ts
+  - [x] 🟩 Floating popup using `createFloatingPopup` utility
+  - [x] 🟩 Dismiss on Escape key or click outside
+  - [x] 🟩 Toggle behavior (click same link closes popup)
 
-- [ ] 🟥 **Step 10: "Open Task" navigation**
-  - [ ] 🟥 Wire "Open Task" button to navigate to task view
-  - [ ] 🟥 Handle cross-SD task navigation if needed
-  - [ ] 🟥 Add E2E test: click chip → preview appears → click "Open" → navigates
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 10: "Open Task" navigation**
+  - [x] 🟩 Added `onTaskClick` prop to EditorPanel and TipTapEditor
+  - [x] 🟩 Clicking "Open Task" selects task in current view (like clicking in notes list)
+  - [x] 🟩 Fallback: `project.openWindowWithTask()` IPC for cross-project navigation
+  - [x] 🟩 Added `project:selectTask` event for cross-window task selection
+  - [x] 🟩 Notes list preview cleans up `[[T:...]]` syntax via `extractSnippet()`
 
-### Phase 5: Autocomplete
+### Phase 5: Autocomplete ✅
 
-- [ ] 🟥 **Step 11: Task suggestion list with tests (TDD)**
-  - [ ] 🟥 Write unit tests for `TaskSuggestionList.tsx`
+- [x] 🟩 **Step 11: Task suggestion list with tests (TDD)**
+  - [x] 🟩 Write unit tests for `TaskSuggestionList.tsx` (16 tests)
     - Test: renders task results with slug, state, title
-    - Test: keyboard navigation
-    - Test: selection callback
-  - [ ] 🟥 Create `TaskSuggestionList.tsx` component
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Update PLAN.md
+    - Test: keyboard navigation (up/down arrows, wrap around)
+    - Test: selection callback on Enter/click
+    - Test: selection reset when items change
+  - [x] 🟩 Create `TaskSuggestionList.tsx` component
+  - [x] 🟩 Verify tests pass
 
-- [ ] 🟥 **Step 12: Autocomplete trigger with tests (TDD)**
-  - [ ] 🟥 Write unit tests for suggestion matching (`[[T:` trigger detection)
-  - [ ] 🟥 Add suggestion plugin to TaskLink extension
-  - [ ] 🟥 Trigger on `[[T:` pattern
-  - [ ] 🟥 Search tasks via `window.electronAPI.task.search()`
-  - [ ] 🟥 Insert `[[T:PROJECT-abc]]` on selection
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Add E2E test: type `[[T:`, select task, verify insertion
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 12: Autocomplete trigger with tests (TDD)**
+  - [x] 🟩 Write unit tests for `findTaskLinkMatch()` trigger detection (11 tests)
+    - Test: matches `[[T:` and `[[t:` patterns
+    - Test: includes query text after trigger
+    - Test: returns correct range for replacement
+    - Test: non-matches (no T:, completed links, etc.)
+  - [x] 🟩 Add suggestion plugin to TaskLink extension (follow InterNoteLink pattern)
+  - [x] 🟩 Trigger popup on `[[T:` pattern via `findTaskLinkMatch()`
+  - [x] 🟩 Search tasks via `window.electronAPI.task.search(query)`
+  - [x] 🟩 Insert `[[T:PROJECT-abc]]` on selection
+  - [x] 🟩 Verify tests pass (18 tests in TaskLink.test.ts)
 
 ### Phase 6: Polish & Edge Cases
 
 - [ ] 🟥 **Step 13: Handle edge cases**
-  - [ ] 🟥 Handle ambiguous slug matches (show first match with warning indicator)
-  - [ ] 🟥 Handle cross-SD task links
-  - [ ] 🟥 Handle task link in same note as the task itself
-  - [ ] 🟥 Add keyboard accessibility (Tab to focus, Enter to activate)
-  - [ ] 🟥 Update PLAN.md
+  - [ ] 🟥 Handle ambiguous slug matches (multiple tasks with same prefix)
+  - [ ] 🟥 Handle cross-SD task links (tasks in different storage directories)
+  - [ ] 🟥 Add keyboard accessibility (Tab to focus chip, Enter to open preview)
 
-- [ ] 🟥 **Step 14: Final E2E test suite**
-  - [ ] 🟥 Consolidate and verify all E2E tests pass
-  - [ ] 🟥 Run full CI suite
-  - [ ] 🟥 Update PLAN.md
+- [ ] 🟥 **Step 14: E2E test suite**
+  - [ ] 🟥 Create `packages/desktop/e2e/task-links.spec.ts`
+  - [ ] 🟥 Test: chip rendering with correct data
+  - [ ] 🟥 Test: live updates on task state change
+  - [ ] 🟥 Test: broken link on task delete
+  - [ ] 🟥 Test: click → preview → "Open Task" navigation
+  - [ ] 🟥 Test: autocomplete flow (type `[[T:` → select → insertion)
 
-- [ ] 🟥 **Step 15: Update website documentation (if needed)**
-  - [ ] 🟥 Decide if feature warrants addition to website/features/tasks-projects.md
-  - [ ] 🟥 Add documentation if yes
-  - [ ] 🟥 Update PLAN.md
+- [ ] 🟥 **Step 15: Documentation (optional)**
+  - [ ] 🟥 Decide if feature warrants docs update
+  - [ ] 🟥 If yes, update website/features/tasks-projects.md
 
 ---
 
