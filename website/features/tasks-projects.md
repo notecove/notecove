@@ -253,7 +253,66 @@ Each task gets a unique slug in the format `{PROJECT_PREFIX}-{NUMBER}`:
 - **Unique per project**: Numbers auto-increment
 - **Quick search**: Type slug to find task instantly
 - **Copy slug**: Share task references easily
-- **Link from notes**: Reference tasks in note content
+- **Link from notes**: Reference tasks in note content (see [Task Links in Notes](#task-links-in-notes))
+
+## Task Links in Notes
+
+Reference tasks directly from your notes using the task link syntax. This creates clickable chips that show task information and stay up-to-date.
+
+### Syntax
+
+Use double brackets with the `T:` prefix followed by a task slug:
+
+```
+[[T:PROJECT-abc]]
+```
+
+**Examples**:
+
+- `[[T:NOTECOVE-123]]` - Links to task 123 in the NoteCove project
+- `[[T:BLOG-a5f]]` - Links to task with partial ID "a5f" in the Blog project
+
+### Display
+
+Task links render as inline chips showing:
+
+- **Slug**: Short task identifier (e.g., `PROJ-abc`)
+- **State**: Current status with color (e.g., `In Progress`)
+- **Title**: Task title
+
+### Autocomplete
+
+Type `[[T:` to trigger autocomplete:
+
+1. Type `[[T:` in the editor
+2. Continue typing to search tasks by title or slug
+3. Use arrow keys to navigate suggestions
+4. Press Enter to insert the selected task link
+5. Press Escape to cancel
+
+### Preview Popup
+
+Click any task link chip to see a preview popup with:
+
+- Full task title and slug
+- Current state, priority, and type
+- Content preview
+- Subtask count and blocker warnings
+- "Open Task" button to navigate to the task
+
+### Live Updates
+
+Task link chips update automatically when:
+
+- Task state changes (e.g., moved to "Done")
+- Task title is edited
+- Task is deleted (shows "deleted" indicator)
+
+### Keyboard Accessibility
+
+- **Tab**: Focus task link chips
+- **Enter/Space**: Open preview popup on focused chip
+- **Escape**: Close preview popup
 
 ## Desktop-Specific Features
 

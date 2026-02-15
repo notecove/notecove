@@ -1,6 +1,6 @@
 # Task Link Feature Implementation Plan
 
-**Overall Progress:** `93%` (14/15 steps)
+**Overall Progress:** `100%` (15/15 steps)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -148,9 +148,10 @@ Implement task links in the editor with syntax `[[T:PROJECT-abc]]`. Links displa
   - [x] 🟩 Test: Escape closes autocomplete and preview
   - [x] 🟩 Test: live updates when task state changes
 
-- [ ] 🟥 **Step 15: Documentation (optional)**
-  - [ ] 🟥 Decide if feature warrants docs update
-  - [ ] 🟥 If yes, update website/features/tasks-projects.md
+- [x] 🟩 **Step 15: Documentation**
+  - [x] 🟩 Added "Task Links in Notes" section to `website/features/tasks-projects.md`
+  - [x] 🟩 Documents syntax, autocomplete, preview popup, live updates, keyboard accessibility
+  - [x] 🟩 Updated Task Slugs section to reference new documentation
 
 ---
 
