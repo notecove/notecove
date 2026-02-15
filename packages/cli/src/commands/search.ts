@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { getConfigOrFail, getClient } from '../utils/index';
+import { getConfigOrFail, getClient } from '../utils/index.js';
 
 interface SearchOptions {
   type?: 'all' | 'notes' | 'tasks';

@@ -591,7 +591,9 @@ test.describe('Note List Display - Title Change Propagation', () => {
 
     // Now rename the target note
     // Click on the target note to open it (use data-testid to select exact note by ID)
-    const targetNoteCard = page.locator(`[data-testid="note-item-${targetNoteId}"]`);
+    const targetNoteCard = page.locator(
+      `[data-testid="note-list-item"][data-note-id="${targetNoteId}"]`
+    );
     await targetNoteCard.click();
     await page.waitForTimeout(1000);
 

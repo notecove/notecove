@@ -3,9 +3,11 @@
  * Loads emojis from bundled data files and custom packs
  */
 
-import type { Emoji, EmojiPack } from './emoji-types';
-import { EmojiRegistry } from './emoji-registry';
-import emojiData from './data/unicode/emojis.json';
+import type { Emoji, EmojiPack } from './emoji-types.js';
+import { EmojiRegistry } from './emoji-registry.js';
+import * as path from 'path';
+import * as fs from 'fs';
+import { fileURLToPath } from 'url';
 
 // Type for bundled emoji data file
 interface EmojiDataFile {
@@ -14,6 +16,21 @@ interface EmojiDataFile {
   generated: string;
   count: number;
   emojis: Emoji[];
+}
+
+/**
+ * Get current directory path in both ESM and CJS contexts
+ */
+function getDirname(): string {
+  // In CJS, __dirname is available
+  if (typeof __dirname !== 'undefined') {
+    return __dirname;
+  }
+  // In ESM, use import.meta.url
+  // Use indirect eval to avoid TypeScript compilation errors in CJS build
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
+  const importMetaUrl = new Function('return import.meta.url')();
+  return path.dirname(fileURLToPath(importMetaUrl as string));
 }
 
 /**
@@ -28,7 +45,10 @@ export function loadUnicodeEmojis(registry: EmojiRegistry): void {
   const startTime = Date.now();
 
   try {
-    const data = emojiData as EmojiDataFile;
+    // Load JSON file using fs.readFileSync (works in both ESM and CJS)
+    const currentDir = getDirname();
+    const jsonPath = path.join(currentDir, 'data', 'unicode', 'emojis.json');
+    const data = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as EmojiDataFile;
     console.log(
       `[EmojiLoader] Loading ${data.count} Unicode emojis from bundled data (generated ${data.generated})`
     );

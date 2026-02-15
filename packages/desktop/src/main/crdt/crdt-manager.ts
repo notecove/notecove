@@ -19,6 +19,18 @@ import type { SqliteDatabase } from '../database/database';
 import { FolderTreeManager } from './folder-operations';
 import { ProjectsManager } from './project-operations';
 import { SnapshotManager } from './snapshot-manager';
+import { appendFileSync } from 'fs';
+
+// Debug logging to file for E2E testing
+function debugLog(message: string): void {
+  if (process.env['NODE_ENV'] === 'test') {
+    try {
+      appendFileSync('/tmp/crdt-debug.log', `${new Date().toISOString()} ${message}\n`);
+    } catch {
+      // Ignore errors
+    }
+  }
+}
 
 export class CRDTManagerImpl implements CRDTManager {
   private documents = new Map<string, DocumentState>();
@@ -296,6 +308,37 @@ export class CRDTManagerImpl implements CRDTManager {
     this.loadNoteQueues.set(noteId, loadPromise);
 
     return loadPromise;
+  }
+
+  /**
+   * Wait for all pending CRDT updates to complete.
+   * This is critical before unloading a note to ensure all changes are persisted to disk.
+   * @param noteId - The note ID (currently unused, waits for all pending updates globally)
+   */
+  async waitForPendingUpdates(noteId: string): Promise<void> {
+    debugLog(
+      `[CRDT Manager] waitForPendingUpdates called for note ${noteId}, current pending: ${this.pendingUpdates.size}`
+    );
+    console.log(
+      `[CRDT Manager] waitForPendingUpdates called for note ${noteId}, current pending: ${this.pendingUpdates.size}`
+    );
+    if (this.pendingUpdates.size > 0) {
+      debugLog(
+        `[CRDT Manager] Waiting for ${this.pendingUpdates.size} pending update(s) before unloading note ${noteId}`
+      );
+      console.log(
+        `[CRDT Manager] Waiting for ${this.pendingUpdates.size} pending update(s) before unloading note ${noteId}`
+      );
+      // Capture current pending updates as an array to avoid race condition
+      // where promises might be removed from the Set while we're waiting
+      const pendingArray = Array.from(this.pendingUpdates);
+      await Promise.all(pendingArray);
+      debugLog(`[CRDT Manager] All pending updates complete for note ${noteId}`);
+      console.log(`[CRDT Manager] All pending updates complete for note ${noteId}`);
+    } else {
+      debugLog(`[CRDT Manager] No pending updates for note ${noteId}, proceeding immediately`);
+      console.log(`[CRDT Manager] No pending updates for note ${noteId}, proceeding immediately`);
+    }
   }
 
   async unloadNote(noteId: string): Promise<void> {
@@ -1279,11 +1322,15 @@ export class CRDTManagerImpl implements CRDTManager {
 
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       try {
+        debugLog(`[CRDT Manager] loadNoteWithRetry attempt ${attempt} for ${itemType} ${noteId}`);
         // Route to appropriate storage based on item type
         const loadResult = itemIsTask
           ? await this.storageManager.loadTask(sdId, noteId)
           : await this.storageManager.loadNote(sdId, noteId);
 
+        debugLog(
+          `[CRDT Manager] Loaded ${itemType} ${noteId} from storage, vectorClock: ${JSON.stringify(loadResult.vectorClock)}`
+        );
         console.log(
           `[CRDT Manager] Loaded ${itemType} ${noteId} from storage, vectorClock:`,
           JSON.stringify(loadResult.vectorClock)
@@ -1296,7 +1343,9 @@ export class CRDTManagerImpl implements CRDTManager {
           loadResult.vectorClock,
           noteId
         );
+        debugLog(`[CRDT Manager] Created snapshot for ${itemType} ${noteId}`);
         loadResult.doc.destroy(); // Clean up the temporary doc
+        debugLog(`[CRDT Manager] Returning snapshot for ${itemType} ${noteId}`);
         return snapshot;
       } catch (error) {
         const errorObj = error as Error;

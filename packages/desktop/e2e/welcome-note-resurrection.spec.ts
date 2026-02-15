@@ -82,7 +82,7 @@ test.describe('Welcome Note Resurrection Bug', () => {
 
     // Find the welcome note
     const welcomeNote = await page
-      .locator('[data-testid^="note-item-"]')
+      .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'Welcome to NoteCove' })
       .first();
     await expect(welcomeNote).toBeVisible();
@@ -122,7 +122,7 @@ test.describe('Welcome Note Resurrection Bug', () => {
 
     // Welcome note should be in Recently Deleted
     const deletedNote = await page
-      .locator('[data-testid^="note-item-"]')
+      .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'Welcome to NoteCove' })
       .first();
     await expect(deletedNote).toBeVisible();
@@ -158,7 +158,7 @@ test.describe('Welcome Note Resurrection Bug', () => {
     await page.waitForTimeout(500);
 
     // Should be no notes in the list
-    const noteItems = page.locator('[data-testid^="note-item-"]');
+    const noteItems = page.locator('[data-testid="note-list-item"]');
     await expect(noteItems).toHaveCount(0);
 
     console.log(`${E2E_LOG_PREFIX} Step 6: Close and restart app`);
@@ -206,12 +206,12 @@ test.describe('Welcome Note Resurrection Bug', () => {
 
     // Welcome note should NOT exist
     const resurrectedNote = page
-      .locator('[data-testid^="note-item-"]')
+      .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'Welcome to NoteCove' });
     await expect(resurrectedNote).toHaveCount(0);
 
     // All Notes folder should show 0 notes
-    const noteItemsAfter = page.locator('[data-testid^="note-item-"]');
+    const noteItemsAfter = page.locator('[data-testid="note-list-item"]');
     await expect(noteItemsAfter).toHaveCount(0);
 
     console.log(`${E2E_LOG_PREFIX} Test passed - welcome note did NOT resurrect!`);

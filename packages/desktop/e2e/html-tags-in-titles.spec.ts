@@ -246,7 +246,7 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     }
 
     // Get all note items
-    const noteItems = page.locator('[data-testid^="note-item-"]');
+    const noteItems = page.locator('[data-testid="note-list-item"]');
     const count = await noteItems.count();
 
     console.log(`${E2E_LOG_PREFIX} Found ${count} note elements in DOM`);

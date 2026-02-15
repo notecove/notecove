@@ -68,14 +68,16 @@ describe('note editor command', () => {
   });
 
   const mockEditorProcess = (exitCode: number | null = 0) => {
-    const mockProcess = new EventEmitter() as any;
-    mockProcess.on = jest.fn((event: string, handler: (...args: any[]) => void) => {
-      if (event === 'exit') {
-        // Simulate editor closing
-        setTimeout(() => handler(exitCode), 0);
+    const mockProcess = new EventEmitter() as EventEmitter & { pid?: number };
+    mockProcess.on = jest.fn(
+      (event: string, handler: (code: number | null, signal: string | null) => void) => {
+        if (event === 'exit') {
+          // Simulate editor closing
+          setTimeout(() => handler(exitCode, null), 0);
+        }
+        return mockProcess;
       }
-      return mockProcess;
-    });
+    );
     (spawn as jest.Mock).mockReturnValue(mockProcess);
     return mockProcess;
   };
@@ -118,8 +120,8 @@ describe('note editor command', () => {
   });
 
   it('should handle editor errors', async () => {
-    const mockProcess = new EventEmitter() as any;
-    mockProcess.on = jest.fn((event: string, handler: (...args: any[]) => void) => {
+    const mockProcess = new EventEmitter() as EventEmitter & { pid?: number };
+    mockProcess.on = jest.fn((event: string, handler: (error: Error) => void) => {
       if (event === 'error') {
         setTimeout(() => handler(new Error('Editor not found')), 0);
       }

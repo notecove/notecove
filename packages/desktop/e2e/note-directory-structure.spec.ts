@@ -107,7 +107,7 @@ test.describe('Note Directory Structure', () => {
     await page.waitForTimeout(2000);
 
     // Click on the note to select it in the editor
-    await page.click(`[data-testid="note-item-${noteId}"]`);
+    await page.click(`[data-testid="note-list-item"][data-note-id="${noteId}"]`);
     await page.waitForTimeout(1000);
 
     // Verify editor is visible (TipTap editor container)
@@ -137,9 +137,9 @@ test.describe('Note Directory Structure', () => {
     const currentNoteId = await page.evaluate(async () => {
       // Check if there's a selected note by looking at the note list
       const selectedItem = document.querySelector(
-        '[data-testid^="note-item-"][aria-selected="true"]'
+        '[data-testid="note-list-item"][aria-selected="true"]'
       );
-      return selectedItem?.getAttribute('data-testid')?.replace('note-item-', '') ?? null;
+      return selectedItem?.getAttribute('data-note-id') ?? null;
     });
     expect(currentNoteId).not.toBe(noteId);
   });

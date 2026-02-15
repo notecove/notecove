@@ -3,9 +3,11 @@
  * Exports all emoji-related functionality
  */
 
-export * from './emoji-types';
-export * from './emoji-registry';
-export * from './emoji-loader';
-export * from './emoji-error-handling';
-export * from './blob-emoji-pack';
-export * from './emoji-shortcode-replacer';
+export * from './emoji-types.js';
+export * from './emoji-registry.js';
+export * from './emoji-loader-browser.js';
+export * from './emoji-error-handling.js';
+export * from './emoji-shortcode-replacer.js';
+
+// Node.js-only exports are available via @notecove/shared/emojis/node
+// Do NOT import them here to prevent bundling issues in browser contexts

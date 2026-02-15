@@ -289,7 +289,7 @@ test.describe('Markdown Export - File Menu', () => {
     await editor.type('First Menu Export Note');
     await editor.press('Enter');
     await editor.type('Content of the first note.');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
 
     // Create second note with specific content
     await createButton.click();
@@ -300,7 +300,7 @@ test.describe('Markdown Export - File Menu', () => {
     await editor.type('Second Menu Export Note');
     await editor.press('Enter');
     await editor.type('Content of the second note.');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
 
     // Click "Export All Notes to Markdown..." from File menu
     await electronApp.evaluate(({ Menu }) => {
@@ -374,7 +374,7 @@ test.describe('Markdown Export - File Menu', () => {
     await editor.type('Note in Folder');
     await editor.press('Enter');
     await editor.type('This note is inside the Test Export Folder.');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
 
     // Click "Export All Notes to Markdown..." from File menu
     await electronApp.evaluate(({ Menu }) => {

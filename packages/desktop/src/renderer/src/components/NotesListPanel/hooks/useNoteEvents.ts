@@ -90,21 +90,28 @@ export function useNoteEvents({
     };
 
     const unsubscribeCreated = window.electronAPI.note.onCreated((data) => {
-      console.log('[NotesListPanel] Note created:', data);
-
       if (isSearchingRef.current) {
         reSearchIfActive();
         return;
       }
 
-      if (selectedFolderId === 'all-notes' || data.folderId === selectedFolderId) {
+      // Refresh notes list if:
+      // 1. Viewing "All Notes" (single-SD or multi-SD variant)
+      // 2. Viewing the specific folder where note was created
+      const isViewingAllNotes =
+        selectedFolderId === 'all-notes' || selectedFolderId?.startsWith('all-notes:');
+      const isInSelectedFolder = data.folderId === selectedFolderId;
+
+      // For multi-SD "all-notes", also check if note is in the correct SD
+      const isInCorrectSD =
+        !selectedFolderId?.startsWith('all-notes:') || data.sdId === selectedFolderId.split(':')[1];
+
+      if ((isViewingAllNotes && isInCorrectSD) || isInSelectedFolder) {
         void fetchNotes(selectedFolderId);
       }
     });
 
     const unsubscribeDeleted = window.electronAPI.note.onDeleted((noteId) => {
-      console.log('[NotesListPanel] Note deleted:', noteId);
-
       if (isSearchingRef.current) {
         setNotes((prev) => prev.filter((note) => note.id !== noteId));
         return;
@@ -122,8 +129,6 @@ export function useNoteEvents({
     });
 
     const unsubscribeRestored = window.electronAPI.note.onRestored((noteId) => {
-      console.log('[NotesListPanel] Note restored:', noteId);
-
       if (isSearchingRef.current) {
         reSearchIfActive();
         return;
@@ -143,13 +148,10 @@ export function useNoteEvents({
     });
 
     const unsubscribePermanentDeleted = window.electronAPI.note.onPermanentDeleted((noteId) => {
-      console.log('[NotesListPanel] Note permanently deleted:', noteId);
       setNotes((prev) => prev.filter((note) => note.id !== noteId));
     });
 
-    const unsubscribeExternal = window.electronAPI.note.onExternalUpdate((data) => {
-      console.log('[NotesListPanel] External update:', data);
-
+    const unsubscribeExternal = window.electronAPI.note.onExternalUpdate((_data) => {
       if (isSearchingRef.current) {
         reSearchIfActive();
         return;
@@ -201,7 +203,6 @@ export function useNoteEvents({
     });
 
     const unsubscribePinned = window.electronAPI.note.onPinned((data) => {
-      console.log('[NotesListPanel] Note pin toggled:', data);
       setNotes((prevNotes) => {
         const updated = prevNotes.map((note) =>
           note.id === data.noteId ? { ...note, pinned: data.pinned } : note
@@ -217,8 +218,6 @@ export function useNoteEvents({
     });
 
     const unsubscribeMoved = window.electronAPI.note.onMoved((data) => {
-      console.log('[NotesListPanel] Note moved:', data);
-
       // Remove the moved note from multi-select if it's selected
       setSelectedNoteIds((prev) => {
         if (prev.has(data.noteId)) {

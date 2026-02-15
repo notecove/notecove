@@ -16,15 +16,31 @@ import { BetterSqliteAdapter } from '../../database/adapter';
 import { SqliteDatabase } from '../../database/database';
 import { CRDTManagerImpl } from '../../crdt/crdt-manager';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { AppendLogManager, type AppendLogManagerDb } from '@notecove/shared';
 import type { NoteCache } from '@notecove/shared';
+
+// Minimal mock DB for AppendLogManager
+const mockDb: AppendLogManagerDb = {
+  getNoteSyncState: async () => null,
+  upsertNoteSyncState: async () => {},
+  getTaskSyncState: async () => null,
+  upsertTaskSyncState: async () => {},
+  getFolderSyncState: async () => null,
+  upsertFolderSyncState: async () => {},
+  getProjectsSyncState: async () => null,
+  upsertProjectsSyncState: async () => {},
+};
 
 describe('Note Endpoints Integration (Phase 9.1.6)', () => {
   let testDir: string;
   let sdPath: string;
   let database: SqliteDatabase;
   let crdtManager: CRDTManagerImpl;
+  let storageManager: AppendLogManager;
   const sdId = 'test-sd-notes';
   const folderId = 'test-folder-notes';
+  const profileId = 'test-profile-notes';
+  const instanceId = 'test-instance-notes';
 
   beforeEach(async () => {
     // Create unique test directory
@@ -60,9 +76,12 @@ describe('Note Endpoints Integration (Phase 9.1.6)', () => {
       deleted: false,
     });
 
-    // Initialize CRDT manager
+    // Initialize storage manager and CRDT manager
     const fsAdapter = new NodeFileSystemAdapter();
-    crdtManager = new CRDTManagerImpl(database, fsAdapter);
+    storageManager = new AppendLogManager(fsAdapter, mockDb, profileId, instanceId);
+    storageManager.registerSD(sdId, sdPath);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+    crdtManager = new CRDTManagerImpl(storageManager as any, database);
   });
 
   afterEach(async () => {

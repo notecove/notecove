@@ -280,7 +280,6 @@ export class APIClient {
   }
 
   async createNote(params: {
-    title: string;
     folderId?: string | null;
     content?: string;
     contentFormat?: 'text' | 'markdown' | 'json';
@@ -352,5 +351,101 @@ export class APIClient {
       noteId,
       ...(headingId && { headingId }),
     });
+  }
+
+  // Folder operations
+  async listFolders(): Promise<{
+    folders: Array<{
+      sdId: string;
+      sdName: string;
+      folders: Array<{
+        id: string;
+        name: string;
+        parentId: string | null;
+        sdId: string;
+        order: number;
+        deleted: boolean;
+        noteCount: number;
+        taskCount: number;
+        childCount: number;
+        path: string;
+      }>;
+    }>;
+  }> {
+    return this.request<{
+      folders: Array<{
+        sdId: string;
+        sdName: string;
+        folders: Array<{
+          id: string;
+          name: string;
+          parentId: string | null;
+          sdId: string;
+          order: number;
+          deleted: boolean;
+          noteCount: number;
+          taskCount: number;
+          childCount: number;
+          path: string;
+        }>;
+      }>;
+    }>('GET', '/cli/folders');
+  }
+
+  async getFolder(id: string): Promise<{
+    folder: {
+      id: string;
+      name: string;
+      parentId: string | null;
+      sdId: string;
+      order: number;
+      deleted: boolean;
+      noteCount: number;
+      taskCount: number;
+      childCount: number;
+      path: string;
+      children: Array<{ id: string; name: string; order: number }>;
+    };
+  }> {
+    return this.request('GET', `/cli/folders/${id}`);
+  }
+
+  async createFolder(params: { name: string; parentId?: string | null; sdId: string }): Promise<{
+    folder: {
+      id: string;
+      name: string;
+      parentId: string | null;
+      sdId: string;
+      order: number;
+      deleted: boolean;
+      noteCount: number;
+      taskCount: number;
+      childCount: number;
+      path: string;
+    };
+  }> {
+    return this.request('POST', '/cli/folders', params);
+  }
+
+  async renameFolder(
+    id: string,
+    name: string
+  ): Promise<{
+    folder: {
+      id: string;
+      name: string;
+      parentId: string | null;
+      sdId: string;
+      path: string;
+    };
+  }> {
+    return this.request('PATCH', `/cli/folders/${id}`, { name });
+  }
+
+  async deleteFolder(id: string, options?: { recursive?: boolean }): Promise<{ success: boolean }> {
+    const params = new URLSearchParams();
+    if (options?.recursive) params.set('recursive', 'true');
+    const query = params.toString();
+    return this.request('DELETE', query ? `/cli/folders/${id}?${query}` : `/cli/folders/${id}`);
   }
 }

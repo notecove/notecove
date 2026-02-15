@@ -62,10 +62,10 @@ describe('note create command', () => {
     }
   });
 
-  it('should create note with just title', async () => {
+  it('should create note with no content', async () => {
     const mockNote = {
       id: 'new-note-123',
-      title: 'New Note',
+      title: 'Untitled',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
@@ -73,10 +73,9 @@ describe('note create command', () => {
 
     mockClient.createNote!.mockResolvedValue(mockNote);
 
-    await createCommand.parseAsync(['node', 'test', 'New Note']);
+    await createCommand.parseAsync(['node', 'test']);
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
-      title: 'New Note',
       folderId: null,
       content: undefined,
       contentFormat: 'markdown',
@@ -95,16 +94,9 @@ describe('note create command', () => {
 
     mockClient.createNote!.mockResolvedValue(mockNote);
 
-    await createCommand.parseAsync([
-      'node',
-      'test',
-      'Note with Content',
-      '--content',
-      'This is the content',
-    ]);
+    await createCommand.parseAsync(['node', 'test', '--content', 'This is the content']);
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
-      title: 'Note with Content',
       folderId: null,
       content: 'This is the content',
       contentFormat: 'markdown',
@@ -114,7 +106,7 @@ describe('note create command', () => {
   it('should create note with content from file', async () => {
     const mockNote = {
       id: 'new-note-789',
-      title: 'Note from File',
+      title: 'Test',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
@@ -126,10 +118,9 @@ describe('note create command', () => {
 
     mockClient.createNote!.mockResolvedValue(mockNote);
 
-    await createCommand.parseAsync(['node', 'test', 'Note from File', '--content-file', testFile]);
+    await createCommand.parseAsync(['node', 'test', '--content-file', testFile]);
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
-      title: 'Note from File',
       folderId: null,
       content: '# Test\n\nContent from file',
       contentFormat: 'markdown',
@@ -139,7 +130,7 @@ describe('note create command', () => {
   it('should create note in specific folder', async () => {
     const mockNote = {
       id: 'new-note-abc',
-      title: 'Folder Note',
+      title: 'Untitled',
       folderId: 'folder-123',
       created: Date.now(),
       modified: Date.now(),
@@ -147,10 +138,9 @@ describe('note create command', () => {
 
     mockClient.createNote!.mockResolvedValue(mockNote);
 
-    await createCommand.parseAsync(['node', 'test', 'Folder Note', '--folder', 'folder-123']);
+    await createCommand.parseAsync(['node', 'test', '--folder', 'folder-123']);
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
-      title: 'Folder Note',
       folderId: 'folder-123',
       content: undefined,
       contentFormat: 'markdown',
@@ -160,7 +150,7 @@ describe('note create command', () => {
   it('should create note with text format', async () => {
     const mockNote = {
       id: 'new-note-text',
-      title: 'Text Note',
+      title: 'Plain text',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
@@ -168,18 +158,9 @@ describe('note create command', () => {
 
     mockClient.createNote!.mockResolvedValue(mockNote);
 
-    await createCommand.parseAsync([
-      'node',
-      'test',
-      'Text Note',
-      '--content',
-      'Plain text',
-      '--format',
-      'text',
-    ]);
+    await createCommand.parseAsync(['node', 'test', '--content', 'Plain text', '--format', 'text']);
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
-      title: 'Text Note',
       folderId: null,
       content: 'Plain text',
       contentFormat: 'text',
@@ -189,7 +170,7 @@ describe('note create command', () => {
   it('should output JSON when --json flag is used', async () => {
     const mockNote = {
       id: 'new-note-json',
-      title: 'JSON Output',
+      title: 'Untitled',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
@@ -197,7 +178,7 @@ describe('note create command', () => {
 
     mockClient.createNote!.mockResolvedValue(mockNote);
 
-    await createCommand.parseAsync(['node', 'test', 'JSON Output', '--json']);
+    await createCommand.parseAsync(['node', 'test', '--json']);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "new-note-json"'));
   });
@@ -207,15 +188,7 @@ describe('note create command', () => {
     fs.writeFileSync(testFile, 'Content', 'utf-8');
 
     await expect(
-      createCommand.parseAsync([
-        'node',
-        'test',
-        'Bad Note',
-        '--content',
-        'Inline',
-        '--content-file',
-        testFile,
-      ])
+      createCommand.parseAsync(['node', 'test', '--content', 'Inline', '--content-file', testFile])
     ).rejects.toThrow('process.exit called');
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(
@@ -226,13 +199,7 @@ describe('note create command', () => {
 
   it('should error when content file does not exist', async () => {
     await expect(
-      createCommand.parseAsync([
-        'node',
-        'test',
-        'Bad Note',
-        '--content-file',
-        '/nonexistent/file.md',
-      ])
+      createCommand.parseAsync(['node', 'test', '--content-file', '/nonexistent/file.md'])
     ).rejects.toThrow('process.exit called');
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(
@@ -245,9 +212,7 @@ describe('note create command', () => {
   it('should handle API errors gracefully', async () => {
     mockClient.createNote!.mockRejectedValue(new Error('Server error'));
 
-    await expect(createCommand.parseAsync(['node', 'test', 'Error Note'])).rejects.toThrow(
-      'process.exit called'
-    );
+    await expect(createCommand.parseAsync(['node', 'test'])).rejects.toThrow('process.exit called');
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Server error');
     expect(processExitSpy).toHaveBeenCalledWith(1);

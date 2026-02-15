@@ -11,6 +11,7 @@ import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import type { ProseMirrorNode, ProseMirrorMark } from './prosemirror-to-yjs.js';
 import { extractFrontmatter, type FrontmatterMetadata } from './frontmatter.js';
+import { getEmojiRegistry } from '../emojis/emoji-registry.js';
 
 // Create markdown-it instance with GFM features
 const md = new MarkdownIt({
@@ -18,6 +19,28 @@ const md = new MarkdownIt({
   linkify: true,
   typographer: false,
 }).enable(['strikethrough', 'table']);
+
+/**
+ * Replace emoji shortcodes (e.g., :smile:, :blobgrin:) with their Unicode characters
+ * or leave custom emojis as-is for now (to be rendered as images by the emoji node)
+ */
+function replaceEmojiShortcodes(markdown: string): string {
+  const registry = getEmojiRegistry();
+
+  // Match :shortcode: patterns (word characters, hyphens, and underscores)
+  return markdown.replace(/:([a-zA-Z0-9_+-]+):/g, (match, shortcode: string) => {
+    const emoji = registry.get(shortcode);
+
+    // If we found the emoji and it has a Unicode character, replace it
+    if (emoji?.unicode) {
+      return emoji.unicode;
+    }
+
+    // For custom emojis (with imageUrl but no unicode), keep the shortcode format for now
+    // The editor's emoji extension will render these as images
+    return match;
+  });
+}
 
 /**
  * Options for markdown to ProseMirror conversion
@@ -60,7 +83,10 @@ export function markdownToProsemirror(
   // Set secure mode flag for inline processing
   currentSecureMode = options?.secureMode ?? false;
 
-  const tokens = md.parse(markdown, {});
+  // Preprocess: Replace emoji shortcodes with Unicode characters
+  const preprocessed = replaceEmojiShortcodes(markdown);
+
+  const tokens = md.parse(preprocessed, {});
   const doc: ProseMirrorNode = {
     type: 'doc',
     content: convertTokens(tokens),

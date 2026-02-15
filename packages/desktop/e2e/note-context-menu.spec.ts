@@ -10,44 +10,24 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { execSync } from 'child_process';
+import { clearMacOSSavedState } from './fixtures';
 
 // Run tests in this file serially to avoid Electron process conflicts
 test.describe.configure({ mode: 'serial' });
 
-/**
- * Get the first window. Uses firstWindow() which handles windows
- * that were created during launch (before this call).
- * waitForEvent('window') would miss already-created windows.
- */
-async function getFirstWindow(app: ElectronApplication): Promise<Page> {
-  return app.firstWindow();
-}
-
 let electronApp: ElectronApplication;
 let page: Page;
 let testUserDataDir: string;
-
-// Helper to kill any orphaned Electron processes from this test file
-function killOrphanedElectronProcesses(): void {
-  try {
-    // Kill any Electron processes that might be stuck from previous test runs
-    // This is aggressive but necessary to prevent cascade failures
-    if (process.platform === 'darwin') {
-      execSync('pkill -f "notecove-e2e-note-menu" 2>/dev/null || true', { stdio: 'ignore' });
-    }
-  } catch {
-    // Ignore errors - process might not exist
-  }
-}
+let testStorageDir: string;
 
 test.beforeEach(async () => {
-  // Kill any orphaned processes before starting
-  killOrphanedElectronProcesses();
+  clearMacOSSavedState();
+
   const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
-  // Create a unique temporary directory for this test's userData
+  // Create unique temporary directories for this test's userData and storage
   testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-note-menu-'));
+  testStorageDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-note-menu-sd-'));
   console.log('[E2E Note Menu] Launching Electron with userData at:', testUserDataDir);
 
   electronApp = await electron.launch({
@@ -55,11 +35,12 @@ test.beforeEach(async () => {
     env: {
       ...process.env,
       NODE_ENV: 'test',
+      TEST_STORAGE_DIR: testStorageDir,
     },
     timeout: 60000,
   });
 
-  page = await getFirstWindow(electronApp);
+  page = await electronApp.firstWindow();
 
   // Capture renderer console logs
   page.on('console', (msg) => {
@@ -67,7 +48,8 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForSelector('text=Folders', { timeout: 10000 });
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForSelector('text=Folders', { timeout: 15000 });
   await page.waitForTimeout(1000);
 }, 60000);
 
@@ -75,7 +57,10 @@ test.afterEach(async () => {
   // Robust cleanup - handle cases where app may have crashed
   try {
     if (electronApp) {
-      await electronApp.close().catch((err) => {
+      await Promise.race([
+        electronApp.close(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 10000)),
+      ]).catch((err) => {
         console.error('[E2E Note Menu] Failed to close Electron app:', err);
       });
     }
@@ -83,15 +68,18 @@ test.afterEach(async () => {
     console.error('[E2E Note Menu] Error during app cleanup:', err);
   }
 
-  // Clean up the temporary user data directory
-  try {
-    if (testUserDataDir) {
-      rmSync(testUserDataDir, { recursive: true, force: true });
-      console.log('[E2E Note Menu] Cleaned up test userData directory');
+  // Clean up the temporary directories
+  for (const dir of [testUserDataDir, testStorageDir]) {
+    try {
+      if (dir) {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    } catch (err) {
+      console.error('[E2E Note Menu] Failed to clean up directory:', err);
     }
-  } catch (err) {
-    console.error('[E2E Note Menu] Failed to clean up test userData directory:', err);
   }
+
+  clearMacOSSavedState();
 });
 
 test.describe('Note Context Menu', () => {

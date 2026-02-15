@@ -62,6 +62,7 @@ describe('Task Sync with Missing Dependencies', () => {
       typeId: null as string | null,
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
+      listPosition: null as string | null,
     };
 
     // Should throw error because project doesn't exist in cache
@@ -106,6 +107,7 @@ describe('Task Sync with Missing Dependencies', () => {
       typeId: null as string | null,
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
+      listPosition: null as string | null,
     };
 
     // Now upsertTaskFromSync should succeed
@@ -154,6 +156,7 @@ describe('Task Sync with Missing Dependencies', () => {
       typeId: null as string | null,
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
+      listPosition: null as string | null,
     };
 
     // upsertTaskFromSync doesn't validate explicit stateId - it just inserts it
@@ -197,6 +200,7 @@ describe('Task Sync with Missing Dependencies', () => {
       typeId: null as string | null,
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
+      listPosition: null as string | null,
     };
 
     // Should throw error because no default state found
@@ -243,6 +247,7 @@ describe('Task Sync with Missing Dependencies', () => {
       typeId: null as string | null, // No type - this is optional
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
+      listPosition: null as string | null,
     };
 
     // Should succeed even without type (types are optional)
@@ -291,6 +296,7 @@ describe('Task Sync with Missing Dependencies', () => {
       typeId: null as string | null,
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
+      listPosition: null as string | null,
     };
 
     await taskRepo.upsertTaskFromSync(taskInput);
@@ -346,6 +352,7 @@ describe('Task Sync with Missing Dependencies', () => {
       typeId: null as string | null,
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
+      listPosition: null as string | null,
     };
 
     await taskRepo.upsertTaskFromSync(taskInput);
@@ -407,6 +414,7 @@ describe('Task Sync with Missing Dependencies', () => {
       typeId: null as string | null,
       color: null as TaskColor | null,
       parentTaskId: null as string | null,
+      listPosition: null as string | null,
     };
 
     await taskRepo.upsertTaskFromSync(taskInput);

@@ -237,6 +237,14 @@ export interface CRDTManager {
   ): Promise<boolean>;
 
   /**
+   * Wait for all pending CRDT updates to complete
+   * This is critical before unloading a note to ensure all changes are persisted to disk
+   * @param noteId The note ID
+   * @returns Promise that resolves when all pending updates are complete
+   */
+  waitForPendingUpdates(noteId: string): Promise<void>;
+
+  /**
    * Flush all pending updates to disk
    * Should be called before shutdown to ensure all writes complete
    * @returns Promise that resolves when all pending updates are written

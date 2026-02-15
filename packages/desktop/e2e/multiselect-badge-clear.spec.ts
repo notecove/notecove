@@ -103,27 +103,27 @@ test.describe('Multi-Select Badge Clear', () => {
 
       // Debug: Check what notes are in the UI
       const notesInUI = await window.evaluate(() => {
-        const noteItems = document.querySelectorAll('[data-testid^="note-item-"]');
-        return Array.from(noteItems).map((item) => item.getAttribute('data-testid'));
+        const noteItems = document.querySelectorAll('[data-testid="note-list-item"]');
+        return Array.from(noteItems).map((item) => item.getAttribute('data-note-id'));
       });
       console.log('[Test] Note items in UI:', notesInUI);
 
       // Click on note A with Cmd key
-      const noteAItem = window.locator(`[data-testid="note-item-${noteAId}"]`);
+      const noteAItem = window.locator(`[data-testid="note-list-item"][data-note-id="${noteAId}"]`);
       await noteAItem.waitFor({ state: 'visible', timeout: 10000 });
       console.log('[Test] Clicking note A with Cmd');
       await noteAItem.click({ modifiers: ['Meta'] });
       await window.waitForTimeout(500);
 
       // Click on note B with Cmd key
-      const noteBItem = window.locator(`[data-testid="note-item-${noteBId}"]`);
+      const noteBItem = window.locator(`[data-testid="note-list-item"][data-note-id="${noteBId}"]`);
       await noteBItem.waitFor({ state: 'visible', timeout: 10000 });
       console.log('[Test] Clicking note B with Cmd');
       await noteBItem.click({ modifiers: ['Meta'] });
       await window.waitForTimeout(500);
 
       // Click on note C with Cmd key
-      const noteCItem = window.locator(`[data-testid="note-item-${noteCId}"]`);
+      const noteCItem = window.locator(`[data-testid="note-list-item"][data-note-id="${noteCId}"]`);
       await noteCItem.waitFor({ state: 'visible', timeout: 10000 });
       console.log('[Test] Clicking note C with Cmd');
       await noteCItem.click({ modifiers: ['Meta'] });

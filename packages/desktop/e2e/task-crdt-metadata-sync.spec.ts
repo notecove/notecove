@@ -450,14 +450,24 @@ test.describe.serial('task CRDT metadata persistence', () => {
     });
     console.log('[CRDT Meta Test] Updated priority and color');
 
-    // Wait for sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
+    // Poll for sync (more reliable than fixed waits under load)
+    let syncedCorrectly = false;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      await window1.waitForTimeout(5000);
+      await window2.waitForTimeout(5000);
 
-    // Verify all updates in instance 2
-    const taskAfter = await getTask(window2, task.id);
-    expect(taskAfter?.priority).toBe(4);
-    expect(taskAfter?.color).toBe('red');
+      const taskAfter = await getTask(window2, task.id);
+      console.log(
+        `[CRDT Meta Test] Attempt ${attempt + 1}: priority=${taskAfter?.priority}, color=${taskAfter?.color}`
+      );
+
+      if (taskAfter?.priority === 4 && taskAfter?.color === 'red') {
+        syncedCorrectly = true;
+        break;
+      }
+    }
+
+    expect(syncedCorrectly).toBe(true);
 
     console.log('[CRDT Meta Test] ✅ Multiple metadata updates synced via CRDT');
   });

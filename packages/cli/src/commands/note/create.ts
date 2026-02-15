@@ -16,14 +16,13 @@ interface CreateNoteOptions {
 
 export function createCreateCommand() {
   return new Command('create')
-    .description('Create a new note')
-    .argument('<title>', 'Note title')
+    .description('Create a new note (title is derived from first line of content)')
     .option('--folder <id>', 'Folder ID')
     .option('--content <text>', 'Note content')
     .option('--content-file <path>', 'Read content from file')
     .option('--format <format>', 'Content format: text, markdown, json', 'markdown')
     .option('--json', 'Output as JSON')
-    .action(async (title: string, options: CreateNoteOptions) => {
+    .action(async (options: CreateNoteOptions) => {
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
@@ -48,7 +47,6 @@ export function createCreateCommand() {
         const contentFormat = (options.format || 'markdown') as ContentFormat;
 
         const note = (await client.createNote({
-          title,
           folderId: options.folder || null,
           content,
           contentFormat,

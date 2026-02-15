@@ -96,7 +96,8 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
         selected={isSingleSelected}
         onClick={onClick}
         onContextMenu={onContextMenu}
-        data-testid={`note-item-${note.id}`}
+        data-testid="note-list-item"
+        data-note-id={note.id}
         sx={{
           paddingY: 1.5,
           paddingX: 2,

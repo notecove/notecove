@@ -105,7 +105,7 @@ test.describe('cross-machine sync - two instances', () => {
 
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
-    // Launch instance 1 connected to SD1
+    // Launch instance 1 FIRST connected to SD1
     console.log('[Two Instances] Launching instance 1 on SD1...');
     instance1 = await electron.launch({
       args: [mainPath, `--user-data-dir=${userDataDir1}`],
@@ -130,7 +130,12 @@ test.describe('cross-machine sync - two instances', () => {
     await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
     await window1.waitForTimeout(1000);
 
-    // Launch instance 2 connected to SD2
+    // Wait for Instance 1's welcome note to sync to SD2 BEFORE launching Instance 2.
+    // This prevents Instance 2 from creating its own independent welcome note.
+    console.log('[Two Instances] Waiting for Instance 1 welcome note to sync to SD2...');
+    await window1.waitForTimeout(8000);
+
+    // Launch instance 2 connected to SD2 (should discover Instance 1's synced welcome note)
     console.log('[Two Instances] Launching instance 2 on SD2...');
     instance2 = await electron.launch({
       args: [mainPath, `--user-data-dir=${userDataDir2}`],
@@ -153,10 +158,8 @@ test.describe('cross-machine sync - two instances', () => {
     });
 
     await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-
-    // Wait for initial bidirectional sync to settle
-    // Both instances create welcome notes which need to sync and merge before we type
-    await window2.waitForTimeout(8000);
+    // Wait for Instance 2 to discover and load Instance 1's note
+    await window2.waitForTimeout(5000);
 
     console.log('[Two Instances] Both instances ready');
 

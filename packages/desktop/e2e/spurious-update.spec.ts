@@ -101,7 +101,7 @@ test.describe.serial('Spurious Update Prevention', () => {
 
     // Switch back to the original note (click on it in the list)
     // The note list should show both notes now
-    const noteListItems = page.locator('[data-testid^="note-item-"]');
+    const noteListItems = page.locator('[data-testid="note-list-item"]');
     const noteCount = await noteListItems.count();
 
     // If we have multiple notes, click on the second one (the original welcome note)
@@ -238,7 +238,7 @@ test.describe.serial('Spurious Update Prevention', () => {
     await page.waitForTimeout(1000);
 
     // Switch back to the original note
-    const noteListItems = page.locator('[data-testid^="note-item-"]');
+    const noteListItems = page.locator('[data-testid="note-list-item"]');
     const noteCount = await noteListItems.count();
     if (noteCount >= 2) {
       await noteListItems.nth(1).click();

@@ -1,6 +1,6 @@
-import { searchCommand } from '../search';
-import * as utils from '../../utils/index';
-import type { APIClient } from '../../client/api-client';
+import { searchCommand } from '../search.js';
+import * as utils from '../../utils/index.js';
+import type { APIClient } from '../../client/api-client.js';
 
 // Mock dependencies
 jest.mock('../../utils/index', () => ({

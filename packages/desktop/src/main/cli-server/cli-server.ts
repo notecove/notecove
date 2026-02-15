@@ -18,7 +18,9 @@ import {
   markdownToProsemirror,
   prosemirrorJsonToYXmlFragment,
   generateBase32Id,
+  extractTitleFromFragment,
   type ProseMirrorNode,
+  FolderTreeDoc,
 } from '@notecove/shared';
 
 // Extend FastifyRequest to include cliAuth property
@@ -62,8 +64,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
   // Auth middleware - validates shared secret for all routes except /cli/auth
   fastify.addHook('preHandler', async (request, reply) => {
-    // Skip auth for /cli/auth endpoint
-    if (request.url === '/cli/auth') {
+    // Skip auth for /cli/auth endpoint and health check
+    if (request.url === '/cli/auth' || request.url === '/cli/health') {
       return;
     }
 
@@ -74,6 +76,19 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const secret = authHeader.substring(7);
+
+    // Test mode: allow hardcoded test secret
+    if (process.env['NODE_ENV'] === 'test' && secret === 'test-secret') {
+      // Create a mock authorization for test mode
+      request.cliAuth = {
+        sharedSecret: 'test-secret',
+        projectSlugPrefix: 'TEST',
+        cwd: process.cwd(),
+        createdAt: Date.now(),
+      };
+      return;
+    }
+
     const auth = getCLIAuthorization(secret);
 
     if (!auth) {
@@ -1259,7 +1274,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let contentJson: unknown;
 
       try {
-        await crdtManager.loadNote(noteId, note.sdId, true);
+        await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
         const doc = crdtManager.getDocument(noteId);
         if (doc) {
           const contentFragment = doc.getXmlFragment('content');
@@ -1302,7 +1317,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Create note
   fastify.post<{
     Body: {
-      title: string;
       folderId?: string | null;
       content?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
@@ -1313,7 +1327,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { title, folderId = null, content, contentFormat = 'markdown' } = request.body;
+    const { folderId = null, content, contentFormat = 'markdown' } = request.body;
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -1331,10 +1345,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const noteId = generateBase32Id();
       const now = Date.now();
 
-      // Create note in database cache
+      // Create note in database cache with "Untitled" (will be updated after content is added)
       const note = {
         id: noteId,
-        title,
+        title: 'Untitled',
         sdId: activeSd.id,
         folderId,
         created: now,
@@ -1347,7 +1361,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await noteRepo.upsertNote(note);
 
       // Initialize CRDT
-      await crdtManager.loadNote(noteId, activeSd.id, true);
+      await crdtManager.loadNote(noteId, activeSd.id, false); // false = note, not task
       const noteDoc = crdtManager.getNoteDoc(noteId);
       const doc = crdtManager.getDocument(noteId);
 
@@ -1376,6 +1390,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Add content if provided
         if (content) {
           const contentFragment = doc.getXmlFragment('content');
+
+          console.log(
+            `[CLI Server] About to modify Y.Doc for note ${noteId}, format: ${contentFormat}`
+          );
+          if (process.env['NODE_ENV'] === 'test') {
+            fs.appendFileSync(
+              '/tmp/crdt-debug.log',
+              `${new Date().toISOString()} [CLI Server] About to modify Y.Doc for note ${noteId}, format: ${contentFormat}\n`
+            );
+          }
 
           switch (contentFormat) {
             case 'markdown': {
@@ -1413,13 +1437,28 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             }
           }
 
-          // Update content_text and content_preview in database
+          console.log(`[CLI Server] Finished modifying Y.Doc for note ${noteId}`);
+
+          // Update content_text, content_preview, and title in database
           const fullText = extractTextFromFragment(contentFragment);
           const preview = fullText.substring(0, 200);
+          const extractedTitle = extractTitleFromFragment(contentFragment);
+
+          console.log(
+            `[CLI Server] Extracted title: "${extractedTitle}", preview length: ${preview.length}`
+          );
 
           note.contentText = fullText;
           note.contentPreview = preview;
+          note.title = extractedTitle || 'Untitled';
           await noteRepo.upsertNote(note);
+        }
+
+        // CRITICAL: Ensure CRDT changes are persisted before unloading
+        // Wait for all pending updates to complete before unloading the note
+        // The update handler processes changes asynchronously and writes to the append log
+        if (doc) {
+          await crdtManager.waitForPendingUpdates(noteId);
         }
       }
 
@@ -1428,6 +1467,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Broadcast event
       broadcastToAll('note:created', {
         noteId,
+        sdId: activeSd.id,
         folderId,
       });
 
@@ -1493,7 +1533,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         await noteRepo.upsertNote(note);
 
         // Update CRDT metadata
-        await crdtManager.loadNote(noteId, note.sdId, true);
+        await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
         const noteDoc = crdtManager.getNoteDoc(noteId);
         if (noteDoc) {
           noteDoc.updateMetadata({
@@ -1506,7 +1546,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Update content if provided
       if (content !== undefined || appendContent !== undefined) {
-        await crdtManager.loadNote(noteId, note.sdId, true);
+        await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
         const doc = crdtManager.getDocument(noteId);
 
         if (doc) {
@@ -1652,7 +1692,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await noteRepo.upsertNote(note);
 
       // Update CRDT
-      await crdtManager.loadNote(noteId, note.sdId, true);
+      await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
       const noteDoc = crdtManager.getNoteDoc(noteId);
       if (noteDoc) {
         noteDoc.updateMetadata({ deleted: true, modified: now });
@@ -1815,6 +1855,415 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
   });
+
+  // Helper: compute folder path by walking parent chain
+  function computeFolderPath(
+    folderTree: { getFolder: (id: string) => { name: string; parentId: string | null } | null },
+    folderId: string
+  ): string {
+    const parts: string[] = [];
+    let current = folderTree.getFolder(folderId);
+    while (current) {
+      parts.unshift(current.name);
+      current = current.parentId ? folderTree.getFolder(current.parentId) : null;
+    }
+    return parts.join('/');
+  }
+
+  // Helper: find which SD contains a folder by searching all SDs
+  async function findFolderSD(
+    folderId: string
+  ): Promise<{ sdId: string; folderTree: FolderTreeDoc } | null> {
+    if (!handlerContext) return null;
+    const { database, crdtManager } = handlerContext;
+    const sds = await database.getAllStorageDirs();
+    for (const sd of sds) {
+      const folderTree = await crdtManager.loadFolderTree(sd.id);
+      const folder = folderTree.getFolder(folderId);
+      if (folder && !folder.deleted) {
+        return { sdId: sd.id, folderTree };
+      }
+    }
+    return null;
+  }
+
+  // List folders (enhanced with counts and path)
+  fastify.get('/cli/folders', async (_request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager } = handlerContext;
+
+      const sds = await database.getAllStorageDirs();
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      const allFolders = await Promise.all(
+        sds.map(async (sd) => {
+          const folderTree = await crdtManager.loadFolderTree(sd.id);
+          const folders = folderTree.getVisibleFolders();
+
+          const enrichedFolders = await Promise.all(
+            folders.map(async (folder) => {
+              const noteCount = await database.getNoteCountForFolder(sd.id, folder.id);
+              const tasks = await taskRepo.listTasks({ folderId: folder.id, sdId: sd.id });
+              const children = folderTree.getChildFolders(folder.id);
+              const folderPath = computeFolderPath(folderTree, folder.id);
+
+              return {
+                ...folder,
+                noteCount,
+                taskCount: tasks.length,
+                childCount: children.length,
+                path: folderPath,
+              };
+            })
+          );
+
+          return {
+            sdId: sd.id,
+            sdName: sd.name,
+            folders: enrichedFolders,
+          };
+        })
+      );
+
+      return { folders: allFolders };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get single folder details
+  fastify.get<{ Params: { id: string } }>('/cli/folders/:id', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const { id: folderId } = request.params;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      const result = await findFolderSD(folderId);
+      if (!result) {
+        reply.code(404).send({ error: `Folder ${folderId} not found` });
+        return;
+      }
+
+      const { sdId: foundSdId, folderTree } = result;
+      const folder = folderTree.getFolder(folderId)!;
+      const noteCount = await database.getNoteCountForFolder(foundSdId, folderId);
+      const tasks = await taskRepo.listTasks({ folderId, sdId: foundSdId });
+      const children = folderTree.getChildFolders(folderId);
+      const folderPath = computeFolderPath(folderTree, folderId);
+
+      return {
+        folder: {
+          ...folder,
+          noteCount,
+          taskCount: tasks.length,
+          childCount: children.length,
+          path: folderPath,
+          children: children.map((c) => ({
+            id: c.id,
+            name: c.name,
+            order: c.order,
+          })),
+        },
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Create folder
+  fastify.post<{ Body: { name: string; parentId?: string | null; sdId: string } }>(
+    '/cli/folders',
+    async (request, reply) => {
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+
+      try {
+        const { database, crdtManager, broadcastToAll } = handlerContext;
+        const { name, parentId = null, sdId: targetSdId } = request.body;
+
+        if (!name || name.trim().length === 0) {
+          reply.code(400).send({ error: 'Folder name cannot be empty' });
+          return;
+        }
+
+        if (!targetSdId) {
+          reply.code(400).send({ error: 'sdId is required' });
+          return;
+        }
+
+        const trimmedName = name.trim();
+        const folderTree = await crdtManager.loadFolderTree(targetSdId);
+
+        // Check for name conflicts with siblings
+        const siblings =
+          parentId === null ? folderTree.getRootFolders() : folderTree.getChildFolders(parentId);
+        const nameConflict = siblings.some(
+          (f) => f.name.toLowerCase() === trimmedName.toLowerCase()
+        );
+        if (nameConflict) {
+          reply
+            .code(409)
+            .send({ error: `A folder named "${trimmedName}" already exists in this location` });
+          return;
+        }
+
+        // Generate new folder ID and compute order
+        const folderId = generateBase32Id();
+        const sortedSiblings = [...siblings].sort((a, b) =>
+          a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+        );
+        const insertIndex = sortedSiblings.findIndex(
+          (f) => f.name.toLowerCase().localeCompare(trimmedName.toLowerCase()) > 0
+        );
+        const alphabeticalPosition = insertIndex === -1 ? sortedSiblings.length : insertIndex;
+
+        const maxOrder = siblings.reduce((max, f) => Math.max(max, f.order), -1);
+        const tempOrder = maxOrder + 1;
+
+        const folderData = {
+          id: folderId,
+          name: trimmedName,
+          parentId,
+          sdId: targetSdId,
+          order: tempOrder,
+          deleted: false,
+        };
+
+        // Update CRDT
+        folderTree.createFolder(folderData);
+        if (siblings.length > 0) {
+          folderTree.reorderFolder(folderId, alphabeticalPosition);
+        }
+
+        // Update SQLite cache
+        const updatedFolder = folderTree.getFolder(folderId);
+        if (updatedFolder) {
+          const allSiblings = folderTree.getSiblings(folderId);
+          for (const sibling of allSiblings) {
+            await database.upsertFolder(sibling);
+          }
+        }
+
+        broadcastToAll('folder:updated', { sdId: targetSdId, operation: 'create', folderId });
+
+        return {
+          folder: {
+            ...folderTree.getFolder(folderId)!,
+            noteCount: 0,
+            taskCount: 0,
+            childCount: 0,
+            path: computeFolderPath(folderTree, folderId),
+          },
+        };
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        reply.code(500).send({ error: message });
+        return;
+      }
+    }
+  );
+
+  // Rename folder
+  fastify.patch<{ Params: { id: string }; Body: { name: string } }>(
+    '/cli/folders/:id',
+    async (request, reply) => {
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+
+      try {
+        const { database, broadcastToAll } = handlerContext;
+        const { id: folderId } = request.params;
+        const { name: newName } = request.body;
+
+        if (!newName || newName.trim().length === 0) {
+          reply.code(400).send({ error: 'Folder name cannot be empty' });
+          return;
+        }
+
+        const trimmedName = newName.trim();
+
+        const result = await findFolderSD(folderId);
+        if (!result) {
+          reply.code(404).send({ error: `Folder ${folderId} not found` });
+          return;
+        }
+
+        const { sdId: foundSdId, folderTree } = result;
+        const folder = folderTree.getFolder(folderId)!;
+
+        // Check for name conflicts with siblings
+        const siblings =
+          folder.parentId === null
+            ? folderTree.getRootFolders()
+            : folderTree.getChildFolders(folder.parentId);
+        const nameConflict = siblings.some(
+          (f) => f.id !== folderId && f.name.toLowerCase() === trimmedName.toLowerCase()
+        );
+        if (nameConflict) {
+          reply
+            .code(409)
+            .send({ error: `A folder named "${trimmedName}" already exists in this location` });
+          return;
+        }
+
+        // Update CRDT
+        folderTree.updateFolder(folderId, { name: trimmedName });
+
+        // Update SQLite cache
+        await database.upsertFolder({
+          ...folder,
+          name: trimmedName,
+        });
+
+        broadcastToAll('folder:updated', { sdId: foundSdId, operation: 'rename', folderId });
+
+        return {
+          folder: {
+            ...folderTree.getFolder(folderId)!,
+            path: computeFolderPath(folderTree, folderId),
+          },
+        };
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        reply.code(500).send({ error: message });
+        return;
+      }
+    }
+  );
+
+  // Delete folder
+  fastify.delete<{ Params: { id: string }; Querystring: { recursive?: string } }>(
+    '/cli/folders/:id',
+    async (request, reply) => {
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+
+      try {
+        const { database, crdtManager, broadcastToAll } = handlerContext;
+        const { id: folderId } = request.params;
+        const recursive = request.query.recursive === 'true';
+
+        const result = await findFolderSD(folderId);
+        if (!result) {
+          reply.code(404).send({ error: `Folder ${folderId} not found` });
+          return;
+        }
+
+        const { sdId: foundSdId, folderTree } = result;
+        const folder = folderTree.getFolder(folderId)!;
+
+        // Check if folder is used as a project default
+        const projectsUsingFolder = await (
+          database as SqliteDatabase
+        ).getProjectsUsingFolderAsDefault(folderId);
+        if (projectsUsingFolder.length > 0) {
+          const projectNames = projectsUsingFolder.map((p: { name: string }) => p.name).join(', ');
+          reply.code(409).send({
+            error:
+              `Cannot delete folder: it is the default folder for project(s): ${projectNames}. ` +
+              `Please change the default folder in project settings first.`,
+          });
+          return;
+        }
+
+        const parentFolderId = folder.parentId;
+        const mode = recursive ? 'cascade' : 'reparent';
+
+        if (mode === 'cascade') {
+          // Get all descendants before deleting
+          const descendants = folderTree.getDescendants(folderId);
+          const allFolderIds = [folderId, ...descendants.map((d) => d.id)];
+
+          // Move all notes from all deleted folders to the parent folder
+          for (const deletedFolderId of allFolderIds) {
+            const notes = await database.getNotesByFolder(deletedFolderId);
+            for (const note of notes) {
+              // Update CRDT metadata
+              let noteDoc = crdtManager.getNoteDoc(note.id);
+              if (!noteDoc) {
+                await crdtManager.loadNote(note.id, foundSdId);
+                noteDoc = crdtManager.getNoteDoc(note.id);
+              }
+              if (noteDoc) {
+                noteDoc.updateMetadata({ folderId: parentFolderId, modified: Date.now() });
+              }
+              await database.upsertNote({
+                ...note,
+                folderId: parentFolderId,
+                modified: Date.now(),
+              });
+            }
+          }
+
+          // Delete all folders
+          for (const deletedFolderId of allFolderIds) {
+            const folderToDelete = folderTree.getFolder(deletedFolderId);
+            if (folderToDelete) {
+              folderTree.deleteFolder(deletedFolderId);
+              await database.upsertFolder({ ...folderToDelete, deleted: true });
+            }
+          }
+        } else {
+          // Reparent mode: move notes and children to parent
+          const notes = await database.getNotesByFolder(folderId);
+          for (const note of notes) {
+            let noteDoc = crdtManager.getNoteDoc(note.id);
+            if (!noteDoc) {
+              await crdtManager.loadNote(note.id, foundSdId);
+              noteDoc = crdtManager.getNoteDoc(note.id);
+            }
+            if (noteDoc) {
+              noteDoc.updateMetadata({ folderId: parentFolderId, modified: Date.now() });
+            }
+            await database.upsertNote({
+              ...note,
+              folderId: parentFolderId,
+              modified: Date.now(),
+            });
+          }
+
+          // Move child folders to parent
+          const children = folderTree.getChildFolders(folderId);
+          for (const child of children) {
+            folderTree.updateFolder(child.id, { parentId: parentFolderId });
+            await database.upsertFolder({ ...child, parentId: parentFolderId });
+          }
+
+          // Delete just this folder
+          folderTree.deleteFolder(folderId);
+          await database.upsertFolder({ ...folder, deleted: true });
+        }
+
+        broadcastToAll('folder:updated', { sdId: foundSdId, operation: 'delete', folderId });
+
+        return { success: true };
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        reply.code(500).send({ error: message });
+        return;
+      }
+    }
+  );
 
   // Start server on Unix socket or named pipe
   // Ensure socket directory exists on Unix systems

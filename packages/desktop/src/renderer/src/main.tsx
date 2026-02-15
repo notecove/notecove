@@ -8,7 +8,7 @@ import { initApi } from './api';
 import App from './App';
 import {
   getEmojiRegistry,
-  loadUnicodeEmojis,
+  loadUnicodeEmojisFromUrl,
   loadBlobEmojis,
   type EmojiPack,
 } from '@notecove/shared';
@@ -27,8 +27,8 @@ async function initEmojis() {
     const registry = getEmojiRegistry();
     console.log('[Main] Initializing emoji registry...');
 
-    // Load Unicode emojis from emojibase
-    loadUnicodeEmojis(registry);
+    // Load Unicode emojis from bundled JSON file
+    await loadUnicodeEmojisFromUrl(registry, './emojis/unicode/emojis.json');
     console.log('[Main] Unicode emojis loaded:', registry.getStats());
 
     // Load Blob emoji pack

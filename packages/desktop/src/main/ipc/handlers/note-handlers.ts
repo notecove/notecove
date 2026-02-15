@@ -14,6 +14,7 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import * as Y from 'yjs';
 import * as fs from 'fs/promises';
+import { appendFileSync } from 'fs';
 import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { UUID } from '@notecove/shared';
@@ -57,6 +58,14 @@ export function unregisterNoteHandlers(): void {
 
 function handleLoadNote(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<void> => {
+    console.log(`[IPC Handler] handleLoadNote called for note ${noteId}`);
+    if (process.env['NODE_ENV'] === 'test') {
+      appendFileSync(
+        '/tmp/crdt-debug.log',
+        `${new Date().toISOString()} [IPC Handler] handleLoadNote called for note ${noteId}\n`
+      );
+    }
+
     const { crdtManager, database } = ctx;
 
     // Get note from database to find its sdId
@@ -65,6 +74,14 @@ function handleLoadNote(ctx: HandlerContext) {
       throw new Error(`Cannot load note: note ${noteId} not found in database`);
     }
     const sdId = note.sdId;
+
+    console.log(`[IPC Handler] About to call crdtManager.loadNote for ${noteId}, sdId: ${sdId}`);
+    if (process.env['NODE_ENV'] === 'test') {
+      appendFileSync(
+        '/tmp/crdt-debug.log',
+        `${new Date().toISOString()} [IPC Handler] About to call crdtManager.loadNote for ${noteId}, sdId: ${sdId}\n`
+      );
+    }
 
     await crdtManager.loadNote(noteId, sdId);
 
