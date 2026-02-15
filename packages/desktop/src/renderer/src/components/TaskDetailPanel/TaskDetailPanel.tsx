@@ -119,7 +119,7 @@ export function TaskDetailPanel({ taskId, onTaskClick, onClose }: TaskDetailPane
             overflow: 'hidden',
           }}
         >
-          <TipTapEditor key={task.id} noteId={task.id} />
+          <TipTapEditor key={task.id} noteId={task.id} onTaskClick={onTaskClick} />
         </Box>
 
         {/* Relationships section */}

@@ -17,6 +17,7 @@
 Implement task links in the editor with syntax `[[T:PROJECT-abc]]`. Links display as inline chips showing slug, state (colored), and title. Clicking shows a preview popup with "Open" button. Links update live when task state changes.
 
 ### Key Decisions
+
 - **Syntax:** `[[T:PROJECT-abc]]` (explicit T: prefix to distinguish from note links)
 - **Display:** Inline chip with state color accent (colored text + tinted background)
 - **Interaction:** Click shows preview popup → "Open" navigates to task
@@ -172,10 +173,12 @@ Implement task links in the editor with syntax `[[T:PROJECT-abc]]`. Links displa
 ## Design Compliance
 
 ### Documents Checked
+
 - `ADR/testing/` - Using unit-tests (TDD) and e2e-playwright strategies
 - `packages/shared/src/utils/link-extractor.ts` - Verified `[[T:slug]]` won't conflict with inter-note link patterns (colon not in UUID character classes)
 
 ### Verification
+
 - Plan follows TDD: tests written before implementation for each step
 - Plan follows existing `InterNoteLink.ts` patterns for decoration plugins
 - Plan follows existing `TaskLink.tsx` patterns for task display

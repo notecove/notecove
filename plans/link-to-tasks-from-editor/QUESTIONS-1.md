@@ -3,10 +3,12 @@
 ## Relevant Design Documents
 
 ### ADRs Reviewed
+
 - **ADR/testing/** - Testing strategies (unit-tests.md, e2e-playwright.md) - will use for verification
 - No specific ADR for editor extensions or task linking
 
 ### Existing Patterns Referenced
+
 - `InterNoteLink.ts` - Primary reference for widget decoration pattern, async caching, live updates
 - `DateChip.ts` - Inline decoration pattern
 - `tipTapEditorStyles.ts` - Editor chip/link styling
@@ -20,10 +22,11 @@
 ### 1. What syntax should users type to create a task link?
 
 Options:
+
 - **A) `[[T:PROJECT-abc]]`** - Explicit task prefix to distinguish from note links
 - **B) `[[PROJECT-abc]]`** - Just the task slug (e.g., `[[myproj-abc]]`)
 - **C) `{{PROJECT-abc}}`** - Different brackets to distinguish from notes
-- **D) Other custom syntax
+- \*\*D) Other custom syntax
 
 **Context:** Inter-note links use `[[note-id]]`. Task slugs look like `myproj-abc` or `myproj-abc:defghijklmnopqrs`. We need to avoid ambiguity with note links while keeping the syntax intuitive.
 
@@ -34,6 +37,7 @@ Agree with recommendations
 ### 2. Should we support autocomplete for task links?
 
 Options:
+
 - **A) Yes** - Similar to note autocomplete, search tasks as user types
 - **B) No** - User must know the task slug and type it manually
 - **C) Later phase** - Implement basic rendering first, add autocomplete in future
@@ -51,6 +55,7 @@ A
 Your example: `NOTE-tcs | doing | Ability to link to tasks from editors desktop`
 
 Components available from `TaskCache`:
+
 - `projectSlugPrefix` + partial ID → e.g., `NOTE-tcs`
 - `stateName` → e.g., "In Progress", "Done", "Open"
 - `stateColor` → CSS color for the state
@@ -61,23 +66,27 @@ Components available from `TaskCache`:
 **Options for display format:**
 
 **A) Slug | State | Title** (your example)
+
 ```
 NOTE-tcs | doing | Ability to link to tasks...
 ```
 
 **B) Pill-style with colored state badge**
+
 ```
 [NOTE-tcs] [■ Doing] Ability to link to tasks...
            ^colored
 ```
 
 **C) Compact with colored dot (like existing TaskLink component)**
+
 ```
 ● NOTE-tcs  Ability to link to tasks...
 ^ colored dot
 ```
 
 **D) Inline chip with state color accent**
+
 ```
 ┌─────────────────────────────────────────────────┐
 │ NOTE-tcs │ ■ Doing │ Ability to link to tasks...│
@@ -90,6 +99,7 @@ D
 ### 4. Should the state text or icon use the stateColor directly, or just accent elements?
 
 Options:
+
 - **A) State text/badge colored with stateColor** (the word "Doing" is colored)
 - **B) Only a colored indicator element** (dot, border, or background tint)
 - **C) Both** - colored indicator AND tinted background
@@ -99,6 +109,7 @@ C
 ### 5. Should we truncate long task titles?
 
 Options:
+
 - **A) Yes**, with ellipsis and max-width (like link chips, ~300px)
 - **B) No**, show full title (could get very long)
 - **C) Configurable** (seems over-engineered for now)
@@ -112,6 +123,7 @@ A
 ### 6. What should happen when clicking a task link?
 
 Options:
+
 - **A) Navigate to the task** (open in TaskDetailPanel, switch view if needed)
 - **B) Navigate to the task's note** (since tasks are notes, open the note editor)
 - **C) Single-click does nothing, double-click navigates** (like inter-note links)
@@ -124,6 +136,7 @@ D
 ### 7. What about broken/deleted task links?
 
 Options:
+
 - **A) Show error styling** (like broken inter-note links: red, strikethrough)
 - **B) Show placeholder text** like `[Task not found]`
 - **C) Keep slug but mark as broken** `NOTE-tcs (deleted)`
@@ -144,9 +157,9 @@ Based on the feature characteristics:
 
 ### Recommended Strategies:
 
-| Strategy | Tests | Why |
-|----------|-------|-----|
-| **Unit tests** | Slug parsing, decoration finding, cache logic | Core logic validation |
+| Strategy           | Tests                                          | Why                       |
+| ------------------ | ---------------------------------------------- | ------------------------- |
+| **Unit tests**     | Slug parsing, decoration finding, cache logic  | Core logic validation     |
 | **E2E Playwright** | Link rendering, click navigation, live updates | Full feature verification |
 
 The feature is fully automatable - no manual verification should be needed.

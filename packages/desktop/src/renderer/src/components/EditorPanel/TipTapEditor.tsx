@@ -49,6 +49,7 @@ import {
   type ChipExpandToCardEventDetail,
   type ChipConvertToPlainLinkEventDetail,
 } from './useChipHoverPreview';
+import { useTaskLinkPreview } from './useTaskLinkPreview';
 import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
 import { ImageLightbox } from './ImageLightbox';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
@@ -98,6 +99,8 @@ export interface TipTapEditorProps {
   onViewComments?: () => void;
   /** Heading ID to scroll to after note loads */
   pendingHeadingId?: string;
+  /** Callback when a task link is clicked (to open the task) */
+  onTaskClick?: ((taskId: string) => void) | undefined;
 }
 
 export const TipTapEditor: React.FC<TipTapEditorProps> = ({
@@ -116,6 +119,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   onAddComment,
   onViewComments,
   pendingHeadingId,
+  onTaskClick,
 }) => {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
@@ -874,6 +878,9 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
   // Handle chip hover previews (show preview card on hover)
   useChipHoverPreview();
+
+  // Handle task link previews (show preview card on click)
+  useTaskLinkPreview({ onOpenTask: onTaskClick });
 
   // Handle expand chip to unfurl card event
   useEffect(() => {

@@ -1318,6 +1318,7 @@ export const webClient: typeof window.electronAPI = {
     updateBoard: browserNotAvailable('project.updateBoard'),
     deleteBoard: browserNotAvailable('project.deleteBoard'),
     openWindow: browserNotAvailable('project.openWindow'),
+    openWindowWithTask: browserNotAvailable('project.openWindowWithTask'),
     closeWindow: browserNotAvailable('project.closeWindow'),
     getViewMode: browserNotAvailable('project.getViewMode'),
     setViewMode: browserNotAvailable('project.setViewMode'),
@@ -1327,6 +1328,7 @@ export const webClient: typeof window.electronAPI = {
     onWindowOpened: noopSubscription,
     onWindowClosed: noopSubscription,
     onViewModeChanged: noopSubscription,
+    onSelectTask: noopSubscription,
   },
 
   cliAuth: {

@@ -105,6 +105,18 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     return unsubscribe;
   }, [projectId, selectedTaskId]);
 
+  // Listen for task selection events (from task link clicks in other windows)
+  React.useEffect(() => {
+    const unsubscribe = window.electronAPI.project.onSelectTask((data) => {
+      if (data.projectId === projectId) {
+        console.log(`[ProjectWindow] Received selectTask event for task ${data.taskId}`);
+        setSelectedTaskId(data.taskId);
+      }
+    });
+
+    return unsubscribe;
+  }, [projectId]);
+
   return (
     <Box
       sx={{

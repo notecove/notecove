@@ -17,10 +17,10 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { TASK_LINK_PATTERN, parseTaskLink } from '@notecove/shared';
 import type { TaskCache } from '../../../types/electron';
+import { dispatchTaskLinkClick } from '../useTaskLinkPreview';
 
 export interface TaskLinkOptions {
   HTMLAttributes: Record<string, unknown>;
-  onTaskClick: ((taskId: string) => void) | undefined;
 }
 
 // Cache for task data to avoid excessive IPC calls
@@ -82,7 +82,11 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
       const cacheKey = getCacheKey(projectSlugPrefix, partialId);
 
       // Check if we need to fetch task data
-      if (!taskCache.has(cacheKey) && !brokenTaskCache.has(cacheKey) && !pendingFetches.has(cacheKey)) {
+      if (
+        !taskCache.has(cacheKey) &&
+        !brokenTaskCache.has(cacheKey) &&
+        !pendingFetches.has(cacheKey)
+      ) {
         loadingCache.add(cacheKey);
         void fetchTaskData(projectSlugPrefix, partialId, editorView);
       }
@@ -218,13 +222,10 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
   addOptions() {
     return {
       HTMLAttributes: {},
-      onTaskClick: undefined,
     };
   },
 
   addProseMirrorPlugins() {
-    const onTaskClick = this.options.onTaskClick;
-
     // Store a reference to the editor view for triggering re-renders
     let editorView: EditorView | null = null;
 
@@ -328,11 +329,17 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
             }
 
             const cacheKey = getCacheKey(projectSlug, partialId);
-            const task = taskCache.get(cacheKey);
+            const task = taskCache.get(cacheKey) ?? null;
+            const slug = `${projectSlug}-${partialId.substring(0, 3)}`;
 
-            if (task && onTaskClick) {
-              onTaskClick(task.id);
-            }
+            // Dispatch click event to show preview popup
+            dispatchTaskLinkClick({
+              slug,
+              projectSlugPrefix: projectSlug,
+              partialId,
+              element: target,
+              task,
+            });
 
             return true;
           },

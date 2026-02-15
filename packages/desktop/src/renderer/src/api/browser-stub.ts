@@ -491,6 +491,7 @@ export const browserApiStub: typeof window.electronAPI = {
     updateBoard: notImplemented('project.updateBoard'),
     deleteBoard: notImplemented('project.deleteBoard'),
     openWindow: notImplemented('project.openWindow'),
+    openWindowWithTask: notImplemented('project.openWindowWithTask'),
     closeWindow: notImplemented('project.closeWindow'),
     getViewMode: notImplemented('project.getViewMode'),
     setViewMode: notImplemented('project.setViewMode'),
@@ -500,6 +501,7 @@ export const browserApiStub: typeof window.electronAPI = {
     onWindowOpened: stubEventSubscription,
     onWindowClosed: stubEventSubscription,
     onViewModeChanged: stubEventSubscription,
+    onSelectTask: stubEventSubscription,
   },
 
   cliAuth: {

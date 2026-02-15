@@ -68,6 +68,7 @@ export function registerProjectHandlers(ctx: HandlerContext): void {
 
   // Project window management
   ipcMain.handle('project:openWindow', handleOpenProjectWindow(ctx));
+  ipcMain.handle('project:openWindowWithTask', handleOpenProjectWindowWithTask(ctx));
   ipcMain.handle('project:closeWindow', handleCloseProjectWindow(ctx));
   ipcMain.handle('project:getViewMode', handleGetViewMode(ctx));
   ipcMain.handle('project:setViewMode', handleSetViewMode(ctx));
@@ -101,6 +102,7 @@ export function unregisterProjectHandlers(): void {
   ipcMain.removeHandler('project:updateBoard');
   ipcMain.removeHandler('project:deleteBoard');
   ipcMain.removeHandler('project:openWindow');
+  ipcMain.removeHandler('project:openWindowWithTask');
   ipcMain.removeHandler('project:closeWindow');
   ipcMain.removeHandler('project:getViewMode');
   ipcMain.removeHandler('project:setViewMode');
@@ -769,6 +771,60 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
 
     // Notify all windows that a project window was opened
     ctx.broadcastToAll('project:windowOpened', { projectId });
+  };
+}
+
+/**
+ * Open a project window and select a specific task
+ */
+function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, projectId: UUID, taskId: UUID): Promise<void> => {
+    const { projectWindowManager, createWindow } = ctx;
+
+    if (!projectWindowManager) {
+      throw new Error('ProjectWindowManager not available');
+    }
+
+    let window = projectWindowManager.getProjectWindow(projectId);
+    const isNewWindow = !window;
+
+    if (!window) {
+      // Get project details for window title
+      const projectRepo = getProjectRepo(ctx);
+      const project = await projectRepo.getProject(projectId);
+      if (!project) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+
+      // Create new project window
+      window = createWindow({
+        projectWindow: projectId,
+        projectName: project.name,
+      });
+
+      // Register with ProjectWindowManager
+      projectWindowManager.openProjectWindow(projectId, window);
+
+      // Notify all windows that a project window was opened
+      ctx.broadcastToAll('project:windowOpened', { projectId });
+    } else {
+      // Focus existing window
+      window.focus();
+    }
+
+    // Send task selection event to the project window
+    // Use a slight delay for new windows to ensure React has mounted
+    const sendSelectTask = (): void => {
+      if (!window || window.isDestroyed()) return;
+      window.webContents.send('project:selectTask', { projectId, taskId });
+    };
+
+    if (isNewWindow) {
+      // Wait for window to load before sending event
+      window.webContents.once('did-finish-load', sendSelectTask);
+    } else {
+      sendSelectTask();
+    }
   };
 }
 

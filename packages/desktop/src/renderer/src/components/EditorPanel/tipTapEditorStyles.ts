@@ -291,9 +291,7 @@ export function getTipTapEditorStyles(
         border: '1px solid',
         borderColor: 'var(--task-state-color, ' + theme.palette.divider + ')',
         backgroundColor:
-          theme.palette.mode === 'dark'
-            ? 'rgba(255, 255, 255, 0.05)'
-            : 'rgba(0, 0, 0, 0.03)',
+          theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)',
         fontSize: '0.9em',
         cursor: 'pointer',
         textDecoration: 'none',
@@ -306,9 +304,7 @@ export function getTipTapEditorStyles(
         textOverflow: 'ellipsis',
         '&:hover': {
           backgroundColor:
-            theme.palette.mode === 'dark'
-              ? 'rgba(255, 255, 255, 0.1)'
-              : 'rgba(0, 0, 0, 0.06)',
+            theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.06)',
         },
         '&:focus': {
           outline: `2px solid ${theme.palette.primary.main}`,
@@ -325,9 +321,7 @@ export function getTipTapEditorStyles(
         borderColor: theme.palette.error.main,
         color: theme.palette.error.main,
         backgroundColor:
-          theme.palette.mode === 'dark'
-            ? 'rgba(244, 67, 54, 0.1)'
-            : 'rgba(244, 67, 54, 0.05)',
+          theme.palette.mode === 'dark' ? 'rgba(244, 67, 54, 0.1)' : 'rgba(244, 67, 54, 0.05)',
         cursor: 'not-allowed',
       },
       // Hide the original [[T:PROJECT-abc]] text when displaying chip

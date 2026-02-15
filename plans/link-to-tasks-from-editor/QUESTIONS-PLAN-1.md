@@ -7,6 +7,7 @@
 The `task.getBySlug()` API returns `{ task, exactMatch: boolean }`. When `exactMatch` is `false`, what should we display?
 
 Options:
+
 - **A) Show first match with warning indicator** (e.g., "⚠" icon or "~" prefix)
 - **B) Show error state** "Ambiguous: multiple tasks match"
 - **C) Show first match without any indication** (silent ambiguity)
@@ -18,6 +19,7 @@ Options:
 Should task links be keyboard navigable?
 
 Options:
+
 - **A) Yes** - Tab to link, Enter to open preview, arrow keys in preview
 - **B) Basic** - Tab to link only, Enter opens preview
 - **C) Skip for now** - Focus on mouse interaction first
@@ -27,6 +29,7 @@ Options:
 When printing a note, how should task links render?
 
 Options:
+
 - **A) Show rendered chip** (same as on screen)
 - **B) Show slug + title as plain text** (no chip styling)
 - **C) Show raw syntax** `[[T:PROJECT-abc]]`
@@ -52,9 +55,11 @@ Will add explicit cache cleanup on editor unmount in Step 4.
 ### Reorder for Faster Feedback Loop
 
 **Current order:**
+
 1. Pattern (shared) → 2. Component → 3. Styles → 4. Extension → 5. Live updates → 6. Register
 
 **Proposed order:**
+
 1. Pattern (shared)
 2. Skeleton extension + minimal styles + register (see something working!)
 3. Flesh out component
@@ -67,6 +72,7 @@ This gets us to a working (if ugly) decoration by Step 2 instead of Step 6.
 ### Add Incremental E2E Testing
 
 Instead of all E2E tests in Step 12, write a basic E2E test after Step 6 (register extension) that verifies:
+
 - Type `[[T:slug]]` → chip appears
 
 Then expand this test as features are added.

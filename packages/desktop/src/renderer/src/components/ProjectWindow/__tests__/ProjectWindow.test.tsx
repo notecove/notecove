@@ -13,6 +13,7 @@ const mockElectronAPI = {
   project: {
     getViewMode: jest.fn(),
     setViewMode: jest.fn(),
+    onSelectTask: jest.fn(() => jest.fn()), // Returns cleanup function
   },
   task: {
     onDeleted: jest.fn(() => jest.fn()), // Returns cleanup function

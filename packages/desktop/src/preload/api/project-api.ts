@@ -123,6 +123,9 @@ export const projectApi = {
   openWindow: (projectId: UUID): Promise<void> =>
     ipcRenderer.invoke('project:openWindow', projectId) as Promise<void>,
 
+  openWindowWithTask: (projectId: UUID, taskId: UUID): Promise<void> =>
+    ipcRenderer.invoke('project:openWindowWithTask', projectId, taskId) as Promise<void>,
+
   closeWindow: (projectId: UUID): Promise<void> =>
     ipcRenderer.invoke('project:closeWindow', projectId) as Promise<void>,
 
@@ -404,6 +407,19 @@ export const projectApi = {
     ipcRenderer.on('project:viewModeChanged', listener);
     return () => {
       ipcRenderer.removeListener('project:viewModeChanged', listener);
+    };
+  },
+
+  onSelectTask: (callback: (data: { projectId: UUID; taskId: UUID }) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { projectId: UUID; taskId: UUID }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:selectTask', listener);
+    return () => {
+      ipcRenderer.removeListener('project:selectTask', listener);
     };
   },
 };
