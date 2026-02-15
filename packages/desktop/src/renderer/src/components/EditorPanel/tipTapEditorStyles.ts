@@ -281,6 +281,62 @@ export function getTipTapEditorStyles(
         lineHeight: 0,
         color: 'transparent',
       },
+      // Task link styling - inline chips for [[T:PROJECT-abc]] syntax
+      // Uses CSS custom property --task-state-color for dynamic state coloring
+      '& .task-link': {
+        display: 'inline-flex',
+        alignItems: 'center',
+        padding: '2px 8px',
+        borderRadius: '4px',
+        border: '1px solid',
+        borderColor: 'var(--task-state-color, ' + theme.palette.divider + ')',
+        backgroundColor:
+          theme.palette.mode === 'dark'
+            ? 'rgba(255, 255, 255, 0.05)'
+            : 'rgba(0, 0, 0, 0.03)',
+        fontSize: '0.9em',
+        cursor: 'pointer',
+        textDecoration: 'none',
+        color: theme.palette.text.primary,
+        transition: 'background-color 0.15s ease, border-color 0.15s ease',
+        verticalAlign: 'middle',
+        whiteSpace: 'nowrap',
+        maxWidth: '400px',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        '&:hover': {
+          backgroundColor:
+            theme.palette.mode === 'dark'
+              ? 'rgba(255, 255, 255, 0.1)'
+              : 'rgba(0, 0, 0, 0.06)',
+        },
+        '&:focus': {
+          outline: `2px solid ${theme.palette.primary.main}`,
+          outlineOffset: '1px',
+        },
+      },
+      // Task link loading state
+      '& .task-link-loading': {
+        opacity: 0.7,
+        fontStyle: 'italic',
+      },
+      // Task link broken/deleted state
+      '& .task-link-broken': {
+        borderColor: theme.palette.error.main,
+        color: theme.palette.error.main,
+        backgroundColor:
+          theme.palette.mode === 'dark'
+            ? 'rgba(244, 67, 54, 0.1)'
+            : 'rgba(244, 67, 54, 0.05)',
+        cursor: 'not-allowed',
+      },
+      // Hide the original [[T:PROJECT-abc]] text when displaying chip
+      '& .task-link-hidden': {
+        fontSize: 0,
+        letterSpacing: 0,
+        lineHeight: 0,
+        color: 'transparent',
+      },
       // Heading target highlight - shown when navigating to a heading via link
       '& .heading-target-highlight': {
         backgroundColor:

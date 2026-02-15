@@ -1089,10 +1089,10 @@ export class TaskRepository {
    * Get task by slug (partial or full)
    */
   async getTaskBySlug(projectSlugPrefix: string, partialId: string): Promise<SlugResolutionResult> {
-    // Find project by slug prefix
+    // Find project by slug prefix (case-insensitive comparison)
     const project = await this.adapter.get<{ id: string }>(
-      'SELECT id FROM projects WHERE slug_prefix = ? AND deleted = 0',
-      [projectSlugPrefix.toLowerCase()]
+      'SELECT id FROM projects WHERE LOWER(slug_prefix) = LOWER(?) AND deleted = 0',
+      [projectSlugPrefix]
     );
 
     if (!project) {
@@ -1107,9 +1107,12 @@ export class TaskRepository {
     const encodedIds = tasks.map((t) => normalizeUuid(t.id));
     const uniquePrefixLength = calculateUniquePrefixLength(encodedIds);
 
+    // Normalize partialId to lowercase for case-insensitive matching (Base32 IDs are lowercase)
+    const normalizedPartialId = partialId.toLowerCase();
+
     for (const task of tasks) {
       const encoded = normalizeUuid(task.id);
-      if (encoded.startsWith(partialId)) {
+      if (encoded.toLowerCase().startsWith(normalizedPartialId)) {
         matches.push({
           taskId: task.id,
           title: task.title,

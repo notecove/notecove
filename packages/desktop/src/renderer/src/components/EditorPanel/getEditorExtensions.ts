@@ -16,6 +16,7 @@ import { Emoji } from './extensions/Emoji';
 import { MentionNode, type MentionNodeAttributes } from './extensions/MentionNode';
 import { DateChip } from './extensions/DateChip';
 import { InterNoteLink } from './extensions/InterNoteLink';
+import { TaskLinkExtension } from './extensions/TaskLink';
 import { TriStateTaskItem } from './extensions/TriStateTaskItem';
 import { WebLink } from './extensions/WebLink';
 import { CommentMark } from './extensions/CommentMark';
@@ -119,6 +120,8 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
       onLinkDoubleClick: callbacks.onLinkDoubleClick,
       getCurrentNoteId: callbacks.getCurrentNoteId,
     }),
+    // Add TaskLinkExtension for [[T:PROJECT-abc]] task link support
+    TaskLinkExtension,
     // Add SearchAndReplace extension for in-note search
     SearchAndReplace,
     // Add WebLink extension for http/https links
