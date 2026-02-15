@@ -174,6 +174,34 @@ describe('TaskLink Extension', () => {
     });
   });
 
+  describe('keyboard accessibility', () => {
+    it('should have tabindex="0" for keyboard focus', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: '<p>[[T:myproj-abc]]</p>',
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const widget = editor.view.dom.querySelector('.task-link');
+      expect(widget).not.toBeNull();
+      expect(widget?.getAttribute('tabindex')).toBe('0');
+    });
+
+    it('should have role="link" for screen readers', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: '<p>[[T:myproj-abc]]</p>',
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const widget = editor.view.dom.querySelector('.task-link');
+      expect(widget).not.toBeNull();
+      expect(widget?.getAttribute('role')).toBe('link');
+    });
+  });
+
   describe('decoration stability', () => {
     it('should not duplicate widgets when typing nearby', async () => {
       editor = new Editor({

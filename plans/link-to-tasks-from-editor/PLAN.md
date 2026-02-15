@@ -1,6 +1,6 @@
 # Task Link Feature Implementation Plan
 
-**Overall Progress:** `80%` (12/15 steps)
+**Overall Progress:** `93%` (14/15 steps)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -133,18 +133,20 @@ Implement task links in the editor with syntax `[[T:PROJECT-abc]]`. Links displa
 
 ### Phase 6: Polish & Edge Cases
 
-- [ ] 🟥 **Step 13: Handle edge cases**
-  - [ ] 🟥 Handle ambiguous slug matches (multiple tasks with same prefix)
-  - [ ] 🟥 Handle cross-SD task links (tasks in different storage directories)
-  - [ ] 🟥 Add keyboard accessibility (Tab to focus chip, Enter to open preview)
+- [x] 🟩 **Step 13: Handle edge cases**
+  - [x] 🟩 Handle ambiguous slug matches - autocomplete shows multiple matching tasks
+  - [x] 🟩 Handle cross-SD task links - search API queries across all SDs via database
+  - [x] 🟩 Add keyboard accessibility (Tab to focus chip, Enter/Space to open preview)
+  - [x] 🟩 Added tests for tabindex and role attributes (2 new tests)
 
-- [ ] 🟥 **Step 14: E2E test suite**
-  - [ ] 🟥 Create `packages/desktop/e2e/task-links.spec.ts`
-  - [ ] 🟥 Test: chip rendering with correct data
-  - [ ] 🟥 Test: live updates on task state change
-  - [ ] 🟥 Test: broken link on task delete
-  - [ ] 🟥 Test: click → preview → "Open Task" navigation
-  - [ ] 🟥 Test: autocomplete flow (type `[[T:` → select → insertion)
+- [x] 🟩 **Step 14: E2E test suite**
+  - [x] 🟩 Create `packages/desktop/e2e/task-links.spec.ts`
+  - [x] 🟩 Test: chip rendering with correct data (task-link class, shows slug/state/title)
+  - [x] 🟩 Test: broken link styling for deleted tasks (task-link-broken class)
+  - [x] 🟩 Test: autocomplete on `[[T:` trigger (shows suggestions, inserts on Enter)
+  - [x] 🟩 Test: preview popup on click (Open Task button visible)
+  - [x] 🟩 Test: Escape closes autocomplete and preview
+  - [x] 🟩 Test: live updates when task state changes
 
 - [ ] 🟥 **Step 15: Documentation (optional)**
   - [ ] 🟥 Decide if feature warrants docs update

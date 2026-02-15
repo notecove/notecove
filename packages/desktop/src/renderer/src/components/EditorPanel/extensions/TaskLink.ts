@@ -187,6 +187,21 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
             span.style.setProperty('--task-state-color', task.stateColor);
           }
 
+          // Add keyboard handler for Enter key (accessibility)
+          span.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              const slug = `${capturedProjectSlug}-${capturedPartialId.substring(0, 3)}`;
+              dispatchTaskLinkClick({
+                slug,
+                projectSlugPrefix: capturedProjectSlug,
+                partialId: capturedPartialId,
+                element: span,
+                task: task ?? null,
+              });
+            }
+          });
+
           return span;
         },
         {
