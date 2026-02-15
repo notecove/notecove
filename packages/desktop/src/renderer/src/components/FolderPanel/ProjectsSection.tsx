@@ -41,8 +41,8 @@ export const ProjectsSection: React.FC = () => {
     }
   };
 
-  // Filter out deleted projects
-  const activeProjects = projects.filter((p) => !p.deleted);
+  // Filter out deleted projects and guard against undefined elements
+  const activeProjects = projects.filter((p) => p && !p.deleted);
 
   return (
     <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>

@@ -804,6 +804,15 @@ export function useProject(projectId: string | null) {
 
     // Subscribe to project updates
     const cleanupUpdated = window.electronAPI.project.onUpdated((data) => {
+      // Guard against invalid project data (e.g., sync events that only include sdId)
+      if (!data.project || !data.project.id) {
+        // If we get a sync event without project data, reload the project
+        if (isActive) {
+          void loadProject();
+        }
+        return;
+      }
+
       if (data.project.id === projectId && isActive) {
         setProject(data.project);
       }
@@ -860,6 +869,14 @@ export function useProjects(includeDeleted = false) {
 
     const cleanupUpdated = window.electronAPI.project.onUpdated((data) => {
       if (!isActive) return;
+
+      // Guard against invalid project data (e.g., sync events that only include sdId)
+      if (!data.project || !data.project.id) {
+        // If we get a sync event without project data, reload all projects
+        void loadProjects();
+        return;
+      }
+
       setProjects((prev) => {
         const index = prev.findIndex((p) => p.id === data.project.id);
         if (index >= 0) {
