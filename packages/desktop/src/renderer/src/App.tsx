@@ -1507,6 +1507,7 @@ function App(): React.ReactElement {
                   }}
                   onNavigateToNote={handleNavigateToNote}
                   {...(pendingHeadingId && { pendingHeadingId })}
+                  onTaskClick={handleTaskSelect}
                 />
               </Box>
             </DndProvider>
@@ -1632,6 +1633,7 @@ function App(): React.ReactElement {
                                 }}
                                 onNavigateToNote={handleNavigateToNote}
                                 {...(pendingHeadingId && { pendingHeadingId })}
+                                onTaskClick={handleTaskSelect}
                               />
                             )
                           }

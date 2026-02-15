@@ -6,6 +6,7 @@
  */
 
 import * as Y from 'yjs';
+import { TASK_LINK_PATTERN } from '../utils/task-link-patterns';
 
 /**
  * Extract plain text from an XmlText node without formatting tags.
@@ -91,7 +92,12 @@ export function extractSnippet(text: string, maxLength = 200): string {
   const nonEmptyLines = contentLines.filter((line) => line.trim().length > 0);
 
   // Join and truncate
-  const content = nonEmptyLines.join('\n');
+  let content = nonEmptyLines.join('\n');
+
+  // Clean up task link syntax [[T:slug-id]] -> slug-id
+  const taskLinkRegex = new RegExp(TASK_LINK_PATTERN.source, 'gi');
+  content = content.replace(taskLinkRegex, (_match: string, slug: string) => slug);
+
   return content.substring(0, maxLength);
 }
 

@@ -42,6 +42,8 @@ interface EditorPanelProps {
   noteFolderId?: string | null;
   /** Note SD ID for breadcrumb */
   noteSdId?: string | undefined;
+  /** Callback when a task link is clicked (to open the task) */
+  onTaskClick?: ((taskId: string) => void) | undefined;
 }
 
 export const EditorPanel: React.FC<EditorPanelProps> = ({
@@ -60,6 +62,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   noteTitle,
   noteFolderId,
   noteSdId,
+  onTaskClick,
 }) => {
   const theme = useTheme();
   const [isNoteDeleted, setIsNoteDeleted] = useState(false);
@@ -213,6 +216,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   setOpenedViaViewAll(true);
                   onCommentAdded?.();
                 }}
+                onTaskClick={onTaskClick}
               />
             )}
           </Box>
