@@ -36,10 +36,11 @@ export function CLIAuthDialog({ request, onApprove, onDeny }: CLIAuthDialogProps
           sx={{
             my: 2,
             p: 2,
-            bgcolor: 'grey.100',
+            bgcolor: 'action.hover',
             borderRadius: 1,
             fontFamily: 'monospace',
             fontSize: '0.875rem',
+            color: 'text.primary',
           }}
         >
           {request.cwd}
