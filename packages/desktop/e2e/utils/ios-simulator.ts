@@ -129,29 +129,8 @@ export async function writeTaskCRDTLog(
   const filename = `${IOS_PROFILE_ID}.${IOS_INSTANCE_ID}.${timestamp}.crdtlog`;
   const filePath = join(logsDir, filename);
 
-  // Encode the Yjs update
   const update = Y.encodeStateAsUpdate(doc);
-
-  // Create the CRDT log format:
-  // Magic: NCLG (4 bytes)
-  // Version: 0x01 (1 byte)
-  // Records: each record is [varint length][8-byte timestamp BE][varint sequence][update bytes]
-  const magic = Buffer.from('NCLG');
-  const version = Buffer.from([0x01]);
-
-  // For simplicity, write a single record with the full state
-  const timestampBuf = Buffer.alloc(8);
-  timestampBuf.writeBigInt64BE(BigInt(timestamp));
-
-  // Varint encoding for sequence number
-  const seqVarint = encodeVarint(sequenceNumber);
-
-  // Record payload = timestamp (8 bytes) + seqVarint + update data
-  // Note: NO length prefix for update data - its length is implicit from payload length
-  const recordPayload = Buffer.concat([timestampBuf, seqVarint, Buffer.from(update)]);
-  const recordLenVarint = encodeVarint(recordPayload.length);
-
-  const fileContent = Buffer.concat([magic, version, recordLenVarint, recordPayload]);
+  const fileContent = buildCRDTLogFile(update, timestamp, sequenceNumber);
 
   await writeFile(filePath, fileContent);
   console.log(
@@ -338,43 +317,7 @@ export async function loadExistingTaskDoc(sdPath: string, taskId: string): Promi
       if (file.endsWith('.crdtlog')) {
         const filePath = join(logsDir, file);
         const data = await readFile(filePath);
-
-        // Parse CRDT log file format
-        // Magic: NCLG (4 bytes)
-        // Version: 0x01 (1 byte)
-        // Records: [varint length][8-byte timestamp BE][varint sequence][update bytes]
-        let offset = 0;
-
-        // Skip magic (4 bytes) and version (1 byte)
-        offset += 5;
-
-        // Read records
-        while (offset < data.length) {
-          // Read record length (varint)
-          const { value: recordLength, bytesRead: lenBytes } = decodeVarint(data, offset);
-          offset += lenBytes;
-
-          if (offset + recordLength > data.length) break;
-
-          // Skip timestamp (8 bytes)
-          offset += 8;
-
-          // Skip sequence (varint)
-          const { bytesRead: seqBytes } = decodeVarint(data, offset);
-          offset += seqBytes;
-
-          // Read update bytes (rest of record)
-          const updateLength = recordLength - 8 - seqBytes;
-          const updateData = data.subarray(offset, offset + updateLength);
-          offset += updateLength;
-
-          // Apply update to doc
-          try {
-            Y.applyUpdate(doc, updateData);
-          } catch {
-            // Skip invalid updates
-          }
-        }
+        applyLogFileToDoc(doc, data);
       }
     }
   } catch {
@@ -383,6 +326,496 @@ export async function loadExistingTaskDoc(sdPath: string, taskId: string): Promi
 
   console.log(`[iOS Simulator] Loaded existing CRDT state for task ${taskId}`);
   return doc;
+}
+
+// ==================== Notes ====================
+
+/**
+ * Create a note CRDT document with metadata
+ */
+export function createNoteDoc(
+  noteId: string,
+  options: {
+    title: string;
+    sdId: string;
+    folderId?: string | null;
+    deleted?: boolean;
+    pinned?: boolean;
+  }
+): Y.Doc {
+  const doc = new Y.Doc();
+
+  const metadata = doc.getMap('metadata');
+  metadata.set('id', noteId);
+  metadata.set('sdId', options.sdId);
+  metadata.set('title', options.title);
+  metadata.set('isTask', false);
+  metadata.set('folderId', options.folderId ?? null);
+  metadata.set('deleted', options.deleted ?? false);
+  metadata.set('pinned', options.pinned ?? false);
+  metadata.set('created', Date.now());
+  metadata.set('modified', Date.now());
+
+  // Create content with title as first paragraph
+  const content = doc.getXmlFragment('content');
+  const titleParagraph = new Y.XmlElement('paragraph');
+  titleParagraph.insert(0, [new Y.XmlText(options.title)]);
+  content.insert(0, [titleParagraph]);
+
+  return doc;
+}
+
+/**
+ * Write a CRDT log file for a note (sharded like tasks)
+ */
+export async function writeNoteCRDTLog(
+  sdPath: string,
+  noteId: string,
+  doc: Y.Doc,
+  sequenceNumber: number
+): Promise<void> {
+  const notePath = getShardedNotePath(sdPath, noteId);
+  const logsDir = join(notePath, 'logs');
+  await mkdir(logsDir, { recursive: true });
+
+  const timestamp = Date.now();
+  const filename = `${IOS_PROFILE_ID}.${IOS_INSTANCE_ID}.${timestamp}.crdtlog`;
+  const filePath = join(logsDir, filename);
+
+  const update = Y.encodeStateAsUpdate(doc);
+  const fileContent = buildCRDTLogFile(update, timestamp, sequenceNumber);
+
+  await writeFile(filePath, fileContent);
+  console.log(
+    `[iOS Simulator] Wrote CRDT log for note ${noteId}: ${filename} (${fileContent.length} bytes)`
+  );
+}
+
+/**
+ * Simulate iOS creating a note (writes CRDT files + activity log)
+ */
+export async function simulateIOSCreateNote(
+  sdPath: string,
+  noteId: string,
+  options: {
+    title: string;
+    sdId: string;
+    folderId?: string | null;
+  }
+): Promise<Y.Doc> {
+  const doc = createNoteDoc(noteId, options);
+
+  await writeNoteCRDTLog(sdPath, noteId, doc, 1);
+  await writeActivityLogEntry(sdPath, 'note', noteId, 1);
+
+  return doc;
+}
+
+/**
+ * Simulate iOS editing a note's content
+ */
+export async function simulateIOSEditNote(
+  sdPath: string,
+  noteId: string,
+  doc: Y.Doc,
+  newTitle: string,
+  sequenceNumber: number
+): Promise<void> {
+  const metadata = doc.getMap('metadata');
+  metadata.set('title', newTitle);
+  metadata.set('modified', Date.now());
+
+  await writeNoteCRDTLog(sdPath, noteId, doc, sequenceNumber);
+  await writeActivityLogEntry(sdPath, 'note', noteId, sequenceNumber);
+
+  console.log(`[iOS Simulator] Edited note ${noteId} (seq=${sequenceNumber})`);
+}
+
+/**
+ * Remove a note's files from the SD
+ */
+export async function removeNoteFiles(sdPath: string, noteId: string): Promise<void> {
+  const notePath = getShardedNotePath(sdPath, noteId);
+  if (existsSync(notePath)) {
+    await rm(notePath, { recursive: true, force: true });
+    console.log(`[iOS Simulator] Removed note directory: ${notePath}`);
+  }
+}
+
+// ==================== Folders ====================
+
+/**
+ * Get the folder logs path (non-sharded, SD-level)
+ * Format: {sdPath}/folders/logs/
+ */
+export function getFolderLogsPath(sdPath: string): string {
+  return join(sdPath, 'folders', 'logs');
+}
+
+/**
+ * Create a folder tree CRDT document with folders
+ */
+export function createFolderTreeDoc(
+  sdId: string,
+  folders: Array<{
+    id: string;
+    name: string;
+    parentId: string | null;
+    order: number;
+    deleted?: boolean;
+  }>
+): Y.Doc {
+  const doc = new Y.Doc({ guid: `folder-tree:${sdId}` });
+  const foldersMap = doc.getMap('folders');
+
+  doc.transact(() => {
+    for (const folder of folders) {
+      const folderMap = new Y.Map<unknown>();
+      folderMap.set('id', folder.id);
+      folderMap.set('name', folder.name);
+      folderMap.set('parentId', folder.parentId);
+      folderMap.set('sdId', sdId);
+      folderMap.set('order', folder.order);
+      folderMap.set('deleted', folder.deleted ?? false);
+      foldersMap.set(folder.id, folderMap);
+    }
+  });
+
+  return doc;
+}
+
+/**
+ * Write a CRDT log file for folders (SD-level, non-sharded)
+ */
+export async function writeFolderCRDTLog(
+  sdPath: string,
+  doc: Y.Doc,
+  sequenceNumber: number
+): Promise<void> {
+  const logsDir = getFolderLogsPath(sdPath);
+  await mkdir(logsDir, { recursive: true });
+
+  const timestamp = Date.now();
+  const filename = `${IOS_PROFILE_ID}.${IOS_INSTANCE_ID}.${timestamp}.crdtlog`;
+  const filePath = join(logsDir, filename);
+
+  const update = Y.encodeStateAsUpdate(doc);
+  const fileContent = buildCRDTLogFile(update, timestamp, sequenceNumber);
+
+  await writeFile(filePath, fileContent);
+  console.log(
+    `[iOS Simulator] Wrote folder CRDT log: ${filename} (${fileContent.length} bytes)`
+  );
+}
+
+/**
+ * Simulate iOS creating a folder (writes folder tree CRDT + activity log)
+ */
+export async function simulateIOSCreateFolder(
+  sdPath: string,
+  sdId: string,
+  folder: {
+    id: string;
+    name: string;
+    parentId: string | null;
+    order: number;
+  }
+): Promise<Y.Doc> {
+  const doc = createFolderTreeDoc(sdId, [folder]);
+
+  await writeFolderCRDTLog(sdPath, doc, 1);
+  await writeActivityLogEntry(sdPath, 'folder', folder.id, 1);
+
+  return doc;
+}
+
+/**
+ * Simulate iOS renaming a folder
+ */
+export async function simulateIOSRenameFolder(
+  sdPath: string,
+  doc: Y.Doc,
+  folderId: string,
+  newName: string,
+  sequenceNumber: number
+): Promise<void> {
+  const foldersMap = doc.getMap('folders');
+  const folderMap = foldersMap.get(folderId) as Y.Map<unknown> | undefined;
+  if (!folderMap) {
+    throw new Error(`Folder ${folderId} not found in doc`);
+  }
+
+  doc.transact(() => {
+    folderMap.set('name', newName);
+  });
+
+  await writeFolderCRDTLog(sdPath, doc, sequenceNumber);
+  await writeActivityLogEntry(sdPath, 'folder', folderId, sequenceNumber);
+
+  console.log(`[iOS Simulator] Renamed folder ${folderId} to "${newName}" (seq=${sequenceNumber})`);
+}
+
+/**
+ * Simulate iOS soft-deleting a folder
+ */
+export async function simulateIOSSoftDeleteFolder(
+  sdPath: string,
+  doc: Y.Doc,
+  folderId: string,
+  sequenceNumber: number
+): Promise<void> {
+  const foldersMap = doc.getMap('folders');
+  const folderMap = foldersMap.get(folderId) as Y.Map<unknown> | undefined;
+  if (!folderMap) {
+    throw new Error(`Folder ${folderId} not found in doc`);
+  }
+
+  doc.transact(() => {
+    folderMap.set('deleted', true);
+  });
+
+  await writeFolderCRDTLog(sdPath, doc, sequenceNumber);
+  await writeActivityLogEntry(sdPath, 'folder', folderId, sequenceNumber);
+
+  console.log(`[iOS Simulator] Soft-deleted folder ${folderId} (seq=${sequenceNumber})`);
+}
+
+/**
+ * Load existing folder tree CRDT logs from disk
+ */
+export async function loadExistingFolderDoc(sdPath: string, sdId: string): Promise<Y.Doc> {
+  const logsDir = getFolderLogsPath(sdPath);
+  const doc = new Y.Doc({ guid: `folder-tree:${sdId}` });
+  doc.getMap('folders'); // Ensure shared type exists
+
+  try {
+    const files = await (await import('fs/promises')).readdir(logsDir);
+    for (const file of files) {
+      if (file.endsWith('.crdtlog')) {
+        const filePath = join(logsDir, file);
+        const data = await readFile(filePath);
+        applyLogFileToDoc(doc, data);
+      }
+    }
+  } catch {
+    // Directory might not exist
+  }
+
+  console.log(`[iOS Simulator] Loaded existing CRDT state for folder tree`);
+  return doc;
+}
+
+// ==================== Projects ====================
+
+/**
+ * Get the projects logs path (non-sharded, SD-level)
+ * Format: {sdPath}/projects/logs/
+ */
+export function getProjectLogsPath(sdPath: string): string {
+  return join(sdPath, 'projects', 'logs');
+}
+
+/**
+ * Create a projects CRDT document with projects
+ */
+export function createProjectsDoc(
+  sdId: string,
+  projects: Array<{
+    id: string;
+    name: string;
+    slugPrefix: string;
+    defaultFolderId?: string | null;
+    states?: Array<{ id: string; name: string; color: string; isTerminal: boolean; order: number }>;
+    types?: Array<{ id: string; name: string; icon?: string; order: number }>;
+  }>
+): Y.Doc {
+  const doc = new Y.Doc({ guid: `projects:${sdId}` });
+  const projectsMap = doc.getMap('projects');
+
+  const now = Date.now();
+
+  doc.transact(() => {
+    for (const project of projects) {
+      const projectMap = new Y.Map<unknown>();
+
+      const metadataMap = new Y.Map<unknown>();
+      metadataMap.set('id', project.id);
+      metadataMap.set('name', project.name);
+      metadataMap.set('slugPrefix', project.slugPrefix);
+      metadataMap.set('sdId', sdId);
+      metadataMap.set('defaultFolderId', project.defaultFolderId ?? null);
+      metadataMap.set('deleted', false);
+      metadataMap.set('created', now);
+      metadataMap.set('modified', now);
+      projectMap.set('metadata', metadataMap);
+
+      // States
+      const statesArray = new Y.Array<Y.Map<unknown>>();
+      const states = project.states ?? [
+        { id: 'todo', name: 'To Do', color: '#6B7280', isTerminal: false, order: 0 },
+        { id: 'in-progress', name: 'In Progress', color: '#3B82F6', isTerminal: false, order: 1 },
+        { id: 'done', name: 'Done', color: '#22C55E', isTerminal: true, order: 2 },
+      ];
+      for (const state of states) {
+        const stateMap = new Y.Map<unknown>();
+        stateMap.set('id', state.id);
+        stateMap.set('name', state.name);
+        stateMap.set('color', state.color);
+        stateMap.set('isTerminal', state.isTerminal);
+        stateMap.set('order', state.order);
+        statesArray.push([stateMap]);
+      }
+      projectMap.set('states', statesArray);
+
+      // Types
+      const typesArray = new Y.Array<Y.Map<unknown>>();
+      const types = project.types ?? [
+        { id: 'task', name: 'Task', order: 0 },
+        { id: 'bug', name: 'Bug', icon: '🐛', order: 1 },
+      ];
+      for (const type of types) {
+        const typeMap = new Y.Map<unknown>();
+        typeMap.set('id', type.id);
+        typeMap.set('name', type.name);
+        if (type.icon) typeMap.set('icon', type.icon);
+        typeMap.set('order', type.order);
+        typesArray.push([typeMap]);
+      }
+      projectMap.set('types', typesArray);
+
+      // Empty boards
+      const boardsArray = new Y.Array<Y.Map<unknown>>();
+      projectMap.set('boards', boardsArray);
+
+      projectsMap.set(project.id, projectMap);
+    }
+  });
+
+  return doc;
+}
+
+/**
+ * Write a CRDT log file for projects (SD-level, non-sharded)
+ */
+export async function writeProjectsCRDTLog(
+  sdPath: string,
+  doc: Y.Doc,
+  sequenceNumber: number
+): Promise<void> {
+  const logsDir = getProjectLogsPath(sdPath);
+  await mkdir(logsDir, { recursive: true });
+
+  const timestamp = Date.now();
+  const filename = `${IOS_PROFILE_ID}.${IOS_INSTANCE_ID}.${timestamp}.crdtlog`;
+  const filePath = join(logsDir, filename);
+
+  const update = Y.encodeStateAsUpdate(doc);
+  const fileContent = buildCRDTLogFile(update, timestamp, sequenceNumber);
+
+  await writeFile(filePath, fileContent);
+  console.log(
+    `[iOS Simulator] Wrote projects CRDT log: ${filename} (${fileContent.length} bytes)`
+  );
+}
+
+/**
+ * Simulate iOS creating a project (writes projects CRDT + activity log)
+ */
+export async function simulateIOSCreateProject(
+  sdPath: string,
+  sdId: string,
+  project: {
+    id: string;
+    name: string;
+    slugPrefix: string;
+    defaultFolderId?: string | null;
+    states?: Array<{ id: string; name: string; color: string; isTerminal: boolean; order: number }>;
+    types?: Array<{ id: string; name: string; icon?: string; order: number }>;
+  }
+): Promise<Y.Doc> {
+  const doc = createProjectsDoc(sdId, [project]);
+
+  await writeProjectsCRDTLog(sdPath, doc, 1);
+  await writeActivityLogEntry(sdPath, 'project', project.id, 1);
+
+  return doc;
+}
+
+/**
+ * Load existing projects CRDT logs from disk
+ */
+export async function loadExistingProjectsDoc(sdPath: string, sdId: string): Promise<Y.Doc> {
+  const logsDir = getProjectLogsPath(sdPath);
+  const doc = new Y.Doc({ guid: `projects:${sdId}` });
+  doc.getMap('projects'); // Ensure shared type exists
+
+  try {
+    const files = await (await import('fs/promises')).readdir(logsDir);
+    for (const file of files) {
+      if (file.endsWith('.crdtlog')) {
+        const filePath = join(logsDir, file);
+        const data = await readFile(filePath);
+        applyLogFileToDoc(doc, data);
+      }
+    }
+  } catch {
+    // Directory might not exist
+  }
+
+  console.log(`[iOS Simulator] Loaded existing CRDT state for projects`);
+  return doc;
+}
+
+// ==================== Shared Helpers ====================
+
+/**
+ * Build a CRDT log file buffer from a Yjs update
+ * Binary format: Magic(NCLG) + Version(0x01) + Record(varint-len + 8-byte timestamp + varint seq + data)
+ */
+function buildCRDTLogFile(update: Uint8Array, timestamp: number, sequenceNumber: number): Buffer {
+  const magic = Buffer.from('NCLG');
+  const version = Buffer.from([0x01]);
+
+  const timestampBuf = Buffer.alloc(8);
+  timestampBuf.writeBigInt64BE(BigInt(timestamp));
+
+  const seqVarint = encodeVarint(sequenceNumber);
+  const recordPayload = Buffer.concat([timestampBuf, seqVarint, Buffer.from(update)]);
+  const recordLenVarint = encodeVarint(recordPayload.length);
+
+  return Buffer.concat([magic, version, recordLenVarint, recordPayload]);
+}
+
+/**
+ * Parse a CRDT log file buffer and apply all records to a Y.Doc
+ */
+function applyLogFileToDoc(doc: Y.Doc, data: Buffer): void {
+  let offset = 5; // Skip magic (4) + version (1)
+
+  while (offset < data.length) {
+    const { value: recordLength, bytesRead: lenBytes } = decodeVarint(data, offset);
+    offset += lenBytes;
+
+    if (offset + recordLength > data.length) break;
+
+    // Skip timestamp (8 bytes)
+    offset += 8;
+
+    // Skip sequence (varint)
+    const { bytesRead: seqBytes } = decodeVarint(data, offset);
+    offset += seqBytes;
+
+    // Read update bytes
+    const updateLength = recordLength - 8 - seqBytes;
+    const updateData = data.subarray(offset, offset + updateLength);
+    offset += updateLength;
+
+    try {
+      Y.applyUpdate(doc, updateData);
+    } catch {
+      // Skip invalid updates
+    }
+  }
 }
 
 // Helper: Decode a varint

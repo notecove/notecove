@@ -1,6 +1,6 @@
 # iOS Sync Audit - Implementation Plan
 
-**Overall Progress:** `33%`
+**Overall Progress:** `44%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -48,11 +48,14 @@ This audit found a critical bug: the iOS bridge is missing `createLogFileFromUpd
 
 ### Phase 3: Multiprocess iOS↔Desktop E2E Sync Tests
 
-- [ ] 🟥 **Step 4: Extend iOS test infrastructure for full E2E**
-  - [ ] 🟥 Enhance `ios-app-controller.ts` if needed for bidirectional sync testing
-  - [ ] 🟥 Enhance `ios-simulator.ts` to cover folders, projects, notes (currently only tasks)
-  - [ ] 🟥 Add note/folder/project CRDT creation helpers (like existing `createTaskDoc`/`writeTaskCRDTLog`)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 4: Extend iOS test infrastructure for full E2E**
+  - [x] 🟩 Enhance `ios-simulator.ts` with note helpers: `createNoteDoc`, `writeNoteCRDTLog`, `simulateIOSCreateNote`, `simulateIOSEditNote`, `removeNoteFiles`
+  - [x] 🟩 Enhance `ios-simulator.ts` with folder helpers: `createFolderTreeDoc`, `writeFolderCRDTLog`, `simulateIOSCreateFolder`, `simulateIOSRenameFolder`, `simulateIOSSoftDeleteFolder`, `loadExistingFolderDoc` (non-sharded SD-level path: `folders/logs/`)
+  - [x] 🟩 Enhance `ios-simulator.ts` with project helpers: `createProjectsDoc`, `writeProjectsCRDTLog`, `simulateIOSCreateProject`, `loadExistingProjectsDoc` (non-sharded SD-level path: `projects/logs/`)
+  - [x] 🟩 Refactored shared binary format helpers: `buildCRDTLogFile`, `applyLogFileToDoc` (DRY refactor of existing code)
+  - [x] 🟩 TypeScript compiles clean
+  - [x] 🟩 `ios-app-controller.ts` not modified (sufficient for current needs)
+  - [x] 🟩 Update PLAN.md
 
 - [ ] 🟥 **Step 5: iOS↔Desktop folder sync E2E tests**
   - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-folder-sync.spec.ts`
