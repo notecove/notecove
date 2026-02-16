@@ -29,7 +29,6 @@ import {
   type InspectorFileType,
 } from '../../storage-inspector';
 import { getSelectedProfileMode } from '../../profile-state';
-import type { SqliteDatabase } from '../../database';
 
 // Re-export AppStateKey for use in the handlers
 const AppStateKeys = {

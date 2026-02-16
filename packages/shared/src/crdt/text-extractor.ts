@@ -6,7 +6,7 @@
  */
 
 import * as Y from 'yjs';
-import { TASK_LINK_PATTERN } from '../utils/task-link-patterns';
+import { TASK_LINK_PATTERN } from '../utils/task-link-patterns.js';
 
 /**
  * Extract plain text from an XmlText node without formatting tags.

@@ -86,9 +86,10 @@ test.beforeEach(async () => {
       for (const note of notes) {
         await window.electronAPI.note.delete(note.id);
       }
-      // Clean up tasks
+      // Clean up tasks (must soft-delete before permanent delete)
       const tasks = await window.electronAPI.task.listByProject(pid);
       for (const task of tasks) {
+        await window.electronAPI.task.delete(task.id);
         await window.electronAPI.task.permanentDelete(task.id);
       }
     },

@@ -507,8 +507,8 @@ test.describe('Project Window Search', () => {
     // Verify search query is still in input
     await expect(searchInput).toHaveValue('Target');
 
-    // Verify only target task is shown
-    expect(await projectWindow.locator('[data-testid^="task-card-"]').count()).toBe(1);
+    // Verify only target task is shown (list view uses data-testid="task-card" without ID suffix)
+    expect(await projectWindow.locator('[data-testid^="task-card"]').count()).toBe(1);
 
     // Close project window
     await projectWindow.close();

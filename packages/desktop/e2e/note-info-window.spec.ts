@@ -3,6 +3,9 @@
  *
  * Tests the Note Info window functionality that displays comprehensive
  * information about a note in a separate window.
+ *
+ * Note: "Note Info" was removed from the context menu (see plans/remove-context-menu-items).
+ * These tests open Note Info via the renderer API (window.electronAPI.window.openNoteInfo).
  */
 
 import { test, expect, _electron as electron } from '@playwright/test';
@@ -19,6 +22,34 @@ import { join } from 'path';
  */
 async function getFirstWindow(app: ElectronApplication): Promise<Page> {
   return app.firstWindow();
+}
+
+/**
+ * Open Note Info window for the currently selected note via the renderer API.
+ * Returns the note ID that was used.
+ */
+async function openNoteInfoForSelectedNote(page: Page): Promise<string> {
+  const noteId = await page.evaluate(async () => {
+    // Get the currently selected note ID from the app state
+    const notesList = document.querySelector('#middle-panel [data-testid="notes-list"]');
+    const selectedNote = notesList?.querySelector('li.Mui-selected, li[class*="selected"]');
+    const id = selectedNote?.getAttribute('data-note-id');
+    if (!id) {
+      // Fallback: get the first note's ID
+      const firstNote = notesList?.querySelector('li');
+      const firstId = firstNote?.getAttribute('data-note-id');
+      if (!firstId) throw new Error('No notes found');
+      return firstId;
+    }
+    return id;
+  });
+
+  // Open Note Info via the renderer API
+  await page.evaluate(async (id) => {
+    await (window as any).electronAPI.window.openNoteInfo(id);
+  }, noteId);
+
+  return noteId;
 }
 
 let electronApp: ElectronApplication;
@@ -77,30 +108,7 @@ test.afterEach(async () => {
 });
 
 test.describe('Note Info Window', () => {
-  test('should have "Note Info" option in context menu', async () => {
-    // Create a note first
-    const createButton = page.locator('#middle-panel button[title="Create note"]');
-    await createButton.click();
-    await page.waitForTimeout(1000);
-
-    // Wait for note to appear in the list
-    const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
-    const firstNote = notesList.locator('li').first();
-    await expect(firstNote).toBeVisible();
-
-    // Right-click the note
-    await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
-
-    // Context menu should appear with "Note Info" option
-    const noteInfoOption = page.locator('[role="menuitem"]:has-text("Note Info")');
-    await expect(noteInfoOption).toBeVisible();
-
-    // Close menu by pressing Escape
-    await page.keyboard.press('Escape');
-  });
-
-  test('should open Note Info window from context menu', async () => {
+  test('should open Note Info window via API', async () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -112,15 +120,14 @@ test.describe('Note Info Window', () => {
     await editor.type('Test note content for info');
     await page.waitForTimeout(1500);
 
-    // Right-click the note
+    // Select the note
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
-    await firstNote.click({ button: 'right' });
+    await firstNote.click();
     await page.waitForTimeout(500);
 
-    // Click "Note Info" option
-    const noteInfoOption = page.locator('[role="menuitem"]:has-text("Note Info")');
-    await noteInfoOption.click();
+    // Open Note Info via API
+    await openNoteInfoForSelectedNote(page);
     await page.waitForTimeout(1000);
 
     // A new window should open
@@ -181,14 +188,13 @@ test.describe('Note Info Window', () => {
     await editor.type('Note info test content');
     await page.waitForTimeout(1500);
 
-    // Open Note Info window
+    // Select the note and open Note Info via API
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
-    await firstNote.click({ button: 'right' });
+    await firstNote.click();
     await page.waitForTimeout(500);
 
-    const noteInfoOption = page.locator('[role="menuitem"]:has-text("Note Info")');
-    await noteInfoOption.click();
+    await openNoteInfoForSelectedNote(page);
     await page.waitForTimeout(1000);
 
     // Get the Note Info window
@@ -215,14 +221,13 @@ test.describe('Note Info Window', () => {
     await createButton.click();
     await page.waitForTimeout(1000);
 
-    // Open Note Info window
+    // Select the note and open Note Info via API
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
-    await firstNote.click({ button: 'right' });
+    await firstNote.click();
     await page.waitForTimeout(500);
 
-    const noteInfoOption = page.locator('[role="menuitem"]:has-text("Note Info")');
-    await noteInfoOption.click();
+    await openNoteInfoForSelectedNote(page);
     await page.waitForTimeout(1000);
 
     // Get the Note Info window
@@ -265,14 +270,13 @@ test.describe('Note Info Window', () => {
     await createButton.click();
     await page.waitForTimeout(1000);
 
-    // Open Note Info window
+    // Select the note and open Note Info via API
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
-    await firstNote.click({ button: 'right' });
+    await firstNote.click();
     await page.waitForTimeout(500);
 
-    const noteInfoOption = page.locator('[role="menuitem"]:has-text("Note Info")');
-    await noteInfoOption.click();
+    await openNoteInfoForSelectedNote(page);
     await page.waitForTimeout(1000);
 
     // Get the Note Info window
@@ -312,22 +316,24 @@ test.describe('Note Info Window', () => {
     await editor.type('Second note');
     await page.waitForTimeout(1500);
 
-    // Open Note Info for first note
+    // Open Note Info for second note (most recently created, currently selected)
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
-    const firstNote = notesList.locator('li').first();
-    await firstNote.click({ button: 'right' });
+    const firstListItem = notesList.locator('li').first();
+    await firstListItem.click();
     await page.waitForTimeout(500);
-    await page.locator('[role="menuitem"]:has-text("Note Info")').click();
+
+    await openNoteInfoForSelectedNote(page);
     await page.waitForTimeout(1000);
 
     const afterFirstWindowCount = electronApp.windows().length;
     expect(afterFirstWindowCount).toBe(2);
 
-    // Open Note Info for second note
-    const secondNote = notesList.locator('li').nth(1);
-    await secondNote.click({ button: 'right' });
+    // Open Note Info for the other note
+    const secondListItem = notesList.locator('li').nth(1);
+    await secondListItem.click();
     await page.waitForTimeout(500);
-    await page.locator('[role="menuitem"]:has-text("Note Info")').click();
+
+    await openNoteInfoForSelectedNote(page);
     await page.waitForTimeout(1000);
 
     // Should now have 3 windows (main + 2 Note Info)

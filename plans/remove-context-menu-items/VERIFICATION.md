@@ -2,9 +2,9 @@
 
 ## Automated Testing
 
-| Strategy  | Tests                                                                                    | Status   |
-| --------- | ---------------------------------------------------------------------------------------- | -------- |
-| E2E Tests | Existing `note-context-menu.spec.ts` - other tests continue to verify context menu works | 🟩 Done  |
+| Strategy  | Tests                                                                                    | Status  |
+| --------- | ---------------------------------------------------------------------------------------- | ------- |
+| E2E Tests | Existing `note-context-menu.spec.ts` - other tests continue to verify context menu works | 🟩 Done |
 
 After removing the "New Note" and "Note Info" menu items, the remaining E2E tests in `note-context-menu.spec.ts` verify:
 
