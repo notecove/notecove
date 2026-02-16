@@ -176,7 +176,8 @@ test.describe('Attachment Restore Flow', () => {
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
 
     // Create minimal test video
-    const base64MP4 = 'AAAAGGZ0eXBpc29tAAACAGlzb21pc28yYXZjMQAAAAhmcmVlAAAAE21kYXQAAAAKSEVMTE8gTVA0';
+    const base64MP4 =
+      'AAAAGGZ0eXBpc29tAAACAGlzb21pc28yYXZjMQAAAAhmcmVlAAAAE21kYXQAAAAKSEVMTE8gTVA0';
     const testVideoData = Buffer.from(base64MP4, 'base64');
     const tempDir = mkdtempSync(join(tmpdir(), 'notecove-video-test-'));
     const videoPath = join(tempDir, 'test-video.mp4');
@@ -268,7 +269,8 @@ test.describe('Attachment Restore Flow', () => {
     const pdfAttachmentId = pdfResult.attachmentId;
 
     // Add video
-    const base64MP4 = 'AAAAGGZ0eXBpc29tAAACAGlzb21pc28yYXZjMQAAAAhmcmVlAAAAE21kYXQAAAAKSEVMTE8gTVA0';
+    const base64MP4 =
+      'AAAAGGZ0eXBpc29tAAACAGlzb21pc28yYXZjMQAAAAhmcmVlAAAAE21kYXQAAAAKSEVMTE8gTVA0';
     const testVideoData = Buffer.from(base64MP4, 'base64');
     const tempDir = mkdtempSync(join(tmpdir(), 'notecove-video-test-'));
     const videoPath = join(tempDir, 'test-video.mp4');
