@@ -334,16 +334,26 @@ extension CRDTManager {
 
         // Extract task info using the bridge method
         NSLog("[CRDTManager+Tasks] Calling extractTaskInfo for task: \(taskId)")
+
+        // Check for any pending JS exception from earlier operations
+        if let preException = jsContext?.exception {
+            NSLog("[CRDTManager+Tasks] Pre-existing JS exception: \(preException.toString() ?? "unknown")")
+            jsContext?.exception = nil
+        }
+
         guard let result = bridge.invokeMethod("extractTaskInfo", withArguments: [taskId]) else {
             NSLog("[CRDTManager+Tasks] ERROR: extractTaskInfo returned nil")
             if let exception = jsContext?.exception {
-                NSLog("[CRDTManager+Tasks] JavaScript exception: \(exception.toString() ?? "unknown")")
+                let message = exception.objectForKeyedSubscript("message")?.toString() ?? exception.toString() ?? "unknown"
+                NSLog("[CRDTManager+Tasks] JavaScript exception message: \(message)")
+                jsContext?.exception = nil
             }
             throw CRDTError.noteNotOpen(taskId)
         }
 
         if let exception = jsContext?.exception {
-            let message = exception.toString() ?? "Unknown error"
+            let message = exception.objectForKeyedSubscript("message")?.toString() ?? exception.toString() ?? "Unknown error"
+            NSLog("[CRDTManager+Tasks] Post-call JS exception: \(message)")
             jsContext?.exception = nil
             bridge.invokeMethod("closeNote", withArguments: [taskId])
             throw CRDTError.javaScriptError(message)
@@ -684,6 +694,9 @@ extension CRDTManager {
         // Save the update to disk
         try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
 
+        // Update database cache so UI updates immediately
+        try DatabaseManager.shared.updateTaskTitle(id: taskId, title: title)
+
         // Close task if we opened it
         if !wasOpen {
             closeTask(taskId: taskId)
@@ -731,6 +744,9 @@ extension CRDTManager {
         // Save the update to disk
         try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
 
+        // Update database cache so UI updates immediately
+        try DatabaseManager.shared.updateTaskState(id: taskId, stateId: stateId)
+
         // Close task if we opened it
         if !wasOpen {
             closeTask(taskId: taskId)
@@ -777,6 +793,9 @@ extension CRDTManager {
 
         // Save the update to disk
         try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Update database cache so UI updates immediately
+        try DatabaseManager.shared.updateTaskPriority(id: taskId, priority: priority)
 
         // Close task if we opened it
         if !wasOpen {
@@ -826,6 +845,9 @@ extension CRDTManager {
         // Save the update to disk
         try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
 
+        // Update database cache so UI updates immediately
+        try DatabaseManager.shared.updateTaskType(id: taskId, typeId: typeId)
+
         // Close task if we opened it
         if !wasOpen {
             closeTask(taskId: taskId)
@@ -874,6 +896,9 @@ extension CRDTManager {
         // Save the update to disk
         try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
 
+        // Update database cache so UI updates immediately
+        try DatabaseManager.shared.updateTaskColor(id: taskId, color: color)
+
         // Close task if we opened it
         if !wasOpen {
             closeTask(taskId: taskId)
@@ -921,6 +946,9 @@ extension CRDTManager {
 
         // Save the update to disk
         try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Update database cache so UI updates immediately
+        try DatabaseManager.shared.updateTaskParent(id: taskId, parentTaskId: parentTaskId)
 
         // Close task if we opened it
         if !wasOpen {
@@ -1069,6 +1097,97 @@ extension CRDTManager {
         }
 
         print("[CRDTManager] Added discovered from \(sourceTaskId) to task \(taskId)")
+    }
+
+    /// Remove a "discovered from" relationship
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - sourceTaskId: The source task ID to remove
+    /// - Throws: CRDTError if update fails
+    func removeDiscoveredFromTask(taskId: String, sourceTaskId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId: taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to remove discovered from
+        guard let result = bridge.invokeMethod("removeDiscoveredFromTask", withArguments: [taskId, sourceTaskId]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to remove discovered from task")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Removed discovered from \(sourceTaskId) from task \(taskId)")
+    }
+
+    /// Get relationship IDs for a task (blockers and discovered-from)
+    /// - Parameter taskId: The task ID
+    /// - Returns: Tuple of blocker IDs and discovered-from IDs
+    /// - Throws: CRDTError if retrieval fails
+    func getTaskRelationships(taskId: String) throws -> (blockerIds: [String], discoveredFromIds: [String]) {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId: taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        // Call bridge method to get relationships
+        guard let result = bridge.invokeMethod("getTaskRelationships", withArguments: [taskId]),
+              let dict = result.toDictionary() as? [String: Any] else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to get task relationships")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        let blockerIds = dict["blockerIds"] as? [String] ?? []
+        let discoveredFromIds = dict["discoveredFromIds"] as? [String] ?? []
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        return (blockerIds, discoveredFromIds)
     }
 }
 

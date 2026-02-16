@@ -15,13 +15,25 @@ import { openProjectsDocs } from './state.js';
  * Create a new projects document.
  */
 export function createProjectsDoc(sdId: string): void {
-  // If already open, just return (idempotent)
-  if (openProjectsDocs.has(sdId)) {
-    return;
-  }
+  console.log(`[createProjectsDoc] Called with sdId: ${sdId}`);
+  try {
+    // If already open, just return (idempotent)
+    if (openProjectsDocs.has(sdId)) {
+      console.log(`[createProjectsDoc] ProjectsDoc already open for sdId: ${sdId}`);
+      return;
+    }
 
-  const projectsDoc = ProjectsDoc.create(sdId);
-  openProjectsDocs.set(sdId, projectsDoc);
+    console.log(`[createProjectsDoc] Creating new ProjectsDoc for sdId: ${sdId}`);
+    const projectsDoc = ProjectsDoc.create(sdId);
+    console.log(`[createProjectsDoc] ProjectsDoc.create returned:`, projectsDoc);
+
+    openProjectsDocs.set(sdId, projectsDoc);
+    console.log(`[createProjectsDoc] ProjectsDoc created and added to map. Total docs: ${openProjectsDocs.size}`);
+    console.log(`[createProjectsDoc] Verification - has(sdId): ${openProjectsDocs.has(sdId)}`);
+  } catch (error) {
+    console.error(`[createProjectsDoc] ERROR:`, error);
+    throw error;
+  }
 }
 
 /**
@@ -276,6 +288,459 @@ export function extractProjects(sdId: string): ProjectsInfo {
   });
 
   return { projects };
+}
+
+/**
+ * Create a new project with states, types, and boards.
+ */
+export function createProject(
+  sdId: string,
+  projectId: string,
+  name: string,
+  slugPrefix: string,
+  defaultFolderId: string | null,
+  states: Array<{ id: string; name: string; color: string; isTerminal: boolean; order: number }>,
+  types: Array<{ id: string; name: string; icon: string | null; order: number }>,
+  boards: Array<{
+    id: string;
+    name: string;
+    columns: Array<{
+      id: string;
+      name: string;
+      stateId: string;
+      filter: string | null;
+      color: string | null;
+      order: number;
+    }>;
+  }>
+): string {
+  try {
+    console.log(`[createProject] Called with sdId: ${sdId}, projectId: ${projectId}`);
+    console.log(`[createProject] openProjectsDocs.size: ${openProjectsDocs.size}`);
+    console.log(`[createProject] openProjectsDocs.has(sdId): ${openProjectsDocs.has(sdId)}`);
+
+    // Debug: log all keys in the map
+    console.log(`[createProject] All keys in openProjectsDocs:`, Array.from(openProjectsDocs.keys()));
+
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      const errorMsg = `ProjectsDoc for SD ${sdId} is not open. Available: ${Array.from(openProjectsDocs.keys()).join(', ')}`;
+      console.error(`[createProject] ERROR: ${errorMsg}`);
+      return `ERROR:${errorMsg}`;
+    }
+    console.log(`[createProject] Found ProjectsDoc for sdId: ${sdId}`);
+
+  const now = Date.now();
+
+  // Create project data
+  const projectData = {
+    id: projectId,
+    name,
+    slugPrefix,
+    sdId,
+    defaultFolderId,
+    deleted: false,
+    created: now,
+    modified: now,
+    states,
+    types,
+    boards,
+  };
+
+  // Create project in CRDT
+  projectsDoc.createProjectFromData(projectData);
+
+  // Return update as base64
+  const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  } catch (error) {
+    console.error(`[createProject] Caught error:`, error);
+    return `ERROR:${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+/**
+ * Update project metadata.
+ */
+export function updateProject(
+  sdId: string,
+  projectId: string,
+  name?: string,
+  slugPrefix?: string,
+  defaultFolderId?: string | null
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+  if (!metadataMap) {
+    throw new Error(`Project ${projectId} has no metadata`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    if (name !== undefined) {
+      metadataMap.set('name', name);
+    }
+    if (slugPrefix !== undefined) {
+      metadataMap.set('slugPrefix', slugPrefix);
+    }
+    if (defaultFolderId !== undefined) {
+      metadataMap.set('defaultFolderId', defaultFolderId);
+    }
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Add a state to a project.
+ */
+export function addProjectState(
+  sdId: string,
+  projectId: string,
+  stateId: string,
+  name: string,
+  color: string,
+  isTerminal: boolean,
+  order: number
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const statesArray = projectMap.get('states') as Y.Array<Y.Map<unknown>>;
+  if (!statesArray) {
+    throw new Error(`Project ${projectId} has no states array`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    const stateMap = new Y.Map<unknown>();
+    stateMap.set('id', stateId);
+    stateMap.set('name', name);
+    stateMap.set('color', color);
+    stateMap.set('isTerminal', isTerminal);
+    stateMap.set('order', order);
+    statesArray.push([stateMap]);
+
+    // Update modified timestamp
+    const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Add a type to a project.
+ */
+export function addProjectType(
+  sdId: string,
+  projectId: string,
+  typeId: string,
+  name: string,
+  icon: string | null,
+  order: number
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const typesArray = projectMap.get('types') as Y.Array<Y.Map<unknown>>;
+  if (!typesArray) {
+    throw new Error(`Project ${projectId} has no types array`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    const typeMap = new Y.Map<unknown>();
+    typeMap.set('id', typeId);
+    typeMap.set('name', name);
+    if (icon !== null) {
+      typeMap.set('icon', icon);
+    }
+    typeMap.set('order', order);
+    typesArray.push([typeMap]);
+
+    // Update modified timestamp
+    const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Delete a project (soft delete).
+ */
+export function deleteProject(sdId: string, projectId: string): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+  if (!metadataMap) {
+    throw new Error(`Project ${projectId} has no metadata`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    metadataMap.set('deleted', true);
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Update a state in a project.
+ */
+export function updateProjectState(
+  sdId: string,
+  projectId: string,
+  stateId: string,
+  name?: string,
+  color?: string,
+  isTerminal?: boolean,
+  order?: number
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const statesArray = projectMap.get('states') as Y.Array<Y.Map<unknown>>;
+  if (!statesArray) {
+    throw new Error(`Project ${projectId} has no states array`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    // Find the state by ID
+    for (let i = 0; i < statesArray.length; i++) {
+      const stateMap = statesArray.get(i);
+      if (stateMap.get('id') === stateId) {
+        if (name !== undefined) stateMap.set('name', name);
+        if (color !== undefined) stateMap.set('color', color);
+        if (isTerminal !== undefined) stateMap.set('isTerminal', isTerminal);
+        if (order !== undefined) stateMap.set('order', order);
+        break;
+      }
+    }
+
+    // Update modified timestamp
+    const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Remove a state from a project.
+ */
+export function removeProjectState(sdId: string, projectId: string, stateId: string): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const statesArray = projectMap.get('states') as Y.Array<Y.Map<unknown>>;
+  if (!statesArray) {
+    throw new Error(`Project ${projectId} has no states array`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    // Find and remove the state by ID
+    for (let i = 0; i < statesArray.length; i++) {
+      const stateMap = statesArray.get(i);
+      if (stateMap.get('id') === stateId) {
+        statesArray.delete(i, 1);
+        break;
+      }
+    }
+
+    // Update modified timestamp
+    const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Update a type in a project.
+ */
+export function updateProjectType(
+  sdId: string,
+  projectId: string,
+  typeId: string,
+  name?: string,
+  icon?: string | null,
+  order?: number
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const typesArray = projectMap.get('types') as Y.Array<Y.Map<unknown>>;
+  if (!typesArray) {
+    throw new Error(`Project ${projectId} has no types array`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    // Find the type by ID
+    for (let i = 0; i < typesArray.length; i++) {
+      const typeMap = typesArray.get(i);
+      if (typeMap.get('id') === typeId) {
+        if (name !== undefined) typeMap.set('name', name);
+        if (icon !== undefined) {
+          if (icon === null) {
+            typeMap.delete('icon');
+          } else {
+            typeMap.set('icon', icon);
+          }
+        }
+        if (order !== undefined) typeMap.set('order', order);
+        break;
+      }
+    }
+
+    // Update modified timestamp
+    const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Remove a type from a project.
+ */
+export function removeProjectType(sdId: string, projectId: string, typeId: string): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const typesArray = projectMap.get('types') as Y.Array<Y.Map<unknown>>;
+  if (!typesArray) {
+    throw new Error(`Project ${projectId} has no types array`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    // Find and remove the type by ID
+    for (let i = 0; i < typesArray.length; i++) {
+      const typeMap = typesArray.get(i);
+      if (typeMap.get('id') === typeId) {
+        typesArray.delete(i, 1);
+        break;
+      }
+    }
+
+    // Update modified timestamp
+    const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Restore a deleted project.
+ */
+export function restoreProject(sdId: string, projectId: string): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  const projectsMap = projectsDoc.doc.getMap('projects');
+  const projectMap = projectsMap.get(projectId) as Y.Map<unknown> | undefined;
+
+  if (!projectMap) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+  if (!metadataMap) {
+    throw new Error(`Project ${projectId} has no metadata`);
+  }
+
+  projectsDoc.doc.transact(() => {
+    metadataMap.set('deleted', false);
+    metadataMap.set('modified', Date.now());
+  });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
 }
 
 /**

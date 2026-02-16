@@ -1028,10 +1028,20 @@ final class DatabaseManager: ObservableObject {
     /// Clear all cached data (for re-sync from CRDT)
     func clearCache() throws {
         try pool.write { db in
+            // Delete tasks first (foreign key constraint)
+            try db.execute(sql: "DELETE FROM tasks")
             try db.execute(sql: "DELETE FROM notes")
             try db.execute(sql: "DELETE FROM folders")
+            // Clear projects and related tables
+            try db.execute(sql: "DELETE FROM project_boards")
+            try db.execute(sql: "DELETE FROM project_board_columns")
+            try db.execute(sql: "DELETE FROM project_types")
+            try db.execute(sql: "DELETE FROM project_states")
+            try db.execute(sql: "DELETE FROM projects")
+            // Clear sync state
             try db.execute(sql: "DELETE FROM note_sync_state")
             try db.execute(sql: "DELETE FROM folder_sync_state")
+            try db.execute(sql: "DELETE FROM projects_sync_state")
         }
     }
 
@@ -1383,25 +1393,27 @@ final class DatabaseManager: ObservableObject {
                 // Insert note record
                 try db.execute(sql: """
                     INSERT INTO notes (id, sd_id, title, folder_id, created, modified, deleted, pinned, content_preview, content_text)
-                    VALUES (?, ?, ?, ?, ?, ?, 0, 0, '', '')
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', '')
                 """, arguments: [
                     task.id,
                     task.sdId,
                     task.title,
                     task.folderId,
                     Int64(task.createdAt.timeIntervalSince1970 * 1000),
-                    Int64(task.modifiedAt.timeIntervalSince1970 * 1000)
+                    Int64(task.modifiedAt.timeIntervalSince1970 * 1000),
+                    task.deleted ? 1 : 0
                 ])
             } else {
-                // Update note record
+                // Update note record including deleted status
                 try db.execute(sql: """
                     UPDATE notes
-                    SET title = ?, folder_id = ?, modified = ?
+                    SET title = ?, folder_id = ?, modified = ?, deleted = ?
                     WHERE id = ?
                 """, arguments: [
                     task.title,
                     task.folderId,
                     Int64(task.modifiedAt.timeIntervalSince1970 * 1000),
+                    task.deleted ? 1 : 0,
                     task.id
                 ])
             }
@@ -1435,6 +1447,104 @@ final class DatabaseManager: ObservableObject {
                 task.blockerCount,
                 task.discoveredFromCount
             ])
+        }
+    }
+
+    /// Update a task's state in the database cache
+    /// Called after CRDT update to keep UI in sync
+    func updateTaskState(id: String, stateId: String) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE tasks
+                SET state_id = ?
+                WHERE id = ?
+            """, arguments: [stateId, id])
+
+            // Also update the modified timestamp on the note
+            try db.execute(sql: """
+                UPDATE notes
+                SET modified = ?
+                WHERE id = ?
+            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+        }
+    }
+
+    /// Update a task's priority in the database cache
+    func updateTaskPriority(id: String, priority: Int?) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE tasks
+                SET priority = ?
+                WHERE id = ?
+            """, arguments: [priority, id])
+
+            try db.execute(sql: """
+                UPDATE notes
+                SET modified = ?
+                WHERE id = ?
+            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+        }
+    }
+
+    /// Update a task's type in the database cache
+    func updateTaskType(id: String, typeId: String?) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE tasks
+                SET type_id = ?
+                WHERE id = ?
+            """, arguments: [typeId, id])
+
+            try db.execute(sql: """
+                UPDATE notes
+                SET modified = ?
+                WHERE id = ?
+            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+        }
+    }
+
+    /// Update a task's color in the database cache
+    func updateTaskColor(id: String, color: String?) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE tasks
+                SET color = ?
+                WHERE id = ?
+            """, arguments: [color, id])
+
+            try db.execute(sql: """
+                UPDATE notes
+                SET modified = ?
+                WHERE id = ?
+            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+        }
+    }
+
+    /// Update a task's title in the database cache
+    func updateTaskTitle(id: String, title: String) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE notes
+                SET title = ?, modified = ?
+                WHERE id = ?
+            """, arguments: [title, Int64(Date().timeIntervalSince1970 * 1000), id])
+        }
+    }
+
+    /// Update a task's parent in the database cache
+    func updateTaskParent(id: String, parentTaskId: String?) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE tasks
+                SET parent_task_id = ?
+                WHERE id = ?
+            """, arguments: [parentTaskId, id])
+
+            try db.execute(sql: """
+                UPDATE notes
+                SET modified = ?
+                WHERE id = ?
+            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
         }
     }
 

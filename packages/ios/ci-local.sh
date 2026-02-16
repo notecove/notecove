@@ -35,6 +35,17 @@ else
 fi
 echo -e "${BLUE}========================================${NC}\n"
 
+# Step 0: Rebuild iOS Bridge Bundle
+echo -e "${BLUE}📋 Step 0: Rebuilding iOS bridge bundle...${NC}"
+cd ../shared
+if pnpm build:ios; then
+  echo -e "${GREEN}✅ iOS bridge bundle rebuilt and copied${NC}\n"
+else
+  echo -e "${RED}❌ Failed to rebuild iOS bridge bundle${NC}\n"
+  exit 1
+fi
+cd ../ios
+
 # Step 1: SwiftLint
 echo -e "${BLUE}📋 Step 1/3: Running SwiftLint...${NC}"
 if which swiftlint >/dev/null; then

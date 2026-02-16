@@ -1141,6 +1141,35 @@ final class StorageDirectoryManager: ObservableObject {
             }
         }
     }
+
+    // MARK: - Test Helpers
+
+    /// Register a test storage directory (for UI testing only)
+    /// This bypasses normal validation and bookmark creation
+    func registerTestDirectory(at url: URL, id: String, name: String) {
+        let info = StorageDirectoryInfo(id: id, type: "local", url: url, name: name)
+
+        // Check if already registered
+        if !registeredDirectories.contains(where: { $0.id == id }) {
+            registeredDirectories.append(info)
+            hasStorageDirectories = true
+
+            // Also save to database
+            try? DatabaseManager.shared.upsertStorageDir(StorageDirRecord(
+                id: id,
+                name: name,
+                path: url.path,
+                uuid: nil,
+                created: Int64(Date().timeIntervalSince1970 * 1000),
+                isActive: true
+            ))
+
+            NSLog("[StorageDirectoryManager] Registered test directory: \(name) (\(id))")
+        }
+
+        // Set as active/focused (this also sets hasAccess = true)
+        setFocusedDirectory(id: id)
+    }
 }
 
 // MARK: - Supporting Types

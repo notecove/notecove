@@ -2,6 +2,11 @@ import Foundation
 
 // MARK: - CRDT Bridge Types
 
+/// Collection of projects from CRDT
+struct ProjectsInfo {
+    let projects: [ProjectInfo]
+}
+
 /// Project metadata from CRDT (matches TypeScript ProjectsInfo interface)
 struct ProjectInfo: Identifiable, Codable {
     let id: String

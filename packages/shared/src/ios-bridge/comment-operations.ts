@@ -5,7 +5,6 @@
  */
 
 import * as Y from 'yjs';
-import { NoteDoc } from '../crdt/index.js';
 import { generateCompactId } from '../utils/uuid-encoding.js';
 import type {
   SerializedCommentThread,
@@ -26,16 +25,14 @@ import { openNotes } from './state.js';
  */
 export function getCommentThreads(noteId: string): SerializedCommentThread[] {
   console.log('[ios-bridge] getCommentThreads called for note:', noteId);
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     console.log('[ios-bridge] getCommentThreads: note not open');
     throw new Error(`Note ${noteId} is not open`);
   }
-  const noteDoc = new NoteDoc(noteId, ydoc);
 
   // Debug: check comments map size directly
-  const commentsMap = ydoc.getMap('comments');
-  console.log('[ios-bridge] getCommentThreads: comments Y.Map size:', commentsMap.size);
+  console.log('[ios-bridge] getCommentThreads: comments Y.Map size:', noteDoc.comments.size);
 
   const threads = noteDoc.getCommentThreads();
   console.log('[ios-bridge] getCommentThreads: found', threads.length, 'threads');
@@ -54,11 +51,10 @@ export function getCommentThreads(noteId: string): SerializedCommentThread[] {
  * Get all replies for a comment thread.
  */
 export function getCommentReplies(noteId: string, threadId: string): SerializedCommentReply[] {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
-  const noteDoc = new NoteDoc(noteId, ydoc);
   const replies = noteDoc.getReplies(threadId);
   return replies.map(serializeCommentReply);
 }
@@ -67,11 +63,10 @@ export function getCommentReplies(noteId: string, threadId: string): SerializedC
  * Get all reactions for a comment thread.
  */
 export function getCommentReactions(noteId: string, threadId: string): SerializedCommentReaction[] {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
-  const noteDoc = new NoteDoc(noteId, ydoc);
   const reactions = noteDoc.getReactions(threadId);
   return reactions.map(serializeCommentReaction);
 }
@@ -84,23 +79,22 @@ export function addCommentThread(
   thread: Omit<SerializedCommentThread, 'id'>
 ): { threadId: string; updateBase64: string } {
   console.log('[ios-bridge] addCommentThread: noteId=', noteId);
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     console.log('[ios-bridge] addCommentThread: note not open');
     throw new Error(`Note ${noteId} is not open`);
   }
   console.log('[ios-bridge] addCommentThread: note is open, deserializing thread');
   // Capture state vector before mutation for delta encoding
-  const sv = Y.encodeStateVector(ydoc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, ydoc);
   const deserialized = deserializeCommentThread(thread);
   console.log('[ios-bridge] addCommentThread: adding thread to NoteDoc');
   const threadId = noteDoc.addCommentThread(deserialized);
   console.log('[ios-bridge] addCommentThread: created threadId=', threadId);
 
   // Get only the delta (not full state)
-  const update = Y.encodeStateAsUpdate(ydoc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { threadId, updateBase64 };
@@ -116,17 +110,16 @@ export function updateCommentThread(
     Pick<SerializedCommentThread, 'content' | 'resolved' | 'resolvedBy' | 'resolvedAt'>
   >
 ): string {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
   // Capture state vector before mutation for delta encoding
-  const sv = Y.encodeStateVector(ydoc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, ydoc);
   noteDoc.updateCommentThread(threadId, updates);
 
-  const update = Y.encodeStateAsUpdate(ydoc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 
@@ -134,18 +127,17 @@ export function updateCommentThread(
  * Delete a comment thread.
  */
 export function deleteCommentThread(noteId: string, threadId: string): string {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation for delta encoding
-  const sv = Y.encodeStateVector(ydoc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, ydoc);
   noteDoc.deleteCommentThread(threadId);
 
-  const update = Y.encodeStateAsUpdate(ydoc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 
@@ -157,20 +149,19 @@ export function addCommentReply(
   threadId: string,
   reply: Omit<SerializedCommentReply, 'id' | 'threadId'>
 ): { replyId: string; updateBase64: string } {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
   // Capture state vector before mutation for delta encoding
-  const sv = Y.encodeStateVector(ydoc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, ydoc);
   const replyId = noteDoc.addReply(threadId, {
     threadId,
     ...reply,
   });
 
-  const update = Y.encodeStateAsUpdate(ydoc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { replyId, updateBase64 };
@@ -185,18 +176,17 @@ export function updateCommentReply(
   replyId: string,
   content: string
 ): string {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation for delta encoding
-  const sv = Y.encodeStateVector(ydoc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, ydoc);
   noteDoc.updateReply(threadId, replyId, { content });
 
-  const update = Y.encodeStateAsUpdate(ydoc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 
@@ -204,18 +194,17 @@ export function updateCommentReply(
  * Delete a comment reply.
  */
 export function deleteCommentReply(noteId: string, threadId: string, replyId: string): string {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation for delta encoding
-  const sv = Y.encodeStateVector(ydoc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, ydoc);
   noteDoc.deleteReply(threadId, replyId);
 
-  const update = Y.encodeStateAsUpdate(ydoc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 
@@ -226,21 +215,20 @@ export function addCommentReaction(
   noteId: string,
   reaction: Omit<SerializedCommentReaction, 'id'>
 ): { reactionId: string; updateBase64: string } {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation for delta encoding
-  const sv = Y.encodeStateVector(ydoc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, ydoc);
   // For thread reactions, targetId is the threadId. For reply reactions, targetId is the replyId
   // and we need the thread containing it - for now we only support thread reactions
   const threadId = reaction.targetType === 'thread' ? reaction.targetId : reaction.targetId;
   const reactionId = noteDoc.addReaction(threadId, reaction);
 
-  const update = Y.encodeStateAsUpdate(ydoc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { reactionId, updateBase64 };
@@ -254,18 +242,17 @@ export function removeCommentReaction(
   threadId: string,
   reactionId: string
 ): string {
-  const ydoc = openNotes.get(noteId);
-  if (!ydoc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation for delta encoding
-  const sv = Y.encodeStateVector(ydoc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, ydoc);
   noteDoc.removeReaction(threadId, reactionId);
 
-  const update = Y.encodeStateAsUpdate(ydoc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 

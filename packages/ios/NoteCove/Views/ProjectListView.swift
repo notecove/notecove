@@ -9,6 +9,7 @@ struct ProjectListView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var observationCancellable: AnyDatabaseCancellable?
+    @State private var showingCreateProject = false
 
     @ObservedObject private var dbManager = DatabaseManager.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -38,10 +39,18 @@ struct ProjectListView: View {
                     Text("No Projects")
                         .font(.title2)
                         .foregroundStyle(.secondary)
-                    Text("Projects created on desktop will appear here")
+                    Text("Create a project to start tracking tasks")
                         .font(.subheadline)
                         .foregroundStyle(.tertiary)
                         .multilineTextAlignment(.center)
+
+                    Button {
+                        showingCreateProject = true
+                    } label: {
+                        Label("Create Project", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top, 8)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -49,10 +58,39 @@ struct ProjectListView: View {
                     NavigationLink(destination: TaskListView(project: project)) {
                         ProjectRowView(project: project)
                     }
+                    .accessibilityLabel(project.name)
+                    .accessibilityIdentifier("ProjectCell_\(project.id)")
+                    .swipeActions(edge: .trailing) {
+                        NavigationLink(destination: ProjectDetailView(project: project)) {
+                            Label("Settings", systemImage: "gear")
+                        }
+                        .tint(.blue)
+                    }
                 }
             }
         }
         .navigationTitle("Projects")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showingCreateProject = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+            }
+        }
+        .sheet(isPresented: $showingCreateProject) {
+            CreateProjectView(
+                sdId: sdId,
+                onCreated: { projectId in
+                    NSLog("[ProjectListView] Project created: \(projectId)")
+                    showingCreateProject = false
+                },
+                onCancel: {
+                    showingCreateProject = false
+                }
+            )
+        }
         .onAppear {
             NSLog("[ProjectListView] onAppear for SD: \(sdId)")
             startObservingProjects()
@@ -63,11 +101,28 @@ struct ProjectListView: View {
         }
     }
 
+    private func logToFile(_ message: String) {
+        let logFile = URL(fileURLWithPath: "/tmp/project-list-view.log")
+        let timestamped = "\(Date()): \(message)\n"
+        if FileManager.default.fileExists(atPath: logFile.path) {
+            if let handle = try? FileHandle(forWritingTo: logFile) {
+                handle.seekToEndOfFile()
+                if let data = timestamped.data(using: .utf8) {
+                    handle.write(data)
+                }
+                handle.closeFile()
+            }
+        } else {
+            try? timestamped.write(to: logFile, atomically: true, encoding: .utf8)
+        }
+    }
+
     private func startObservingProjects() {
         isLoading = true
         errorMessage = nil
         observationCancellable?.cancel()
 
+        logToFile("[ProjectListView] Starting to observe projects for SD: \(sdId)")
         NSLog("[ProjectListView] Starting to observe projects for SD: \(sdId)")
 
         let observation = dbManager.observeProjects(sdId: sdId)
@@ -81,8 +136,10 @@ struct ProjectListView: View {
                 }
             },
             onChange: { projectRecords in
+                self.logToFile("⚠️⚠️⚠️ Received \(projectRecords.count) projects from database observation")
                 NSLog("[ProjectListView] ⚠️⚠️⚠️ Received \(projectRecords.count) projects from database observation")
                 for record in projectRecords {
+                    self.logToFile("  - Project: '\(record.name)' (id: \(record.id))")
                     NSLog("[ProjectListView]   - Project: '\(record.name)' (id: \(record.id))")
                 }
                 _Concurrency.Task { @MainActor in
@@ -104,8 +161,10 @@ struct ProjectListView: View {
 
                         return project
                     }
+                    self.logToFile("⚠️⚠️⚠️ Final UI projects array has \(self.projects.count) projects")
                     NSLog("[ProjectListView] ⚠️⚠️⚠️ Final UI projects array has \(self.projects.count) projects")
                     for project in self.projects {
+                        self.logToFile("  - UI Project: '\(project.name)'")
                         NSLog("[ProjectListView]   - UI Project: '\(project.name)'")
                     }
                     self.isLoading = false
@@ -153,6 +212,7 @@ struct ProjectRowView: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
+        .accessibilityLabel(project.name)
     }
 
     /// Convert a string to a color (simple hash-based color generation)

@@ -455,6 +455,13 @@ struct TaskRowView: View {
                         }
                     }
 
+                    // Parent indicator (subtask badge)
+                    if task.parentTaskId != nil {
+                        Label("Subtask", systemImage: "arrow.up.right")
+                            .font(.caption)
+                            .foregroundStyle(.purple)
+                    }
+
                     if task.childCount > 0 {
                         Label("\(task.childCount)", systemImage: "arrow.down.right")
                             .font(.caption)

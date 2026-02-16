@@ -142,16 +142,10 @@ var __iosBridgeModule = (() => {
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // src/ios-bridge.ts
-  var ios_bridge_exports = {};
-  __export(ios_bridge_exports, {
-    createDirectory: () => createDirectory,
-    default: () => ios_bridge_default,
-    deleteFile: () => deleteFile,
-    fileExists: () => fileExists,
-    listFiles: () => listFiles,
-    readFile: () => readFile,
-    writeFile: () => writeFile
+  // src/ios-bridge/index.ts
+  var index_exports = {};
+  __export(index_exports, {
+    default: () => index_default
   });
 
   // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/map.js
@@ -8914,6 +8908,7 @@ ${err2.toString()}`);
         this.metadata.set("deleted", meta.deleted);
         this.metadata.set("pinned", meta.pinned);
         this.metadata.set("isTask", meta.isTask);
+        this.metadata.set("title", meta.title);
         this.metadata.set("projectId", meta.projectId);
         this.metadata.set("stateId", meta.stateId);
         this.metadata.set("priority", meta.priority);
@@ -8921,6 +8916,16 @@ ${err2.toString()}`);
         this.metadata.set("color", meta.color);
         this.metadata.set("parentTaskId", meta.parentTaskId);
         this.metadata.set("boardPositions", meta.boardPositions);
+        this.metadata.set("listPosition", meta.listPosition);
+        if (meta.isTask) {
+          const relationships = this.doc.getMap("relationships");
+          if (!relationships.has("blockers")) {
+            relationships.set("blockers", new YArray());
+          }
+          if (!relationships.has("discoveredFrom")) {
+            relationships.set("discoveredFrom", new YArray());
+          }
+        }
         if (this.content.length === 0) {
           const paragraph = new YXmlElement("paragraph");
           this.content.insert(0, [paragraph]);
@@ -8952,13 +8957,15 @@ ${err2.toString()}`);
         pinned: this.metadata.get("pinned") ?? false,
         // Task-specific fields with defaults for backward compatibility
         isTask: this.metadata.get("isTask") ?? false,
+        title: this.metadata.get("title") ?? null,
         projectId: this.metadata.get("projectId") ?? null,
         stateId: this.metadata.get("stateId") ?? null,
         priority: this.metadata.get("priority") ?? null,
         typeId: this.metadata.get("typeId") ?? null,
         color: this.metadata.get("color") ?? null,
         parentTaskId: this.metadata.get("parentTaskId") ?? null,
-        boardPositions: this.metadata.get("boardPositions") ?? null
+        boardPositions: this.metadata.get("boardPositions") ?? null,
+        listPosition: this.metadata.get("listPosition") ?? null
       };
     }
     /**
@@ -8974,6 +8981,23 @@ ${err2.toString()}`);
      * @param origin Optional origin to pass to the transaction (for preventing double writes)
      */
     updateMetadata(updates, origin) {
+      const noteId = this.metadata.get("id");
+      const updatedFields = Object.keys(updates).filter(
+        (key) => updates[key] !== void 0
+      );
+      console.log(
+        `[NoteDoc] updateMetadata(${noteId?.substring(0, 8)}...) updating fields:`,
+        updatedFields
+      );
+      if (updates.isTask) {
+        console.log(`[NoteDoc] Task metadata update:`, {
+          stateId: updates.stateId,
+          priority: updates.priority,
+          typeId: updates.typeId,
+          color: updates.color,
+          parentTaskId: updates.parentTaskId?.substring(0, 8)
+        });
+      }
       this.doc.transact(() => {
         if (updates.modified !== void 0) {
           this.metadata.set("modified", updates.modified);
@@ -8992,6 +9016,9 @@ ${err2.toString()}`);
         }
         if (updates.isTask !== void 0) {
           this.metadata.set("isTask", updates.isTask);
+        }
+        if (updates.title !== void 0) {
+          this.metadata.set("title", updates.title);
         }
         if (updates.projectId !== void 0) {
           this.metadata.set("projectId", updates.projectId);
@@ -9013,6 +9040,9 @@ ${err2.toString()}`);
         }
         if (updates.boardPositions !== void 0) {
           this.metadata.set("boardPositions", updates.boardPositions);
+        }
+        if (updates.listPosition !== void 0) {
+          this.metadata.set("listPosition", updates.listPosition);
         }
       }, origin);
     }
@@ -9467,6 +9497,88 @@ ${err2.toString()}`);
         });
         threadObservers.clear();
       };
+    }
+    // ============================================================================
+    // TASK RELATIONSHIPS
+    // ============================================================================
+    /**
+     * Get the relationships Y.Map (lazily initialized).
+     * Structure: Map with 'blockers' and 'discoveredFrom' Y.Arrays
+     */
+    get relationships() {
+      return this.doc.getMap("relationships");
+    }
+    /**
+     * Get task relationships (blockers and discoveredFrom).
+     * Returns empty arrays if not a task or relationships not initialized.
+     */
+    getRelationships() {
+      const blockersArray = this.relationships.get("blockers");
+      const discoveredFromArray = this.relationships.get("discoveredFrom");
+      return {
+        blockers: blockersArray ? blockersArray.toArray() : [],
+        discoveredFrom: discoveredFromArray ? discoveredFromArray.toArray() : []
+      };
+    }
+    /**
+     * Add a blocker task ID to this task's blockers list.
+     * @param blockerId The task ID that blocks this task
+     */
+    addBlocker(blockerId) {
+      this.doc.transact(() => {
+        let blockersArray = this.relationships.get("blockers");
+        if (!blockersArray) {
+          blockersArray = new YArray();
+          this.relationships.set("blockers", blockersArray);
+        }
+        const blockers = blockersArray.toArray();
+        if (!blockers.includes(blockerId)) {
+          blockersArray.push([blockerId]);
+        }
+      });
+    }
+    /**
+     * Remove a blocker task ID from this task's blockers list.
+     * @param blockerId The task ID to remove
+     */
+    removeBlocker(blockerId) {
+      const blockersArray = this.relationships.get("blockers");
+      if (!blockersArray) return;
+      const blockers = blockersArray.toArray();
+      const index = blockers.indexOf(blockerId);
+      if (index !== -1) {
+        blockersArray.delete(index, 1);
+      }
+    }
+    /**
+     * Add a discoveredFrom task ID to this task's discoveredFrom list.
+     * @param sourceTaskId The task ID where this task was discovered from
+     */
+    addDiscoveredFrom(sourceTaskId) {
+      this.doc.transact(() => {
+        let discoveredFromArray = this.relationships.get("discoveredFrom");
+        if (!discoveredFromArray) {
+          discoveredFromArray = new YArray();
+          this.relationships.set("discoveredFrom", discoveredFromArray);
+        }
+        const discoveredFrom = discoveredFromArray.toArray();
+        if (!discoveredFrom.includes(sourceTaskId)) {
+          discoveredFromArray.push([sourceTaskId]);
+        }
+      });
+    }
+    /**
+     * Remove a discoveredFrom task ID from this task's discoveredFrom list.
+     * @param sourceTaskId The task ID to remove
+     */
+    removeDiscoveredFrom(sourceTaskId) {
+      const discoveredFromArray = this.relationships.get("discoveredFrom");
+      if (!discoveredFromArray) return;
+      const discoveredFrom = discoveredFromArray.toArray();
+      const index = discoveredFrom.indexOf(sourceTaskId);
+      if (index !== -1) {
+        discoveredFromArray.delete(index, 1);
+      }
     }
   };
 
@@ -10519,151 +10631,6 @@ ${err2.toString()}`);
     }
   };
 
-  // src/crdt/update-format.ts
-  var UPDATE_FORMAT_VERSION = 1;
-  function parseUpdateFilename(filename) {
-    if (!filename.endsWith(".yjson")) {
-      return null;
-    }
-    const baseName = filename.slice(0, -6);
-    const parts = baseName.split("_");
-    if (parts.length < 3) {
-      return null;
-    }
-    const instanceId = parts[0];
-    const lastPart = parts[parts.length - 1];
-    if (!instanceId || !lastPart) {
-      return null;
-    }
-    let timestamp;
-    let sequence;
-    if (lastPart.includes("-")) {
-      const parts2 = lastPart.split("-");
-      const timestampStr = parts2[0];
-      const sequenceStr = parts2[1];
-      timestamp = parseInt(timestampStr ?? "", 10);
-      if (isNaN(timestamp)) {
-        return null;
-      }
-      if (sequenceStr) {
-        const seq = parseInt(sequenceStr, 10);
-        if (!isNaN(seq)) {
-          sequence = seq;
-        }
-      }
-    } else {
-      timestamp = parseInt(lastPart, 10);
-      if (isNaN(timestamp)) {
-        return null;
-      }
-    }
-    if (parts[1] === "folder-tree") {
-      const sdId = parts.slice(2, -1).join("_");
-      const metadata = {
-        type: "folder-tree" /* FolderTree */,
-        instanceId,
-        documentId: sdId,
-        timestamp,
-        version: UPDATE_FORMAT_VERSION
-      };
-      if (sequence !== void 0) {
-        metadata.sequence = sequence;
-      }
-      return metadata;
-    } else {
-      const noteId = parts.slice(1, -1).join("_");
-      const metadata = {
-        type: "note" /* Note */,
-        instanceId,
-        documentId: noteId,
-        timestamp,
-        version: UPDATE_FORMAT_VERSION
-      };
-      if (sequence !== void 0) {
-        metadata.sequence = sequence;
-      }
-      return metadata;
-    }
-  }
-  function generateUpdateFilename(type, instanceId, documentId, timestamp = Date.now(), sequence) {
-    const suffix = sequence !== void 0 ? sequence.toString() : Math.floor(Math.random() * 1e4).toString().padStart(4, "0");
-    const uniqueTimestamp = `${timestamp}-${suffix}`;
-    if (type === "folder-tree" /* FolderTree */) {
-      return `${instanceId}_folder-tree_${documentId}_${uniqueTimestamp}.yjson`;
-    } else {
-      return `${instanceId}_${documentId}_${uniqueTimestamp}.yjson`;
-    }
-  }
-
-  // src/crdt/snapshot-format.ts
-  function parseSnapshotFilename(filename) {
-    let baseName;
-    if (filename.endsWith(".yjson.zst")) {
-      baseName = filename.slice(0, -10);
-    } else if (filename.endsWith(".yjson")) {
-      baseName = filename.slice(0, -6);
-    } else {
-      return null;
-    }
-    const parts = baseName.split("_");
-    if (parts.length < 3 || parts[0] !== "snapshot") {
-      return null;
-    }
-    const totalChangesStr = parts[1];
-    const instanceId = parts.slice(2).join("_");
-    if (!totalChangesStr || !instanceId) {
-      return null;
-    }
-    const totalChanges = parseInt(totalChangesStr, 10);
-    if (isNaN(totalChanges)) {
-      return null;
-    }
-    return {
-      totalChanges,
-      instanceId,
-      filename
-    };
-  }
-
-  // src/crdt/pack-format.ts
-  function parsePackFilename(filename) {
-    let base;
-    if (filename.endsWith(".yjson.zst")) {
-      base = filename.slice(0, -10);
-    } else if (filename.endsWith(".yjson")) {
-      base = filename.slice(0, -6);
-    } else {
-      return null;
-    }
-    const parts = base.split("_pack_");
-    if (parts.length !== 2) {
-      return null;
-    }
-    const instanceId = parts[0];
-    const range = parts[1];
-    if (!instanceId || !range) {
-      return null;
-    }
-    const rangeParts = range.split("-");
-    if (rangeParts.length !== 2) {
-      return null;
-    }
-    const startSeq = parseInt(rangeParts[0] ?? "", 10);
-    const endSeq = parseInt(rangeParts[1] ?? "", 10);
-    if (isNaN(startSeq) || isNaN(endSeq)) {
-      return null;
-    }
-    if (startSeq < 0 || endSeq < 0 || startSeq > endSeq) {
-      return null;
-    }
-    return {
-      instanceId,
-      startSeq,
-      endSeq,
-      filename
-    };
-  }
-
   // src/crdt/gc-config.ts
   var DEFAULT_GC_CONFIG = {
     snapshotRetentionCount: 3,
@@ -10771,15 +10738,6 @@ ${err2.toString()}`);
     }
     return { value, bytesRead };
   }
-  function writeLogHeader() {
-    const header = new Uint8Array(LOG_HEADER_SIZE);
-    header[0] = 78;
-    header[1] = 67;
-    header[2] = 76;
-    header[3] = 71;
-    header[4] = LOG_VERSION;
-    return header;
-  }
   function readLogHeader(buffer) {
     if (buffer.length < LOG_HEADER_SIZE) {
       return {
@@ -10858,20 +10816,6 @@ ${err2.toString()}`);
       complete: status === SNAPSHOT_STATUS_COMPLETE
     };
   }
-  function encodeTimestamp(timestamp) {
-    const buffer = new Uint8Array(8);
-    const high = Math.floor(timestamp / 4294967296);
-    const low = timestamp >>> 0;
-    buffer[0] = high >>> 24 & 255;
-    buffer[1] = high >>> 16 & 255;
-    buffer[2] = high >>> 8 & 255;
-    buffer[3] = high & 255;
-    buffer[4] = low >>> 24 & 255;
-    buffer[5] = low >>> 16 & 255;
-    buffer[6] = low >>> 8 & 255;
-    buffer[7] = low & 255;
-    return buffer;
-  }
   function decodeTimestamp(buffer, offset) {
     if (buffer.length < offset + 8) {
       throw new Error("Buffer too short to read timestamp");
@@ -10879,25 +10823,6 @@ ${err2.toString()}`);
     const high = buffer[offset] << 24 | buffer[offset + 1] << 16 | buffer[offset + 2] << 8 | buffer[offset + 3];
     const low = buffer[offset + 4] << 24 | buffer[offset + 5] << 16 | buffer[offset + 6] << 8 | buffer[offset + 7];
     return (high >>> 0) * 4294967296 + (low >>> 0);
-  }
-  function writeLogRecord(timestamp, sequence, data) {
-    const timestampBytes = encodeTimestamp(timestamp);
-    const sequenceBytes = encodeVarint(sequence);
-    const payloadLength = timestampBytes.length + sequenceBytes.length + data.length;
-    const lengthBytes = encodeVarint(payloadLength);
-    const record = new Uint8Array(lengthBytes.length + payloadLength);
-    let offset = 0;
-    record.set(lengthBytes, offset);
-    offset += lengthBytes.length;
-    record.set(timestampBytes, offset);
-    offset += timestampBytes.length;
-    record.set(sequenceBytes, offset);
-    offset += sequenceBytes.length;
-    record.set(data, offset);
-    return record;
-  }
-  function writeTerminationSentinel() {
-    return new Uint8Array([0]);
   }
   function readLogRecord(buffer, offset) {
     const lengthResult = decodeVarint(buffer, offset);
@@ -10987,24 +10912,6 @@ ${err2.toString()}`);
       bytesRead: pos - offset
     };
   }
-  function createLogFile(records, terminated = false) {
-    const parts = [];
-    parts.push(writeLogHeader());
-    for (const record of records) {
-      parts.push(writeLogRecord(record.timestamp, record.sequence, record.data));
-    }
-    if (terminated) {
-      parts.push(writeTerminationSentinel());
-    }
-    const totalSize = parts.reduce((sum, part) => sum + part.length, 0);
-    const result = new Uint8Array(totalSize);
-    let offset = 0;
-    for (const part of parts) {
-      result.set(part, offset);
-      offset += part.length;
-    }
-    return result;
-  }
   function parseLogFile(buffer) {
     const header = readLogHeader(buffer);
     if (!header.valid) {
@@ -11060,6 +10967,2208 @@ ${err2.toString()}`);
       vectorClock: vectorClockResult.entries,
       documentState
     };
+  }
+
+  // src/ios-bridge/utils.ts
+  function base64ToUint8Array(base64) {
+    if (!base64) {
+      console.log("[ios-bridge] base64ToUint8Array: received empty string");
+      return new Uint8Array(0);
+    }
+    const binaryString = atob(base64);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return bytes;
+  }
+  function uint8ArrayToBase64(bytes) {
+    if (!bytes) {
+      console.log("[ios-bridge] uint8ArrayToBase64: received null/undefined");
+      return "";
+    }
+    let binaryString = "";
+    for (let i = 0; i < bytes.length; i++) {
+      binaryString += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binaryString);
+  }
+  function decodeVarintAt(buffer, offset) {
+    let value = 0;
+    let shift = 0;
+    let bytesRead = 0;
+    for (; ; ) {
+      if (offset + bytesRead >= buffer.length) {
+        throw new Error("Incomplete varint: buffer ends mid-encoding");
+      }
+      const byte = buffer[offset + bytesRead];
+      bytesRead++;
+      value += (byte & 127) * Math.pow(2, shift);
+      shift += 7;
+      if ((byte & 128) === 0) {
+        break;
+      }
+      if (shift > 56) {
+        throw new Error("Varint too large for safe JavaScript integer");
+      }
+    }
+    return { value, bytesRead };
+  }
+
+  // src/ios-bridge/file-utils.ts
+  function parseLogFilenameHelper(filename) {
+    const baseName = filename.endsWith(".zst") ? filename.slice(0, -4) : filename;
+    const dotMatch = baseName.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+    if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
+      return {
+        profileId: dotMatch[1],
+        instanceId: dotMatch[2],
+        timestamp: parseInt(dotMatch[3], 10)
+      };
+    }
+    const underscoreMatch = baseName.match(/^(.+)_(\d+)\.crdtlog$/);
+    if (underscoreMatch && underscoreMatch[1] && underscoreMatch[2]) {
+      const prefix = underscoreMatch[1];
+      const timestamp = parseInt(underscoreMatch[2], 10);
+      const lastUnderscore = prefix.lastIndexOf("_");
+      if (lastUnderscore > 0) {
+        return {
+          profileId: prefix.substring(0, lastUnderscore),
+          instanceId: prefix.substring(lastUnderscore + 1),
+          timestamp
+        };
+      }
+      return {
+        profileId: null,
+        instanceId: prefix,
+        timestamp
+      };
+    }
+    return null;
+  }
+
+  // src/storage/polling-group.ts
+  var DEFAULT_POLLING_GROUP_SETTINGS = {
+    pollRatePerMinute: 120,
+    hitRateMultiplier: 0.25,
+    maxBurstPerSecond: 10,
+    normalPriorityReserve: 0.2,
+    recentEditWindowMs: 5 * 60 * 1e3,
+    // 5 minutes
+    fullRepollIntervalMs: 30 * 60 * 1e3,
+    // 30 minutes
+    fastPathMaxDelayMs: 60 * 1e3
+    // 60 seconds
+  };
+  function mergePollingSettings(base, override) {
+    return {
+      ...DEFAULT_POLLING_GROUP_SETTINGS,
+      ...base,
+      ...override
+    };
+  }
+  function entryKey(itemId, itemType, sdId) {
+    return `${sdId}:${itemType}:${itemId}`;
+  }
+  function priorityForReason(reason) {
+    switch (reason) {
+      case "open-item":
+      case "items-list":
+      case "recent-edit":
+        return "high";
+      case "fast-path-handoff":
+      case "full-repoll":
+        return "normal";
+    }
+  }
+  var PollingGroup = class {
+    // entry keys
+    constructor(settings) {
+      __publicField(this, "entries", /* @__PURE__ */ new Map());
+      __publicField(this, "settings");
+      // Track open items per SD and type (union of all windows)
+      // Structure: sdId -> itemType -> Set<itemId>
+      __publicField(this, "openItems", /* @__PURE__ */ new Map());
+      __publicField(this, "itemsInLists", /* @__PURE__ */ new Map());
+      // Track open items per window for multi-window support
+      // Structure: windowId -> sdId -> itemType -> Set<itemId>
+      __publicField(this, "openItemsPerWindow", /* @__PURE__ */ new Map());
+      __publicField(this, "itemsInListsPerWindow", /* @__PURE__ */ new Map());
+      // Rate limiting state
+      __publicField(this, "recentPolls", []);
+      __publicField(this, "RATE_WINDOW_MS", 6e4);
+      // 1 minute window for rate calculation
+      // FIFO queue for ordering within priority levels
+      __publicField(this, "highPriorityQueue", []);
+      // entry keys
+      __publicField(this, "normalPriorityQueue", []);
+      this.settings = settings;
+    }
+    /**
+     * Update settings (e.g., when user changes preferences)
+     */
+    updateSettings(settings) {
+      this.settings = { ...this.settings, ...settings };
+    }
+    /**
+     * Get current settings
+     */
+    getSettings() {
+      return this.settings;
+    }
+    /**
+     * Add an item to the polling group
+     */
+    add(input) {
+      const key = entryKey(input.itemId, input.itemType, input.sdId);
+      const existing = this.entries.get(key);
+      if (existing) {
+        for (const [instanceId, seq] of input.expectedSequences) {
+          const existingSeq = existing.expectedSequences.get(instanceId) ?? 0;
+          if (seq > existingSeq) {
+            existing.expectedSequences.set(instanceId, seq);
+          }
+        }
+        if (priorityForReason(input.reason) === "high" && existing.priority === "normal") {
+          existing.reason = input.reason;
+          existing.priority = "high";
+          this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+          if (!this.highPriorityQueue.includes(key)) {
+            this.highPriorityQueue.push(key);
+          }
+        }
+        return;
+      }
+      const now = Date.now();
+      const priority = this.calculatePriority(input.itemId, input.itemType, input.sdId, input.reason);
+      const entry = {
+        itemId: input.itemId,
+        itemType: input.itemType,
+        sdId: input.sdId,
+        expectedSequences: new Map(input.expectedSequences),
+        caughtUpSequences: /* @__PURE__ */ new Set(),
+        addedAt: now,
+        lastPolledAt: 0,
+        reason: input.reason,
+        priority,
+        hasBeenPolled: false
+      };
+      this.entries.set(key, entry);
+      if (priority === "high") {
+        this.highPriorityQueue.push(key);
+      } else {
+        this.normalPriorityQueue.push(key);
+      }
+    }
+    /**
+     * Remove an item from the polling group
+     */
+    remove(itemId, itemType, sdId) {
+      const key = entryKey(itemId, itemType, sdId);
+      this.entries.delete(key);
+      this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
+      this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+    }
+    /**
+     * Get an entry by itemId, itemType, and sdId
+     */
+    getEntry(itemId, itemType, sdId) {
+      return this.entries.get(entryKey(itemId, itemType, sdId));
+    }
+    /**
+     * Calculate priority based on reason and current state
+     */
+    calculatePriority(itemId, itemType, sdId, reason) {
+      const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
+      if (openItemsForSd?.has(itemId)) {
+        return "high";
+      }
+      const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
+      if (itemsInListsForSd?.has(itemId)) {
+        return "high";
+      }
+      return priorityForReason(reason);
+    }
+    /**
+     * Get the next batch of notes to poll, respecting rate limits and priorities
+     */
+    getNextBatch(maxCount) {
+      const availableCapacity = this.calculateAvailableCapacity();
+      const batchSize = Math.min(maxCount, availableCapacity);
+      if (batchSize <= 0) {
+        return [];
+      }
+      const result = [];
+      const highAvailable = this.highPriorityQueue.length;
+      const normalAvailable = this.normalPriorityQueue.length;
+      let highCapacity;
+      if (normalAvailable === 0) {
+        highCapacity = batchSize;
+      } else if (highAvailable === 0) {
+        highCapacity = 0;
+      } else {
+        const reserveRatio = this.settings.normalPriorityReserve;
+        const maxHighCapacity = Math.ceil(batchSize * (1 - reserveRatio));
+        if (highAvailable >= maxHighCapacity) {
+          highCapacity = maxHighCapacity;
+        } else {
+          highCapacity = Math.min(highAvailable, batchSize);
+        }
+      }
+      let highCount = 0;
+      const highToRemove = [];
+      for (let i = 0; i < this.highPriorityQueue.length && highCount < highCapacity; i++) {
+        const key = this.highPriorityQueue[i];
+        const entry = key ? this.entries.get(key) : void 0;
+        if (entry) {
+          result.push(entry);
+          highCount++;
+          highToRemove.push(i);
+        }
+      }
+      for (let i = highToRemove.length - 1; i >= 0; i--) {
+        const idx = highToRemove[i];
+        if (idx !== void 0) {
+          const [removed] = this.highPriorityQueue.splice(idx, 1);
+          if (removed) {
+            this.highPriorityQueue.push(removed);
+          }
+        }
+      }
+      const normalCapacity = batchSize - result.length;
+      let normalCount = 0;
+      const normalToRemove = [];
+      for (let i = 0; i < this.normalPriorityQueue.length && normalCount < normalCapacity; i++) {
+        const key = this.normalPriorityQueue[i];
+        const entry = key ? this.entries.get(key) : void 0;
+        if (entry) {
+          result.push(entry);
+          normalCount++;
+          normalToRemove.push(i);
+        }
+      }
+      for (let i = normalToRemove.length - 1; i >= 0; i--) {
+        const idx = normalToRemove[i];
+        if (idx !== void 0) {
+          const [removed] = this.normalPriorityQueue.splice(idx, 1);
+          if (removed) {
+            this.normalPriorityQueue.push(removed);
+          }
+        }
+      }
+      return result;
+    }
+    /**
+     * Calculate available polling capacity based on rate limit and recent hits
+     */
+    calculateAvailableCapacity() {
+      const now = Date.now();
+      this.recentPolls = this.recentPolls.filter((p) => now - p.timestamp < this.RATE_WINDOW_MS);
+      let effectivePolls = 0;
+      for (const poll of this.recentPolls) {
+        if (poll.wasHit) {
+          effectivePolls += this.settings.hitRateMultiplier;
+        } else {
+          effectivePolls += 1;
+        }
+      }
+      const remaining = this.settings.pollRatePerMinute - effectivePolls;
+      return Math.min(Math.max(0, Math.floor(remaining)), this.settings.maxBurstPerSecond);
+    }
+    /**
+     * Mark an item as polled
+     */
+    markPolled(itemId, itemType, sdId, wasHit) {
+      const key = entryKey(itemId, itemType, sdId);
+      const entry = this.entries.get(key);
+      if (entry) {
+        entry.lastPolledAt = Date.now();
+        entry.hasBeenPolled = true;
+      }
+      this.recentPolls.push({
+        timestamp: Date.now(),
+        wasHit
+      });
+    }
+    /**
+     * Update the actual sequence we received for an instance.
+     * If the actual sequence >= expected, marks the instance as caught up.
+     *
+     * @param itemId Item ID
+     * @param itemType Item type
+     * @param sdId Storage directory ID
+     * @param instanceId Source instance ID
+     * @param actualSequence The sequence we actually received from CRDT log
+     */
+    updateSequence(itemId, itemType, sdId, instanceId, actualSequence) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        const expectedSeq = entry.expectedSequences.get(instanceId);
+        if (expectedSeq !== void 0 && actualSequence >= expectedSeq) {
+          if (!entry.caughtUpSequences) {
+            entry.caughtUpSequences = /* @__PURE__ */ new Set();
+          }
+          entry.caughtUpSequences.add(instanceId);
+        }
+      }
+    }
+    /**
+     * Add or update expected sequence for an instance
+     */
+    addExpectedSequence(itemId, itemType, sdId, instanceId, sequence) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        const existing = entry.expectedSequences.get(instanceId) ?? 0;
+        if (sequence > existing) {
+          entry.expectedSequences.set(instanceId, sequence);
+        }
+      }
+    }
+    /**
+     * Mark a sequence as caught up (CRDT log has expected sequence)
+     */
+    markSequenceCaughtUp(itemId, itemType, sdId, instanceId) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (entry) {
+        if (!entry.caughtUpSequences) {
+          entry.caughtUpSequences = /* @__PURE__ */ new Set();
+        }
+        entry.caughtUpSequences.add(instanceId);
+      }
+    }
+    /**
+     * Check if an item should exit the polling group based on its reason
+     */
+    checkExitCriteria(itemId, itemType, sdId) {
+      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
+      if (!entry) {
+        return true;
+      }
+      switch (entry.reason) {
+        case "fast-path-handoff": {
+          if (entry.expectedSequences.size === 0) {
+            return true;
+          }
+          for (const instanceId of entry.expectedSequences.keys()) {
+            if (!entry.caughtUpSequences?.has(instanceId)) {
+              return false;
+            }
+          }
+          return true;
+        }
+        case "full-repoll": {
+          return entry.hasBeenPolled;
+        }
+        case "open-item": {
+          const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
+          return !openItemsForSd?.has(itemId);
+        }
+        case "items-list": {
+          const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
+          return !itemsInListsForSd?.has(itemId);
+        }
+        case "recent-edit": {
+          const elapsed = Date.now() - entry.addedAt;
+          return elapsed > this.settings.recentEditWindowMs;
+        }
+      }
+    }
+    /**
+     * Set open items for an SD and item type (union of all windows)
+     */
+    setOpenItems(sdId, itemType, itemIds) {
+      if (!this.openItems.has(sdId)) {
+        this.openItems.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.openItems.get(sdId).set(itemType, itemIds);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Set items in lists for an SD and item type (union of all windows)
+     */
+    setItemsInLists(sdId, itemType, itemIds) {
+      if (!this.itemsInLists.has(sdId)) {
+        this.itemsInLists.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.itemsInLists.get(sdId).set(itemType, itemIds);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Set open items for a specific window
+     */
+    setOpenItemsForWindow(windowId, sdId, itemType, itemIds) {
+      if (!this.openItemsPerWindow.has(windowId)) {
+        this.openItemsPerWindow.set(windowId, /* @__PURE__ */ new Map());
+      }
+      const windowMap = this.openItemsPerWindow.get(windowId);
+      if (!windowMap.has(sdId)) {
+        windowMap.set(sdId, /* @__PURE__ */ new Map());
+      }
+      windowMap.get(sdId).set(itemType, itemIds);
+      this.rebuildOpenItemsUnion(sdId, itemType);
+    }
+    /**
+     * Set items in lists for a specific window
+     */
+    setItemsInListsForWindow(windowId, sdId, itemType, itemIds) {
+      if (!this.itemsInListsPerWindow.has(windowId)) {
+        this.itemsInListsPerWindow.set(windowId, /* @__PURE__ */ new Map());
+      }
+      const windowMap = this.itemsInListsPerWindow.get(windowId);
+      if (!windowMap.has(sdId)) {
+        windowMap.set(sdId, /* @__PURE__ */ new Map());
+      }
+      windowMap.get(sdId).set(itemType, itemIds);
+      this.rebuildItemsInListsUnion(sdId, itemType);
+    }
+    /**
+     * Remove a window (when it closes)
+     */
+    removeWindow(windowId) {
+      const openItemsForWindow = this.openItemsPerWindow.get(windowId);
+      const itemsInListsForWindow = this.itemsInListsPerWindow.get(windowId);
+      const affectedCombinations = /* @__PURE__ */ new Map();
+      if (openItemsForWindow) {
+        for (const [sdId, typeMap] of openItemsForWindow.entries()) {
+          if (!affectedCombinations.has(sdId)) {
+            affectedCombinations.set(sdId, /* @__PURE__ */ new Set());
+          }
+          for (const itemType of typeMap.keys()) {
+            affectedCombinations.get(sdId).add(itemType);
+          }
+        }
+      }
+      if (itemsInListsForWindow) {
+        for (const [sdId, typeMap] of itemsInListsForWindow.entries()) {
+          if (!affectedCombinations.has(sdId)) {
+            affectedCombinations.set(sdId, /* @__PURE__ */ new Set());
+          }
+          for (const itemType of typeMap.keys()) {
+            affectedCombinations.get(sdId).add(itemType);
+          }
+        }
+      }
+      this.openItemsPerWindow.delete(windowId);
+      this.itemsInListsPerWindow.delete(windowId);
+      for (const [sdId, itemTypes] of affectedCombinations.entries()) {
+        for (const itemType of itemTypes) {
+          this.rebuildOpenItemsUnion(sdId, itemType);
+          this.rebuildItemsInListsUnion(sdId, itemType);
+        }
+      }
+    }
+    /**
+     * Rebuild the open items union for an SD and item type from all windows
+     */
+    rebuildOpenItemsUnion(sdId, itemType) {
+      const union = /* @__PURE__ */ new Set();
+      for (const windowItems of this.openItemsPerWindow.values()) {
+        const itemsForSd = windowItems.get(sdId)?.get(itemType);
+        if (itemsForSd) {
+          for (const itemId of itemsForSd) {
+            union.add(itemId);
+          }
+        }
+      }
+      if (!this.openItems.has(sdId)) {
+        this.openItems.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.openItems.get(sdId).set(itemType, union);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Rebuild the items-in-lists union for an SD and item type from all windows
+     */
+    rebuildItemsInListsUnion(sdId, itemType) {
+      const union = /* @__PURE__ */ new Set();
+      for (const windowItems of this.itemsInListsPerWindow.values()) {
+        const itemsForSd = windowItems.get(sdId)?.get(itemType);
+        if (itemsForSd) {
+          for (const itemId of itemsForSd) {
+            union.add(itemId);
+          }
+        }
+      }
+      if (!this.itemsInLists.has(sdId)) {
+        this.itemsInLists.set(sdId, /* @__PURE__ */ new Map());
+      }
+      this.itemsInLists.get(sdId).set(itemType, union);
+      this.updatePriorities(sdId, itemType);
+    }
+    /**
+     * Update priorities for entries in an SD and item type based on open items / items-in-lists
+     */
+    updatePriorities(sdId, itemType) {
+      const openItemsForSd = this.openItems.get(sdId)?.get(itemType) ?? /* @__PURE__ */ new Set();
+      const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType) ?? /* @__PURE__ */ new Set();
+      for (const [key, entry] of this.entries) {
+        if (entry.sdId !== sdId || entry.itemType !== itemType) continue;
+        const shouldBeHigh = openItemsForSd.has(entry.itemId) || itemsInListsForSd.has(entry.itemId);
+        if (shouldBeHigh && entry.priority === "normal") {
+          entry.priority = "high";
+          this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
+          if (!this.highPriorityQueue.includes(key)) {
+            this.highPriorityQueue.push(key);
+          }
+        } else if (!shouldBeHigh && entry.priority === "high") {
+          const reasonPriority = priorityForReason(entry.reason);
+          if (reasonPriority === "normal") {
+            entry.priority = "normal";
+            this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
+            if (!this.normalPriorityQueue.includes(key)) {
+              this.normalPriorityQueue.push(key);
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Get status for UI display (with serializable entries for IPC transport)
+     */
+    getStatus(nextFullRepollIn = null) {
+      const entries = Array.from(this.entries.values());
+      const highPriorityCount = entries.filter((e) => e.priority === "high").length;
+      const normalPriorityCount = entries.filter((e) => e.priority === "normal").length;
+      const now = Date.now();
+      const recentPollsInWindow = this.recentPolls.filter(
+        (p) => now - p.timestamp < this.RATE_WINDOW_MS
+      );
+      const recentHits = recentPollsInWindow.filter((p) => p.wasHit).length;
+      const recentMisses = recentPollsInWindow.filter((p) => !p.wasHit).length;
+      let effectivePolls = 0;
+      for (const poll of recentPollsInWindow) {
+        effectivePolls += poll.wasHit ? this.settings.hitRateMultiplier : 1;
+      }
+      const serializedEntries = entries.map((entry) => ({
+        itemId: entry.itemId,
+        itemType: entry.itemType,
+        sdId: entry.sdId,
+        expectedSequences: Object.fromEntries(entry.expectedSequences),
+        caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
+        addedAt: entry.addedAt,
+        lastPolledAt: entry.lastPolledAt,
+        reason: entry.reason,
+        priority: entry.priority,
+        hasBeenPolled: entry.hasBeenPolled
+      }));
+      return {
+        totalEntries: entries.length,
+        highPriorityCount,
+        normalPriorityCount,
+        entries: serializedEntries,
+        currentRatePerMinute: effectivePolls,
+        recentHits,
+        recentMisses,
+        nextFullRepollIn
+      };
+    }
+    /**
+     * Clear all entries (for testing or reset)
+     */
+    clear() {
+      this.entries.clear();
+      this.highPriorityQueue = [];
+      this.normalPriorityQueue = [];
+      this.recentPolls = [];
+      this.openItems.clear();
+      this.itemsInLists.clear();
+      this.openItemsPerWindow.clear();
+      this.itemsInListsPerWindow.clear();
+    }
+  };
+
+  // src/ios-bridge/state.ts
+  var openNotes = /* @__PURE__ */ new Map();
+  var openFolderTrees = /* @__PURE__ */ new Map();
+  var openProjectsDocs = /* @__PURE__ */ new Map();
+  var activityWatermarks = /* @__PURE__ */ new Map();
+  var noteRefCounts = /* @__PURE__ */ new Map();
+  var noteVectorClocks = /* @__PURE__ */ new Map();
+  var pollingGroup = new PollingGroup(
+    mergePollingSettings({
+      pollRatePerMinute: 40,
+      maxBurstPerSecond: 5
+    })
+  );
+
+  // src/ios-bridge/note-operations.ts
+  function createNote(noteId) {
+    if (openNotes.has(noteId)) {
+      const count = noteRefCounts.get(noteId) ?? 1;
+      noteRefCounts.set(noteId, count + 1);
+      return;
+    }
+    const noteDoc = new NoteDoc(noteId);
+    openNotes.set(noteId, noteDoc);
+    noteRefCounts.set(noteId, 1);
+  }
+  function applyUpdate2(noteId, updateBase64) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const updateBytes = base64ToUint8Array(updateBase64);
+    applyUpdate(noteDoc.doc, updateBytes);
+  }
+  function applyLogFile(noteId, logFileBase64) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const fileBytes = base64ToUint8Array(logFileBase64);
+    const parsed = parseLogFile(fileBytes);
+    let applied = 0;
+    for (const record of parsed.records) {
+      applyUpdate(noteDoc.doc, record.data);
+      applied++;
+    }
+    return applied;
+  }
+  function applyLogFileWithTracking(noteId, logFileBase64, filename) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const parsedFilename = parseLogFilenameHelper(filename);
+    if (!parsedFilename) {
+      const fileBytes2 = base64ToUint8Array(logFileBase64);
+      const parsed2 = parseLogFile(fileBytes2);
+      for (const record of parsed2.records) {
+        applyUpdate(noteDoc.doc, record.data);
+      }
+      return parsed2.records.length;
+    }
+    const { instanceId } = parsedFilename;
+    let clock = noteVectorClocks.get(noteId);
+    if (!clock) {
+      clock = {};
+      noteVectorClocks.set(noteId, clock);
+    }
+    const existingEntry = clock[instanceId];
+    let startSequence = 0;
+    if (existingEntry && existingEntry.file === filename) {
+      startSequence = existingEntry.sequence;
+    } else if (existingEntry) {
+      if (filename <= existingEntry.file) {
+        return 0;
+      }
+      startSequence = 0;
+    }
+    const fileBytes = base64ToUint8Array(logFileBase64);
+    const parsed = parseLogFile(fileBytes);
+    let applied = 0;
+    let maxSequence = startSequence;
+    const lastOffset = fileBytes.length;
+    for (const record of parsed.records) {
+      if (record.sequence <= startSequence) {
+        continue;
+      }
+      applyUpdate(noteDoc.doc, record.data);
+      applied++;
+      if (record.sequence > maxSequence) {
+        maxSequence = record.sequence;
+      }
+    }
+    if (maxSequence > startSequence) {
+      clock[instanceId] = {
+        sequence: maxSequence,
+        offset: lastOffset,
+        file: filename
+      };
+    }
+    return applied;
+  }
+  function applyMultipleLogFiles(noteId, logFiles, useTracking) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    let totalApplied = 0;
+    for (const logFile of logFiles) {
+      try {
+        const filename = logFile.path.split("/").pop() || logFile.path;
+        if (useTracking) {
+          const applied = applyLogFileWithTracking(noteId, logFile.base64, filename);
+          totalApplied += applied;
+        } else {
+          const applied = applyLogFile(noteId, logFile.base64);
+          totalApplied += applied;
+        }
+      } catch (error) {
+        console.warn(
+          `[ios-bridge] Error applying log file ${logFile.path}: ${String(error)}`
+        );
+      }
+    }
+    return totalApplied;
+  }
+  function getDocumentState(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const commentsSize = noteDoc.comments.size;
+    console.log(
+      "[ios-bridge] getDocumentState: note",
+      noteId,
+      "has",
+      commentsSize,
+      "comments in Y.Map"
+    );
+    const stateBytes = encodeStateAsUpdate(noteDoc.doc);
+    return uint8ArrayToBase64(stateBytes);
+  }
+  function extractTitle(stateBase64) {
+    const stateBytes = base64ToUint8Array(stateBase64);
+    const tempDoc = new Doc();
+    applyUpdate(tempDoc, stateBytes);
+    const fragment = tempDoc.getXmlFragment("content");
+    const title = extractTitleFromFragment(fragment);
+    tempDoc.destroy();
+    return title;
+  }
+  function extractContent(stateBase64) {
+    const stateBytes = base64ToUint8Array(stateBase64);
+    const tempDoc = new Doc();
+    applyUpdate(tempDoc, stateBytes);
+    const fragment = tempDoc.getXmlFragment("content");
+    let contentText = "";
+    const extractText = (elem) => {
+      let text2 = "";
+      elem.forEach((child) => {
+        if (child instanceof YXmlText) {
+          text2 += String(child.toString());
+        } else if (child instanceof YXmlElement) {
+          text2 += extractText(child);
+        }
+      });
+      return text2;
+    };
+    fragment.forEach((item) => {
+      if (item instanceof YXmlText) {
+        contentText += String(item.toString()) + "\n";
+      } else if (item instanceof YXmlElement) {
+        contentText += extractText(item) + "\n";
+      }
+    });
+    tempDoc.destroy();
+    return contentText;
+  }
+  function extractNoteMetadata(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const metadata = noteDoc.metadata;
+    const content = noteDoc.content;
+    const isTask = metadata.get("isTask") ?? false;
+    if (isTask) {
+      console.log(`[ios-bridge] Extracting metadata for task: ${noteId}`);
+      console.log(`[ios-bridge] Content fragment length: ${content.length}`);
+      console.log(`[ios-bridge] Content structure:`);
+      content.forEach((item, index) => {
+        if (item instanceof YXmlElement) {
+          console.log(`  [${index}] XmlElement nodeName="${item.nodeName}"`);
+          let itemText = "";
+          item.forEach((child) => {
+            if (child instanceof YXmlText) {
+              itemText += String(child.toString());
+            }
+          });
+          console.log(
+            `      Text content: "${itemText.substring(0, 100)}${itemText.length > 100 ? "..." : ""}"`
+          );
+        } else if (item instanceof YXmlText) {
+          const text2 = String(item.toString());
+          console.log(
+            `  [${index}] XmlText: "${text2.substring(0, 100)}${text2.length > 100 ? "..." : ""}"`
+          );
+        }
+      });
+    }
+    const title = extractTitleFromFragment(content);
+    let previewText = "";
+    const extractText = (elem) => {
+      let text2 = "";
+      elem.forEach((child) => {
+        if (child instanceof YXmlText) {
+          text2 += String(child.toString());
+        } else if (child instanceof YXmlElement) {
+          text2 += extractText(child);
+        }
+      });
+      return text2;
+    };
+    let isFirst = true;
+    content.forEach((item) => {
+      if (isFirst) {
+        isFirst = false;
+        return;
+      }
+      if (item instanceof YXmlText) {
+        previewText += String(item.toString()) + " ";
+      } else if (item instanceof YXmlElement) {
+        previewText += extractText(item) + " ";
+      }
+    });
+    const preview = previewText.trim().slice(0, 200);
+    if (isTask) {
+      console.log(`[ios-bridge] Extracted title: "${title}"`);
+      console.log(
+        `[ios-bridge] Extracted preview: "${preview.substring(0, 100)}${preview.length > 100 ? "..." : ""}"`
+      );
+    }
+    const now = Date.now();
+    return {
+      id: metadata.get("id") ?? noteId,
+      title,
+      preview,
+      folderId: metadata.get("folderId") ?? null,
+      created: metadata.get("created") ?? now,
+      modified: metadata.get("modified") ?? now,
+      deleted: metadata.get("deleted") ?? false,
+      pinned: metadata.get("pinned") ?? false
+    };
+  }
+  function extractHeadings(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    return extractHeadingsFromFragment(noteDoc.content);
+  }
+  function extractImageReferences(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const content = noteDoc.content;
+    const images = [];
+    const findImages = (elem) => {
+      elem.forEach((child) => {
+        if (child instanceof YXmlElement) {
+          if (child.nodeName === "notecoveImage") {
+            const attrs = child.getAttributes();
+            if (attrs.imageId && attrs.sdId) {
+              images.push({
+                imageId: attrs.imageId,
+                sdId: attrs.sdId,
+                alt: attrs.alt || ""
+              });
+            }
+          }
+          findImages(child);
+        }
+      });
+    };
+    findImages(content);
+    return images;
+  }
+  function closeNote(noteId) {
+    const count = noteRefCounts.get(noteId) ?? 1;
+    if (count > 1) {
+      noteRefCounts.set(noteId, count - 1);
+      return;
+    }
+    noteRefCounts.delete(noteId);
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      return;
+    }
+    noteDoc.doc.destroy();
+    openNotes.delete(noteId);
+    noteVectorClocks.delete(noteId);
+  }
+  function isNoteOpen(noteId) {
+    return openNotes.has(noteId);
+  }
+  function getVectorClock(noteId) {
+    const clock = noteVectorClocks.get(noteId);
+    if (!clock) {
+      return "{}";
+    }
+    return JSON.stringify(clock);
+  }
+  function moveNoteToFolder(noteId, folderId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.metadata.set("folderId", folderId);
+    noteDoc.metadata.set("modified", Date.now());
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function setPinned(noteId, pinned) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.metadata.set("pinned", pinned);
+    noteDoc.metadata.set("modified", Date.now());
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function markNoteDeleted(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.metadata.set("deleted", true);
+    noteDoc.metadata.set("modified", Date.now());
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function markNoteRestored(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.metadata.set("deleted", false);
+    noteDoc.metadata.set("modified", Date.now());
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function loadNoteFromCache(noteId, cachedStateBase64, vectorClockJson) {
+    try {
+      if (!openNotes.has(noteId)) {
+        const noteDoc2 = new NoteDoc(noteId);
+        openNotes.set(noteId, noteDoc2);
+      }
+      const noteDoc = openNotes.get(noteId);
+      const stateBytes = base64ToUint8Array(cachedStateBase64);
+      applyUpdate(noteDoc.doc, stateBytes);
+      console.log(
+        "[ios-bridge] loadNoteFromCache: loaded note",
+        noteId,
+        "with",
+        noteDoc.comments.size,
+        "comments in cache"
+      );
+      const vectorClock = JSON.parse(vectorClockJson);
+      noteVectorClocks.set(noteId, vectorClock);
+      return true;
+    } catch (error) {
+      console.log(`[ios-bridge] Failed to load note from cache: ${String(error)}`);
+      return false;
+    }
+  }
+  function shouldApplyLogFile(vectorClockJson, filename, instanceId) {
+    try {
+      const vectorClock = JSON.parse(vectorClockJson);
+      const existingEntry = vectorClock[instanceId];
+      if (!existingEntry) {
+        return { shouldApply: true, startSequence: 0 };
+      }
+      if (existingEntry.file === filename) {
+        return { shouldApply: true, startSequence: existingEntry.sequence };
+      }
+      if (filename <= existingEntry.file) {
+        return { shouldApply: false, startSequence: 0 };
+      }
+      return { shouldApply: true, startSequence: 0 };
+    } catch {
+      return { shouldApply: true, startSequence: 0 };
+    }
+  }
+  function getDeltaUpdate(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+
+  // src/ios-bridge/folder-operations.ts
+  function createFolderTree(sdId) {
+    if (openFolderTrees.has(sdId)) {
+      return;
+    }
+    const folderTree = new FolderTreeDoc(sdId);
+    openFolderTrees.set(sdId, folderTree);
+  }
+  function loadFolderTree(sdId, stateBase64) {
+    if (openFolderTrees.has(sdId)) {
+      throw new Error(`Folder tree for SD ${sdId} is already open`);
+    }
+    const folderTree = new FolderTreeDoc(sdId);
+    const stateBytes = base64ToUint8Array(stateBase64);
+    folderTree.applyUpdate(stateBytes);
+    openFolderTrees.set(sdId, folderTree);
+  }
+  function applyFolderTreeUpdate(sdId, updateBase64) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    const updateBytes = base64ToUint8Array(updateBase64);
+    folderTree.applyUpdate(updateBytes);
+  }
+  function applyFolderTreeLogFile(sdId, logFileBase64) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    const fileBytes = base64ToUint8Array(logFileBase64);
+    const parsed = parseLogFile(fileBytes);
+    let applied = 0;
+    for (const record of parsed.records) {
+      folderTree.applyUpdate(record.data);
+      applied++;
+    }
+    return applied;
+  }
+  function getFolderTreeState(sdId) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    const stateBytes = folderTree.encodeStateAsUpdate();
+    return uint8ArrayToBase64(stateBytes);
+  }
+  function closeFolderTree(sdId) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      return;
+    }
+    folderTree.destroy();
+    openFolderTrees.delete(sdId);
+  }
+  function extractFolders(sdId) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    const folders = folderTree.getVisibleFolders();
+    return folders.map((f) => ({
+      id: f.id,
+      name: f.name,
+      parentId: f.parentId,
+      sdId: f.sdId,
+      order: f.order,
+      deleted: f.deleted
+    }));
+  }
+  function createFolder(sdId, parentId, name) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    const folderId = generateCompactId();
+    const siblings = parentId ? folderTree.getChildFolders(parentId) : folderTree.getRootFolders();
+    const maxOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) : -1;
+    const order = maxOrder + 1;
+    let updateBytes = null;
+    const updateHandler = (update) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on("update", updateHandler);
+    try {
+      folderTree.createFolder({
+        id: folderId,
+        name,
+        parentId,
+        sdId,
+        order,
+        deleted: false
+      });
+    } finally {
+      folderTree.doc.off("update", updateHandler);
+    }
+    if (!updateBytes) {
+      throw new Error("No update generated from createFolder");
+    }
+    return {
+      folderId,
+      updateBase64: uint8ArrayToBase64(updateBytes)
+    };
+  }
+  function renameFolder(sdId, folderId, newName) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    let updateBytes = null;
+    const updateHandler = (update) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on("update", updateHandler);
+    try {
+      folderTree.updateFolder(folderId, { name: newName });
+    } finally {
+      folderTree.doc.off("update", updateHandler);
+    }
+    if (!updateBytes) {
+      throw new Error("No update generated from renameFolder");
+    }
+    return uint8ArrayToBase64(updateBytes);
+  }
+  function deleteFolder(sdId, folderId) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    const folder = folderTree.getFolder(folderId);
+    const parentId = folder?.parentId ?? null;
+    let updateBytes = null;
+    const updateHandler = (update) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on("update", updateHandler);
+    try {
+      folderTree.deleteFolder(folderId);
+    } finally {
+      folderTree.doc.off("update", updateHandler);
+    }
+    if (!updateBytes) {
+      throw new Error("No update generated from deleteFolder");
+    }
+    return {
+      updateBase64: uint8ArrayToBase64(updateBytes),
+      parentId
+    };
+  }
+  function moveFolder(sdId, folderId, newParentId) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    const newSiblings = newParentId ? folderTree.getChildFolders(newParentId) : folderTree.getRootFolders();
+    const maxOrder = newSiblings.length > 0 ? Math.max(...newSiblings.map((f) => f.order)) : -1;
+    let updateBytes = null;
+    const updateHandler = (update) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on("update", updateHandler);
+    try {
+      folderTree.updateFolder(folderId, {
+        parentId: newParentId,
+        order: maxOrder + 1
+      });
+    } finally {
+      folderTree.doc.off("update", updateHandler);
+    }
+    if (!updateBytes) {
+      throw new Error("No update generated from moveFolder");
+    }
+    return uint8ArrayToBase64(updateBytes);
+  }
+  function reorderFolder(sdId, folderId, newIndex) {
+    const folderTree = openFolderTrees.get(sdId);
+    if (!folderTree) {
+      throw new Error(`Folder tree for SD ${sdId} is not open`);
+    }
+    let updateBytes = null;
+    const updateHandler = (update) => {
+      updateBytes = update;
+    };
+    folderTree.doc.on("update", updateHandler);
+    try {
+      folderTree.reorderFolder(folderId, newIndex);
+    } finally {
+      folderTree.doc.off("update", updateHandler);
+    }
+    if (!updateBytes) {
+      throw new Error("No update generated from reorderFolder");
+    }
+    return uint8ArrayToBase64(updateBytes);
+  }
+  function generateFolderId() {
+    return generateCompactId();
+  }
+
+  // src/ios-bridge/project-operations.ts
+  function createProjectsDoc(sdId) {
+    console.log(`[createProjectsDoc] Called with sdId: ${sdId}`);
+    try {
+      if (openProjectsDocs.has(sdId)) {
+        console.log(`[createProjectsDoc] ProjectsDoc already open for sdId: ${sdId}`);
+        return;
+      }
+      console.log(`[createProjectsDoc] Creating new ProjectsDoc for sdId: ${sdId}`);
+      const projectsDoc = ProjectsDoc.create(sdId);
+      console.log(`[createProjectsDoc] ProjectsDoc.create returned:`, projectsDoc);
+      openProjectsDocs.set(sdId, projectsDoc);
+      console.log(`[createProjectsDoc] ProjectsDoc created and added to map. Total docs: ${openProjectsDocs.size}`);
+      console.log(`[createProjectsDoc] Verification - has(sdId): ${openProjectsDocs.has(sdId)}`);
+    } catch (error) {
+      console.error(`[createProjectsDoc] ERROR:`, error);
+      throw error;
+    }
+  }
+  function createProjectsDocWithGuid(sdId, guid) {
+    if (openProjectsDocs.has(sdId)) {
+      return;
+    }
+    console.log(`[ios-bridge] Creating ProjectsDoc with requested GUID: ${guid}`);
+    const doc2 = new Doc({ guid });
+    console.log(`[ios-bridge] Doc created, actual doc.guid: ${doc2.guid}`);
+    const projectsDoc = new ProjectsDoc(sdId, doc2);
+    openProjectsDocs.set(sdId, projectsDoc);
+  }
+  function loadProjectsDoc(sdId, stateBase64) {
+    if (openProjectsDocs.has(sdId)) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is already open`);
+    }
+    const stateBytes = base64ToUint8Array(stateBase64);
+    const projectsDoc = ProjectsDoc.fromUpdate(sdId, stateBytes);
+    openProjectsDocs.set(sdId, projectsDoc);
+  }
+  function applyProjectsLogFile(sdId, logFileBase64) {
+    console.log(`[ios-bridge] applyProjectsLogFile called for SD: ${sdId}`);
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const logFileBytes = base64ToUint8Array(logFileBase64);
+    console.log(`[ios-bridge] Parsing log file with ${logFileBytes.length} bytes`);
+    if (logFileBytes.length < 5) {
+      throw new Error("Log file too short (need at least 5 bytes for header)");
+    }
+    const magic = logFileBytes[0] << 24 | logFileBytes[1] << 16 | logFileBytes[2] << 8 | logFileBytes[3];
+    const version = logFileBytes[4];
+    console.log(`[ios-bridge] Log file magic: 0x${magic.toString(16)}, version: ${version}`);
+    if (magic !== 1313033287) {
+      throw new Error(`Invalid log file magic: 0x${magic.toString(16)}`);
+    }
+    if (version !== 1) {
+      throw new Error(`Unsupported log file version: ${version}`);
+    }
+    let offset = 5;
+    let recordCount = 0;
+    while (offset < logFileBytes.length) {
+      try {
+        const lengthResult = decodeVarintAt(logFileBytes, offset);
+        const payloadLength = lengthResult.value;
+        offset += lengthResult.bytesRead;
+        if (payloadLength === 0) {
+          console.log(`[ios-bridge] Found termination sentinel at offset ${offset}`);
+          break;
+        }
+        if (offset + payloadLength > logFileBytes.length) {
+          throw new Error(
+            `Truncated record: need ${payloadLength} bytes, have ${logFileBytes.length - offset}`
+          );
+        }
+        offset += 8;
+        const sequenceResult = decodeVarintAt(logFileBytes, offset);
+        const sequence = sequenceResult.value;
+        offset += sequenceResult.bytesRead;
+        const dataLength = payloadLength - 8 - sequenceResult.bytesRead;
+        const updateData = logFileBytes.slice(offset, offset + dataLength);
+        offset += dataLength;
+        console.log(`[ios-bridge] Record ${recordCount + 1}: seq=${sequence}, dataLen=${dataLength}`);
+        projectsDoc.applyUpdate(updateData);
+        recordCount++;
+      } catch (error) {
+        console.log("[ios-bridge] End of log file or error:", error);
+        break;
+      }
+    }
+    console.log(`[ios-bridge] Applied ${recordCount} records from log file`);
+    return recordCount;
+  }
+  function applyProjectsUpdate(sdId, updateBase64) {
+    console.log(`[ios-bridge] applyProjectsUpdate called for SD: ${sdId}`);
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    console.log(`[ios-bridge] Current doc.guid: ${projectsDoc.doc.guid}`);
+    const updateBytes = base64ToUint8Array(updateBase64);
+    console.log(`[ios-bridge] Applying update with ${updateBytes.length} bytes`);
+    try {
+      const decoder = new decoding_exports.Decoder(updateBytes);
+      const messageType = decoding_exports.readVarUint(decoder);
+      console.log(`[ios-bridge] Update message type: ${messageType}`);
+      if (messageType === 0) {
+        const syncMessageType = decoding_exports.readVarUint(decoder);
+        console.log(`[ios-bridge] Sync message type: ${syncMessageType}`);
+      }
+    } catch (e) {
+      console.log("[ios-bridge] Could not decode update metadata:", e);
+    }
+    try {
+      projectsDoc.applyUpdate(updateBytes);
+      console.log(`[ios-bridge] Update applied successfully`);
+      console.log(`[ios-bridge] Doc.guid after apply: ${projectsDoc.doc.guid}`);
+    } catch (error) {
+      console.log("[ios-bridge] ERROR applying update:", error);
+      throw error;
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    console.log(`[ios-bridge] After update, projects map has ${projectsMap.size} entries`);
+    if (projectsMap.size > 0) {
+      for (const [key] of projectsMap) {
+        const projectData = projectsMap.get(key);
+        console.log(`[ios-bridge]   Project key: ${key}, type: ${typeof projectData}`);
+      }
+    } else {
+      console.log(`[ios-bridge]   WARNING: Projects map is empty!`);
+      const allMaps = projectsDoc.doc.share;
+      console.log(`[ios-bridge]   Document has ${allMaps.size} top-level maps:`);
+      for (const [mapName] of allMaps) {
+        const item = allMaps.get(mapName);
+        if (item instanceof YMap) {
+          console.log(`[ios-bridge]     - ${mapName} (YMap, size: ${item.size})`);
+        } else {
+          console.log(`[ios-bridge]     - ${mapName} (type: ${item?.constructor.name})`);
+        }
+      }
+    }
+  }
+  function getProjectsState(sdId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const stateBytes = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(stateBytes);
+  }
+  function extractProjects(sdId) {
+    console.log(`[ios-bridge] extractProjects called for SD: ${sdId}`);
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    console.log(`[ios-bridge] ProjectsDoc found for SD: ${sdId}`);
+    const allProjects = projectsDoc.extractAllProjects();
+    console.log(`[ios-bridge] extractAllProjects returned ${allProjects.length} projects`);
+    const projects = allProjects.map((project) => {
+      const states = projectsDoc.extractStates(project.id);
+      const types = projectsDoc.extractTypes(project.id);
+      const boards = projectsDoc.extractBoards(project.id);
+      return {
+        id: project.id,
+        name: project.name,
+        slugPrefix: project.slugPrefix,
+        sdId: project.sdId,
+        defaultFolderId: project.defaultFolderId,
+        deleted: project.deleted,
+        created: project.created,
+        modified: project.modified,
+        states: states.map((s) => ({
+          id: s.id,
+          name: s.name,
+          color: s.color,
+          isTerminal: s.isTerminal,
+          order: s.order
+        })),
+        types: types.map((t) => ({
+          id: t.id,
+          name: t.name,
+          icon: t.icon,
+          order: t.order
+        })),
+        boards: boards.map((b) => ({
+          id: b.id,
+          name: b.name,
+          columns: b.columns.map((c) => ({
+            id: c.id,
+            name: c.name,
+            stateId: c.stateId,
+            filter: c.filter,
+            color: c.color,
+            order: c.order
+          }))
+        }))
+      };
+    });
+    return { projects };
+  }
+  function createProject(sdId, projectId, name, slugPrefix, defaultFolderId, states, types, boards) {
+    try {
+      console.log(`[createProject] Called with sdId: ${sdId}, projectId: ${projectId}`);
+      console.log(`[createProject] openProjectsDocs.size: ${openProjectsDocs.size}`);
+      console.log(`[createProject] openProjectsDocs.has(sdId): ${openProjectsDocs.has(sdId)}`);
+      console.log(`[createProject] All keys in openProjectsDocs:`, Array.from(openProjectsDocs.keys()));
+      const projectsDoc = openProjectsDocs.get(sdId);
+      if (!projectsDoc) {
+        const errorMsg = `ProjectsDoc for SD ${sdId} is not open. Available: ${Array.from(openProjectsDocs.keys()).join(", ")}`;
+        console.error(`[createProject] ERROR: ${errorMsg}`);
+        return `ERROR:${errorMsg}`;
+      }
+      console.log(`[createProject] Found ProjectsDoc for sdId: ${sdId}`);
+      const now = Date.now();
+      const projectData = {
+        id: projectId,
+        name,
+        slugPrefix,
+        sdId,
+        defaultFolderId,
+        deleted: false,
+        created: now,
+        modified: now,
+        states,
+        types,
+        boards
+      };
+      projectsDoc.createProjectFromData(projectData);
+      const update = projectsDoc.encodeStateAsUpdate();
+      return uint8ArrayToBase64(update);
+    } catch (error) {
+      console.error(`[createProject] Caught error:`, error);
+      return `ERROR:${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+  function updateProject(sdId, projectId, name, slugPrefix, defaultFolderId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const metadataMap = projectMap.get("metadata");
+    if (!metadataMap) {
+      throw new Error(`Project ${projectId} has no metadata`);
+    }
+    projectsDoc.doc.transact(() => {
+      if (name !== void 0) {
+        metadataMap.set("name", name);
+      }
+      if (slugPrefix !== void 0) {
+        metadataMap.set("slugPrefix", slugPrefix);
+      }
+      if (defaultFolderId !== void 0) {
+        metadataMap.set("defaultFolderId", defaultFolderId);
+      }
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function addProjectState(sdId, projectId, stateId, name, color, isTerminal, order) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const statesArray = projectMap.get("states");
+    if (!statesArray) {
+      throw new Error(`Project ${projectId} has no states array`);
+    }
+    projectsDoc.doc.transact(() => {
+      const stateMap = new YMap();
+      stateMap.set("id", stateId);
+      stateMap.set("name", name);
+      stateMap.set("color", color);
+      stateMap.set("isTerminal", isTerminal);
+      stateMap.set("order", order);
+      statesArray.push([stateMap]);
+      const metadataMap = projectMap.get("metadata");
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function addProjectType(sdId, projectId, typeId, name, icon, order) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const typesArray = projectMap.get("types");
+    if (!typesArray) {
+      throw new Error(`Project ${projectId} has no types array`);
+    }
+    projectsDoc.doc.transact(() => {
+      const typeMap = new YMap();
+      typeMap.set("id", typeId);
+      typeMap.set("name", name);
+      if (icon !== null) {
+        typeMap.set("icon", icon);
+      }
+      typeMap.set("order", order);
+      typesArray.push([typeMap]);
+      const metadataMap = projectMap.get("metadata");
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function deleteProject(sdId, projectId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const metadataMap = projectMap.get("metadata");
+    if (!metadataMap) {
+      throw new Error(`Project ${projectId} has no metadata`);
+    }
+    projectsDoc.doc.transact(() => {
+      metadataMap.set("deleted", true);
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function updateProjectState(sdId, projectId, stateId, name, color, isTerminal, order) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const statesArray = projectMap.get("states");
+    if (!statesArray) {
+      throw new Error(`Project ${projectId} has no states array`);
+    }
+    projectsDoc.doc.transact(() => {
+      for (let i = 0; i < statesArray.length; i++) {
+        const stateMap = statesArray.get(i);
+        if (stateMap.get("id") === stateId) {
+          if (name !== void 0) stateMap.set("name", name);
+          if (color !== void 0) stateMap.set("color", color);
+          if (isTerminal !== void 0) stateMap.set("isTerminal", isTerminal);
+          if (order !== void 0) stateMap.set("order", order);
+          break;
+        }
+      }
+      const metadataMap = projectMap.get("metadata");
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function removeProjectState(sdId, projectId, stateId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const statesArray = projectMap.get("states");
+    if (!statesArray) {
+      throw new Error(`Project ${projectId} has no states array`);
+    }
+    projectsDoc.doc.transact(() => {
+      for (let i = 0; i < statesArray.length; i++) {
+        const stateMap = statesArray.get(i);
+        if (stateMap.get("id") === stateId) {
+          statesArray.delete(i, 1);
+          break;
+        }
+      }
+      const metadataMap = projectMap.get("metadata");
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function updateProjectType(sdId, projectId, typeId, name, icon, order) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const typesArray = projectMap.get("types");
+    if (!typesArray) {
+      throw new Error(`Project ${projectId} has no types array`);
+    }
+    projectsDoc.doc.transact(() => {
+      for (let i = 0; i < typesArray.length; i++) {
+        const typeMap = typesArray.get(i);
+        if (typeMap.get("id") === typeId) {
+          if (name !== void 0) typeMap.set("name", name);
+          if (icon !== void 0) {
+            if (icon === null) {
+              typeMap.delete("icon");
+            } else {
+              typeMap.set("icon", icon);
+            }
+          }
+          if (order !== void 0) typeMap.set("order", order);
+          break;
+        }
+      }
+      const metadataMap = projectMap.get("metadata");
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function removeProjectType(sdId, projectId, typeId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const typesArray = projectMap.get("types");
+    if (!typesArray) {
+      throw new Error(`Project ${projectId} has no types array`);
+    }
+    projectsDoc.doc.transact(() => {
+      for (let i = 0; i < typesArray.length; i++) {
+        const typeMap = typesArray.get(i);
+        if (typeMap.get("id") === typeId) {
+          typesArray.delete(i, 1);
+          break;
+        }
+      }
+      const metadataMap = projectMap.get("metadata");
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function restoreProject(sdId, projectId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    const projectsMap = projectsDoc.doc.getMap("projects");
+    const projectMap = projectsMap.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    const metadataMap = projectMap.get("metadata");
+    if (!metadataMap) {
+      throw new Error(`Project ${projectId} has no metadata`);
+    }
+    projectsDoc.doc.transact(() => {
+      metadataMap.set("deleted", false);
+      metadataMap.set("modified", Date.now());
+    });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function closeProjectsDoc(sdId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      return;
+    }
+    projectsDoc.destroy();
+    openProjectsDocs.delete(sdId);
+  }
+
+  // src/utils/task-slug.ts
+  var MIN_UNIQUE_PREFIX_LENGTH = 3;
+
+  // src/ios-bridge/task-operations.ts
+  function extractTaskInfo(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const metadata = noteDoc.metadata;
+    const isTask = metadata.get("isTask");
+    if (!isTask) {
+      throw new Error(`Note is not a task`);
+    }
+    const id2 = metadata.get("id");
+    const title = metadata.get("title") || "";
+    const folderId = metadata.get("folderId");
+    const content = noteDoc.content;
+    let previewText = "";
+    try {
+      const extractText = (elem) => {
+        let text2 = "";
+        try {
+          elem.forEach((child) => {
+            if (child instanceof YXmlText) {
+              text2 += String(child.toString());
+            } else if (child instanceof YXmlElement) {
+              text2 += extractText(child);
+            }
+          });
+        } catch (e) {
+          console.warn("[extractTaskInfo] Error extracting text from element:", e);
+        }
+        return text2;
+      };
+      if (content && typeof content.forEach === "function") {
+        content.forEach((item) => {
+          if (item instanceof YXmlText) {
+            previewText += String(item.toString()) + " ";
+          } else if (item instanceof YXmlElement) {
+            previewText += extractText(item) + " ";
+          }
+        });
+      }
+    } catch (e) {
+      console.warn("[extractTaskInfo] Error extracting preview:", e);
+    }
+    const preview = previewText.trim().slice(0, 200);
+    const created = metadata.get("created");
+    const modified = metadata.get("modified");
+    const deleted = metadata.get("deleted");
+    const pinned = metadata.get("pinned");
+    const projectId = metadata.get("projectId");
+    const stateId = metadata.get("stateId");
+    const typeId = metadata.get("typeId");
+    const priority = metadata.get("priority");
+    const color = metadata.get("color");
+    const parentTaskId = metadata.get("parentTaskId");
+    const relationships = noteDoc.doc.getMap("relationships");
+    const blockers = relationships.get("blockers");
+    const discoveredFrom = relationships.get("discoveredFrom");
+    const blockerCount = blockers ? blockers.length : 0;
+    const discoveredFromCount = discoveredFrom ? discoveredFrom.length : 0;
+    const childCount = 0;
+    let slugPrefix = "unknown";
+    console.log(`[extractTaskInfo] Looking up slug for task ${id2}, projectId: ${projectId}`);
+    console.log(`[extractTaskInfo] openProjectsDocs.size: ${openProjectsDocs.size}`);
+    console.log(`[extractTaskInfo] openProjectsDocs keys: ${Array.from(openProjectsDocs.keys()).join(", ")}`);
+    if (projectId) {
+      for (const [sdId, projectsDoc] of openProjectsDocs) {
+        const projects = projectsDoc.extractAllProjects();
+        console.log(`[extractTaskInfo] SD ${sdId} has ${projects.length} projects`);
+        const project = projects.find((p) => p.id === projectId);
+        if (project) {
+          slugPrefix = project.slugPrefix;
+          console.log(`[extractTaskInfo] Found project ${project.name} with slugPrefix: ${slugPrefix}`);
+          break;
+        }
+      }
+      if (slugPrefix === "unknown") {
+        console.log(`[extractTaskInfo] WARNING: Could not find project ${projectId} in any SD`);
+      }
+    }
+    const encodedId = normalizeUuid(id2);
+    const uniquePrefix = encodedId.substring(0, MIN_UNIQUE_PREFIX_LENGTH);
+    const rest = encodedId.substring(MIN_UNIQUE_PREFIX_LENGTH);
+    const slug = {
+      prefix: slugPrefix,
+      number: 0,
+      // Not used in current format
+      short: `${slugPrefix}-${uniquePrefix}`,
+      full: `${slugPrefix}-${uniquePrefix}:${rest}`
+    };
+    return {
+      id: id2,
+      title,
+      preview,
+      folderId,
+      created,
+      modified,
+      deleted,
+      pinned,
+      isTask: true,
+      projectId,
+      stateId,
+      typeId,
+      priority,
+      color,
+      parentTaskId,
+      slug,
+      childCount,
+      blockerCount,
+      discoveredFromCount
+    };
+  }
+  function updateTaskTitle(noteId, title) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set("title", title);
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function updateTaskState(noteId, stateId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set("stateId", stateId);
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function updateTaskPriority(noteId, priority) {
+    if (priority < 1 || priority > 5) {
+      throw new Error("Priority must be between 1 and 5");
+    }
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set("priority", priority);
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function updateTaskType(noteId, typeId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set("typeId", typeId);
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function updateTaskColor(noteId, color) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set("color", color);
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function setTaskParent(noteId, parentTaskId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set("parentTaskId", parentTaskId);
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function addBlockingTask(noteId, blockerTaskId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      const relationships = noteDoc.doc.getMap("relationships");
+      let blockers = relationships.get("blockers");
+      if (!blockers) {
+        blockers = new YArray();
+        relationships.set("blockers", blockers);
+      }
+      if (!blockers.toArray().includes(blockerTaskId)) {
+        blockers.push([blockerTaskId]);
+      }
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function removeBlockingTask(noteId, blockerTaskId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      const relationships = noteDoc.doc.getMap("relationships");
+      const blockers = relationships.get("blockers");
+      if (blockers) {
+        const arr = blockers.toArray();
+        const index = arr.indexOf(blockerTaskId);
+        if (index !== -1) {
+          blockers.delete(index, 1);
+        }
+      }
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function addDiscoveredFromTask(noteId, sourceTaskId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      const relationships = noteDoc.doc.getMap("relationships");
+      let discoveredFrom = relationships.get("discoveredFrom");
+      if (!discoveredFrom) {
+        discoveredFrom = new YArray();
+        relationships.set("discoveredFrom", discoveredFrom);
+      }
+      if (!discoveredFrom.toArray().includes(sourceTaskId)) {
+        discoveredFrom.push([sourceTaskId]);
+      }
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function removeDiscoveredFromTask(noteId, sourceTaskId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.doc.transact(() => {
+      const relationships = noteDoc.doc.getMap("relationships");
+      const discoveredFrom = relationships.get("discoveredFrom");
+      if (discoveredFrom) {
+        const arr = discoveredFrom.toArray();
+        const index = arr.indexOf(sourceTaskId);
+        if (index !== -1) {
+          discoveredFrom.delete(index, 1);
+        }
+      }
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function getTaskRelationships(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const relationships = noteDoc.doc.getMap("relationships");
+    const blockers = relationships.get("blockers");
+    const discoveredFrom = relationships.get("discoveredFrom");
+    return {
+      blockerIds: blockers ? blockers.toArray() : [],
+      discoveredFromIds: discoveredFrom ? discoveredFrom.toArray() : []
+    };
+  }
+
+  // src/ios-bridge/comment-serialization.ts
+  function serializeCommentThread(thread) {
+    console.log("[ios-bridge] serializeCommentThread:", {
+      id: thread.id,
+      noteId: thread.noteId,
+      hasAnchorStart: !!thread.anchorStart,
+      hasAnchorEnd: !!thread.anchorEnd
+    });
+    return {
+      id: thread.id,
+      noteId: thread.noteId,
+      anchorStartBase64: uint8ArrayToBase64(thread.anchorStart),
+      anchorEndBase64: uint8ArrayToBase64(thread.anchorEnd),
+      originalText: thread.originalText,
+      authorId: thread.authorId,
+      authorName: thread.authorName,
+      authorHandle: thread.authorHandle,
+      content: thread.content,
+      created: thread.created,
+      modified: thread.modified,
+      resolved: thread.resolved,
+      resolvedBy: thread.resolvedBy,
+      resolvedAt: thread.resolvedAt
+    };
+  }
+  function deserializeCommentThread(serialized) {
+    return {
+      noteId: serialized.noteId,
+      anchorStart: base64ToUint8Array(serialized.anchorStartBase64),
+      anchorEnd: base64ToUint8Array(serialized.anchorEndBase64),
+      originalText: serialized.originalText,
+      authorId: serialized.authorId,
+      authorName: serialized.authorName,
+      authorHandle: serialized.authorHandle,
+      content: serialized.content,
+      created: serialized.created,
+      modified: serialized.modified,
+      resolved: serialized.resolved,
+      resolvedBy: serialized.resolvedBy,
+      resolvedAt: serialized.resolvedAt
+    };
+  }
+  function serializeCommentReply(reply) {
+    return {
+      id: reply.id,
+      threadId: reply.threadId,
+      authorId: reply.authorId,
+      authorName: reply.authorName,
+      authorHandle: reply.authorHandle,
+      content: reply.content,
+      created: reply.created,
+      modified: reply.modified
+    };
+  }
+  function serializeCommentReaction(reaction) {
+    return {
+      id: reaction.id,
+      targetType: reaction.targetType,
+      targetId: reaction.targetId,
+      emoji: reaction.emoji,
+      authorId: reaction.authorId,
+      authorName: reaction.authorName,
+      created: reaction.created
+    };
+  }
+
+  // src/ios-bridge/comment-operations.ts
+  function getCommentThreads(noteId) {
+    console.log("[ios-bridge] getCommentThreads called for note:", noteId);
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      console.log("[ios-bridge] getCommentThreads: note not open");
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    console.log("[ios-bridge] getCommentThreads: comments Y.Map size:", noteDoc.comments.size);
+    const threads = noteDoc.getCommentThreads();
+    console.log("[ios-bridge] getCommentThreads: found", threads.length, "threads");
+    if (threads.length > 0) {
+      console.log(
+        "[ios-bridge] getCommentThreads: first thread id:",
+        threads[0].id,
+        "noteId:",
+        threads[0].noteId
+      );
+    }
+    return threads.map(serializeCommentThread);
+  }
+  function getCommentReplies(noteId, threadId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const replies = noteDoc.getReplies(threadId);
+    return replies.map(serializeCommentReply);
+  }
+  function getCommentReactions(noteId, threadId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const reactions = noteDoc.getReactions(threadId);
+    return reactions.map(serializeCommentReaction);
+  }
+  function addCommentThread(noteId, thread) {
+    console.log("[ios-bridge] addCommentThread: noteId=", noteId);
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      console.log("[ios-bridge] addCommentThread: note not open");
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    console.log("[ios-bridge] addCommentThread: note is open, deserializing thread");
+    const sv = encodeStateVector(noteDoc.doc);
+    const deserialized = deserializeCommentThread(thread);
+    console.log("[ios-bridge] addCommentThread: adding thread to NoteDoc");
+    const threadId = noteDoc.addCommentThread(deserialized);
+    console.log("[ios-bridge] addCommentThread: created threadId=", threadId);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { threadId, updateBase64 };
+  }
+  function updateCommentThread(noteId, threadId, updates) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.updateCommentThread(threadId, updates);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function deleteCommentThread(noteId, threadId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.deleteCommentThread(threadId);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function addCommentReply(noteId, threadId, reply) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    const replyId = noteDoc.addReply(threadId, {
+      threadId,
+      ...reply
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { replyId, updateBase64 };
+  }
+  function updateCommentReply(noteId, threadId, replyId, content) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.updateReply(threadId, replyId, { content });
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function deleteCommentReply(noteId, threadId, replyId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.deleteReply(threadId, replyId);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function addCommentReaction(noteId, reaction) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    const threadId = reaction.targetType === "thread" ? reaction.targetId : reaction.targetId;
+    const reactionId = noteDoc.addReaction(threadId, reaction);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { reactionId, updateBase64 };
+  }
+  function removeCommentReaction(noteId, threadId, reactionId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.removeReaction(threadId, reactionId);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function generateCommentId2() {
+    return generateCompactId();
   }
 
   // src/storage/activity-sync.ts
@@ -11154,128 +13263,106 @@ ${err2.toString()}`);
     return { compacted, lineCount: trimmed.length };
   }
 
-  // src/utils/task-slug.ts
-  var MIN_UNIQUE_PREFIX_LENGTH = 3;
-  function formatTaskSlug(projectSlugPrefix, taskId, uniquePrefixLength) {
-    const encoded = normalizeUuid(taskId);
-    const prefixLen = Math.max(MIN_UNIQUE_PREFIX_LENGTH, uniquePrefixLength);
-    const uniquePrefix = encoded.substring(0, prefixLen);
-    const rest = encoded.substring(prefixLen);
+  // src/ios-bridge/activity-operations.ts
+  function processActivityFile(filename, content, ownProfileId, ownInstanceId) {
+    const parsed = parseActivityFilename(filename);
+    if (!parsed) {
+      return [];
+    }
+    if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) {
+      return [];
+    }
+    const otherInstanceId = parsed.instanceId;
+    const allLines = content.split("\n");
+    const hasTrailingNewline = content.endsWith("\n");
+    const lines = hasTrailingNewline ? allLines.filter((l) => l.length > 0) : allLines.slice(0, -1).filter((l) => l.length > 0);
+    if (lines.length === 0) {
+      return [];
+    }
+    let lastSeenCount = activityWatermarks.get(filename) ?? 0;
+    if (lines.length < lastSeenCount && lastSeenCount > 0) {
+      console.log(
+        `[ActivitySync] File compaction detected for ${filename} (${lines.length} < ${lastSeenCount}), processing from beginning`
+      );
+      lastSeenCount = 0;
+    }
+    const newLines = lines.slice(lastSeenCount);
+    const results = [];
+    for (const line of newLines) {
+      const parts = line.split("|");
+      if (parts.length < 2) continue;
+      let noteId;
+      let sequence;
+      let profileId;
+      let itemType = null;
+      if (parts.length >= 3) {
+        const firstPart = parts[0];
+        if (firstPart === "note" || firstPart === "task" || firstPart === "folder" || firstPart === "project" || firstPart === "media-note" || firstPart === "media-task") {
+          itemType = firstPart;
+          noteId = parts[1] ?? "";
+          sequence = parseInt(parts[2] ?? "0");
+          profileId = otherInstanceId;
+        } else {
+          noteId = firstPart ?? "";
+          profileId = parts[1] ?? "";
+          sequence = parseInt(parts[2] ?? "0");
+        }
+      } else {
+        noteId = parts[0] ?? "";
+        if (!noteId) continue;
+        const profileSeq = parts[1] ?? "";
+        const seqParts = profileSeq.split("_");
+        sequence = parseInt(seqParts[seqParts.length - 1] ?? "0");
+        profileId = seqParts.slice(0, -1).join("_");
+      }
+      if (!noteId) continue;
+      if (itemType && itemType !== "note" && itemType !== "task") {
+        continue;
+      }
+      results.push({
+        noteId,
+        profileId,
+        sequence,
+        instanceId: otherInstanceId
+      });
+    }
+    if (lines.length > lastSeenCount) {
+      activityWatermarks.set(filename, lines.length);
+      _swiftSaveActivityWatermark(filename, lines.length);
+    }
+    return results;
+  }
+  function resetActivityWatermarks() {
+    activityWatermarks.clear();
+  }
+  function initActivityWatermarks() {
+    try {
+      const json = _swiftLoadActivityWatermarks();
+      const data = JSON.parse(json);
+      activityWatermarks.clear();
+      for (const entry of data) {
+        activityWatermarks.set(entry.instanceId, entry.lineCount);
+      }
+      if (data.length > 0) {
+        console.log(`[ios-bridge] Loaded ${data.length} activity watermarks from DB`);
+      }
+    } catch (error) {
+      console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
+    }
+  }
+  function getActivityWatermark(filenameOrInstanceId) {
+    return activityWatermarks.get(filenameOrInstanceId) ?? 0;
+  }
+  function compactActivityLog(content, maxEntries) {
+    return compactActivityLogContent(content, maxEntries);
+  }
+  function parseActivityFilename2(filename) {
+    const parsed = parseActivityFilename(filename);
+    if (!parsed) return null;
     return {
-      full: `${projectSlugPrefix}-${uniquePrefix}:${rest}`,
-      short: `${projectSlugPrefix}-${uniquePrefix}`,
-      uniquePrefix,
-      rest
+      profileId: parsed.profileId,
+      instanceId: parsed.instanceId
     };
-  }
-
-  // src/utils/web-link-utils.ts
-  var WEB_LINK_PATTERN = /https?:\/\/[^\s<>]+/gi;
-  function balanceUrlParentheses(url) {
-    let openCount = 0;
-    let closeCount = 0;
-    for (const char of url) {
-      if (char === "(") openCount++;
-      else if (char === ")") closeCount++;
-    }
-    while (closeCount > openCount && url.endsWith(")")) {
-      url = url.slice(0, -1);
-      closeCount--;
-    }
-    return url;
-  }
-  function getUrlRanges(text2) {
-    if (text2 === null || text2 === void 0 || typeof text2 !== "string") {
-      return [];
-    }
-    if (text2.length === 0) {
-      return [];
-    }
-    const ranges = [];
-    const regex = new RegExp(WEB_LINK_PATTERN.source, WEB_LINK_PATTERN.flags);
-    let match2;
-    while ((match2 = regex.exec(text2)) !== null) {
-      const start = match2.index;
-      let url = match2[0];
-      url = url.replace(/[.,;:!?'")\]}>]+$/, "");
-      url = balanceUrlParentheses(url);
-      const end = start + url.length;
-      if (url.length > 0) {
-        ranges.push({ start, end });
-      }
-    }
-    return ranges;
-  }
-
-  // src/utils/tag-extractor.ts
-  var MAX_TAG_LENGTH = 50;
-  var HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_]*/g;
-  function isPositionInUrl(position, urlRanges) {
-    for (const range of urlRanges) {
-      if (position >= range.start && position < range.end) {
-        return true;
-      }
-    }
-    return false;
-  }
-  function extractTags(text2) {
-    if (text2 === null || text2 === void 0 || typeof text2 !== "string") {
-      return [];
-    }
-    const urlRanges = getUrlRanges(text2);
-    const tags = /* @__PURE__ */ new Set();
-    const regex = new RegExp(HASHTAG_PATTERN.source, HASHTAG_PATTERN.flags);
-    let match2;
-    while ((match2 = regex.exec(text2)) !== null) {
-      const matchPosition = match2.index;
-      if (isPositionInUrl(matchPosition, urlRanges)) {
-        continue;
-      }
-      const tagWithoutHash = match2[0].slice(1);
-      if (isValidHeadingId(tagWithoutHash)) {
-        continue;
-      }
-      let tag = tagWithoutHash.toLowerCase();
-      if (tag.length > MAX_TAG_LENGTH) {
-        tag = tag.slice(0, MAX_TAG_LENGTH);
-      }
-      tags.add(tag);
-    }
-    return Array.from(tags);
-  }
-
-  // src/utils/folder-path.ts
-  function buildFolderPath(folderId, folders) {
-    const folder = folders.find((f) => f.id === folderId);
-    if (!folder) return "";
-    const path = [folder.name];
-    let currentFolder = folder;
-    while (currentFolder.parentId) {
-      const parent = folders.find((f) => f.id === currentFolder.parentId);
-      if (!parent) break;
-      path.unshift(parent.name);
-      currentFolder = parent;
-    }
-    return path.join(" / ");
-  }
-  function getFolderPathForNote(folderId, sdName, folders) {
-    const folderPath = folderId ? buildFolderPath(folderId, folders) : "";
-    if (!sdName && !folderPath) return null;
-    if (folderPath) {
-      return sdName ? `${sdName} / ${folderPath}` : folderPath;
-    } else {
-      return sdName || null;
-    }
-  }
-
-  // src/database/types.ts
-  var RECENTLY_DELETED_FOLDER_ID = "recently-deleted";
-  var RECENTLY_DELETED_FOLDER_PREFIX = "recently-deleted:";
-  function getRecentlyDeletedFolderId(sdId) {
-    return sdId ? `${RECENTLY_DELETED_FOLDER_PREFIX}${sdId}` : RECENTLY_DELETED_FOLDER_ID;
-  }
-  function isRecentlyDeletedFolder(folderId) {
-    return folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX);
   }
 
   // src/storage/snapshot-cleanup.ts
@@ -11356,6 +13443,220 @@ ${err2.toString()}`);
       retained.add(filename);
     }
     return retained;
+  }
+
+  // src/ios-bridge/snapshot-operations.ts
+  function createSnapshotForFilesystem(noteId, profileId, instanceId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      console.log(`[ios-bridge] createSnapshotForFilesystem: note ${noteId} not open`);
+      return null;
+    }
+    const documentState = encodeStateAsUpdate(noteDoc.doc);
+    const vectorClock = noteVectorClocks.get(noteId) || {};
+    const vectorClockEntries = Object.entries(vectorClock).map(
+      ([instId, entry]) => ({
+        instanceId: instId,
+        sequence: entry.sequence,
+        offset: entry.offset,
+        filename: entry.file
+      })
+    );
+    const snapshotBinary = createSnapshotFile(vectorClockEntries, documentState, true);
+    const timestamp = Date.now();
+    const filename = `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
+    const data = uint8ArrayToBase64(snapshotBinary);
+    console.log(
+      `[ios-bridge] createSnapshotForFilesystem: created snapshot for ${noteId}, size=${snapshotBinary.length} bytes, vectorClock entries=${vectorClockEntries.length}`
+    );
+    return { filename, data };
+  }
+  function parseSnapshotFromFilesystem(base64Data) {
+    try {
+      const data = base64ToUint8Array(base64Data);
+      const parsed = parseSnapshotFile(data);
+      const vectorClock = {};
+      for (const entry of parsed.vectorClock) {
+        vectorClock[entry.instanceId] = {
+          sequence: entry.sequence,
+          offset: entry.offset,
+          file: entry.filename
+        };
+      }
+      return {
+        vectorClock: JSON.stringify(vectorClock),
+        documentState: uint8ArrayToBase64(parsed.documentState),
+        complete: parsed.complete
+      };
+    } catch (error) {
+      console.log(`[ios-bridge] parseSnapshotFromFilesystem: failed to parse: ${String(error)}`);
+      return null;
+    }
+  }
+  function listSnapshotFiles(files) {
+    const results = [];
+    for (const filename of files) {
+      if (filename.endsWith(".snapshot.zst")) {
+        const match2 = filename.match(/^(.+)\.(.+)\.(\d+)\.snapshot\.zst$/);
+        if (match2 && match2[1] && match2[2] && match2[3]) {
+          results.push({
+            filename,
+            profileId: match2[1],
+            instanceId: match2[2],
+            timestamp: parseInt(match2[3], 10)
+          });
+          continue;
+        }
+      }
+      if (filename.endsWith(".snapshot")) {
+        const match2 = filename.match(/^(.+)_(\d+)\.snapshot$/);
+        if (match2 && match2[1] && match2[2]) {
+          results.push({
+            filename,
+            profileId: null,
+            instanceId: match2[1],
+            timestamp: parseInt(match2[2], 10)
+          });
+        }
+      }
+    }
+    results.sort((a, b) => b.timestamp - a.timestamp);
+    return results;
+  }
+  function generateSnapshotFilename2(profileId, instanceId, timestamp) {
+    return `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
+  }
+  function selectSnapshotsForRetention2(files, nowMs, policy) {
+    const snapshots = [];
+    for (const filename of files) {
+      if (filename.endsWith(".snapshot.zst")) {
+        const match2 = filename.match(/^(.+)\.(.+)\.(\d+)\.snapshot\.zst$/);
+        if (match2 && match2[1] && match2[2] && match2[3]) {
+          snapshots.push({
+            filename,
+            path: filename,
+            // Not used for selection, just required by interface
+            profileId: match2[1],
+            instanceId: match2[2],
+            timestamp: parseInt(match2[3], 10),
+            size: 0
+            // Not used for selection
+          });
+          continue;
+        }
+      }
+      if (filename.endsWith(".snapshot")) {
+        const match2 = filename.match(/^(.+)_(\d+)\.snapshot$/);
+        if (match2 && match2[1] && match2[2]) {
+          snapshots.push({
+            filename,
+            path: filename,
+            profileId: null,
+            instanceId: match2[1],
+            timestamp: parseInt(match2[2], 10),
+            size: 0
+          });
+        }
+      }
+    }
+    const retentionPolicy = policy ? { weeklyForWeeks: policy.weeklyForWeeks, monthlyForMonths: policy.monthlyForMonths } : void 0;
+    const retainedSet = selectSnapshotsForRetention(snapshots, nowMs, retentionPolicy);
+    return Array.from(retainedSet);
+  }
+  function parseLogFilename(filename) {
+    return parseLogFilenameHelper(filename);
+  }
+
+  // src/ios-bridge/utility-operations.ts
+  function _extractTags(text2) {
+    const tagRegex = /#([a-zA-Z0-9_-]+)/g;
+    const tags = [];
+    let match2;
+    while ((match2 = tagRegex.exec(text2)) !== null) {
+      if (match2[1]) {
+        tags.push(match2[1]);
+      }
+    }
+    return tags;
+  }
+  function _buildFolderPath(folderId, folders) {
+    const pathParts = [];
+    let currentId = folderId;
+    while (currentId) {
+      const folder = folders.find((f) => f.id === currentId);
+      if (!folder) break;
+      pathParts.unshift(folder.name);
+      currentId = folder.parentId;
+    }
+    return pathParts.join(" / ");
+  }
+  function _getFolderPathForNote(folderId, sdName, folders) {
+    const parts = [];
+    if (sdName) {
+      parts.push(sdName);
+    }
+    if (folderId) {
+      const folderPath = _buildFolderPath(folderId, folders);
+      if (folderPath) {
+        parts.push(folderPath);
+      }
+    }
+    return parts.length > 0 ? parts.join(" / ") : null;
+  }
+  function _getRecentlyDeletedFolderId(sdId) {
+    if (sdId) {
+      return `recently-deleted:${sdId}`;
+    }
+    return "recently-deleted";
+  }
+  function _isRecentlyDeletedFolder(folderId) {
+    return folderId === "recently-deleted" || folderId.startsWith("recently-deleted:");
+  }
+  function getLogHeaderSize() {
+    return LOG_HEADER_SIZE;
+  }
+  function generateLogFilename(profileId, instanceId, timestamp) {
+    return `${profileId}.${instanceId}.${timestamp}.crdtlog`;
+  }
+  function generateNoteId() {
+    return generateCompactId();
+  }
+  function clearDocumentCache() {
+    for (const doc2 of openNotes.values()) {
+      doc2.destroy();
+    }
+    openNotes.clear();
+    noteRefCounts.clear();
+    noteVectorClocks.clear();
+    for (const folderTree of openFolderTrees.values()) {
+      folderTree.destroy();
+    }
+    openFolderTrees.clear();
+    for (const projectsDoc of openProjectsDocs.values()) {
+      projectsDoc.destroy();
+    }
+    openProjectsDocs.clear();
+  }
+  function getOpenDocumentCount() {
+    return openNotes.size + openFolderTrees.size + openProjectsDocs.size;
+  }
+  function extractTags(text2) {
+    return _extractTags(text2);
+  }
+  function buildFolderPath(folderId, folders) {
+    return _buildFolderPath(folderId, folders);
+  }
+  function getFolderPathForNote(folderId, sdName, folders) {
+    return _getFolderPathForNote(folderId, sdName, folders);
+  }
+  function getRecentlyDeletedFolderId(sdId) {
+    console.log("[ios-bridge] getRecentlyDeletedFolderId called with sdId:", sdId);
+    const result = _getRecentlyDeletedFolderId(sdId);
+    console.log("[ios-bridge] getRecentlyDeletedFolderId returning:", result);
+    return result;
+  }
+  function isRecentlyDeletedFolder(folderId) {
+    return _isRecentlyDeletedFolder(folderId);
   }
 
   // ../../node_modules/.pnpm/fzstd@0.1.1/node_modules/fzstd/esm/index.mjs
@@ -11979,2559 +14280,211 @@ ${err2.toString()}`);
     return cct(bufs, ol);
   }
 
-  // src/storage/polling-group.ts
-  var DEFAULT_POLLING_GROUP_SETTINGS = {
-    pollRatePerMinute: 120,
-    hitRateMultiplier: 0.25,
-    maxBurstPerSecond: 10,
-    normalPriorityReserve: 0.2,
-    recentEditWindowMs: 5 * 60 * 1e3,
-    // 5 minutes
-    fullRepollIntervalMs: 30 * 60 * 1e3,
-    // 30 minutes
-    fastPathMaxDelayMs: 60 * 1e3
-    // 60 seconds
-  };
-  function mergePollingSettings(base, override) {
-    return {
-      ...DEFAULT_POLLING_GROUP_SETTINGS,
-      ...base,
-      ...override
+  // src/ios-bridge/zstd-operations.ts
+  function decompressZstd(base64Data) {
+    const data = base64ToUint8Array(base64Data);
+    const decompressed = decompress(data);
+    return uint8ArrayToBase64(decompressed);
+  }
+  function isZstdCompressed(base64Data) {
+    const data = base64ToUint8Array(base64Data);
+    if (data.length < 4) return false;
+    return data[0] === 40 && data[1] === 181 && data[2] === 47 && data[3] === 253;
+  }
+
+  // src/ios-bridge/polling-operations.ts
+  function pollingGroupAdd(inputJson) {
+    const parsed = JSON.parse(inputJson);
+    const input = {
+      itemId: parsed.itemId,
+      itemType: parsed.itemType,
+      sdId: parsed.sdId,
+      expectedSequences: new Map(
+        Object.entries(parsed.expectedSequences ?? {}).map(([k, v]) => [k, v])
+      ),
+      reason: parsed.reason
     };
+    pollingGroup.add(input);
   }
-  function entryKey(itemId, itemType, sdId) {
-    return `${sdId}:${itemType}:${itemId}`;
+  function pollingGroupRemove(itemId, itemType, sdId) {
+    pollingGroup.remove(itemId, itemType, sdId);
   }
-  function priorityForReason(reason) {
-    switch (reason) {
-      case "open-item":
-      case "items-list":
-      case "recent-edit":
-        return "high";
-      case "fast-path-handoff":
-      case "full-repoll":
-        return "normal";
-    }
+  function pollingGroupGetNextBatch(maxCount) {
+    const batch = pollingGroup.getNextBatch(maxCount);
+    const serialized = batch.map((entry) => ({
+      itemId: entry.itemId,
+      itemType: entry.itemType,
+      sdId: entry.sdId,
+      expectedSequences: Object.fromEntries(entry.expectedSequences),
+      caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
+      addedAt: entry.addedAt,
+      lastPolledAt: entry.lastPolledAt,
+      reason: entry.reason,
+      priority: entry.priority,
+      hasBeenPolled: entry.hasBeenPolled
+    }));
+    return JSON.stringify(serialized);
   }
-  var PollingGroup = class {
-    // entry keys
-    constructor(settings) {
-      __publicField(this, "entries", /* @__PURE__ */ new Map());
-      __publicField(this, "settings");
-      // Track open items per SD and type (union of all windows)
-      // Structure: sdId -> itemType -> Set<itemId>
-      __publicField(this, "openItems", /* @__PURE__ */ new Map());
-      __publicField(this, "itemsInLists", /* @__PURE__ */ new Map());
-      // Track open items per window for multi-window support
-      // Structure: windowId -> sdId -> itemType -> Set<itemId>
-      __publicField(this, "openItemsPerWindow", /* @__PURE__ */ new Map());
-      __publicField(this, "itemsInListsPerWindow", /* @__PURE__ */ new Map());
-      // Rate limiting state
-      __publicField(this, "recentPolls", []);
-      __publicField(this, "RATE_WINDOW_MS", 6e4);
-      // 1 minute window for rate calculation
-      // FIFO queue for ordering within priority levels
-      __publicField(this, "highPriorityQueue", []);
-      // entry keys
-      __publicField(this, "normalPriorityQueue", []);
-      this.settings = settings;
+  function pollingGroupMarkPolled(itemId, itemType, sdId, wasHit) {
+    pollingGroup.markPolled(itemId, itemType, sdId, wasHit);
+  }
+  function pollingGroupCheckExitCriteria(itemId, itemType, sdId) {
+    const shouldExit = pollingGroup.checkExitCriteria(itemId, itemType, sdId);
+    if (shouldExit) {
+      pollingGroup.remove(itemId, itemType, sdId);
     }
-    /**
-     * Update settings (e.g., when user changes preferences)
-     */
-    updateSettings(settings) {
-      this.settings = { ...this.settings, ...settings };
-    }
-    /**
-     * Get current settings
-     */
-    getSettings() {
-      return this.settings;
-    }
-    /**
-     * Add an item to the polling group
-     */
-    add(input) {
-      const key = entryKey(input.itemId, input.itemType, input.sdId);
-      const existing = this.entries.get(key);
-      if (existing) {
-        for (const [instanceId, seq] of input.expectedSequences) {
-          const existingSeq = existing.expectedSequences.get(instanceId) ?? 0;
-          if (seq > existingSeq) {
-            existing.expectedSequences.set(instanceId, seq);
-          }
-        }
-        if (priorityForReason(input.reason) === "high" && existing.priority === "normal") {
-          existing.reason = input.reason;
-          existing.priority = "high";
-          this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
-          if (!this.highPriorityQueue.includes(key)) {
-            this.highPriorityQueue.push(key);
-          }
-        }
-        return;
-      }
-      const now = Date.now();
-      const priority = this.calculatePriority(input.itemId, input.itemType, input.sdId, input.reason);
-      const entry = {
-        itemId: input.itemId,
-        itemType: input.itemType,
-        sdId: input.sdId,
-        expectedSequences: new Map(input.expectedSequences),
-        caughtUpSequences: /* @__PURE__ */ new Set(),
-        addedAt: now,
-        lastPolledAt: 0,
-        reason: input.reason,
-        priority,
-        hasBeenPolled: false
-      };
-      this.entries.set(key, entry);
-      if (priority === "high") {
-        this.highPriorityQueue.push(key);
-      } else {
-        this.normalPriorityQueue.push(key);
-      }
-    }
-    /**
-     * Remove an item from the polling group
-     */
-    remove(itemId, itemType, sdId) {
-      const key = entryKey(itemId, itemType, sdId);
-      this.entries.delete(key);
-      this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
-      this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
-    }
-    /**
-     * Get an entry by itemId, itemType, and sdId
-     */
-    getEntry(itemId, itemType, sdId) {
-      return this.entries.get(entryKey(itemId, itemType, sdId));
-    }
-    /**
-     * Calculate priority based on reason and current state
-     */
-    calculatePriority(itemId, itemType, sdId, reason) {
-      const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
-      if (openItemsForSd?.has(itemId)) {
-        return "high";
-      }
-      const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
-      if (itemsInListsForSd?.has(itemId)) {
-        return "high";
-      }
-      return priorityForReason(reason);
-    }
-    /**
-     * Get the next batch of notes to poll, respecting rate limits and priorities
-     */
-    getNextBatch(maxCount) {
-      const availableCapacity = this.calculateAvailableCapacity();
-      const batchSize = Math.min(maxCount, availableCapacity);
-      if (batchSize <= 0) {
-        return [];
-      }
-      const result = [];
-      const highAvailable = this.highPriorityQueue.length;
-      const normalAvailable = this.normalPriorityQueue.length;
-      let highCapacity;
-      if (normalAvailable === 0) {
-        highCapacity = batchSize;
-      } else if (highAvailable === 0) {
-        highCapacity = 0;
-      } else {
-        const reserveRatio = this.settings.normalPriorityReserve;
-        const maxHighCapacity = Math.ceil(batchSize * (1 - reserveRatio));
-        if (highAvailable >= maxHighCapacity) {
-          highCapacity = maxHighCapacity;
-        } else {
-          highCapacity = Math.min(highAvailable, batchSize);
-        }
-      }
-      let highCount = 0;
-      const highToRemove = [];
-      for (let i = 0; i < this.highPriorityQueue.length && highCount < highCapacity; i++) {
-        const key = this.highPriorityQueue[i];
-        const entry = key ? this.entries.get(key) : void 0;
-        if (entry) {
-          result.push(entry);
-          highCount++;
-          highToRemove.push(i);
-        }
-      }
-      for (let i = highToRemove.length - 1; i >= 0; i--) {
-        const idx = highToRemove[i];
-        if (idx !== void 0) {
-          const [removed] = this.highPriorityQueue.splice(idx, 1);
-          if (removed) {
-            this.highPriorityQueue.push(removed);
-          }
-        }
-      }
-      const normalCapacity = batchSize - result.length;
-      let normalCount = 0;
-      const normalToRemove = [];
-      for (let i = 0; i < this.normalPriorityQueue.length && normalCount < normalCapacity; i++) {
-        const key = this.normalPriorityQueue[i];
-        const entry = key ? this.entries.get(key) : void 0;
-        if (entry) {
-          result.push(entry);
-          normalCount++;
-          normalToRemove.push(i);
-        }
-      }
-      for (let i = normalToRemove.length - 1; i >= 0; i--) {
-        const idx = normalToRemove[i];
-        if (idx !== void 0) {
-          const [removed] = this.normalPriorityQueue.splice(idx, 1);
-          if (removed) {
-            this.normalPriorityQueue.push(removed);
-          }
-        }
-      }
-      return result;
-    }
-    /**
-     * Calculate available polling capacity based on rate limit and recent hits
-     */
-    calculateAvailableCapacity() {
-      const now = Date.now();
-      this.recentPolls = this.recentPolls.filter((p) => now - p.timestamp < this.RATE_WINDOW_MS);
-      let effectivePolls = 0;
-      for (const poll of this.recentPolls) {
-        if (poll.wasHit) {
-          effectivePolls += this.settings.hitRateMultiplier;
-        } else {
-          effectivePolls += 1;
-        }
-      }
-      const remaining = this.settings.pollRatePerMinute - effectivePolls;
-      return Math.min(Math.max(0, Math.floor(remaining)), this.settings.maxBurstPerSecond);
-    }
-    /**
-     * Mark an item as polled
-     */
-    markPolled(itemId, itemType, sdId, wasHit) {
-      const key = entryKey(itemId, itemType, sdId);
-      const entry = this.entries.get(key);
-      if (entry) {
-        entry.lastPolledAt = Date.now();
-        entry.hasBeenPolled = true;
-      }
-      this.recentPolls.push({
-        timestamp: Date.now(),
-        wasHit
+    return shouldExit;
+  }
+  function pollingGroupSetOpenItems(sdId, itemType, itemIdsJson) {
+    const itemIds = JSON.parse(itemIdsJson);
+    pollingGroup.setOpenItems(sdId, itemType, new Set(itemIds));
+  }
+  function pollingGroupSetItemsInLists(sdId, itemType, itemIdsJson) {
+    const itemIds = JSON.parse(itemIdsJson);
+    pollingGroup.setItemsInLists(sdId, itemType, new Set(itemIds));
+  }
+  function pollingGroupGetStatus() {
+    return JSON.stringify(pollingGroup.getStatus());
+  }
+  function pollingGroupClear() {
+    pollingGroup.clear();
+  }
+  function pollingGroupRunFullRepoll(itemsJson) {
+    const items = JSON.parse(itemsJson);
+    for (const item of items) {
+      pollingGroup.add({
+        itemId: item.itemId,
+        itemType: item.itemType,
+        sdId: item.sdId,
+        expectedSequences: /* @__PURE__ */ new Map(),
+        reason: "full-repoll"
       });
     }
-    /**
-     * Update the actual sequence we received for an instance.
-     * If the actual sequence >= expected, marks the instance as caught up.
-     *
-     * @param itemId Item ID
-     * @param itemType Item type
-     * @param sdId Storage directory ID
-     * @param instanceId Source instance ID
-     * @param actualSequence The sequence we actually received from CRDT log
-     */
-    updateSequence(itemId, itemType, sdId, instanceId, actualSequence) {
-      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
-      if (entry) {
-        const expectedSeq = entry.expectedSequences.get(instanceId);
-        if (expectedSeq !== void 0 && actualSequence >= expectedSeq) {
-          if (!entry.caughtUpSequences) {
-            entry.caughtUpSequences = /* @__PURE__ */ new Set();
-          }
-          entry.caughtUpSequences.add(instanceId);
-        }
-      }
-    }
-    /**
-     * Add or update expected sequence for an instance
-     */
-    addExpectedSequence(itemId, itemType, sdId, instanceId, sequence) {
-      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
-      if (entry) {
-        const existing = entry.expectedSequences.get(instanceId) ?? 0;
-        if (sequence > existing) {
-          entry.expectedSequences.set(instanceId, sequence);
-        }
-      }
-    }
-    /**
-     * Mark a sequence as caught up (CRDT log has expected sequence)
-     */
-    markSequenceCaughtUp(itemId, itemType, sdId, instanceId) {
-      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
-      if (entry) {
-        if (!entry.caughtUpSequences) {
-          entry.caughtUpSequences = /* @__PURE__ */ new Set();
-        }
-        entry.caughtUpSequences.add(instanceId);
-      }
-    }
-    /**
-     * Check if an item should exit the polling group based on its reason
-     */
-    checkExitCriteria(itemId, itemType, sdId) {
-      const entry = this.entries.get(entryKey(itemId, itemType, sdId));
-      if (!entry) {
-        return true;
-      }
-      switch (entry.reason) {
-        case "fast-path-handoff": {
-          if (entry.expectedSequences.size === 0) {
-            return true;
-          }
-          for (const instanceId of entry.expectedSequences.keys()) {
-            if (!entry.caughtUpSequences?.has(instanceId)) {
-              return false;
-            }
-          }
-          return true;
-        }
-        case "full-repoll": {
-          return entry.hasBeenPolled;
-        }
-        case "open-item": {
-          const openItemsForSd = this.openItems.get(sdId)?.get(itemType);
-          return !openItemsForSd?.has(itemId);
-        }
-        case "items-list": {
-          const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType);
-          return !itemsInListsForSd?.has(itemId);
-        }
-        case "recent-edit": {
-          const elapsed = Date.now() - entry.addedAt;
-          return elapsed > this.settings.recentEditWindowMs;
-        }
-      }
-    }
-    /**
-     * Set open items for an SD and item type (union of all windows)
-     */
-    setOpenItems(sdId, itemType, itemIds) {
-      if (!this.openItems.has(sdId)) {
-        this.openItems.set(sdId, /* @__PURE__ */ new Map());
-      }
-      this.openItems.get(sdId).set(itemType, itemIds);
-      this.updatePriorities(sdId, itemType);
-    }
-    /**
-     * Set items in lists for an SD and item type (union of all windows)
-     */
-    setItemsInLists(sdId, itemType, itemIds) {
-      if (!this.itemsInLists.has(sdId)) {
-        this.itemsInLists.set(sdId, /* @__PURE__ */ new Map());
-      }
-      this.itemsInLists.get(sdId).set(itemType, itemIds);
-      this.updatePriorities(sdId, itemType);
-    }
-    /**
-     * Set open items for a specific window
-     */
-    setOpenItemsForWindow(windowId, sdId, itemType, itemIds) {
-      if (!this.openItemsPerWindow.has(windowId)) {
-        this.openItemsPerWindow.set(windowId, /* @__PURE__ */ new Map());
-      }
-      const windowMap = this.openItemsPerWindow.get(windowId);
-      if (!windowMap.has(sdId)) {
-        windowMap.set(sdId, /* @__PURE__ */ new Map());
-      }
-      windowMap.get(sdId).set(itemType, itemIds);
-      this.rebuildOpenItemsUnion(sdId, itemType);
-    }
-    /**
-     * Set items in lists for a specific window
-     */
-    setItemsInListsForWindow(windowId, sdId, itemType, itemIds) {
-      if (!this.itemsInListsPerWindow.has(windowId)) {
-        this.itemsInListsPerWindow.set(windowId, /* @__PURE__ */ new Map());
-      }
-      const windowMap = this.itemsInListsPerWindow.get(windowId);
-      if (!windowMap.has(sdId)) {
-        windowMap.set(sdId, /* @__PURE__ */ new Map());
-      }
-      windowMap.get(sdId).set(itemType, itemIds);
-      this.rebuildItemsInListsUnion(sdId, itemType);
-    }
-    /**
-     * Remove a window (when it closes)
-     */
-    removeWindow(windowId) {
-      const openItemsForWindow = this.openItemsPerWindow.get(windowId);
-      const itemsInListsForWindow = this.itemsInListsPerWindow.get(windowId);
-      const affectedCombinations = /* @__PURE__ */ new Map();
-      if (openItemsForWindow) {
-        for (const [sdId, typeMap] of openItemsForWindow.entries()) {
-          if (!affectedCombinations.has(sdId)) {
-            affectedCombinations.set(sdId, /* @__PURE__ */ new Set());
-          }
-          for (const itemType of typeMap.keys()) {
-            affectedCombinations.get(sdId).add(itemType);
-          }
-        }
-      }
-      if (itemsInListsForWindow) {
-        for (const [sdId, typeMap] of itemsInListsForWindow.entries()) {
-          if (!affectedCombinations.has(sdId)) {
-            affectedCombinations.set(sdId, /* @__PURE__ */ new Set());
-          }
-          for (const itemType of typeMap.keys()) {
-            affectedCombinations.get(sdId).add(itemType);
-          }
-        }
-      }
-      this.openItemsPerWindow.delete(windowId);
-      this.itemsInListsPerWindow.delete(windowId);
-      for (const [sdId, itemTypes] of affectedCombinations.entries()) {
-        for (const itemType of itemTypes) {
-          this.rebuildOpenItemsUnion(sdId, itemType);
-          this.rebuildItemsInListsUnion(sdId, itemType);
-        }
-      }
-    }
-    /**
-     * Rebuild the open items union for an SD and item type from all windows
-     */
-    rebuildOpenItemsUnion(sdId, itemType) {
-      const union = /* @__PURE__ */ new Set();
-      for (const windowItems of this.openItemsPerWindow.values()) {
-        const itemsForSd = windowItems.get(sdId)?.get(itemType);
-        if (itemsForSd) {
-          for (const itemId of itemsForSd) {
-            union.add(itemId);
-          }
-        }
-      }
-      if (!this.openItems.has(sdId)) {
-        this.openItems.set(sdId, /* @__PURE__ */ new Map());
-      }
-      this.openItems.get(sdId).set(itemType, union);
-      this.updatePriorities(sdId, itemType);
-    }
-    /**
-     * Rebuild the items-in-lists union for an SD and item type from all windows
-     */
-    rebuildItemsInListsUnion(sdId, itemType) {
-      const union = /* @__PURE__ */ new Set();
-      for (const windowItems of this.itemsInListsPerWindow.values()) {
-        const itemsForSd = windowItems.get(sdId)?.get(itemType);
-        if (itemsForSd) {
-          for (const itemId of itemsForSd) {
-            union.add(itemId);
-          }
-        }
-      }
-      if (!this.itemsInLists.has(sdId)) {
-        this.itemsInLists.set(sdId, /* @__PURE__ */ new Map());
-      }
-      this.itemsInLists.get(sdId).set(itemType, union);
-      this.updatePriorities(sdId, itemType);
-    }
-    /**
-     * Update priorities for entries in an SD and item type based on open items / items-in-lists
-     */
-    updatePriorities(sdId, itemType) {
-      const openItemsForSd = this.openItems.get(sdId)?.get(itemType) ?? /* @__PURE__ */ new Set();
-      const itemsInListsForSd = this.itemsInLists.get(sdId)?.get(itemType) ?? /* @__PURE__ */ new Set();
-      for (const [key, entry] of this.entries) {
-        if (entry.sdId !== sdId || entry.itemType !== itemType) continue;
-        const shouldBeHigh = openItemsForSd.has(entry.itemId) || itemsInListsForSd.has(entry.itemId);
-        if (shouldBeHigh && entry.priority === "normal") {
-          entry.priority = "high";
-          this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
-          if (!this.highPriorityQueue.includes(key)) {
-            this.highPriorityQueue.push(key);
-          }
-        } else if (!shouldBeHigh && entry.priority === "high") {
-          const reasonPriority = priorityForReason(entry.reason);
-          if (reasonPriority === "normal") {
-            entry.priority = "normal";
-            this.highPriorityQueue = this.highPriorityQueue.filter((k) => k !== key);
-            if (!this.normalPriorityQueue.includes(key)) {
-              this.normalPriorityQueue.push(key);
-            }
-          }
-        }
-      }
-    }
-    /**
-     * Get status for UI display (with serializable entries for IPC transport)
-     */
-    getStatus(nextFullRepollIn = null) {
-      const entries = Array.from(this.entries.values());
-      const highPriorityCount = entries.filter((e) => e.priority === "high").length;
-      const normalPriorityCount = entries.filter((e) => e.priority === "normal").length;
-      const now = Date.now();
-      const recentPollsInWindow = this.recentPolls.filter(
-        (p) => now - p.timestamp < this.RATE_WINDOW_MS
-      );
-      const recentHits = recentPollsInWindow.filter((p) => p.wasHit).length;
-      const recentMisses = recentPollsInWindow.filter((p) => !p.wasHit).length;
-      let effectivePolls = 0;
-      for (const poll of recentPollsInWindow) {
-        effectivePolls += poll.wasHit ? this.settings.hitRateMultiplier : 1;
-      }
-      const serializedEntries = entries.map((entry) => ({
-        itemId: entry.itemId,
-        itemType: entry.itemType,
-        sdId: entry.sdId,
-        expectedSequences: Object.fromEntries(entry.expectedSequences),
-        caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
-        addedAt: entry.addedAt,
-        lastPolledAt: entry.lastPolledAt,
-        reason: entry.reason,
-        priority: entry.priority,
-        hasBeenPolled: entry.hasBeenPolled
-      }));
-      return {
-        totalEntries: entries.length,
-        highPriorityCount,
-        normalPriorityCount,
-        entries: serializedEntries,
-        currentRatePerMinute: effectivePolls,
-        recentHits,
-        recentMisses,
-        nextFullRepollIn
-      };
-    }
-    /**
-     * Clear all entries (for testing or reset)
-     */
-    clear() {
-      this.entries.clear();
-      this.highPriorityQueue = [];
-      this.normalPriorityQueue = [];
-      this.recentPolls = [];
-      this.openItems.clear();
-      this.itemsInLists.clear();
-      this.openItemsPerWindow.clear();
-      this.itemsInListsPerWindow.clear();
-    }
-  };
+  }
 
-  // src/ios-bridge.ts
-  var openNotes = /* @__PURE__ */ new Map();
-  var openFolderTrees = /* @__PURE__ */ new Map();
-  var openProjectsDocs = /* @__PURE__ */ new Map();
-  var activityWatermarks = /* @__PURE__ */ new Map();
-  var noteRefCounts = /* @__PURE__ */ new Map();
-  var noteVectorClocks = /* @__PURE__ */ new Map();
-  var pollingGroup = new PollingGroup(
-    mergePollingSettings({
-      pollRatePerMinute: 40,
-      maxBurstPerSecond: 5
-    })
-  );
-  function parseLogFilenameHelper(filename) {
-    const baseName = filename.endsWith(".zst") ? filename.slice(0, -4) : filename;
-    const dotMatch = baseName.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
-    if (dotMatch && dotMatch[1] && dotMatch[2] && dotMatch[3]) {
-      return {
-        profileId: dotMatch[1],
-        instanceId: dotMatch[2],
-        timestamp: parseInt(dotMatch[3], 10)
-      };
-    }
-    const underscoreMatch = baseName.match(/^(.+)_(\d+)\.crdtlog$/);
-    if (underscoreMatch && underscoreMatch[1] && underscoreMatch[2]) {
-      const prefix = underscoreMatch[1];
-      const timestamp = parseInt(underscoreMatch[2], 10);
-      const lastUnderscore = prefix.lastIndexOf("_");
-      if (lastUnderscore > 0) {
-        return {
-          profileId: prefix.substring(0, lastUnderscore),
-          instanceId: prefix.substring(lastUnderscore + 1),
-          timestamp
-        };
-      }
-      return {
-        profileId: null,
-        instanceId: prefix,
-        timestamp
-      };
-    }
-    return null;
-  }
-  function base64ToUint8Array(base64) {
-    if (!base64) {
-      console.log("[ios-bridge] base64ToUint8Array: received empty string");
-      return new Uint8Array(0);
-    }
-    const binaryString = atob(base64);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    return bytes;
-  }
-  function decodeVarintAt(buffer, offset) {
-    let value = 0;
-    let shift = 0;
-    let bytesRead = 0;
-    for (; ; ) {
-      if (offset + bytesRead >= buffer.length) {
-        throw new Error("Incomplete varint: buffer ends mid-encoding");
-      }
-      const byte = buffer[offset + bytesRead];
-      bytesRead++;
-      value += (byte & 127) * Math.pow(2, shift);
-      shift += 7;
-      if ((byte & 128) === 0) {
-        break;
-      }
-      if (shift > 56) {
-        throw new Error("Varint too large for safe JavaScript integer");
-      }
-    }
-    return { value, bytesRead };
-  }
-  function uint8ArrayToBase64(bytes) {
-    if (!bytes) {
-      console.log("[ios-bridge] uint8ArrayToBase64: received null/undefined");
-      return "";
-    }
-    let binaryString = "";
-    for (let i = 0; i < bytes.length; i++) {
-      binaryString += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binaryString);
-  }
-  function serializeCommentThread(thread) {
-    console.log(
-      "[ios-bridge] serializeCommentThread: id=",
-      thread.id,
-      "anchorStart type=",
-      typeof thread.anchorStart,
-      "anchorEnd type=",
-      typeof thread.anchorEnd
-    );
-    return {
-      id: thread.id,
-      noteId: thread.noteId,
-      anchorStartBase64: uint8ArrayToBase64(thread.anchorStart),
-      anchorEndBase64: uint8ArrayToBase64(thread.anchorEnd),
-      originalText: thread.originalText ?? "",
-      authorId: thread.authorId ?? "",
-      authorName: thread.authorName ?? "",
-      authorHandle: thread.authorHandle ?? "",
-      content: thread.content ?? "",
-      created: thread.created ?? 0,
-      modified: thread.modified ?? 0,
-      resolved: thread.resolved ?? false,
-      resolvedBy: thread.resolvedBy,
-      resolvedAt: thread.resolvedAt
-    };
-  }
-  function deserializeCommentThread(serialized) {
-    return {
-      noteId: serialized.noteId,
-      anchorStart: base64ToUint8Array(serialized.anchorStartBase64),
-      anchorEnd: base64ToUint8Array(serialized.anchorEndBase64),
-      originalText: serialized.originalText,
-      authorId: serialized.authorId,
-      authorName: serialized.authorName,
-      authorHandle: serialized.authorHandle,
-      content: serialized.content,
-      created: serialized.created,
-      modified: serialized.modified,
-      resolved: serialized.resolved,
-      resolvedBy: serialized.resolvedBy,
-      resolvedAt: serialized.resolvedAt
-    };
-  }
-  function serializeCommentReply(reply) {
-    return {
-      id: reply.id,
-      threadId: reply.threadId,
-      authorId: reply.authorId,
-      authorName: reply.authorName,
-      authorHandle: reply.authorHandle,
-      content: reply.content,
-      created: reply.created,
-      modified: reply.modified
-    };
-  }
-  function serializeCommentReaction(reaction) {
-    return {
-      id: reaction.id,
-      targetType: reaction.targetType,
-      targetId: reaction.targetId,
-      emoji: reaction.emoji,
-      authorId: reaction.authorId,
-      authorName: reaction.authorName,
-      created: reaction.created
-    };
-  }
-  function readFile(path) {
-    const base64 = _swiftReadFile(path);
-    if (!base64) {
-      return null;
-    }
-    return base64ToUint8Array(base64);
-  }
-  function writeFile(path, data) {
-    const base64 = uint8ArrayToBase64(data);
-    return _swiftWriteFile(path, base64);
-  }
-  function deleteFile(path) {
-    return _swiftDeleteFile(path);
-  }
-  function listFiles(directory, pattern) {
-    return _swiftListFiles(directory, pattern ?? null);
-  }
-  function fileExists(path) {
-    return _swiftFileExists(path);
-  }
-  function createDirectory(path) {
-    return _swiftCreateDirectory(path);
-  }
-  var _getRecentlyDeletedFolderId = getRecentlyDeletedFolderId;
-  var _isRecentlyDeletedFolder = isRecentlyDeletedFolder;
-  var _buildFolderPath = buildFolderPath;
-  var _getFolderPathForNote = getFolderPathForNote;
-  var _extractTags = extractTags;
+  // src/ios-bridge/index.ts
   var bridge = {
     // ==================== Note Operations ====================
-    createNote(noteId) {
-      if (openNotes.has(noteId)) {
-        const count = noteRefCounts.get(noteId) ?? 1;
-        noteRefCounts.set(noteId, count + 1);
-        return;
-      }
-      const noteDoc = new NoteDoc(noteId);
-      openNotes.set(noteId, noteDoc.doc);
-      noteRefCounts.set(noteId, 1);
-    },
-    applyUpdate(noteId, updateBase64) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const updateBytes = base64ToUint8Array(updateBase64);
-      applyUpdate(doc2, updateBytes);
-    },
-    applyLogFile(noteId, logFileBase64) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const fileBytes = base64ToUint8Array(logFileBase64);
-      const parsed = parseLogFile(fileBytes);
-      let applied = 0;
-      for (const record of parsed.records) {
-        applyUpdate(doc2, record.data);
-        applied++;
-      }
-      return applied;
-    },
-    applyMultipleLogFiles(noteId, files, withTracking) {
-      console.log(
-        `[ios-bridge] applyMultipleLogFiles: noteId=${noteId}, files=${files.length}, withTracking=${withTracking}`
-      );
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        console.log(`[ios-bridge] applyMultipleLogFiles: note ${noteId} is NOT open!`);
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      let totalApplied = 0;
-      for (const file of files) {
-        console.log(
-          `[ios-bridge] applyMultipleLogFiles: applying ${file.filename} (${file.base64Data?.length ?? 0} base64 chars)`
-        );
-        try {
-          if (withTracking) {
-            totalApplied += bridge.applyLogFileWithTracking(noteId, file.base64Data, file.filename);
-          } else {
-            totalApplied += bridge.applyLogFile(noteId, file.base64Data);
-          }
-          console.log(`[ios-bridge] applyMultipleLogFiles: ${file.filename} applied OK`);
-        } catch (e) {
-          console.warn(
-            `[ios-bridge] Error applying log file ${file.filename}:`,
-            e instanceof Error ? e.message : e
-          );
-        }
-      }
-      console.log(`[ios-bridge] applyMultipleLogFiles: totalApplied=${totalApplied}`);
-      return totalApplied;
-    },
-    getDocumentState(noteId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const noteDoc = new NoteDoc(noteId, doc2);
-      const commentsSize = noteDoc.comments.size;
-      console.log(
-        "[ios-bridge] getDocumentState: note",
-        noteId,
-        "has",
-        commentsSize,
-        "comments in Y.Map"
-      );
-      const stateBytes = encodeStateAsUpdate(doc2);
-      return uint8ArrayToBase64(stateBytes);
-    },
-    extractTitle(stateBase64) {
-      const stateBytes = base64ToUint8Array(stateBase64);
-      const tempDoc = new Doc();
-      applyUpdate(tempDoc, stateBytes);
-      const fragment = tempDoc.getXmlFragment("content");
-      const title = extractTitleFromFragment(fragment);
-      tempDoc.destroy();
-      return title;
-    },
-    extractContent(stateBase64) {
-      const stateBytes = base64ToUint8Array(stateBase64);
-      const tempDoc = new Doc();
-      applyUpdate(tempDoc, stateBytes);
-      const fragment = tempDoc.getXmlFragment("content");
-      let contentText = "";
-      const extractText = (elem) => {
-        let text2 = "";
-        elem.forEach((child) => {
-          if (child instanceof YXmlText) {
-            text2 += String(child.toString());
-          } else if (child instanceof YXmlElement) {
-            text2 += extractText(child);
-          }
-        });
-        return text2;
-      };
-      fragment.forEach((item) => {
-        if (item instanceof YXmlText) {
-          contentText += String(item.toString()) + "\n";
-        } else if (item instanceof YXmlElement) {
-          contentText += extractText(item) + "\n";
-        }
-      });
-      tempDoc.destroy();
-      return contentText;
-    },
-    extractNoteMetadata(noteId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const metadata = doc2.getMap("metadata");
-      const content = doc2.getXmlFragment("content");
-      const isTask = metadata.get("isTask") ?? false;
-      if (isTask) {
-        console.log(`[ios-bridge] Extracting metadata for task: ${noteId}`);
-        console.log(`[ios-bridge] Content fragment length: ${content.length}`);
-        console.log(`[ios-bridge] Content structure:`);
-        content.forEach((item, index) => {
-          if (item instanceof YXmlElement) {
-            console.log(`  [${index}] XmlElement nodeName="${item.nodeName}"`);
-            let itemText = "";
-            item.forEach((child) => {
-              if (child instanceof YXmlText) {
-                itemText += String(child.toString());
-              }
-            });
-            console.log(
-              `      Text content: "${itemText.substring(0, 100)}${itemText.length > 100 ? "..." : ""}"`
-            );
-          } else if (item instanceof YXmlText) {
-            const text2 = String(item.toString());
-            console.log(
-              `  [${index}] XmlText: "${text2.substring(0, 100)}${text2.length > 100 ? "..." : ""}"`
-            );
-          }
-        });
-      }
-      const title = extractTitleFromFragment(content);
-      let previewText = "";
-      const extractText = (elem) => {
-        let text2 = "";
-        elem.forEach((child) => {
-          if (child instanceof YXmlText) {
-            text2 += String(child.toString());
-          } else if (child instanceof YXmlElement) {
-            text2 += extractText(child);
-          }
-        });
-        return text2;
-      };
-      let isFirst = true;
-      content.forEach((item) => {
-        if (isFirst) {
-          isFirst = false;
-          return;
-        }
-        if (item instanceof YXmlText) {
-          previewText += String(item.toString()) + " ";
-        } else if (item instanceof YXmlElement) {
-          previewText += extractText(item) + " ";
-        }
-      });
-      const preview = previewText.trim().slice(0, 200);
-      if (isTask) {
-        console.log(`[ios-bridge] Extracted title: "${title}"`);
-        console.log(
-          `[ios-bridge] Extracted preview: "${preview.substring(0, 100)}${preview.length > 100 ? "..." : ""}"`
-        );
-      }
-      const now = Date.now();
-      return {
-        id: metadata.get("id") ?? noteId,
-        title,
-        preview,
-        folderId: metadata.get("folderId") ?? null,
-        created: metadata.get("created") ?? now,
-        modified: metadata.get("modified") ?? now,
-        deleted: metadata.get("deleted") ?? false,
-        pinned: metadata.get("pinned") ?? false
-      };
-    },
-    extractContentAsHTML(noteId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const content = doc2.getXmlFragment("content");
-      const convertToHTML = (elem) => {
-        if (elem instanceof YXmlText) {
-          let text2 = String(elem.toString());
-          const attrs2 = elem.getAttributes();
-          if (attrs2.bold) text2 = `<strong>${text2}</strong>`;
-          if (attrs2.italic) text2 = `<em>${text2}</em>`;
-          if (attrs2.underline) text2 = `<u>${text2}</u>`;
-          if (attrs2.strike) text2 = `<s>${text2}</s>`;
-          if (attrs2.code) text2 = `<code>${text2}</code>`;
-          return text2;
-        }
-        const tagName = elem.nodeName;
-        let html2 = "";
-        const attrs = elem.getAttributes();
-        switch (tagName) {
-          case "paragraph":
-            html2 = "<p>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlText || child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</p>";
-            break;
-          case "heading": {
-            const level = attrs.level || 1;
-            html2 = `<h${level}>`;
-            elem.forEach((child) => {
-              if (child instanceof YXmlText || child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += `</h${level}>`;
-            break;
-          }
-          case "bulletList":
-            html2 = "<ul>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</ul>";
-            break;
-          case "orderedList":
-            html2 = "<ol>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</ol>";
-            break;
-          case "listItem":
-            html2 = "<li>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlText || child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</li>";
-            break;
-          case "taskList":
-            html2 = '<div class="task-list">';
-            elem.forEach((child) => {
-              if (child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</div>";
-            break;
-          case "taskItem": {
-            const checked = attrs.checked;
-            let state = "unchecked";
-            if (checked === "checked" || checked === "true" || checked === true) {
-              state = "checked";
-            } else if (checked === "nope") {
-              state = "nope";
-            }
-            const isCompleted = state === "checked" || state === "nope";
-            const checkboxClass = `task-checkbox task-checkbox-${state}`;
-            const contentClass = isCompleted ? "task-content completed" : "task-content";
-            html2 = `<div class="task-item" data-checked="${state}">`;
-            html2 += `<span class="${checkboxClass}"></span>`;
-            html2 += `<span class="${contentClass}">`;
-            elem.forEach((child) => {
-              if (child instanceof YXmlText || child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</span></div>";
-            break;
-          }
-          case "blockquote":
-            html2 = "<blockquote>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlText || child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</blockquote>";
-            break;
-          case "codeBlock": {
-            const lang = attrs.language || "";
-            html2 = `<pre><code class="language-${lang}">`;
-            elem.forEach((child) => {
-              if (child instanceof YXmlText) {
-                html2 += String(child.toString()).replace(/</g, "&lt;").replace(/>/g, "&gt;");
-              }
-            });
-            html2 += "</code></pre>";
-            break;
-          }
-          case "horizontalRule":
-            html2 = "<hr>";
-            break;
-          case "image": {
-            const src = attrs.src || "";
-            const alt = attrs.alt || "";
-            const title = attrs.title || "";
-            html2 = `<img src="${src}" alt="${alt}" title="${title}" class="note-image">`;
-            break;
-          }
-          case "notecoveImage": {
-            const imageId = attrs.imageId || "";
-            const sdId = attrs.sdId || "";
-            const imgAlt = attrs.alt || "";
-            const caption = attrs.caption || "";
-            const width = attrs.width || "";
-            let imgHtml = `<figure class="notecove-image" data-image-id="${imageId}" data-sd-id="${sdId}">`;
-            imgHtml += `<img src="notecove://image/${sdId}/${imageId}" alt="${imgAlt}"`;
-            if (width) {
-              imgHtml += ` style="width: ${width}"`;
-            }
-            imgHtml += ` class="notecove-image-element">`;
-            if (caption) {
-              imgHtml += `<figcaption>${caption}</figcaption>`;
-            }
-            imgHtml += "</figure>";
-            html2 = imgHtml;
-            break;
-          }
-          case "table":
-            html2 = "<table>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</table>";
-            break;
-          case "tableRow":
-            html2 = "<tr>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</tr>";
-            break;
-          case "tableHeader":
-            html2 = "<th>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlText || child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</th>";
-            break;
-          case "tableCell":
-            html2 = "<td>";
-            elem.forEach((child) => {
-              if (child instanceof YXmlText || child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</td>";
-            break;
-          case "hardBreak":
-            html2 = "<br>";
-            break;
-          default:
-            html2 = `<div class="${tagName}">`;
-            elem.forEach((child) => {
-              if (child instanceof YXmlText || child instanceof YXmlElement) {
-                html2 += convertToHTML(child);
-              }
-            });
-            html2 += "</div>";
-        }
-        return html2;
-      };
-      let html = "";
-      content.forEach((item) => {
-        if (item instanceof YXmlText || item instanceof YXmlElement) {
-          html += convertToHTML(item);
-        }
-      });
-      return html;
-    },
-    extractImageReferences(noteId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const content = doc2.getXmlFragment("content");
-      const images = [];
-      const findImages = (elem) => {
-        if (elem instanceof YXmlText) {
-          return;
-        }
-        const tagName = elem.nodeName;
-        if (tagName === "notecoveImage") {
-          const attrs = elem.getAttributes();
-          const imageId = attrs.imageId;
-          const sdId = attrs.sdId;
-          if (imageId && sdId) {
-            images.push({
-              imageId: String(imageId),
-              sdId: String(sdId),
-              alt: String(attrs.alt || "")
-            });
-          }
-        }
-        elem.forEach((child) => {
-          if (child instanceof YXmlElement) {
-            findImages(child);
-          }
-        });
-      };
-      content.forEach((item) => {
-        if (item instanceof YXmlElement) {
-          findImages(item);
-        }
-      });
-      return images;
-    },
-    extractHeadings(noteId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const content = doc2.getXmlFragment("content");
-      return extractHeadingsFromFragment(content);
-    },
-    closeNote(noteId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        return;
-      }
-      const count = noteRefCounts.get(noteId) ?? 1;
-      if (count > 1) {
-        noteRefCounts.set(noteId, count - 1);
-        return;
-      }
-      doc2.destroy();
-      openNotes.delete(noteId);
-      noteRefCounts.delete(noteId);
-      noteVectorClocks.delete(noteId);
-    },
-    isNoteOpen(noteId) {
-      return openNotes.has(noteId);
-    },
-    moveNoteToFolder(noteId, folderId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(doc2);
-      const metadata = doc2.getMap("metadata");
-      doc2.transact(() => {
-        metadata.set("folderId", folderId);
-        metadata.set("modified", Date.now());
-      });
-      const update = encodeStateAsUpdate(doc2, sv);
-      return uint8ArrayToBase64(update);
-    },
-    setPinned(noteId, pinned) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(doc2);
-      const metadata = doc2.getMap("metadata");
-      doc2.transact(() => {
-        metadata.set("pinned", pinned);
-        metadata.set("modified", Date.now());
-      });
-      const update = encodeStateAsUpdate(doc2, sv);
-      return uint8ArrayToBase64(update);
-    },
-    // ==================== Folder Tree Operations ====================
-    createFolderTree(sdId) {
-      if (openFolderTrees.has(sdId)) {
-        return;
-      }
-      const folderTree = new FolderTreeDoc(sdId);
-      openFolderTrees.set(sdId, folderTree);
-    },
-    loadFolderTree(sdId, stateBase64) {
-      if (openFolderTrees.has(sdId)) {
-        throw new Error(`Folder tree for SD ${sdId} is already open`);
-      }
-      const folderTree = new FolderTreeDoc(sdId);
-      const stateBytes = base64ToUint8Array(stateBase64);
-      folderTree.applyUpdate(stateBytes);
-      openFolderTrees.set(sdId, folderTree);
-    },
-    applyFolderTreeUpdate(sdId, updateBase64) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      const updateBytes = base64ToUint8Array(updateBase64);
-      folderTree.applyUpdate(updateBytes);
-    },
-    applyFolderTreeLogFile(sdId, logFileBase64) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      const fileBytes = base64ToUint8Array(logFileBase64);
-      const parsed = parseLogFile(fileBytes);
-      let applied = 0;
-      for (const record of parsed.records) {
-        folderTree.applyUpdate(record.data);
-        applied++;
-      }
-      return applied;
-    },
-    getFolderTreeState(sdId) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      const stateBytes = folderTree.encodeStateAsUpdate();
-      return uint8ArrayToBase64(stateBytes);
-    },
-    closeFolderTree(sdId) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        return;
-      }
-      folderTree.destroy();
-      openFolderTrees.delete(sdId);
-    },
-    extractFolders(sdId) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      const folders = folderTree.getVisibleFolders();
-      return folders.map((f) => ({
-        id: f.id,
-        name: f.name,
-        parentId: f.parentId,
-        sdId: f.sdId,
-        order: f.order,
-        deleted: f.deleted
-      }));
-    },
-    // ==================== Folder Manipulation Operations ====================
-    // Returns { folderId: string, updateBase64: string } - the new folder ID and the incremental update
-    createFolder(sdId, parentId, name) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      const folderId = generateCompactId();
-      const siblings = parentId ? folderTree.getChildFolders(parentId) : folderTree.getRootFolders();
-      const maxOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) : -1;
-      const order = maxOrder + 1;
-      let updateBytes = null;
-      const updateHandler = (update) => {
-        updateBytes = update;
-      };
-      folderTree.doc.on("update", updateHandler);
-      try {
-        folderTree.createFolder({
-          id: folderId,
-          name,
-          parentId,
-          sdId,
-          order,
-          deleted: false
-        });
-      } finally {
-        folderTree.doc.off("update", updateHandler);
-      }
-      if (!updateBytes) {
-        throw new Error("No update generated from createFolder");
-      }
-      return {
-        folderId,
-        updateBase64: uint8ArrayToBase64(updateBytes)
-      };
-    },
-    // Returns the incremental update as base64
-    renameFolder(sdId, folderId, newName) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      let updateBytes = null;
-      const updateHandler = (update) => {
-        updateBytes = update;
-      };
-      folderTree.doc.on("update", updateHandler);
-      try {
-        folderTree.updateFolder(folderId, { name: newName });
-      } finally {
-        folderTree.doc.off("update", updateHandler);
-      }
-      if (!updateBytes) {
-        throw new Error("No update generated from renameFolder");
-      }
-      return uint8ArrayToBase64(updateBytes);
-    },
-    // Returns { updateBase64: string, parentId: string | null } - the incremental update and the deleted folder's parent
-    deleteFolder(sdId, folderId) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      const folder = folderTree.getFolder(folderId);
-      const parentId = folder?.parentId ?? null;
-      let updateBytes = null;
-      const updateHandler = (update) => {
-        updateBytes = update;
-      };
-      folderTree.doc.on("update", updateHandler);
-      try {
-        folderTree.deleteFolder(folderId);
-      } finally {
-        folderTree.doc.off("update", updateHandler);
-      }
-      if (!updateBytes) {
-        throw new Error("No update generated from deleteFolder");
-      }
-      return {
-        updateBase64: uint8ArrayToBase64(updateBytes),
-        parentId
-      };
-    },
-    // Returns the incremental update as base64
-    moveFolder(sdId, folderId, newParentId) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      const newSiblings = newParentId ? folderTree.getChildFolders(newParentId) : folderTree.getRootFolders();
-      const maxOrder = newSiblings.length > 0 ? Math.max(...newSiblings.map((f) => f.order)) : -1;
-      let updateBytes = null;
-      const updateHandler = (update) => {
-        updateBytes = update;
-      };
-      folderTree.doc.on("update", updateHandler);
-      try {
-        folderTree.updateFolder(folderId, {
-          parentId: newParentId,
-          order: maxOrder + 1
-        });
-      } finally {
-        folderTree.doc.off("update", updateHandler);
-      }
-      if (!updateBytes) {
-        throw new Error("No update generated from moveFolder");
-      }
-      return uint8ArrayToBase64(updateBytes);
-    },
-    // Returns the incremental update as base64
-    reorderFolder(sdId, folderId, newIndex) {
-      const folderTree = openFolderTrees.get(sdId);
-      if (!folderTree) {
-        throw new Error(`Folder tree for SD ${sdId} is not open`);
-      }
-      let updateBytes = null;
-      const updateHandler = (update) => {
-        updateBytes = update;
-      };
-      folderTree.doc.on("update", updateHandler);
-      try {
-        folderTree.reorderFolder(folderId, newIndex);
-      } finally {
-        folderTree.doc.off("update", updateHandler);
-      }
-      if (!updateBytes) {
-        throw new Error("No update generated from reorderFolder");
-      }
-      return uint8ArrayToBase64(updateBytes);
-    },
-    generateFolderId() {
-      return generateCompactId();
-    },
-    // ==================== Projects Operations ====================
-    createProjectsDoc(sdId) {
-      if (openProjectsDocs.has(sdId)) {
-        return;
-      }
-      const projectsDoc = ProjectsDoc.create(sdId);
-      openProjectsDocs.set(sdId, projectsDoc);
-    },
-    createProjectsDocWithGuid(sdId, guid) {
-      if (openProjectsDocs.has(sdId)) {
-        return;
-      }
-      console.log(`[ios-bridge] Creating ProjectsDoc with requested GUID: ${guid}`);
-      const doc2 = new Doc({ guid });
-      console.log(`[ios-bridge] Doc created, actual doc.guid: ${doc2.guid}`);
-      const projectsDoc = new ProjectsDoc(sdId, doc2);
-      openProjectsDocs.set(sdId, projectsDoc);
-    },
-    loadProjectsDoc(sdId, stateBase64) {
-      if (openProjectsDocs.has(sdId)) {
-        throw new Error(`ProjectsDoc for SD ${sdId} is already open`);
-      }
-      const stateBytes = base64ToUint8Array(stateBase64);
-      const projectsDoc = ProjectsDoc.fromUpdate(sdId, stateBytes);
-      openProjectsDocs.set(sdId, projectsDoc);
-    },
-    /**
-     * Parse a projects log file and apply all records
-     */
-    applyProjectsLogFile(sdId, logFileBase64) {
-      console.log(`[ios-bridge] applyProjectsLogFile called for SD: ${sdId}`);
-      const projectsDoc = openProjectsDocs.get(sdId);
-      if (!projectsDoc) {
-        throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
-      }
-      const logFileBytes = base64ToUint8Array(logFileBase64);
-      console.log(`[ios-bridge] Parsing log file with ${logFileBytes.length} bytes`);
-      if (logFileBytes.length < 5) {
-        throw new Error("Log file too short (need at least 5 bytes for header)");
-      }
-      const magic = logFileBytes[0] << 24 | logFileBytes[1] << 16 | logFileBytes[2] << 8 | logFileBytes[3];
-      const version = logFileBytes[4];
-      console.log(`[ios-bridge] Log file magic: 0x${magic.toString(16)}, version: ${version}`);
-      if (magic !== 1313033287) {
-        throw new Error(`Invalid log file magic: 0x${magic.toString(16)}`);
-      }
-      if (version !== 1) {
-        throw new Error(`Unsupported log file version: ${version}`);
-      }
-      let offset = 5;
-      let recordCount = 0;
-      while (offset < logFileBytes.length) {
-        try {
-          const lengthResult = decodeVarintAt(logFileBytes, offset);
-          const payloadLength = lengthResult.value;
-          offset += lengthResult.bytesRead;
-          if (payloadLength === 0) {
-            console.log(`[ios-bridge] Found termination sentinel at offset ${offset}`);
-            break;
-          }
-          if (offset + payloadLength > logFileBytes.length) {
-            throw new Error(
-              `Truncated record: need ${payloadLength} bytes, have ${logFileBytes.length - offset}`
-            );
-          }
-          offset += 8;
-          const sequenceResult = decodeVarintAt(logFileBytes, offset);
-          const sequence = sequenceResult.value;
-          offset += sequenceResult.bytesRead;
-          const dataLength = payloadLength - 8 - sequenceResult.bytesRead;
-          const updateData = logFileBytes.slice(offset, offset + dataLength);
-          offset += dataLength;
-          console.log(
-            `[ios-bridge] Record ${recordCount + 1}: seq=${sequence}, dataLen=${dataLength}`
-          );
-          projectsDoc.applyUpdate(updateData);
-          recordCount++;
-        } catch (error) {
-          console.log("[ios-bridge] End of log file or error:", error);
-          break;
-        }
-      }
-      console.log(`[ios-bridge] Applied ${recordCount} records from log file`);
-      return recordCount;
-    },
-    applyProjectsUpdate(sdId, updateBase64) {
-      console.log(`[ios-bridge] applyProjectsUpdate called for SD: ${sdId}`);
-      const projectsDoc = openProjectsDocs.get(sdId);
-      if (!projectsDoc) {
-        throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
-      }
-      console.log(`[ios-bridge] Current doc.guid: ${projectsDoc.doc.guid}`);
-      const updateBytes = base64ToUint8Array(updateBase64);
-      console.log(`[ios-bridge] Applying update with ${updateBytes.length} bytes`);
-      try {
-        const decoder = new decoding_exports.Decoder(updateBytes);
-        const messageType = decoding_exports.readVarUint(decoder);
-        console.log(`[ios-bridge] Update message type: ${messageType}`);
-        if (messageType === 0) {
-          const syncMessageType = decoding_exports.readVarUint(decoder);
-          console.log(`[ios-bridge] Sync message type: ${syncMessageType}`);
-        }
-      } catch (e) {
-        console.log("[ios-bridge] Could not decode update metadata:", e);
-      }
-      try {
-        projectsDoc.applyUpdate(updateBytes);
-        console.log(`[ios-bridge] Update applied successfully`);
-        console.log(`[ios-bridge] Doc.guid after apply: ${projectsDoc.doc.guid}`);
-      } catch (error) {
-        console.log("[ios-bridge] ERROR applying update:", error);
-        throw error;
-      }
-      const projectsMap = projectsDoc.doc.getMap("projects");
-      console.log(`[ios-bridge] After update, projects map has ${projectsMap.size} entries`);
-      if (projectsMap.size > 0) {
-        for (const [key] of projectsMap) {
-          const projectData = projectsMap.get(key);
-          console.log(`[ios-bridge]   Project key: ${key}, type: ${typeof projectData}`);
-        }
-      } else {
-        console.log(`[ios-bridge]   WARNING: Projects map is empty!`);
-        const allMaps = projectsDoc.doc.share;
-        console.log(`[ios-bridge]   Document has ${allMaps.size} top-level maps:`);
-        for (const [mapName] of allMaps) {
-          const item = allMaps.get(mapName);
-          if (item instanceof YMap) {
-            console.log(`[ios-bridge]     - ${mapName} (YMap, size: ${item.size})`);
-          } else {
-            console.log(`[ios-bridge]     - ${mapName} (type: ${item?.constructor.name})`);
-          }
-        }
-      }
-    },
-    getProjectsState(sdId) {
-      const projectsDoc = openProjectsDocs.get(sdId);
-      if (!projectsDoc) {
-        throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
-      }
-      const stateBytes = projectsDoc.encodeStateAsUpdate();
-      return uint8ArrayToBase64(stateBytes);
-    },
-    extractProjects(sdId) {
-      console.log(`[ios-bridge] extractProjects called for SD: ${sdId}`);
-      const projectsDoc = openProjectsDocs.get(sdId);
-      if (!projectsDoc) {
-        throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
-      }
-      console.log(`[ios-bridge] ProjectsDoc found for SD: ${sdId}`);
-      const allProjects = projectsDoc.extractAllProjects();
-      console.log(`[ios-bridge] extractAllProjects returned ${allProjects.length} projects`);
-      const projects = allProjects.map((project) => {
-        const states = projectsDoc.extractStates(project.id);
-        const types = projectsDoc.extractTypes(project.id);
-        const boards = projectsDoc.extractBoards(project.id);
-        return {
-          id: project.id,
-          name: project.name,
-          slugPrefix: project.slugPrefix,
-          sdId: project.sdId,
-          defaultFolderId: project.defaultFolderId,
-          deleted: project.deleted,
-          created: project.created,
-          modified: project.modified,
-          states: states.map((s) => ({
-            id: s.id,
-            name: s.name,
-            color: s.color,
-            isTerminal: s.isTerminal,
-            order: s.order
-          })),
-          types: types.map((t) => ({
-            id: t.id,
-            name: t.name,
-            icon: t.icon,
-            order: t.order
-          })),
-          boards: boards.map((b) => ({
-            id: b.id,
-            name: b.name,
-            columns: b.columns.map((c) => ({
-              id: c.id,
-              name: c.name,
-              stateId: c.stateId,
-              filter: c.filter,
-              color: c.color,
-              order: c.order
-            }))
-          }))
-        };
-      });
-      return { projects };
-    },
-    closeProjectsDoc(sdId) {
-      const projectsDoc = openProjectsDocs.get(sdId);
-      if (!projectsDoc) {
-        return;
-      }
-      projectsDoc.destroy();
-      openProjectsDocs.delete(sdId);
-    },
-    // ==================== Task Metadata Operations ====================
-    extractTaskMetadata(noteId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const noteMetadata = bridge.extractNoteMetadata(noteId);
-      const metadata = doc2.getMap("metadata");
-      const isTask = metadata.get("isTask") ?? false;
-      const projectId = metadata.get("projectId") ?? null;
-      const stateId = metadata.get("stateId") ?? null;
-      const typeId = metadata.get("typeId") ?? null;
-      const priority = metadata.get("priority") ?? null;
-      const color = metadata.get("color") ?? null;
-      const parentTaskId = metadata.get("parentTaskId") ?? null;
-      console.log(`[ios-bridge] extractTaskMetadata(${noteId.substring(0, 8)}...):`, {
-        isTask,
-        projectId: projectId?.substring(0, 8),
-        stateId,
-        typeId,
-        priority,
-        color,
-        parentTaskId: parentTaskId?.substring(0, 8)
-      });
-      const slug = {
-        prefix: "",
-        number: 0,
-        short: "",
-        full: ""
-      };
-      const relationships = doc2.getMap("relationships");
-      const children = relationships?.get("children");
-      const blockers = relationships?.get("blockers");
-      const discoveredFrom = relationships?.get("discoveredFrom");
-      console.log(`[ios-bridge] Task relationships:`, {
-        hasRelationshipsMap: !!relationships,
-        children: children?.length ?? 0,
-        blockers: blockers?.length ?? 0,
-        discoveredFrom: discoveredFrom?.length ?? 0
-      });
-      return {
-        ...noteMetadata,
-        isTask,
-        projectId,
-        stateId,
-        typeId,
-        priority,
-        color,
-        parentTaskId,
-        slug,
-        childCount: children?.length ?? 0,
-        blockerCount: blockers?.length ?? 0,
-        discoveredFromCount: discoveredFrom?.length ?? 0
-      };
-    },
-    /**
-     * Compute task slug components from task ID and project slug prefix
-     *
-     * @param taskId - The task's UUID (36-char or 26-char Base32)
-     * @param projectSlugPrefix - The project's slug prefix (e.g., "TSK")
-     * @returns Formatted slug with short and full forms (matches desktop)
-     */
-    computeTaskSlug(taskId, projectSlugPrefix) {
-      const formatted = formatTaskSlug(projectSlugPrefix, taskId, MIN_UNIQUE_PREFIX_LENGTH);
-      return {
-        short: formatted.short,
-        // e.g., "TSK-abc"
-        full: formatted.full
-        // e.g., "TSK-abc:defghijk..."
-      };
-    },
-    // ==================== File Name Utilities ====================
-    parseUpdateFilename(filename) {
-      return parseUpdateFilename(filename);
-    },
-    generateUpdateFilename(type, instanceId, documentId, timestamp, sequence) {
-      return generateUpdateFilename(type, instanceId, documentId, timestamp, sequence);
-    },
-    parseSnapshotFilename(filename) {
-      return parseSnapshotFilename(filename);
-    },
-    parsePackFilename(filename) {
-      return parsePackFilename(filename);
-    },
-    /**
-     * Create a log file from an update and return as base64.
-     * Used to save editor changes to disk.
-     *
-     * @param updateBase64 - The Yjs update as base64 string
-     * @param timestamp - Timestamp for the record
-     * @param sequence - Sequence number for the record (default 1)
-     * @returns Base64-encoded log file ready to write to disk
-     */
-    createLogFileFromUpdate(updateBase64, timestamp, sequence = 1) {
-      const updateBytes = base64ToUint8Array(updateBase64);
-      const logData = createLogFile([{ timestamp, sequence, data: updateBytes }]);
-      return uint8ArrayToBase64(logData);
-    },
-    /**
-     * Create just a log record (without header) from an update.
-     * Used to append to an existing log file.
-     *
-     * @param updateBase64 - The Yjs update as base64 string
-     * @param timestamp - Timestamp for the record
-     * @param sequence - Sequence number for the record (default 1)
-     * @returns Base64-encoded log record (no header) ready to append
-     */
-    createLogRecordFromUpdate(updateBase64, timestamp, sequence = 1) {
-      const updateBytes = base64ToUint8Array(updateBase64);
-      const recordData = writeLogRecord(timestamp, sequence, updateBytes);
-      return uint8ArrayToBase64(recordData);
-    },
-    /**
-     * Get the size of the log file header in bytes.
-     * Used to determine append offset in existing files.
-     *
-     * @returns Header size (5 bytes)
-     */
-    getLogHeaderSize() {
-      return LOG_HEADER_SIZE;
-    },
-    /**
-     * Generate a log filename for a note update.
-     *
-     * Format: {profileId}.{instanceId}.{timestamp}.crdtlog
-     * This matches the desktop format for cross-platform sync compatibility.
-     * See ADR/Storage_Implementation_Tenets.md for the specification.
-     *
-     * @param profileId - The profile ID (26-char Crockford base32)
-     * @param instanceId - The instance ID (26-char Crockford base32)
-     * @param timestamp - Timestamp in milliseconds
-     * @returns Filename like "profileId.instanceId.timestamp.crdtlog"
-     */
-    generateLogFilename(profileId, instanceId, timestamp) {
-      return `${profileId}.${instanceId}.${timestamp}.crdtlog`;
-    },
-    // ==================== ID Generation ====================
-    generateNoteId() {
-      return generateCompactId();
-    },
-    // ==================== Memory Management ====================
-    clearDocumentCache() {
-      for (const doc2 of openNotes.values()) {
-        doc2.destroy();
-      }
-      openNotes.clear();
-      for (const folderTree of openFolderTrees.values()) {
-        folderTree.destroy();
-      }
-      openFolderTrees.clear();
-      for (const projectsDoc of openProjectsDocs.values()) {
-        projectsDoc.destroy();
-      }
-      openProjectsDocs.clear();
-    },
-    getOpenDocumentCount() {
-      return openNotes.size + openFolderTrees.size + openProjectsDocs.size;
-    },
-    // ==================== Activity Sync Helpers ====================
-    processActivityFile(filename, content, ownProfileId, ownInstanceId) {
-      const parsed = parseActivityFilename(filename);
-      if (!parsed) {
-        return [];
-      }
-      if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) {
-        return [];
-      }
-      const otherInstanceId = parsed.instanceId;
-      const allLines = content.split("\n");
-      const hasTrailingNewline = content.endsWith("\n");
-      const lines = hasTrailingNewline ? allLines.filter((l) => l.length > 0) : allLines.slice(0, -1).filter((l) => l.length > 0);
-      if (lines.length === 0) {
-        return [];
-      }
-      let lastSeenCount = activityWatermarks.get(filename) ?? 0;
-      if (lines.length < lastSeenCount && lastSeenCount > 0) {
-        console.log(
-          `[ActivitySync] File compaction detected for ${filename} (${lines.length} < ${lastSeenCount}), processing from beginning`
-        );
-        lastSeenCount = 0;
-      }
-      const newLines = lines.slice(lastSeenCount);
-      const results = [];
-      for (const line of newLines) {
-        const parts = line.split("|");
-        if (parts.length < 2) continue;
-        let noteId;
-        let sequence;
-        let profileId;
-        let itemType = null;
-        if (parts.length >= 3) {
-          const firstPart = parts[0];
-          if (firstPart === "note" || firstPart === "task" || firstPart === "folder" || firstPart === "project" || firstPart === "media-note" || firstPart === "media-task") {
-            itemType = firstPart;
-            noteId = parts[1] ?? "";
-            sequence = parseInt(parts[2] ?? "0");
-            profileId = otherInstanceId;
-          } else {
-            noteId = firstPart ?? "";
-            profileId = parts[1] ?? "";
-            sequence = parseInt(parts[2] ?? "0");
-          }
-        } else {
-          noteId = parts[0] ?? "";
-          if (!noteId) continue;
-          const profileSeq = parts[1] ?? "";
-          const seqParts = profileSeq.split("_");
-          sequence = parseInt(seqParts[seqParts.length - 1] ?? "0");
-          profileId = seqParts.slice(0, -1).join("_");
-        }
-        if (!noteId) continue;
-        if (itemType && itemType !== "note" && itemType !== "task") {
-          continue;
-        }
-        results.push({
-          noteId,
-          profileId,
-          sequence,
-          instanceId: otherInstanceId
-        });
-      }
-      if (lines.length > lastSeenCount) {
-        activityWatermarks.set(filename, lines.length);
-        _swiftSaveActivityWatermark(filename, lines.length);
-      }
-      return results;
-    },
-    resetActivityWatermarks() {
-      activityWatermarks.clear();
-    },
-    initActivityWatermarks() {
-      try {
-        const json = _swiftLoadActivityWatermarks();
-        const data = JSON.parse(json);
-        activityWatermarks.clear();
-        for (const entry of data) {
-          activityWatermarks.set(entry.instanceId, entry.lineCount);
-        }
-        if (data.length > 0) {
-          console.log(`[ios-bridge] Loaded ${data.length} activity watermarks from DB`);
-        }
-      } catch (error) {
-        console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
-      }
-    },
-    getActivityWatermark(filenameOrInstanceId) {
-      return activityWatermarks.get(filenameOrInstanceId) ?? 0;
-    },
-    compactActivityLog(content, maxEntries) {
-      return compactActivityLogContent(content, maxEntries);
-    },
-    parseActivityFilename(filename) {
-      const parsed = parseActivityFilename(filename);
-      if (!parsed) return null;
-      return {
-        profileId: parsed.profileId,
-        instanceId: parsed.instanceId
-      };
-    },
-    // ==================== Shared Utility Functions ====================
-    /**
-     * Extract tags from text content.
-     * Tags are words prefixed with # (e.g., #project, #work)
-     *
-     * @param text - The text content to extract tags from
-     * @returns Array of tag strings (without the # prefix)
-     */
-    extractTags(text2) {
-      return _extractTags(text2);
-    },
-    /**
-     * Build a folder path from a folder ID and folder list.
-     * Returns the path as a string with folders separated by " / "
-     *
-     * @param folderId - The ID of the folder
-     * @param folders - Array of folder info objects
-     * @returns Folder path string (e.g., "Work / Projects / 2024")
-     */
-    buildFolderPath(folderId, folders) {
-      return _buildFolderPath(folderId, folders);
-    },
-    /**
-     * Get the full folder path for a note, including the storage directory name.
-     * Returns null if there's no path to display.
-     *
-     * @param folderId - The folder ID for the note (or null for root)
-     * @param sdName - The storage directory name (or undefined)
-     * @param folders - Array of folder info objects
-     * @returns Full path string or null (e.g., "My Notes / Work / Projects")
-     */
-    getFolderPathForNote(folderId, sdName, folders) {
-      return _getFolderPathForNote(folderId, sdName, folders);
-    },
-    /**
-     * Get the folder ID for the Recently Deleted virtual folder.
-     * In single SD mode, returns "recently-deleted".
-     * In multi-SD mode, returns "recently-deleted:{sdId}".
-     *
-     * @param sdId - Optional Storage Directory ID for multi-SD mode
-     * @returns The folder ID for the Recently Deleted folder
-     */
-    getRecentlyDeletedFolderId(sdId) {
-      console.log("[ios-bridge] getRecentlyDeletedFolderId called with sdId:", sdId);
-      const result = _getRecentlyDeletedFolderId(sdId);
-      console.log("[ios-bridge] getRecentlyDeletedFolderId returning:", result);
-      return result;
-    },
-    /**
-     * Check if a folder ID represents a Recently Deleted virtual folder.
-     *
-     * @param folderId - The folder ID to check
-     * @returns True if this is a Recently Deleted folder ID
-     */
-    isRecentlyDeletedFolder(folderId) {
-      return _isRecentlyDeletedFolder(folderId);
-    },
-    /**
-     * Soft delete a note by marking it as deleted in the CRDT.
-     * This sets the deleted flag to true and updates the modified timestamp.
-     *
-     * @param noteId - The ID of the note to delete
-     * @returns Base64-encoded CRDT update to save to disk
-     * @throws Error if note is not loaded
-     */
-    markNoteDeleted(noteId) {
-      const noteDoc = this._openNotes.get(noteId);
-      if (!noteDoc) {
-        throw new Error(`Note ${noteId} is not loaded`);
-      }
-      const sv = encodeStateVector(noteDoc);
-      const note = new NoteDoc(noteId, noteDoc);
-      note.markDeleted();
-      const update = encodeStateAsUpdate(noteDoc, sv);
-      return uint8ArrayToBase64(update);
-    },
-    /**
-     * Restore a deleted note by clearing the deleted flag in the CRDT.
-     * This sets the deleted flag to false and updates the modified timestamp.
-     *
-     * @param noteId - The ID of the note to restore
-     * @returns Base64-encoded CRDT update to save to disk
-     * @throws Error if note is not loaded
-     */
-    markNoteRestored(noteId) {
-      const noteDoc = this._openNotes.get(noteId);
-      if (!noteDoc) {
-        throw new Error(`Note ${noteId} is not loaded`);
-      }
-      const sv = encodeStateVector(noteDoc);
-      const note = new NoteDoc(noteId, noteDoc);
-      note.markRestored();
-      const update = encodeStateAsUpdate(noteDoc, sv);
-      return uint8ArrayToBase64(update);
-    },
-    // ==================== Snapshot Caching Operations ====================
-    // These match desktop's implementation in note-storage-manager.ts
-    /**
-     * Load a note from cached state and initialize vector clock.
-     * Call this before applying incremental log files.
-     *
-     * @param noteId - The note ID
-     * @param cachedStateBase64 - Base64-encoded Y.Doc state from DB cache
-     * @param vectorClockJson - JSON string of vector clock from DB cache
-     * @returns true if cache was successfully applied
-     */
-    loadNoteFromCache(noteId, cachedStateBase64, vectorClockJson) {
-      try {
-        if (!openNotes.has(noteId)) {
-          const noteDoc = new NoteDoc(noteId);
-          openNotes.set(noteId, noteDoc.doc);
-        }
-        const doc2 = openNotes.get(noteId);
-        const stateBytes = base64ToUint8Array(cachedStateBase64);
-        applyUpdate(doc2, stateBytes);
-        const commentsMap = doc2.getMap("comments");
-        console.log(
-          "[ios-bridge] loadNoteFromCache: loaded note",
-          noteId,
-          "with",
-          commentsMap.size,
-          "comments in cache"
-        );
-        const vectorClock = JSON.parse(vectorClockJson);
-        noteVectorClocks.set(noteId, vectorClock);
-        return true;
-      } catch (error) {
-        console.log(`[ios-bridge] Failed to load note from cache: ${String(error)}`);
-        return false;
-      }
-    },
-    /**
-     * Apply a log file and track it in the vector clock.
-     * Matches desktop's applyLogRecords behavior in note-storage-manager.ts
-     *
-     * @param noteId - The note ID
-     * @param logFileBase64 - Base64-encoded log file data
-     * @param filename - The log filename (used for vector clock tracking)
-     * @returns Number of updates applied (0 if skipped as already applied)
-     */
-    applyLogFileWithTracking(noteId, logFileBase64, filename) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const parsedFilename = parseLogFilenameHelper(filename);
-      if (!parsedFilename) {
-        const fileBytes2 = base64ToUint8Array(logFileBase64);
-        const parsed2 = parseLogFile(fileBytes2);
-        for (const record of parsed2.records) {
-          applyUpdate(doc2, record.data);
-        }
-        return parsed2.records.length;
-      }
-      const { instanceId } = parsedFilename;
-      let clock = noteVectorClocks.get(noteId);
-      if (!clock) {
-        clock = {};
-        noteVectorClocks.set(noteId, clock);
-      }
-      const existingEntry = clock[instanceId];
-      let startSequence = 0;
-      if (existingEntry && existingEntry.file === filename) {
-        startSequence = existingEntry.sequence;
-      } else if (existingEntry) {
-        if (filename <= existingEntry.file) {
-          return 0;
-        }
-        startSequence = 0;
-      }
-      const fileBytes = base64ToUint8Array(logFileBase64);
-      const parsed = parseLogFile(fileBytes);
-      let applied = 0;
-      let maxSequence = startSequence;
-      let lastOffset = LOG_HEADER_SIZE;
-      for (const record of parsed.records) {
-        if (record.sequence <= startSequence) {
-          continue;
-        }
-        applyUpdate(doc2, record.data);
-        applied++;
-        if (record.sequence > maxSequence) {
-          maxSequence = record.sequence;
-        }
-        lastOffset = fileBytes.length;
-      }
-      if (maxSequence > startSequence) {
-        clock[instanceId] = {
-          sequence: maxSequence,
-          offset: lastOffset,
-          file: filename
-        };
-      }
-      return applied;
-    },
-    /**
-     * Get the current vector clock for a note as JSON.
-     * Format matches desktop: {instanceId: {sequence, offset, file}}
-     *
-     * @param noteId - The note ID
-     * @returns JSON string of vector clock, or "{}" if not tracking
-     */
-    getVectorClock(noteId) {
-      const clock = noteVectorClocks.get(noteId);
-      if (!clock) {
-        return "{}";
-      }
-      return JSON.stringify(clock);
-    },
-    /**
-     * Check if a log file should be applied based on vector clock.
-     * Returns whether to apply and what sequence to start from.
-     * Matches desktop's logic in note-storage-manager.ts applyLogRecords()
-     *
-     * @param vectorClockJson - JSON string of vector clock
-     * @param filename - The log filename to check
-     * @param instanceId - The instance ID from the filename
-     * @returns { shouldApply: boolean, startSequence: number }
-     */
-    shouldApplyLogFile(vectorClockJson, filename, instanceId) {
-      try {
-        const vectorClock = JSON.parse(vectorClockJson);
-        const existingEntry = vectorClock[instanceId];
-        if (!existingEntry) {
-          return { shouldApply: true, startSequence: 0 };
-        }
-        if (existingEntry.file === filename) {
-          return { shouldApply: true, startSequence: existingEntry.sequence };
-        }
-        if (filename <= existingEntry.file) {
-          return { shouldApply: false, startSequence: 0 };
-        }
-        return { shouldApply: true, startSequence: 0 };
-      } catch {
-        return { shouldApply: true, startSequence: 0 };
-      }
-    },
-    /**
-     * Parse a log filename to extract components.
-     * Supports both formats:
-     * - New dot format: {profileId}.{instanceId}.{timestamp}.crdtlog
-     * - Old underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
-     *
-     * @param filename - The log filename
-     * @returns Parsed components or null if invalid
-     */
-    parseLogFilename(filename) {
-      return parseLogFilenameHelper(filename);
-    },
-    // ==================== Filesystem Snapshot Operations ====================
-    // For cross-device sync via iCloud/Google Drive
-    /**
-     * Create a snapshot binary for writing to the filesystem.
-     * The note must be open. Returns filename and base64-encoded binary data.
-     *
-     * @param noteId - The note ID (must be open)
-     * @param profileId - The profile ID for the filename
-     * @param instanceId - The instance ID for the filename
-     * @returns { filename, data } or null if note is not open
-     */
-    createSnapshotForFilesystem(noteId, profileId, instanceId) {
-      const doc2 = openNotes.get(noteId);
-      if (!doc2) {
-        console.log(`[ios-bridge] createSnapshotForFilesystem: note ${noteId} not open`);
-        return null;
-      }
-      const documentState = encodeStateAsUpdate(doc2);
-      const vectorClock = noteVectorClocks.get(noteId) || {};
-      const vectorClockEntries = Object.entries(vectorClock).map(
-        ([instId, entry]) => ({
-          instanceId: instId,
-          sequence: entry.sequence,
-          offset: entry.offset,
-          filename: entry.file
-        })
-      );
-      const snapshotBinary = createSnapshotFile(vectorClockEntries, documentState, true);
-      const timestamp = Date.now();
-      const filename = `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
-      const data = uint8ArrayToBase64(snapshotBinary);
-      console.log(
-        `[ios-bridge] createSnapshotForFilesystem: created snapshot for ${noteId}, size=${snapshotBinary.length} bytes, vectorClock entries=${vectorClockEntries.length}`
-      );
-      return { filename, data };
-    },
-    /**
-     * Parse a snapshot binary from the filesystem.
-     * Returns the vector clock as JSON and document state as base64.
-     *
-     * @param base64Data - Base64-encoded snapshot binary
-     * @returns { vectorClock, documentState, complete } or null if invalid
-     */
-    parseSnapshotFromFilesystem(base64Data) {
-      try {
-        const data = base64ToUint8Array(base64Data);
-        const parsed = parseSnapshotFile(data);
-        const vectorClock = {};
-        for (const entry of parsed.vectorClock) {
-          vectorClock[entry.instanceId] = {
-            sequence: entry.sequence,
-            offset: entry.offset,
-            file: entry.filename
-          };
-        }
-        return {
-          vectorClock: JSON.stringify(vectorClock),
-          documentState: uint8ArrayToBase64(parsed.documentState),
-          complete: parsed.complete
-        };
-      } catch (error) {
-        console.log(`[ios-bridge] parseSnapshotFromFilesystem: failed to parse: ${String(error)}`);
-        return null;
-      }
-    },
-    /**
-     * Parse snapshot filenames and return metadata.
-     * Filters out non-snapshot files and parses valid ones.
-     *
-     * @param files - Array of filenames to parse
-     * @returns Array of parsed snapshot metadata
-     */
-    listSnapshotFiles(files) {
-      const results = [];
-      for (const filename of files) {
-        if (filename.endsWith(".snapshot.zst")) {
-          const match2 = filename.match(/^(.+)\.(.+)\.(\d+)\.snapshot\.zst$/);
-          if (match2 && match2[1] && match2[2] && match2[3]) {
-            results.push({
-              filename,
-              profileId: match2[1],
-              instanceId: match2[2],
-              timestamp: parseInt(match2[3], 10)
-            });
-            continue;
-          }
-        }
-        if (filename.endsWith(".snapshot")) {
-          const match2 = filename.match(/^(.+)_(\d+)\.snapshot$/);
-          if (match2 && match2[1] && match2[2]) {
-            results.push({
-              filename,
-              profileId: null,
-              instanceId: match2[1],
-              timestamp: parseInt(match2[2], 10)
-            });
-          }
-        }
-      }
-      results.sort((a, b) => b.timestamp - a.timestamp);
-      return results;
-    },
-    /**
-     * Generate a snapshot filename with the correct format.
-     *
-     * @param profileId - The profile ID
-     * @param instanceId - The instance ID
-     * @param timestamp - The timestamp in milliseconds
-     * @returns Formatted filename
-     */
-    generateSnapshotFilename(profileId, instanceId, timestamp) {
-      return `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
-    },
-    /**
-     * Select which snapshots to retain based on deterministic exponential decay algorithm.
-     * Returns filenames to KEEP (iOS handles deletion of non-retained files).
-     *
-     * Retention policy:
-     * - Most recent snapshot from each (profileId, instanceId) pair
-     * - One snapshot per week for past N weeks (default 4)
-     * - One snapshot per month for past N months (default 12)
-     * - One snapshot per year for older snapshots
-     *
-     * @param files - Array of snapshot filenames
-     * @param nowMs - Current timestamp in milliseconds
-     * @param policy - Optional custom retention policy
-     * @returns Array of filenames to KEEP
-     */
-    selectSnapshotsForRetention(files, nowMs, policy) {
-      const snapshots = [];
-      for (const filename of files) {
-        if (filename.endsWith(".snapshot.zst")) {
-          const match2 = filename.match(/^(.+)\.(.+)\.(\d+)\.snapshot\.zst$/);
-          if (match2 && match2[1] && match2[2] && match2[3]) {
-            snapshots.push({
-              filename,
-              path: filename,
-              // Not used for selection, just required by interface
-              profileId: match2[1],
-              instanceId: match2[2],
-              timestamp: parseInt(match2[3], 10),
-              size: 0
-              // Not used for selection
-            });
-            continue;
-          }
-        }
-        if (filename.endsWith(".snapshot")) {
-          const match2 = filename.match(/^(.+)_(\d+)\.snapshot$/);
-          if (match2 && match2[1] && match2[2]) {
-            snapshots.push({
-              filename,
-              path: filename,
-              profileId: null,
-              instanceId: match2[1],
-              timestamp: parseInt(match2[2], 10),
-              size: 0
-            });
-          }
-        }
-      }
-      const retentionPolicy = policy ? { weeklyForWeeks: policy.weeklyForWeeks, monthlyForMonths: policy.monthlyForMonths } : void 0;
-      const retainedSet = selectSnapshotsForRetention(snapshots, nowMs, retentionPolicy);
-      return Array.from(retainedSet);
-    },
+    createNote,
+    applyUpdate: applyUpdate2,
+    applyLogFile,
+    applyLogFileWithTracking,
+    applyMultipleLogFiles,
+    getDocumentState,
+    extractTitle,
+    extractContent,
+    extractNoteMetadata,
+    extractHeadings,
+    extractImageReferences,
+    closeNote,
+    isNoteOpen,
+    getVectorClock,
+    moveNoteToFolder,
+    setPinned,
+    markNoteDeleted,
+    markNoteRestored,
+    loadNoteFromCache,
+    shouldApplyLogFile,
+    getDeltaUpdate,
+    // ==================== Folder Operations ====================
+    createFolderTree,
+    loadFolderTree,
+    applyFolderTreeUpdate,
+    applyFolderTreeLogFile,
+    getFolderTreeState,
+    closeFolderTree,
+    extractFolders,
+    createFolder,
+    renameFolder,
+    deleteFolder,
+    moveFolder,
+    reorderFolder,
+    generateFolderId,
+    // ==================== Project Operations ====================
+    createProjectsDoc,
+    createProjectsDocWithGuid,
+    loadProjectsDoc,
+    applyProjectsLogFile,
+    applyProjectsUpdate,
+    getProjectsState,
+    extractProjects,
+    createProject,
+    updateProject,
+    addProjectState,
+    updateProjectState,
+    removeProjectState,
+    addProjectType,
+    updateProjectType,
+    removeProjectType,
+    deleteProject,
+    restoreProject,
+    closeProjectsDoc,
+    // ==================== Task Operations ====================
+    extractTaskInfo,
+    updateTaskTitle,
+    updateTaskState,
+    updateTaskPriority,
+    updateTaskType,
+    updateTaskColor,
+    setTaskParent,
+    addBlockingTask,
+    removeBlockingTask,
+    addDiscoveredFromTask,
+    removeDiscoveredFromTask,
+    getTaskRelationships,
     // ==================== Comment Operations ====================
-    /**
-     * Get all comment threads for a note
-     */
-    getCommentThreads(noteId) {
-      console.log("[ios-bridge] getCommentThreads called for note:", noteId);
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        console.log("[ios-bridge] getCommentThreads: note not open");
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      const commentsMap = ydoc.getMap("comments");
-      console.log("[ios-bridge] getCommentThreads: comments Y.Map size:", commentsMap.size);
-      const threads = noteDoc.getCommentThreads();
-      console.log("[ios-bridge] getCommentThreads: found", threads.length, "threads");
-      if (threads.length > 0) {
-        console.log(
-          "[ios-bridge] getCommentThreads: first thread id:",
-          threads[0].id,
-          "noteId:",
-          threads[0].noteId
-        );
-      }
-      return threads.map(serializeCommentThread);
-    },
-    /**
-     * Get all replies for a comment thread
-     */
-    getCommentReplies(noteId, threadId) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      const replies = noteDoc.getReplies(threadId);
-      return replies.map(serializeCommentReply);
-    },
-    /**
-     * Get all reactions for a comment thread
-     */
-    getCommentReactions(noteId, threadId) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      const reactions = noteDoc.getReactions(threadId);
-      return reactions.map(serializeCommentReaction);
-    },
-    /**
-     * Add a new comment thread
-     */
-    addCommentThread(noteId, thread) {
-      console.log("[ios-bridge] addCommentThread: noteId=", noteId);
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        console.log("[ios-bridge] addCommentThread: note not open");
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      console.log("[ios-bridge] addCommentThread: note is open, deserializing thread");
-      const sv = encodeStateVector(ydoc);
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      const deserialized = deserializeCommentThread(thread);
-      console.log("[ios-bridge] addCommentThread: adding thread to NoteDoc");
-      const threadId = noteDoc.addCommentThread(deserialized);
-      console.log("[ios-bridge] addCommentThread: created threadId=", threadId);
-      const update = encodeStateAsUpdate(ydoc, sv);
-      const updateBase64 = uint8ArrayToBase64(update);
-      return { threadId, updateBase64 };
-    },
-    /**
-     * Update a comment thread (content, resolved status)
-     */
-    updateCommentThread(noteId, threadId, updates) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(ydoc);
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      noteDoc.updateCommentThread(threadId, updates);
-      const update = encodeStateAsUpdate(ydoc, sv);
-      return uint8ArrayToBase64(update);
-    },
-    /**
-     * Delete a comment thread
-     */
-    deleteCommentThread(noteId, threadId) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(ydoc);
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      noteDoc.deleteCommentThread(threadId);
-      const update = encodeStateAsUpdate(ydoc, sv);
-      return uint8ArrayToBase64(update);
-    },
-    /**
-     * Add a reply to a comment thread
-     */
-    addCommentReply(noteId, threadId, reply) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(ydoc);
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      const replyId = noteDoc.addReply(threadId, {
-        threadId,
-        ...reply
-      });
-      const update = encodeStateAsUpdate(ydoc, sv);
-      const updateBase64 = uint8ArrayToBase64(update);
-      return { replyId, updateBase64 };
-    },
-    /**
-     * Update a comment reply
-     */
-    updateCommentReply(noteId, threadId, replyId, content) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(ydoc);
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      noteDoc.updateReply(threadId, replyId, { content });
-      const update = encodeStateAsUpdate(ydoc, sv);
-      return uint8ArrayToBase64(update);
-    },
-    /**
-     * Delete a comment reply
-     */
-    deleteCommentReply(noteId, threadId, replyId) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(ydoc);
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      noteDoc.deleteReply(threadId, replyId);
-      const update = encodeStateAsUpdate(ydoc, sv);
-      return uint8ArrayToBase64(update);
-    },
-    /**
-     * Add a reaction to a comment thread or reply
-     */
-    addCommentReaction(noteId, reaction) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(ydoc);
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      const threadId = reaction.targetType === "thread" ? reaction.targetId : reaction.targetId;
-      const reactionId = noteDoc.addReaction(threadId, reaction);
-      const update = encodeStateAsUpdate(ydoc, sv);
-      const updateBase64 = uint8ArrayToBase64(update);
-      return { reactionId, updateBase64 };
-    },
-    /**
-     * Remove a reaction
-     */
-    removeCommentReaction(noteId, threadId, reactionId) {
-      const ydoc = openNotes.get(noteId);
-      if (!ydoc) {
-        throw new Error(`Note ${noteId} is not open`);
-      }
-      const sv = encodeStateVector(ydoc);
-      const noteDoc = new NoteDoc(noteId, ydoc);
-      noteDoc.removeReaction(threadId, reactionId);
-      const update = encodeStateAsUpdate(ydoc, sv);
-      return uint8ArrayToBase64(update);
-    },
-    /**
-     * Generate a unique comment ID
-     */
-    generateCommentId() {
-      return generateCompactId();
-    },
-    // --- zstd Decompression (Phase 13) ---
-    // Note: Compression is handled natively in Swift using the zstd.swift package.
-    // Decompression uses the pure-JS fzstd library (no WASM needed for JavaScriptCore).
-    /**
-     * Decompress zstd-compressed data.
-     * @param base64Data - Compressed data as base64 string
-     * @returns Decompressed data as base64 string
-     */
-    decompressZstd(base64Data) {
-      const data = base64ToUint8Array(base64Data);
-      const decompressed = decompress(data);
-      return uint8ArrayToBase64(decompressed);
-    },
-    /**
-     * Check if data is zstd-compressed (starts with zstd magic number).
-     * @param base64Data - Data as base64 string
-     * @returns true if data appears to be zstd-compressed
-     */
-    isZstdCompressed(base64Data) {
-      const data = base64ToUint8Array(base64Data);
-      if (data.length < 4) return false;
-      return data[0] === 40 && data[1] === 181 && data[2] === 47 && data[3] === 253;
-    },
-    // MARK: - Polling Group
-    pollingGroupAdd(inputJson) {
-      const parsed = JSON.parse(inputJson);
-      const input = {
-        itemId: parsed.itemId,
-        itemType: parsed.itemType,
-        sdId: parsed.sdId,
-        expectedSequences: new Map(
-          Object.entries(parsed.expectedSequences ?? {}).map(([k, v]) => [k, v])
-        ),
-        reason: parsed.reason
-      };
-      pollingGroup.add(input);
-    },
-    pollingGroupRemove(itemId, itemType, sdId) {
-      pollingGroup.remove(itemId, itemType, sdId);
-    },
-    pollingGroupGetNextBatch(maxCount) {
-      const batch = pollingGroup.getNextBatch(maxCount);
-      const serialized = batch.map((entry) => ({
-        itemId: entry.itemId,
-        itemType: entry.itemType,
-        sdId: entry.sdId,
-        expectedSequences: Object.fromEntries(entry.expectedSequences),
-        caughtUpSequences: entry.caughtUpSequences ? Array.from(entry.caughtUpSequences) : [],
-        addedAt: entry.addedAt,
-        lastPolledAt: entry.lastPolledAt,
-        reason: entry.reason,
-        priority: entry.priority,
-        hasBeenPolled: entry.hasBeenPolled
-      }));
-      return JSON.stringify(serialized);
-    },
-    pollingGroupMarkPolled(itemId, itemType, sdId, wasHit) {
-      pollingGroup.markPolled(itemId, itemType, sdId, wasHit);
-    },
-    pollingGroupCheckExitCriteria(itemId, itemType, sdId) {
-      const shouldExit = pollingGroup.checkExitCriteria(itemId, itemType, sdId);
-      if (shouldExit) {
-        pollingGroup.remove(itemId, itemType, sdId);
-      }
-      return shouldExit;
-    },
-    pollingGroupSetOpenItems(sdId, itemType, itemIdsJson) {
-      const itemIds = JSON.parse(itemIdsJson);
-      pollingGroup.setOpenItems(sdId, itemType, new Set(itemIds));
-    },
-    pollingGroupSetItemsInLists(sdId, itemType, itemIdsJson) {
-      const itemIds = JSON.parse(itemIdsJson);
-      pollingGroup.setItemsInLists(sdId, itemType, new Set(itemIds));
-    },
-    pollingGroupGetStatus() {
-      return JSON.stringify(pollingGroup.getStatus());
-    },
-    pollingGroupClear() {
-      pollingGroup.clear();
-    },
-    pollingGroupRunFullRepoll(itemsJson) {
-      const items = JSON.parse(itemsJson);
-      for (const item of items) {
-        pollingGroup.add({
-          itemId: item.itemId,
-          itemType: item.itemType,
-          sdId: item.sdId,
-          expectedSequences: /* @__PURE__ */ new Map(),
-          reason: "full-repoll"
-        });
-      }
-    },
-    // Internal state (exposed for debugging)
+    getCommentThreads,
+    getCommentReplies,
+    getCommentReactions,
+    addCommentThread,
+    updateCommentThread,
+    deleteCommentThread,
+    addCommentReply,
+    updateCommentReply,
+    deleteCommentReply,
+    addCommentReaction,
+    removeCommentReaction,
+    generateCommentId: generateCommentId2,
+    // ==================== Activity Sync Operations ====================
+    processActivityFile,
+    resetActivityWatermarks,
+    initActivityWatermarks,
+    getActivityWatermark,
+    compactActivityLog,
+    parseActivityFilename: parseActivityFilename2,
+    // ==================== Snapshot Operations ====================
+    createSnapshotForFilesystem,
+    parseSnapshotFromFilesystem,
+    listSnapshotFiles,
+    generateSnapshotFilename: generateSnapshotFilename2,
+    selectSnapshotsForRetention: selectSnapshotsForRetention2,
+    parseLogFilename,
+    // ==================== Utility Operations ====================
+    getLogHeaderSize,
+    generateLogFilename,
+    generateNoteId,
+    clearDocumentCache,
+    getOpenDocumentCount,
+    extractTags,
+    buildFolderPath,
+    getFolderPathForNote,
+    getRecentlyDeletedFolderId,
+    isRecentlyDeletedFolder,
+    // ==================== Zstd Operations ====================
+    decompressZstd,
+    isZstdCompressed,
+    // ==================== Polling Operations ====================
+    pollingGroupAdd,
+    pollingGroupRemove,
+    pollingGroupGetNextBatch,
+    pollingGroupMarkPolled,
+    pollingGroupCheckExitCriteria,
+    pollingGroupSetOpenItems,
+    pollingGroupSetItemsInLists,
+    pollingGroupGetStatus,
+    pollingGroupClear,
+    pollingGroupRunFullRepoll,
+    // ==================== Internal State (for debugging) ====================
     _openNotes: openNotes,
     _openFolderTrees: openFolderTrees,
     _openProjectsDocs: openProjectsDocs,
@@ -14539,6 +14492,6 @@ ${err2.toString()}`);
     _noteVectorClocks: noteVectorClocks
   };
   globalThis.NoteCoveBridge = bridge;
-  var ios_bridge_default = bridge;
-  return __toCommonJS(ios_bridge_exports);
+  var index_default = bridge;
+  return __toCommonJS(index_exports);
 })();

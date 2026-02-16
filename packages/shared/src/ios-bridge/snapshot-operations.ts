@@ -34,14 +34,14 @@ export function createSnapshotForFilesystem(
   profileId: string,
   instanceId: string
 ): { filename: string; data: string } | null {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     console.log(`[ios-bridge] createSnapshotForFilesystem: note ${noteId} not open`);
     return null;
   }
 
   // Get the document state as Uint8Array
-  const documentState = Y.encodeStateAsUpdate(doc);
+  const documentState = Y.encodeStateAsUpdate(noteDoc.doc);
 
   // Get the vector clock for this note
   const vectorClock = noteVectorClocks.get(noteId) || {};

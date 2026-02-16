@@ -8,12 +8,13 @@
  */
 
 import * as esbuild from 'esbuild';
-import { readFileSync, mkdirSync, existsSync } from 'fs';
+import { readFileSync, mkdirSync, existsSync, copyFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(__dirname, '..');
+const iosProjectBundle = join(projectRoot, '..', 'ios', 'NoteCove', 'CRDT', 'ios-bridge-bundle.js');
 
 // Output directory
 const outDir = join(projectRoot, 'dist', 'ios');
@@ -171,6 +172,11 @@ if (typeof console === 'undefined') {
     // Also output bundle size
     const bundleContent = readFileSync(join(outDir, 'ios-bridge-bundle.js'), 'utf-8');
     console.log(`   Size: ${(bundleContent.length / 1024).toFixed(1)} KB`);
+
+    // Copy bundle to iOS project
+    const bundlePath = join(outDir, 'ios-bridge-bundle.js');
+    copyFileSync(bundlePath, iosProjectBundle);
+    console.log(`   Copied to: ${iosProjectBundle}`);
 
   } catch (error) {
     console.error('❌ Build failed:', error);

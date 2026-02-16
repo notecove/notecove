@@ -31,32 +31,55 @@ final class ProjectsSyncManager: ObservableObject {
     /// - Parameter sdId: The storage directory ID
     /// - Throws: CRDTError or database errors
     func syncProjects(sdId: String) async throws {
-        NSLog("🔄 [ProjectsSyncManager] Syncing projects for SD: \(sdId)")
+        let logFile = URL(fileURLWithPath: "/tmp/projects-sync.log")
+        func log(_ message: String) {
+            let timestamped = "\(Date()): \(message)\n"
+            if FileManager.default.fileExists(atPath: logFile.path) {
+                if let handle = try? FileHandle(forWritingTo: logFile) {
+                    handle.seekToEndOfFile()
+                    if let data = timestamped.data(using: .utf8) {
+                        handle.write(data)
+                    }
+                    handle.closeFile()
+                }
+            } else {
+                try? timestamped.write(to: logFile, atomically: true, encoding: .utf8)
+            }
+            NSLog("[ProjectsSyncManager] \(message)")
+        }
+
+        log("🔄 Syncing projects for SD: \(sdId)")
 
         do {
             // 1. Get current sync state from DB
             let lastSequence = try dbManager.getProjectsSyncState(sdId: sdId)
-            NSLog("📊 [ProjectsSyncManager] Last synced sequence: \(lastSequence)")
+            log("📊 Last synced sequence: \(lastSequence)")
 
             // 2. Load projects from CRDT
+            log("Calling crdtManager.loadProjectsInfo...")
             let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
-            NSLog("📦 [ProjectsSyncManager] Loaded \(projectsInfo.projects.count) projects from CRDT")
+            log("📦 Loaded \(projectsInfo.projects.count) projects from CRDT")
+
+            for proj in projectsInfo.projects {
+                log("  - Project from CRDT: '\(proj.name)' (id: \(proj.id))")
+            }
 
             // 3. Update database
             for projectInfo in projectsInfo.projects {
                 let project = Project(from: projectInfo, sdId: sdId)
+                log("Saving project '\(project.name)' (id: \(project.id)) to database...")
                 try dbManager.saveProject(project)
-                NSLog("✅ [ProjectsSyncManager] Saved project: \(project.name)")
+                log("✅ Saved project: \(project.name)")
             }
 
             // 4. Update sync state
             let newSequence = lastSequence + 1
             try dbManager.updateProjectsSyncState(sdId: sdId, sequence: newSequence)
-            NSLog("✅ [ProjectsSyncManager] Projects sync complete, sequence: \(newSequence)")
+            log("✅ Projects sync complete, sequence: \(newSequence)")
 
             lastError = nil
         } catch {
-            NSLog("❌ [ProjectsSyncManager] Error syncing projects: \(error)")
+            log("❌ Error syncing projects: \(error)")
             lastError = error
             throw error
         }
@@ -83,7 +106,20 @@ final class ProjectsSyncManager: ObservableObject {
 
         do {
             let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
-            let task = Task(from: taskInfo, sdId: sdId)
+            var task = Task(from: taskInfo, sdId: sdId)
+
+            // If slug prefix is "unknown", try to fix it from database
+            if task.slugShort.hasPrefix("unknown-") {
+                NSLog("[ProjectsSyncManager] Slug is 'unknown', attempting to fix from database")
+                if let projectId = taskInfo.projectId,
+                   let project = try? dbManager.getProject(id: projectId),
+                   let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix) {
+                    task.slugShort = slug.short
+                    task.slugFull = slug.full
+                    NSLog("[ProjectsSyncManager] Fixed slug to: \(task.slugShort)")
+                }
+            }
+
             try dbManager.saveTask(task)
             NSLog("✅ [ProjectsSyncManager] Saved task: \(task.title)")
 

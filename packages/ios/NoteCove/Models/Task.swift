@@ -89,6 +89,9 @@ struct Task: Identifiable, Hashable, Equatable {
     var createdAt: Date
     var modifiedAt: Date
 
+    // Soft delete status (synced from CRDT)
+    var deleted: Bool
+
     // MARK: - Initialization
 
     /// Standard initializer
@@ -109,7 +112,8 @@ struct Task: Identifiable, Hashable, Equatable {
         blockerCount: Int = 0,
         discoveredFromCount: Int = 0,
         createdAt: Date,
-        modifiedAt: Date
+        modifiedAt: Date,
+        deleted: Bool = false
     ) {
         self.id = id
         self.sdId = sdId
@@ -128,6 +132,7 @@ struct Task: Identifiable, Hashable, Equatable {
         self.discoveredFromCount = discoveredFromCount
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
+        self.deleted = deleted
     }
 
     // MARK: - Hashable
@@ -171,6 +176,7 @@ extension Task {
 
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(row["created"] as? Int64 ?? 0) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(row["modified"] as? Int64 ?? 0) / 1000)
+        self.deleted = (row["deleted"] as? Int ?? 0) != 0
     }
 }
 
@@ -208,6 +214,9 @@ extension Task {
 
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(taskInfo.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(taskInfo.modified) / 1000)
+
+        // Soft delete status
+        self.deleted = taskInfo.deleted
     }
 }
 
@@ -239,6 +248,7 @@ extension Task {
         self.discoveredFromCount = record.discoveredFromCount
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)
+        self.deleted = false  // TaskRecord comes from query that filters deleted=0
     }
 }
 

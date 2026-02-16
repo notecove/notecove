@@ -1,0 +1,297 @@
+import SwiftUI
+
+/// Editable state for the editor
+struct EditableStateItem: Identifiable {
+    let id: String
+    var name: String
+    var color: String
+    var isTerminal: Bool
+    var order: Int
+    var isNew: Bool = false
+    var isDeleted: Bool = false
+}
+
+/// Editor for project workflow states
+struct StateEditorView: View {
+    let project: Project
+    let onSave: () -> Void
+    let onCancel: () -> Void
+
+    @State private var states: [EditableStateItem] = []
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    private let availableColors = [
+        "#6B7280", // Gray
+        "#EF4444", // Red
+        "#F59E0B", // Amber
+        "#10B981", // Emerald
+        "#3B82F6", // Blue
+        "#8B5CF6", // Violet
+        "#EC4899", // Pink
+        "#14B8A6", // Teal
+        "#84CC16"  // Lime
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach($states) { $state in
+                        if !state.isDeleted {
+                            StateRowEditor(
+                                state: $state,
+                                availableColors: availableColors,
+                                onDelete: {
+                                    // Mark for deletion instead of removing
+                                    if let index = states.firstIndex(where: { $0.id == state.id }) {
+                                        states[index].isDeleted = true
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    .onMove { source, destination in
+                        states.move(fromOffsets: source, toOffset: destination)
+                        updateOrders()
+                    }
+
+                    Button {
+                        addState()
+                    } label: {
+                        Label("Add State", systemImage: "plus.circle")
+                    }
+                } header: {
+                    Text("Workflow States")
+                } footer: {
+                    Text("Drag to reorder. Terminal states mark tasks as complete.")
+                }
+
+                if let error = errorMessage {
+                    Section {
+                        Text(error)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Edit States")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        onCancel()
+                    }
+                }
+
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        saveChanges()
+                    }
+                    .disabled(isSaving || !hasValidStates)
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .disabled(isSaving)
+            .overlay {
+                if isSaving {
+                    ProgressView("Saving...")
+                        .padding()
+                        .background(.regularMaterial)
+                        .cornerRadius(10)
+                }
+            }
+            .onAppear {
+                loadStates()
+            }
+        }
+    }
+
+    private var hasValidStates: Bool {
+        let activeStates = states.filter { !$0.isDeleted }
+        return !activeStates.isEmpty && activeStates.allSatisfy { !$0.name.isEmpty }
+    }
+
+    private func loadStates() {
+        states = project.states.map { state in
+            EditableStateItem(
+                id: state.id,
+                name: state.name,
+                color: state.color,
+                isTerminal: state.isTerminal,
+                order: state.order
+            )
+        }.sorted(by: { $0.order < $1.order })
+    }
+
+    private func addState() {
+        let newId = UUID().uuidString.lowercased().prefix(8)
+        let color = availableColors[states.count % availableColors.count]
+        let newState = EditableStateItem(
+            id: String(newId),
+            name: "New State",
+            color: color,
+            isTerminal: false,
+            order: states.count,
+            isNew: true
+        )
+        states.append(newState)
+    }
+
+    private func updateOrders() {
+        for (index, _) in states.enumerated() {
+            states[index].order = index
+        }
+    }
+
+    private func saveChanges() {
+        isSaving = true
+        errorMessage = nil
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+                let sdId = project.sdId
+
+                // Process deletions first
+                for state in states where state.isDeleted && !state.isNew {
+                    try crdtManager.removeProjectState(
+                        sdId: sdId,
+                        projectId: project.id,
+                        stateId: state.id
+                    )
+                }
+
+                // Process new states
+                for state in states where state.isNew && !state.isDeleted {
+                    try crdtManager.addProjectState(
+                        sdId: sdId,
+                        projectId: project.id,
+                        stateId: state.id,
+                        name: state.name,
+                        color: state.color,
+                        isTerminal: state.isTerminal,
+                        order: state.order
+                    )
+                }
+
+                // Process updates to existing states
+                let originalStates = Dictionary(uniqueKeysWithValues: project.states.map { ($0.id, $0) })
+                for state in states where !state.isNew && !state.isDeleted {
+                    if let original = originalStates[state.id] {
+                        // Only update if something changed
+                        if state.name != original.name ||
+                           state.color != original.color ||
+                           state.isTerminal != original.isTerminal ||
+                           state.order != original.order {
+                            try crdtManager.updateProjectState(
+                                sdId: sdId,
+                                projectId: project.id,
+                                stateId: state.id,
+                                name: state.name != original.name ? state.name : nil,
+                                color: state.color != original.color ? state.color : nil,
+                                isTerminal: state.isTerminal != original.isTerminal ? state.isTerminal : nil,
+                                order: state.order != original.order ? state.order : nil
+                            )
+                        }
+                    }
+                }
+
+                isSaving = false
+                onSave()
+            } catch {
+                errorMessage = "Failed to save: \(error.localizedDescription)"
+                isSaving = false
+            }
+        }
+    }
+}
+
+/// Row editor for a single state
+struct StateRowEditor: View {
+    @Binding var state: EditableStateItem
+    let availableColors: [String]
+    let onDelete: () -> Void
+
+    @State private var showingColorPicker = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                // Color picker button
+                Button {
+                    showingColorPicker.toggle()
+                } label: {
+                    Circle()
+                        .fill(colorFromHex(state.color))
+                        .frame(width: 24, height: 24)
+                        .overlay {
+                            Circle()
+                                .stroke(Color.primary.opacity(0.2), lineWidth: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+
+                // Name field
+                TextField("State Name", text: $state.name)
+
+                // Terminal toggle
+                Toggle("", isOn: $state.isTerminal)
+                    .labelsHidden()
+                    .scaleEffect(0.8)
+
+                Text("Terminal")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                // Delete button
+                Button(role: .destructive) {
+                    onDelete()
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+            }
+
+            // Color palette
+            if showingColorPicker {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 8) {
+                    ForEach(availableColors, id: \.self) { color in
+                        Button {
+                            state.color = color
+                            showingColorPicker = false
+                        } label: {
+                            Circle()
+                                .fill(colorFromHex(color))
+                                .frame(width: 32, height: 32)
+                                .overlay {
+                                    if color == state.color {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(.white)
+                                            .font(.caption.bold())
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func colorFromHex(_ hex: String) -> Color {
+        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
+
+        var rgb: UInt64 = 0
+        Scanner(string: hexSanitized).scanHexInt64(&rgb)
+
+        let r = Double((rgb & 0xFF0000) >> 16) / 255.0
+        let g = Double((rgb & 0x00FF00) >> 8) / 255.0
+        let b = Double(rgb & 0x0000FF) / 255.0
+
+        return Color(red: r, green: g, blue: b)
+    }
+}

@@ -28,7 +28,7 @@ export function createNote(noteId: string): void {
   // Note: We don't call initializeNote() here because we don't have metadata yet
   // The note structure will be initialized when first edited
 
-  openNotes.set(noteId, noteDoc.doc);
+  openNotes.set(noteId, noteDoc);
   noteRefCounts.set(noteId, 1);
 }
 
@@ -36,21 +36,21 @@ export function createNote(noteId: string): void {
  * Apply a single update to a note.
  */
 export function applyUpdate(noteId: string, updateBase64: string): void {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   const updateBytes = base64ToUint8Array(updateBase64);
-  Y.applyUpdate(doc, updateBytes);
+  Y.applyUpdate(noteDoc.doc, updateBytes);
 }
 
 /**
  * Apply a log file to a note.
  */
 export function applyLogFile(noteId: string, logFileBase64: string): number {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
@@ -59,7 +59,7 @@ export function applyLogFile(noteId: string, logFileBase64: string): number {
 
   let applied = 0;
   for (const record of parsed.records) {
-    Y.applyUpdate(doc, record.data);
+    Y.applyUpdate(noteDoc.doc, record.data);
     applied++;
   }
 
@@ -74,8 +74,8 @@ export function applyLogFileWithTracking(
   logFileBase64: string,
   filename: string
 ): number {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
@@ -86,7 +86,7 @@ export function applyLogFileWithTracking(
     const fileBytes = base64ToUint8Array(logFileBase64);
     const parsed = parseLogFile(fileBytes);
     for (const record of parsed.records) {
-      Y.applyUpdate(doc, record.data);
+      Y.applyUpdate(noteDoc.doc, record.data);
     }
     return parsed.records.length;
   }
@@ -133,7 +133,7 @@ export function applyLogFileWithTracking(
     }
 
     // Apply update to doc
-    Y.applyUpdate(doc, record.data);
+    Y.applyUpdate(noteDoc.doc, record.data);
     applied++;
 
     // Track the highest sequence seen
@@ -155,16 +155,61 @@ export function applyLogFileWithTracking(
 }
 
 /**
+ * Apply multiple log files in a single bridge call.
+ * Used for batch loading to reduce bridge overhead.
+ *
+ * @param noteId - The note ID
+ * @param logFiles - Array of {path, base64} objects (from Swift prepareLogFilesForBridge)
+ * @param useTracking - Whether to use vector clock tracking
+ * @returns Total number of records applied
+ */
+export function applyMultipleLogFiles(
+  noteId: string,
+  logFiles: Array<{ path: string; base64: string }>,
+  useTracking: boolean
+): number {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  let totalApplied = 0;
+
+  for (const logFile of logFiles) {
+    try {
+      // Extract filename from path for tracking
+      const filename = logFile.path.split('/').pop() || logFile.path;
+
+      if (useTracking) {
+        // Use tracking to skip already-seen records
+        const applied = applyLogFileWithTracking(noteId, logFile.base64, filename);
+        totalApplied += applied;
+      } else {
+        // Apply without tracking
+        const applied = applyLogFile(noteId, logFile.base64);
+        totalApplied += applied;
+      }
+    } catch (error) {
+      // Log error but continue with other files
+      console.warn(
+        `[ios-bridge] Error applying log file ${logFile.path}: ${String(error)}`
+      );
+    }
+  }
+
+  return totalApplied;
+}
+
+/**
  * Get the document state as base64.
  */
 export function getDocumentState(noteId: string): string {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Debug: log comment info when getting state
-  const noteDoc = new NoteDoc(noteId, doc);
   const commentsSize = noteDoc.comments.size;
   console.log(
     '[ios-bridge] getDocumentState: note',
@@ -174,7 +219,7 @@ export function getDocumentState(noteId: string): string {
     'comments in Y.Map'
   );
 
-  const stateBytes = Y.encodeStateAsUpdate(doc);
+  const stateBytes = Y.encodeStateAsUpdate(noteDoc.doc);
   return uint8ArrayToBase64(stateBytes);
 }
 
@@ -238,13 +283,13 @@ export function extractContent(stateBase64: string): string {
  * Extract note metadata from an open note.
  */
 export function extractNoteMetadata(noteId: string): NoteInfo {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
-  const metadata = doc.getMap('metadata');
-  const content = doc.getXmlFragment('content');
+  const metadata = noteDoc.metadata;
+  const content = noteDoc.content;
   const isTask = (metadata.get('isTask') as boolean | undefined) ?? false;
 
   // Log CRDT content structure for tasks
@@ -329,25 +374,24 @@ export function extractNoteMetadata(noteId: string): NoteInfo {
  * Extract headings from an open note.
  */
 export function extractHeadings(noteId: string): HeadingInfo[] {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
-  const content = doc.getXmlFragment('content');
-  return extractHeadingsFromFragment(content);
+  return extractHeadingsFromFragment(noteDoc.content);
 }
 
 /**
  * Extract image references from an open note.
  */
 export function extractImageReferences(noteId: string): ImageReference[] {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
-  const content = doc.getXmlFragment('content');
+  const content = noteDoc.content;
   const images: ImageReference[] = [];
 
   // Recursively find image nodes
@@ -387,12 +431,12 @@ export function closeNote(noteId: string): void {
   // Ref count is 1 or 0, close the note
   noteRefCounts.delete(noteId);
 
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     return; // Note not open, nothing to do
   }
 
-  doc.destroy();
+  noteDoc.doc.destroy();
   openNotes.delete(noteId);
   noteVectorClocks.delete(noteId);
 }
@@ -419,19 +463,18 @@ export function getVectorClock(noteId: string): string {
  * Move a note to a folder.
  */
 export function moveNoteToFolder(noteId: string, folderId: string | null): string {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation
-  const sv = Y.encodeStateVector(doc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, doc);
   noteDoc.metadata.set('folderId', folderId);
   noteDoc.metadata.set('modified', Date.now());
 
-  const update = Y.encodeStateAsUpdate(doc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 
@@ -439,19 +482,18 @@ export function moveNoteToFolder(noteId: string, folderId: string | null): strin
  * Set pinned state for a note.
  */
 export function setPinned(noteId: string, pinned: boolean): string {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation
-  const sv = Y.encodeStateVector(doc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, doc);
   noteDoc.metadata.set('pinned', pinned);
   noteDoc.metadata.set('modified', Date.now());
 
-  const update = Y.encodeStateAsUpdate(doc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 
@@ -459,19 +501,18 @@ export function setPinned(noteId: string, pinned: boolean): string {
  * Mark a note as deleted (soft delete).
  */
 export function markNoteDeleted(noteId: string): string {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation
-  const sv = Y.encodeStateVector(doc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, doc);
   noteDoc.metadata.set('deleted', true);
   noteDoc.metadata.set('modified', Date.now());
 
-  const update = Y.encodeStateAsUpdate(doc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 
@@ -479,19 +520,18 @@ export function markNoteDeleted(noteId: string): string {
  * Restore a deleted note.
  */
 export function markNoteRestored(noteId: string): string {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Capture state vector before mutation
-  const sv = Y.encodeStateVector(doc);
+  const sv = Y.encodeStateVector(noteDoc.doc);
 
-  const noteDoc = new NoteDoc(noteId, doc);
   noteDoc.metadata.set('deleted', false);
   noteDoc.metadata.set('modified', Date.now());
 
-  const update = Y.encodeStateAsUpdate(doc, sv);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }
 
@@ -507,22 +547,21 @@ export function loadNoteFromCache(
     // Create the note if not already open
     if (!openNotes.has(noteId)) {
       const noteDoc = new NoteDoc(noteId);
-      openNotes.set(noteId, noteDoc.doc);
+      openNotes.set(noteId, noteDoc);
     }
 
-    const doc = openNotes.get(noteId)!;
+    const noteDoc = openNotes.get(noteId)!;
 
     // Apply cached state
     const stateBytes = base64ToUint8Array(cachedStateBase64);
-    Y.applyUpdate(doc, stateBytes);
+    Y.applyUpdate(noteDoc.doc, stateBytes);
 
     // Debug: check comments after loading cache
-    const commentsMap = doc.getMap('comments');
     console.log(
       '[ios-bridge] loadNoteFromCache: loaded note',
       noteId,
       'with',
-      commentsMap.size,
+      noteDoc.comments.size,
       'comments in cache'
     );
 
@@ -577,13 +616,13 @@ export function shouldApplyLogFile(
  * Get delta update from current state.
  */
 export function getDeltaUpdate(noteId: string): string {
-  const doc = openNotes.get(noteId);
-  if (!doc) {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
     throw new Error(`Note ${noteId} is not open`);
   }
 
   // Get state vector as base64
-  const sv = Y.encodeStateVector(doc);
-  const update = Y.encodeStateAsUpdate(doc, sv);
+  const sv = Y.encodeStateVector(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);
 }

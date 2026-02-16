@@ -1505,6 +1505,11 @@ final class BackgroundSyncService: ObservableObject {
     func resync() async throws {
         NSLog("[Resync] User-triggered full re-sync starting")
 
+        // Clear database cache first to ensure fresh data
+        NSLog("[Resync] Clearing database cache...")
+        try DatabaseManager.shared.clearCache()
+        NSLog("[Resync] Database cache cleared")
+
         // Reset activity watermarks so next incremental sync starts fresh
         if let activeDir = storageManager.activeDirectory,
            let sdURL = activeDir.url {

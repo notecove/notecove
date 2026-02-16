@@ -238,8 +238,8 @@ final class CRDTManager: ObservableObject {
                 let line = exc.objectForKeyedSubscript("line")?.toString() ?? "?"
                 let column = exc.objectForKeyedSubscript("column")?.toString() ?? "?"
                 let sourceURL = exc.objectForKeyedSubscript("sourceURL")?.toString() ?? "?"
-                print("[CRDTManager] JS Exception: \(message) at \(sourceURL):\(line):\(column)")
-                print("[CRDTManager] JS Stack: \(stack)")
+                NSLog("[CRDTManager] JS Exception: %@ at %@:%@:%@", message ?? "nil", sourceURL ?? "?", line ?? "?", column ?? "?")
+                NSLog("[CRDTManager] JS Stack: %@", stack ?? "no stack")
             }
         }
 

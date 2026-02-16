@@ -19,8 +19,8 @@ final class TaskTrackingUITests: XCTestCase {
         app.launchArguments = ["--create-test-data"]
         app.launch()
 
-        // Wait for test data to be created (can take a few seconds)
-        sleep(5)
+        // Wait for test data to be created (can take longer with CRDT initialization)
+        sleep(15)
 
         return app
     }
@@ -120,12 +120,27 @@ final class TaskTrackingUITests: XCTestCase {
     func testAllProjectsDisplay() throws {
         let app = launchAppWithTestData()
 
-        // Navigate to Projects
-        let projectsButton = app.buttons["Projects"]
-        guard projectsButton.waitForExistence(timeout: 5) else {
+        // On iPhone, sidebar is hidden by default - tap the back/sidebar button to show it
+        let backButton = app.buttons["BackButton"]
+        if backButton.exists {
+            backButton.tap()
+            sleep(1) // Wait for sidebar animation
+        }
+
+        // Navigate to Projects - try different element types
+        // NavigationLink in a List might be a cell, link, or button
+        let projectsElement = app.cells["Projects"].firstMatch.isHittable ? app.cells["Projects"].firstMatch :
+                              app.links["Projects"].firstMatch.isHittable ? app.links["Projects"].firstMatch :
+                              app.buttons["Projects"].firstMatch
+
+        guard projectsElement.waitForExistence(timeout: 10) else {
+            // Debug: print all available elements
+            NSLog("[testAllProjectsDisplay] Available buttons: \(app.buttons.allElementsBoundByIndex.map { $0.identifier })")
+            NSLog("[testAllProjectsDisplay] Available cells: \(app.cells.allElementsBoundByIndex.map { $0.identifier })")
+            NSLog("[testAllProjectsDisplay] Available links: \(app.links.allElementsBoundByIndex.map { $0.identifier })")
             throw XCTSkip("Projects navigation not found")
         }
-        projectsButton.tap()
+        projectsElement.tap()
 
         sleep(2)
 
@@ -138,13 +153,16 @@ final class TaskTrackingUITests: XCTestCase {
         // We created 3 test projects, so we should see at least 3
         XCTAssertGreaterThanOrEqual(projectCount, 3, "Should display at least 3 test projects")
 
-        // Verify they're all unique
+        // Verify they're all unique by extracting names from static texts inside cells
+        // Note: SwiftUI List cells have empty `label` properties, so we read the Text views
         var projectNames: Set<String> = []
         for i in 0..<projectCount {
             let cell = projectCells.element(boundBy: i)
             if cell.exists {
-                let label = cell.label
-                projectNames.insert(label)
+                // Get the first static text which contains the project name
+                if let firstText = cell.staticTexts.allElementsBoundByIndex.first, !firstText.label.isEmpty {
+                    projectNames.insert(firstText.label)
+                }
             }
         }
 

@@ -5,13 +5,13 @@
  * This allows operation modules to access open documents without circular imports.
  */
 
-import * as Y from 'yjs';
-import { FolderTreeDoc, ProjectsDoc } from '../crdt/index.js';
+import { FolderTreeDoc, NoteDoc, ProjectsDoc } from '../crdt/index.js';
 import { PollingGroup, mergePollingSettings } from '../storage/polling-group.js';
 import type { VectorClock } from './types.js';
 
 // Storage for open documents
-export const openNotes = new Map<string, Y.Doc>();
+// NoteDoc wraps Y.Doc and provides .metadata, .content getters
+export const openNotes = new Map<string, NoteDoc>();
 export const openFolderTrees = new Map<string, FolderTreeDoc>();
 export const openProjectsDocs = new Map<string, ProjectsDoc>();
 export const activityWatermarks = new Map<string, number>(); // filename -> line count processed

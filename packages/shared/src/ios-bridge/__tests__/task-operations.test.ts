@@ -16,6 +16,8 @@ import {
   addBlockingTask,
   removeBlockingTask,
   addDiscoveredFromTask,
+  removeDiscoveredFromTask,
+  getTaskRelationships,
 } from '../task-operations.js';
 import { openNotes } from '../state.js';
 
@@ -543,6 +545,132 @@ describe('Task Bridge Operations', () => {
       const discoveredFrom = relationships.get('discoveredFrom') as Y.Array<string>;
 
       expect(discoveredFrom.toArray().filter((id) => id === SOURCE_TASK_ID).length).toBe(1);
+    });
+  });
+
+  describe('removeDiscoveredFromTask', () => {
+    const SOURCE_TASK_ID = '01source-task-id';
+
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+
+      // Add a discovered-from first
+      addDiscoveredFromTask(TEST_TASK_ID, SOURCE_TASK_ID);
+    });
+
+    it('should remove discovered-from and return update', () => {
+      const result = removeDiscoveredFromTask(TEST_TASK_ID, SOURCE_TASK_ID);
+
+      expect(result).toHaveProperty('updateBase64');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      const relationships = noteDoc.doc.getMap('relationships');
+      const discoveredFrom = relationships.get('discoveredFrom') as Y.Array<string>;
+
+      expect(discoveredFrom.toArray()).not.toContain(SOURCE_TASK_ID);
+    });
+
+    it('should handle removing non-existent discovered-from', () => {
+      // Should not throw
+      const result = removeDiscoveredFromTask(TEST_TASK_ID, 'nonexistent-source');
+      expect(result).toHaveProperty('updateBase64');
+    });
+  });
+
+  describe('getTaskRelationships', () => {
+    const BLOCKER_1 = '01blocker-1';
+    const BLOCKER_2 = '01blocker-2';
+    const SOURCE_1 = '01source-1';
+    const SOURCE_2 = '01source-2';
+
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should return empty arrays when no relationships exist', () => {
+      const result = getTaskRelationships(TEST_TASK_ID);
+
+      expect(result.blockerIds).toEqual([]);
+      expect(result.discoveredFromIds).toEqual([]);
+    });
+
+    it('should return blocker IDs', () => {
+      addBlockingTask(TEST_TASK_ID, BLOCKER_1);
+      addBlockingTask(TEST_TASK_ID, BLOCKER_2);
+
+      const result = getTaskRelationships(TEST_TASK_ID);
+
+      expect(result.blockerIds).toContain(BLOCKER_1);
+      expect(result.blockerIds).toContain(BLOCKER_2);
+      expect(result.blockerIds.length).toBe(2);
+    });
+
+    it('should return discovered-from IDs', () => {
+      addDiscoveredFromTask(TEST_TASK_ID, SOURCE_1);
+      addDiscoveredFromTask(TEST_TASK_ID, SOURCE_2);
+
+      const result = getTaskRelationships(TEST_TASK_ID);
+
+      expect(result.discoveredFromIds).toContain(SOURCE_1);
+      expect(result.discoveredFromIds).toContain(SOURCE_2);
+      expect(result.discoveredFromIds.length).toBe(2);
+    });
+
+    it('should return both blocker and discovered-from IDs', () => {
+      addBlockingTask(TEST_TASK_ID, BLOCKER_1);
+      addDiscoveredFromTask(TEST_TASK_ID, SOURCE_1);
+
+      const result = getTaskRelationships(TEST_TASK_ID);
+
+      expect(result.blockerIds).toEqual([BLOCKER_1]);
+      expect(result.discoveredFromIds).toEqual([SOURCE_1]);
+    });
+
+    it('should throw for non-open task', () => {
+      openNotes.clear();
+      expect(() => getTaskRelationships(TEST_TASK_ID)).toThrow(`Note ${TEST_TASK_ID} is not open`);
     });
   });
 });

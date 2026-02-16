@@ -8,7 +8,9 @@
 import * as Y from 'yjs';
 import type { TaskInfo } from './types.js';
 import { uint8ArrayToBase64 } from './utils.js';
-import { openNotes } from './state.js';
+import { openNotes, openProjectsDocs } from './state.js';
+import { normalizeUuid } from '../utils/index.js';
+import { MIN_UNIQUE_PREFIX_LENGTH } from '../utils/task-slug.js';
 
 /**
  * Extract full task info from a note CRDT document.
@@ -33,8 +35,40 @@ export function extractTaskInfo(noteId: string): TaskInfo {
   // Get basic note fields
   const id = metadata.get('id') as string;
   const title = (metadata.get('title') as string) || '';
-  const preview = ''; // Could extract from content if needed
   const folderId = metadata.get('folderId') as string | null;
+
+  // Extract preview text from content (first ~200 chars)
+  const content = noteDoc.content;
+  let previewText = '';
+  try {
+    const extractText = (elem: Y.XmlElement): string => {
+      let text = '';
+      try {
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText) {
+            text += String(child.toString());
+          } else if (child instanceof Y.XmlElement) {
+            text += extractText(child);
+          }
+        });
+      } catch (e) {
+        console.warn('[extractTaskInfo] Error extracting text from element:', e);
+      }
+      return text;
+    };
+    if (content && typeof content.forEach === 'function') {
+      content.forEach((item) => {
+        if (item instanceof Y.XmlText) {
+          previewText += String(item.toString()) + ' ';
+        } else if (item instanceof Y.XmlElement) {
+          previewText += extractText(item) + ' ';
+        }
+      });
+    }
+  } catch (e) {
+    console.warn('[extractTaskInfo] Error extracting preview:', e);
+  }
+  const preview = previewText.trim().slice(0, 200);
   const created = metadata.get('created') as number;
   const modified = metadata.get('modified') as number;
   const deleted = metadata.get('deleted') as boolean;
@@ -60,13 +94,40 @@ export function extractTaskInfo(noteId: string): TaskInfo {
   // For now, return 0 (iOS will compute from database)
   const childCount = 0;
 
-  // TODO: Compute slug information
-  // For now, return placeholder values
+  // Compute slug from project's slugPrefix and task ID
+  // Look up the project to get its slugPrefix
+  let slugPrefix = 'unknown';
+  console.log(`[extractTaskInfo] Looking up slug for task ${id}, projectId: ${projectId}`);
+  console.log(`[extractTaskInfo] openProjectsDocs.size: ${openProjectsDocs.size}`);
+  console.log(`[extractTaskInfo] openProjectsDocs keys: ${Array.from(openProjectsDocs.keys()).join(', ')}`);
+  if (projectId) {
+    // Find the SD that has this project
+    for (const [sdId, projectsDoc] of openProjectsDocs) {
+      const projects = projectsDoc.extractAllProjects();
+      console.log(`[extractTaskInfo] SD ${sdId} has ${projects.length} projects`);
+      const project = projects.find((p) => p.id === projectId);
+      if (project) {
+        slugPrefix = project.slugPrefix;
+        console.log(`[extractTaskInfo] Found project ${project.name} with slugPrefix: ${slugPrefix}`);
+        break;
+      }
+    }
+    if (slugPrefix === 'unknown') {
+      console.log(`[extractTaskInfo] WARNING: Could not find project ${projectId} in any SD`);
+    }
+  }
+
+  // Format slug using the task ID
+  // Use minimum prefix length of 3 (calculating optimal requires all task IDs)
+  const encodedId = normalizeUuid(id);
+  const uniquePrefix = encodedId.substring(0, MIN_UNIQUE_PREFIX_LENGTH);
+  const rest = encodedId.substring(MIN_UNIQUE_PREFIX_LENGTH);
+
   const slug = {
-    prefix: projectId || 'unknown',
-    number: 0,
-    short: `${projectId || 'unknown'}-???`,
-    full: `task/${projectId || 'unknown'}/???`,
+    prefix: slugPrefix,
+    number: 0, // Not used in current format
+    short: `${slugPrefix}-${uniquePrefix}`,
+    full: `${slugPrefix}-${uniquePrefix}:${rest}`,
   };
 
   return {
@@ -368,4 +429,68 @@ export function addDiscoveredFromTask(
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
+}
+
+/**
+ * Remove a discovered-from relationship and return the update.
+ *
+ * @param noteId - The task/note ID
+ * @param sourceTaskId - The ID of the source to remove
+ * @returns Object with updateBase64 for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function removeDiscoveredFromTask(
+  noteId: string,
+  sourceTaskId: string
+): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  noteDoc.doc.transact(() => {
+    const relationships = noteDoc.doc.getMap('relationships');
+    const discoveredFrom = relationships.get('discoveredFrom') as Y.Array<string> | undefined;
+
+    if (discoveredFrom) {
+      const arr = discoveredFrom.toArray();
+      const index = arr.indexOf(sourceTaskId);
+      if (index !== -1) {
+        discoveredFrom.delete(index, 1);
+      }
+    }
+
+    noteDoc.metadata.set('modified', Date.now());
+  });
+
+  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const updateBase64 = uint8ArrayToBase64(update);
+
+  return { updateBase64 };
+}
+
+/**
+ * Get all relationship IDs for a task.
+ *
+ * @param noteId - The task/note ID
+ * @returns Object with blockerIds and discoveredFromIds arrays
+ * @throws Error if note is not open
+ */
+export function getTaskRelationships(noteId: string): {
+  blockerIds: string[];
+  discoveredFromIds: string[];
+} {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  const relationships = noteDoc.doc.getMap('relationships');
+  const blockers = relationships.get('blockers') as Y.Array<string> | undefined;
+  const discoveredFrom = relationships.get('discoveredFrom') as Y.Array<string> | undefined;
+
+  return {
+    blockerIds: blockers ? blockers.toArray() : [],
+    discoveredFromIds: discoveredFrom ? discoveredFrom.toArray() : [],
+  };
 }

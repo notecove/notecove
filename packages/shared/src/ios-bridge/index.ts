@@ -48,6 +48,7 @@ const bridge = {
   applyUpdate: noteOperations.applyUpdate,
   applyLogFile: noteOperations.applyLogFile,
   applyLogFileWithTracking: noteOperations.applyLogFileWithTracking,
+  applyMultipleLogFiles: noteOperations.applyMultipleLogFiles,
   getDocumentState: noteOperations.getDocumentState,
   extractTitle: noteOperations.extractTitle,
   extractContent: noteOperations.extractContent,
@@ -88,6 +89,16 @@ const bridge = {
   applyProjectsUpdate: projectOperations.applyProjectsUpdate,
   getProjectsState: projectOperations.getProjectsState,
   extractProjects: projectOperations.extractProjects,
+  createProject: projectOperations.createProject,
+  updateProject: projectOperations.updateProject,
+  addProjectState: projectOperations.addProjectState,
+  updateProjectState: projectOperations.updateProjectState,
+  removeProjectState: projectOperations.removeProjectState,
+  addProjectType: projectOperations.addProjectType,
+  updateProjectType: projectOperations.updateProjectType,
+  removeProjectType: projectOperations.removeProjectType,
+  deleteProject: projectOperations.deleteProject,
+  restoreProject: projectOperations.restoreProject,
   closeProjectsDoc: projectOperations.closeProjectsDoc,
 
   // ==================== Task Operations ====================
@@ -101,6 +112,8 @@ const bridge = {
   addBlockingTask: taskOperations.addBlockingTask,
   removeBlockingTask: taskOperations.removeBlockingTask,
   addDiscoveredFromTask: taskOperations.addDiscoveredFromTask,
+  removeDiscoveredFromTask: taskOperations.removeDiscoveredFromTask,
+  getTaskRelationships: taskOperations.getTaskRelationships,
 
   // ==================== Comment Operations ====================
   getCommentThreads: commentOperations.getCommentThreads,

@@ -1,34 +1,167 @@
 import Foundation
 
+extension String {
+    func appendToFile(at url: URL) throws {
+        if FileManager.default.fileExists(atPath: url.path) {
+            let handle = try FileHandle(forWritingTo: url)
+            handle.seekToEndOfFile()
+            if let data = self.data(using: .utf8) {
+                handle.write(data)
+            }
+            handle.closeFile()
+        } else {
+            try self.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+}
+
 /// Test data setup for UI tests
-/// Copies a pre-populated test storage directory when app launches with --create-test-data argument
+/// On simulator: Uses shared macOS test storage directory populated by desktop app
+/// On device: Creates empty test storage directory
 @MainActor
 class TestDataSetup {
 
     static func createTestData() async throws {
-        NSLog("[TestDataSetup] 🧪 Setting up test storage...")
+        let logFile = URL(fileURLWithPath: "/tmp/notecove-test-data.log")
+        func log(_ message: String) {
+            let timestamped = "\(Date()): \(message)\n"
+            try? timestamped.appendToFile(at: logFile)
+            NSLog("[TestDataSetup] \(message)")
+        }
 
-        // Get documents directory
+        log("🧪 Creating test data...")
+
+        // Ensure storage directory is registered (may have been done in AppState.init or not)
+        let storageDir: StorageDirectoryInfo
+        if let activeDir = StorageDirectoryManager.shared.activeDirectory {
+            log("Found active storage directory: \(activeDir.name)")
+            storageDir = activeDir
+        } else {
+            log("No active directory, registering test storage...")
+            #if targetEnvironment(simulator)
+            let macOSTestStoragePath = "/tmp/notecove-test-storage"
+            let testStorageURL = URL(fileURLWithPath: macOSTestStoragePath)
+
+            // Create directories if needed
+            try? FileManager.default.createDirectory(at: testStorageURL, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: testStorageURL.appendingPathComponent("folders"), withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: testStorageURL.appendingPathComponent("tasks"), withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: testStorageURL.appendingPathComponent("projects"), withIntermediateDirectories: true)
+
+            // Register directory
+            let guid = UUID().uuidString
+            StorageDirectoryManager.shared.registerTestDirectory(
+                at: testStorageURL,
+                id: guid,
+                name: "Test Storage"
+            )
+
+            guard let registered = StorageDirectoryManager.shared.activeDirectory else {
+                NSLog("[TestDataSetup] ❌ Failed to register storage directory")
+                throw NSError(domain: "TestDataSetup", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to register storage directory"])
+            }
+            storageDir = registered
+            NSLog("[TestDataSetup] ✅ Registered storage directory: \(storageDir.id)")
+            #else
+            NSLog("[TestDataSetup] ❌ Test data creation only supported on simulator")
+            throw NSError(domain: "TestDataSetup", code: 1, userInfo: [NSLocalizedDescriptionKey: "Test data creation only supported on simulator"])
+            #endif
+        }
+
+        // Create test projects
+        log("About to call createTestProjects with sdId: \(storageDir.id)")
+        try await createTestProjects(sdId: storageDir.id)
+        log("createTestProjects completed successfully")
+    }
+
+    /// Create test projects with tasks
+    private static func createTestProjects(sdId: String) async throws {
+        let logFile = URL(fileURLWithPath: "/tmp/notecove-test-data.log")
+        func log(_ message: String) {
+            let timestamped = "\(Date()): \(message)\n"
+            try? timestamped.appendToFile(at: logFile)
+            NSLog("[TestDataSetup] \(message)")
+        }
+
+        log("📁 Creating test projects...")
+
+        let crdtManager = CRDTManager.shared
+        log("Got CRDT manager, isInitialized: \(crdtManager.isInitialized)")
+
+        // Initialize CRDT if needed
+        if !crdtManager.isInitialized {
+            log("Initializing CRDT manager...")
+            try crdtManager.initialize()
+            log("CRDT manager initialized")
+        }
+
+        // Create/open the projects document for this SD
+        log("Getting bridge...")
+        guard let bridge = crdtManager.getBridge() else {
+            log("❌ Bridge not available")
+            throw NSError(domain: "TestDataSetup", code: 1, userInfo: [NSLocalizedDescriptionKey: "Bridge not available"])
+        }
+        log("Got bridge")
+
+        log("Creating projects doc for SD: \(sdId)")
+        bridge.invokeMethod("createProjectsDoc", withArguments: [sdId])
+        log("Created projects doc")
+
+        // Create 3 test projects
+        let projects = [
+            ("Test Project Alpha", "TPA"),
+            ("Test Project Beta", "TPB"),
+            ("Test Project Gamma", "TPG")
+        ]
+
+        log("About to create \(projects.count) projects")
+        for (name, slugPrefix) in projects {
+            do {
+                log("Creating project: \(name)")
+                let projectId = try crdtManager.createProject(
+                    sdId: sdId,
+                    name: name,
+                    slugPrefix: slugPrefix
+                )
+
+                log("  ✅ Created project: \(name) (\(projectId))")
+            } catch {
+                log("  ❌ Failed to create project \(name): \(error)")
+            }
+        }
+
+        // Trigger sync to populate database
+        log("About to run fullSync...")
+        try? await BackgroundSyncService.shared.fullSync()
+        log("fullSync completed")
+
+        log("✅ Test projects created")
+    }
+
+    /// Set up test storage on physical iOS device
+    private static func setupDeviceTestStorage() async throws {
+        NSLog("[TestDataSetup] Running on device - creating test storage in Documents")
+
         guard let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
             NSLog("[TestDataSetup] ❌ Could not get documents directory")
-            return
+            throw NSError(domain: "TestDataSetup", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not get documents directory"])
         }
 
         let testStorageURL = documentsURL.appendingPathComponent("TestStorage")
 
         // Create basic storage directory structure
         try FileManager.default.createDirectory(at: testStorageURL, withIntermediateDirectories: true)
-       
+
         // Create required subdirectories
         let foldersDir = testStorageURL.appendingPathComponent("folders")
         let tasksDir = testStorageURL.appendingPathComponent("tasks")
         let projectsDir = testStorageURL.appendingPathComponent("projects")
-        
+
         try? FileManager.default.createDirectory(at: foldersDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: tasksDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: projectsDir, withIntermediateDirectories: true)
 
-        NSLog("[TestDataSetup] Created test storage directory at: \(testStorageURL.path)")
+        NSLog("[TestDataSetup] Created device test storage at: \(testStorageURL.path)")
 
         // Create or re-register the storage directory
         do {
@@ -42,11 +175,11 @@ class TestDataSetup {
             UserDefaults.standard.set(storageInfo.id, forKey: "activeStorageDirectoryId")
             try? DatabaseManager.shared.setActiveStorageDir(id: storageInfo.id)
 
-            NSLog("[TestDataSetup] ✅ Test storage directory ready: \(storageInfo.id)")
-            NSLog("[TestDataSetup] 📝 NOTE: Test data must be created manually on desktop and synced to this directory")
-            NSLog("[TestDataSetup]    or the storage directory must be pre-populated with test CRDT files")
+            NSLog("[TestDataSetup] ✅ Device test storage ready: \(storageInfo.id)")
+            NSLog("[TestDataSetup] 📝 NOTE: Test data must be synced to this device via iCloud")
         } catch {
-            NSLog("[TestDataSetup] ❌ Failed to set up test storage: \(error)")
+            NSLog("[TestDataSetup] ❌ Failed to set up device test storage: \(error)")
+            throw error
         }
     }
 }

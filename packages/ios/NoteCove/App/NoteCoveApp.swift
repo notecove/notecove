@@ -118,7 +118,8 @@ class AppState: ObservableObject {
             LegalAcceptanceManager.shared.storeAcceptance(version: currentVersion)
             self.needsLegalAcceptance = false
 
-            // Test storage will be created by TestDataSetup.createTestData() on app launch
+            // Register test storage directory synchronously so ContentView has access
+            AppState.registerTestStorageDirectorySync()
             return
         }
 
@@ -142,10 +143,43 @@ class AppState: ObservableObject {
         }
     }
 
-    /// Set up test storage directory for UI tests
-    private nonisolated func setupTestStorageDirectory() async {
-        NSLog("[AppState] Test storage setup will be handled by TestDataSetup.createTestData()")
-        // Actual setup is done in TestDataSetup.createTestData() which is called from NoteCoveApp.onAppear
+    /// Register test storage directory synchronously during init
+    private static func registerTestStorageDirectorySync() {
+        NSLog("[AppState] registerTestStorageDirectorySync called")
+
+        #if targetEnvironment(simulator)
+        let macOSTestStoragePath = "/tmp/notecove-test-storage"
+        let testStorageURL = URL(fileURLWithPath: macOSTestStoragePath)
+
+        NSLog("[AppState] Creating test storage directories...")
+        // Create directories synchronously
+        try? FileManager.default.createDirectory(at: testStorageURL, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: testStorageURL.appendingPathComponent("folders"), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: testStorageURL.appendingPathComponent("tasks"), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: testStorageURL.appendingPathComponent("projects"), withIntermediateDirectories: true)
+
+        NSLog("[AppState] Created test storage directories at: \(testStorageURL.path)")
+
+        // Register directory using test helper
+        let guid = UUID().uuidString
+        NSLog("[AppState] Registering test directory with ID: \(guid)")
+        StorageDirectoryManager.shared.registerTestDirectory(
+            at: testStorageURL,
+            id: guid,
+            name: "Test Storage"
+        )
+
+        NSLog("[AppState] Checking if active directory was set...")
+        if let activeDir = StorageDirectoryManager.shared.activeDirectory {
+            NSLog("[AppState] ✅ Active directory set: \(activeDir.name) (\(activeDir.id))")
+        } else {
+            NSLog("[AppState] ❌ Active directory is NIL!")
+        }
+
+        NSLog("[AppState] ✅ Registered test storage: \(guid)")
+        #else
+        NSLog("[AppState] Test storage registration only works on simulator")
+        #endif
     }
 
     /// Mark onboarding as complete

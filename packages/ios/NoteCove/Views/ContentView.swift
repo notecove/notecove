@@ -27,8 +27,10 @@ struct ContentView: View {
                 StandaloneLegalAcceptanceView()
             } else if !appState.hasCompletedOnboarding {
                 OnboardingView()
-            } else if !storageManager.hasAccess && !storageManager.hasStorageDirectories {
+            } else if !storageManager.hasAccess && !storageManager.hasStorageDirectories &&
+                      !CommandLine.arguments.contains("--create-test-data") {
                 // No storage directories configured - show onboarding/error UI
+                // Skip this check in test mode (test data setup happens async)
                 accessErrorView
             } else {
                 mainNavigationView

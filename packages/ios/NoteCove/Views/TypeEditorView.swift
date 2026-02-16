@@ -1,0 +1,256 @@
+import SwiftUI
+
+/// Editable type for the editor
+struct EditableTypeItem: Identifiable {
+    let id: String
+    var name: String
+    var icon: String
+    var order: Int
+    var isNew: Bool = false
+    var isDeleted: Bool = false
+}
+
+/// Editor for project task types
+struct TypeEditorView: View {
+    let project: Project
+    let onSave: () -> Void
+    let onCancel: () -> Void
+
+    @State private var types: [EditableTypeItem] = []
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    private let availableIcons = [
+        "bug", "sparkles", "checklist", "doc", "bookmark",
+        "flag", "star", "tag", "folder", "gear",
+        "wrench", "hammer", "lightbulb", "bolt", "shield"
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach($types) { $type in
+                        if !type.isDeleted {
+                            TypeRowEditor(
+                                type: $type,
+                                availableIcons: availableIcons,
+                                onDelete: {
+                                    if let index = types.firstIndex(where: { $0.id == type.id }) {
+                                        types[index].isDeleted = true
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    .onMove { source, destination in
+                        types.move(fromOffsets: source, toOffset: destination)
+                        updateOrders()
+                    }
+
+                    Button {
+                        addType()
+                    } label: {
+                        Label("Add Type", systemImage: "plus.circle")
+                    }
+                } header: {
+                    Text("Task Types")
+                } footer: {
+                    Text("Types help categorize tasks (e.g., Bug, Feature, Task).")
+                }
+
+                if let error = errorMessage {
+                    Section {
+                        Text(error)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Edit Types")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        onCancel()
+                    }
+                }
+
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        saveChanges()
+                    }
+                    .disabled(isSaving || !hasValidTypes)
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .disabled(isSaving)
+            .overlay {
+                if isSaving {
+                    ProgressView("Saving...")
+                        .padding()
+                        .background(.regularMaterial)
+                        .cornerRadius(10)
+                }
+            }
+            .onAppear {
+                loadTypes()
+            }
+        }
+    }
+
+    private var hasValidTypes: Bool {
+        let activeTypes = types.filter { !$0.isDeleted }
+        return activeTypes.allSatisfy { !$0.name.isEmpty }
+    }
+
+    private func loadTypes() {
+        types = project.types.map { type in
+            EditableTypeItem(
+                id: type.id,
+                name: type.name,
+                icon: type.icon ?? "tag",
+                order: type.order
+            )
+        }.sorted(by: { $0.order < $1.order })
+    }
+
+    private func addType() {
+        let newId = UUID().uuidString.lowercased().prefix(8)
+        let icon = availableIcons[types.count % availableIcons.count]
+        let newType = EditableTypeItem(
+            id: String(newId),
+            name: "New Type",
+            icon: icon,
+            order: types.count,
+            isNew: true
+        )
+        types.append(newType)
+    }
+
+    private func updateOrders() {
+        for (index, _) in types.enumerated() {
+            types[index].order = index
+        }
+    }
+
+    private func saveChanges() {
+        isSaving = true
+        errorMessage = nil
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+                let sdId = project.sdId
+
+                // Process deletions first
+                for type in types where type.isDeleted && !type.isNew {
+                    try crdtManager.removeProjectType(
+                        sdId: sdId,
+                        projectId: project.id,
+                        typeId: type.id
+                    )
+                }
+
+                // Process new types
+                for type in types where type.isNew && !type.isDeleted {
+                    try crdtManager.addProjectType(
+                        sdId: sdId,
+                        projectId: project.id,
+                        typeId: type.id,
+                        name: type.name,
+                        icon: type.icon,
+                        order: type.order
+                    )
+                }
+
+                // Process updates to existing types
+                let originalTypes = Dictionary(uniqueKeysWithValues: project.types.map { ($0.id, $0) })
+                for type in types where !type.isNew && !type.isDeleted {
+                    if let original = originalTypes[type.id] {
+                        // Only update if something changed
+                        if type.name != original.name ||
+                           type.icon != original.icon ||
+                           type.order != original.order {
+                            try crdtManager.updateProjectType(
+                                sdId: sdId,
+                                projectId: project.id,
+                                typeId: type.id,
+                                name: type.name != original.name ? type.name : nil,
+                                icon: type.icon != original.icon ? type.icon : nil,
+                                order: type.order != original.order ? type.order : nil
+                            )
+                        }
+                    }
+                }
+
+                isSaving = false
+                onSave()
+            } catch {
+                errorMessage = "Failed to save: \(error.localizedDescription)"
+                isSaving = false
+            }
+        }
+    }
+}
+
+/// Row editor for a single type
+struct TypeRowEditor: View {
+    @Binding var type: EditableTypeItem
+    let availableIcons: [String]
+    let onDelete: () -> Void
+
+    @State private var showingIconPicker = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                // Icon picker button
+                Button {
+                    showingIconPicker.toggle()
+                } label: {
+                    Image(systemName: type.icon)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .background(Color.secondary.opacity(0.1))
+                        .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+
+                // Name field
+                TextField("Type Name", text: $type.name)
+
+                Spacer()
+
+                // Delete button
+                Button(role: .destructive) {
+                    onDelete()
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+            }
+
+            // Icon palette
+            if showingIconPicker {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 8) {
+                    ForEach(availableIcons, id: \.self) { icon in
+                        Button {
+                            type.icon = icon
+                            showingIconPicker = false
+                        } label: {
+                            Image(systemName: icon)
+                                .foregroundStyle(icon == type.icon ? .blue : .secondary)
+                                .frame(width: 32, height: 32)
+                                .background(icon == type.icon ? Color.blue.opacity(0.1) : Color.clear)
+                                .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}

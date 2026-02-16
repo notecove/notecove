@@ -23,6 +23,11 @@ struct TaskDetailView: View {
     @State private var errorMessage: String?
     @State private var isUpdating = false
 
+    // Relationship picker sheets
+    @State private var showingParentPicker = false
+    @State private var showingBlockerPicker = false
+    @State private var showingDiscoveredFromPicker = false
+
     @ObservedObject private var dbManager = DatabaseManager.shared
 
     init(task: Task, project: Project) {
@@ -60,11 +65,9 @@ struct TaskDetailView: View {
                     contentSection
                 }
 
-                // Relationships section
-                if parentTask != nil || !childTasks.isEmpty || !blockerTasks.isEmpty || !discoveredFromTasks.isEmpty {
-                    Divider()
-                    relationshipsSection
-                }
+                // Relationships section (always shown for editing)
+                Divider()
+                relationshipsSection
 
                 // Comments section
                 if !comments.isEmpty {
@@ -277,15 +280,50 @@ struct TaskDetailView: View {
                 .font(.headline)
 
             // Parent task
-            if let parent = parentTask {
-                RelationshipGroup(title: "Parent Task", count: 1) {
-                    NavigationLink(destination: TaskDetailView(task: parent, project: project)) {
-                        TaskLinkRow(task: parent, project: project)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Parent Task")
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    if parentTask != nil {
+                        Button {
+                            removeParentTask()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
+                }
+
+                if let parent = parentTask {
+                    VStack(spacing: 0) {
+                        NavigationLink(destination: TaskDetailView(task: parent, project: project)) {
+                            TaskLinkRow(task: parent, project: project)
+                        }
+                    }
+                    .background(Color.secondary.opacity(0.05))
+                    .cornerRadius(8)
+                } else {
+                    Button {
+                        showingParentPicker = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "plus.circle")
+                            Text("Set parent task...")
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(.blue)
+                    }
+                    .padding(.vertical, 8)
                 }
             }
 
-            // Subtasks
+            // Subtasks (read-only, tasks become subtasks when they set this task as parent)
             if !childTasks.isEmpty {
                 RelationshipGroup(title: "Subtasks", count: childTasks.count) {
                     ForEach(childTasks) { child in
@@ -297,26 +335,151 @@ struct TaskDetailView: View {
             }
 
             // Blocked by
-            if !blockerTasks.isEmpty {
-                RelationshipGroup(title: "Blocked By", count: blockerTasks.count) {
-                    ForEach(blockerTasks) { blocker in
-                        NavigationLink(destination: TaskDetailView(task: blocker, project: project)) {
-                            TaskLinkRow(task: blocker, project: project)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Blocked By")
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
+
+                    if !blockerTasks.isEmpty {
+                        Text("(\(blockerTasks.count))")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        showingBlockerPicker = true
+                    } label: {
+                        Image(systemName: "plus.circle")
+                            .foregroundStyle(.blue)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if !blockerTasks.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(blockerTasks) { blocker in
+                            HStack(spacing: 0) {
+                                NavigationLink(destination: TaskDetailView(task: blocker, project: project)) {
+                                    TaskLinkRow(task: blocker, project: project)
+                                }
+
+                                Button {
+                                    removeBlocker(blocker)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                        .padding(.trailing, 12)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
+                    .background(Color.secondary.opacity(0.05))
+                    .cornerRadius(8)
+                } else {
+                    Text("No blockers")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                        .padding(.vertical, 4)
                 }
             }
 
             // Discovered from
-            if !discoveredFromTasks.isEmpty {
-                RelationshipGroup(title: "Discovered From", count: discoveredFromTasks.count) {
-                    ForEach(discoveredFromTasks) { source in
-                        NavigationLink(destination: TaskDetailView(task: source, project: project)) {
-                            TaskLinkRow(task: source, project: project)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Discovered From")
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
+
+                    if !discoveredFromTasks.isEmpty {
+                        Text("(\(discoveredFromTasks.count))")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        showingDiscoveredFromPicker = true
+                    } label: {
+                        Image(systemName: "plus.circle")
+                            .foregroundStyle(.blue)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if !discoveredFromTasks.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(discoveredFromTasks) { source in
+                            HStack(spacing: 0) {
+                                NavigationLink(destination: TaskDetailView(task: source, project: project)) {
+                                    TaskLinkRow(task: source, project: project)
+                                }
+
+                                Button {
+                                    removeDiscoveredFrom(source)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                        .padding(.trailing, 12)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
+                    .background(Color.secondary.opacity(0.05))
+                    .cornerRadius(8)
+                } else {
+                    Text("No source tasks")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                        .padding(.vertical, 4)
                 }
             }
+        }
+        .sheet(isPresented: $showingParentPicker) {
+            TaskPickerView(
+                mode: .parentSelection(excludeTaskId: task.id),
+                currentProjectId: task.projectId,
+                onSelect: { selectedTask in
+                    setParentTask(selectedTask)
+                    showingParentPicker = false
+                },
+                onCancel: {
+                    showingParentPicker = false
+                }
+            )
+        }
+        .sheet(isPresented: $showingBlockerPicker) {
+            TaskPickerView(
+                mode: .blockerSelection(excludeTaskId: task.id),
+                currentProjectId: task.projectId,
+                onSelect: { selectedTask in
+                    addBlocker(selectedTask)
+                    showingBlockerPicker = false
+                },
+                onCancel: {
+                    showingBlockerPicker = false
+                }
+            )
+        }
+        .sheet(isPresented: $showingDiscoveredFromPicker) {
+            TaskPickerView(
+                mode: .discoveredFromSelection(excludeTaskId: task.id),
+                currentProjectId: task.projectId,
+                onSelect: { selectedTask in
+                    addDiscoveredFrom(selectedTask)
+                    showingDiscoveredFromPicker = false
+                },
+                onCancel: {
+                    showingDiscoveredFromPicker = false
+                }
+            )
         }
     }
 
@@ -361,22 +524,95 @@ struct TaskDetailView: View {
             childTasks = children.map { Task(from: $0) }
         }
 
-        // Load blocker tasks
-        if let blockers = try? DatabaseManager.shared.getBlockerTasks(taskId: task.id) {
-            blockerTasks = blockers.map { Task(from: $0) }
-        }
+        // Load blocker and discovered-from tasks from CRDT
+        loadRelationshipsFromCRDT()
 
-        // Load discovered-from tasks
-        if let discoveredFrom = try? DatabaseManager.shared.getDiscoveredFromTasks(taskId: task.id) {
-            discoveredFromTasks = discoveredFrom.map { Task(from: $0) }
-        }
-
-        // Load comments
-        if let commentRecords = try? DatabaseManager.shared.getComments(noteId: task.id) {
-            comments = commentRecords.map { Comment(from: $0) }
-        }
+        // Load comments from CRDT
+        loadCommentsFromCRDT()
 
         isLoading = false
+    }
+
+    private func loadCommentsFromCRDT() {
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Ensure task is open in CRDT (needed to access comments)
+                guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
+                      let sdURL = activeDir.url else {
+                    return
+                }
+
+                _ = try crdtManager.loadTaskInfo(taskId: task.id)
+
+                // Get comment threads from CRDT
+                let threads = try crdtManager.getCommentThreads(noteId: task.id)
+                NSLog("[TaskDetailView] Loaded \(threads.count) comment threads from CRDT")
+
+                // Convert to Comment model
+                self.comments = threads.map { thread in
+                    Comment(
+                        id: thread.id,
+                        noteId: thread.noteId,
+                        content: thread.content,
+                        authorId: thread.authorId,
+                        authorName: thread.authorName,
+                        createdAt: thread.created,
+                        resolved: thread.resolved,
+                        replyCount: 0  // Could load replies if needed
+                    )
+                }
+            } catch {
+                NSLog("[TaskDetailView] Error loading comments from CRDT: \(error)")
+                // Fall back to database
+                if let commentRecords = try? DatabaseManager.shared.getComments(noteId: task.id) {
+                    self.comments = commentRecords.map { Comment(from: $0) }
+                }
+            }
+        }
+    }
+
+    private func loadRelationshipsFromCRDT() {
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                // Get relationship IDs from CRDT
+                let (blockerIds, discoveredFromIds) = try crdtManager.getTaskRelationships(taskId: task.id)
+
+                // Load blocker tasks from database
+                var loadedBlockers: [Task] = []
+                for blockerId in blockerIds {
+                    if let record = try? DatabaseManager.shared.getTask(id: blockerId) {
+                        loadedBlockers.append(Task(from: record))
+                    }
+                }
+                blockerTasks = loadedBlockers
+
+                // Load discovered-from tasks from database
+                var loadedDiscoveredFrom: [Task] = []
+                for sourceId in discoveredFromIds {
+                    if let record = try? DatabaseManager.shared.getTask(id: sourceId) {
+                        loadedDiscoveredFrom.append(Task(from: record))
+                    }
+                }
+                discoveredFromTasks = loadedDiscoveredFrom
+
+                NSLog("[TaskDetailView] Loaded relationships: \(blockerIds.count) blockers, \(discoveredFromIds.count) discovered-from")
+            } catch {
+                NSLog("[TaskDetailView] Error loading relationships from CRDT: \(error)")
+                // Relationships will just be empty, which is fine
+            }
+        }
     }
 
     private func formatDate(_ date: Date) -> String {
@@ -532,6 +768,198 @@ struct TaskDetailView: View {
             }
         }
     }
+
+    // MARK: - Relationship Methods
+
+    private func setParentTask(_ selectedTask: Task) {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.setTaskParent(taskId: task.id, parentTaskId: selectedTask.id)
+                NSLog("[TaskDetailView] Set parent task to: \(selectedTask.id)")
+
+                // Update local state
+                parentTask = selectedTask
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error setting parent task: \(error)")
+                errorMessage = "Failed to set parent task"
+                isUpdating = false
+            }
+        }
+    }
+
+    private func removeParentTask() {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.setTaskParent(taskId: task.id, parentTaskId: nil)
+                NSLog("[TaskDetailView] Removed parent task")
+
+                // Update local state
+                parentTask = nil
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error removing parent task: \(error)")
+                errorMessage = "Failed to remove parent task"
+                isUpdating = false
+            }
+        }
+    }
+
+    private func addBlocker(_ selectedTask: Task) {
+        // Check if already a blocker
+        if blockerTasks.contains(where: { $0.id == selectedTask.id }) {
+            return
+        }
+
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.addBlockingTask(taskId: task.id, blockerTaskId: selectedTask.id)
+                NSLog("[TaskDetailView] Added blocker: \(selectedTask.id)")
+
+                // Update local state
+                blockerTasks.append(selectedTask)
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error adding blocker: \(error)")
+                errorMessage = "Failed to add blocker"
+                isUpdating = false
+            }
+        }
+    }
+
+    private func removeBlocker(_ blocker: Task) {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.removeBlockingTask(taskId: task.id, blockerTaskId: blocker.id)
+                NSLog("[TaskDetailView] Removed blocker: \(blocker.id)")
+
+                // Update local state
+                blockerTasks.removeAll { $0.id == blocker.id }
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error removing blocker: \(error)")
+                errorMessage = "Failed to remove blocker"
+                isUpdating = false
+            }
+        }
+    }
+
+    private func addDiscoveredFrom(_ selectedTask: Task) {
+        // Check if already in discovered-from list
+        if discoveredFromTasks.contains(where: { $0.id == selectedTask.id }) {
+            return
+        }
+
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.addDiscoveredFromTask(taskId: task.id, sourceTaskId: selectedTask.id)
+                NSLog("[TaskDetailView] Added discovered-from: \(selectedTask.id)")
+
+                // Update local state
+                discoveredFromTasks.append(selectedTask)
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error adding discovered-from: \(error)")
+                errorMessage = "Failed to add source task"
+                isUpdating = false
+            }
+        }
+    }
+
+    private func removeDiscoveredFrom(_ source: Task) {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.removeDiscoveredFromTask(taskId: task.id, sourceTaskId: source.id)
+                NSLog("[TaskDetailView] Removed discovered-from: \(source.id)")
+
+                // Update local state
+                discoveredFromTasks.removeAll { $0.id == source.id }
+
+                // Trigger database refresh
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error removing discovered-from: \(error)")
+                errorMessage = "Failed to remove source task"
+                isUpdating = false
+            }
+        }
+    }
 }
 
 /// Group of related tasks with a title and count
@@ -652,6 +1080,13 @@ struct Comment: Identifiable {
         self.authorName = record.authorProfileId // Placeholder, would need profile lookup
         self.content = record.content
         self.created = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
+    }
+
+    init(id: String, noteId: String, content: String, authorId: String, authorName: String, createdAt: Date, resolved: Bool, replyCount: Int) {
+        self.id = id
+        self.authorName = authorName
+        self.content = content
+        self.created = createdAt
     }
 }
 
