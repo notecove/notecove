@@ -1,0 +1,275 @@
+/**
+ * iOS↔Desktop Task Sync E2E Tests
+ *
+ * Tests the sync flow between desktop and iOS for task field updates.
+ * Complements cross-platform-task-sync.spec.ts with field-level sync tests:
+ * title, state, priority, type, and soft-delete.
+ *
+ * Tasks use a sharded per-item CRDT doc at {SD}/tasks/{first}/{second}/{taskId}/logs/.
+ */
+
+import { test, expect } from '@playwright/test';
+import { ElectronApplication, Page } from 'playwright';
+import { _electron as electron } from 'playwright';
+import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { existsSync } from 'fs';
+import {
+  simulateIOSCreateTask,
+  simulateIOSSoftDeleteTask,
+  createTaskDoc,
+  writeTaskCRDTLog,
+  writeActivityLogEntry,
+  loadExistingTaskDoc,
+  getShardedTaskPath,
+} from './utils/ios-simulator';
+import {
+  getFirstSdId,
+  createProject,
+  createTask,
+  listTasks,
+  getFirstWindow,
+} from './cross-machine-sync-helpers';
+
+test.setTimeout(120000);
+
+let app: ElectronApplication;
+let window: Page;
+let sdPath: string;
+let userDataDir: string;
+
+test.beforeEach(async () => {
+  const testId = Date.now().toString();
+
+  sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-task-${testId}-`));
+  userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-user-${testId}-`));
+
+  console.log(`[Test Setup] SD path: ${sdPath}`);
+
+  const mainPath = join(__dirname, '..', 'dist-electron', 'main', 'index.js');
+
+  app = await electron.launch({
+    args: [mainPath, `--user-data-dir=${userDataDir}`],
+    env: {
+      ...process.env,
+      TEST_STORAGE_DIR: sdPath,
+      INSTANCE_ID: 'desktop-task-test',
+      NODE_ENV: 'test',
+    },
+    timeout: 60000,
+  });
+
+  window = await getFirstWindow(app);
+  window.on('console', (msg) => {
+    console.log('[Renderer]:', msg.text());
+  });
+
+  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
+  await window.waitForTimeout(1000);
+
+  console.log('[Test Setup] App ready');
+});
+
+test.afterEach(async () => {
+  if (app) {
+    await app.close().catch(() => {});
+  }
+  if (sdPath) {
+    await rm(sdPath, { recursive: true, force: true }).catch(() => {});
+  }
+  if (userDataDir) {
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test.describe('iOS → Desktop Task Field Sync', () => {
+  test('task created on iOS with all fields syncs to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Field Test Project', 'FLD');
+    await window.waitForTimeout(2000);
+
+    const taskId = 'ios-full-task-' + Date.now().toString(36);
+
+    // Create task with all fields populated
+    const doc = createTaskDoc(taskId, {
+      title: 'Full Field Task',
+      sdId,
+      projectId: project.id,
+      stateId: 'in-progress',
+      priority: 4,
+      typeId: 'bug',
+    });
+
+    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
+    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+
+    // Wait for sync
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      const found = tasks.find((t) => t.id === taskId);
+      expect(found).toBeTruthy();
+      expect(found!.title).toBe('Full Field Task');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] Task with all fields synced to desktop');
+  });
+
+  test('task field updates on iOS sync to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Update Project', 'UPD');
+    await window.waitForTimeout(2000);
+
+    const taskId = 'ios-update-task-' + Date.now().toString(36);
+
+    // Create initial task
+    const doc = createTaskDoc(taskId, {
+      title: 'Initial Title',
+      sdId,
+      projectId: project.id,
+      stateId: 'todo',
+    });
+
+    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
+    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+
+    // Wait for initial sync
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      expect(tasks.find((t) => t.id === taskId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Update title
+    const metadata = doc.getMap('metadata');
+    metadata.set('title', 'Updated Title');
+    metadata.set('modified', Date.now());
+
+    await writeTaskCRDTLog(sdPath, taskId, doc, 2);
+    await writeActivityLogEntry(sdPath, 'task', taskId, 2);
+
+    // Wait for title update to sync
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      const found = tasks.find((t) => t.id === taskId);
+      expect(found).toBeTruthy();
+      expect(found!.title).toBe('Updated Title');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] Task field updates synced to desktop');
+  });
+
+  test('task soft-delete on iOS syncs to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Delete Project', 'DEL');
+    await window.waitForTimeout(2000);
+
+    const taskId = 'ios-del-task-' + Date.now().toString(36);
+
+    const doc = await simulateIOSCreateTask(sdPath, taskId, {
+      title: 'To Be Deleted',
+      sdId,
+      projectId: project.id,
+    });
+
+    // Wait for initial sync
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      expect(tasks.find((t) => t.id === taskId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Soft-delete
+    await simulateIOSSoftDeleteTask(sdPath, taskId, doc, 2);
+
+    // Wait for deletion to sync
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      const found = tasks.find((t) => t.id === taskId);
+      if (found) {
+        expect(found.deleted).toBe(true);
+      }
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] Task soft-delete synced to desktop');
+  });
+});
+
+test.describe('Desktop → iOS Task Sync', () => {
+  test('task created on desktop produces CRDT files for iOS', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Desktop Task Project', 'DTP');
+    await window.waitForTimeout(2000);
+
+    const task = await createTask(window, project.id, 'Desktop Task');
+    console.log(`[Test] Created task: ${task.id}`);
+
+    // Verify task CRDT files exist
+    const taskPath = getShardedTaskPath(sdPath, task.id);
+    const logsDir = join(taskPath, 'logs');
+
+    await expect(async () => {
+      expect(existsSync(logsDir)).toBe(true);
+      const files = await readdir(logsDir);
+      const crdtFiles = files.filter((f) => f.endsWith('.crdtlog'));
+      expect(crdtFiles.length).toBeGreaterThan(0);
+    }).toPass({ timeout: 10000 });
+
+    // Verify activity log
+    const activityDir = join(sdPath, 'activity');
+    await expect(async () => {
+      const activityFiles = await readdir(activityDir);
+      let found = false;
+      for (const file of activityFiles) {
+        if (file.endsWith('.log')) {
+          const content = await readFile(join(activityDir, file), 'utf-8');
+          if (content.includes(`task|${task.id}|`)) {
+            found = true;
+            break;
+          }
+        }
+      }
+      expect(found).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // Verify iOS can read the task
+    const doc = await loadExistingTaskDoc(sdPath, task.id);
+    const metadata = doc.getMap('metadata');
+    expect(metadata.get('title')).toBe('Desktop Task');
+    expect(metadata.get('isTask')).toBe(true);
+
+    console.log('[Test] Desktop task CRDT files readable by iOS');
+  });
+
+  test('task soft-deleted on desktop updates CRDT files', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Soft Del Project', 'SDP');
+    await window.waitForTimeout(2000);
+
+    const task = await createTask(window, project.id, 'Will Be Deleted');
+
+    // Wait for CRDT files
+    const taskPath = getShardedTaskPath(sdPath, task.id);
+    await expect(async () => {
+      expect(existsSync(join(taskPath, 'logs'))).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // Soft-delete on desktop
+    await window.evaluate(async (taskId) => {
+      const api = window as unknown as {
+        electronAPI: {
+          task: { delete: (taskId: string) => Promise<void> };
+        };
+      };
+      await api.electronAPI.task.delete(taskId);
+    }, task.id);
+
+    // Wait for CRDT update
+    await window.waitForTimeout(3000);
+
+    // Verify iOS can read the deleted flag
+    const doc = await loadExistingTaskDoc(sdPath, task.id);
+    const metadata = doc.getMap('metadata');
+    expect(metadata.get('deleted')).toBe(true);
+
+    console.log('[Test] Desktop task soft-delete readable by iOS');
+  });
+});

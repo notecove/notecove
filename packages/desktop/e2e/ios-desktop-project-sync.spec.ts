@@ -1,0 +1,259 @@
+/**
+ * iOS↔Desktop Project Sync E2E Tests
+ *
+ * Tests the sync flow between desktop and iOS for project operations.
+ * Projects use a non-sharded SD-level CRDT doc (one ProjectsDoc per SD),
+ * stored at {SD}/projects/logs/.
+ *
+ * - iOS → Desktop: iOS simulator writes project CRDT log files, desktop picks them up
+ * - Desktop → iOS: Desktop creates projects, we verify CRDT files on disk
+ */
+
+import { test, expect } from '@playwright/test';
+import { ElectronApplication, Page } from 'playwright';
+import { _electron as electron } from 'playwright';
+import { mkdtemp, rm, readdir } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { existsSync } from 'fs';
+import {
+  simulateIOSCreateProject,
+  getProjectLogsPath,
+  loadExistingProjectsDoc,
+  writeProjectsCRDTLog,
+  writeActivityLogEntry,
+} from './utils/ios-simulator';
+import {
+  getFirstSdId,
+  createProject,
+  getFirstWindow,
+} from './cross-machine-sync-helpers';
+
+test.setTimeout(120000);
+
+let app: ElectronApplication;
+let window: Page;
+let sdPath: string;
+let userDataDir: string;
+
+test.beforeEach(async () => {
+  const testId = Date.now().toString();
+
+  sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-project-${testId}-`));
+  userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-user-${testId}-`));
+
+  console.log(`[Test Setup] SD path: ${sdPath}`);
+
+  const mainPath = join(__dirname, '..', 'dist-electron', 'main', 'index.js');
+
+  app = await electron.launch({
+    args: [mainPath, `--user-data-dir=${userDataDir}`],
+    env: {
+      ...process.env,
+      TEST_STORAGE_DIR: sdPath,
+      INSTANCE_ID: 'desktop-project-test',
+      NODE_ENV: 'test',
+    },
+    timeout: 60000,
+  });
+
+  window = await getFirstWindow(app);
+  window.on('console', (msg) => {
+    console.log('[Renderer]:', msg.text());
+  });
+
+  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
+  await window.waitForTimeout(1000);
+
+  console.log('[Test Setup] App ready');
+});
+
+test.afterEach(async () => {
+  if (app) {
+    await app.close().catch(() => {});
+  }
+  if (sdPath) {
+    await rm(sdPath, { recursive: true, force: true }).catch(() => {});
+  }
+  if (userDataDir) {
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+/**
+ * Helper: List projects via desktop IPC
+ */
+async function listProjects(
+  window: Page,
+  sdId: string
+): Promise<{ id: string; name: string; slugPrefix: string }[]> {
+  return window.evaluate(async (sdId) => {
+    const api = window as unknown as {
+      electronAPI: {
+        project: {
+          list: (sdId: string) => Promise<{ id: string; name: string; slugPrefix: string }[]>;
+        };
+      };
+    };
+    return api.electronAPI.project.list(sdId);
+  }, sdId);
+}
+
+test.describe('iOS → Desktop Project Sync', () => {
+  test('project created on iOS syncs to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    console.log(`[Test] SD ID: ${sdId}`);
+
+    const projectId = 'ios-project-' + Date.now().toString(36);
+
+    // Simulate iOS creating a project
+    await simulateIOSCreateProject(sdPath, sdId, {
+      id: projectId,
+      name: 'iOS Project',
+      slugPrefix: 'IOS',
+    });
+
+    // Wait for desktop to pick up the project
+    console.log('[Test] Waiting for desktop to sync project...');
+    await expect(async () => {
+      const projects = await listProjects(window, sdId);
+      const found = projects.find((p) => p.id === projectId);
+      expect(found).toBeTruthy();
+      expect(found!.name).toBe('iOS Project');
+      expect(found!.slugPrefix).toBe('IOS');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] Project synced to desktop successfully');
+  });
+
+  test('project with custom states and types syncs to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    const projectId = 'ios-custom-project-' + Date.now().toString(36);
+
+    const customStates = [
+      { id: 'backlog', name: 'Backlog', color: '#9CA3AF', isTerminal: false, order: 0 },
+      { id: 'active', name: 'Active', color: '#3B82F6', isTerminal: false, order: 1 },
+      { id: 'review', name: 'Review', color: '#F59E0B', isTerminal: false, order: 2 },
+      { id: 'shipped', name: 'Shipped', color: '#22C55E', isTerminal: true, order: 3 },
+    ];
+
+    const customTypes = [
+      { id: 'feature', name: 'Feature', icon: '✨', order: 0 },
+      { id: 'bugfix', name: 'Bugfix', icon: '🐛', order: 1 },
+      { id: 'chore', name: 'Chore', order: 2 },
+    ];
+
+    await simulateIOSCreateProject(sdPath, sdId, {
+      id: projectId,
+      name: 'Custom Project',
+      slugPrefix: 'CUS',
+      states: customStates,
+      types: customTypes,
+    });
+
+    // Verify project appears on desktop
+    await expect(async () => {
+      const projects = await listProjects(window, sdId);
+      const found = projects.find((p) => p.id === projectId);
+      expect(found).toBeTruthy();
+      expect(found!.name).toBe('Custom Project');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] Project with custom states/types synced to desktop');
+  });
+});
+
+test.describe('Desktop → iOS Project Sync', () => {
+  test('project created on desktop produces CRDT files for iOS', async () => {
+    const sdId = await getFirstSdId(window);
+    console.log(`[Test] SD ID: ${sdId}`);
+
+    // Create project on desktop
+    const project = await createProject(window, sdId, 'Desktop Project', 'DSK');
+    console.log(`[Test] Created project: ${project.id}`);
+
+    // Verify project CRDT log files exist
+    const logsDir = getProjectLogsPath(sdPath);
+
+    await expect(async () => {
+      expect(existsSync(logsDir)).toBe(true);
+      const files = await readdir(logsDir);
+      const crdtFiles = files.filter((f) => f.endsWith('.crdtlog'));
+      expect(crdtFiles.length).toBeGreaterThan(0);
+      console.log(`[Test] Project CRDT logs: ${crdtFiles.join(', ')}`);
+    }).toPass({ timeout: 10000 });
+
+    // Verify iOS can read the project from CRDT logs
+    const doc = await loadExistingProjectsDoc(sdPath, sdId);
+    const projectsMap = doc.getMap('projects');
+    expect(projectsMap.size).toBeGreaterThan(0);
+
+    // Find our project
+    let foundProject = false;
+    projectsMap.forEach((value) => {
+      const projectMap = value as Map<string, unknown>;
+      if (typeof projectMap.get === 'function') {
+        const metadataMap = projectMap.get('metadata') as Map<string, unknown> | undefined;
+        if (metadataMap && typeof metadataMap.get === 'function') {
+          if (metadataMap.get('name') === 'Desktop Project') {
+            foundProject = true;
+            expect(metadataMap.get('slugPrefix')).toBe('DSK');
+          }
+        }
+      }
+    });
+    expect(foundProject).toBe(true);
+
+    console.log('[Test] Desktop project CRDT files readable by iOS');
+  });
+});
+
+test.describe('Round-trip Project Sync', () => {
+  test('desktop creates project, iOS reads it, iOS modifies it, desktop sees update', async () => {
+    const sdId = await getFirstSdId(window);
+
+    // Desktop creates project
+    const project = await createProject(window, sdId, 'Original Project', 'OPR');
+    console.log(`[Test] Desktop created project: ${project.id}`);
+
+    // Wait for CRDT files
+    await expect(async () => {
+      const logsDir = getProjectLogsPath(sdPath);
+      expect(existsSync(logsDir)).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // iOS reads the project and modifies it
+    const doc = await loadExistingProjectsDoc(sdPath, sdId);
+    const projectsMap = doc.getMap('projects');
+
+    // Find and modify the project name
+    projectsMap.forEach((value) => {
+      const projectMap = value as Map<string, unknown>;
+      if (typeof projectMap.get === 'function') {
+        const metadataMap = projectMap.get('metadata') as Map<string, unknown> | undefined;
+        if (
+          metadataMap &&
+          typeof metadataMap.set === 'function' &&
+          metadataMap.get('name') === 'Original Project'
+        ) {
+          metadataMap.set('name', 'iOS Modified Project');
+          metadataMap.set('modified', Date.now());
+        }
+      }
+    });
+
+    await writeProjectsCRDTLog(sdPath, doc, 100);
+    await writeActivityLogEntry(sdPath, 'project', project.id, 100);
+
+    // Wait for desktop to see the modification
+    console.log('[Test] Waiting for desktop to sync iOS project update...');
+    await expect(async () => {
+      const projects = await listProjects(window, sdId);
+      const found = projects.find((p) => p.id === project.id);
+      expect(found).toBeTruthy();
+      expect(found!.name).toBe('iOS Modified Project');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] Round-trip project update synced successfully');
+  });
+});

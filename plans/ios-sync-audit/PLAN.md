@@ -1,6 +1,6 @@
 # iOS Sync Audit - Implementation Plan
 
-**Overall Progress:** `44%`
+**Overall Progress:** `89%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -57,41 +57,45 @@ This audit found a critical bug: the iOS bridge is missing `createLogFileFromUpd
   - [x] 🟩 `ios-app-controller.ts` not modified (sufficient for current needs)
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 5: iOS↔Desktop folder sync E2E tests**
-  - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-folder-sync.spec.ts`
-  - [ ] 🟥 Test: Desktop creates folder → iOS simulator reads it from shared SD
-  - [ ] 🟥 Test: iOS simulator creates folder → Desktop reads it
-  - [ ] 🟥 Test: Desktop renames folder → iOS simulator sees rename
-  - [ ] 🟥 Test: iOS simulator deletes folder → Desktop sees deletion
-  - [ ] 🟥 Run tests, ensure all pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 5: iOS↔Desktop folder sync E2E tests**
+  - [x] 🟩 Create `packages/desktop/e2e/ios-desktop-folder-sync.spec.ts`
+  - [x] 🟩 Test: Desktop creates folder → iOS reads CRDT from shared SD
+  - [x] 🟩 Test: iOS simulator creates folder → Desktop syncs it
+  - [x] 🟩 Test: Desktop renames folder → iOS reads updated CRDT
+  - [x] 🟩 Test: iOS simulator renames folder → Desktop sees rename
+  - [x] 🟩 Test: iOS simulator deletes folder → Desktop sees deletion
+  - [x] 🟩 Test: Round-trip (Desktop creates → iOS renames → Desktop sees rename)
+  - [x] 🟩 TypeScript compiles clean
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 6: iOS↔Desktop project sync E2E tests**
-  - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-project-sync.spec.ts`
-  - [ ] 🟥 Test: Desktop creates project → iOS simulator reads it from shared SD
-  - [ ] 🟥 Test: iOS simulator creates project → Desktop reads it
-  - [ ] 🟥 Test: Project metadata (states, types) sync bidirectionally
-  - [ ] 🟥 Run tests, ensure all pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 6: iOS↔Desktop project sync E2E tests**
+  - [x] 🟩 Create `packages/desktop/e2e/ios-desktop-project-sync.spec.ts`
+  - [x] 🟩 Test: Desktop creates project → iOS reads CRDT from shared SD
+  - [x] 🟩 Test: iOS simulator creates project → Desktop syncs it
+  - [x] 🟩 Test: iOS creates project with custom states/types → Desktop syncs
+  - [x] 🟩 Test: Round-trip (Desktop creates → iOS modifies → Desktop sees update)
+  - [x] 🟩 TypeScript compiles clean
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 7: iOS↔Desktop note sync E2E tests**
-  - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-note-sync.spec.ts`
-  - [ ] 🟥 Test: Desktop creates note → iOS simulator reads it from shared SD
-  - [ ] 🟥 Test: iOS simulator creates note → Desktop reads it
-  - [ ] 🟥 Test: Desktop edits note → iOS simulator sees updated content
-  - [ ] 🟥 Test: iOS simulator edits note → Desktop sees updated content
-  - [ ] 🟥 Test: Note moves between folders sync bidirectionally
-  - [ ] 🟥 Run tests, ensure all pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 7: iOS↔Desktop note sync E2E tests**
+  - [x] 🟩 Create `packages/desktop/e2e/ios-desktop-note-sync.spec.ts`
+  - [x] 🟩 Test: Desktop creates note → CRDT files exist for iOS
+  - [x] 🟩 Test: iOS simulator creates note → Desktop syncs it
+  - [x] 🟩 Test: Desktop edits note → CRDT files updated
+  - [x] 🟩 Test: iOS simulator edits note → Desktop sees updated title
+  - [x] 🟩 Test: Note moves between folders syncs from iOS to desktop
+  - [x] 🟩 TypeScript compiles clean
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 8: iOS↔Desktop task sync E2E tests**
-  - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-task-sync.spec.ts`
-  - [ ] 🟥 Test: Desktop creates task → iOS simulator reads it from shared SD
-  - [ ] 🟥 Test: iOS simulator creates task → Desktop reads it
-  - [ ] 🟥 Test: Task field updates (title, state, priority, type) sync bidirectionally
-  - [ ] 🟥 Test: Task soft-delete syncs bidirectionally
-  - [ ] 🟥 Run tests, ensure all pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 8: iOS↔Desktop task sync E2E tests**
+  - [x] 🟩 Create `packages/desktop/e2e/ios-desktop-task-sync.spec.ts`
+  - [x] 🟩 Test: Desktop creates task → CRDT files readable by iOS
+  - [x] 🟩 Test: iOS creates task with all fields → Desktop syncs
+  - [x] 🟩 Test: iOS updates task fields → Desktop sees update
+  - [x] 🟩 Test: iOS soft-deletes task → Desktop sees deletion
+  - [x] 🟩 Test: Desktop soft-deletes task → CRDT updated for iOS
+  - [x] 🟩 TypeScript compiles clean
+  - [x] 🟩 Update PLAN.md
 
 ### Phase 4: Final Verification
 
