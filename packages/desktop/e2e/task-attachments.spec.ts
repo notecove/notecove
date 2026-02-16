@@ -297,21 +297,10 @@ test.describe('Task Attachments', () => {
     expect(attachment.deleted_at).not.toBeNull();
   });
 
-  test.skip('should restore task attachments when task is moved from trash', async () => {
+  test('should restore task attachments when task is deleted and restored', async () => {
     const { page } = ctx;
 
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-
-    // Get the deleted folder ID
-    const folders = await page.evaluate(
-      async ({ sdId }) => {
-        return window.electronAPI.folder.list(sdId);
-      },
-      { sdId }
-    );
-
-    const deletedFolder = folders.find((f) => f.name === 'Recently Deleted');
-    expect(deletedFolder).toBeTruthy();
 
     // Create task with attachment
     const task = await page.evaluate(
@@ -326,52 +315,67 @@ test.describe('Task Attachments', () => {
       { projectId, sdId }
     );
 
+    const taskId = task.id;
+    const originalFolderId = task.folderId;
+
     const pdfPath = createTempPDF();
     const result = await page.evaluate(
       async ({ taskId, sdId, pdfPath }) => {
         return window.electronAPI.attachment.addPdf('task', taskId, sdId, pdfPath);
       },
-      { taskId: task.id, sdId, pdfPath }
+      { taskId, sdId, pdfPath }
     );
 
     const attachmentId = result.attachmentId;
 
-    // Move task to deleted folder
-    await page.evaluate(
-      async ({ taskId, folderId }) => {
-        return window.electronAPI.task.move(taskId, folderId);
+    // Verify attachment exists and is not deleted
+    const attachmentBeforeDelete = await page.evaluate(
+      async ({ attachmentId }) => {
+        return window.electronAPI.attachment.getAttachment(attachmentId);
       },
-      { taskId: task.id, folderId: deletedFolder!.id }
+      { attachmentId }
+    );
+    expect(attachmentBeforeDelete).toBeTruthy();
+    expect(attachmentBeforeDelete.deleted_at).toBeNull();
+
+    // Delete the task (soft delete)
+    await page.evaluate(
+      async ({ taskId }) => {
+        return window.electronAPI.task.delete(taskId);
+      },
+      { taskId }
     );
 
     await page.waitForTimeout(500);
 
-    // Verify attachment is deleted
+    // Verify attachment is marked as deleted
     const attachmentAfterDelete = await page.evaluate(
       async ({ attachmentId }) => {
         return window.electronAPI.attachment.getAttachment(attachmentId);
       },
       { attachmentId }
     );
+    expect(attachmentAfterDelete).toBeTruthy();
     expect(attachmentAfterDelete.deleted_at).not.toBeNull();
 
-    // Move task back (restore)
+    // Restore the task by moving it (moving a deleted task restores it)
     await page.evaluate(
       async ({ taskId, folderId }) => {
         return window.electronAPI.task.move(taskId, folderId);
       },
-      { taskId: task.id, folderId: task.folderId }
+      { taskId, folderId: originalFolderId }
     );
 
     await page.waitForTimeout(500);
 
-    // Verify attachment is restored
+    // Verify attachment is restored (deleted_at cleared)
     const attachmentAfterRestore = await page.evaluate(
       async ({ attachmentId }) => {
         return window.electronAPI.attachment.getAttachment(attachmentId);
       },
       { attachmentId }
     );
+    expect(attachmentAfterRestore).toBeTruthy();
     expect(attachmentAfterRestore.deleted_at).toBeNull();
   });
 });
