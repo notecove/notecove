@@ -308,4 +308,17 @@ export const attachmentApi = {
    */
   deleteVideo: (attachmentId: string): Promise<void> =>
     ipcRenderer.invoke('attachment:deleteVideo', attachmentId) as Promise<void>,
+
+  /**
+   * Get attachment by ID (for E2E tests)
+   * @param attachmentId Attachment ID
+   * @returns Attachment info or null if not found
+   */
+  getAttachment: (
+    attachmentId: string
+  ): Promise<{ id: string; deleted_at: number | null } | null> =>
+    ipcRenderer.invoke('attachment:getAttachment', attachmentId) as Promise<{
+      id: string;
+      deleted_at: number | null;
+    } | null>,
 };

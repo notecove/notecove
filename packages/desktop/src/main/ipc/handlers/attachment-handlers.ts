@@ -58,6 +58,9 @@ export function registerAttachmentHandlers(
   ipcMain.handle('attachment:exportVideo', handleExportVideo(ctx));
   ipcMain.handle('attachment:getVideoThumbnailDataUrl', handleGetVideoThumbnailDataUrl(ctx));
   ipcMain.handle('attachment:deleteVideo', handleDeleteVideo(ctx));
+
+  // Utility handlers for E2E tests
+  ipcMain.handle('attachment:getAttachment', handleGetAttachment(ctx));
 }
 
 /**
@@ -89,6 +92,9 @@ export function unregisterAttachmentHandlers(): void {
   ipcMain.removeHandler('attachment:exportVideo');
   ipcMain.removeHandler('attachment:getVideoThumbnailDataUrl');
   ipcMain.removeHandler('attachment:deleteVideo');
+
+  // Utility handlers for E2E tests
+  ipcMain.removeHandler('attachment:getAttachment');
 }
 
 // =============================================================================
@@ -867,5 +873,28 @@ function handleDeleteVideo(ctx: HandlerContext) {
     await videoService.deleteVideo(attachmentId);
 
     console.log('[Video] Deleted video attachment:', { attachmentId });
+  };
+}
+
+/**
+ * Get attachment by ID (for E2E tests)
+ */
+function handleGetAttachment(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    attachmentId: string
+  ): Promise<{ id: string; deleted_at: number | null } | null> => {
+    const { database } = ctx;
+
+    const attachment = await database.getAttachment(attachmentId);
+    if (!attachment) {
+      return null;
+    }
+
+    // Return only the fields needed for E2E tests
+    return {
+      id: attachment.id,
+      deleted_at: attachment.deletedAt,
+    };
   };
 }
