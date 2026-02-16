@@ -1,6 +1,6 @@
 # iOS Sync Audit - Implementation Plan
 
-**Overall Progress:** `22%`
+**Overall Progress:** `33%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -35,16 +35,16 @@ This audit found a critical bug: the iOS bridge is missing `createLogFileFromUpd
 
 ### Phase 2: Unit Tests for Bridge Write Functions
 
-- [ ] 🟥 **Step 3: Cross-platform round-trip unit tests**
-  - [ ] 🟥 Write `packages/shared/src/ios-bridge/__tests__/cross-platform-log-format.test.ts`
-  - [ ] 🟥 Test: `createLogFileFromUpdate` output is parseable by `parseLogFile` from binary-format.ts
-  - [ ] 🟥 Test: `createLogRecordFromUpdate` output is parseable by `readLogRecord` from binary-format.ts
-  - [ ] 🟥 Test: Records written by desktop's `writeLogRecord` can be applied by ios-bridge `applyLogFile`
-  - [ ] 🟥 Test: Round-trip for notes, tasks, folders, projects (all item types)
-  - [ ] 🟥 Test: Multiple records in a single log file
-  - [ ] 🟥 Test: Log file with termination sentinel
-  - [ ] 🟥 Run tests, ensure all pass
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 3: Cross-platform round-trip unit tests**
+  - [x] 🟩 Write `packages/shared/src/ios-bridge/__tests__/cross-platform-log-format.test.ts` (12 tests)
+  - [x] 🟩 Test: `createLogFileFromUpdate` output is parseable by `parseLogFile` from binary-format.ts
+  - [x] 🟩 Test: `createLogRecordFromUpdate` output is parseable by `readLogRecord` from binary-format.ts
+  - [x] 🟩 Test: Records written by desktop's `createLogFile` can be applied by ios-bridge `applyLogFile`
+  - [x] 🟩 Test: Round-trip for notes, tasks, folders, projects (all item types, both directions)
+  - [x] 🟩 Test: Multiple records in a single log file (bridge writes + desktop writes)
+  - [x] 🟩 Test: Log file with termination sentinel (both directions)
+  - [x] 🟩 All 12 tests pass; all 51 ios-bridge tests pass
+  - [x] 🟩 Update PLAN.md
 
 ### Phase 3: Multiprocess iOS↔Desktop E2E Sync Tests
 
