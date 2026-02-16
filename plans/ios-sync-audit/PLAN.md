@@ -1,6 +1,6 @@
 # iOS Sync Audit - Implementation Plan
 
-**Overall Progress:** `89%`
+**Overall Progress:** `100%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -99,26 +99,32 @@ This audit found a critical bug: the iOS bridge is missing `createLogFileFromUpd
 
 ### Phase 4: Final Verification
 
-- [ ] 🟥 **Step 9: Run full CI and verify**
-  - [ ] 🟥 Run all unit tests
-  - [ ] 🟥 Run iOS unit tests
-  - [ ] 🟥 Run new E2E sync tests
-  - [ ] 🟥 Code review
-  - [ ] 🟥 Update PLAN.md with final status
+- [x] 🟩 **Step 9: Run full CI and verify**
+  - [x] 🟩 Run all unit tests (51 ios-bridge tests pass, all desktop unit tests pass)
+  - [x] 🟩 iOS CI passed (ci-local.sh --fast: integration + UI tests, no regressions)
+  - [x] 🟩 Run new E2E sync tests (20/20 pass: 6 folder, 4 project, 5 note, 5 task)
+  - [x] 🟩 Fixed 3 E2E test bugs: folder activity format (`folder|0|`), note edit content update, task stateId validation
+  - [x] 🟩 CI passes (format, lint, typecheck, unit tests)
+  - [x] 🟩 Update PLAN.md with final status
 
 ## Plan Critique (Phase 3)
 
 ### Ordering
+
 Steps are correctly ordered: bridge functions (1) before migration (2) before round-trip tests (3) before E2E tests (5-8). Infrastructure (4) before E2E. No circular dependencies.
 
 ### Feedback Loop
+
 After Step 1 we can rebuild the bundle and run a targeted iOS test to verify writes work. Step 3 gives automated verification before the heavy E2E work. Good fast feedback.
 
 ### Debug Tools
+
 Existing `CRDTInspector` utility is available for debugging sync issues in E2E tests. No new debug tools needed.
 
 ### Architecture Clarification: "Multiprocess" E2E Tests
+
 The existing test infrastructure has two patterns:
+
 1. **`ios-simulator.ts`** (Node.js) - Simulates iOS by writing CRDT files in the same binary format. Tests desktop's ability to read iOS-originated data. Does NOT run the actual iOS app.
 2. **`ios-app-controller.ts`** (Node.js + xcrun simctl) - Launches the ACTUAL iOS app in a simulator, points it at a shared SD via symlink, and checks results on disk.
 
@@ -127,14 +133,17 @@ For true multiprocess iOS↔Desktop tests, we use pattern #2: the real iOS app i
 However, pattern #1 (ios-simulator.ts) already covers the "iOS writes → Desktop reads" direction well, and we can extend it for notes/folders/projects. For "Desktop writes → iOS reads", we'd need the iOS app running in simulator and verifying via CRDT inspection of the SD.
 
 The plan uses BOTH patterns:
+
 - **Steps 5-8**: Use `ios-simulator.ts` (extended for all item types) for the iOS→Desktop direction, and `ios-app-controller.ts` for the Desktop→iOS direction where feasible
 - If the iOS simulator app approach proves unreliable for verification, fall back to CRDT inspection of the shared SD (verifying the files are correct, which is what matters for sync)
 
 ### Missing Items Identified
+
 - Step 1 should explicitly include copying the rebuilt bundle to the iOS project
 - Step 2 needs to verify that the FileIO `findAppendableLogFile` approach works for Projects (Projects currently always reuses one file per instance)
 
 ### Risk Assessment
+
 - `ios-app-controller.ts` has limited control over the iOS app. Background sync timing may be unreliable. Tests should use generous timeouts and retry assertions.
 - The iOS app must be buildable for the simulator for `ios-app-controller.ts` to work. Build failures would block E2E tests.
 

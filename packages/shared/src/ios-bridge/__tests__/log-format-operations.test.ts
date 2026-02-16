@@ -7,15 +7,8 @@
  */
 
 import * as Y from 'yjs';
-import {
-  createLogFileFromUpdate,
-  createLogRecordFromUpdate,
-} from '../log-format-operations.js';
-import {
-  parseLogFile,
-  readLogRecord,
-  LOG_HEADER_SIZE,
-} from '../../storage/binary-format.js';
+import { createLogFileFromUpdate, createLogRecordFromUpdate } from '../log-format-operations.js';
+import { parseLogFile, readLogRecord, LOG_HEADER_SIZE } from '../../storage/binary-format.js';
 
 // Helper: encode Uint8Array to base64 (matching ios-bridge utils.ts)
 function uint8ArrayToBase64(bytes: Uint8Array): string {

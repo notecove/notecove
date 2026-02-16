@@ -292,6 +292,7 @@ File: `packages/ios/NoteCove/Storage/ActivityLogger.swift`
 **Status:** ✅ Automated E2E tests added and passing - comprehensive test coverage
 
 **Fixed Issues:**
+
 - ✅ zstd module dependency added (v1.0.1)
 - ✅ CreateTaskView.swift added to Xcode project
 - ✅ DatabaseManager composite keys for project states/types
@@ -303,6 +304,7 @@ File: `packages/ios/NoteCove/Storage/ActivityLogger.swift`
 - ✅ CreateTaskView uses correct DatabaseManager methods
 
 **Known Limitations (out of scope for Phase 7A):**
+
 - ⚠️ Task detail view missing body/content display (Phase 7E)
 - ⚠️ Task detail view missing parent task display (Phase 7B.2)
 - ⚠️ Task detail view missing blocker tasks display (Phase 7B.3)
@@ -481,6 +483,7 @@ File: `packages/ios/NoteCove/Views/TaskDetailView.swift`
   - Support for parent/blocker/discovered-from modes ✅
 
 **UI Tests** (deferred to Phase 7F):
+
 - [ ] 🟨 Test setting parent task
 - [ ] 🟨 Test adding blocker
 - [ ] 🟨 Test removing blocker
@@ -554,6 +557,7 @@ File: `packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift`
   - Both call appropriate JavaScript bridge methods ✅
 
 **Infrastructure Fixes (2024-02-14):**
+
 - [x] 🟩 **Fixed JavaScript bundle auto-copy**
   - `packages/shared/scripts/build-ios-bridge.mjs` now copies bundle to iOS project ✅
   - `packages/ios/ci-local.sh` rebuilds bundle before tests ✅
@@ -564,6 +568,7 @@ File: `packages/ios/NoteCove/CRDT/CRDTManager+Projects.swift`
   - Added accessibility labels to ProjectListView ✅
 
 **Unit Tests** (deferred to Phase 7F):
+
 - [ ] 🟨 Test createProject with validation
 - [ ] 🟨 Test updateProject
 - [ ] 🟨 Test state configuration
@@ -635,6 +640,7 @@ File: `packages/ios/NoteCove/Views/ProjectDetailView.swift`
   - Save button calls individual CRDT methods ✅
 
 **UI Tests** (deferred to Phase 7F):
+
 - [ ] 🟨 **Write UI tests for project configuration**
   - Test editing project name
   - Test adding/editing states

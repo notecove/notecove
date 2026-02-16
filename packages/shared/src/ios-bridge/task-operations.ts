@@ -99,7 +99,9 @@ export function extractTaskInfo(noteId: string): TaskInfo {
   let slugPrefix = 'unknown';
   console.log(`[extractTaskInfo] Looking up slug for task ${id}, projectId: ${projectId}`);
   console.log(`[extractTaskInfo] openProjectsDocs.size: ${openProjectsDocs.size}`);
-  console.log(`[extractTaskInfo] openProjectsDocs keys: ${Array.from(openProjectsDocs.keys()).join(', ')}`);
+  console.log(
+    `[extractTaskInfo] openProjectsDocs keys: ${Array.from(openProjectsDocs.keys()).join(', ')}`
+  );
   if (projectId) {
     // Find the SD that has this project
     for (const [sdId, projectsDoc] of openProjectsDocs) {
@@ -108,7 +110,9 @@ export function extractTaskInfo(noteId: string): TaskInfo {
       const project = projects.find((p) => p.id === projectId);
       if (project) {
         slugPrefix = project.slugPrefix;
-        console.log(`[extractTaskInfo] Found project ${project.name} with slugPrefix: ${slugPrefix}`);
+        console.log(
+          `[extractTaskInfo] Found project ${project.name} with slugPrefix: ${slugPrefix}`
+        );
         break;
       }
     }

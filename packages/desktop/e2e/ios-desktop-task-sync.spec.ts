@@ -96,9 +96,9 @@ test.describe('iOS → Desktop Task Field Sync', () => {
       title: 'Full Field Task',
       sdId,
       projectId: project.id,
-      stateId: 'in-progress',
+      stateId: 'doing',
       priority: 4,
-      typeId: 'bug',
+      typeId: 'feature',
     });
 
     await writeTaskCRDTLog(sdPath, taskId, doc, 1);

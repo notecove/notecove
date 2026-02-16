@@ -191,9 +191,7 @@ export function applyMultipleLogFiles(
       }
     } catch (error) {
       // Log error but continue with other files
-      console.warn(
-        `[ios-bridge] Error applying log file ${logFile.path}: ${String(error)}`
-      );
+      console.warn(`[ios-bridge] Error applying log file ${logFile.path}: ${String(error)}`);
     }
   }
 

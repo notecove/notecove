@@ -203,7 +203,7 @@ test.describe('Desktop → iOS Folder Sync', () => {
       for (const file of activityFiles) {
         if (file.endsWith('.log')) {
           const content = await readFile(join(activityDir, file), 'utf-8');
-          if (content.includes(`folder|${folder.id}|`)) {
+          if (content.includes(`folder|0|`)) {
             found = true;
             break;
           }

@@ -425,6 +425,17 @@ export async function simulateIOSEditNote(
   metadata.set('title', newTitle);
   metadata.set('modified', Date.now());
 
+  // Also update the content fragment (desktop extracts title from the first paragraph)
+  const content = doc.getXmlFragment('content');
+  if (content.length > 0) {
+    const firstChild = content.get(0);
+    if (firstChild instanceof Y.XmlElement) {
+      // Clear existing text and insert new title
+      firstChild.delete(0, firstChild.length);
+      firstChild.insert(0, [new Y.XmlText(newTitle)]);
+    }
+  }
+
   await writeNoteCRDTLog(sdPath, noteId, doc, sequenceNumber);
   await writeActivityLogEntry(sdPath, 'note', noteId, sequenceNumber);
 
@@ -503,9 +514,7 @@ export async function writeFolderCRDTLog(
   const fileContent = buildCRDTLogFile(update, timestamp, sequenceNumber);
 
   await writeFile(filePath, fileContent);
-  console.log(
-    `[iOS Simulator] Wrote folder CRDT log: ${filename} (${fileContent.length} bytes)`
-  );
+  console.log(`[iOS Simulator] Wrote folder CRDT log: ${filename} (${fileContent.length} bytes)`);
 }
 
 /**
@@ -713,9 +722,7 @@ export async function writeProjectsCRDTLog(
   const fileContent = buildCRDTLogFile(update, timestamp, sequenceNumber);
 
   await writeFile(filePath, fileContent);
-  console.log(
-    `[iOS Simulator] Wrote projects CRDT log: ${filename} (${fileContent.length} bytes)`
-  );
+  console.log(`[iOS Simulator] Wrote projects CRDT log: ${filename} (${fileContent.length} bytes)`);
 }
 
 /**

@@ -11755,9 +11755,7 @@ ${err2.toString()}`);
           totalApplied += applied;
         }
       } catch (error) {
-        console.warn(
-          `[ios-bridge] Error applying log file ${logFile.path}: ${String(error)}`
-        );
+        console.warn(`[ios-bridge] Error applying log file ${logFile.path}: ${String(error)}`);
       }
     }
     return totalApplied;
@@ -12255,7 +12253,9 @@ ${err2.toString()}`);
       const projectsDoc = ProjectsDoc.create(sdId);
       console.log(`[createProjectsDoc] ProjectsDoc.create returned:`, projectsDoc);
       openProjectsDocs.set(sdId, projectsDoc);
-      console.log(`[createProjectsDoc] ProjectsDoc created and added to map. Total docs: ${openProjectsDocs.size}`);
+      console.log(
+        `[createProjectsDoc] ProjectsDoc created and added to map. Total docs: ${openProjectsDocs.size}`
+      );
       console.log(`[createProjectsDoc] Verification - has(sdId): ${openProjectsDocs.has(sdId)}`);
     } catch (error) {
       console.error(`[createProjectsDoc] ERROR:`, error);
@@ -12447,7 +12447,10 @@ ${err2.toString()}`);
       console.log(`[createProject] Called with sdId: ${sdId}, projectId: ${projectId}`);
       console.log(`[createProject] openProjectsDocs.size: ${openProjectsDocs.size}`);
       console.log(`[createProject] openProjectsDocs.has(sdId): ${openProjectsDocs.has(sdId)}`);
-      console.log(`[createProject] All keys in openProjectsDocs:`, Array.from(openProjectsDocs.keys()));
+      console.log(
+        `[createProject] All keys in openProjectsDocs:`,
+        Array.from(openProjectsDocs.keys())
+      );
       const projectsDoc = openProjectsDocs.get(sdId);
       if (!projectsDoc) {
         const errorMsg = `ProjectsDoc for SD ${sdId} is not open. Available: ${Array.from(openProjectsDocs.keys()).join(", ")}`;
@@ -12804,7 +12807,9 @@ ${err2.toString()}`);
     let slugPrefix = "unknown";
     console.log(`[extractTaskInfo] Looking up slug for task ${id2}, projectId: ${projectId}`);
     console.log(`[extractTaskInfo] openProjectsDocs.size: ${openProjectsDocs.size}`);
-    console.log(`[extractTaskInfo] openProjectsDocs keys: ${Array.from(openProjectsDocs.keys()).join(", ")}`);
+    console.log(
+      `[extractTaskInfo] openProjectsDocs keys: ${Array.from(openProjectsDocs.keys()).join(", ")}`
+    );
     if (projectId) {
       for (const [sdId, projectsDoc] of openProjectsDocs) {
         const projects = projectsDoc.extractAllProjects();
@@ -12812,7 +12817,9 @@ ${err2.toString()}`);
         const project = projects.find((p) => p.id === projectId);
         if (project) {
           slugPrefix = project.slugPrefix;
-          console.log(`[extractTaskInfo] Found project ${project.name} with slugPrefix: ${slugPrefix}`);
+          console.log(
+            `[extractTaskInfo] Found project ${project.name} with slugPrefix: ${slugPrefix}`
+          );
           break;
         }
       }

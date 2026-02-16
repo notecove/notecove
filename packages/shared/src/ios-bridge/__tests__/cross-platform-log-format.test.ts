@@ -18,14 +18,8 @@ import {
   parseLogFile,
   writeTerminationSentinel,
 } from '../../storage/binary-format.js';
-import {
-  createLogFileFromUpdate,
-  createLogRecordFromUpdate,
-} from '../log-format-operations.js';
-import {
-  applyLogFile,
-  createNote,
-} from '../note-operations.js';
+import { createLogFileFromUpdate, createLogRecordFromUpdate } from '../log-format-operations.js';
+import { applyLogFile, createNote } from '../note-operations.js';
 import {
   createFolderTree,
   applyFolderTreeLogFile,
@@ -130,9 +124,7 @@ describe('Cross-Platform Log Format Round-Trip', () => {
 
       // Create log file using desktop format
       const state = Y.encodeStateAsUpdate(desktopDoc.doc);
-      const logFile = createLogFile([
-        { timestamp: 1700000000000, sequence: 1, data: state },
-      ]);
+      const logFile = createLogFile([{ timestamp: 1700000000000, sequence: 1, data: state }]);
       const logFileBase64 = uint8ArrayToBase64(logFile);
 
       // Open note on iOS bridge and apply
@@ -218,9 +210,7 @@ describe('Cross-Platform Log Format Round-Trip', () => {
 
       // Create log file in desktop format
       const state = Y.encodeStateAsUpdate(desktopDoc.doc);
-      const logFile = createLogFile([
-        { timestamp: 1700000000000, sequence: 1, data: state },
-      ]);
+      const logFile = createLogFile([{ timestamp: 1700000000000, sequence: 1, data: state }]);
       const logFileBase64 = uint8ArrayToBase64(logFile);
 
       // Open on iOS bridge
@@ -238,7 +228,7 @@ describe('Cross-Platform Log Format Round-Trip', () => {
         null,
         [], // states
         [], // types
-        []  // boards
+        [] // boards
       );
 
       // extractTaskInfo takes only noteId
@@ -298,9 +288,7 @@ describe('Cross-Platform Log Format Round-Trip', () => {
       const state = Y.encodeStateAsUpdate(desktopFolderTree.doc);
 
       // Create desktop-format log file
-      const logFile = createLogFile([
-        { timestamp: 1700000000000, sequence: 1, data: state },
-      ]);
+      const logFile = createLogFile([{ timestamp: 1700000000000, sequence: 1, data: state }]);
       const logFileBase64 = uint8ArrayToBase64(logFile);
 
       // Apply via iOS bridge
@@ -332,7 +320,7 @@ describe('Cross-Platform Log Format Round-Trip', () => {
         null,
         [], // states (defaults will be used)
         [], // types
-        []  // boards
+        [] // boards
       );
       // createProject returns base64 update or ERROR:...
       expect(resultJson).not.toMatch(/^ERROR:/);
@@ -369,9 +357,7 @@ describe('Cross-Platform Log Format Round-Trip', () => {
       const state = Y.encodeStateAsUpdate(desktopProjectsDoc.doc);
 
       // Create desktop-format log file
-      const logFile = createLogFile([
-        { timestamp: 1700000000000, sequence: 1, data: state },
-      ]);
+      const logFile = createLogFile([{ timestamp: 1700000000000, sequence: 1, data: state }]);
       const logFileBase64 = uint8ArrayToBase64(logFile);
 
       // Apply via iOS bridge
@@ -383,9 +369,7 @@ describe('Cross-Platform Log Format Round-Trip', () => {
       const projectsInfo = extractProjects(sdId);
       expect(projectsInfo).not.toBeNull();
 
-      const apiProject = projectsInfo.projects.find(
-        (p) => p.name === 'Backend API'
-      );
+      const apiProject = projectsInfo.projects.find((p) => p.name === 'Backend API');
       expect(apiProject).toBeDefined();
       expect(apiProject!.slugPrefix).toBe('API');
     });

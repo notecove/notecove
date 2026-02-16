@@ -23,11 +23,7 @@ import {
   writeProjectsCRDTLog,
   writeActivityLogEntry,
 } from './utils/ios-simulator';
-import {
-  getFirstSdId,
-  createProject,
-  getFirstWindow,
-} from './cross-machine-sync-helpers';
+import { getFirstSdId, createProject, getFirstWindow } from './cross-machine-sync-helpers';
 
 test.setTimeout(120000);
 

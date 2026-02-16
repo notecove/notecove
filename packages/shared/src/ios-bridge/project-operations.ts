@@ -28,7 +28,9 @@ export function createProjectsDoc(sdId: string): void {
     console.log(`[createProjectsDoc] ProjectsDoc.create returned:`, projectsDoc);
 
     openProjectsDocs.set(sdId, projectsDoc);
-    console.log(`[createProjectsDoc] ProjectsDoc created and added to map. Total docs: ${openProjectsDocs.size}`);
+    console.log(
+      `[createProjectsDoc] ProjectsDoc created and added to map. Total docs: ${openProjectsDocs.size}`
+    );
     console.log(`[createProjectsDoc] Verification - has(sdId): ${openProjectsDocs.has(sdId)}`);
   } catch (error) {
     console.error(`[createProjectsDoc] ERROR:`, error);
@@ -320,7 +322,10 @@ export function createProject(
     console.log(`[createProject] openProjectsDocs.has(sdId): ${openProjectsDocs.has(sdId)}`);
 
     // Debug: log all keys in the map
-    console.log(`[createProject] All keys in openProjectsDocs:`, Array.from(openProjectsDocs.keys()));
+    console.log(
+      `[createProject] All keys in openProjectsDocs:`,
+      Array.from(openProjectsDocs.keys())
+    );
 
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
@@ -330,28 +335,28 @@ export function createProject(
     }
     console.log(`[createProject] Found ProjectsDoc for sdId: ${sdId}`);
 
-  const now = Date.now();
+    const now = Date.now();
 
-  // Create project data
-  const projectData = {
-    id: projectId,
-    name,
-    slugPrefix,
-    sdId,
-    defaultFolderId,
-    deleted: false,
-    created: now,
-    modified: now,
-    states,
-    types,
-    boards,
-  };
+    // Create project data
+    const projectData = {
+      id: projectId,
+      name,
+      slugPrefix,
+      sdId,
+      defaultFolderId,
+      deleted: false,
+      created: now,
+      modified: now,
+      states,
+      types,
+      boards,
+    };
 
-  // Create project in CRDT
-  projectsDoc.createProjectFromData(projectData);
+    // Create project in CRDT
+    projectsDoc.createProjectFromData(projectData);
 
-  // Return update as base64
-  const update = projectsDoc.encodeStateAsUpdate();
+    // Return update as base64
+    const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   } catch (error) {
     console.error(`[createProject] Caught error:`, error);

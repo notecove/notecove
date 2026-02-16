@@ -19,16 +19,17 @@
 
 Swift code calls two bridge methods that **do not exist** in the iOS bridge bundle:
 
-| Swift Call Site | Method Called |
-|---|---|
-| `CRDTManager+FileIO.swift:361` | `bridge.invokeMethod("createLogRecordFromUpdate", ...)` |
-| `CRDTManager+FileIO.swift:390` | `bridge.invokeMethod("createLogFileFromUpdate", ...)` |
-| `CRDTManager+Notes.swift:382` | `bridge.invokeMethod("createLogFileFromUpdate", ...)` |
-| `CRDTManager+Notes.swift:649` | `bridge.invokeMethod("createLogFileFromUpdate", ...)` |
-| `CRDTManager+Tasks.swift:501` | `bridge.invokeMethod("createLogFileFromUpdate", ...)` |
-| `CRDTManager+Snapshots.swift:630` | `bridge.invokeMethod("createLogFileFromUpdate", ...)` |
+| Swift Call Site                   | Method Called                                           |
+| --------------------------------- | ------------------------------------------------------- |
+| `CRDTManager+FileIO.swift:361`    | `bridge.invokeMethod("createLogRecordFromUpdate", ...)` |
+| `CRDTManager+FileIO.swift:390`    | `bridge.invokeMethod("createLogFileFromUpdate", ...)`   |
+| `CRDTManager+Notes.swift:382`     | `bridge.invokeMethod("createLogFileFromUpdate", ...)`   |
+| `CRDTManager+Notes.swift:649`     | `bridge.invokeMethod("createLogFileFromUpdate", ...)`   |
+| `CRDTManager+Tasks.swift:501`     | `bridge.invokeMethod("createLogFileFromUpdate", ...)`   |
+| `CRDTManager+Snapshots.swift:630` | `bridge.invokeMethod("createLogFileFromUpdate", ...)`   |
 
 These functions are:
+
 - Not defined in `packages/shared/src/ios-bridge/` (any file)
 - Not exported in the bridge object in `ios-bridge/index.ts`
 - Not present in the compiled `ios-bridge-bundle.js`
@@ -38,6 +39,7 @@ These functions are:
 **Exception**: Projects writes work because `CRDTManager+Projects.swift` has its own Swift-native binary encoding (lines 689-726) that doesn't use the bridge. Folder writes also use these functions (`CRDTManager+Folders.swift` calls `appendToLogFile` and `createNewLogFile` in FileIO.swift) so folder writes are also broken.
 
 **Fix required**: Add `createLogFileFromUpdate` and `createLogRecordFromUpdate` to the ios-bridge, importing from `binary-format.ts`:
+
 - `createLogFileFromUpdate(updateBase64, timestamp, sequence)` → create header + single record, return as base64
 - `createLogRecordFromUpdate(updateBase64, timestamp, sequence)` → create single record (no header), return as base64
 
@@ -48,6 +50,7 @@ These functions are:
 Projects (`CRDTManager+Projects.swift`) implements its own binary format encoding in native Swift (varint encoding, timestamp encoding) rather than using the JS bridge functions used by notes, tasks, and folders.
 
 The Swift binary encoding **appears correct** (matches the desktop spec):
+
 - Varint: LEB128 encoding matches `encodeVarint` in binary-format.ts
 - Timestamp: 64-bit big-endian matches `encodeTimestamp` in binary-format.ts
 - Record structure: `[varint-length][8-byte-BE-timestamp][varint-seq][payload]` matches `writeLogRecord`
@@ -61,6 +64,7 @@ iOS snapshot creation (`CRDTManager+Snapshots.swift`, `SnapshotManager.swift`) u
 ### Finding 4: Directory Structure - COMPLIANT
 
 All item types use correct directory sharding:
+
 - Notes: `{SD}/notes/{first}/{second}/{noteId}/logs/` and `snapshots/`
 - Tasks: `{SD}/tasks/{first}/{second}/{taskId}/logs/` and `snapshots/`
 - Folders: `{SD}/folders/logs/`
@@ -70,6 +74,7 @@ All item types use correct directory sharding:
 ### Finding 5: Activity Log Watermark Persistence - COMPLIANT
 
 Activity watermarks are properly persisted to SQLite and restored on app launch via `initActivityWatermarks()`. The lifecycle is correct:
+
 1. App start → `CRDTManager.initialize()` → `initActivityWatermarks()` loads from DB
 2. During sync → `processActivityFile()` updates in-memory map and persists via `_swiftSaveActivityWatermark()`
 3. Resync → `resetWatermarks()` clears in-memory map (DB preserved for next full sync)
@@ -77,6 +82,7 @@ Activity watermarks are properly persisted to SQLite and restored on app launch 
 ### Finding 6: Log File Appendability Check
 
 iOS (`CRDTManager+FileIO.swift:219-268`) correctly checks:
+
 - Valid NCLG header
 - Version 0x01
 - No 0x00 termination sentinel
@@ -89,6 +95,7 @@ This matches desktop behavior.
 ### Q1: Priority of the missing bridge functions fix
 
 The missing `createLogFileFromUpdate`/`createLogRecordFromUpdate` is the root cause of iOS→desktop sync being broken. Should I:
+
 - (a) Fix this as part of this audit branch (ios-sync-audit) since we need working writes to test sync
 - (b) Fix this on the task-tracking-ios-support branch first, then return to the audit
 
@@ -105,6 +112,7 @@ The request is for tests that verify iOS↔desktop sync for folders, projects, n
 - **No iOS↔Desktop cross-platform tests** exist
 
 For iOS↔desktop sync tests, I propose:
+
 1. **Unit tests in `packages/shared/src/__tests__/`** that test the ios-bridge functions write data readable by desktop's `parseLogFile`/`readLogRecord`
 2. **Unit tests** that test desktop-written log files are readable by ios-bridge's `applyLogFile`/`applyMultipleLogFiles`
 3. **Round-trip tests** that write from one side and read from the other for all item types
@@ -125,23 +133,24 @@ have it use the bridge instead. I'd rather have one implementation than two when
 
 ### Automated Testing
 
-| Strategy | Tests | Status |
-|---|---|---|
-| Unit Tests (ios-bridge write functions) | `ios-bridge-log-format.test.ts` - verify bridge creates correct binary format | To Do |
-| Unit Tests (cross-platform round-trip) | `ios-desktop-sync.test.ts` - write on one side, read on other | To Do |
-| Unit Tests (per-item-type sync) | `ios-desktop-folder-sync.test.ts`, `ios-desktop-project-sync.test.ts`, `ios-desktop-note-sync.test.ts`, `ios-desktop-task-sync.test.ts` | To Do |
-| CRDT Inspection | Validate CRDT files written by ios-bridge match format spec | To Do |
-| Existing iOS Tests | Run `ci-local.sh` to ensure no regressions | To Do |
+| Strategy                                | Tests                                                                                                                                   | Status |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Unit Tests (ios-bridge write functions) | `ios-bridge-log-format.test.ts` - verify bridge creates correct binary format                                                           | To Do  |
+| Unit Tests (cross-platform round-trip)  | `ios-desktop-sync.test.ts` - write on one side, read on other                                                                           | To Do  |
+| Unit Tests (per-item-type sync)         | `ios-desktop-folder-sync.test.ts`, `ios-desktop-project-sync.test.ts`, `ios-desktop-note-sync.test.ts`, `ios-desktop-task-sync.test.ts` | To Do  |
+| CRDT Inspection                         | Validate CRDT files written by ios-bridge match format spec                                                                             | To Do  |
+| Existing iOS Tests                      | Run `ci-local.sh` to ensure no regressions                                                                                              | To Do  |
 
 ### Manual Verification
 
-| Check | Why Manual? | Status |
-|---|---|---|
-| End-to-end iOS↔desktop sync on real devices | Requires actual iOS device/simulator + desktop app running simultaneously, can't be fully automated in CI | To Do |
+| Check                                       | Why Manual?                                                                                               | Status |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------ |
+| End-to-end iOS↔desktop sync on real devices | Requires actual iOS device/simulator + desktop app running simultaneously, can't be fully automated in CI | To Do  |
 
 ### Verification Checklist
 
 Before marking feature complete:
+
 - [ ] All automated tests pass
 - [ ] CI passes (format, lint, typecheck, test)
 - [ ] Manual checks completed (if any)
