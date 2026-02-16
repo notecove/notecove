@@ -1,0 +1,154 @@
+# iOS Sync Audit - Implementation Plan
+
+**Overall Progress:** `22%`
+
+**Original Prompt:** [PROMPT.md](./PROMPT.md)
+
+**Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
+
+**Verification Strategy:** [VERIFICATION.md](./VERIFICATION.md)
+
+## Summary
+
+This audit found a critical bug: the iOS bridge is missing `createLogFileFromUpdate` and `createLogRecordFromUpdate` functions, causing all iOS CRDT writes (notes, tasks, folders) to silently fail. This explains why iOS→desktop sync is broken. The plan fixes this, migrates Projects to use the bridge (eliminating duplicate binary encoding), and adds multiprocess iOS simulator + Electron E2E tests.
+
+## Tasks
+
+### Phase 1: Fix Missing Bridge Functions
+
+- [x] 🟩 **Step 1: Add `createLogFileFromUpdate` and `createLogRecordFromUpdate` to ios-bridge**
+  - [x] 🟩 Create `packages/shared/src/ios-bridge/log-format-operations.ts` with both functions
+  - [x] 🟩 `createLogFileFromUpdate(updateBase64, timestamp, sequence)` → returns base64 of header + single record
+  - [x] 🟩 `createLogRecordFromUpdate(updateBase64, timestamp, sequence)` → returns base64 of single record (no header)
+  - [x] 🟩 Export both from `ios-bridge/index.ts` bridge object
+  - [x] 🟩 Write unit test `packages/shared/src/ios-bridge/__tests__/log-format-operations.test.ts` (10 tests, all passing)
+  - [x] 🟩 Rebuild ios-bridge bundle (`pnpm --filter @notecove/shared build:ios-bridge`)
+  - [x] 🟩 Verify functions appear in `ios-bridge-bundle.js` (lines 14426, 14436, exported at 14556-14557)
+  - [x] 🟩 Update PLAN.md
+
+- [x] 🟩 **Step 2: Migrate Projects Swift code to use bridge functions**
+  - [x] 🟩 Replace native binary encoding in `CRDTManager+Projects.swift:saveProjectUpdate()` with bridge calls
+  - [x] 🟩 Use `appendToLogFile()` and `createNewLogFile()` from `CRDTManager+FileIO.swift` (same as folders)
+  - [x] 🟩 Remove `getOrCreateProjectsLogFile()` (no longer needed—FileIO handles this)
+  - [x] 🟩 iOS build succeeds; iOS unit tests pass (pre-existing failures only, unrelated to this change)
+  - [x] 🟩 Update PLAN.md
+
+### Phase 2: Unit Tests for Bridge Write Functions
+
+- [ ] 🟥 **Step 3: Cross-platform round-trip unit tests**
+  - [ ] 🟥 Write `packages/shared/src/ios-bridge/__tests__/cross-platform-log-format.test.ts`
+  - [ ] 🟥 Test: `createLogFileFromUpdate` output is parseable by `parseLogFile` from binary-format.ts
+  - [ ] 🟥 Test: `createLogRecordFromUpdate` output is parseable by `readLogRecord` from binary-format.ts
+  - [ ] 🟥 Test: Records written by desktop's `writeLogRecord` can be applied by ios-bridge `applyLogFile`
+  - [ ] 🟥 Test: Round-trip for notes, tasks, folders, projects (all item types)
+  - [ ] 🟥 Test: Multiple records in a single log file
+  - [ ] 🟥 Test: Log file with termination sentinel
+  - [ ] 🟥 Run tests, ensure all pass
+  - [ ] 🟥 Update PLAN.md
+
+### Phase 3: Multiprocess iOS↔Desktop E2E Sync Tests
+
+- [ ] 🟥 **Step 4: Extend iOS test infrastructure for full E2E**
+  - [ ] 🟥 Enhance `ios-app-controller.ts` if needed for bidirectional sync testing
+  - [ ] 🟥 Enhance `ios-simulator.ts` to cover folders, projects, notes (currently only tasks)
+  - [ ] 🟥 Add note/folder/project CRDT creation helpers (like existing `createTaskDoc`/`writeTaskCRDTLog`)
+  - [ ] 🟥 Update PLAN.md
+
+- [ ] 🟥 **Step 5: iOS↔Desktop folder sync E2E tests**
+  - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-folder-sync.spec.ts`
+  - [ ] 🟥 Test: Desktop creates folder → iOS simulator reads it from shared SD
+  - [ ] 🟥 Test: iOS simulator creates folder → Desktop reads it
+  - [ ] 🟥 Test: Desktop renames folder → iOS simulator sees rename
+  - [ ] 🟥 Test: iOS simulator deletes folder → Desktop sees deletion
+  - [ ] 🟥 Run tests, ensure all pass
+  - [ ] 🟥 Update PLAN.md
+
+- [ ] 🟥 **Step 6: iOS↔Desktop project sync E2E tests**
+  - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-project-sync.spec.ts`
+  - [ ] 🟥 Test: Desktop creates project → iOS simulator reads it from shared SD
+  - [ ] 🟥 Test: iOS simulator creates project → Desktop reads it
+  - [ ] 🟥 Test: Project metadata (states, types) sync bidirectionally
+  - [ ] 🟥 Run tests, ensure all pass
+  - [ ] 🟥 Update PLAN.md
+
+- [ ] 🟥 **Step 7: iOS↔Desktop note sync E2E tests**
+  - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-note-sync.spec.ts`
+  - [ ] 🟥 Test: Desktop creates note → iOS simulator reads it from shared SD
+  - [ ] 🟥 Test: iOS simulator creates note → Desktop reads it
+  - [ ] 🟥 Test: Desktop edits note → iOS simulator sees updated content
+  - [ ] 🟥 Test: iOS simulator edits note → Desktop sees updated content
+  - [ ] 🟥 Test: Note moves between folders sync bidirectionally
+  - [ ] 🟥 Run tests, ensure all pass
+  - [ ] 🟥 Update PLAN.md
+
+- [ ] 🟥 **Step 8: iOS↔Desktop task sync E2E tests**
+  - [ ] 🟥 Create `packages/desktop/e2e/ios-desktop-task-sync.spec.ts`
+  - [ ] 🟥 Test: Desktop creates task → iOS simulator reads it from shared SD
+  - [ ] 🟥 Test: iOS simulator creates task → Desktop reads it
+  - [ ] 🟥 Test: Task field updates (title, state, priority, type) sync bidirectionally
+  - [ ] 🟥 Test: Task soft-delete syncs bidirectionally
+  - [ ] 🟥 Run tests, ensure all pass
+  - [ ] 🟥 Update PLAN.md
+
+### Phase 4: Final Verification
+
+- [ ] 🟥 **Step 9: Run full CI and verify**
+  - [ ] 🟥 Run all unit tests
+  - [ ] 🟥 Run iOS unit tests
+  - [ ] 🟥 Run new E2E sync tests
+  - [ ] 🟥 Code review
+  - [ ] 🟥 Update PLAN.md with final status
+
+## Plan Critique (Phase 3)
+
+### Ordering
+Steps are correctly ordered: bridge functions (1) before migration (2) before round-trip tests (3) before E2E tests (5-8). Infrastructure (4) before E2E. No circular dependencies.
+
+### Feedback Loop
+After Step 1 we can rebuild the bundle and run a targeted iOS test to verify writes work. Step 3 gives automated verification before the heavy E2E work. Good fast feedback.
+
+### Debug Tools
+Existing `CRDTInspector` utility is available for debugging sync issues in E2E tests. No new debug tools needed.
+
+### Architecture Clarification: "Multiprocess" E2E Tests
+The existing test infrastructure has two patterns:
+1. **`ios-simulator.ts`** (Node.js) - Simulates iOS by writing CRDT files in the same binary format. Tests desktop's ability to read iOS-originated data. Does NOT run the actual iOS app.
+2. **`ios-app-controller.ts`** (Node.js + xcrun simctl) - Launches the ACTUAL iOS app in a simulator, points it at a shared SD via symlink, and checks results on disk.
+
+For true multiprocess iOS↔Desktop tests, we use pattern #2: the real iOS app in the simulator and a real Electron app, both pointed at the same shared SD directory. The limitation is that `ios-app-controller.ts` can only trigger coarse actions (launch, terminate, refresh) and check files on disk—it can't drive fine-grained UI actions. Tests must rely on the app's background sync polling.
+
+However, pattern #1 (ios-simulator.ts) already covers the "iOS writes → Desktop reads" direction well, and we can extend it for notes/folders/projects. For "Desktop writes → iOS reads", we'd need the iOS app running in simulator and verifying via CRDT inspection of the SD.
+
+The plan uses BOTH patterns:
+- **Steps 5-8**: Use `ios-simulator.ts` (extended for all item types) for the iOS→Desktop direction, and `ios-app-controller.ts` for the Desktop→iOS direction where feasible
+- If the iOS simulator app approach proves unreliable for verification, fall back to CRDT inspection of the shared SD (verifying the files are correct, which is what matters for sync)
+
+### Missing Items Identified
+- Step 1 should explicitly include copying the rebuilt bundle to the iOS project
+- Step 2 needs to verify that the FileIO `findAppendableLogFile` approach works for Projects (Projects currently always reuses one file per instance)
+
+### Risk Assessment
+- `ios-app-controller.ts` has limited control over the iOS app. Background sync timing may be unreliable. Tests should use generous timeouts and retry assertions.
+- The iOS app must be buildable for the simulator for `ios-app-controller.ts` to work. Build failures would block E2E tests.
+
+## Design Compliance
+
+### Documents Checked
+
+- `ADR/storage/format-design.md` - Log file binary format (NCLG, varint, timestamps)
+- `ADR/storage/supplemental.md` - File naming, directory structure
+- `ADR/testing/README.md` - Testing strategy selection
+- `ADR/testing/crdt-inspection.md` - CRDT file inspection
+- `ADR/testing/ios-testing.md` - iOS XCTest patterns
+- `ADR/testing/multi-instance.md` - Multi-instance testing patterns
+
+### Compliance Status
+
+- Bridge functions will use `binary-format.ts` directly, ensuring format compliance by construction
+- E2E tests will use existing `ios-simulator.ts` and `ios-app-controller.ts` infrastructure
+- Directory structure compliance already verified in audit (Finding 4)
+- Snapshot format compliance already verified in audit (Finding 3)
+
+## Deferred Items
+
+- None

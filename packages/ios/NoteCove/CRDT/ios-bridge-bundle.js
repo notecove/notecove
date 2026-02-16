@@ -10738,6 +10738,15 @@ ${err2.toString()}`);
     }
     return { value, bytesRead };
   }
+  function writeLogHeader() {
+    const header = new Uint8Array(LOG_HEADER_SIZE);
+    header[0] = 78;
+    header[1] = 67;
+    header[2] = 76;
+    header[3] = 71;
+    header[4] = LOG_VERSION;
+    return header;
+  }
   function readLogHeader(buffer) {
     if (buffer.length < LOG_HEADER_SIZE) {
       return {
@@ -10816,6 +10825,20 @@ ${err2.toString()}`);
       complete: status === SNAPSHOT_STATUS_COMPLETE
     };
   }
+  function encodeTimestamp(timestamp) {
+    const buffer = new Uint8Array(8);
+    const high = Math.floor(timestamp / 4294967296);
+    const low = timestamp >>> 0;
+    buffer[0] = high >>> 24 & 255;
+    buffer[1] = high >>> 16 & 255;
+    buffer[2] = high >>> 8 & 255;
+    buffer[3] = high & 255;
+    buffer[4] = low >>> 24 & 255;
+    buffer[5] = low >>> 16 & 255;
+    buffer[6] = low >>> 8 & 255;
+    buffer[7] = low & 255;
+    return buffer;
+  }
   function decodeTimestamp(buffer, offset) {
     if (buffer.length < offset + 8) {
       throw new Error("Buffer too short to read timestamp");
@@ -10823,6 +10846,25 @@ ${err2.toString()}`);
     const high = buffer[offset] << 24 | buffer[offset + 1] << 16 | buffer[offset + 2] << 8 | buffer[offset + 3];
     const low = buffer[offset + 4] << 24 | buffer[offset + 5] << 16 | buffer[offset + 6] << 8 | buffer[offset + 7];
     return (high >>> 0) * 4294967296 + (low >>> 0);
+  }
+  function writeLogRecord(timestamp, sequence, data) {
+    const timestampBytes = encodeTimestamp(timestamp);
+    const sequenceBytes = encodeVarint(sequence);
+    const payloadLength = timestampBytes.length + sequenceBytes.length + data.length;
+    const lengthBytes = encodeVarint(payloadLength);
+    const record = new Uint8Array(lengthBytes.length + payloadLength);
+    let offset = 0;
+    record.set(lengthBytes, offset);
+    offset += lengthBytes.length;
+    record.set(timestampBytes, offset);
+    offset += timestampBytes.length;
+    record.set(sequenceBytes, offset);
+    offset += sequenceBytes.length;
+    record.set(data, offset);
+    return record;
+  }
+  function writeTerminationSentinel() {
+    return new Uint8Array([0]);
   }
   function readLogRecord(buffer, offset) {
     const lengthResult = decodeVarint(buffer, offset);
@@ -10911,6 +10953,24 @@ ${err2.toString()}`);
       entries,
       bytesRead: pos - offset
     };
+  }
+  function createLogFile(records, terminated = false) {
+    const parts = [];
+    parts.push(writeLogHeader());
+    for (const record of records) {
+      parts.push(writeLogRecord(record.timestamp, record.sequence, record.data));
+    }
+    if (terminated) {
+      parts.push(writeTerminationSentinel());
+    }
+    const totalSize = parts.reduce((sum, part) => sum + part.length, 0);
+    const result = new Uint8Array(totalSize);
+    let offset = 0;
+    for (const part of parts) {
+      result.set(part, offset);
+      offset += part.length;
+    }
+    return result;
   }
   function parseLogFile(buffer) {
     const header = readLogHeader(buffer);
@@ -14362,6 +14422,28 @@ ${err2.toString()}`);
     }
   }
 
+  // src/ios-bridge/log-format-operations.ts
+  function createLogFileFromUpdate(updateBase64, timestamp, sequence) {
+    try {
+      const updateData = base64ToUint8Array(updateBase64);
+      const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
+      return uint8ArrayToBase64(logFile);
+    } catch (e) {
+      console.error("[ios-bridge] createLogFileFromUpdate error:", e);
+      return "";
+    }
+  }
+  function createLogRecordFromUpdate(updateBase64, timestamp, sequence) {
+    try {
+      const updateData = base64ToUint8Array(updateBase64);
+      const record = writeLogRecord(timestamp, sequence, updateData);
+      return uint8ArrayToBase64(record);
+    } catch (e) {
+      console.error("[ios-bridge] createLogRecordFromUpdate error:", e);
+      return "";
+    }
+  }
+
   // src/ios-bridge/index.ts
   var bridge = {
     // ==================== Note Operations ====================
@@ -14470,6 +14552,9 @@ ${err2.toString()}`);
     getFolderPathForNote,
     getRecentlyDeletedFolderId,
     isRecentlyDeletedFolder,
+    // ==================== Log Format Operations ====================
+    createLogFileFromUpdate,
+    createLogRecordFromUpdate,
     // ==================== Zstd Operations ====================
     decompressZstd,
     isZstdCompressed,

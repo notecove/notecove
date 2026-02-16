@@ -29,6 +29,7 @@ import * as snapshotOperations from './snapshot-operations.js';
 import * as utilityOperations from './utility-operations.js';
 import * as zstdOperations from './zstd-operations.js';
 import * as pollingOperations from './polling-operations.js';
+import * as logFormatOperations from './log-format-operations.js';
 
 // Import state for internal access
 import {
@@ -156,6 +157,10 @@ const bridge = {
   getFolderPathForNote: utilityOperations.getFolderPathForNote,
   getRecentlyDeletedFolderId: utilityOperations.getRecentlyDeletedFolderId,
   isRecentlyDeletedFolder: utilityOperations.isRecentlyDeletedFolder,
+
+  // ==================== Log Format Operations ====================
+  createLogFileFromUpdate: logFormatOperations.createLogFileFromUpdate,
+  createLogRecordFromUpdate: logFormatOperations.createLogRecordFromUpdate,
 
   // ==================== Zstd Operations ====================
   decompressZstd: zstdOperations.decompressZstd,

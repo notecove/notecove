@@ -649,10 +649,15 @@ extension CRDTManager {
 
     // MARK: - Private Helpers
 
-    /// Save a project update to the log file
-    /// Uses the desktop-compatible format: projects/logs/{profileId}.{instanceId}.{timestamp}.crdtlog
+    /// Save a project update to the log file using the JS bridge for binary format encoding.
+    /// Uses the same appendToLogFile/createNewLogFile path as folders, notes, and tasks.
+    /// Directory format: projects/logs/{profileId}.{instanceId}.{timestamp}.crdtlog
     private func saveProjectUpdate(sdId: String, updateBase64: String) throws {
         NSLog("[CRDTManager+Projects] saveProjectUpdate called for SD: \(sdId)")
+
+        guard isInitialized, bridge != nil else {
+            throw CRDTError.bridgeNotInitialized
+        }
 
         guard let activeDir = storageManager.activeDirectory,
               let storageURL = activeDir.url else {
@@ -660,116 +665,44 @@ extension CRDTManager {
             throw CRDTError.parseError("No active storage directory")
         }
 
-        // Get profile and instance IDs for filename
         let profileId = ProfileID.shared.id
         let instanceId = InstanceID.shared.id
+        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
         // Create logs directory if needed
         let logsDir = storageURL.appendingPathComponent("projects").appendingPathComponent("logs")
-        if !FileManager.default.fileExists(atPath: logsDir.path) {
-            try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
-        }
-
-        // Find or create current log file using desktop format: {profileId}.{instanceId}.{timestamp}.crdtlog
-        let logFile = try getOrCreateProjectsLogFile(in: logsDir, profileId: profileId, instanceId: instanceId)
-        NSLog("[CRDTManager+Projects] Log file path: \(logFile.path)")
-
-        // Decode base64
-        guard let updateData = Data(base64Encoded: updateBase64) else {
-            NSLog("[CRDTManager+Projects] ERROR: Invalid base64")
-            throw CRDTError.invalidBase64
-        }
-        NSLog("[CRDTManager+Projects] Decoded update data: \(updateData.count) bytes")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
         // Generate sequence number
-        NSLog("[CRDTManager+Projects] Getting sequence number...")
         let sequence = ActivityLogger.shared.getNextSequenceNumber(itemType: .project, itemId: sdId)
         NSLog("[CRDTManager+Projects] Sequence number: \(sequence)")
 
-        // Open file for appending (getOrCreateProjectsLogFile handles header creation)
-        let fileHandle = try FileHandle(forUpdating: logFile)
-        try fileHandle.seekToEnd()
+        // Try to find an existing appendable log file, or create a new one
+        if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
+            try appendToLogFile(
+                at: appendableFile,
+                updateBase64: updateBase64,
+                timestamp: timestamp,
+                sequence: sequence
+            )
+        } else {
+            try createNewLogFile(
+                in: logsDir,
+                profileId: profileId,
+                instanceId: instanceId,
+                timestamp: timestamp,
+                updateBase64: updateBase64,
+                sequence: sequence
+            )
 
-        // Build record
-        var record = Data()
-
-        let timestamp = UInt64(Date().timeIntervalSince1970 * 1000)
-        var timestampBigEndian = timestamp.bigEndian
-
-        var payload = Data()
-        payload.append(Data(bytes: &timestampBigEndian, count: 8))
-
-        // Encode sequence as varint
-        var seq: UInt = UInt(sequence)
-        repeat {
-            var byte = UInt8(seq & 0x7F)
-            seq >>= 7
-            if seq != 0 {
-                byte |= 0x80
-            }
-            payload.append(byte)
-        } while seq != 0
-
-        payload.append(updateData)
-
-        // Encode payload length as varint
-        var length: UInt = UInt(payload.count)
-        repeat {
-            var byte = UInt8(length & 0x7F)
-            length >>= 7
-            if length != 0 {
-                byte |= 0x80
-            }
-            record.append(byte)
-        } while length != 0
-
-        record.append(payload)
-
-        NSLog("[CRDTManager+Projects] Writing record (\(record.count) bytes)...")
-        try fileHandle.write(contentsOf: record)
-        try fileHandle.close()
-        NSLog("[CRDTManager+Projects] Wrote and closed log file")
+            // Compress any finished log files (rotation)
+            compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
+        }
 
         // Record activity
         ActivityLogger.shared.recordActivity(itemType: .project, itemId: sdId, sequenceNumber: sequence)
 
         NSLog("[CRDTManager+Projects] ✅ Saved project update to log file (sequence: \(sequence))")
-    }
-
-    /// Get or create a log file for projects using desktop-compatible format
-    /// Returns existing log file for this instance or creates new one
-    private func getOrCreateProjectsLogFile(in logsDir: URL, profileId: String, instanceId: String) throws -> URL {
-        // Look for existing log file from this instance
-        let prefix = "\(profileId).\(instanceId)."
-        let contents = try FileManager.default.contentsOfDirectory(atPath: logsDir.path)
-        let existingFile = contents
-            .filter { $0.hasPrefix(prefix) && $0.hasSuffix(".crdtlog") }
-            .sorted()
-            .last
-
-        if let existingFile = existingFile {
-            return logsDir.appendingPathComponent(existingFile)
-        }
-
-        // Create new log file with timestamp
-        let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-        let filename = "\(profileId).\(instanceId).\(timestamp).crdtlog"
-        let logFile = logsDir.appendingPathComponent(filename)
-
-        // Create file with header
-        FileManager.default.createFile(atPath: logFile.path, contents: nil)
-        let fileHandle = try FileHandle(forWritingTo: logFile)
-
-        var header = Data()
-        let magic: UInt32 = 0x4E434C47 // "NCLG"
-        var magicBigEndian = magic.bigEndian
-        header.append(Data(bytes: &magicBigEndian, count: 4))
-        header.append(0x01) // version
-        try fileHandle.write(contentsOf: header)
-        try fileHandle.close()
-
-        NSLog("[CRDTManager+Projects] Created new log file: \(filename)")
-        return logFile
     }
 
 }
