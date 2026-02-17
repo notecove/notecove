@@ -11138,6 +11138,7 @@ ${err2.toString()}`);
         return "high";
       case "fast-path-handoff":
       case "full-repoll":
+      case "startup-verification":
         return "normal";
     }
   }
@@ -11430,6 +11431,17 @@ ${err2.toString()}`);
         case "recent-edit": {
           const elapsed = Date.now() - entry.addedAt;
           return elapsed > this.settings.recentEditWindowMs;
+        }
+        case "startup-verification": {
+          if (entry.expectedSequences.size === 0) {
+            return true;
+          }
+          for (const instanceId of entry.expectedSequences.keys()) {
+            if (!entry.caughtUpSequences?.has(instanceId)) {
+              return false;
+            }
+          }
+          return true;
         }
       }
     }
@@ -12527,6 +12539,7 @@ ${err2.toString()}`);
         boards: boards.map((b) => ({
           id: b.id,
           name: b.name,
+          boardType: b.boardType,
           columns: b.columns.map((c) => ({
             id: c.id,
             name: c.name,
@@ -12826,6 +12839,69 @@ ${err2.toString()}`);
       metadataMap.set("deleted", false);
       metadataMap.set("modified", Date.now());
     });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function addBoard(sdId, projectId, board) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    projectsDoc.addBoard(projectId, board);
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function updateBoard(sdId, projectId, boardId, updates) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    projectsDoc.updateBoard(projectId, boardId, updates);
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function removeBoard(sdId, projectId, boardId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    projectsDoc.removeBoard(projectId, boardId);
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function addBoardColumn(sdId, projectId, boardId, column) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    projectsDoc.addColumn(projectId, boardId, column);
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function updateBoardColumn(sdId, projectId, boardId, columnId, updates) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    projectsDoc.updateColumn(projectId, boardId, columnId, updates);
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function removeBoardColumn(sdId, projectId, boardId, columnId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    projectsDoc.removeColumn(projectId, boardId, columnId);
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function reorderBoardColumns(sdId, projectId, boardId, columnIds) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    projectsDoc.reorderColumns(projectId, boardId, columnIds);
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13135,6 +13211,34 @@ ${err2.toString()}`);
       blockerIds: blockers ? blockers.toArray() : [],
       discoveredFromIds: discoveredFrom ? discoveredFrom.toArray() : []
     };
+  }
+  function updateTaskBoardPosition(noteId, boardId, columnId, position) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.updateBoardPosition(boardId, { columnId, position });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function removeTaskBoardPosition(noteId, boardId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.updateBoardPosition(boardId, null);
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function extractTaskBoardPositions(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const meta = noteDoc.getMetadata();
+    return meta.boardPositions ?? {};
   }
 
   // src/ios-bridge/comment-serialization.ts
@@ -14610,6 +14714,15 @@ ${err2.toString()}`);
     restoreProject,
     closeProjectsDoc,
     getProjectsVectorClock,
+    // Board CRUD
+    addBoard,
+    updateBoard,
+    removeBoard,
+    // Column CRUD
+    addBoardColumn,
+    updateBoardColumn,
+    removeBoardColumn,
+    reorderBoardColumns,
     // ==================== Task Operations ====================
     extractTaskInfo,
     updateTaskTitle,
@@ -14623,6 +14736,10 @@ ${err2.toString()}`);
     addDiscoveredFromTask,
     removeDiscoveredFromTask,
     getTaskRelationships,
+    // Task Board Position Operations
+    updateTaskBoardPosition,
+    removeTaskBoardPosition,
+    extractTaskBoardPositions,
     // ==================== Comment Operations ====================
     getCommentThreads,
     getCommentReplies,

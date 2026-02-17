@@ -5,7 +5,7 @@ import GRDB
 
 /// Database schema version
 /// Matches desktop schema for compatibility
-let schemaVersion = 12
+let schemaVersion = 13
 
 // MARK: - Note Record
 
@@ -399,6 +399,92 @@ struct ProjectTypeRecord: Codable, FetchableRecord, PersistableRecord, Identifia
 
     enum Columns: String, ColumnExpression {
         case id, projectId = "project_id", name, icon, order
+    }
+}
+
+// MARK: - Project Board Record
+
+/// Project Kanban board configuration cache
+struct ProjectBoardRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String
+    var projectId: String
+    var name: String
+    var boardType: String
+    var sortOrder: Int
+
+    static let databaseTableName = "project_boards"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case projectId = "project_id"
+        case name
+        case boardType = "board_type"
+        case sortOrder = "sort_order"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, projectId = "project_id", name
+        case boardType = "board_type", sortOrder = "sort_order"
+    }
+}
+
+// MARK: - Project Board Column Record
+
+/// Project Kanban board column configuration cache
+struct ProjectBoardColumnRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String
+    var boardId: String
+    var projectId: String
+    var name: String
+    var sortOrder: Int
+    var color: String?
+    var stateId: String?
+    var filterJson: String?
+
+    static let databaseTableName = "project_board_columns"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case boardId = "board_id"
+        case projectId = "project_id"
+        case name
+        case sortOrder = "sort_order"
+        case color
+        case stateId = "state_id"
+        case filterJson = "filter_json"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, boardId = "board_id", projectId = "project_id"
+        case name, sortOrder = "sort_order", color
+        case stateId = "state_id", filterJson = "filter_json"
+    }
+}
+
+// MARK: - Task Board Position Record
+
+/// Task position within a Kanban board column
+struct TaskBoardPositionRecord: Codable, FetchableRecord, PersistableRecord {
+    var taskId: String
+    var boardId: String
+    var projectId: String
+    var columnId: String
+    var position: Double
+
+    static let databaseTableName = "task_board_positions"
+
+    enum CodingKeys: String, CodingKey {
+        case taskId = "task_id"
+        case boardId = "board_id"
+        case projectId = "project_id"
+        case columnId = "column_id"
+        case position
+    }
+
+    enum Columns: String, ColumnExpression {
+        case taskId = "task_id", boardId = "board_id"
+        case projectId = "project_id", columnId = "column_id"
+        case position
     }
 }
 

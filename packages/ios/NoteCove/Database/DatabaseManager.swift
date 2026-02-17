@@ -119,6 +119,11 @@ final class DatabaseManager: ObservableObject {
             try self.migrateProjectsSyncStateToVectorClock(in: db)
         }
 
+        // Migration 10: Add Kanban board tables (project_boards, project_board_columns, task_board_positions)
+        migrator.registerMigration("v10_kanban_boards") { db in
+            try self.createKanbanBoardTables(in: db)
+        }
+
         try migrator.migrate(dbPool)
     }
 
@@ -548,6 +553,47 @@ final class DatabaseManager: ObservableObject {
             )
         """)
         NSLog("🔄 [DatabaseManager] Migration v9: Migrated projects_sync_state to vector_clock schema")
+    }
+
+    /// Create Kanban board tables for v10 migration
+    nonisolated private func createKanbanBoardTables(in db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS project_boards (
+                id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                board_type TEXT NOT NULL DEFAULT 'state-based',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (project_id, id)
+            )
+        """)
+
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS project_board_columns (
+                id TEXT NOT NULL,
+                board_id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                color TEXT,
+                state_id TEXT,
+                filter_json TEXT,
+                PRIMARY KEY (project_id, board_id, id)
+            )
+        """)
+
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS task_board_positions (
+                task_id TEXT NOT NULL,
+                board_id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                column_id TEXT NOT NULL,
+                position REAL NOT NULL DEFAULT 0,
+                PRIMARY KEY (task_id, board_id)
+            )
+        """)
+
+        NSLog("🔄 [DatabaseManager] Migration v10: Created Kanban board tables")
     }
 
     // MARK: - Note Operations
@@ -1265,7 +1311,35 @@ final class DatabaseManager: ObservableObject {
                 try typeRecord.insert(db)
             }
 
-            NSLog("✅ [DatabaseManager] Saved \(project.states.count) states and \(project.types.count) types for project '\(project.name)'")
+            // Save boards (delete existing and re-insert)
+            try db.execute(sql: "DELETE FROM project_board_columns WHERE project_id = ?", arguments: [project.id])
+            try db.execute(sql: "DELETE FROM project_boards WHERE project_id = ?", arguments: [project.id])
+            for (index, board) in project.boards.enumerated() {
+                let boardRecord = ProjectBoardRecord(
+                    id: board.id,
+                    projectId: project.id,
+                    name: board.name,
+                    boardType: board.boardType,
+                    sortOrder: index
+                )
+                try boardRecord.insert(db)
+
+                for column in board.columns {
+                    let colRecord = ProjectBoardColumnRecord(
+                        id: column.id,
+                        boardId: board.id,
+                        projectId: project.id,
+                        name: column.name,
+                        sortOrder: column.order,
+                        color: column.color,
+                        stateId: column.stateId,
+                        filterJson: column.filter
+                    )
+                    try colRecord.insert(db)
+                }
+            }
+
+            NSLog("✅ [DatabaseManager] Saved \(project.states.count) states, \(project.types.count) types, \(project.boards.count) boards for project '\(project.name)'")
         }
     }
 
@@ -1310,6 +1384,68 @@ final class DatabaseManager: ObservableObject {
                 icon: $0.icon,
                 order: $0.order
             )}
+        }
+    }
+
+    /// Fetch boards for a project
+    func getProjectBoards(projectId: String) throws -> [KanbanBoardConfig] {
+        try pool.read { db in
+            let boardRecords = try ProjectBoardRecord
+                .filter(ProjectBoardRecord.Columns.projectId == projectId)
+                .order(ProjectBoardRecord.Columns.sortOrder.asc)
+                .fetchAll(db)
+
+            return try boardRecords.map { boardRecord in
+                let columns = try ProjectBoardColumnRecord
+                    .filter(ProjectBoardColumnRecord.Columns.boardId == boardRecord.id)
+                    .filter(ProjectBoardColumnRecord.Columns.projectId == projectId)
+                    .order(ProjectBoardColumnRecord.Columns.sortOrder.asc)
+                    .fetchAll(db)
+
+                return KanbanBoardConfig(
+                    id: boardRecord.id,
+                    name: boardRecord.name,
+                    boardType: boardRecord.boardType,
+                    columns: columns.map { col in
+                        KanbanColumnConfig(
+                            id: col.id,
+                            name: col.name,
+                            stateId: col.stateId,
+                            filter: col.filterJson,
+                            color: col.color,
+                            order: col.sortOrder
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    /// Save a task board position
+    func saveTaskBoardPosition(_ position: TaskBoardPositionRecord) throws {
+        try pool.write { db in
+            try position.save(db)
+        }
+    }
+
+    /// Remove a task board position
+    func removeTaskBoardPosition(taskId: String, boardId: String) throws {
+        try pool.write { db in
+            try db.execute(
+                sql: "DELETE FROM task_board_positions WHERE task_id = ? AND board_id = ?",
+                arguments: [taskId, boardId]
+            )
+        }
+    }
+
+    /// Get all task board positions for a board
+    func getTaskBoardPositions(projectId: String, boardId: String) throws -> [TaskBoardPositionRecord] {
+        try pool.read { db in
+            try TaskBoardPositionRecord
+                .filter(TaskBoardPositionRecord.Columns.projectId == projectId)
+                .filter(TaskBoardPositionRecord.Columns.boardId == boardId)
+                .order(TaskBoardPositionRecord.Columns.position.asc)
+                .fetchAll(db)
         }
     }
 

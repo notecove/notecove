@@ -7,6 +7,7 @@
 
 import * as Y from 'yjs';
 import type { TaskInfo } from './types.js';
+import type { TaskBoardPosition } from '../types.js';
 import { uint8ArrayToBase64 } from './utils.js';
 import { openNotes, openProjectsDocs } from './state.js';
 import { normalizeUuid } from '../utils/index.js';
@@ -497,4 +498,74 @@ export function getTaskRelationships(noteId: string): {
     blockerIds: blockers ? blockers.toArray() : [],
     discoveredFromIds: discoveredFrom ? discoveredFrom.toArray() : [],
   };
+}
+
+// ==================== Board Position Operations ====================
+
+/**
+ * Update a task's position on a specific board.
+ *
+ * @param noteId - The task/note ID
+ * @param boardId - The board ID
+ * @param columnId - The column to place the task in
+ * @param position - Fractional position within the column
+ * @returns Object with updateBase64 for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function updateTaskBoardPosition(
+  noteId: string,
+  boardId: string,
+  columnId: string,
+  position: number
+): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  noteDoc.updateBoardPosition(boardId, { columnId, position });
+
+  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const updateBase64 = uint8ArrayToBase64(update);
+
+  return { updateBase64 };
+}
+
+/**
+ * Remove a task's position from a specific board.
+ *
+ * @param noteId - The task/note ID
+ * @param boardId - The board ID to remove position from
+ * @returns Object with updateBase64 for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function removeTaskBoardPosition(noteId: string, boardId: string): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  noteDoc.updateBoardPosition(boardId, null);
+
+  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const updateBase64 = uint8ArrayToBase64(update);
+
+  return { updateBase64 };
+}
+
+/**
+ * Extract all board positions for a task.
+ *
+ * @param noteId - The task/note ID
+ * @returns Record mapping boardId to {columnId, position}
+ * @throws Error if note is not open
+ */
+export function extractTaskBoardPositions(noteId: string): Record<string, TaskBoardPosition> {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  const meta = noteDoc.getMetadata();
+  return meta.boardPositions ?? {};
 }

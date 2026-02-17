@@ -351,6 +351,70 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(afterCount, beforeCount - 1, "Type count should decrease by 1")
     }
 
+    // MARK: - Board Parsing Tests
+
+    func testCreateProjectWithBoard_ParsesBoardType() throws {
+        try initializeProjectsDoc()
+        // Create project with a state-based board by calling the bridge directly
+        let projectId = try crdtManager.createProjectWithBoard(
+            sdId: sdId,
+            name: "Board Test",
+            slugPrefix: "BRD",
+            boardName: "Main Board",
+            boardType: "state-based"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+        XCTAssertNotNil(project, "Project should exist")
+
+        XCTAssertFalse(project!.boards.isEmpty, "Project should have boards")
+        let board = project!.boards.first!
+        XCTAssertEqual(board.name, "Main Board")
+        XCTAssertEqual(board.boardType, "state-based")
+    }
+
+    func testCreateProjectWithBoard_ParsesColumns() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProjectWithBoard(
+            sdId: sdId,
+            name: "Column Test",
+            slugPrefix: "COL",
+            boardName: "Test Board",
+            boardType: "state-based"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+        XCTAssertNotNil(project, "Project should exist")
+
+        let board = project!.boards.first!
+        // Board should have columns matching the default states (todo, in-progress, done)
+        XCTAssertGreaterThanOrEqual(board.columns.count, 3, "Board should have at least 3 columns")
+
+        // Verify columns have proper fields
+        let firstCol = board.columns.first!
+        XCTAssertFalse(firstCol.id.isEmpty, "Column should have an ID")
+        XCTAssertFalse(firstCol.name.isEmpty, "Column should have a name")
+        XCTAssertNotNil(firstCol.stateId, "State-based column should have a stateId")
+    }
+
+    func testCreateProjectWithCustomBoard_ParsesBoardType() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProjectWithBoard(
+            sdId: sdId,
+            name: "Custom Board Test",
+            slugPrefix: "CBT",
+            boardName: "Custom Board",
+            boardType: "custom"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+        let board = project!.boards.first!
+        XCTAssertEqual(board.boardType, "custom")
+    }
+
     // MARK: - Archive/Restore Tests
 
     func testArchiveProject() throws {

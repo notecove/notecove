@@ -43,6 +43,7 @@ struct TypeConfig: Identifiable, Codable, Hashable {
 struct KanbanBoardConfig: Identifiable, Codable, Hashable {
     let id: String
     let name: String
+    let boardType: String
     let columns: [KanbanColumnConfig]
 }
 

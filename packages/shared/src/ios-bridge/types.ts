@@ -77,6 +77,7 @@ export interface ProjectsInfo {
     boards: Array<{
       id: string;
       name: string;
+      boardType: 'state-based' | 'custom';
       columns: Array<{
         id: string;
         name: string;

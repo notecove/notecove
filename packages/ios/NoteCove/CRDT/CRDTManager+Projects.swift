@@ -183,6 +183,103 @@ extension CRDTManager {
         return projectId
     }
 
+    /// Create a project with a Kanban board (convenience for creating board at project creation time)
+    @MainActor
+    func createProjectWithBoard(
+        sdId: String,
+        name: String,
+        slugPrefix: String,
+        boardName: String,
+        boardType: String,
+        defaultFolderId: String? = nil,
+        states: [ProjectStateConfig]? = nil,
+        types: [ProjectTypeConfig]? = nil
+    ) throws -> String {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        // Generate project ID
+        guard let idResult = bridge.invokeMethod("generateNoteId", withArguments: []),
+              let projectId = idResult.toString(), !projectId.isEmpty else {
+            throw CRDTError.javaScriptError("Failed to generate project ID")
+        }
+
+        // Use provided states or defaults
+        let statesList = states ?? [
+            ProjectStateConfig(id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, order: 0),
+            ProjectStateConfig(id: "in-progress", name: "In Progress", color: "#3B82F6", isTerminal: false, order: 1),
+            ProjectStateConfig(id: "done", name: "Done", color: "#10B981", isTerminal: true, order: 2)
+        ]
+
+        let typesList = types ?? [
+            ProjectTypeConfig(id: "bug", name: "Bug", icon: "🐛", order: 0),
+            ProjectTypeConfig(id: "feature", name: "Feature", icon: "✨", order: 1),
+            ProjectTypeConfig(id: "task", name: "Task", icon: "📋", order: 2)
+        ]
+
+        let statesArray = statesList.map { state in
+            return [
+                "id": state.id, "name": state.name, "color": state.color,
+                "isTerminal": state.isTerminal, "order": state.order
+            ] as [String: Any]
+        }
+
+        let typesArray = typesList.map { type in
+            var typeDict: [String: Any] = ["id": type.id, "name": type.name, "order": type.order]
+            typeDict["icon"] = type.icon ?? NSNull()
+            return typeDict
+        }
+
+        // Generate board ID and build board with columns matching states
+        guard let boardIdResult = bridge.invokeMethod("generateNoteId", withArguments: []),
+              let boardId = boardIdResult.toString(), !boardId.isEmpty else {
+            throw CRDTError.javaScriptError("Failed to generate board ID")
+        }
+
+        let columnsArray: [[String: Any]] = statesList.map { state in
+            guard let colIdResult = bridge.invokeMethod("generateNoteId", withArguments: []),
+                  let colId = colIdResult.toString(), !colId.isEmpty else {
+                return [
+                    "id": UUID().uuidString, "name": state.name, "stateId": state.id,
+                    "filter": NSNull(), "color": state.color, "order": state.order
+                ] as [String: Any]
+            }
+            return [
+                "id": colId, "name": state.name, "stateId": state.id,
+                "filter": NSNull(), "color": state.color, "order": state.order
+            ] as [String: Any]
+        }
+
+        let boardsArray: [[String: Any]] = [[
+            "id": boardId,
+            "name": boardName,
+            "boardType": boardType,
+            "columns": columnsArray
+        ]]
+
+        guard let result = bridge.invokeMethod(
+            "createProject",
+            withArguments: [sdId, projectId, name, slugPrefix, defaultFolderId as Any, statesArray, typesArray, boardsArray]
+        ) else {
+            throw CRDTError.parseError("createProject returned nil")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        guard let updateBase64 = result.toString(), !updateBase64.isEmpty, updateBase64 != "undefined" else {
+            throw CRDTError.parseError("createProject did not return valid string")
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        NSLog("[CRDTManager+Projects] ✅ Created project with board \(projectId): \(name)")
+        return projectId
+    }
+
     // MARK: - Project Loading
 
     /// Load projects information from CRDT
@@ -288,8 +385,34 @@ extension CRDTManager {
             return TypeConfig(id: typeId, name: typeName, icon: icon, order: order)
         }
 
-        // Parse boards (empty for now)
-        let boards: [KanbanBoardConfig] = []
+        // Parse boards
+        let boardsArray = (dict["boards"] as? [[String: Any]]) ?? []
+        let boards = boardsArray.compactMap { boardDict -> KanbanBoardConfig? in
+            guard let boardId = boardDict["id"] as? String,
+                  let boardName = boardDict["name"] as? String else {
+                return nil
+            }
+            let boardType = boardDict["boardType"] as? String ?? "state-based"
+
+            let columnsArray = (boardDict["columns"] as? [[String: Any]]) ?? []
+            let columns = columnsArray.compactMap { colDict -> KanbanColumnConfig? in
+                guard let colId = colDict["id"] as? String,
+                      let colName = colDict["name"] as? String,
+                      let colOrder = colDict["order"] as? Int else {
+                    return nil
+                }
+                return KanbanColumnConfig(
+                    id: colId,
+                    name: colName,
+                    stateId: colDict["stateId"] as? String,
+                    filter: colDict["filter"] as? String,
+                    color: colDict["color"] as? String,
+                    order: colOrder
+                )
+            }
+
+            return KanbanBoardConfig(id: boardId, name: boardName, boardType: boardType, columns: columns)
+        }
 
         return ProjectInfo(
             id: id,

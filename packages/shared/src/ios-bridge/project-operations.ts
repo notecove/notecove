@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import * as lib0 from 'lib0';
 import { ProjectsDoc } from '../crdt/index.js';
 import type { ProjectsInfo } from './types.js';
+import type { KanbanBoardConfig, KanbanColumnConfig } from '../types/project-types.js';
 import { base64ToUint8Array, uint8ArrayToBase64, decodeVarintAt } from './utils.js';
 import { parseLogFilenameHelper } from './file-utils.js';
 import { openProjectsDocs, projectsVectorClocks } from './state.js';
@@ -337,6 +338,7 @@ export function extractProjects(sdId: string): ProjectsInfo {
       boards: boards.map((b) => ({
         id: b.id,
         name: b.name,
+        boardType: b.boardType,
         columns: b.columns.map((c) => ({
           id: c.id,
           name: c.name,
@@ -366,6 +368,7 @@ export function createProject(
   boards: Array<{
     id: string;
     name: string;
+    boardType: 'state-based' | 'custom';
     columns: Array<{
       id: string;
       name: string;
@@ -803,6 +806,145 @@ export function restoreProject(sdId: string, projectId: string): string {
     metadataMap.set('deleted', false);
     metadataMap.set('modified', Date.now());
   });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+// ==================== Board CRUD ====================
+
+/**
+ * Add a board to a project.
+ */
+export function addBoard(sdId: string, projectId: string, board: KanbanBoardConfig): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  projectsDoc.addBoard(projectId, board);
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Update a board's metadata (name, boardType). Does not update columns.
+ */
+export function updateBoard(
+  sdId: string,
+  projectId: string,
+  boardId: string,
+  updates: { name?: string; boardType?: 'state-based' | 'custom' }
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  projectsDoc.updateBoard(projectId, boardId, updates);
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Remove a board from a project.
+ */
+export function removeBoard(sdId: string, projectId: string, boardId: string): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  projectsDoc.removeBoard(projectId, boardId);
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+// ==================== Column CRUD ====================
+
+/**
+ * Add a column to a board.
+ */
+export function addBoardColumn(
+  sdId: string,
+  projectId: string,
+  boardId: string,
+  column: Omit<KanbanColumnConfig, 'stateId' | 'filter' | 'color'> & {
+    stateId?: string;
+    filter?: string;
+    color?: string;
+  }
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  projectsDoc.addColumn(projectId, boardId, column as KanbanColumnConfig);
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Update a column in a board.
+ */
+export function updateBoardColumn(
+  sdId: string,
+  projectId: string,
+  boardId: string,
+  columnId: string,
+  updates: { name?: string; stateId?: string; filter?: string; color?: string; order?: number }
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  projectsDoc.updateColumn(projectId, boardId, columnId, updates);
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Remove a column from a board.
+ */
+export function removeBoardColumn(
+  sdId: string,
+  projectId: string,
+  boardId: string,
+  columnId: string
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  projectsDoc.removeColumn(projectId, boardId, columnId);
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Reorder columns in a board by providing the new column ID order.
+ */
+export function reorderBoardColumns(
+  sdId: string,
+  projectId: string,
+  boardId: string,
+  columnIds: string[]
+): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  projectsDoc.reorderColumns(projectId, boardId, columnIds);
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);

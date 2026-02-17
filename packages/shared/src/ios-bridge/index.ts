@@ -103,6 +103,15 @@ const bridge = {
   restoreProject: projectOperations.restoreProject,
   closeProjectsDoc: projectOperations.closeProjectsDoc,
   getProjectsVectorClock: projectOperations.getProjectsVectorClock,
+  // Board CRUD
+  addBoard: projectOperations.addBoard,
+  updateBoard: projectOperations.updateBoard,
+  removeBoard: projectOperations.removeBoard,
+  // Column CRUD
+  addBoardColumn: projectOperations.addBoardColumn,
+  updateBoardColumn: projectOperations.updateBoardColumn,
+  removeBoardColumn: projectOperations.removeBoardColumn,
+  reorderBoardColumns: projectOperations.reorderBoardColumns,
 
   // ==================== Task Operations ====================
   extractTaskInfo: taskOperations.extractTaskInfo,
@@ -117,6 +126,10 @@ const bridge = {
   addDiscoveredFromTask: taskOperations.addDiscoveredFromTask,
   removeDiscoveredFromTask: taskOperations.removeDiscoveredFromTask,
   getTaskRelationships: taskOperations.getTaskRelationships,
+  // Task Board Position Operations
+  updateTaskBoardPosition: taskOperations.updateTaskBoardPosition,
+  removeTaskBoardPosition: taskOperations.removeTaskBoardPosition,
+  extractTaskBoardPositions: taskOperations.extractTaskBoardPositions,
 
   // ==================== Comment Operations ====================
   getCommentThreads: commentOperations.getCommentThreads,
