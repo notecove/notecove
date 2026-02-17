@@ -635,6 +635,240 @@ extension CRDTManager {
         NSLog("[CRDTManager+Projects] Removed type \(typeId) from project \(projectId)")
     }
 
+    // MARK: - Board CRUD Operations
+
+    /// Add a board to a project
+    @MainActor
+    func addBoard(
+        sdId: String,
+        projectId: String,
+        board: KanbanBoardConfig
+    ) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        let boardDict: [String: Any] = [
+            "id": board.id,
+            "name": board.name,
+            "boardType": board.boardType,
+            "columns": board.columns.map { col in
+                var colDict: [String: Any] = [
+                    "id": col.id,
+                    "name": col.name,
+                    "order": col.order
+                ]
+                if let stateId = col.stateId { colDict["stateId"] = stateId }
+                if let filter = col.filter { colDict["filter"] = filter }
+                if let color = col.color { colDict["color"] = color }
+                return colDict
+            }
+        ]
+
+        guard let result = bridge.invokeMethod(
+            "addBoard",
+            withArguments: [sdId, projectId, boardDict]
+        ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("addBoard returned nil or empty string")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        NSLog("[CRDTManager+Projects] Added board \(board.id) to project \(projectId)")
+    }
+
+    /// Update a board's metadata (name, boardType)
+    @MainActor
+    func updateBoard(
+        sdId: String,
+        projectId: String,
+        boardId: String,
+        name: String? = nil,
+        boardType: String? = nil
+    ) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        var updates: [String: Any] = [:]
+        if let name = name { updates["name"] = name }
+        if let boardType = boardType { updates["boardType"] = boardType }
+
+        guard let result = bridge.invokeMethod(
+            "updateBoard",
+            withArguments: [sdId, projectId, boardId, updates]
+        ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("updateBoard returned nil or empty string")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        NSLog("[CRDTManager+Projects] Updated board \(boardId) in project \(projectId)")
+    }
+
+    /// Remove a board from a project
+    @MainActor
+    func removeBoard(sdId: String, projectId: String, boardId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod(
+            "removeBoard",
+            withArguments: [sdId, projectId, boardId]
+        ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("removeBoard returned nil or empty string")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        NSLog("[CRDTManager+Projects] Removed board \(boardId) from project \(projectId)")
+    }
+
+    // MARK: - Column CRUD Operations
+
+    /// Add a column to a board
+    @MainActor
+    func addBoardColumn(
+        sdId: String,
+        projectId: String,
+        boardId: String,
+        column: KanbanColumnConfig
+    ) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        var colDict: [String: Any] = [
+            "id": column.id,
+            "name": column.name,
+            "order": column.order
+        ]
+        if let stateId = column.stateId { colDict["stateId"] = stateId }
+        if let filter = column.filter { colDict["filter"] = filter }
+        if let color = column.color { colDict["color"] = color }
+
+        guard let result = bridge.invokeMethod(
+            "addBoardColumn",
+            withArguments: [sdId, projectId, boardId, colDict]
+        ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("addBoardColumn returned nil or empty string")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        NSLog("[CRDTManager+Projects] Added column \(column.id) to board \(boardId)")
+    }
+
+    /// Update a column in a board
+    @MainActor
+    func updateBoardColumn(
+        sdId: String,
+        projectId: String,
+        boardId: String,
+        columnId: String,
+        name: String? = nil,
+        stateId: String? = nil,
+        filter: String? = nil,
+        color: String? = nil,
+        order: Int? = nil
+    ) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        var updates: [String: Any] = [:]
+        if let name = name { updates["name"] = name }
+        if let stateId = stateId { updates["stateId"] = stateId }
+        if let filter = filter { updates["filter"] = filter }
+        if let color = color { updates["color"] = color }
+        if let order = order { updates["order"] = order }
+
+        guard let result = bridge.invokeMethod(
+            "updateBoardColumn",
+            withArguments: [sdId, projectId, boardId, columnId, updates]
+        ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("updateBoardColumn returned nil or empty string")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        NSLog("[CRDTManager+Projects] Updated column \(columnId) in board \(boardId)")
+    }
+
+    /// Remove a column from a board
+    @MainActor
+    func removeBoardColumn(sdId: String, projectId: String, boardId: String, columnId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod(
+            "removeBoardColumn",
+            withArguments: [sdId, projectId, boardId, columnId]
+        ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("removeBoardColumn returned nil or empty string")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        NSLog("[CRDTManager+Projects] Removed column \(columnId) from board \(boardId)")
+    }
+
+    /// Reorder columns in a board
+    @MainActor
+    func reorderBoardColumns(sdId: String, projectId: String, boardId: String, columnIds: [String]) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let result = bridge.invokeMethod(
+            "reorderBoardColumns",
+            withArguments: [sdId, projectId, boardId, columnIds]
+        ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("reorderBoardColumns returned nil or empty string")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        NSLog("[CRDTManager+Projects] Reordered columns in board \(boardId)")
+    }
+
     /// Archive (soft delete) a project
     @MainActor
     func archiveProject(sdId: String, projectId: String) throws {

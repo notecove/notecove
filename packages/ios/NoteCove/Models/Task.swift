@@ -252,6 +252,14 @@ extension Task {
     }
 }
 
+// MARK: - Task Board Position
+
+/// Per-board task position for custom Kanban boards (matches shared TaskBoardPosition)
+struct TaskBoardPosition: Codable, Hashable {
+    let columnId: String
+    let position: Double
+}
+
 // MARK: - Task Color
 
 /// Task color options (matches shared task-types.ts)

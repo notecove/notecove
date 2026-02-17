@@ -1217,6 +1217,158 @@ extension CRDTManager {
 
         return (blockerIds, discoveredFromIds)
     }
+
+    // MARK: - Board Position Operations
+
+    /// Update a task's position on a specific board
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - boardId: The board ID
+    ///   - columnId: The column to place the task in
+    ///   - position: Fractional position within the column
+    /// - Throws: CRDTError if update fails
+    func updateTaskBoardPosition(taskId: String, boardId: String, columnId: String, position: Double) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        let wasOpen = isTaskOpen(taskId: taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        guard let result = bridge.invokeMethod("updateTaskBoardPosition", withArguments: [taskId, boardId, columnId, position]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to update task board position")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Update database cache
+        let positionRecord = TaskBoardPositionRecord(
+            taskId: taskId,
+            boardId: boardId,
+            projectId: "",
+            columnId: columnId,
+            position: position
+        )
+        try DatabaseManager.shared.saveTaskBoardPosition(positionRecord)
+
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Updated task \(taskId) board position: board=\(boardId) col=\(columnId) pos=\(position)")
+    }
+
+    /// Remove a task's position from a specific board
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - boardId: The board ID to remove position from
+    /// - Throws: CRDTError if update fails
+    func removeTaskBoardPosition(taskId: String, boardId: String) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        let wasOpen = isTaskOpen(taskId: taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        guard let result = bridge.invokeMethod("removeTaskBoardPosition", withArguments: [taskId, boardId]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to remove task board position")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Update database cache
+        try DatabaseManager.shared.removeTaskBoardPosition(taskId: taskId, boardId: boardId)
+
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Removed task \(taskId) board position from board \(boardId)")
+    }
+
+    /// Extract all board positions for a task
+    /// - Parameters:
+    ///   - taskId: The task ID
+    /// - Returns: Dictionary mapping boardId to TaskBoardPosition
+    /// - Throws: CRDTError if extraction fails
+    func extractTaskBoardPositions(taskId: String) throws -> [String: TaskBoardPosition] {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        let wasOpen = isTaskOpen(taskId: taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        guard let result = bridge.invokeMethod("extractTaskBoardPositions", withArguments: [taskId]),
+              let dict = result.toDictionary() as? [String: Any] else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to extract task board positions")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        var positions: [String: TaskBoardPosition] = [:]
+        for (boardId, value) in dict {
+            if let posDict = value as? [String: Any],
+               let columnId = posDict["columnId"] as? String,
+               let position = posDict["position"] as? Double {
+                positions[boardId] = TaskBoardPosition(columnId: columnId, position: position)
+            }
+        }
+
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        return positions
+    }
 }
 
 /// Computed task slug components (matches desktop formatTaskSlug output)

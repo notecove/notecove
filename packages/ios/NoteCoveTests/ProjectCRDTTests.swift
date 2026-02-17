@@ -415,6 +415,146 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(board.boardType, "custom")
     }
 
+    // MARK: - Board CRUD Tests
+
+    func testAddBoard_AppearsInProject() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Board CRUD Test",
+            slugPrefix: "BCR"
+        )
+
+        // Get existing states for column creation
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }!
+        let states = project.states
+
+        let board = KanbanBoardConfig(
+            id: "test-board-1",
+            name: "Sprint Board",
+            boardType: "state-based",
+            columns: states.map { state in
+                KanbanColumnConfig(
+                    id: "col-\(state.id)",
+                    name: state.name,
+                    stateId: state.id,
+                    filter: nil,
+                    color: state.color,
+                    order: state.order
+                )
+            }
+        )
+
+        try crdtManager.addBoard(sdId: sdId, projectId: projectId, board: board)
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedProject = updatedInfo.projects.first { $0.id == projectId }!
+        XCTAssertEqual(updatedProject.boards.count, 1)
+        XCTAssertEqual(updatedProject.boards.first?.name, "Sprint Board")
+        XCTAssertEqual(updatedProject.boards.first?.boardType, "state-based")
+        XCTAssertEqual(updatedProject.boards.first?.columns.count, states.count)
+    }
+
+    func testUpdateBoard_ChangesName() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProjectWithBoard(
+            sdId: sdId,
+            name: "Update Board Test",
+            slugPrefix: "UBT",
+            boardName: "Original",
+            boardType: "state-based"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let boardId = projectsInfo.projects.first { $0.id == projectId }!.boards.first!.id
+
+        try crdtManager.updateBoard(sdId: sdId, projectId: projectId, boardId: boardId, name: "Renamed Board")
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedBoard = updatedInfo.projects.first { $0.id == projectId }!.boards.first!
+        XCTAssertEqual(updatedBoard.name, "Renamed Board")
+    }
+
+    func testRemoveBoard_RemovesFromProject() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProjectWithBoard(
+            sdId: sdId,
+            name: "Remove Board Test",
+            slugPrefix: "RBT",
+            boardName: "To Remove",
+            boardType: "state-based"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let boardId = projectsInfo.projects.first { $0.id == projectId }!.boards.first!.id
+
+        try crdtManager.removeBoard(sdId: sdId, projectId: projectId, boardId: boardId)
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedProject = updatedInfo.projects.first { $0.id == projectId }!
+        XCTAssertTrue(updatedProject.boards.isEmpty, "Board should be removed")
+    }
+
+    // MARK: - Column CRUD Tests
+
+    func testAddBoardColumn_AppearsInBoard() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProjectWithBoard(
+            sdId: sdId,
+            name: "Column CRUD Test",
+            slugPrefix: "CCR",
+            boardName: "Test Board",
+            boardType: "state-based"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let board = projectsInfo.projects.first { $0.id == projectId }!.boards.first!
+        let initialColCount = board.columns.count
+
+        let newColumn = KanbanColumnConfig(
+            id: "new-col-1",
+            name: "Review",
+            stateId: nil,
+            filter: nil,
+            color: "#FF9800",
+            order: initialColCount
+        )
+
+        try crdtManager.addBoardColumn(sdId: sdId, projectId: projectId, boardId: board.id, column: newColumn)
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedBoard = updatedInfo.projects.first { $0.id == projectId }!.boards.first!
+        XCTAssertEqual(updatedBoard.columns.count, initialColCount + 1)
+
+        let addedCol = updatedBoard.columns.first { $0.id == "new-col-1" }
+        XCTAssertNotNil(addedCol)
+        XCTAssertEqual(addedCol?.name, "Review")
+    }
+
+    func testRemoveBoardColumn_RemovesFromBoard() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProjectWithBoard(
+            sdId: sdId,
+            name: "Col Remove Test",
+            slugPrefix: "CRM",
+            boardName: "Test Board",
+            boardType: "state-based"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let board = projectsInfo.projects.first { $0.id == projectId }!.boards.first!
+        let initialColCount = board.columns.count
+        let colToRemove = board.columns.first!
+
+        try crdtManager.removeBoardColumn(sdId: sdId, projectId: projectId, boardId: board.id, columnId: colToRemove.id)
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedBoard = updatedInfo.projects.first { $0.id == projectId }!.boards.first!
+        XCTAssertEqual(updatedBoard.columns.count, initialColCount - 1)
+        XCTAssertNil(updatedBoard.columns.first { $0.id == colToRemove.id })
+    }
+
     // MARK: - Archive/Restore Tests
 
     func testArchiveProject() throws {
