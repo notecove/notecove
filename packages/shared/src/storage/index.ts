@@ -14,6 +14,9 @@ export {
   type ActivityItemType,
   type SyncMetricsCallbacks,
   type ParsedActivityFilename,
+  verifyActivityLogsOnStartup,
+  type StartupVerificationProvider,
+  type StaleItem,
 } from './activity-sync.js';
 export { DeletionLogger, type ItemType as DeletionItemType } from './deletion-logger.js';
 export { DeletionSync, type DeletionSyncCallbacks } from './deletion-sync.js';

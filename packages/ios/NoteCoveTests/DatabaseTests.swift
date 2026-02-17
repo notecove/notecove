@@ -735,4 +735,120 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(deletedResults.count, 1, "Should find only the deleted note")
         XCTAssertEqual(deletedResults.first?.id, "note-deleted-search", "Should return the deleted note")
     }
+
+    // MARK: - Projects Sync State Migration Tests (v9)
+
+    func testProjectsSyncStateHasVectorClockSchema() throws {
+        // After migration, projects_sync_state should have vector_clock, document_state, updated_at columns
+        // Verify by inserting and fetching a record with the new schema
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let vectorClock = "{\"instance-1\":{\"sequence\":5,\"offset\":100,\"file\":\"test.crdtlog\"}}"
+        let documentState = Data([0x01, 0x02, 0x03])
+
+        let record = ProjectsSyncStateRecord(
+            sdId: "sd-migration-test",
+            vectorClock: vectorClock,
+            documentState: documentState,
+            updatedAt: now
+        )
+
+        try DatabaseManager.shared.upsertProjectsSyncState(record)
+
+        let fetched = try DatabaseManager.shared.fetchProjectsSyncState(sdId: "sd-migration-test")
+        XCTAssertNotNil(fetched, "Should fetch the projects sync state record")
+        XCTAssertEqual(fetched?.sdId, "sd-migration-test")
+        XCTAssertEqual(fetched?.vectorClock, vectorClock)
+        XCTAssertEqual(fetched?.documentState, documentState)
+        XCTAssertEqual(fetched?.updatedAt, now)
+    }
+
+    func testProjectsSyncStateUpsertUpdatesExisting() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+
+        let record1 = ProjectsSyncStateRecord(
+            sdId: "sd-upsert-test",
+            vectorClock: "{\"inst-1\":{\"sequence\":1}}",
+            documentState: Data([0x01]),
+            updatedAt: now
+        )
+        try DatabaseManager.shared.upsertProjectsSyncState(record1)
+
+        // Upsert with updated vector clock
+        let record2 = ProjectsSyncStateRecord(
+            sdId: "sd-upsert-test",
+            vectorClock: "{\"inst-1\":{\"sequence\":5},\"inst-2\":{\"sequence\":3}}",
+            documentState: Data([0x01, 0x02]),
+            updatedAt: now + 1000
+        )
+        try DatabaseManager.shared.upsertProjectsSyncState(record2)
+
+        let fetched = try DatabaseManager.shared.fetchProjectsSyncState(sdId: "sd-upsert-test")
+        XCTAssertNotNil(fetched)
+        XCTAssertEqual(fetched?.vectorClock, "{\"inst-1\":{\"sequence\":5},\"inst-2\":{\"sequence\":3}}")
+        XCTAssertEqual(fetched?.updatedAt, now + 1000)
+    }
+
+    // MARK: - Folder Sync State Tests
+
+    func testFolderSyncStateUpsertAndFetch() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let vectorClock = "{\"instance-1\":{\"sequence\":3}}"
+        let documentState = Data([0x10, 0x20])
+
+        let record = FolderSyncStateRecord(
+            sdId: "sd-folder-test",
+            vectorClock: vectorClock,
+            documentState: documentState,
+            updatedAt: now
+        )
+
+        try DatabaseManager.shared.upsertFolderSyncState(record)
+
+        let fetched = try DatabaseManager.shared.fetchFolderSyncState(sdId: "sd-folder-test")
+        XCTAssertNotNil(fetched)
+        XCTAssertEqual(fetched?.sdId, "sd-folder-test")
+        XCTAssertEqual(fetched?.vectorClock, vectorClock)
+        XCTAssertEqual(fetched?.documentState, documentState)
+        XCTAssertEqual(fetched?.updatedAt, now)
+    }
+
+    // MARK: - Bulk Vector Clock Fetch Tests
+
+    func testFetchAllNoteSyncStates() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+
+        // Insert several note sync state records for the same SD
+        for i in 1...5 {
+            let record = NoteSyncStateRecord(
+                noteId: "note-\(i)",
+                sdId: "sd-bulk-test",
+                vectorClock: "{\"inst-1\":{\"sequence\":\(i)}}",
+                documentState: Data([UInt8(i)]),
+                updatedAt: now
+            )
+            try DatabaseManager.shared.saveNoteSyncState(record)
+        }
+
+        // Also insert one for a different SD (should not be returned)
+        let otherRecord = NoteSyncStateRecord(
+            noteId: "note-other",
+            sdId: "sd-other",
+            vectorClock: "{\"inst-1\":{\"sequence\":99}}",
+            documentState: Data([0xFF]),
+            updatedAt: now
+        )
+        try DatabaseManager.shared.saveNoteSyncState(otherRecord)
+
+        let results = try DatabaseManager.shared.fetchAllNoteSyncStates(sdId: "sd-bulk-test")
+        XCTAssertEqual(results.count, 5, "Should return all 5 records for sd-bulk-test")
+
+        // Verify all belong to the correct SD
+        for record in results {
+            XCTAssertEqual(record.sdId, "sd-bulk-test")
+        }
+
+        // Verify the other SD's record is not included
+        let otherResults = try DatabaseManager.shared.fetchAllNoteSyncStates(sdId: "sd-other")
+        XCTAssertEqual(otherResults.count, 1)
+    }
 }

@@ -1048,4 +1048,368 @@ final class CRDTManagerTests: XCTestCase {
 
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
     }
+
+    // MARK: - Append-to-Existing-File Sync Tests
+
+    /// Test that applyLogFileWithTracking correctly handles records appended to an existing log file.
+    ///
+    /// This reproduces the real-world scenario where:
+    /// 1. Instance A writes a task (seq 1) to a log file
+    /// 2. iOS loads the log file, vector clock shows {instanceA: seq 1}
+    /// 3. Instance A edits the task (seq 2), appending to the SAME log file
+    /// 4. iCloud syncs the updated file (same name, more bytes)
+    /// 5. iOS re-loads the file — vector clock should now show {instanceA: seq 2}
+    ///    and the new data (title change) should be visible
+    ///
+    /// Bug: if applyLogFileWithTracking doesn't re-apply records from the same file
+    /// after the last-seen sequence, updated content would be silently dropped.
+    func testApplyLogFileWithTrackingHandlesAppendToExistingFile() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        let testNoteId = "append-sync-test-\(UUID().uuidString)"
+        let logFilename = "profile1.instanceA.1700000000000.crdtlog"
+
+        // === Phase 1: Create note, produce initial state as a log file ===
+
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+
+        // Set pinned=false (gives us a non-trivial state)
+        bridge.invokeMethod("setPinned", withArguments: [testNoteId, false])
+
+        // Get full state as a Yjs update
+        guard let state1Result = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let state1Base64 = state1Result.toString(),
+              !state1Base64.isEmpty, state1Base64 != "undefined" else {
+            XCTFail("Failed to get document state")
+            return
+        }
+
+        // Create a log file from this initial state (sequence=1)
+        guard let logFile1Result = bridge.invokeMethod("createLogFileFromUpdate",
+                                                         withArguments: [state1Base64, 1700000000000, 1]),
+              let logFile1Base64 = logFile1Result.toString(),
+              !logFile1Base64.isEmpty, logFile1Base64 != "undefined",
+              let logFile1Data = Data(base64Encoded: logFile1Base64) else {
+            XCTFail("Failed to create initial log file")
+            return
+        }
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        // === Phase 2: Load from scratch, apply log file, verify seq 1 ===
+
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+        bridge.invokeMethod("applyLogFileWithTracking", withArguments: [testNoteId, logFile1Base64, logFilename])
+
+        // Verify vector clock shows sequence 1
+        guard let vc1Result = bridge.invokeMethod("getVectorClock", withArguments: [testNoteId]),
+              let vc1String = vc1Result.toString(),
+              let vc1Data = vc1String.data(using: .utf8),
+              let vc1Dict = try? JSONSerialization.jsonObject(with: vc1Data) as? [String: [String: Any]] else {
+            XCTFail("Failed to parse vector clock after phase 2")
+            return
+        }
+
+        let seq1 = vc1Dict["instanceA"]?["sequence"] as? Int
+        XCTAssertEqual(seq1, 1, "Vector clock should show sequence 1 after initial load")
+
+        // Verify pinned=false was applied
+        guard let meta1Result = bridge.invokeMethod("extractNoteMetadata", withArguments: [testNoteId]),
+              let meta1Dict = meta1Result.toDictionary() as? [String: Any] else {
+            XCTFail("Failed to extract metadata after phase 2")
+            return
+        }
+        XCTAssertEqual(meta1Dict["pinned"] as? Bool, false, "Pinned should be false after initial load")
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        // === Phase 3: Simulate desktop appending to the SAME log file ===
+        // Desktop creates note, applies existing state, then makes an edit and appends
+
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+        bridge.invokeMethod("applyLogFile", withArguments: [testNoteId, logFile1Base64])
+
+        // Desktop edits: setPinned(true) — this produces a delta update
+        guard let editResult = bridge.invokeMethod("setPinned", withArguments: [testNoteId, true]),
+              let editBase64 = editResult.toString(),
+              !editBase64.isEmpty, editBase64 != "undefined" else {
+            XCTFail("Failed to get edit delta")
+            return
+        }
+
+        // Create a log record from the delta (sequence=2, no header — just the record bytes)
+        guard let recordResult = bridge.invokeMethod("createLogRecordFromUpdate",
+                                                       withArguments: [editBase64, 1700000001000, 2]),
+              let recordBase64 = recordResult.toString(),
+              !recordBase64.isEmpty, recordBase64 != "undefined",
+              let recordData = Data(base64Encoded: recordBase64) else {
+            XCTFail("Failed to create appended log record")
+            return
+        }
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        // Build the "updated" log file: original file bytes + new record bytes
+        var appendedLogFileData = logFile1Data
+        appendedLogFileData.append(recordData)
+        let appendedLogFileBase64 = appendedLogFileData.base64EncodedString()
+
+        // === Phase 4: iOS re-loads the updated file — should see seq 2 + pinned=true ===
+
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+        let applied = bridge.invokeMethod("applyLogFileWithTracking",
+                                           withArguments: [testNoteId, appendedLogFileBase64, logFilename])
+        let appliedCount = applied?.toInt32() ?? -1
+
+        // Should have applied 2 records (seq 1 and seq 2) since this is from scratch
+        XCTAssertEqual(appliedCount, 2, "Should apply both records when loading from scratch")
+
+        // Verify vector clock shows sequence 2
+        guard let vc2Result = bridge.invokeMethod("getVectorClock", withArguments: [testNoteId]),
+              let vc2String = vc2Result.toString(),
+              let vc2Data = vc2String.data(using: .utf8),
+              let vc2Dict = try? JSONSerialization.jsonObject(with: vc2Data) as? [String: [String: Any]] else {
+            XCTFail("Failed to parse vector clock after phase 4")
+            return
+        }
+
+        let seq2 = vc2Dict["instanceA"]?["sequence"] as? Int
+        XCTAssertEqual(seq2, 2, "Vector clock should show sequence 2 after loading appended file")
+
+        // Verify pinned=true (the desktop edit) is visible
+        guard let meta2Result = bridge.invokeMethod("extractNoteMetadata", withArguments: [testNoteId]),
+              let meta2Dict = meta2Result.toDictionary() as? [String: Any] else {
+            XCTFail("Failed to extract metadata after phase 4")
+            return
+        }
+        XCTAssertEqual(meta2Dict["pinned"] as? Bool, true,
+                        "Pinned should be true after loading file with appended edit")
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+    }
+
+    /// Test that re-applying the same file with appended records correctly skips old records
+    /// and only applies new ones when the vector clock already has an entry for this file.
+    ///
+    /// This is the incremental case: iOS already has the file loaded (vector clock has seq 1),
+    /// iCloud delivers an updated version of the same file (now has seq 1 + seq 2),
+    /// and applyLogFileWithTracking should skip seq 1 and only apply seq 2.
+    func testApplyLogFileWithTrackingSkipsAlreadySeenRecords() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        let testNoteId = "incremental-sync-test-\(UUID().uuidString)"
+        let logFilename = "profile1.instanceA.1700000000000.crdtlog"
+
+        // === Step 1: Create note and initial log file ===
+
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+        bridge.invokeMethod("setPinned", withArguments: [testNoteId, false])
+
+        guard let state1Result = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let state1Base64 = state1Result.toString(),
+              !state1Base64.isEmpty, state1Base64 != "undefined" else {
+            XCTFail("Failed to get document state")
+            return
+        }
+
+        guard let logFile1Result = bridge.invokeMethod("createLogFileFromUpdate",
+                                                         withArguments: [state1Base64, 1700000000000, 1]),
+              let logFile1Base64 = logFile1Result.toString(),
+              !logFile1Base64.isEmpty, logFile1Base64 != "undefined",
+              let logFile1Data = Data(base64Encoded: logFile1Base64) else {
+            XCTFail("Failed to create initial log file")
+            return
+        }
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        // === Step 2: First load — apply seq 1 ===
+
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+        let applied1 = bridge.invokeMethod("applyLogFileWithTracking",
+                                            withArguments: [testNoteId, logFile1Base64, logFilename])
+        XCTAssertEqual(applied1?.toInt32(), 1, "Should apply 1 record on first load")
+
+        // DO NOT close the note — we're simulating the incremental path where the note stays open
+
+        // === Step 3: Create appended version of the same file ===
+        // Desktop edits in a separate context
+        let desktopContext = JSContext()!
+        desktopContext.exceptionHandler = { _, exception in
+            XCTFail("Desktop JS Exception: \(exception!)")
+        }
+        desktopContext.evaluateScript(script)
+        guard let desktopBridge = desktopContext.objectForKeyedSubscript("NoteCoveBridge"),
+              !desktopBridge.isUndefined else {
+            XCTFail("Desktop bridge not found")
+            return
+        }
+
+        desktopBridge.invokeMethod("createNote", withArguments: [testNoteId])
+        desktopBridge.invokeMethod("applyLogFile", withArguments: [testNoteId, logFile1Base64])
+        guard let editResult = desktopBridge.invokeMethod("setPinned", withArguments: [testNoteId, true]),
+              let editBase64 = editResult.toString(),
+              !editBase64.isEmpty, editBase64 != "undefined" else {
+            XCTFail("Failed to get desktop edit delta")
+            return
+        }
+        desktopBridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        guard let recordResult = bridge.invokeMethod("createLogRecordFromUpdate",
+                                                       withArguments: [editBase64, 1700000001000, 2]),
+              let recordBase64 = recordResult.toString(),
+              !recordBase64.isEmpty, recordBase64 != "undefined",
+              let recordData = Data(base64Encoded: recordBase64) else {
+            XCTFail("Failed to create log record")
+            return
+        }
+
+        var appendedFileData = logFile1Data
+        appendedFileData.append(recordData)
+        let appendedBase64 = appendedFileData.base64EncodedString()
+
+        // === Step 4: Re-apply the same filename with appended content ===
+        // The note is STILL OPEN with vector clock showing seq 1 for instanceA.
+        // applyLogFileWithTracking should detect same file, skip seq 1, and only apply seq 2.
+
+        let applied2 = bridge.invokeMethod("applyLogFileWithTracking",
+                                            withArguments: [testNoteId, appendedBase64, logFilename])
+        let applied2Count = applied2?.toInt32() ?? -1
+
+        XCTAssertEqual(applied2Count, 1, "Should apply only the NEW record (seq 2), skipping seq 1")
+
+        // Verify vector clock shows sequence 2
+        guard let vcResult = bridge.invokeMethod("getVectorClock", withArguments: [testNoteId]),
+              let vcString = vcResult.toString(),
+              let vcData = vcString.data(using: .utf8),
+              let vcDict = try? JSONSerialization.jsonObject(with: vcData) as? [String: [String: Any]] else {
+            XCTFail("Failed to parse vector clock")
+            return
+        }
+
+        let finalSeq = vcDict["instanceA"]?["sequence"] as? Int
+        XCTAssertEqual(finalSeq, 2, "Vector clock should show sequence 2 after incremental apply")
+
+        // Verify pinned=true is visible
+        guard let metaResult = bridge.invokeMethod("extractNoteMetadata", withArguments: [testNoteId]),
+              let metaDict = metaResult.toDictionary() as? [String: Any] else {
+            XCTFail("Failed to extract metadata")
+            return
+        }
+        XCTAssertEqual(metaDict["pinned"] as? Bool, true,
+                        "Pinned should be true after incremental apply with appended edit")
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+    }
+
+    /// Test that the vector clock correctly distinguishes between:
+    /// - Same file with new records (should apply new records only)
+    /// - Older file (should skip entirely)
+    /// - Newer file (should apply from beginning)
+    func testVectorClockFileVersioning() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found")
+            return
+        }
+
+        let testNoteId = "vclock-file-ver-\(UUID().uuidString)"
+        let file1 = "profile1.instanceA.1700000000000.crdtlog"
+        let file2 = "profile1.instanceA.1700000100000.crdtlog"  // newer timestamp
+
+        // Create initial state
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+        bridge.invokeMethod("setPinned", withArguments: [testNoteId, false])
+
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let stateBase64 = stateResult.toString(),
+              !stateBase64.isEmpty, stateBase64 != "undefined" else {
+            XCTFail("Failed to get document state")
+            return
+        }
+
+        guard let logResult = bridge.invokeMethod("createLogFileFromUpdate",
+                                                     withArguments: [stateBase64, 1700000000000, 1]),
+              let logBase64 = logResult.toString(),
+              !logBase64.isEmpty, logBase64 != "undefined" else {
+            XCTFail("Failed to create log file")
+            return
+        }
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        // Load with file1
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+        bridge.invokeMethod("applyLogFileWithTracking", withArguments: [testNoteId, logBase64, file1])
+
+        // Try to apply the SAME data with an OLDER filename — should be skipped entirely
+        let olderFile = "profile1.instanceA.1699999900000.crdtlog"
+        let appliedOlder = bridge.invokeMethod("applyLogFileWithTracking",
+                                                withArguments: [testNoteId, logBase64, olderFile])
+        XCTAssertEqual(appliedOlder?.toInt32(), 0,
+                        "Older file should be skipped entirely (0 records applied)")
+
+        // Apply data with a NEWER filename — should apply from beginning
+        let appliedNewer = bridge.invokeMethod("applyLogFileWithTracking",
+                                                withArguments: [testNoteId, logBase64, file2])
+        // The data is the same Yjs update so Yjs will deduplicate, but the bridge should still
+        // process the records (applied count reflects records processed, not necessarily new state)
+        XCTAssertEqual(appliedNewer?.toInt32(), 1,
+                        "Newer file should apply from beginning (1 record)")
+
+        // Verify vector clock now references file2
+        guard let vcResult = bridge.invokeMethod("getVectorClock", withArguments: [testNoteId]),
+              let vcString = vcResult.toString(),
+              let vcData = vcString.data(using: .utf8),
+              let vcDict = try? JSONSerialization.jsonObject(with: vcData) as? [String: [String: Any]] else {
+            XCTFail("Failed to parse vector clock")
+            return
+        }
+
+        let vcFile = vcDict["instanceA"]?["file"] as? String
+        XCTAssertEqual(vcFile, file2, "Vector clock should reference the newer file")
+
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+    }
 }

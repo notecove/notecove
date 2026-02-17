@@ -9,7 +9,8 @@ import * as lib0 from 'lib0';
 import { ProjectsDoc } from '../crdt/index.js';
 import type { ProjectsInfo } from './types.js';
 import { base64ToUint8Array, uint8ArrayToBase64, decodeVarintAt } from './utils.js';
-import { openProjectsDocs } from './state.js';
+import { parseLogFilenameHelper } from './file-utils.js';
+import { openProjectsDocs, projectsVectorClocks } from './state.js';
 
 /**
  * Create a new projects document.
@@ -68,9 +69,14 @@ export function loadProjectsDoc(sdId: string, stateBase64: string): void {
 }
 
 /**
- * Parse a projects log file and apply all records.
+ * Parse a projects log file and apply all records with vector clock tracking.
+ * When filename is provided, tracks sequence numbers per instance for startup verification.
  */
-export function applyProjectsLogFile(sdId: string, logFileBase64: string): number {
+export function applyProjectsLogFile(
+  sdId: string,
+  logFileBase64: string,
+  filename?: string
+): number {
   console.log(`[ios-bridge] applyProjectsLogFile called for SD: ${sdId}`);
   const projectsDoc = openProjectsDocs.get(sdId);
   if (!projectsDoc) {
@@ -101,9 +107,34 @@ export function applyProjectsLogFile(sdId: string, logFileBase64: string): numbe
     throw new Error(`Unsupported log file version: ${version}`);
   }
 
+  // Set up vector clock tracking if filename provided
+  let instanceId: string | null = null;
+  let startSequence = 0;
+  let clock: Record<string, { sequence: number; offset: number; file: string }> | undefined;
+
+  if (filename) {
+    const parsedFilename = parseLogFilenameHelper(filename);
+    if (parsedFilename) {
+      instanceId = parsedFilename.instanceId;
+      clock = projectsVectorClocks.get(sdId);
+      if (!clock) {
+        clock = {};
+        projectsVectorClocks.set(sdId, clock);
+      }
+
+      const existingEntry = clock[instanceId];
+      if (existingEntry && existingEntry.file === filename) {
+        startSequence = existingEntry.sequence;
+      } else if (existingEntry && filename <= existingEntry.file) {
+        return 0; // Older file, skip entirely
+      }
+    }
+  }
+
   // Parse records starting after header (byte 5)
   let offset = 5;
   let recordCount = 0;
+  let maxSequence = startSequence;
 
   while (offset < logFileBytes.length) {
     try {
@@ -138,19 +169,48 @@ export function applyProjectsLogFile(sdId: string, logFileBase64: string): numbe
       const updateData = logFileBytes.slice(offset, offset + dataLength);
       offset += dataLength;
 
+      // Skip records already tracked by vector clock
+      if (instanceId && sequence <= startSequence) {
+        continue;
+      }
+
       console.log(`[ios-bridge] Record ${recordCount + 1}: seq=${sequence}, dataLen=${dataLength}`);
 
       // Apply the update
       projectsDoc.applyUpdate(updateData);
       recordCount++;
+
+      if (sequence > maxSequence) {
+        maxSequence = sequence;
+      }
     } catch (error) {
       console.log('[ios-bridge] End of log file or error:', error);
       break;
     }
   }
 
+  // Update vector clock
+  if (instanceId && clock && maxSequence > startSequence) {
+    clock[instanceId] = {
+      sequence: maxSequence,
+      offset: logFileBytes.length,
+      file: filename!,
+    };
+  }
+
   console.log(`[ios-bridge] Applied ${recordCount} records from log file`);
   return recordCount;
+}
+
+/**
+ * Get the vector clock for the projects document as JSON.
+ */
+export function getProjectsVectorClock(sdId: string): string {
+  const clock = projectsVectorClocks.get(sdId);
+  if (!clock) {
+    return '{}';
+  }
+  return JSON.stringify(clock);
 }
 
 /**
@@ -392,10 +452,10 @@ export function updateProject(
   }
 
   projectsDoc.doc.transact(() => {
-    if (name !== undefined) {
+    if (name != null) {
       metadataMap.set('name', name);
     }
-    if (slugPrefix !== undefined) {
+    if (slugPrefix != null) {
       metadataMap.set('slugPrefix', slugPrefix);
     }
     if (defaultFolderId !== undefined) {
@@ -759,4 +819,5 @@ export function closeProjectsDoc(sdId: string): void {
 
   projectsDoc.destroy();
   openProjectsDocs.delete(sdId);
+  projectsVectorClocks.delete(sdId);
 }

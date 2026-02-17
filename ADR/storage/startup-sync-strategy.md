@@ -46,9 +46,10 @@ Full sync is expected to be slow (proportional to item count). The progress UI s
 2. Initialize the CRDT bridge (required for activity processing).
 3. Yield to the main thread / run loop so that database observation callbacks can deliver cached data to the UI before any expensive work begins.
 4. Process activity logs since last watermark (incremental sync) — only changed notes, tasks, folders, and projects are synced.
-5. Start activity monitor polling for ongoing changes.
-6. Start polling groups for items with pending file arrivals (see Polling Groups below).
-7. Run staleness detection (see below). If stale, trigger background reconciliation.
+5. Run activity log verification (Layer 1.5) — scan activity logs backwards, compare against vector clocks, re-add stale items to polling groups.
+6. Start activity monitor polling for ongoing changes.
+7. Start polling groups for items with pending file arrivals (see Polling Groups below).
+8. Run staleness detection (see below). If stale, trigger background reconciliation.
 
 ### User-Triggered Full Re-sync
 
@@ -80,13 +81,18 @@ Full sync must **never** run automatically on warm start. The activity log + wat
 
 ## Correctness Layers
 
-Three mechanisms work together to ensure the database stays in sync with the filesystem. Each layer catches a different class of missed changes:
+Four mechanisms work together to ensure the database stays in sync with the filesystem. Each layer catches a different class of missed changes:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │ Layer 1: Activity Log Incremental Sync                          │
 │  Discovers WHICH items changed. Processes only new entries       │
 │  since last watermark. Primary catch-up mechanism.               │
+├──────────────────────────────────────────────────────────────────┤
+│ Layer 1.5: Activity Log Verification                             │
+│  Backstop for watermark advancement without successful sync.     │
+│  Scans activity logs backwards, compares expected sequences      │
+│  against local vector clocks, re-adds stale items to polling.    │
 ├──────────────────────────────────────────────────────────────────┤
 │ Layer 2: Polling Groups                                          │
 │  Backstop for KNOWN items. Ensures CRDT files actually arrive    │
@@ -157,7 +163,59 @@ Both platforms use the same polling group implementation (`packages/shared/src/s
 
 ### Relationship to Startup
 
-On warm start, polling groups are started after incremental sync (step 6). Any items from incremental sync whose CRDT files haven't arrived are automatically added to the polling group for continued monitoring.
+On warm start, polling groups are started after incremental sync and Layer 1.5 verification. Items from incremental sync whose CRDT files haven't arrived are added to the polling group for continued monitoring. Layer 1.5 verification adds any additional stale items whose activity entries were processed in a previous session but whose CRDT files never arrived (e.g., app was killed while items were in the polling group).
+
+## Activity Log Verification (Layer 1.5)
+
+### The Problem
+
+On iOS, activity log watermarks are persisted to SQLite. When the app is killed while items are in the polling group (waiting for iCloud file delivery), those polling group entries are lost. On restart, watermarks skip already-processed activity entries, so those items are never re-added to the polling group. Stale data persists indefinitely.
+
+Desktop is **not** affected by this bug: watermarks are in-memory only (`lastSeenLineCount = new Map()`), so all activity entries are re-read from scratch on restart. Desktop also runs a 30-minute full repoll that adds all active items to the polling group. However, desktop benefits from the verification as an optimization — stale items are immediately added to the polling group with their expected sequences rather than waiting for the sync chain to time out (~60s).
+
+### Backward-Scan Algorithm
+
+For each other instance's activity log file:
+
+1. Read all lines from the file.
+2. Start from the **end**, take the newest `batchSize` entries (default 100).
+3. Parse each entry (`itemType|itemId|sequence`), look up local vector clock.
+4. Check: `vectorClock[sourceInstanceId] >= expectedSequence`.
+5. If **all** entries in the batch are satisfied → done for this file.
+6. If **any** are unsatisfied → collect unsatisfied items, read the next-oldest batch, repeat.
+7. Stop when finding a fully-satisfied batch or reaching the beginning of the file.
+8. Filter out items in the deletion log.
+9. Deduplicate across files, keeping the highest expected sequence per (itemId, instanceId).
+
+The algorithm is implemented as a pure async function in shared code (`verifyActivityLogsOnStartup()` in `packages/shared/src/storage/activity-sync.ts`), taking a `StartupVerificationProvider` interface for platform-specific file/DB access.
+
+On iOS, the algorithm is re-implemented in Swift (`BackgroundSyncService.verifyActivityLogsOnStartup()`) due to JavaScriptCore async/Promise limitations.
+
+### Vector Clock Persistence
+
+The verification algorithm requires persisted vector clocks for all item types. Vector clocks track `{instanceId: sequence}` — the highest sequence number seen from each source instance.
+
+| Item Type | Vector Clock Key | Desktop DB Table      | iOS DB Table          | Notes                    |
+| --------- | ---------------- | --------------------- | --------------------- | ------------------------ |
+| Notes     | `{noteId}`       | `note_sync_state`     | `note_sync_state`     | One per note             |
+| Tasks     | `{taskId}`       | `note_sync_state`     | `note_sync_state`     | Uses same table as notes |
+| Folders   | `"folders"`      | `folder_sync_state`   | `folder_sync_state`   | Singleton per SD         |
+| Projects  | `"projects"`     | `projects_sync_state` | `projects_sync_state` | Singleton per SD         |
+
+Vector clocks are populated by `applyLogFileWithTracking()` for notes/tasks, and equivalent tracking in `applyFolderTreeLogFile()` and `applyProjectsLogFile()` when called with a `filename` parameter (the filename is parsed to extract the source instanceId).
+
+**First startup after migration**: The DB will have no vector clocks for folders or projects (never persisted before). The backward scan treats "no vector clock found" as "needs sync" — these items are added to the polling group. This is correct and cheap (singletons).
+
+### When Verification Runs
+
+- **iOS**: Called in `incrementalSync()` after activity log processing, before polling group timers start. Stale items are added to the polling group with `reason: "startup-verification"`.
+- **Desktop**: Called in `runInitialSync()` after `waitForPendingSyncs()`. Notes/tasks are added to the polling group; folders/projects are logged (singletons sync on next activity poll).
+
+### Returned Items
+
+Stale notes and tasks are added to the polling group with `reason: 'startup-verification'` and their expected sequences. This reason uses normal priority and exits when all expected sequences are caught up (same behavior as `fast-path-handoff`).
+
+Stale folders and projects are singletons — they don't need the polling group's per-item retry mechanism. On iOS, they are added to the polling group (which handles all item types). On desktop, they are logged and will sync on the next activity poll cycle.
 
 ## Staleness Detection
 
@@ -209,7 +267,7 @@ For each high-cardinality item type (notes, tasks):
 3. Compute the delta:
    - **On disk but not in DB**: Sync these items (load CRDT, extract metadata, insert into DB).
    - **In DB but not on disk**: Mark as deleted or remove from DB (respecting deletion log entries).
-4. For items present in both: no action needed — activity log processing and polling groups handle content updates.
+4. For items present in both: no action needed — activity log processing, Layer 1.5 verification, and polling groups handle content updates.
 
 ### Constraints
 
@@ -221,34 +279,37 @@ For each high-cardinality item type (notes, tasks):
 
 ### iOS
 
-| File                          | Role                                                              |
-| ----------------------------- | ----------------------------------------------------------------- |
-| `ContentView.swift`           | Orchestrates startup: decides cold vs warm start                  |
-| `BackgroundSyncService.swift` | `fullSync()`, `incrementalSync()` (new), polling group management |
-| `ActivitySync.swift`          | Processes activity logs via JS bridge                             |
-| `ActivityMonitor.swift`       | Polls activity directory for changes                              |
-| `CRDTManager.swift`           | Bridge init, watermark callbacks                                  |
-| `DatabaseManager.swift`       | Watermark persistence, item record queries                        |
+| File                          | Role                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `ContentView.swift`           | Orchestrates startup: decides cold vs warm start                         |
+| `BackgroundSyncService.swift` | `fullSync()`, `incrementalSync()`, polling group, Layer 1.5 verification |
+| `ActivitySync.swift`          | Processes activity logs via JS bridge                                    |
+| `ActivityMonitor.swift`       | Polls activity directory for changes                                     |
+| `CRDTManager.swift`           | Bridge init, watermark callbacks                                         |
+| `DatabaseManager.swift`       | Watermark persistence, item record queries                               |
 
 ### Desktop
 
-| File                        | Role                                                           |
-| --------------------------- | -------------------------------------------------------------- |
-| `activity/activity-sync.ts` | Processes activity logs, hands off to polling group on timeout |
-| `sd-watcher-manager.ts`     | File system watching, polling group coordination, full repoll  |
-| `storage/polling-group.ts`  | Rate-limited priority-based polling group implementation       |
+| File                        | Role                                                                     |
+| --------------------------- | ------------------------------------------------------------------------ |
+| `activity/activity-sync.ts` | Processes activity logs, hands off to polling group on timeout           |
+| `sd-watcher-manager.ts`     | File system watching, polling group, full repoll, Layer 1.5 verification |
+| `storage/polling-group.ts`  | Rate-limited priority-based polling group implementation                 |
 
 ### Shared
 
-| File                         | Role                                                |
-| ---------------------------- | --------------------------------------------------- |
-| `ios-bridge.ts`              | `processActivityFile()`, `initActivityWatermarks()` |
-| `storage/activity-logger.ts` | Activity log writing and compaction                 |
+| File                         | Role                                                              |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `ios-bridge.ts`              | `processActivityFile()`, `initActivityWatermarks()`               |
+| `storage/activity-sync.ts`   | `verifyActivityLogsOnStartup()`, `StartupVerificationProvider`    |
+| `storage/activity-logger.ts` | Activity log writing and compaction                               |
+| `storage/polling-group.ts`   | Rate-limited priority-based polling group (shared implementation) |
 
 ## Design Compliance
 
 This ADR is consistent with:
 
 - **`format-design.md`**: No file format changes. Only changing when/how files are read at startup.
-- **`yjs-sync-architecture.md`**: Sync flow unchanged. "Applying the same update twice is safe" provides safety margin for reconciliation.
-- **`sync-coordination.md`**: Activity log format and watermark semantics preserved. Polling group architecture preserved. Reconciliation is additive — it doesn't modify existing protocols.
+- **`yjs-sync-architecture.md`**: Sync flow unchanged. "Applying the same update twice is safe" provides safety margin for reconciliation and Layer 1.5 verification.
+- **`sync-coordination.md`**: Activity log format and watermark semantics preserved. Polling group architecture preserved. Reconciliation and verification are additive — they don't modify existing protocols.
+- **`activity-log-consumption.md`**: Layer 1.5 verification enforces the key invariant: an entry is not "done" until its expected sequence is verified against the local vector clock. Vector clock tracking extended to folders and projects per the ADR's `applyLogFileWithTracking` mandate.

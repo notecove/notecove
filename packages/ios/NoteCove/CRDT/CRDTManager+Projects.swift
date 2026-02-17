@@ -560,6 +560,35 @@ extension CRDTManager {
         NSLog("[CRDTManager+Projects] Restored project \(projectId)")
     }
 
+    // MARK: - Vector Clock and State
+
+    /// Get the vector clock for the projects document
+    /// - Parameter sdId: The storage directory ID
+    /// - Returns: Vector clock JSON string, or nil if not tracked
+    func getProjectsVectorClock(sdId: String) -> String? {
+        guard isInitialized, let bridge = bridge else { return nil }
+        guard let result = bridge.invokeMethod("getProjectsVectorClock", withArguments: [sdId]),
+              let clockJson = result.toString(),
+              clockJson != "{}" else {
+            return nil
+        }
+        return clockJson
+    }
+
+    /// Get the projects state as base64
+    /// - Parameter sdId: The storage directory ID
+    /// - Returns: Base64-encoded projects state, or nil if not open
+    func getProjectsStateBase64(sdId: String) -> String? {
+        guard isInitialized, let bridge = bridge else { return nil }
+        guard let result = bridge.invokeMethod("getProjectsState", withArguments: [sdId]),
+              let stateBase64 = result.toString(),
+              !stateBase64.isEmpty,
+              stateBase64 != "undefined" else {
+            return nil
+        }
+        return stateBase64
+    }
+
     // MARK: - ProjectsDoc Loading
 
     /// Load ProjectsDoc from disk if not already loaded
@@ -626,8 +655,8 @@ extension CRDTManager {
 
                 let logBase64 = logData.base64EncodedString()
 
-                // Apply the log file
-                let result = bridge.invokeMethod("applyProjectsLogFile", withArguments: [sdId, logBase64])
+                // Apply the log file (pass filename for vector clock tracking)
+                let result = bridge.invokeMethod("applyProjectsLogFile", withArguments: [sdId, logBase64, filename])
 
                 if let exception = jsContext?.exception {
                     NSLog("[loadProjectsDocFromDisk] applyProjectsLogFile exception for \(filename): \(exception)")

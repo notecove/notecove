@@ -37,11 +37,13 @@ struct CreateProjectView: View {
                 Section("Project Info") {
                     TextField("Project Name", text: $name)
                         .textInputAutocapitalization(.words)
+                        .accessibilityIdentifier("ProjectNameField")
 
                     VStack(alignment: .leading, spacing: 4) {
                         TextField("Slug Prefix (e.g., TSK)", text: $slugPrefix)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
+                            .accessibilityIdentifier("SlugPrefixField")
                             .onChange(of: slugPrefix) { _, newValue in
                                 validateSlugPrefix(newValue)
                             }

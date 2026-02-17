@@ -459,23 +459,27 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
 // MARK: - Projects Sync State
 
 /// Projects sync state for CRDT documents
+/// Schema matches desktop: vector_clock + document_state (v9 migration)
 struct ProjectsSyncStateRecord: Codable, FetchableRecord, PersistableRecord {
     var sdId: String
-    var lastSyncedSequence: Int64
-    var lastSyncTime: Int64?
+    var vectorClock: String
+    var documentState: Data
+    var updatedAt: Int64
 
     static let databaseTableName = "projects_sync_state"
 
     enum CodingKeys: String, CodingKey {
         case sdId = "sd_id"
-        case lastSyncedSequence = "last_synced_sequence"
-        case lastSyncTime = "last_sync_time"
+        case vectorClock = "vector_clock"
+        case documentState = "document_state"
+        case updatedAt = "updated_at"
     }
 
     enum Columns: String, ColumnExpression {
         case sdId = "sd_id"
-        case lastSyncedSequence = "last_synced_sequence"
-        case lastSyncTime = "last_sync_time"
+        case vectorClock = "vector_clock"
+        case documentState = "document_state"
+        case updatedAt = "updated_at"
     }
 }
 

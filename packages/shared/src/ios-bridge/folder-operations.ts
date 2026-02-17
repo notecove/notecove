@@ -9,7 +9,8 @@ import { parseLogFile } from '../storage/binary-format.js';
 import { generateCompactId } from '../utils/uuid-encoding.js';
 import type { FolderInfo } from './types.js';
 import { base64ToUint8Array, uint8ArrayToBase64 } from './utils.js';
-import { openFolderTrees } from './state.js';
+import { parseLogFilenameHelper } from './file-utils.js';
+import { openFolderTrees, folderVectorClocks } from './state.js';
 
 /**
  * Create a new folder tree document.
@@ -53,9 +54,15 @@ export function applyFolderTreeUpdate(sdId: string, updateBase64: string): void 
 }
 
 /**
- * Apply a log file to a folder tree.
+ * Apply a log file to a folder tree with vector clock tracking.
+ * Parses the filename to extract instanceId and tracks sequence numbers
+ * so vector clocks can be persisted to the DB for startup verification.
  */
-export function applyFolderTreeLogFile(sdId: string, logFileBase64: string): number {
+export function applyFolderTreeLogFile(
+  sdId: string,
+  logFileBase64: string,
+  filename?: string
+): number {
   const folderTree = openFolderTrees.get(sdId);
   if (!folderTree) {
     throw new Error(`Folder tree for SD ${sdId} is not open`);
@@ -64,13 +71,85 @@ export function applyFolderTreeLogFile(sdId: string, logFileBase64: string): num
   const fileBytes = base64ToUint8Array(logFileBase64);
   const parsed = parseLogFile(fileBytes);
 
+  // If no filename provided, apply without tracking (backward compat)
+  if (!filename) {
+    let applied = 0;
+    for (const record of parsed.records) {
+      folderTree.applyUpdate(record.data);
+      applied++;
+    }
+    return applied;
+  }
+
+  // Parse filename to get instanceId for vector clock tracking
+  const parsedFilename = parseLogFilenameHelper(filename);
+  if (!parsedFilename) {
+    // Invalid filename format, apply without tracking
+    let applied = 0;
+    for (const record of parsed.records) {
+      folderTree.applyUpdate(record.data);
+      applied++;
+    }
+    return applied;
+  }
+
+  const { instanceId } = parsedFilename;
+
+  // Get or create vector clock for this SD's folder tree
+  let clock = folderVectorClocks.get(sdId);
+  if (!clock) {
+    clock = {};
+    folderVectorClocks.set(sdId, clock);
+  }
+
+  const existingEntry = clock[instanceId];
+
+  // Determine what to skip based on vector clock
+  let startSequence = 0;
+  if (existingEntry && existingEntry.file === filename) {
+    startSequence = existingEntry.sequence;
+  } else if (existingEntry) {
+    if (filename <= existingEntry.file) {
+      return 0; // Older file, skip entirely
+    }
+    startSequence = 0; // Newer file, read from beginning
+  }
+
   let applied = 0;
+  let maxSequence = startSequence;
+
   for (const record of parsed.records) {
+    if (record.sequence <= startSequence) {
+      continue;
+    }
     folderTree.applyUpdate(record.data);
     applied++;
+    if (record.sequence > maxSequence) {
+      maxSequence = record.sequence;
+    }
+  }
+
+  // Update vector clock
+  if (maxSequence > startSequence) {
+    clock[instanceId] = {
+      sequence: maxSequence,
+      offset: fileBytes.length,
+      file: filename,
+    };
   }
 
   return applied;
+}
+
+/**
+ * Get the vector clock for a folder tree as JSON.
+ */
+export function getFolderVectorClock(sdId: string): string {
+  const clock = folderVectorClocks.get(sdId);
+  if (!clock) {
+    return '{}';
+  }
+  return JSON.stringify(clock);
 }
 
 /**
@@ -97,6 +176,7 @@ export function closeFolderTree(sdId: string): void {
 
   folderTree.destroy();
   openFolderTrees.delete(sdId);
+  folderVectorClocks.delete(sdId);
 }
 
 /**

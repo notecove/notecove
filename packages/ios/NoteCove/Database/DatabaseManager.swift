@@ -114,6 +114,11 @@ final class DatabaseManager: ObservableObject {
             try self.fixProjectCompositeKeys(in: db)
         }
 
+        // Migration 9: Migrate projects_sync_state to match desktop schema (vector_clock + document_state)
+        migrator.registerMigration("v9_projects_sync_state_vector_clock") { db in
+            try self.migrateProjectsSyncStateToVectorClock(in: db)
+        }
+
         try migrator.migrate(dbPool)
     }
 
@@ -528,6 +533,21 @@ final class DatabaseManager: ObservableObject {
 
         NSLog("🔄 [DatabaseManager] Migration v8: Fixed project_states and project_types composite primary keys")
         NSLog("⚠️ [DatabaseManager] Note: Existing project states/types data was cleared - will be repopulated on next sync")
+    }
+
+    /// Migration v9: Migrate projects_sync_state to match desktop schema
+    /// Replaces last_synced_sequence/last_sync_time with vector_clock/document_state/updated_at
+    nonisolated private func migrateProjectsSyncStateToVectorClock(in db: Database) throws {
+        try db.execute(sql: "DROP TABLE IF EXISTS projects_sync_state")
+        try db.execute(sql: """
+            CREATE TABLE projects_sync_state (
+                sd_id TEXT PRIMARY KEY NOT NULL,
+                vector_clock TEXT NOT NULL,
+                document_state BLOB NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+        """)
+        NSLog("🔄 [DatabaseManager] Migration v9: Migrated projects_sync_state to vector_clock schema")
     }
 
     // MARK: - Note Operations
@@ -1683,25 +1703,48 @@ final class DatabaseManager: ObservableObject {
 
     // MARK: - Projects Sync State
 
-    /// Get projects sync state for an SD
-    func getProjectsSyncState(sdId: String) throws -> Int64 {
+    /// Fetch projects sync state for an SD
+    func fetchProjectsSyncState(sdId: String) throws -> ProjectsSyncStateRecord? {
         try pool.read { db in
-            if let record = try ProjectsSyncStateRecord.filter(ProjectsSyncStateRecord.Columns.sdId == sdId).fetchOne(db) {
-                return record.lastSyncedSequence
-            }
-            return 0
+            try ProjectsSyncStateRecord
+                .filter(ProjectsSyncStateRecord.Columns.sdId == sdId)
+                .fetchOne(db)
         }
     }
 
-    /// Update projects sync state
-    func updateProjectsSyncState(sdId: String, sequence: Int64) throws {
+    /// Upsert projects sync state (insert or update)
+    func upsertProjectsSyncState(_ record: ProjectsSyncStateRecord) throws {
         try pool.write { db in
-            let record = ProjectsSyncStateRecord(
-                sdId: sdId,
-                lastSyncedSequence: sequence,
-                lastSyncTime: Int64(Date().timeIntervalSince1970 * 1000)
-            )
             try record.save(db)
+        }
+    }
+
+    // MARK: - Folder Sync State
+
+    /// Fetch folder sync state for an SD
+    func fetchFolderSyncState(sdId: String) throws -> FolderSyncStateRecord? {
+        try pool.read { db in
+            try FolderSyncStateRecord
+                .filter(FolderSyncStateRecord.Columns.sdId == sdId)
+                .fetchOne(db)
+        }
+    }
+
+    /// Upsert folder sync state (insert or update)
+    func upsertFolderSyncState(_ record: FolderSyncStateRecord) throws {
+        try pool.write { db in
+            try record.save(db)
+        }
+    }
+
+    // MARK: - Bulk Vector Clock Fetch
+
+    /// Fetch all note sync states for an SD (covers both notes and tasks)
+    func fetchAllNoteSyncStates(sdId: String) throws -> [NoteSyncStateRecord] {
+        try pool.read { db in
+            try NoteSyncStateRecord
+                .filter(NoteSyncStateRecord.Columns.sdId == sdId)
+                .fetchAll(db)
         }
     }
 }

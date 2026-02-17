@@ -81,6 +81,7 @@ const bridge = {
   moveFolder: folderOperations.moveFolder,
   reorderFolder: folderOperations.reorderFolder,
   generateFolderId: folderOperations.generateFolderId,
+  getFolderVectorClock: folderOperations.getFolderVectorClock,
 
   // ==================== Project Operations ====================
   createProjectsDoc: projectOperations.createProjectsDoc,
@@ -101,6 +102,7 @@ const bridge = {
   deleteProject: projectOperations.deleteProject,
   restoreProject: projectOperations.restoreProject,
   closeProjectsDoc: projectOperations.closeProjectsDoc,
+  getProjectsVectorClock: projectOperations.getProjectsVectorClock,
 
   // ==================== Task Operations ====================
   extractTaskInfo: taskOperations.extractTaskInfo,

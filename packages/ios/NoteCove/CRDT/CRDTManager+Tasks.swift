@@ -281,10 +281,19 @@ extension CRDTManager {
 
     // MARK: - Task Metadata
 
+    /// Result of loading task info, including vector clock for sequence verification
+    struct TaskInfoResult {
+        let taskInfo: TaskInfo
+        /// Vector clock mapping instanceId → {sequence, offset, file}
+        /// Used to verify that expected sequences from activity entries have been applied
+        let vectorClock: [String: [String: Any]]
+    }
+
     /// Load a task and extract its metadata (including task-specific fields)
+    /// Uses applyLogFileWithTracking to populate vector clocks for sequence verification.
     /// - Parameter taskId: The task ID
-    /// - Returns: TaskInfo with title, preview, project, state, priority, etc.
-    func loadTaskInfo(taskId: String) throws -> TaskInfo {
+    /// - Returns: TaskInfoResult with metadata and vector clock
+    func loadTaskInfo(taskId: String) throws -> TaskInfoResult {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -316,14 +325,22 @@ extension CRDTManager {
 
             for file in sortedFiles {
                 let filename = file.lastPathComponent
-                guard filename.hasSuffix(".crdtlog") else {
+                guard filename.hasSuffix(".crdtlog") || filename.hasSuffix(".crdtlog.zst") else {
                     continue
                 }
 
-                let data = try Data(contentsOf: file)
+                var data = try Data(contentsOf: file)
+                if filename.hasSuffix(".crdtlog.zst") {
+                    data = try ZstdCompression.decompress(data)
+                }
                 let base64 = data.base64EncodedString()
 
-                bridge.invokeMethod("applyLogFile", withArguments: [taskId, base64])
+                // Use tracking variant so vector clocks are populated for sequence verification
+                // For .zst files, use the uncompressed name for filename matching
+                let trackingFilename = filename.hasSuffix(".crdtlog.zst")
+                    ? String(filename.dropLast(4))  // Remove ".zst" suffix
+                    : filename
+                bridge.invokeMethod("applyLogFileWithTracking", withArguments: [taskId, base64, trackingFilename])
 
                 if let exception = jsContext?.exception {
                     print("[CRDTManager] Error applying log file \(filename): \(exception)")
@@ -359,6 +376,17 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(message)
         }
 
+        // Get vector clock BEFORE closing the note
+        var vectorClock: [String: [String: Any]] = [:]
+        if let clockResult = bridge.invokeMethod("getVectorClock", withArguments: [taskId]),
+           let clockString = clockResult.toString(),
+           !clockString.isEmpty,
+           clockString != "{}",
+           let clockData = clockString.data(using: .utf8),
+           let parsed = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+            vectorClock = parsed
+        }
+
         // Parse the JSON result
         guard let dict = result.toDictionary() as? [String: Any] else {
             bridge.invokeMethod("closeNote", withArguments: [taskId])
@@ -373,7 +401,7 @@ extension CRDTManager {
             let jsonData = try JSONSerialization.data(withJSONObject: dict)
             let decoder = JSONDecoder()
             let taskInfo = try decoder.decode(TaskInfo.self, from: jsonData)
-            return taskInfo
+            return TaskInfoResult(taskInfo: taskInfo, vectorClock: vectorClock)
         } catch {
             throw CRDTError.javaScriptError("Failed to decode task metadata: \(error)")
         }

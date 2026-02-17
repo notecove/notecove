@@ -40,7 +40,7 @@ extension CRDTManager {
                 let data = try readLogFileData(at: file)
                 let base64 = data.base64EncodedString()
 
-                bridge.invokeMethod("applyFolderTreeLogFile", withArguments: [sdId, base64])
+                bridge.invokeMethod("applyFolderTreeLogFile", withArguments: [sdId, base64, filename])
 
                 if let exception = jsContext?.exception {
                     print("[CRDTManager] Error applying folder log file \(filename): \(exception)")
@@ -62,6 +62,33 @@ extension CRDTManager {
     func closeFolderTree(sdId: String) {
         guard isInitialized, let bridge = bridge else { return }
         bridge.invokeMethod("closeFolderTree", withArguments: [sdId])
+    }
+
+    /// Get the vector clock for a folder tree
+    /// - Parameter sdId: The storage directory ID
+    /// - Returns: Vector clock JSON string, or nil if not tracked
+    func getFolderVectorClock(sdId: String) -> String? {
+        guard isInitialized, let bridge = bridge else { return nil }
+        guard let result = bridge.invokeMethod("getFolderVectorClock", withArguments: [sdId]),
+              let clockJson = result.toString(),
+              clockJson != "{}" else {
+            return nil
+        }
+        return clockJson
+    }
+
+    /// Get the folder tree state as base64
+    /// - Parameter sdId: The storage directory ID
+    /// - Returns: Base64-encoded folder tree state, or nil if not open
+    func getFolderTreeStateBase64(sdId: String) -> String? {
+        guard isInitialized, let bridge = bridge else { return nil }
+        guard let result = bridge.invokeMethod("getFolderTreeState", withArguments: [sdId]),
+              let stateBase64 = result.toString(),
+              !stateBase64.isEmpty,
+              stateBase64 != "undefined" else {
+            return nil
+        }
+        return stateBase64
     }
 
     /// Extract folders from a loaded folder tree

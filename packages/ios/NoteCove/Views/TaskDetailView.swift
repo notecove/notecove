@@ -147,6 +147,7 @@ struct TaskDetailView: View {
                     }
                     .pickerStyle(.menu)
                     .disabled(isUpdating)
+                    .accessibilityIdentifier("StatePicker")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -171,6 +172,7 @@ struct TaskDetailView: View {
                     }
                     .pickerStyle(.menu)
                     .disabled(isUpdating)
+                    .accessibilityIdentifier("PriorityPicker")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -203,6 +205,7 @@ struct TaskDetailView: View {
                         }
                         .pickerStyle(.menu)
                         .disabled(isUpdating)
+                        .accessibilityIdentifier("TypePicker")
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
@@ -235,6 +238,7 @@ struct TaskDetailView: View {
                     }
                     .pickerStyle(.menu)
                     .disabled(isUpdating)
+                    .accessibilityIdentifier("ColorPicker")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -297,6 +301,7 @@ struct TaskDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("RemoveParentButton")
                     }
                 }
 
@@ -319,6 +324,7 @@ struct TaskDetailView: View {
                         .font(.subheadline)
                         .foregroundStyle(.blue)
                     }
+                    .accessibilityIdentifier("SetParentButton")
                     .padding(.vertical, 8)
                 }
             }
@@ -357,6 +363,7 @@ struct TaskDetailView: View {
                             .foregroundStyle(.blue)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("AddBlockerButton")
                 }
 
                 if !blockerTasks.isEmpty {
@@ -375,6 +382,7 @@ struct TaskDetailView: View {
                                         .padding(.trailing, 12)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("RemoveBlocker_\(blocker.id)")
                             }
                         }
                     }
@@ -411,6 +419,7 @@ struct TaskDetailView: View {
                             .foregroundStyle(.blue)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("AddDiscoveredFromButton")
                 }
 
                 if !discoveredFromTasks.isEmpty {
@@ -429,6 +438,7 @@ struct TaskDetailView: View {
                                         .padding(.trailing, 12)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("RemoveDiscoveredFrom_\(source.id)")
                             }
                         }
                     }
@@ -548,7 +558,7 @@ struct TaskDetailView: View {
                     return
                 }
 
-                _ = try crdtManager.loadTaskInfo(taskId: task.id)
+                _ = try crdtManager.loadTaskInfo(taskId: task.id).taskInfo
 
                 // Get comment threads from CRDT
                 let threads = try crdtManager.getCommentThreads(noteId: task.id)

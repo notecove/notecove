@@ -11,7 +11,13 @@ import { join } from 'path';
 import { existsSync } from 'fs';
 import * as fs from 'fs/promises';
 // Y import removed - no longer needed after removing folder/project CRDT watchers
-import type { Database, PollingGroupStatus, PollingGroupSettings } from '@notecove/shared';
+import type {
+  Database,
+  PollingGroupStatus,
+  PollingGroupSettings,
+  PollingItemType,
+  StaleItem,
+} from '@notecove/shared';
 import {
   ActivityLogger,
   ActivitySync,
@@ -21,7 +27,9 @@ import {
   isValidImageId,
   parseActivityFilename,
   PollingGroup,
+  verifyActivityLogsOnStartup,
 } from '@notecove/shared';
+import type { StartupVerificationProvider } from '@notecove/shared';
 import type { CRDTManager } from './crdt';
 import type { AppendLogManager } from '@notecove/shared';
 import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
@@ -540,6 +548,158 @@ export class SDWatcherManager {
   }
 
   /**
+   * Add an item to the polling group with explicit item type and reason
+   */
+  private addToPollingGroupWithType(
+    itemId: string,
+    itemType: PollingItemType,
+    sdId: string,
+    expectedSequences: Map<string, number>
+  ): void {
+    if (!this.pollingGroup) {
+      console.warn('[SDWatcherManager] Cannot add to polling group - not initialized');
+      return;
+    }
+
+    this.pollingGroup.add({
+      itemId,
+      itemType,
+      sdId,
+      expectedSequences,
+      reason: 'startup-verification',
+    });
+
+    console.log(
+      `[SDWatcherManager] Added ${itemType} ${itemId} to polling group (startup verification)`
+    );
+  }
+
+  /**
+   * Run startup verification: scan activity logs backwards, compare against
+   * local vector clocks, and return items whose expected sequences are unmet.
+   */
+  private async runStartupVerification(
+    sdId: string,
+    activityDir: string,
+    deletionDir: string,
+    fsAdapter: NodeFileSystemAdapter,
+    db: Database,
+    profileId: string,
+    instanceId: string
+  ): Promise<StaleItem[]> {
+    const provider: StartupVerificationProvider = {
+      listActivityFiles: async () => {
+        try {
+          return await fsAdapter.listFiles(activityDir);
+        } catch {
+          return []; // Activity dir may not exist yet
+        }
+      },
+      readActivityFile: async (filename: string) => {
+        const filePath = fsAdapter.joinPath(activityDir, filename);
+        const data = await fsAdapter.readFile(filePath);
+        return new TextDecoder().decode(data);
+      },
+      getAllVectorClocks: async () => {
+        const vectorClocks = new Map<string, Map<string, number>>();
+
+        // Notes and tasks (both stored in note_sync_state)
+        const noteSyncStates = await db.getNoteSyncStatesBySd(sdId);
+        for (const state of noteSyncStates) {
+          if (state.vectorClock) {
+            try {
+              const vc = JSON.parse(state.vectorClock) as Record<string, number>;
+              vectorClocks.set(state.noteId, new Map(Object.entries(vc)));
+            } catch {
+              // Skip malformed vector clocks
+            }
+          }
+        }
+
+        // Folders (singleton per SD)
+        const folderState = await db.getFolderSyncState(sdId);
+        if (folderState?.vectorClock) {
+          try {
+            const vc = JSON.parse(folderState.vectorClock) as Record<string, number>;
+            vectorClocks.set('folders', new Map(Object.entries(vc)));
+          } catch {
+            // Skip malformed
+          }
+        }
+
+        // Projects (singleton per SD)
+        // The concrete desktop Database has getProjectsSyncStateRepository()
+        // but the shared Database interface doesn't expose it
+        /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
+        const dbAny = db as any;
+        const projectsState =
+          typeof dbAny.getProjectsSyncStateRepository === 'function'
+            ? ((await dbAny.getProjectsSyncStateRepository().getProjectsSyncState(sdId)) as {
+                vectorClock: string;
+              } | null)
+            : null;
+        /* eslint-enable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
+        if (projectsState?.vectorClock) {
+          try {
+            const vc = JSON.parse(projectsState.vectorClock) as Record<string, number>;
+            vectorClocks.set('projects', new Map(Object.entries(vc)));
+          } catch {
+            // Skip malformed
+          }
+        }
+
+        return vectorClocks;
+      },
+      getDeletedItemIds: async () => {
+        const deletedIds = new Set<string>();
+
+        // Read all deletion log files from disk to get comprehensive deleted IDs
+        // This covers all item types (notes, tasks, folders, projects)
+        try {
+          const files = await fsAdapter.listFiles(deletionDir);
+          for (const file of files) {
+            if (!file.endsWith('.log') && !file.endsWith('.deletions')) continue;
+            try {
+              const filePath = fsAdapter.joinPath(deletionDir, file);
+              const data = await fsAdapter.readFile(filePath);
+              const content = new TextDecoder().decode(data);
+              for (const line of content.split('\n')) {
+                const trimmed = line.trim();
+                if (!trimmed) continue;
+                // Parse both new format (type|id|ts|vc) and old format (id|ts)
+                const parts = trimmed.split('|');
+                if (parts.length === 4) {
+                  // New format: itemtype|itemid|timestamp|vectorclock
+                  if (parts[1]) deletedIds.add(parts[1]);
+                } else if (parts.length === 2) {
+                  // Old format: noteId|timestamp
+                  if (parts[0]) deletedIds.add(parts[0]);
+                } else if (trimmed.startsWith('{')) {
+                  // Legacy JSONL format
+                  try {
+                    const parsed = JSON.parse(trimmed) as { itemId?: string };
+                    if (parsed.itemId) deletedIds.add(parsed.itemId);
+                  } catch {
+                    // Skip malformed JSON
+                  }
+                }
+              }
+            } catch {
+              // Skip unreadable files
+            }
+          }
+        } catch {
+          // Deletion dir may not exist yet
+        }
+
+        return deletedIds;
+      },
+    };
+
+    return verifyActivityLogsOnStartup(provider, profileId, instanceId);
+  }
+
+  /**
    * Record that a note was recently edited locally.
    * This adds the note to the polling group with 'recent-edit' reason,
    * which gives it high priority for polling and keeps it in the group
@@ -1043,6 +1203,43 @@ export class SDWatcherManager {
 
           // Wait for all pending syncs to complete before broadcasting
           await activitySync.waitForPendingSyncs();
+
+          // Verify activity logs: find items with unmet expected sequences
+          // This catches items that were missed due to watermark advancement
+          // without successful sync (e.g., fast path timed out, iCloud slow)
+          try {
+            const staleItems = await this.runStartupVerification(
+              sdId,
+              activityDir,
+              deletionDir,
+              fsAdapter,
+              db,
+              profileId,
+              instanceId
+            );
+            if (staleItems.length > 0) {
+              console.log(
+                `[Init] Startup verification found ${staleItems.length} stale items for SD: ${sdId}`
+              );
+              for (const item of staleItems) {
+                if (item.itemType === 'note' || item.itemType === 'task') {
+                  this.addToPollingGroupWithType(
+                    item.itemId,
+                    item.itemType,
+                    sdId,
+                    item.expectedSequences
+                  );
+                } else {
+                  // Folders/projects are singletons — just trigger a reload
+                  console.log(
+                    `[Init] Stale ${item.itemType} detected, will sync via next activity poll`
+                  );
+                }
+              }
+            }
+          } catch (verifyError) {
+            console.error(`[Init] Startup verification failed for SD: ${sdId}:`, verifyError);
+          }
 
           console.log(
             `[Init] Initial sync complete for SD: ${sdId}, affected notes:`,

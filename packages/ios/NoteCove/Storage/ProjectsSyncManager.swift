@@ -51,11 +51,7 @@ final class ProjectsSyncManager: ObservableObject {
         log("🔄 Syncing projects for SD: \(sdId)")
 
         do {
-            // 1. Get current sync state from DB
-            let lastSequence = try dbManager.getProjectsSyncState(sdId: sdId)
-            log("📊 Last synced sequence: \(lastSequence)")
-
-            // 2. Load projects from CRDT
+            // 1. Load projects from CRDT
             log("Calling crdtManager.loadProjectsInfo...")
             let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
             log("📦 Loaded \(projectsInfo.projects.count) projects from CRDT")
@@ -64,7 +60,7 @@ final class ProjectsSyncManager: ObservableObject {
                 log("  - Project from CRDT: '\(proj.name)' (id: \(proj.id))")
             }
 
-            // 3. Update database
+            // 2. Update database
             for projectInfo in projectsInfo.projects {
                 let project = Project(from: projectInfo, sdId: sdId)
                 log("Saving project '\(project.name)' (id: \(project.id)) to database...")
@@ -72,10 +68,21 @@ final class ProjectsSyncManager: ObservableObject {
                 log("✅ Saved project: \(project.name)")
             }
 
-            // 4. Update sync state
-            let newSequence = lastSequence + 1
-            try dbManager.updateProjectsSyncState(sdId: sdId, sequence: newSequence)
-            log("✅ Projects sync complete, sequence: \(newSequence)")
+            // Persist projects vector clock and document state
+            if let vectorClockJson = crdtManager.getProjectsVectorClock(sdId: sdId) {
+                let documentStateBase64 = crdtManager.getProjectsStateBase64(sdId: sdId) ?? ""
+                let documentState = Data(base64Encoded: documentStateBase64) ?? Data()
+                let record = ProjectsSyncStateRecord(
+                    sdId: sdId,
+                    vectorClock: vectorClockJson,
+                    documentState: documentState,
+                    updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+                )
+                try dbManager.upsertProjectsSyncState(record)
+                log("Persisted projects vector clock for SD \(sdId)")
+            }
+
+            log("✅ Projects sync complete")
 
             lastError = nil
         } catch {
@@ -105,13 +112,13 @@ final class ProjectsSyncManager: ObservableObject {
         NSLog("🔄 [ProjectsSyncManager] Syncing task: \(taskId)")
 
         do {
-            let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
-            var task = Task(from: taskInfo, sdId: sdId)
+            let result = try crdtManager.loadTaskInfo(taskId: taskId)
+            var task = Task(from: result.taskInfo, sdId: sdId)
 
             // If slug prefix is "unknown", try to fix it from database
             if task.slugShort.hasPrefix("unknown-") {
                 NSLog("[ProjectsSyncManager] Slug is 'unknown', attempting to fix from database")
-                if let projectId = taskInfo.projectId,
+                if let projectId = result.taskInfo.projectId,
                    let project = try? dbManager.getProject(id: projectId),
                    let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix) {
                     task.slugShort = slug.short

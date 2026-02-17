@@ -385,20 +385,30 @@ final class BackgroundSyncService: ObservableObject {
         var taskSyncCount = 0
 
         if !taskEntries.isEmpty {
-            // Deduplicate task entries
-            let uniqueTaskIds = Set(taskEntries.map { $0.itemId })
+            // Deduplicate: keep highest sequence per taskId
+            var taskEntriesById: [String: ActivityEntry] = [:]
+            for entry in taskEntries {
+                if let existing = taskEntriesById[entry.itemId] {
+                    if entry.sequence > existing.sequence {
+                        taskEntriesById[entry.itemId] = entry
+                    }
+                } else {
+                    taskEntriesById[entry.itemId] = entry
+                }
+            }
+
             let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
             var projectSlugPrefixes: [String: String] = [:]
             for project in projectRecords {
                 projectSlugPrefixes[project.id] = project.slugPrefix
             }
 
-            for taskId in uniqueTaskIds {
+            for (taskId, entry) in taskEntriesById {
                 do {
-                    let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
-                    var task = Task(from: taskInfo, sdId: sdId)
+                    let result = try crdtManager.loadTaskInfo(taskId: taskId)
+                    var task = Task(from: result.taskInfo, sdId: sdId)
 
-                    if let projectId = taskInfo.projectId,
+                    if let projectId = result.taskInfo.projectId,
                        let slugPrefix = projectSlugPrefixes[projectId],
                        let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
                         task.slugShort = slug.short
@@ -407,6 +417,19 @@ final class BackgroundSyncService: ObservableObject {
 
                     try dbManager.saveTask(task)
                     taskSyncCount += 1
+
+                    // Check if vector clock confirms the expected sequence
+                    let instanceSeq = (result.vectorClock[entry.instanceId]?["sequence"] as? Int) ?? 0
+                    if instanceSeq < entry.sequence {
+                        // iCloud hasn't delivered the full file yet — defer to polling
+                        addToPollingGroup(
+                            itemId: taskId,
+                            itemType: "task",
+                            sdId: sdId,
+                            expectedSequences: [entry.instanceId: entry.sequence],
+                            reason: "fast-path-handoff"
+                        )
+                    }
                 } catch {
                     print("[BackgroundSyncService] Error syncing task \(taskId) during incremental sync: \(error)")
                 }
@@ -414,6 +437,18 @@ final class BackgroundSyncService: ObservableObject {
         }
         #if DEBUG
         let tasksMs = (CFAbsoluteTimeGetCurrent() - tTasks) * 1000
+        #endif
+
+        // Layer 1.5: Activity Log Verification (ADR/storage/startup-sync-strategy.md)
+        // Scan activity logs backwards and compare expected sequences against local vector clocks.
+        // Items with unmet sequences get added to the polling group — catches items that were
+        // in the polling group when the app was killed (watermarks already advanced past them).
+        #if DEBUG
+        let tVerification = CFAbsoluteTimeGetCurrent()
+        #endif
+        let verificationCount = verifyActivityLogsOnStartup(sdId: sdId, sdURL: sdURL)
+        #if DEBUG
+        let verificationMs = (CFAbsoluteTimeGetCurrent() - tVerification) * 1000
         #endif
 
         // Start polling group and full repoll timers
@@ -424,8 +459,8 @@ final class BackgroundSyncService: ObservableObject {
 
         #if DEBUG
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
-        NSLog("[Startup] incrementalSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, activityLog=%.1fms (%d entries), noteSync=%.1fms (%d notes), taskSync=%.1fms (%d tasks), total=%.1fms",
-              crdtInitMs, foldersMs, projectsMs, activityMs, entries.count, notesMs, noteEntriesById.count, tasksMs, taskSyncCount, totalMs)
+        NSLog("[Startup] incrementalSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, activityLog=%.1fms (%d entries), noteSync=%.1fms (%d notes), taskSync=%.1fms (%d tasks), verification=%.1fms (%d stale), total=%.1fms",
+              crdtInitMs, foldersMs, projectsMs, activityMs, entries.count, notesMs, noteEntriesById.count, tasksMs, taskSyncCount, verificationMs, verificationCount, totalMs)
         #endif
 
         // Layer 3: Reconciliation backstop (ADR/storage/startup-sync-strategy.md)
@@ -455,6 +490,20 @@ final class BackgroundSyncService: ObservableObject {
                 deleted: folderInfo.deleted
             )
             try dbManager.upsertFolder(record)
+        }
+
+        // Persist folder vector clock and document state before closing
+        if let vectorClockJson = crdtManager.getFolderVectorClock(sdId: sdId) {
+            let documentStateBase64 = crdtManager.getFolderTreeStateBase64(sdId: sdId) ?? ""
+            let documentState = Data(base64Encoded: documentStateBase64) ?? Data()
+            let record = FolderSyncStateRecord(
+                sdId: sdId,
+                vectorClock: vectorClockJson,
+                documentState: documentState,
+                updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+            )
+            try dbManager.upsertFolderSyncState(record)
+            print("[BackgroundSyncService] Persisted folder vector clock for SD \(sdId)")
         }
 
         // Close folder tree to free memory
@@ -576,13 +625,20 @@ final class BackgroundSyncService: ObservableObject {
         return false
     }
 
+    /// Result of syncing a task
+    struct TaskSyncResult {
+        let synced: Bool
+        /// Vector clock mapping instanceId → {sequence, offset, file}
+        let vectorClock: [String: [String: Any]]
+    }
+
     /// Sync a task from disk to the database
     /// - Parameters:
     ///   - taskId: The task ID
     ///   - sdId: The storage directory ID
     ///   - sdURL: The storage directory URL
-    /// - Returns: true if synced, false if pending download or missing
-    func syncTask(taskId: String, sdId: String, sdURL: URL) async throws -> Bool {
+    /// - Returns: TaskSyncResult with sync status and vector clock for sequence verification
+    func syncTask(taskId: String, sdId: String, sdURL: URL) async throws -> TaskSyncResult {
         // Use sharded path: {SD}/tasks/{first}/{second}/{taskId}/
         let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
         let logsDir = taskDir.appendingPathComponent("logs")
@@ -594,20 +650,20 @@ final class BackgroundSyncService: ObservableObject {
                 // Start downloads
                 iCloudFileHelper.startDownloadingDirectory(logsDir)
                 print("[BackgroundSyncService] Task \(taskId) has \(pendingCount) files downloading")
-                return false
+                return TaskSyncResult(synced: false, vectorClock: [:])
             }
         } else {
             // Task directory doesn't exist yet
-            return false
+            return TaskSyncResult(synced: false, vectorClock: [:])
         }
 
-        // Load task info via CRDT manager
-        let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+        // Load task info via CRDT manager (uses applyLogFileWithTracking for vector clock)
+        let result = try crdtManager.loadTaskInfo(taskId: taskId)
 
         // Get project slug prefix for slug computation
-        var task = Task(from: taskInfo, sdId: sdId)
+        var task = Task(from: result.taskInfo, sdId: sdId)
 
-        if let projectId = taskInfo.projectId {
+        if let projectId = result.taskInfo.projectId {
             let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
             if let project = projectRecords.first(where: { $0.id == projectId }),
                let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix) {
@@ -619,8 +675,8 @@ final class BackgroundSyncService: ObservableObject {
         // Save to database
         try dbManager.saveTask(task)
 
-        print("[BackgroundSyncService] Synced task \(taskId): \(taskInfo.title)")
-        return true
+        print("[BackgroundSyncService] Synced task \(taskId): \(result.taskInfo.title)")
+        return TaskSyncResult(synced: true, vectorClock: result.vectorClock)
     }
 
     /// Check if a task has CRDT files from a specific instance
@@ -640,7 +696,7 @@ final class BackgroundSyncService: ObservableObject {
         do {
             let files = try FileManager.default.contentsOfDirectory(atPath: logsDir.path)
             for file in files {
-                guard file.hasSuffix(".crdtlog") else { continue }
+                guard file.hasSuffix(".crdtlog") || file.hasSuffix(".crdtlog.zst") else { continue }
                 // Check for both formats for backward compatibility
                 if file.contains("_\(instanceId)_") || file.contains(".\(instanceId).") {
                     return true
@@ -651,6 +707,268 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         return false
+    }
+
+    // MARK: - Startup Activity Log Verification (Layer 1.5)
+
+    /// Verify activity logs on startup by scanning backwards from the end.
+    /// Compares expected sequences from activity entries against local vector clocks.
+    /// Items with unmet sequences are added to the polling group for retry.
+    ///
+    /// This catches items that were in the polling group when the app was killed —
+    /// watermarks already advanced past their activity entries, so they won't be
+    /// re-discovered by normal activity processing.
+    ///
+    /// - Parameters:
+    ///   - sdId: The storage directory ID
+    ///   - sdURL: The storage directory URL
+    /// - Returns: Number of stale items added to polling group
+    private func verifyActivityLogsOnStartup(sdId: String, sdURL: URL) -> Int {
+        let activityDir = sdURL.appendingPathComponent("activity")
+        let ownProfileId = ProfileID.shared.id
+        let ownInstanceId = InstanceID.shared.id
+
+        // 1. List activity log files
+        guard FileManager.default.fileExists(atPath: activityDir.path) else {
+            return 0
+        }
+        guard let allFiles = try? FileManager.default.contentsOfDirectory(atPath: activityDir.path) else {
+            return 0
+        }
+        let logFiles = allFiles.filter { $0.hasSuffix(".log") }
+        if logFiles.isEmpty { return 0 }
+
+        // 2. Pre-load all vector clocks from DB
+        // Map<itemKey, Map<instanceId, sequence>>
+        var vectorClocks: [String: [String: Int]] = [:]
+
+        // Notes and tasks (stored in note_sync_state with noteId as key)
+        if let noteSyncStates = try? dbManager.fetchAllNoteSyncStates(sdId: sdId) {
+            for record in noteSyncStates {
+                if let clockData = record.vectorClock.data(using: .utf8),
+                   let clock = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+                    var instanceSeqs: [String: Int] = [:]
+                    for (instanceId, entry) in clock {
+                        if let seq = entry["sequence"] as? Int {
+                            instanceSeqs[instanceId] = seq
+                        }
+                    }
+                    if !instanceSeqs.isEmpty {
+                        vectorClocks[record.noteId] = instanceSeqs
+                    }
+                }
+            }
+        }
+
+        // Folders (singleton per SD, key = "folders")
+        if let folderState = try? dbManager.fetchFolderSyncState(sdId: sdId) {
+            if let clockData = folderState.vectorClock.data(using: .utf8),
+               let clock = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+                var instanceSeqs: [String: Int] = [:]
+                for (instanceId, entry) in clock {
+                    if let seq = entry["sequence"] as? Int {
+                        instanceSeqs[instanceId] = seq
+                    }
+                }
+                if !instanceSeqs.isEmpty {
+                    vectorClocks["folders"] = instanceSeqs
+                }
+            }
+        }
+
+        // Projects (singleton per SD, key = "projects")
+        if let projectsState = try? dbManager.fetchProjectsSyncState(sdId: sdId) {
+            if let clockData = projectsState.vectorClock.data(using: .utf8),
+               let clock = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+                var instanceSeqs: [String: Int] = [:]
+                for (instanceId, entry) in clock {
+                    if let seq = entry["sequence"] as? Int {
+                        instanceSeqs[instanceId] = seq
+                    }
+                }
+                if !instanceSeqs.isEmpty {
+                    vectorClocks["projects"] = instanceSeqs
+                }
+            }
+        }
+
+        // 3. Load deleted item IDs
+        let deletionEntries = DeletionLogger.readAllDeletions(sdURL: sdURL)
+        let deletedIds = Set(deletionEntries.map { $0.itemId })
+
+        // 4. Scan activity logs backwards
+        let batchSize = 100
+        let knownItemTypes = Set(["note", "task", "folder", "project", "media-note", "media-task"])
+
+        // Accumulate stale items: staleKey → (itemType, itemId, expectedSequences)
+        var staleItems: [String: (itemType: String, itemId: String, expectedSequences: [String: Int])] = [:]
+
+        for filename in logFiles {
+            // Parse filename to extract instanceId
+            // Use bridge parseActivityFilename if available, otherwise simple Swift parsing
+            guard let parsed = parseActivityFilenameSwift(filename) else { continue }
+
+            // Skip own files
+            if parsed.profileId == ownProfileId || parsed.instanceId == ownInstanceId { continue }
+
+            let sourceInstanceId = parsed.instanceId
+
+            // Read file content
+            let filePath = activityDir.appendingPathComponent(filename)
+            guard let content = try? String(contentsOf: filePath, encoding: .utf8) else { continue }
+
+            // Split into non-empty lines
+            let lines = content.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            if lines.isEmpty { continue }
+
+            // Process backwards in batches
+            var endIndex = lines.count
+
+            while endIndex > 0 {
+                let startIndex = max(0, endIndex - batchSize)
+                let batch = Array(lines[startIndex..<endIndex])
+
+                var allSatisfied = true
+
+                for line in batch {
+                    let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                    guard parts.count >= 2 else { continue }
+
+                    let firstPart = parts[0]
+                    var itemType: String
+                    var itemId: String
+                    var sequence: Int
+
+                    if knownItemTypes.contains(firstPart) {
+                        // New format: itemType|itemId|sequence
+                        guard parts.count >= 3,
+                              let seq = Int(parts[2]) else { continue }
+                        itemType = firstPart
+                        itemId = parts[1]
+                        sequence = seq
+                    } else {
+                        // Legacy format: noteId|profileId|sequence or noteId|profileId_sequence
+                        itemType = "note"
+                        itemId = firstPart
+                        if parts.count >= 3 {
+                            guard let seq = Int(parts[2]) else { continue }
+                            sequence = seq
+                        } else {
+                            let profileSeq = parts[1]
+                            let seqParts = profileSeq.split(separator: "_")
+                            guard let lastPart = seqParts.last,
+                                  let seq = Int(lastPart) else { continue }
+                            sequence = seq
+                        }
+                    }
+
+                    guard !itemId.isEmpty else { continue }
+
+                    // Determine vector clock key
+                    let clockKey: String
+                    if itemType == "folder" {
+                        clockKey = "folders"
+                    } else if itemType == "project" {
+                        clockKey = "projects"
+                    } else {
+                        clockKey = itemId
+                    }
+
+                    // Check against vector clock
+                    let knownSeq = vectorClocks[clockKey]?[sourceInstanceId] ?? 0
+
+                    if knownSeq < sequence {
+                        allSatisfied = false
+
+                        let staleKey = "\(itemType):\(itemId)"
+                        if var existing = staleItems[staleKey] {
+                            let currentExpected = existing.expectedSequences[sourceInstanceId] ?? 0
+                            if sequence > currentExpected {
+                                existing.expectedSequences[sourceInstanceId] = sequence
+                                staleItems[staleKey] = existing
+                            }
+                        } else {
+                            staleItems[staleKey] = (
+                                itemType: itemType,
+                                itemId: itemId,
+                                expectedSequences: [sourceInstanceId: sequence]
+                            )
+                        }
+                    }
+                }
+
+                if allSatisfied { break }
+                endIndex = startIndex
+            }
+        }
+
+        // 5. Filter out deleted items and add to polling group
+        var addedCount = 0
+        for (_, item) in staleItems {
+            if deletedIds.contains(item.itemId) { continue }
+
+            addToPollingGroup(
+                itemId: item.itemId,
+                itemType: item.itemType,
+                sdId: sdId,
+                expectedSequences: item.expectedSequences,
+                reason: "startup-verification"
+            )
+            addedCount += 1
+        }
+
+        if addedCount > 0 {
+            NSLog("[BackgroundSyncService] Startup verification: added %d stale items to polling group", addedCount)
+        }
+
+        return addedCount
+    }
+
+    /// Parse an activity log filename in Swift (mirrors parseActivityFilename in TypeScript).
+    /// Returns (profileId, instanceId) or nil if the filename can't be parsed.
+    private func parseActivityFilenameSwift(_ filename: String) -> (profileId: String?, instanceId: String)? {
+        guard filename.hasSuffix(".log") else { return nil }
+        let baseName = String(filename.dropLast(4)) // Remove .log
+
+        let isValidIdLength: (String) -> Bool = { $0.count >= 10 }
+        let isTimestamp: (String) -> Bool = { $0.count == 13 && $0.allSatisfy(\.isNumber) }
+
+        let dotParts = baseName.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+
+        // Try newest format: {profileId}.{instanceId}.{timestamp}.log
+        if dotParts.count >= 3, let lastPart = dotParts.last, isTimestamp(lastPart) {
+            // Timestamp is last, instance is second-to-last, profile is the rest
+            let instanceId = dotParts[dotParts.count - 2]
+            let profileId = dotParts[0..<(dotParts.count - 2)].joined(separator: ".")
+            if isValidIdLength(instanceId) && isValidIdLength(profileId) {
+                return (profileId: profileId, instanceId: instanceId)
+            }
+        }
+
+        // Try new format: {profileId}.{instanceId}.log
+        if dotParts.count == 2 {
+            let profileId = dotParts[0]
+            let instanceId = dotParts[1]
+            if isValidIdLength(profileId) && isValidIdLength(instanceId) {
+                return (profileId: profileId, instanceId: instanceId)
+            }
+        }
+
+        // Try old format: {profileId}_{instanceId}.log
+        if let lastUnderscore = baseName.lastIndex(of: "_") {
+            let profileId = String(baseName[..<lastUnderscore])
+            let instanceId = String(baseName[baseName.index(after: lastUnderscore)...])
+            if isValidIdLength(profileId) && isValidIdLength(instanceId) {
+                return (profileId: profileId, instanceId: instanceId)
+            }
+        }
+
+        // Oldest format: {instanceId}.log
+        if isValidIdLength(baseName) {
+            return (profileId: nil, instanceId: baseName)
+        }
+
+        return nil
     }
 
     // MARK: - Activity-Based Sync
@@ -678,60 +996,100 @@ final class BackgroundSyncService: ObservableObject {
 
         var syncedNotes = false
         var syncedTasks = false
+        var syncedProjects = false
+        var syncedFolders = false
         let now = Date()
 
         for (itemId, entry) in itemEntries {
             if entry.itemType == "note" {
-                // Sync note
+                // Only sync if we have files from the source instance.
+                // If files haven't arrived via iCloud yet, trigger download and
+                // defer to the polling group — don't read stale data.
                 let noteId = itemId
-                do {
-                    // syncNote handles pushing to editor if the note is open
-                    _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
-                    syncedNotes = true
+                let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
 
-                    // Track sync from other instance
-                    recentlySyncedFromOther[noteId] = now
+                if hasFiles {
+                    do {
+                        // syncNote handles pushing to editor if the note is open
+                        let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                        if success {
+                            syncedNotes = true
+                            recentlySyncedFromOther[noteId] = now
 
-                    // Check if we have files from the source instance
-                    let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
-
-                    // If we didn't find files from the source instance, add to polling group
-                    if !hasFiles {
-                        print("[BackgroundSyncService] No files from \(entry.instanceId) for \(noteId) yet, adding to polling group")
-                        addToPollingGroup(
-                            itemId: noteId,
-                            itemType: "note",
-                            sdId: sdId,
-                            expectedSequences: [entry.instanceId: entry.sequence],
-                            reason: "fast-path-handoff"
-                        )
+                            NotificationCenter.default.post(
+                                name: .noteDidSyncFromOtherInstance,
+                                object: nil,
+                                userInfo: ["noteId": noteId]
+                            )
+                        }
+                    } catch {
+                        print("[BackgroundSyncService] Error syncing note \(noteId): \(error)")
+                    }
+                } else {
+                    // Files not here yet — trigger iCloud download off the main thread
+                    let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                    let logsDir = noteDir.appendingPathComponent("logs")
+                    _Concurrency.Task.detached(priority: .utility) {
+                        iCloudFileHelper.startDownloadingDirectory(logsDir)
                     }
 
-                    // Post notification
-                    NotificationCenter.default.post(
-                        name: .noteDidSyncFromOtherInstance,
-                        object: nil,
-                        userInfo: ["noteId": noteId]
+                    // Add to polling group so we retry once files arrive
+                    print("[BackgroundSyncService] No files from \(entry.instanceId) for \(noteId) yet, adding to polling group")
+                    addToPollingGroup(
+                        itemId: noteId,
+                        itemType: "note",
+                        sdId: sdId,
+                        expectedSequences: [entry.instanceId: entry.sequence],
+                        reason: "fast-path-handoff"
                     )
-                } catch {
-                    print("[BackgroundSyncService] Error syncing note \(noteId): \(error)")
                 }
             } else if entry.itemType == "task" {
-                // Sync task
+                // Sync the task and verify the expected sequence was reached.
+                // If the CRDT log file hasn't been fully updated by iCloud yet,
+                // the vector clock sequence will be less than expected — defer to polling.
                 let taskId = itemId
                 do {
-                    _ = try await syncTask(taskId: taskId, sdId: sdId, sdURL: sdURL)
-                    syncedTasks = true
+                    let result = try await syncTask(taskId: taskId, sdId: sdId, sdURL: sdURL)
 
-                    // Track sync from other instance
-                    recentlySyncedFromOther[taskId] = now
+                    if result.synced {
+                        // Check vector clock: did we reach the expected sequence?
+                        let instanceSeq = (result.vectorClock[entry.instanceId]?["sequence"] as? Int) ?? 0
+                        if instanceSeq >= entry.sequence {
+                            // Sequence verified — sync is complete
+                            syncedTasks = true
+                            recentlySyncedFromOther[taskId] = now
 
-                    // Check if we have files from the source instance
-                    let hasFiles = hasTaskFilesFromInstance(taskId: taskId, sdURL: sdURL, instanceId: entry.instanceId)
+                            NotificationCenter.default.post(
+                                name: .taskDidSyncFromOtherInstance,
+                                object: nil,
+                                userInfo: ["taskId": taskId]
+                            )
+                        } else {
+                            // File exists but is stale — trigger download and poll
+                            let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                            let logsDir = taskDir.appendingPathComponent("logs")
+                            _Concurrency.Task.detached(priority: .utility) {
+                                iCloudFileHelper.startDownloadingDirectory(logsDir)
+                            }
 
-                    // If we didn't find files from the source instance, add to polling group
-                    if !hasFiles {
-                        print("[BackgroundSyncService] No task files from \(entry.instanceId) for \(taskId) yet, adding to polling group")
+                            print("[BackgroundSyncService] Task \(taskId) seq \(instanceSeq) < expected \(entry.sequence), adding to polling group")
+                            addToPollingGroup(
+                                itemId: taskId,
+                                itemType: "task",
+                                sdId: sdId,
+                                expectedSequences: [entry.instanceId: entry.sequence],
+                                reason: "sequence-mismatch"
+                            )
+                        }
+                    } else {
+                        // Files pending download — trigger and poll
+                        let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                        let logsDir = taskDir.appendingPathComponent("logs")
+                        _Concurrency.Task.detached(priority: .utility) {
+                            iCloudFileHelper.startDownloadingDirectory(logsDir)
+                        }
+
+                        print("[BackgroundSyncService] Task \(taskId) files pending, adding to polling group")
                         addToPollingGroup(
                             itemId: taskId,
                             itemType: "task",
@@ -740,24 +1098,34 @@ final class BackgroundSyncService: ObservableObject {
                             reason: "fast-path-handoff"
                         )
                     }
-
-                    // Post notification
-                    NotificationCenter.default.post(
-                        name: .taskDidSyncFromOtherInstance,
-                        object: nil,
-                        userInfo: ["taskId": taskId]
-                    )
                 } catch {
                     print("[BackgroundSyncService] Error syncing task \(taskId): \(error)")
+                }
+            } else if entry.itemType == "project" {
+                do {
+                    try await projectsSyncManager.syncProjects(sdId: sdId)
+                    syncedProjects = true
+                } catch {
+                    print("[BackgroundSyncService] Error syncing projects from activity: \(error)")
+                }
+            } else if entry.itemType == "folder" {
+                do {
+                    try await syncFolders(sdId: sdId)
+                    syncedFolders = true
+                } catch {
+                    print("[BackgroundSyncService] Error syncing folders from activity: \(error)")
                 }
             }
         }
 
-        if syncedNotes {
+        if syncedNotes || syncedProjects {
             NotificationCenter.default.post(name: .notesDidChange, object: nil)
         }
         if syncedTasks {
             NotificationCenter.default.post(name: .tasksDidChange, object: nil)
+        }
+        if syncedFolders {
+            NotificationCenter.default.post(name: .foldersDidChange, object: nil)
         }
     }
 
@@ -849,7 +1217,8 @@ final class BackgroundSyncService: ObservableObject {
               let sdURL = activeDir.url else { return }
 
         let now = Date()
-        var syncedAny = false
+        var syncedNotes = false
+        var syncedTasks = false
 
         for entry in batch {
             guard let itemId = entry["itemId"] as? String,
@@ -857,6 +1226,13 @@ final class BackgroundSyncService: ObservableObject {
                   let sdId = entry["sdId"] as? String else { continue }
 
             if itemType == "note" {
+                // Trigger iCloud downloads off the main thread
+                let noteDir = crdtManager.getNoteDirectory(noteId: itemId, sdURL: sdURL)
+                let noteLogsDir = noteDir.appendingPathComponent("logs")
+                _Concurrency.Task.detached(priority: .utility) {
+                    iCloudFileHelper.startDownloadingDirectory(noteLogsDir)
+                }
+
                 let expectedSeqs = entry["expectedSequences"] as? [String: Any] ?? [:]
                 var wasHit = false
 
@@ -865,9 +1241,9 @@ final class BackgroundSyncService: ObservableObject {
                     do {
                         let success = try await syncNote(noteId: itemId, sdId: sdId, sdURL: sdURL)
                         wasHit = success
-                        if success { syncedAny = true }
+                        if success { syncedNotes = true }
                     } catch {
-                        print("[BackgroundSyncService] Polling tick error syncing \(itemId): \(error)")
+                        print("[BackgroundSyncService] Polling tick error syncing note \(itemId): \(error)")
                     }
                 } else {
                     // Check if files from expected instances have arrived
@@ -878,7 +1254,7 @@ final class BackgroundSyncService: ObservableObject {
                                 let success = try await syncNote(noteId: itemId, sdId: sdId, sdURL: sdURL)
                                 wasHit = success
                                 if success {
-                                    syncedAny = true
+                                    syncedNotes = true
                                     recentlySyncedFromOther[itemId] = now
 
                                     NotificationCenter.default.post(
@@ -888,7 +1264,7 @@ final class BackgroundSyncService: ObservableObject {
                                     )
                                 }
                             } catch {
-                                print("[BackgroundSyncService] Polling tick error syncing \(itemId): \(error)")
+                                print("[BackgroundSyncService] Polling tick error syncing note \(itemId): \(error)")
                             }
                             break
                         }
@@ -896,15 +1272,66 @@ final class BackgroundSyncService: ObservableObject {
                 }
 
                 markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
+            } else if itemType == "task" {
+                // Trigger iCloud downloads off the main thread
+                let taskDir = crdtManager.getTaskDirectory(taskId: itemId, sdURL: sdURL)
+                let taskLogsDir = taskDir.appendingPathComponent("logs")
+                _Concurrency.Task.detached(priority: .utility) {
+                    iCloudFileHelper.startDownloadingDirectory(taskLogsDir)
+                }
+
+                let expectedSeqs = entry["expectedSequences"] as? [String: Any] ?? [:]
+                var wasHit = false
+
+                do {
+                    let result = try await syncTask(taskId: itemId, sdId: sdId, sdURL: sdURL)
+
+                    if result.synced {
+                        if expectedSeqs.isEmpty {
+                            // No specific expectations — any successful sync is a hit
+                            wasHit = true
+                            syncedTasks = true
+                        } else {
+                            // Verify vector clock sequence against expected sequences
+                            var allSequencesMet = true
+                            for (instanceId, expectedSeqAny) in expectedSeqs {
+                                let expectedSeq = (expectedSeqAny as? Int) ?? 0
+                                let actualSeq = (result.vectorClock[instanceId]?["sequence"] as? Int) ?? 0
+                                if actualSeq < expectedSeq {
+                                    allSequencesMet = false
+                                    break
+                                }
+                            }
+
+                            if allSequencesMet {
+                                wasHit = true
+                                syncedTasks = true
+                                recentlySyncedFromOther[itemId] = now
+
+                                NotificationCenter.default.post(
+                                    name: .taskDidSyncFromOtherInstance,
+                                    object: nil,
+                                    userInfo: ["taskId": itemId]
+                                )
+                            }
+                        }
+                    }
+                } catch {
+                    print("[BackgroundSyncService] Polling tick error syncing task \(itemId): \(error)")
+                }
+
+                markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
             }
-            // Future: handle "task" itemType similarly
 
             // Yield between items so the main run loop can process UI events
             await _Concurrency.Task.yield()
         }
 
-        if syncedAny {
+        if syncedNotes {
             NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        }
+        if syncedTasks {
+            NotificationCenter.default.post(name: .tasksDidChange, object: nil)
         }
     }
 
@@ -1245,23 +1672,39 @@ final class BackgroundSyncService: ObservableObject {
 
         var syncedCount = 0
 
+        // Resolve SD URL for iCloud download checks
+        let sdURL = storageManager.activeDirectory?.url
+
         for taskId in taskIds {
             do {
+                // Trigger iCloud downloads for any pending files in this task's logs dir
+                if let sdURL = sdURL {
+                    let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                    let logsDir = taskDir.appendingPathComponent("logs")
+                    if FileManager.default.fileExists(atPath: logsDir.path) {
+                        let pending = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+                        if pending > 0 {
+                            iCloudFileHelper.startDownloadingDirectory(logsDir)
+                            // Still try to load what we have — polling will retry later
+                        }
+                    }
+                }
+
                 // Extract task metadata from CRDT
-                let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+                let result = try crdtManager.loadTaskInfo(taskId: taskId)
 
                 // Create task from CRDT info
-                var task = Task(from: taskInfo, sdId: sdId)
+                var task = Task(from: result.taskInfo, sdId: sdId)
 
                 // Compute slug if we have a project slug prefix
-                if let projectId = taskInfo.projectId,
+                if let projectId = result.taskInfo.projectId,
                    let slugPrefix = projectSlugPrefixes[projectId],
                    let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
                     task.slugShort = slug.short
                     task.slugFull = slug.full
                     NSLog("🏷️ [BackgroundSyncService] Computed slug for task \(taskId): \(slug.short)")
                 } else {
-                    NSLog("⚠️ [BackgroundSyncService] Could not compute slug for task \(taskId) - projectId: \(taskInfo.projectId ?? "nil")")
+                    NSLog("⚠️ [BackgroundSyncService] Could not compute slug for task \(taskId) - projectId: \(result.taskInfo.projectId ?? "nil")")
                 }
 
                 // Save to tasks table
@@ -1368,10 +1811,10 @@ final class BackgroundSyncService: ObservableObject {
 
             for (index, taskId) in missingTaskIds.enumerated() {
                 do {
-                    let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
-                    var task = Task(from: taskInfo, sdId: sdId)
+                    let result = try crdtManager.loadTaskInfo(taskId: taskId)
+                    var task = Task(from: result.taskInfo, sdId: sdId)
 
-                    if let projectId = taskInfo.projectId,
+                    if let projectId = result.taskInfo.projectId,
                        let slugPrefix = projectSlugPrefixes[projectId],
                        let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
                         task.slugShort = slug.short

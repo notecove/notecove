@@ -446,21 +446,37 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
     func testProjectsSyncState() throws {
         let sdId = "test-sd"
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
 
-        // Initial sync state should be 0
-        let initialState = try dbManager.getProjectsSyncState(sdId: sdId)
-        XCTAssertEqual(initialState, 0)
+        // Initial sync state should be nil (no record)
+        let initialState = try dbManager.fetchProjectsSyncState(sdId: sdId)
+        XCTAssertNil(initialState)
+
+        // Insert sync state with vector clock
+        let record1 = ProjectsSyncStateRecord(
+            sdId: sdId,
+            vectorClock: "{\"inst-1\":{\"sequence\":5}}",
+            documentState: Data([0x01]),
+            updatedAt: now
+        )
+        try dbManager.upsertProjectsSyncState(record1)
+
+        // Verify insert
+        let inserted = try dbManager.fetchProjectsSyncState(sdId: sdId)
+        XCTAssertNotNil(inserted)
+        XCTAssertEqual(inserted?.vectorClock, "{\"inst-1\":{\"sequence\":5}}")
 
         // Update sync state
-        try dbManager.updateProjectsSyncState(sdId: sdId, sequence: 5)
+        let record2 = ProjectsSyncStateRecord(
+            sdId: sdId,
+            vectorClock: "{\"inst-1\":{\"sequence\":10},\"inst-2\":{\"sequence\":3}}",
+            documentState: Data([0x01, 0x02]),
+            updatedAt: now + 1000
+        )
+        try dbManager.upsertProjectsSyncState(record2)
 
-        // Verify update
-        let updatedState = try dbManager.getProjectsSyncState(sdId: sdId)
-        XCTAssertEqual(updatedState, 5)
-
-        // Update again
-        try dbManager.updateProjectsSyncState(sdId: sdId, sequence: 10)
-        let finalState = try dbManager.getProjectsSyncState(sdId: sdId)
-        XCTAssertEqual(finalState, 10)
+        let updated = try dbManager.fetchProjectsSyncState(sdId: sdId)
+        XCTAssertEqual(updated?.vectorClock, "{\"inst-1\":{\"sequence\":10},\"inst-2\":{\"sequence\":3}}")
+        XCTAssertEqual(updated?.updatedAt, now + 1000)
     }
 }

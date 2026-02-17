@@ -26,7 +26,8 @@ export type PollingGroupReason =
   | 'open-item' // Item is currently open in editor
   | 'items-list' // Item is visible in a list
   | 'recent-edit' // Item was recently edited
-  | 'full-repoll'; // Added during periodic full repoll
+  | 'full-repoll' // Added during periodic full repoll
+  | 'startup-verification'; // Added during startup activity log verification
 
 /**
  * Priority level for polling
@@ -212,6 +213,7 @@ function priorityForReason(reason: PollingGroupReason): PollingPriority {
       return 'high';
     case 'fast-path-handoff':
     case 'full-repoll':
+    case 'startup-verification':
       return 'normal';
   }
 }
@@ -602,6 +604,19 @@ export class PollingGroup {
         // Exit when outside the recent edit window
         const elapsed = Date.now() - entry.addedAt;
         return elapsed > this.settings.recentEditWindowMs;
+      }
+
+      case 'startup-verification': {
+        // Same as fast-path-handoff: exit when all expected sequences are caught up
+        if (entry.expectedSequences.size === 0) {
+          return true;
+        }
+        for (const instanceId of entry.expectedSequences.keys()) {
+          if (!entry.caughtUpSequences?.has(instanceId)) {
+            return false;
+          }
+        }
+        return true;
       }
     }
   }

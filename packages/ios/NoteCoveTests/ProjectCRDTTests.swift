@@ -1,0 +1,393 @@
+import XCTest
+import JavaScriptCore
+@testable import NoteCove
+
+/// Unit tests for project CRDT operations
+/// Tests verify that project create/update/archive and state/type configuration
+/// operations correctly write CRDT updates and reflect in loaded state.
+@MainActor
+final class ProjectCRDTTests: XCTestCase {
+    var crdtManager: CRDTManager!
+    var tempDir: URL!
+    var sdId: String!
+
+    override func setUpWithError() throws {
+        // Create a temporary directory for testing
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ProjectCRDTTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        // Create the projects logs directory
+        let projectsLogsDir = tempDir.appendingPathComponent("projects").appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: projectsLogsDir, withIntermediateDirectories: true)
+
+        // Create activity directory
+        let activityDir = tempDir.appendingPathComponent("activity")
+        try FileManager.default.createDirectory(at: activityDir, withIntermediateDirectories: true)
+
+        // Write SD_ID file
+        sdId = "test-sd-\(UUID().uuidString.prefix(8))"
+        try sdId.write(to: tempDir.appendingPathComponent("SD_ID"), atomically: true, encoding: .utf8)
+
+        // Set up StorageDirectoryManager with our temp directory
+        let storageManager = StorageDirectoryManager.shared
+        storageManager.setTestDirectory(url: tempDir, id: sdId)
+
+        // Initialize CRDT manager
+        crdtManager = CRDTManager.shared
+        if !crdtManager.isInitialized {
+            try crdtManager.initialize()
+        }
+    }
+
+    override func tearDownWithError() throws {
+        // Clear cache
+        crdtManager.clearCache()
+
+        // Clean up temp directory
+        if let tempDir = tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        // Clear test directory from storage manager
+        StorageDirectoryManager.shared.clearTestDirectory()
+    }
+
+    // MARK: - Helper Methods
+
+    /// Initialize the ProjectsDoc in the JS bridge (required before any project operations)
+    private func initializeProjectsDoc() throws {
+        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
+    }
+
+    private func getProjectLogFiles() throws -> [URL] {
+        let logsDir = tempDir.appendingPathComponent("projects").appendingPathComponent("logs")
+        return try FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.fileSizeKey])
+            .filter { $0.pathExtension == "crdtlog" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    // MARK: - Create Project Tests
+
+    func testCreateProject_ReturnsProjectId() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Test Project",
+            slugPrefix: "TST"
+        )
+
+        XCTAssertFalse(projectId.isEmpty, "Should return a non-empty project ID")
+    }
+
+    func testCreateProject_WritesLogFile() throws {
+        try initializeProjectsDoc()
+        let initialLogCount = try getProjectLogFiles().count
+
+        _ = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Test Project",
+            slugPrefix: "TST"
+        )
+
+        let logFiles = try getProjectLogFiles()
+        XCTAssertGreaterThan(logFiles.count, initialLogCount, "Should write at least one log file")
+    }
+
+    func testCreateProject_AppearsInLoadedProjects() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "My Project",
+            slugPrefix: "MYP"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projects = projectsInfo.projects
+
+        XCTAssertFalse(projects.isEmpty, "Should have at least one project")
+
+        let project = projects.first { $0.id == projectId }
+        XCTAssertNotNil(project, "Created project should be in the project list")
+        XCTAssertEqual(project?.name, "My Project")
+        XCTAssertEqual(project?.slugPrefix, "MYP")
+    }
+
+    func testCreateProject_WithDefaultStates() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Default States Project",
+            slugPrefix: "DSP"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+        XCTAssertNotNil(project, "Project should exist")
+
+        // Default states should include at least todo, doing/in-progress, done
+        XCTAssertGreaterThanOrEqual(project?.states.count ?? 0, 3, "Should have at least 3 default states")
+    }
+
+    func testCreateMultipleProjects() throws {
+        try initializeProjectsDoc()
+        let id1 = try crdtManager.createProject(sdId: sdId, name: "Project A", slugPrefix: "PA")
+        let id2 = try crdtManager.createProject(sdId: sdId, name: "Project B", slugPrefix: "PB")
+        let id3 = try crdtManager.createProject(sdId: sdId, name: "Project C", slugPrefix: "PC")
+
+        XCTAssertNotEqual(id1, id2, "Project IDs should be unique")
+        XCTAssertNotEqual(id2, id3, "Project IDs should be unique")
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        XCTAssertEqual(projectsInfo.projects.count, 3, "Should have 3 projects")
+    }
+
+    // MARK: - Update Project Tests
+
+    func testUpdateProject_ChangesName() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Original Name",
+            slugPrefix: "ORG"
+        )
+
+        try crdtManager.updateProject(
+            sdId: sdId,
+            projectId: projectId,
+            name: "Updated Name"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+        XCTAssertEqual(project?.name, "Updated Name")
+    }
+
+    // MARK: - State Configuration Tests
+
+    func testAddProjectState() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "State Test",
+            slugPrefix: "STA"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let initialStateCount = projectsInfo.projects.first { $0.id == projectId }?.states.count ?? 0
+
+        try crdtManager.addProjectState(
+            sdId: sdId,
+            projectId: projectId,
+            stateId: "custom-state-1",
+            name: "In Review",
+            color: "#FF9800",
+            isTerminal: false,
+            order: initialStateCount
+        )
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = updatedInfo.projects.first { $0.id == projectId }
+        let newState = project?.states.first { $0.id == "custom-state-1" }
+
+        XCTAssertNotNil(newState, "New state should be added")
+        XCTAssertEqual(newState?.name, "In Review")
+    }
+
+    func testUpdateProjectState() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "State Update Test",
+            slugPrefix: "SUP"
+        )
+
+        // Get a default state to update
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+        guard let firstState = project?.states.first else {
+            throw XCTSkip("No default states to update")
+        }
+
+        try crdtManager.updateProjectState(
+            sdId: sdId,
+            projectId: projectId,
+            stateId: firstState.id,
+            name: "Renamed State",
+            color: "#FF0000"
+        )
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedProject = updatedInfo.projects.first { $0.id == projectId }
+        let updatedState = updatedProject?.states.first { $0.id == firstState.id }
+
+        XCTAssertEqual(updatedState?.name, "Renamed State")
+    }
+
+    func testRemoveProjectState() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "State Remove Test",
+            slugPrefix: "SRM"
+        )
+
+        // Add a custom state first
+        try crdtManager.addProjectState(
+            sdId: sdId,
+            projectId: projectId,
+            stateId: "removable-state",
+            name: "To Remove",
+            color: "#999999",
+            isTerminal: false,
+            order: 99
+        )
+
+        let beforeInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let beforeCount = beforeInfo.projects.first { $0.id == projectId }?.states.count ?? 0
+
+        try crdtManager.removeProjectState(
+            sdId: sdId,
+            projectId: projectId,
+            stateId: "removable-state"
+        )
+
+        let afterInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let afterCount = afterInfo.projects.first { $0.id == projectId }?.states.count ?? 0
+
+        XCTAssertEqual(afterCount, beforeCount - 1, "State count should decrease by 1")
+    }
+
+    // MARK: - Type Configuration Tests
+
+    func testAddProjectType() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Type Test",
+            slugPrefix: "TYP"
+        )
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let initialTypeCount = projectsInfo.projects.first { $0.id == projectId }?.types.count ?? 0
+
+        try crdtManager.addProjectType(
+            sdId: sdId,
+            projectId: projectId,
+            typeId: "custom-type-1",
+            name: "Epic",
+            icon: "star",
+            order: initialTypeCount
+        )
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = updatedInfo.projects.first { $0.id == projectId }
+        let newType = project?.types.first { $0.id == "custom-type-1" }
+
+        XCTAssertNotNil(newType, "New type should be added")
+        XCTAssertEqual(newType?.name, "Epic")
+    }
+
+    func testUpdateProjectType() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Type Update Test",
+            slugPrefix: "TUP"
+        )
+
+        // Get a default type to update
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+        guard let firstType = project?.types.first else {
+            throw XCTSkip("No default types to update")
+        }
+
+        try crdtManager.updateProjectType(
+            sdId: sdId,
+            projectId: projectId,
+            typeId: firstType.id,
+            name: "Renamed Type",
+            icon: "bolt"
+        )
+
+        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedProject = updatedInfo.projects.first { $0.id == projectId }
+        let updatedType = updatedProject?.types.first { $0.id == firstType.id }
+
+        XCTAssertEqual(updatedType?.name, "Renamed Type")
+    }
+
+    func testRemoveProjectType() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Type Remove Test",
+            slugPrefix: "TRM"
+        )
+
+        // Add a custom type first
+        try crdtManager.addProjectType(
+            sdId: sdId,
+            projectId: projectId,
+            typeId: "removable-type",
+            name: "To Remove",
+            icon: "trash",
+            order: 99
+        )
+
+        let beforeInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let beforeCount = beforeInfo.projects.first { $0.id == projectId }?.types.count ?? 0
+
+        try crdtManager.removeProjectType(
+            sdId: sdId,
+            projectId: projectId,
+            typeId: "removable-type"
+        )
+
+        let afterInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let afterCount = afterInfo.projects.first { $0.id == projectId }?.types.count ?? 0
+
+        XCTAssertEqual(afterCount, beforeCount - 1, "Type count should decrease by 1")
+    }
+
+    // MARK: - Archive/Restore Tests
+
+    func testArchiveProject() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Archive Test",
+            slugPrefix: "ARC"
+        )
+
+        try crdtManager.archiveProject(sdId: sdId, projectId: projectId)
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+
+        XCTAssertNotNil(project, "Archived project should still be loadable")
+        XCTAssertTrue(project?.deleted == true, "Archived project should be marked as deleted")
+    }
+
+    func testRestoreProject() throws {
+        try initializeProjectsDoc()
+        let projectId = try crdtManager.createProject(
+            sdId: sdId,
+            name: "Restore Test",
+            slugPrefix: "RST"
+        )
+
+        // Archive first
+        try crdtManager.archiveProject(sdId: sdId, projectId: projectId)
+
+        // Then restore
+        try crdtManager.restoreProject(sdId: sdId, projectId: projectId)
+
+        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let project = projectsInfo.projects.first { $0.id == projectId }
+
+        XCTAssertNotNil(project, "Restored project should exist")
+        XCTAssertTrue(project?.deleted == false || project?.deleted == nil, "Restored project should not be marked as deleted")
+    }
+}

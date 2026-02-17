@@ -17,7 +17,9 @@ export function processActivityFile(
   ownProfileId: string,
   ownInstanceId: string
 ): Array<{
-  noteId: string;
+  itemType: string;
+  itemId: string;
+  noteId: string; // backward compat alias for itemId
   profileId: string;
   sequence: number;
   instanceId: string;
@@ -65,6 +67,8 @@ export function processActivityFile(
   // Process only new lines
   const newLines = lines.slice(lastSeenCount);
   const results: Array<{
+    itemType: string;
+    itemId: string;
     noteId: string;
     profileId: string;
     sequence: number;
@@ -122,14 +126,13 @@ export function processActivityFile(
 
     if (!noteId) continue;
 
-    // For now, only process notes and tasks (skip folder/project sync via activity log)
-    // Folders and projects use different sync mechanisms
-    if (itemType && itemType !== 'note' && itemType !== 'task') {
-      continue;
-    }
+    // Determine the effective item type (legacy entries default to 'note')
+    const effectiveItemType = itemType ?? 'note';
 
     results.push({
-      noteId,
+      itemType: effectiveItemType,
+      itemId: noteId,
+      noteId, // backward compat alias
       profileId,
       sequence,
       instanceId: otherInstanceId,

@@ -95,6 +95,7 @@ struct ProjectDetailView: View {
                         Text("Edit")
                             .font(.subheadline)
                     }
+                    .accessibilityIdentifier("EditStatesButton")
                 }
             } footer: {
                 Text("States define your workflow. Terminal states mark tasks as complete.")
@@ -127,6 +128,7 @@ struct ProjectDetailView: View {
                         Text("Edit")
                             .font(.subheadline)
                     }
+                    .accessibilityIdentifier("EditTypesButton")
                 }
             } footer: {
                 Text("Types help categorize tasks (e.g., Bug, Feature, Task).")

@@ -245,7 +245,7 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
 /**
  * Parsed activity log line
  */
-interface ParsedActivityLine {
+export interface ParsedActivityLine {
   /** Note ID (null if not a note entry) - kept for backward compatibility */
   noteId: string | null;
   /** Item ID (the actual ID for any item type) */
@@ -271,7 +271,7 @@ interface ParsedActivityLine {
  * @param line - The activity log line to parse
  * @returns Parsed line info, or null if line is malformed
  */
-function parseActivityLine(line: string): ParsedActivityLine | null {
+export function parseActivityLine(line: string): ParsedActivityLine | null {
   const parts = line.split('|');
   if (parts.length < 2) return null;
 
@@ -1067,4 +1067,173 @@ export class ActivitySync {
   getWatermarks(): Map<string, number> {
     return new Map(this.lastSeenLineCount);
   }
+}
+
+// ==================== Startup Verification ====================
+
+/**
+ * Provider interface for startup verification.
+ * Abstracts filesystem and database access so the algorithm is testable and platform-agnostic.
+ */
+export interface StartupVerificationProvider {
+  /** List activity log files in the activity directory */
+  listActivityFiles(): Promise<string[]>;
+  /** Read activity file content as string */
+  readActivityFile(filename: string): Promise<string>;
+  /**
+   * Get all vector clocks for an SD, pre-loaded for efficiency.
+   * Returns Map<itemKey, Map<instanceId, sequence>>
+   * - For notes/tasks: itemKey = itemId
+   * - For folders: itemKey = "folders" (singleton per SD)
+   * - For projects: itemKey = "projects" (singleton per SD)
+   * Items with no vector clock should be OMITTED (not present in map).
+   */
+  getAllVectorClocks(): Promise<Map<string, Map<string, number>>>;
+  /** Get set of deleted item IDs to filter out */
+  getDeletedItemIds(): Promise<Set<string>>;
+}
+
+/**
+ * An item that needs to be re-added to the polling group on startup.
+ */
+export interface StaleItem {
+  itemType: ActivityItemType;
+  itemId: string;
+  expectedSequences: Map<string, number>;
+}
+
+/**
+ * Get the vector clock lookup key for an item.
+ * Notes and tasks use their itemId. Folders and projects are singletons.
+ */
+function getVectorClockKey(itemType: ActivityItemType, _itemId: string): string {
+  if (itemType === 'folder') return 'folders';
+  if (itemType === 'project') return 'projects';
+  return _itemId; // notes, tasks, media-note, media-task use itemId
+}
+
+/**
+ * Verify activity logs on startup by scanning backwards from the end.
+ *
+ * Compares expected sequences from activity log entries against local vector clocks.
+ * Returns items whose expected sequences are not yet met, which should be added
+ * to the polling group for retry.
+ *
+ * Algorithm per file:
+ * 1. Read all lines, start from the end in batches of `batchSize`
+ * 2. For each entry, check if `vectorClock[instanceId] >= expectedSequence`
+ * 3. If all entries in a batch are satisfied → done for this file
+ * 4. If any are unsatisfied → collect them, read the next batch backwards
+ * 5. Stop when finding a fully-satisfied batch or reaching the beginning
+ * 6. Filter out deleted items
+ * 7. Deduplicate across files, merging expectedSequences per item
+ *
+ * @param provider - Platform-specific data access
+ * @param ownProfileId - This instance's profile ID (to skip own files)
+ * @param ownInstanceId - This instance's instance ID (to skip own files)
+ * @param batchSize - Number of lines per batch (default 100)
+ * @returns Items needing polling group entries
+ */
+export async function verifyActivityLogsOnStartup(
+  provider: StartupVerificationProvider,
+  ownProfileId: string,
+  ownInstanceId: string,
+  batchSize: number = 100
+): Promise<StaleItem[]> {
+  const files = await provider.listActivityFiles();
+  if (files.length === 0) return [];
+
+  const vectorClocks = await provider.getAllVectorClocks();
+  const deletedIds = await provider.getDeletedItemIds();
+
+  // Accumulate stale items across all files: itemKey → { itemType, itemId, expectedSequences }
+  const staleMap = new Map<string, StaleItem>();
+
+  for (const filename of files) {
+    // Only process .log files
+    if (!filename.endsWith('.log')) continue;
+
+    // Parse filename to get instanceId
+    const parsed = parseActivityFilename(filename);
+    if (!parsed) continue;
+
+    // Skip own files
+    if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) continue;
+
+    const sourceInstanceId = parsed.instanceId;
+
+    // Read file content
+    let content: string;
+    try {
+      content = await provider.readActivityFile(filename);
+    } catch {
+      continue; // Skip files that can't be read
+    }
+
+    if (!content) continue;
+
+    // Split into non-empty lines
+    const allLines = content.split('\n').filter((l) => l.length > 0);
+    if (allLines.length === 0) continue;
+
+    // Process backwards in batches
+    let endIndex = allLines.length;
+
+    while (endIndex > 0) {
+      const startIndex = Math.max(0, endIndex - batchSize);
+      const batch = allLines.slice(startIndex, endIndex);
+
+      let allSatisfied = true;
+
+      for (const line of batch) {
+        const entry = parseActivityLine(line);
+        if (!entry || !entry.itemId) continue;
+
+        const clockKey = getVectorClockKey(entry.itemType, entry.itemId);
+        const itemClock = vectorClocks.get(clockKey);
+        const knownSeq = itemClock?.get(sourceInstanceId) ?? 0;
+
+        if (knownSeq < entry.sequence) {
+          // Unmet — this item needs re-syncing
+          allSatisfied = false;
+
+          // Build a stable key for deduplication
+          const staleKey = `${entry.itemType}:${entry.itemId}`;
+
+          let existing = staleMap.get(staleKey);
+          if (!existing) {
+            existing = {
+              itemType: entry.itemType,
+              itemId: entry.itemId,
+              expectedSequences: new Map(),
+            };
+            staleMap.set(staleKey, existing);
+          }
+
+          // Keep the highest expected sequence per instance
+          const currentExpected = existing.expectedSequences.get(sourceInstanceId) ?? 0;
+          if (entry.sequence > currentExpected) {
+            existing.expectedSequences.set(sourceInstanceId, entry.sequence);
+          }
+        }
+      }
+
+      if (allSatisfied) {
+        // All entries in this batch are satisfied — stop scanning this file
+        break;
+      }
+
+      endIndex = startIndex;
+    }
+  }
+
+  // Filter out deleted items
+  const results: StaleItem[] = [];
+  for (const item of staleMap.values()) {
+    if (!deletedIds.has(item.itemId)) {
+      results.push(item);
+    }
+  }
+
+  return results;
 }

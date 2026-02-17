@@ -23,6 +23,14 @@ export const noteRefCounts = new Map<string, number>();
 // Maps noteId -> VectorClock
 export const noteVectorClocks = new Map<string, VectorClock>();
 
+// Vector clock tracking for folder tree documents (singleton per SD)
+// Maps sdId -> VectorClock
+export const folderVectorClocks = new Map<string, VectorClock>();
+
+// Vector clock tracking for projects documents (singleton per SD)
+// Maps sdId -> VectorClock
+export const projectsVectorClocks = new Map<string, VectorClock>();
+
 // Polling group instance with iOS-tuned settings
 // - Lower poll rate (iOS has 3s tick vs desktop 500ms)
 // - Lower burst cap for battery conservation

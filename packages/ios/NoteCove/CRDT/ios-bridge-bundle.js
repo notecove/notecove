@@ -11644,6 +11644,8 @@ ${err2.toString()}`);
   var activityWatermarks = /* @__PURE__ */ new Map();
   var noteRefCounts = /* @__PURE__ */ new Map();
   var noteVectorClocks = /* @__PURE__ */ new Map();
+  var folderVectorClocks = /* @__PURE__ */ new Map();
+  var projectsVectorClocks = /* @__PURE__ */ new Map();
   var pollingGroup = new PollingGroup(
     mergePollingSettings({
       pollRatePerMinute: 40,
@@ -12068,19 +12070,73 @@ ${err2.toString()}`);
     const updateBytes = base64ToUint8Array(updateBase64);
     folderTree.applyUpdate(updateBytes);
   }
-  function applyFolderTreeLogFile(sdId, logFileBase64) {
+  function applyFolderTreeLogFile(sdId, logFileBase64, filename) {
     const folderTree = openFolderTrees.get(sdId);
     if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
     const fileBytes = base64ToUint8Array(logFileBase64);
     const parsed = parseLogFile(fileBytes);
+    if (!filename) {
+      let applied2 = 0;
+      for (const record of parsed.records) {
+        folderTree.applyUpdate(record.data);
+        applied2++;
+      }
+      return applied2;
+    }
+    const parsedFilename = parseLogFilenameHelper(filename);
+    if (!parsedFilename) {
+      let applied2 = 0;
+      for (const record of parsed.records) {
+        folderTree.applyUpdate(record.data);
+        applied2++;
+      }
+      return applied2;
+    }
+    const { instanceId } = parsedFilename;
+    let clock = folderVectorClocks.get(sdId);
+    if (!clock) {
+      clock = {};
+      folderVectorClocks.set(sdId, clock);
+    }
+    const existingEntry = clock[instanceId];
+    let startSequence = 0;
+    if (existingEntry && existingEntry.file === filename) {
+      startSequence = existingEntry.sequence;
+    } else if (existingEntry) {
+      if (filename <= existingEntry.file) {
+        return 0;
+      }
+      startSequence = 0;
+    }
     let applied = 0;
+    let maxSequence = startSequence;
     for (const record of parsed.records) {
+      if (record.sequence <= startSequence) {
+        continue;
+      }
       folderTree.applyUpdate(record.data);
       applied++;
+      if (record.sequence > maxSequence) {
+        maxSequence = record.sequence;
+      }
+    }
+    if (maxSequence > startSequence) {
+      clock[instanceId] = {
+        sequence: maxSequence,
+        offset: fileBytes.length,
+        file: filename
+      };
     }
     return applied;
+  }
+  function getFolderVectorClock(sdId) {
+    const clock = folderVectorClocks.get(sdId);
+    if (!clock) {
+      return "{}";
+    }
+    return JSON.stringify(clock);
   }
   function getFolderTreeState(sdId) {
     const folderTree = openFolderTrees.get(sdId);
@@ -12097,6 +12153,7 @@ ${err2.toString()}`);
     }
     folderTree.destroy();
     openFolderTrees.delete(sdId);
+    folderVectorClocks.delete(sdId);
   }
   function extractFolders(sdId) {
     const folderTree = openFolderTrees.get(sdId);
@@ -12280,7 +12337,7 @@ ${err2.toString()}`);
     const projectsDoc = ProjectsDoc.fromUpdate(sdId, stateBytes);
     openProjectsDocs.set(sdId, projectsDoc);
   }
-  function applyProjectsLogFile(sdId, logFileBase64) {
+  function applyProjectsLogFile(sdId, logFileBase64, filename) {
     console.log(`[ios-bridge] applyProjectsLogFile called for SD: ${sdId}`);
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
@@ -12300,8 +12357,29 @@ ${err2.toString()}`);
     if (version !== 1) {
       throw new Error(`Unsupported log file version: ${version}`);
     }
+    let instanceId = null;
+    let startSequence = 0;
+    let clock;
+    if (filename) {
+      const parsedFilename = parseLogFilenameHelper(filename);
+      if (parsedFilename) {
+        instanceId = parsedFilename.instanceId;
+        clock = projectsVectorClocks.get(sdId);
+        if (!clock) {
+          clock = {};
+          projectsVectorClocks.set(sdId, clock);
+        }
+        const existingEntry = clock[instanceId];
+        if (existingEntry && existingEntry.file === filename) {
+          startSequence = existingEntry.sequence;
+        } else if (existingEntry && filename <= existingEntry.file) {
+          return 0;
+        }
+      }
+    }
     let offset = 5;
     let recordCount = 0;
+    let maxSequence = startSequence;
     while (offset < logFileBytes.length) {
       try {
         const lengthResult = decodeVarintAt(logFileBytes, offset);
@@ -12323,16 +12401,36 @@ ${err2.toString()}`);
         const dataLength = payloadLength - 8 - sequenceResult.bytesRead;
         const updateData = logFileBytes.slice(offset, offset + dataLength);
         offset += dataLength;
+        if (instanceId && sequence <= startSequence) {
+          continue;
+        }
         console.log(`[ios-bridge] Record ${recordCount + 1}: seq=${sequence}, dataLen=${dataLength}`);
         projectsDoc.applyUpdate(updateData);
         recordCount++;
+        if (sequence > maxSequence) {
+          maxSequence = sequence;
+        }
       } catch (error) {
         console.log("[ios-bridge] End of log file or error:", error);
         break;
       }
     }
+    if (instanceId && clock && maxSequence > startSequence) {
+      clock[instanceId] = {
+        sequence: maxSequence,
+        offset: logFileBytes.length,
+        file: filename
+      };
+    }
     console.log(`[ios-bridge] Applied ${recordCount} records from log file`);
     return recordCount;
+  }
+  function getProjectsVectorClock(sdId) {
+    const clock = projectsVectorClocks.get(sdId);
+    if (!clock) {
+      return "{}";
+    }
+    return JSON.stringify(clock);
   }
   function applyProjectsUpdate(sdId, updateBase64) {
     console.log(`[ios-bridge] applyProjectsUpdate called for SD: ${sdId}`);
@@ -12495,10 +12593,10 @@ ${err2.toString()}`);
       throw new Error(`Project ${projectId} has no metadata`);
     }
     projectsDoc.doc.transact(() => {
-      if (name !== void 0) {
+      if (name != null) {
         metadataMap.set("name", name);
       }
-      if (slugPrefix !== void 0) {
+      if (slugPrefix != null) {
         metadataMap.set("slugPrefix", slugPrefix);
       }
       if (defaultFolderId !== void 0) {
@@ -12738,6 +12836,7 @@ ${err2.toString()}`);
     }
     projectsDoc.destroy();
     openProjectsDocs.delete(sdId);
+    projectsVectorClocks.delete(sdId);
   }
 
   // src/utils/task-slug.ts
@@ -13383,11 +13482,12 @@ ${err2.toString()}`);
         profileId = seqParts.slice(0, -1).join("_");
       }
       if (!noteId) continue;
-      if (itemType && itemType !== "note" && itemType !== "task") {
-        continue;
-      }
+      const effectiveItemType = itemType ?? "note";
       results.push({
+        itemType: effectiveItemType,
+        itemId: noteId,
         noteId,
+        // backward compat alias
         profileId,
         sequence,
         instanceId: otherInstanceId
@@ -14489,6 +14589,7 @@ ${err2.toString()}`);
     moveFolder,
     reorderFolder,
     generateFolderId,
+    getFolderVectorClock,
     // ==================== Project Operations ====================
     createProjectsDoc,
     createProjectsDocWithGuid,
@@ -14508,6 +14609,7 @@ ${err2.toString()}`);
     deleteProject,
     restoreProject,
     closeProjectsDoc,
+    getProjectsVectorClock,
     // ==================== Task Operations ====================
     extractTaskInfo,
     updateTaskTitle,
