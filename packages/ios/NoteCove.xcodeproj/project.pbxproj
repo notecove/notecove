@@ -3722,6 +3722,9 @@
 		FFCC0AEA2B92231D488DC213 /* emoji_u1f9b8_1f3ff.svg in Resources */ = {isa = PBXBuildFile; fileRef = D5BA834BEB83A130132B9D86 /* emoji_u1f9b8_1f3ff.svg */; };
 		FFDA2FDFE1D1DC23AE8ECF75 /* emoji_u1f4ac.svg in Resources */ = {isa = PBXBuildFile; fileRef = 53303B49F529A92B196C88FF /* emoji_u1f4ac.svg */; };
 		FFFD721B545730D6D1704ABA /* emoji_u1f563.svg in Resources */ = {isa = PBXBuildFile; fileRef = A71D9A30A297BF78284E5907 /* emoji_u1f563.svg */; };
+		F41E8A6248564C8EC8C38A7E /* KanbanBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA75705B06D54F0F486776D /* KanbanBoardView.swift */; };
+		B17444DD86D26090624FD644 /* KanbanColumnView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8AF3B119418C54A8F79E89D /* KanbanColumnView.swift */; };
+		6E94D2569B1F1E6277C4BAF3 /* KanbanTaskCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E6609B1EB9E918C99B7BAD5 /* KanbanTaskCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7461,6 +7464,9 @@
 		FFA9C734CFE50FE2857358D4 /* emoji_u1f410.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f410.svg; sourceTree = "<group>"; };
 		FFB1D358EE0F2D25B9A3F742 /* emoji_u1f468_1f9b3_200d_1f373.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f468_1f9b3_200d_1f373.svg; sourceTree = "<group>"; };
 		FFC2E7C7374F91AAD00B8243 /* emoji_u1f9cf_1f3fc_200d_2640.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = emoji_u1f9cf_1f3fc_200d_2640.svg; sourceTree = "<group>"; };
+		DEA75705B06D54F0F486776D /* KanbanBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanBoardView.swift; sourceTree = "<group>"; };
+		C8AF3B119418C54A8F79E89D /* KanbanColumnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanColumnView.swift; sourceTree = "<group>"; };
+		7E6609B1EB9E918C99B7BAD5 /* KanbanTaskCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanTaskCard.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11301,6 +11307,9 @@
 				A3798D154BAC71E1CEF16849 /* TagsSheetView.swift */,
 				2D450CBEAE62F71D27E77F11 /* TaskDetailView.swift */,
 				6895CF976AD63B9823C0AED4 /* TaskListView.swift */,
+				7E6609B1EB9E918C99B7BAD5 /* KanbanTaskCard.swift */,
+				C8AF3B119418C54A8F79E89D /* KanbanColumnView.swift */,
+				DEA75705B06D54F0F486776D /* KanbanBoardView.swift */,
 				43EC3A6D6738D52C3B05B2A4 /* TipTapWebView.swift */,
 				76F0B9228B747312676426E5 /* TipTapWebView+EditorCommands.swift */,
 			);
@@ -15201,6 +15210,9 @@
 				1BE621D03B73347E8F39F57F /* Task.swift in Sources */,
 				D276E172F68271131242338A /* TaskDetailView.swift in Sources */,
 				1598982C7D9B6D55FEEC00A4 /* TaskListView.swift in Sources */,
+				6E94D2569B1F1E6277C4BAF3 /* KanbanTaskCard.swift in Sources */,
+				B17444DD86D26090624FD644 /* KanbanColumnView.swift in Sources */,
+				F41E8A6248564C8EC8C38A7E /* KanbanBoardView.swift in Sources */,
 				D44473E08F872B71CB0B716A /* TipTapWebView+EditorCommands.swift in Sources */,
 				880D2BF4394CB7709127F500 /* TipTapWebView.swift in Sources */,
 				4ED741DDF02DA65F35E7EB15 /* ZstdCompression.swift in Sources */,

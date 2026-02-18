@@ -244,21 +244,17 @@ export class ProjectsDoc {
    * Extract a single project
    */
   extractProject(projectId: UUID): Project | null {
-    console.log(`[ProjectsDoc]   extractProject called for: ${projectId}`);
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
-      console.log(`[ProjectsDoc]     No projectMap found for ${projectId}`);
       return null;
     }
 
-    console.log(`[ProjectsDoc]     projectMap exists, type: ${projectMap.constructor.name}`);
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     if (!metadataMap) {
-      console.log(`[ProjectsDoc]     ERROR: No metadata map found in projectMap`);
+      console.log(`[ProjectsDoc] ERROR: No metadata map found for project ${projectId}`);
       return null;
     }
 
-    console.log(`[ProjectsDoc]     metadataMap exists, has ${metadataMap.size} entries`);
     const now = Date.now();
 
     const project = {
@@ -272,7 +268,6 @@ export class ProjectsDoc {
       modified: (metadataMap.get('modified') as number | undefined) ?? now,
     };
 
-    console.log(`[ProjectsDoc]     Extracted project: ${project.name} (id: ${project.id})`);
     return project;
   }
 
@@ -280,23 +275,13 @@ export class ProjectsDoc {
    * Extract all projects
    */
   extractAllProjects(): Project[] {
-    console.log(
-      `[ProjectsDoc] extractAllProjects called, this.projects.size = ${this.projects.size}`
-    );
     const projects: Project[] = [];
-    let index = 0;
     for (const [projectId] of this.projects) {
-      console.log(`[ProjectsDoc]   Iterating project ${index}: ${projectId}`);
       const project = this.extractProject(projectId);
       if (project) {
-        console.log(`[ProjectsDoc]     Successfully extracted: ${project.name}`);
         projects.push(project);
-      } else {
-        console.log(`[ProjectsDoc]     extractProject returned null/undefined`);
       }
-      index++;
     }
-    console.log(`[ProjectsDoc] Returning ${projects.length} projects`);
     return projects;
   }
 

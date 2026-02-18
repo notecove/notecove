@@ -2,7 +2,13 @@ import SwiftUI
 import Combine
 import GRDB
 
-/// List of tasks for a project with state filtering
+/// View mode for task display
+enum TaskViewMode: String, CaseIterable {
+    case list = "List"
+    case board = "Board"
+}
+
+/// List of tasks for a project with state filtering and Kanban board view
 struct TaskListView: View {
     let project: Project
     @State private var tasks: [Task] = []
@@ -15,81 +21,103 @@ struct TaskListView: View {
     @State private var deletedTaskId: String?
     @State private var showingUndoToast = false
     @State private var showingCreateTask = false
+    @State private var viewMode: TaskViewMode = .list
 
     @ObservedObject private var dbManager = DatabaseManager.shared
 
     var body: some View {
         VStack(spacing: 0) {
-            // State filter picker
+            // View mode picker (only show when project has states for board view)
             if !project.states.isEmpty {
-                stateFilterPicker
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-                Divider()
+                Picker("View", selection: $viewMode) {
+                    ForEach(TaskViewMode.allCases, id: \.self) { mode in
+                        Label(mode.rawValue, systemImage: mode == .list ? "list.bullet" : "rectangle.3.group")
+                            .tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .accessibilityIdentifier("viewModePicker")
             }
 
-            // Task list
-            Group {
-                if isLoading {
-                    ProgressView("Loading tasks...")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let error = errorMessage {
-                    VStack(spacing: 16) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text(error)
-                            .foregroundStyle(.secondary)
-                        Button("Retry") {
-                            startObservingTasks()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if tasks.isEmpty {
-                    emptyStateView
-                } else {
-                    List(tasks) { task in
-                        NavigationLink(destination: TaskDetailView(task: task, project: project)) {
-                            TaskRowView(task: task, project: project)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                taskToDelete = task
-                                showingDeleteConfirmation = true
-                            } label: {
-                                Label("Delete", systemImage: "trash")
+            if viewMode == .list {
+                // State filter picker (list mode only)
+                if !project.states.isEmpty {
+                    stateFilterPicker
+                        .padding(.horizontal)
+                        .padding(.bottom, 8)
+                    Divider()
+                }
+
+                // Task list
+                Group {
+                    if isLoading {
+                        ProgressView("Loading tasks...")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if let error = errorMessage {
+                        VStack(spacing: 16) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.largeTitle)
+                                .foregroundStyle(.secondary)
+                            Text(error)
+                                .foregroundStyle(.secondary)
+                            Button("Retry") {
+                                startObservingTasks()
                             }
-                            .tint(.red)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if tasks.isEmpty {
+                        emptyStateView
+                    } else {
+                        List(tasks) { task in
+                            NavigationLink(destination: TaskDetailView(task: task, project: project)) {
+                                TaskRowView(task: task, project: project)
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    taskToDelete = task
+                                    showingDeleteConfirmation = true
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                .tint(.red)
+                            }
                         }
                     }
                 }
+            } else {
+                // Kanban board view
+                KanbanBoardView(project: project)
+                    .id(project.id)
             }
         }
         .navigationTitle(project.name)
         .navigationBarTitleDisplayMode(.large)
         .toolbar(content: {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button(action: {
-                    showingCreateTask = true
-                }) {
-                    Label("New Task", systemImage: "plus")
-                }
-            }
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: {
-                    NSLog("[TaskListView] Manual sync triggered")
-                    _Concurrency.Task {
-                        do {
-                            NSLog("[TaskListView] Starting manual full sync")
-                            let syncService = BackgroundSyncService.shared
-                            try await syncService.fullSync()
-                            NSLog("[TaskListView] Manual sync completed")
-                        } catch {
-                            NSLog("[TaskListView] Manual sync failed: \(error)")
-                        }
+                HStack(spacing: 16) {
+                    Button(action: {
+                        showingCreateTask = true
+                    }) {
+                        Label("New Task", systemImage: "plus")
                     }
-                }) {
-                    Text("Sync")
+
+                    Button(action: {
+                        NSLog("[TaskListView] Manual sync triggered")
+                        _Concurrency.Task {
+                            do {
+                                NSLog("[TaskListView] Starting manual full sync")
+                                let syncService = BackgroundSyncService.shared
+                                try await syncService.fullSync()
+                                NSLog("[TaskListView] Manual sync completed")
+                            } catch {
+                                NSLog("[TaskListView] Manual sync failed: \(error)")
+                            }
+                        }
+                    }) {
+                        Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                    }
                 }
             }
         })
@@ -101,6 +129,11 @@ struct TaskListView: View {
         }
         .onAppear {
             NSLog("[TaskListView] onAppear for project: \(project.name)")
+            // Restore saved view mode
+            if let saved = UserDefaults.standard.string(forKey: "kanban_viewmode_\(project.id)"),
+               let mode = TaskViewMode(rawValue: saved) {
+                viewMode = mode
+            }
             startObservingTasks()
         }
         .onDisappear {
@@ -114,6 +147,9 @@ struct TaskListView: View {
         .onChange(of: selectedStateId) { oldValue, newValue in
             NSLog("[TaskListView] State filter changed from \(oldValue ?? "nil") to \(newValue ?? "nil")")
             startObservingTasks()
+        }
+        .onChange(of: viewMode) { _, newValue in
+            UserDefaults.standard.set(newValue.rawValue, forKey: "kanban_viewmode_\(project.id)")
         }
         .confirmationDialog(
             "Move task to Recently Deleted?",
@@ -233,22 +269,9 @@ struct TaskListView: View {
                 }
             },
             onChange: { taskRecords in
-                NSLog("[TaskListView] Received \(taskRecords.count) tasks")
-                for record in taskRecords {
-                    NSLog("[TaskListView] Task record - id: \(record.id), title: \"\(record.title)\", slugShort: \"\(record.slugShort)\"")
-                    NSLog("[TaskListView]   typeId: \(record.typeId ?? "nil"), childCount: \(record.childCount), blockerCount: \(record.blockerCount), discoveredFromCount: \(record.discoveredFromCount)")
-                }
+                NSLog("[TaskListView] Received \(taskRecords.count) tasks for project \(project.id)")
                 _Concurrency.Task { @MainActor in
-                    let convertedTasks = taskRecords.map { Task(from: $0) }
-                    for task in convertedTasks {
-                        NSLog("[TaskListView] Task object - id: \(task.id), title: \"\(task.title)\", slugShort: \"\(task.slugShort)\"")
-                        NSLog("[TaskListView]   typeId: \(task.typeId ?? "nil"), childCount: \(task.childCount), blockerCount: \(task.blockerCount), discoveredFromCount: \(task.discoveredFromCount)")
-                    }
-                    NSLog("[TaskListView] Project \(self.project.name) has \(self.project.types.count) types and \(self.project.states.count) states")
-                    for type in self.project.types {
-                        NSLog("[TaskListView]   Type: id=\(type.id), name=\(type.name), icon=\(type.icon ?? "nil")")
-                    }
-                    self.tasks = convertedTasks
+                    self.tasks = taskRecords.map { Task(from: $0) }
                     self.isLoading = false
                 }
             }
@@ -382,15 +405,8 @@ struct TaskRowView: View {
     }
 
     var type: TypeConfig? {
-        guard let typeId = task.typeId else {
-            NSLog("[TaskRowView] Task \(task.slugShort): typeId is nil")
-            return nil
-        }
-        let foundType = project.types.first { $0.id == typeId }
-        if foundType == nil {
-            NSLog("[TaskRowView] Task \(task.slugShort): typeId=\(typeId) not found in project.types (count: \(project.types.count))")
-        }
-        return foundType
+        guard let typeId = task.typeId else { return nil }
+        return project.types.first { $0.id == typeId }
     }
 
     var body: some View {

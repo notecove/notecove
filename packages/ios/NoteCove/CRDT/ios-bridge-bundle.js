@@ -10018,19 +10018,15 @@ ${err2.toString()}`);
      * Extract a single project
      */
     extractProject(projectId) {
-      console.log(`[ProjectsDoc]   extractProject called for: ${projectId}`);
       const projectMap = this.projects.get(projectId);
       if (!projectMap) {
-        console.log(`[ProjectsDoc]     No projectMap found for ${projectId}`);
         return null;
       }
-      console.log(`[ProjectsDoc]     projectMap exists, type: ${projectMap.constructor.name}`);
       const metadataMap = projectMap.get("metadata");
       if (!metadataMap) {
-        console.log(`[ProjectsDoc]     ERROR: No metadata map found in projectMap`);
+        console.log(`[ProjectsDoc] ERROR: No metadata map found for project ${projectId}`);
         return null;
       }
-      console.log(`[ProjectsDoc]     metadataMap exists, has ${metadataMap.size} entries`);
       const now = Date.now();
       const project = {
         id: metadataMap.get("id"),
@@ -10042,30 +10038,19 @@ ${err2.toString()}`);
         created: metadataMap.get("created") ?? now,
         modified: metadataMap.get("modified") ?? now
       };
-      console.log(`[ProjectsDoc]     Extracted project: ${project.name} (id: ${project.id})`);
       return project;
     }
     /**
      * Extract all projects
      */
     extractAllProjects() {
-      console.log(
-        `[ProjectsDoc] extractAllProjects called, this.projects.size = ${this.projects.size}`
-      );
       const projects = [];
-      let index = 0;
       for (const [projectId] of this.projects) {
-        console.log(`[ProjectsDoc]   Iterating project ${index}: ${projectId}`);
         const project = this.extractProject(projectId);
         if (project) {
-          console.log(`[ProjectsDoc]     Successfully extracted: ${project.name}`);
           projects.push(project);
-        } else {
-          console.log(`[ProjectsDoc]     extractProject returned null/undefined`);
         }
-        index++;
       }
-      console.log(`[ProjectsDoc] Returning ${projects.length} projects`);
       return projects;
     }
     /**
@@ -12980,21 +12965,12 @@ ${err2.toString()}`);
     const discoveredFromCount = discoveredFrom ? discoveredFrom.length : 0;
     const childCount = 0;
     let slugPrefix = "unknown";
-    console.log(`[extractTaskInfo] Looking up slug for task ${id2}, projectId: ${projectId}`);
-    console.log(`[extractTaskInfo] openProjectsDocs.size: ${openProjectsDocs.size}`);
-    console.log(
-      `[extractTaskInfo] openProjectsDocs keys: ${Array.from(openProjectsDocs.keys()).join(", ")}`
-    );
     if (projectId) {
-      for (const [sdId, projectsDoc] of openProjectsDocs) {
+      for (const [, projectsDoc] of openProjectsDocs) {
         const projects = projectsDoc.extractAllProjects();
-        console.log(`[extractTaskInfo] SD ${sdId} has ${projects.length} projects`);
         const project = projects.find((p) => p.id === projectId);
         if (project) {
           slugPrefix = project.slugPrefix;
-          console.log(
-            `[extractTaskInfo] Found project ${project.name} with slugPrefix: ${slugPrefix}`
-          );
           break;
         }
       }

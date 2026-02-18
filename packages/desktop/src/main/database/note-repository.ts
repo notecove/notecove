@@ -78,10 +78,9 @@ export class NoteRepository {
       const transformedContent = transformForFts(resolvedContent);
 
       // Update FTS table with resolved links and FTS transformations
-      // Delete old entry (if exists) and insert new one with resolved and transformed content
-      await this.adapter.exec('DELETE FROM notes_fts WHERE rowid = ?', [row.rowid]);
+      // Use INSERT OR REPLACE to handle concurrent upsert races atomically
       await this.adapter.exec(
-        'INSERT INTO notes_fts(rowid, note_id, title, content) VALUES (?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO notes_fts(rowid, note_id, title, content) VALUES (?, ?, ?, ?)',
         [row.rowid, note.id, transformedTitle, transformedContent]
       );
     } catch (err) {

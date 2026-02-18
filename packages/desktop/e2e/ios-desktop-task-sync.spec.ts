@@ -83,6 +83,60 @@ test.afterEach(async () => {
   }
 });
 
+test.describe('iOS → Desktop Task State Change (Kanban DnD)', () => {
+  test('task state change on iOS (drag-and-drop) syncs to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Kanban DnD Project', 'KBN');
+    await window.waitForTimeout(2000);
+
+    const taskId = 'ios-dnd-task-' + Date.now().toString(36);
+
+    // Create task on iOS with initial state 'todo'
+    const doc = createTaskDoc(taskId, {
+      title: 'Draggable Task',
+      sdId,
+      projectId: project.id,
+      stateId: 'todo',
+    });
+
+    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
+    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+
+    // Wait for initial sync — task should appear with stateId 'todo'
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      expect(tasks.find((t) => t.id === taskId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Simulate iOS Kanban drag-and-drop: change stateId from 'todo' to 'doing'
+    const metadata = doc.getMap('metadata');
+    metadata.set('stateId', 'doing');
+    metadata.set('modified', Date.now());
+
+    await writeTaskCRDTLog(sdPath, taskId, doc, 2);
+    await writeActivityLogEntry(sdPath, 'task', taskId, 2);
+
+    // Wait for state change to sync — verify desktop sees 'doing'
+    await expect(async () => {
+      const tasks: { id: string; stateId: string }[] = await window.evaluate(async (projectId) => {
+        const api = window as unknown as {
+          electronAPI: {
+            task: {
+              listByProject: (projectId: string) => Promise<{ id: string; stateId: string }[]>;
+            };
+          };
+        };
+        return api.electronAPI.task.listByProject(projectId);
+      }, project.id);
+      const found = tasks.find((t) => t.id === taskId);
+      expect(found).toBeTruthy();
+      expect(found!.stateId).toBe('doing');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] iOS Kanban DnD state change synced to desktop');
+  });
+});
+
 test.describe('iOS → Desktop Task Field Sync', () => {
   test('task created on iOS with all fields syncs to desktop', async () => {
     const sdId = await getFirstSdId(window);
