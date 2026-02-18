@@ -10,6 +10,13 @@ jest.mock('../components/EditorPanel/TipTapEditor', () => ({
   TipTapEditor: () => <div data-testid="tiptap-editor">TipTap Editor</div>,
 }));
 
+// Mock ProjectWindow component to avoid deep dependency chain in project window tests
+jest.mock('../components/ProjectWindow', () => ({
+  ProjectWindow: ({ projectId }: { projectId: string }) => (
+    <div data-testid="project-window">Project Window: {projectId}</div>
+  ),
+}));
+
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from '../App';
@@ -322,6 +329,7 @@ const mockElectronAPI = {
   },
   project: {
     list: jest.fn().mockResolvedValue([]),
+    get: jest.fn().mockResolvedValue(null),
     getStates: jest.fn().mockResolvedValue([]),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
@@ -1376,6 +1384,203 @@ describe('App', () => {
       // App should NOT query for notes since the deleted note wasn't selected
       // Check that no NEW calls were made
       expect(mockElectronAPI.note.list.mock.calls.length).toBe(callCountBefore);
+    });
+  });
+
+  describe('Window title', () => {
+    it('should set document.title with note title in normal mode', async () => {
+      // Mock a saved note ID and its metadata
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'selectedNoteId') return Promise.resolve('test-note-123');
+        return Promise.resolve(null);
+      });
+      mockElectronAPI.note.getMetadata.mockResolvedValue({
+        title: 'My Test Note',
+        folderId: 'folder-1',
+        sdId: 'sd-1',
+      });
+      mockElectronAPI.note.getInfo.mockResolvedValue({
+        id: 'test-note-123',
+        title: 'My Test Note',
+        folderId: 'folder-1',
+        sdId: 'sd-1',
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+      mockElectronAPI.app.getInfo.mockResolvedValue({
+        version: '1.0.0',
+        isDevBuild: false,
+        profileId: 'profile-1',
+        profileName: 'TestProfile',
+      });
+
+      render(<App />);
+
+      await waitFor(() => {
+        expect(document.title).toBe('NoteCove - My Test Note - TestProfile');
+      });
+    });
+
+    it('should NOT set note title in document.title when in project window mode', async () => {
+      // Set up URL for project window mode (state-based: URL parsing useEffect sets projectWindowMode)
+      const originalLocation = window.location;
+      Object.defineProperty(window, 'location', {
+        value: {
+          href: originalLocation.href,
+          origin: originalLocation.origin,
+          protocol: originalLocation.protocol,
+          host: originalLocation.host,
+          hostname: originalLocation.hostname,
+          port: originalLocation.port,
+          pathname: originalLocation.pathname,
+          search: '?projectWindow=project-123',
+          hash: '',
+        },
+        writable: true,
+      });
+
+      // Mock a saved note ID that should NOT be loaded in project window mode
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'selectedNoteId') return Promise.resolve('test-note-123');
+        return Promise.resolve(null);
+      });
+      mockElectronAPI.note.getMetadata.mockResolvedValue({
+        title: 'socials',
+        folderId: 'folder-1',
+        sdId: 'sd-1',
+      });
+      mockElectronAPI.note.getInfo.mockResolvedValue({
+        id: 'test-note-123',
+        title: 'socials',
+      });
+      mockElectronAPI.app.getInfo.mockResolvedValue({
+        version: '1.0.0',
+        isDevBuild: false,
+        profileId: 'profile-1',
+        profileName: 'TestProfile',
+      });
+
+      render(<App />);
+
+      // Wait for effects to settle
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      // The title should NOT contain "socials" (the note title)
+      expect(document.title).not.toContain('socials');
+
+      // Restore location
+      Object.defineProperty(window, 'location', {
+        value: originalLocation,
+        writable: true,
+      });
+    });
+
+    it('should set document.title with project name when in project window mode', async () => {
+      // Set up URL for project window mode
+      const originalLocation = window.location;
+      Object.defineProperty(window, 'location', {
+        value: {
+          href: originalLocation.href,
+          origin: originalLocation.origin,
+          protocol: originalLocation.protocol,
+          host: originalLocation.host,
+          hostname: originalLocation.hostname,
+          port: originalLocation.port,
+          pathname: originalLocation.pathname,
+          search: '?projectWindow=project-123',
+          hash: '',
+        },
+        writable: true,
+      });
+
+      // Mock project data
+      mockElectronAPI.project.get.mockResolvedValue({
+        id: 'project-123',
+        name: 'My Cool Project',
+        description: null,
+        slugPrefix: 'MCP',
+        sdId: 'sd-1',
+        defaultFolderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        taskCount: 5,
+        openTaskCount: 3,
+      });
+      mockElectronAPI.app.getInfo.mockResolvedValue({
+        version: '1.0.0',
+        isDevBuild: false,
+        profileId: 'profile-1',
+        profileName: 'TestProfile',
+      });
+
+      render(<App />);
+
+      await waitFor(() => {
+        expect(document.title).toBe('NoteCove - My Cool Project - TestProfile');
+      });
+
+      // Restore location
+      Object.defineProperty(window, 'location', {
+        value: originalLocation,
+        writable: true,
+      });
+    });
+
+    it('should include DEV prefix in project window title for dev builds', async () => {
+      // Set up URL for project window mode
+      const originalLocation = window.location;
+      Object.defineProperty(window, 'location', {
+        value: {
+          href: originalLocation.href,
+          origin: originalLocation.origin,
+          protocol: originalLocation.protocol,
+          host: originalLocation.host,
+          hostname: originalLocation.hostname,
+          port: originalLocation.port,
+          pathname: originalLocation.pathname,
+          search: '?projectWindow=project-123',
+          hash: '',
+        },
+        writable: true,
+      });
+
+      // Mock project data
+      mockElectronAPI.project.get.mockResolvedValue({
+        id: 'project-123',
+        name: 'Dev Project',
+        description: null,
+        slugPrefix: 'DP',
+        sdId: 'sd-1',
+        defaultFolderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        taskCount: 0,
+        openTaskCount: 0,
+      });
+      mockElectronAPI.app.getInfo.mockResolvedValue({
+        version: '1.0.0',
+        isDevBuild: true,
+        profileId: 'profile-1',
+        profileName: 'TestProfile',
+      });
+
+      render(<App />);
+
+      await waitFor(() => {
+        expect(document.title).toBe('[DEV] NoteCove - Dev Project - TestProfile');
+      });
+
+      // Restore location
+      Object.defineProperty(window, 'location', {
+        value: originalLocation,
+        writable: true,
+      });
     });
   });
 });

@@ -45,9 +45,33 @@ import { CLIAuthDialog, type CLIAuthRequest } from './components/CLIAuthDialog';
 import { ProjectWindow } from './components/ProjectWindow';
 import { AppStateKey, getEmojiRegistry, replaceEmojiShortcodes } from '@notecove/shared';
 import { useWindowState } from './hooks/useWindowState';
+import { useProject } from './hooks/useTasks';
 import { pickNextNote } from './utils/pickNextNote';
 
 const THEME_MODE_KEY = AppStateKey.ThemeMode as string;
+
+/**
+ * Parse a URL parameter from both search and hash (for file:// protocol).
+ * Used for synchronous initialization of window mode state to avoid race conditions.
+ */
+function getUrlParam(name: string): string | null {
+  const searchParams = new URLSearchParams(window.location.search);
+  const value = searchParams.get(name);
+  if (value) return value;
+  if (window.location.hash) {
+    const hashParams = new URLSearchParams(window.location.hash.substring(1));
+    return hashParams.get(name);
+  }
+  return null;
+}
+
+/**
+ * Module-level constant: whether this window is a project window.
+ * Computed once at module load time (before React initializes) to avoid
+ * any race conditions with React state or effect timing.
+ */
+const INITIAL_PROJECT_WINDOW_ID = getUrlParam('projectWindow');
+const IS_PROJECT_WINDOW = !!INITIAL_PROJECT_WINDOW_ID;
 
 function App(): React.ReactElement {
   // Get windowId for per-window panel state
@@ -150,8 +174,11 @@ function App(): React.ReactElement {
   const [printPreviewMode, setPrintPreviewMode] = useState(false);
   const [printPreviewNoteId, setPrintPreviewNoteId] = useState<string | null>(null);
   // Project window mode (dedicated window for project Kanban/List view)
-  const [projectWindowMode, setProjectWindowMode] = useState(false);
-  const [projectWindowId, setProjectWindowId] = useState<string | null>(null);
+  // Initialized from module-level constants computed at load time to avoid race conditions
+  const [projectWindowMode, setProjectWindowMode] = useState(IS_PROJECT_WINDOW);
+  const [projectWindowId, setProjectWindowId] = useState<string | null>(INITIAL_PROJECT_WINDOW_ID);
+  // Fetch project data for window title (only active in project window mode)
+  const { project: projectWindowProject } = useProject(projectWindowMode ? projectWindowId : null);
   // Export trigger from menu (null | 'selected' | 'all')
   const [exportTrigger, setExportTrigger] = useState<'selected' | 'all' | null>(null);
   // Import dialog open state
@@ -338,8 +365,10 @@ function App(): React.ReactElement {
     void loadAppInfo();
   }, []);
 
-  // Update document title when app info or selected note title changes
+  // Update document title when app info or selected note title changes (not in project window mode)
+  // Uses both module-level constant (for real app) and state (for test compatibility)
   useEffect(() => {
+    if (IS_PROJECT_WINDOW || projectWindowMode) return;
     if (!appTitleInfo) return;
 
     const { devPrefix, profileSuffix } = appTitleInfo;
@@ -351,7 +380,21 @@ function App(): React.ReactElement {
       // No note selected: [DEV] NoteCove - ProfileName
       document.title = `${devPrefix}NoteCove${profileSuffix}`;
     }
-  }, [appTitleInfo, selectedNoteTitle]);
+  }, [appTitleInfo, selectedNoteTitle, projectWindowMode]);
+
+  // Update document title for project windows
+  useEffect(() => {
+    if (!IS_PROJECT_WINDOW && !projectWindowMode) return;
+    if (!appTitleInfo) return;
+
+    const { devPrefix, profileSuffix } = appTitleInfo;
+    if (projectWindowProject?.name) {
+      // Format: [DEV] NoteCove - ProjectName - ProfileName
+      document.title = `${devPrefix}NoteCove - ${projectWindowProject.name}${profileSuffix}`;
+    } else {
+      document.title = `${devPrefix}NoteCove${profileSuffix}`;
+    }
+  }, [appTitleInfo, projectWindowProject, projectWindowMode]);
 
   // Fetch note title when selected note changes
   useEffect(() => {
@@ -760,15 +803,20 @@ function App(): React.ReactElement {
     );
   }, [hasSeenMiddlePaneTooltip, panelSizesLoaded]);
 
-  // Auto-select saved note on first load
+  // Auto-select saved note on first load (not in project window mode)
   useEffect(() => {
+    if (IS_PROJECT_WINDOW || projectWindowMode) return;
+
+    let cancelled = false;
     const loadSavedNote = async (): Promise<void> => {
       try {
         // Read selectedNoteId from database state (set by ensureDefaultNote on startup)
         const savedNoteId = await window.electronAPI.appState.get('selectedNoteId');
+        if (cancelled) return;
         if (savedNoteId) {
           // Verify the note still exists
           const noteInfo = await window.electronAPI.note.getInfo(savedNoteId);
+          if (cancelled) return;
           if (noteInfo) {
             setSelectedNoteId(savedNoteId);
           }
@@ -782,7 +830,11 @@ function App(): React.ReactElement {
     };
 
     void loadSavedNote();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectWindowMode]);
 
   // Keyboard shortcuts:
   // - Cmd+, or Ctrl+, to open Settings
