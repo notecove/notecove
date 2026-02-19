@@ -18,6 +18,9 @@ const mockElectronAPI = {
   task: {
     onDeleted: jest.fn(() => jest.fn()), // Returns cleanup function
   },
+  menu: {
+    onFindInNote: jest.fn(() => jest.fn()), // Returns cleanup function
+  },
 };
 
 // Mock the hooks module

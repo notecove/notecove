@@ -5,7 +5,7 @@
  * Features two-panel layout: main content (Kanban/List) + task detail pane.
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Box } from '@mui/material';
 import { ProjectKanbanView } from '../ProjectKanbanView';
 import { TaskListView } from '../TaskListView';
@@ -22,6 +22,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchPanelOpen, setSearchPanelOpen] = useState(false);
   const hasLoadedInitialViewMode = React.useRef(false);
 
   // Open a note in a new minimal window (project windows don't have a note editor pane)
@@ -126,6 +127,39 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     return unsubscribe;
   }, [projectId]);
 
+  // Close search panel when selected task changes
+  useEffect(() => {
+    setSearchPanelOpen(false);
+  }, [selectedTaskId]);
+
+  // Cmd+F keyboard handler for in-editor search (for E2E test compatibility)
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key.toLowerCase() === 'f' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        if (selectedTaskId) {
+          setSearchPanelOpen(true);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    };
+  }, [selectedTaskId]);
+
+  // Listen for menu "Find in Editor" command
+  useEffect(() => {
+    const cleanup = window.electronAPI.menu.onFindInNote(() => {
+      if (selectedTaskId) {
+        setSearchPanelOpen(true);
+      }
+    });
+
+    return cleanup;
+  }, [selectedTaskId]);
+
   return (
     <Box
       sx={{
@@ -180,6 +214,8 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               onTaskClick={handleTaskSelect}
               onNavigateToNote={handleNavigateToNote}
               onClose={() => handleTaskSelect(null)}
+              showSearchPanel={searchPanelOpen}
+              onSearchPanelClose={() => setSearchPanelOpen(false)}
             />
           ) : (
             <Box

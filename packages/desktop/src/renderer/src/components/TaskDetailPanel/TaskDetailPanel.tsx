@@ -5,6 +5,7 @@
  * Displays task metadata, editor, relationships, and comments.
  */
 
+import { useState } from 'react';
 import { Box, CircularProgress, Alert } from '@mui/material';
 import { useTask, useProject, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
 import { TaskDetailHeader } from './TaskDetailHeader';
@@ -22,6 +23,10 @@ interface TaskDetailPanelProps {
   onClose?: () => void;
   /** Callback when a note link is clicked (to navigate to the note) */
   onNavigateToNote?: (noteId: string, headingId?: string) => void;
+  /** Whether to show the search panel (Cmd+F) */
+  showSearchPanel?: boolean;
+  /** Callback when the search panel should close */
+  onSearchPanelClose?: () => void;
 }
 
 export function TaskDetailPanel({
@@ -29,7 +34,11 @@ export function TaskDetailPanel({
   onTaskClick,
   onClose,
   onNavigateToNote,
+  showSearchPanel = false,
+  onSearchPanelClose,
 }: TaskDetailPanelProps) {
+  // Search term state managed locally (matching EditorPanel's pattern)
+  const [searchTerm, setSearchTerm] = useState('');
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -131,6 +140,10 @@ export function TaskDetailPanel({
             noteId={task.id}
             onTaskClick={onTaskClick}
             {...(onNavigateToNote && { onNavigateToNote })}
+            showSearchPanel={showSearchPanel}
+            {...(onSearchPanelClose && { onSearchPanelClose })}
+            searchTerm={searchTerm}
+            onSearchTermChange={setSearchTerm}
           />
         </Box>
 

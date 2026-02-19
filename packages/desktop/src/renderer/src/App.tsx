@@ -461,10 +461,10 @@ function App(): React.ReactElement {
     })();
   }, [activeSdId]);
 
-  // Close search panel when note changes
+  // Close search panel when note or task changes
   useEffect(() => {
     setSearchPanelOpen(false);
-  }, [selectedNoteId]);
+  }, [selectedNoteId, selectedTaskId]);
 
   // Listen for SD initialization progress
   useEffect(() => {
@@ -878,11 +878,11 @@ function App(): React.ReactElement {
         // in Electron the menu accelerator fires menu:find instead)
         window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
       }
-      // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-note search
+      // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-editor search
       // This handles the keyboard event directly (in addition to menu accelerator) for E2E tests
       if (event.key.toLowerCase() === 'f' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        if (selectedNoteId) {
+        if (selectedNoteId || selectedTaskId) {
           setSearchPanelOpen(true);
         }
       }
@@ -893,7 +893,7 @@ function App(): React.ReactElement {
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
-  }, [selectedNoteId]);
+  }, [selectedNoteId, selectedTaskId]);
 
   // Listen for menu command to open Settings
   useEffect(() => {
@@ -1096,9 +1096,9 @@ function App(): React.ReactElement {
       window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
     });
 
-    // Find in Note
+    // Find in Editor (notes and tasks)
     const cleanupFindInNote = window.electronAPI.menu.onFindInNote(() => {
-      if (selectedNoteId) {
+      if (selectedNoteId || selectedTaskId) {
         setSearchPanelOpen(true);
       }
     });
@@ -1668,6 +1668,10 @@ function App(): React.ReactElement {
                                 onNavigateToNote={handleNavigateToNote}
                                 onClose={() => {
                                   setSelectedTaskId(null);
+                                }}
+                                showSearchPanel={searchPanelOpen}
+                                onSearchPanelClose={() => {
+                                  setSearchPanelOpen(false);
                                 }}
                               />
                             ) : (

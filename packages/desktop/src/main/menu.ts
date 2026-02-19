@@ -261,7 +261,7 @@ export function createMenu(deps: MenuDependencies): void {
           },
         },
         {
-          label: 'Find in Note',
+          label: 'Find in Editor',
           accelerator: 'CmdOrCtrl+F',
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
