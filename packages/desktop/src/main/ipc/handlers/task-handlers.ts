@@ -496,7 +496,7 @@ function handleMoveTask(ctx: HandlerContext) {
  * Permanently delete a task from disk and database.
  * Similar to permanentlyDeleteNote but handles task-specific cleanup.
  */
-async function permanentlyDeleteTask(
+export async function permanentlyDeleteTask(
   ctx: HandlerContext,
   taskId: UUID,
   skipDeletedCheck = false

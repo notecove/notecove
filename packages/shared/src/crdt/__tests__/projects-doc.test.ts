@@ -747,6 +747,122 @@ describe('ProjectsDoc', () => {
     });
   });
 
+  describe('purgeProject', () => {
+    it('should set purged and deleted to true on metadata', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test Project',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+
+      projectsDoc.purgeProject(project.id);
+
+      const purged = projectsDoc.extractProject(project.id);
+      expect(purged!.purged).toBe(true);
+      expect(purged!.deleted).toBe(true);
+    });
+
+    it('should set purged on an already-deleted (archived) project', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Archived Project',
+        slugPrefix: 'ARCH',
+        sdId: testSdId,
+      });
+
+      projectsDoc.deleteProject(project.id);
+      projectsDoc.purgeProject(project.id);
+
+      const purged = projectsDoc.extractProject(project.id);
+      expect(purged!.purged).toBe(true);
+      expect(purged!.deleted).toBe(true);
+    });
+
+    it('should update modified timestamp', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+
+      const beforeModified = project.modified;
+
+      // Small delay to ensure timestamp differs
+      jest.useFakeTimers();
+      jest.advanceTimersByTime(100);
+
+      projectsDoc.purgeProject(project.id);
+
+      const purged = projectsDoc.extractProject(project.id);
+      expect(purged!.modified).toBeGreaterThanOrEqual(beforeModified);
+
+      jest.useRealTimers();
+    });
+
+    it('should throw error for non-existent project', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      expect(() => {
+        projectsDoc.purgeProject('non-existent');
+      }).toThrow('Project not found');
+    });
+
+    it('extractProject should return purged: false by default', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Normal Project',
+        slugPrefix: 'NORM',
+        sdId: testSdId,
+      });
+
+      const extracted = projectsDoc.extractProject(project.id);
+      expect(extracted!.purged).toBe(false);
+    });
+
+    it('restoreProject should throw when project is purged', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Purged Project',
+        slugPrefix: 'PURG',
+        sdId: testSdId,
+      });
+
+      projectsDoc.purgeProject(project.id);
+
+      expect(() => {
+        projectsDoc.restoreProject(project.id);
+      }).toThrow('Cannot restore a purged project');
+    });
+
+    it('should sync purged flag between two docs', () => {
+      const doc1 = new ProjectsDoc(testSdId);
+      const doc2 = new ProjectsDoc(testSdId);
+
+      const project = doc1.createProject({
+        name: 'Synced Project',
+        slugPrefix: 'SYNC',
+        sdId: testSdId,
+      });
+
+      // Sync initial state
+      let update = Y.encodeStateAsUpdate(doc1.doc);
+      doc2.applyUpdate(update);
+
+      // Purge on doc1
+      doc1.purgeProject(project.id);
+
+      // Sync to doc2
+      update = Y.encodeStateAsUpdate(doc1.doc);
+      doc2.applyUpdate(update);
+
+      // Verify doc2 sees purged
+      const synced = doc2.extractProject(project.id);
+      expect(synced!.purged).toBe(true);
+      expect(synced!.deleted).toBe(true);
+    });
+  });
+
   describe('project description', () => {
     it('should create project with description', () => {
       const projectsDoc = new ProjectsDoc(testSdId);

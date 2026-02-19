@@ -47,6 +47,7 @@ interface ProjectRow {
   description: string | null;
   default_folder_id: string | null;
   deleted: number;
+  purged: number;
   created: number;
   modified: number;
   state_count: number;
@@ -215,6 +216,31 @@ export class ProjectRepository {
       throw new Error(`Project not found: ${projectId}`);
     }
     return project;
+  }
+
+  /**
+   * Hard-delete a project and all related data from SQLite.
+   * Used after purging all tasks — frees the slug for reuse.
+   * CASCADE handles project_states, project_types, kanban_boards, kanban_columns.
+   * Tasks table doesn't cascade, so we clean up any remaining task rows as a safety net.
+   */
+  async hardDeleteProject(projectId: UUID): Promise<void> {
+    // Safety net: delete any remaining task rows referencing this project
+    await this.adapter.exec('DELETE FROM tasks WHERE project_id = ?', [projectId]);
+    // Delete the project row (CASCADE handles states, types, boards, columns)
+    await this.adapter.exec('DELETE FROM projects WHERE id = ?', [projectId]);
+  }
+
+  /**
+   * Get all task IDs (note_id) for a project.
+   * Used by purge to enumerate tasks before permanent deletion.
+   */
+  async getTaskIdsForProject(projectId: UUID): Promise<string[]> {
+    const rows = await this.adapter.all<{ note_id: string }>(
+      'SELECT note_id FROM tasks WHERE project_id = ?',
+      [projectId]
+    );
+    return rows.map((row) => row.note_id);
   }
 
   /**
@@ -611,6 +637,7 @@ export class ProjectRepository {
         p.description,
         p.default_folder_id,
         p.deleted,
+        p.purged,
         p.created,
         p.modified,
         (SELECT COUNT(*) FROM project_states ps WHERE ps.project_id = p.id) as state_count,
@@ -634,6 +661,7 @@ export class ProjectRepository {
       description: row.description,
       defaultFolderId: row.default_folder_id,
       deleted: row.deleted === 1,
+      purged: row.purged === 1,
       created: row.created,
       modified: row.modified,
       stateCount: row.state_count,

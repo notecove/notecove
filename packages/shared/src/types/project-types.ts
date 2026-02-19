@@ -34,6 +34,9 @@ export interface Project {
   /** Soft delete flag */
   deleted: boolean;
 
+  /** Purge flag — when true, project has been permanently purged and cannot be restored */
+  purged: boolean;
+
   /** Creation timestamp */
   created: number;
 

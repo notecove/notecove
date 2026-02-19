@@ -118,6 +118,7 @@ export class ProjectDoc {
       description: (this.metadata.get('description') as string | null) ?? null,
       defaultFolderId: (this.metadata.get('defaultFolderId') as UUID | null) ?? null,
       deleted: (this.metadata.get('deleted') as boolean | undefined) ?? false,
+      purged: (this.metadata.get('purged') as boolean | undefined) ?? false,
       created: (this.metadata.get('created') as number | undefined) ?? now,
       modified: (this.metadata.get('modified') as number | undefined) ?? now,
     };

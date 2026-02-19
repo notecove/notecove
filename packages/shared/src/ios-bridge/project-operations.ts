@@ -321,6 +321,7 @@ export function extractProjects(sdId: string): ProjectsInfo {
       description: project.description,
       defaultFolderId: project.defaultFolderId,
       deleted: project.deleted,
+      purged: project.purged,
       created: project.created,
       modified: project.modified,
       states: states.map((s) => ({
@@ -411,6 +412,7 @@ export function createProject(
       description,
       defaultFolderId,
       deleted: false,
+      purged: false,
       created: now,
       modified: now,
       states,
@@ -814,6 +816,22 @@ export function restoreProject(sdId: string, projectId: string): string {
     metadataMap.set('deleted', false);
     metadataMap.set('modified', Date.now());
   });
+
+  const update = projectsDoc.encodeStateAsUpdate();
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Purge a project (permanent delete — sets purged and deleted to true in CRDT).
+ * Returns the updated state as base64.
+ */
+export function purgeProject(sdId: string, projectId: string): string {
+  const projectsDoc = openProjectsDocs.get(sdId);
+  if (!projectsDoc) {
+    throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+  }
+
+  projectsDoc.purgeProject(projectId);
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);

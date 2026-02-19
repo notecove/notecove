@@ -654,4 +654,33 @@ test.describe('Project Window Persistence', () => {
       await expect(restoredViewToggle).toBeVisible();
     }
   });
+
+  test('should close project window when project is archived', async () => {
+    const sdId = await getSdId();
+    const project = await createProject(sdId, 'Archive Test Project', 'ARCHP');
+
+    // Open project window
+    await openProjectWindow(project.id);
+    await page.waitForTimeout(1000);
+
+    // Verify project window is open
+    let windows = electronApp.windows();
+    expect(windows.length).toBe(2);
+
+    // Archive the project (soft delete) via IPC from the main window
+    await page.evaluate(async (projectId) => {
+      await (
+        window as unknown as {
+          electronAPI: { project: { delete: (id: string) => Promise<void> } };
+        }
+      ).electronAPI.project.delete(projectId);
+    }, project.id);
+
+    // Wait for window close to propagate
+    await page.waitForTimeout(2000);
+
+    // Verify project window was closed
+    windows = electronApp.windows();
+    expect(windows.length).toBe(1);
+  });
 });

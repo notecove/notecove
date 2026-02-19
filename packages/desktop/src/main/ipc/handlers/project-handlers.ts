@@ -18,6 +18,7 @@ import type {
 import { generateBase32Id } from '@notecove/shared';
 import type { ProjectCache } from '../../database/project-repository';
 import type { SqliteDatabase } from '../../database';
+import { permanentlyDeleteTask } from './task-handlers';
 
 // Helper to get project repository from database
 function getProjectRepo(ctx: HandlerContext) {
@@ -40,6 +41,7 @@ export function registerProjectHandlers(ctx: HandlerContext): void {
   ipcMain.handle('project:update', handleUpdateProject(ctx));
   ipcMain.handle('project:delete', handleDeleteProject(ctx));
   ipcMain.handle('project:restore', handleRestoreProject(ctx));
+  ipcMain.handle('project:purge', handlePurgeProject(ctx));
 
   // Project queries
   ipcMain.handle('project:list', handleListProjects(ctx));
@@ -84,6 +86,7 @@ export function unregisterProjectHandlers(): void {
   ipcMain.removeHandler('project:update');
   ipcMain.removeHandler('project:delete');
   ipcMain.removeHandler('project:restore');
+  ipcMain.removeHandler('project:purge');
   ipcMain.removeHandler('project:list');
   ipcMain.removeHandler('project:listBySd');
   ipcMain.removeHandler('project:getStates');
@@ -297,6 +300,78 @@ function handleRestoreProject(ctx: HandlerContext) {
     });
 
     return project;
+  };
+}
+
+/**
+ * Purge a project — permanently delete all tasks and hard-delete the project from SQLite.
+ * The project must be archived (deleted=true) first.
+ * Sets purged=true in CRDT for cross-instance sync.
+ */
+function handlePurgeProject(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<number> => {
+    const { broadcastToAll, crdtManager, projectWindowManager } = ctx;
+    const projectRepo = getProjectRepo(ctx);
+
+    // Get project info
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    if (!project.deleted) {
+      throw new Error('Project must be archived before it can be purged');
+    }
+
+    if (project.purged) {
+      throw new Error('Project has already been purged');
+    }
+
+    // Close any open project window
+    if (projectWindowManager && projectWindowManager.hasProjectWindow(projectId)) {
+      const window = projectWindowManager.getProjectWindow(projectId);
+      if (window && !window.isDestroyed()) {
+        window.close();
+      }
+      projectWindowManager.closeProjectWindow(projectId);
+      console.log(`[PurgeProject] Closed project window for purged project: ${projectId}`);
+    }
+
+    // Enumerate all tasks for this project
+    const taskIds = await projectRepo.getTaskIdsForProject(projectId);
+    console.log(
+      `[PurgeProject] Found ${taskIds.length} tasks to permanently delete for project ${projectId}`
+    );
+
+    let deletedCount = 0;
+
+    // Permanently delete each task (tombstone + file deletion + DB hard delete)
+    for (const taskId of taskIds) {
+      try {
+        await permanentlyDeleteTask(ctx, taskId, true); // skipDeletedCheck=true
+        deletedCount++;
+      } catch (err) {
+        console.error(`[PurgeProject] Failed to permanently delete task ${taskId}:`, err);
+        // Continue with other tasks even if one fails
+      }
+    }
+
+    console.log(`[PurgeProject] Permanently deleted ${deletedCount}/${taskIds.length} tasks`);
+
+    // Set purged=true in CRDT (for cross-instance sync)
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+    projectsDoc.purgeProject(projectId);
+
+    // Hard-delete project from SQLite (frees slug for reuse)
+    await projectRepo.hardDeleteProject(projectId);
+
+    broadcastToAll('project:purged', {
+      projectId,
+      sdId: project.sdId,
+      deletedTaskCount: deletedCount,
+    });
+
+    return deletedCount;
   };
 }
 

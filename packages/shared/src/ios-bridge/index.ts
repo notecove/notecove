@@ -101,6 +101,7 @@ const bridge = {
   removeProjectType: projectOperations.removeProjectType,
   deleteProject: projectOperations.deleteProject,
   restoreProject: projectOperations.restoreProject,
+  purgeProject: projectOperations.purgeProject,
   closeProjectsDoc: projectOperations.closeProjectsDoc,
   getProjectsVectorClock: projectOperations.getProjectsVectorClock,
   // Board CRUD

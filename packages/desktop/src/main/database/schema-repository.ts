@@ -241,6 +241,11 @@ export class SchemaRepository {
       await this.migrateToVersion23();
     }
 
+    // Migration v23 -> v24: Add purged column to projects table
+    if (fromVersion < 24) {
+      await this.migrateToVersion24();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -779,5 +784,22 @@ export class SchemaRepository {
 
     await this.recordVersion(23, 'Added description column to projects table');
     console.log('[Database] Migration to v23 complete');
+  }
+
+  /**
+   * Migration to version 24:
+   * - Add purged column to projects table for permanent project deletion
+   */
+  private async migrateToVersion24(): Promise<void> {
+    console.log('[Database] Migrating to v24: Adding purged column to projects');
+
+    try {
+      await this.adapter.exec('ALTER TABLE projects ADD COLUMN purged INTEGER NOT NULL DEFAULT 0');
+    } catch {
+      // Column may already exist if database was created with v24+ schema
+    }
+
+    await this.recordVersion(24, 'Added purged column to projects table');
+    console.log('[Database] Migration to v24 complete');
   }
 }

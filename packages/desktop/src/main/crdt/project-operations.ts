@@ -158,20 +158,25 @@ export class ProjectsManager {
         // Upsert project directly via SQL (bypass validation since CRDT is source of truth)
         const db = this.database.getAdapter();
         await db.exec(
-          `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, deleted, created, modified)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id, deleted, purged, created, modified)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              slug_prefix = excluded.slug_prefix,
+             description = excluded.description,
              default_folder_id = excluded.default_folder_id,
+             deleted = excluded.deleted,
+             purged = excluded.purged,
              modified = excluded.modified`,
           [
             project.id,
             project.sdId,
             project.name,
             project.slugPrefix,
+            project.description ?? null,
             project.defaultFolderId ?? null,
             project.deleted ? 1 : 0,
+            project.purged ? 1 : 0,
             project.created,
             project.modified,
           ]
@@ -257,6 +262,7 @@ export class ProjectsManager {
             created: project.created,
             modified: project.modified,
             deleted: project.deleted,
+            purged: project.purged,
             states,
             types,
             boards,

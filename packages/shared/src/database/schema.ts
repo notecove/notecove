@@ -587,6 +587,7 @@ export interface OEmbedFetchCache {
  * - v16: Added projects_sync_state table (singleton per SD) for generalized config entity storage
  * - v17: Added task_sync_state table for CRDT sync state tracking of tasks
  * - v18: Added emoji preference columns to users table (emoji_recently_used, emoji_skin_tone_preference, emoji_animations_disabled)
+ * - v24: Added purged column to projects table for permanent project deletion
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -594,7 +595,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 /**
  * SQL schema definitions
@@ -1098,6 +1099,7 @@ export const SCHEMA_SQL = {
       description TEXT,
       default_folder_id TEXT,
       deleted INTEGER NOT NULL DEFAULT 0,
+      purged INTEGER NOT NULL DEFAULT 0,
       created INTEGER NOT NULL,
       modified INTEGER NOT NULL,
       UNIQUE(sd_id, slug_prefix)

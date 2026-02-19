@@ -59,6 +59,7 @@ export interface ProjectsInfo {
     description: string | null;
     defaultFolderId: string | null;
     deleted: boolean;
+    purged: boolean;
     created: number;
     modified: number;
     // Nested configurations

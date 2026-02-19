@@ -79,6 +79,7 @@ export class ProjectsDoc {
       metadataMap.set('description', input.description ?? null);
       metadataMap.set('defaultFolderId', input.defaultFolderId ?? null);
       metadataMap.set('deleted', false);
+      metadataMap.set('purged', false);
       metadataMap.set('created', now);
       metadataMap.set('modified', now);
       projectMap.set('metadata', metadataMap);
@@ -145,6 +146,7 @@ export class ProjectsDoc {
       metadataMap.set('description', data.description ?? null);
       metadataMap.set('defaultFolderId', data.defaultFolderId);
       metadataMap.set('deleted', data.deleted);
+      metadataMap.set('purged', data.purged);
       metadataMap.set('created', data.created);
       metadataMap.set('modified', data.modified);
       projectMap.set('metadata', metadataMap);
@@ -230,6 +232,24 @@ export class ProjectsDoc {
   }
 
   /**
+   * Purge a project — marks it as permanently deleted (irreversible)
+   * Sets both purged and deleted to true. Cannot be restored after this.
+   */
+  purgeProject(projectId: UUID): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('purged', true);
+      metadataMap.set('deleted', true);
+      metadataMap.set('modified', Date.now());
+    });
+  }
+
+  /**
    * Restore a deleted project
    */
   restoreProject(projectId: UUID): void {
@@ -238,8 +258,12 @@ export class ProjectsDoc {
       throw new Error(`Project not found: ${projectId}`);
     }
 
+    const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+    if (metadataMap.get('purged') === true) {
+      throw new Error('Cannot restore a purged project');
+    }
+
     this.doc.transact(() => {
-      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('deleted', false);
       metadataMap.set('modified', Date.now());
     });
@@ -270,6 +294,7 @@ export class ProjectsDoc {
       description: (metadataMap.get('description') as string | null) ?? null,
       defaultFolderId: (metadataMap.get('defaultFolderId') as UUID | null) ?? null,
       deleted: (metadataMap.get('deleted') as boolean | undefined) ?? false,
+      purged: (metadataMap.get('purged') as boolean | undefined) ?? false,
       created: (metadataMap.get('created') as number | undefined) ?? now,
       modified: (metadataMap.get('modified') as number | undefined) ?? now,
     };
