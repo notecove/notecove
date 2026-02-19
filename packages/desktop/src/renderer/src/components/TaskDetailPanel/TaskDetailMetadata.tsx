@@ -12,6 +12,7 @@
 import { Box, FormControl, InputLabel, Select, MenuItem, Typography } from '@mui/material';
 import type { TaskCache, StateConfig, TypeConfig } from '../../types/electron';
 import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
+import { getIconForType } from '../Settings/TypeConfigList';
 
 interface TaskDetailMetadataProps {
   task: TaskCache;
@@ -113,7 +114,7 @@ export function TaskDetailMetadata({ task, states, types, onUpdate }: TaskDetail
             {types.map((type) => (
               <MenuItem key={type.id} value={type.id}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  {type.icon && <span>{type.icon}</span>}
+                  <Box sx={{ display: 'flex', fontSize: '1rem' }}>{getIconForType(type.icon)}</Box>
                   {type.name}
                 </Box>
               </MenuItem>

@@ -746,4 +746,76 @@ describe('ProjectsDoc', () => {
       expect(synced!.name).toBe('Updated');
     });
   });
+
+  describe('project description', () => {
+    it('should create project with description', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'With Description',
+        slugPrefix: 'DESC',
+        sdId: testSdId,
+        description: 'A test project description',
+      });
+
+      expect(project.description).toBe('A test project description');
+    });
+
+    it('should default description to null when not provided', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'No Description',
+        slugPrefix: 'NODESC',
+        sdId: testSdId,
+      });
+
+      expect(project.description).toBeNull();
+    });
+
+    it('should update project description', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+
+      projectsDoc.updateProject(project.id, { description: 'New description' });
+
+      const updated = projectsDoc.extractProject(project.id);
+      expect(updated!.description).toBe('New description');
+    });
+
+    it('should clear project description with null', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+        description: 'Initial description',
+      });
+
+      projectsDoc.updateProject(project.id, { description: null });
+
+      const updated = projectsDoc.extractProject(project.id);
+      expect(updated!.description).toBeNull();
+    });
+
+    it('should sync description between docs', () => {
+      const doc1 = new ProjectsDoc(testSdId);
+      const doc2 = new ProjectsDoc(testSdId);
+
+      const project = doc1.createProject({
+        name: 'Synced',
+        slugPrefix: 'SYNC',
+        sdId: testSdId,
+        description: 'Synced description',
+      });
+
+      const update = Y.encodeStateAsUpdate(doc1.doc);
+      doc2.applyUpdate(update);
+
+      const synced = doc2.extractProject(project.id);
+      expect(synced!.description).toBe('Synced description');
+    });
+  });
 });

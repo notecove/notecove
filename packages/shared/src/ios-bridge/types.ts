@@ -56,6 +56,7 @@ export interface ProjectsInfo {
     name: string;
     slugPrefix: string;
     sdId: string;
+    description: string | null;
     defaultFolderId: string | null;
     deleted: boolean;
     created: number;

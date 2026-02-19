@@ -318,6 +318,7 @@ export function extractProjects(sdId: string): ProjectsInfo {
       name: project.name,
       slugPrefix: project.slugPrefix,
       sdId: project.sdId,
+      description: project.description,
       defaultFolderId: project.defaultFolderId,
       deleted: project.deleted,
       created: project.created,
@@ -362,6 +363,7 @@ export function createProject(
   projectId: string,
   name: string,
   slugPrefix: string,
+  description: string | null,
   defaultFolderId: string | null,
   states: Array<{ id: string; name: string; color: string; isTerminal: boolean; order: number }>,
   types: Array<{ id: string; name: string; icon: string | null; order: number }>,
@@ -406,6 +408,7 @@ export function createProject(
       name,
       slugPrefix,
       sdId,
+      description,
       defaultFolderId,
       deleted: false,
       created: now,
@@ -435,6 +438,7 @@ export function updateProject(
   projectId: string,
   name?: string,
   slugPrefix?: string,
+  description?: string | null,
   defaultFolderId?: string | null
 ): string {
   const projectsDoc = openProjectsDocs.get(sdId);
@@ -460,6 +464,10 @@ export function updateProject(
     }
     if (slugPrefix != null) {
       metadataMap.set('slugPrefix', slugPrefix);
+    }
+    if (description != null) {
+      // Empty string clears the description (sets to null in CRDT)
+      metadataMap.set('description', description || null);
     }
     if (defaultFolderId !== undefined) {
       metadataMap.set('defaultFolderId', defaultFolderId);

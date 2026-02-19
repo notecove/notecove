@@ -40,7 +40,8 @@ describe('Board CRUD Operations', () => {
       TEST_PROJECT_ID,
       'Test Project',
       'tst',
-      null,
+      null, // description
+      null, // defaultFolderId
       [
         { id: 'todo', name: 'To Do', color: '#6B7280', isTerminal: false, order: 0 },
         { id: 'doing', name: 'Doing', color: '#3B82F6', isTerminal: false, order: 1 },
@@ -212,7 +213,7 @@ describe('Column CRUD Operations', () => {
     projectsVectorClocks.clear();
 
     createProjectsDoc(TEST_SD_ID);
-    createProject(TEST_SD_ID, TEST_PROJECT_ID, 'Test Project', 'tst', null, [], [], []);
+    createProject(TEST_SD_ID, TEST_PROJECT_ID, 'Test Project', 'tst', null, null, [], [], []);
     addBoard(TEST_SD_ID, TEST_PROJECT_ID, {
       id: TEST_BOARD_ID,
       name: 'Main Board',

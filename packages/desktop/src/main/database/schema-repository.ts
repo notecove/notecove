@@ -236,6 +236,11 @@ export class SchemaRepository {
       await this.migrateToVersion22();
     }
 
+    // Migration v22 -> v23: Add description column to projects table
+    if (fromVersion < 23) {
+      await this.migrateToVersion23();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -757,5 +762,22 @@ export class SchemaRepository {
       'Created attachments table and migrated images data with support for PDFs and videos'
     );
     console.log('[Database] Migration to v22 complete');
+  }
+
+  /**
+   * Migration to version 23:
+   * - Add description column to projects table
+   */
+  private async migrateToVersion23(): Promise<void> {
+    console.log('[Database] Migrating to v23: Adding description column to projects');
+
+    try {
+      await this.adapter.exec('ALTER TABLE projects ADD COLUMN description TEXT');
+    } catch {
+      // Column may already exist if database was created with v23+ schema
+    }
+
+    await this.recordVersion(23, 'Added description column to projects table');
+    console.log('[Database] Migration to v23 complete');
   }
 }

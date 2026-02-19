@@ -9834,9 +9834,9 @@ ${err2.toString()}`);
     { id: "done", name: "Done", color: "#22C55E", isTerminal: true, order: 2 }
   ];
   var DEFAULT_TYPES = [
-    { id: "feature", name: "Feature", icon: "\u2728", order: 0 },
-    { id: "bug", name: "Bug", icon: "\u{1F41B}", order: 1 },
-    { id: "chore", name: "Chore", icon: "\u{1F527}", order: 2 }
+    { id: "feature", name: "Feature", icon: "feature", order: 0 },
+    { id: "bug", name: "Bug", icon: "bug", order: 1 },
+    { id: "chore", name: "Chore", icon: "chore", order: 2 }
   ];
 
   // src/crdt/projects-doc.ts
@@ -9883,6 +9883,7 @@ ${err2.toString()}`);
         metadataMap.set("name", input.name);
         metadataMap.set("slugPrefix", input.slugPrefix);
         metadataMap.set("sdId", input.sdId);
+        metadataMap.set("description", input.description ?? null);
         metadataMap.set("defaultFolderId", input.defaultFolderId ?? null);
         metadataMap.set("deleted", false);
         metadataMap.set("created", now);
@@ -9930,6 +9931,7 @@ ${err2.toString()}`);
         metadataMap.set("name", data.name);
         metadataMap.set("slugPrefix", data.slugPrefix);
         metadataMap.set("sdId", data.sdId);
+        metadataMap.set("description", data.description ?? null);
         metadataMap.set("defaultFolderId", data.defaultFolderId);
         metadataMap.set("deleted", data.deleted);
         metadataMap.set("created", data.created);
@@ -9979,6 +9981,9 @@ ${err2.toString()}`);
         const metadataMap = projectMap.get("metadata");
         if (updates.name !== void 0) {
           metadataMap.set("name", updates.name);
+        }
+        if (updates.description !== void 0) {
+          metadataMap.set("description", updates.description);
         }
         if (updates.defaultFolderId !== void 0) {
           metadataMap.set("defaultFolderId", updates.defaultFolderId);
@@ -10033,6 +10038,7 @@ ${err2.toString()}`);
         name: metadataMap.get("name"),
         slugPrefix: metadataMap.get("slugPrefix"),
         sdId: metadataMap.get("sdId"),
+        description: metadataMap.get("description") ?? null,
         defaultFolderId: metadataMap.get("defaultFolderId") ?? null,
         deleted: metadataMap.get("deleted") ?? false,
         created: metadataMap.get("created") ?? now,
@@ -12504,6 +12510,7 @@ ${err2.toString()}`);
         name: project.name,
         slugPrefix: project.slugPrefix,
         sdId: project.sdId,
+        description: project.description,
         defaultFolderId: project.defaultFolderId,
         deleted: project.deleted,
         created: project.created,
@@ -12538,7 +12545,7 @@ ${err2.toString()}`);
     });
     return { projects };
   }
-  function createProject(sdId, projectId, name, slugPrefix, defaultFolderId, states, types, boards) {
+  function createProject(sdId, projectId, name, slugPrefix, description, defaultFolderId, states, types, boards) {
     try {
       console.log(`[createProject] Called with sdId: ${sdId}, projectId: ${projectId}`);
       console.log(`[createProject] openProjectsDocs.size: ${openProjectsDocs.size}`);
@@ -12560,6 +12567,7 @@ ${err2.toString()}`);
         name,
         slugPrefix,
         sdId,
+        description,
         defaultFolderId,
         deleted: false,
         created: now,
@@ -12576,7 +12584,7 @@ ${err2.toString()}`);
       return `ERROR:${error instanceof Error ? error.message : String(error)}`;
     }
   }
-  function updateProject(sdId, projectId, name, slugPrefix, defaultFolderId) {
+  function updateProject(sdId, projectId, name, slugPrefix, description, defaultFolderId) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
@@ -12596,6 +12604,9 @@ ${err2.toString()}`);
       }
       if (slugPrefix != null) {
         metadataMap.set("slugPrefix", slugPrefix);
+      }
+      if (description != null) {
+        metadataMap.set("description", description || null);
       }
       if (defaultFolderId !== void 0) {
         metadataMap.set("defaultFolderId", defaultFolderId);

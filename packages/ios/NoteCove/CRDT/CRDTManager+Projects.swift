@@ -38,6 +38,7 @@ extension CRDTManager {
         sdId: String,
         name: String,
         slugPrefix: String,
+        description: String? = nil,
         defaultFolderId: String? = nil,
         states: [ProjectStateConfig]? = nil,
         types: [ProjectTypeConfig]? = nil
@@ -84,9 +85,9 @@ extension CRDTManager {
 
         // Use provided types or defaults
         let typesList = types ?? [
-            ProjectTypeConfig(id: "bug", name: "Bug", icon: "🐛", order: 0),
-            ProjectTypeConfig(id: "feature", name: "Feature", icon: "✨", order: 1),
-            ProjectTypeConfig(id: "task", name: "Task", icon: "📋", order: 2)
+            ProjectTypeConfig(id: "feature", name: "Feature", icon: "feature", order: 0),
+            ProjectTypeConfig(id: "bug", name: "Bug", icon: "bug", order: 1),
+            ProjectTypeConfig(id: "chore", name: "Chore", icon: "chore", order: 2)
         ]
 
         // Convert states to array of dictionaries for JavaScript
@@ -139,6 +140,7 @@ extension CRDTManager {
                 projectId,
                 name,
                 slugPrefix,
+                description as Any,
                 defaultFolderId as Any,
                 statesArray,
                 typesArray,
@@ -189,6 +191,7 @@ extension CRDTManager {
         sdId: String,
         name: String,
         slugPrefix: String,
+        description: String? = nil,
         boardName: String,
         boardType: String,
         defaultFolderId: String? = nil,
@@ -213,9 +216,9 @@ extension CRDTManager {
         ]
 
         let typesList = types ?? [
-            ProjectTypeConfig(id: "bug", name: "Bug", icon: "🐛", order: 0),
-            ProjectTypeConfig(id: "feature", name: "Feature", icon: "✨", order: 1),
-            ProjectTypeConfig(id: "task", name: "Task", icon: "📋", order: 2)
+            ProjectTypeConfig(id: "feature", name: "Feature", icon: "feature", order: 0),
+            ProjectTypeConfig(id: "bug", name: "Bug", icon: "bug", order: 1),
+            ProjectTypeConfig(id: "chore", name: "Chore", icon: "chore", order: 2)
         ]
 
         let statesArray = statesList.map { state in
@@ -260,7 +263,7 @@ extension CRDTManager {
 
         guard let result = bridge.invokeMethod(
             "createProject",
-            withArguments: [sdId, projectId, name, slugPrefix, defaultFolderId as Any, statesArray, typesArray, boardsArray]
+            withArguments: [sdId, projectId, name, slugPrefix, description as Any, defaultFolderId as Any, statesArray, typesArray, boardsArray]
         ) else {
             throw CRDTError.parseError("createProject returned nil")
         }
@@ -414,11 +417,14 @@ extension CRDTManager {
             return KanbanBoardConfig(id: boardId, name: boardName, boardType: boardType, columns: columns)
         }
 
+        let description = dict["description"] as? String
+
         return ProjectInfo(
             id: id,
             name: name,
             slugPrefix: slugPrefix,
             sdId: sdId,
+            description: description,
             defaultFolderId: defaultFolderId,
             deleted: deleted,
             created: Int64(created),
@@ -431,13 +437,18 @@ extension CRDTManager {
 
     // MARK: - Project Update Operations
 
-    /// Update project metadata (name, slugPrefix, defaultFolderId)
+    /// Update project metadata (name, slugPrefix, description, defaultFolderId)
+    ///
+    /// Note: Due to JSCore limitations (no way to pass `undefined`), all parameters
+    /// are sent to the bridge. The bridge uses `!== undefined` for description/defaultFolderId,
+    /// so `null` will be treated as a value to set. Pass the current value to avoid clearing fields.
     @MainActor
     func updateProject(
         sdId: String,
         projectId: String,
         name: String? = nil,
         slugPrefix: String? = nil,
+        description: String? = nil,
         defaultFolderId: String? = nil
     ) throws {
         guard isInitialized, let bridge = bridge else {
@@ -446,7 +457,7 @@ extension CRDTManager {
 
         guard let result = bridge.invokeMethod(
             "updateProject",
-            withArguments: [sdId, projectId, name as Any, slugPrefix as Any, defaultFolderId as Any]
+            withArguments: [sdId, projectId, name as Any, slugPrefix as Any, description as Any, defaultFolderId as Any]
         ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
             throw CRDTError.javaScriptError("updateProject returned nil or empty string")
         }

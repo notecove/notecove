@@ -44,6 +44,7 @@ interface ProjectRow {
   name: string;
   slug_prefix: string;
   sd_id: string;
+  description: string | null;
   default_folder_id: string | null;
   deleted: number;
   created: number;
@@ -83,9 +84,18 @@ export class ProjectRepository {
 
     // Insert project
     await this.adapter.exec(
-      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, deleted, created, modified)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
-      [id, input.sdId, input.name, slugPrefix, input.defaultFolderId ?? null, now, now]
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id, deleted, created, modified)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      [
+        id,
+        input.sdId,
+        input.name,
+        slugPrefix,
+        input.description ?? null,
+        input.defaultFolderId ?? null,
+        now,
+        now,
+      ]
     );
 
     // Insert states (custom or defaults)
@@ -152,6 +162,11 @@ export class ProjectRepository {
     if (updates.name !== undefined) {
       setters.push('name = ?');
       params.push(updates.name);
+    }
+
+    if (updates.description !== undefined) {
+      setters.push('description = ?');
+      params.push(updates.description);
     }
 
     if (updates.defaultFolderId !== undefined) {
@@ -593,6 +608,7 @@ export class ProjectRepository {
         p.name,
         p.slug_prefix,
         p.sd_id,
+        p.description,
         p.default_folder_id,
         p.deleted,
         p.created,
@@ -615,6 +631,7 @@ export class ProjectRepository {
       name: row.name,
       slugPrefix: row.slug_prefix,
       sdId: row.sd_id,
+      description: row.description,
       defaultFolderId: row.default_folder_id,
       deleted: row.deleted === 1,
       created: row.created,

@@ -1,4 +1,10 @@
-import { validateSlugPrefix, SLUG_PREFIX_REGEX, SLUG_PREFIX_MAX_LENGTH } from '../project-types.js';
+import {
+  validateSlugPrefix,
+  SLUG_PREFIX_REGEX,
+  SLUG_PREFIX_MAX_LENGTH,
+  DEFAULT_TYPES,
+  TASK_TYPE_ICONS,
+} from '../project-types.js';
 
 describe('project-types', () => {
   describe('validateSlugPrefix', () => {
@@ -45,6 +51,46 @@ describe('project-types', () => {
       expect(validateSlugPrefix('my proj')).toBe(
         'Slug prefix must contain only lowercase letters, numbers, and underscores'
       );
+    });
+  });
+
+  describe('TASK_TYPE_ICONS', () => {
+    it('should contain all expected icon IDs', () => {
+      const expectedIds = [
+        'bug',
+        'feature',
+        'chore',
+        'task',
+        'question',
+        'docs',
+        'security',
+        'performance',
+        'config',
+      ];
+      for (const id of expectedIds) {
+        expect(TASK_TYPE_ICONS).toContainEqual(expect.objectContaining({ id }));
+      }
+    });
+
+    it('should have name and id for each entry', () => {
+      for (const icon of TASK_TYPE_ICONS) {
+        expect(icon.id).toBeTruthy();
+        expect(icon.name).toBeTruthy();
+      }
+    });
+  });
+
+  describe('DEFAULT_TYPES', () => {
+    it('should use icon IDs from TASK_TYPE_ICONS, not emoji', () => {
+      const validIds = TASK_TYPE_ICONS.map((i) => i.id);
+      for (const type of DEFAULT_TYPES) {
+        expect(type.icon).toBeDefined();
+        expect(validIds).toContain(type.icon);
+        // Ensure not an emoji (emoji chars are multi-byte)
+        if (type.icon) {
+          expect(type.icon).toMatch(/^[a-z_]+$/);
+        }
+      }
     });
   });
 

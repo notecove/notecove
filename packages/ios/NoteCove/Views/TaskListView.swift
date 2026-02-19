@@ -10,7 +10,14 @@ enum TaskViewMode: String, CaseIterable {
 
 /// List of tasks for a project with state filtering and Kanban board view
 struct TaskListView: View {
-    let project: Project
+    @State private var project: Project
+    private let projectId: String
+
+    init(project: Project) {
+        self._project = State(initialValue: project)
+        self.projectId = project.id
+    }
+
     @State private var tasks: [Task] = []
     @State private var selectedStateId: String?
     @State private var isLoading = false
@@ -103,14 +110,15 @@ struct TaskListView: View {
                         Label("New Task", systemImage: "plus")
                     }
 
+                    NavigationLink(destination: ProjectDetailView(project: project)) {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+
                     Button(action: {
-                        NSLog("[TaskListView] Manual sync triggered")
                         _Concurrency.Task {
                             do {
-                                NSLog("[TaskListView] Starting manual full sync")
                                 let syncService = BackgroundSyncService.shared
                                 try await syncService.fullSync()
-                                NSLog("[TaskListView] Manual sync completed")
                             } catch {
                                 NSLog("[TaskListView] Manual sync failed: \(error)")
                             }
@@ -130,18 +138,22 @@ struct TaskListView: View {
         .onAppear {
             NSLog("[TaskListView] onAppear for project: \(project.name)")
             // Restore saved view mode
-            if let saved = UserDefaults.standard.string(forKey: "kanban_viewmode_\(project.id)"),
+            if let saved = UserDefaults.standard.string(forKey: "kanban_viewmode_\(projectId)"),
                let mode = TaskViewMode(rawValue: saved) {
                 viewMode = mode
             }
+            refreshProject()
             startObservingTasks()
         }
         .onDisappear {
             NSLog("[TaskListView] onDisappear")
             observationCancellable?.cancel()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
+            refreshProject()
+        }
         .onChange(of: project.id) { oldValue, newValue in
-            NSLog("[TaskListView] ⚠️⚠️⚠️ Project changed from \(oldValue) to \(newValue)")
+            NSLog("[TaskListView] Project changed from \(oldValue) to \(newValue)")
             startObservingTasks()
         }
         .onChange(of: selectedStateId) { oldValue, newValue in
@@ -149,7 +161,7 @@ struct TaskListView: View {
             startObservingTasks()
         }
         .onChange(of: viewMode) { _, newValue in
-            UserDefaults.standard.set(newValue.rawValue, forKey: "kanban_viewmode_\(project.id)")
+            UserDefaults.standard.set(newValue.rawValue, forKey: "kanban_viewmode_\(projectId)")
         }
         .confirmationDialog(
             "Move task to Recently Deleted?",
@@ -243,6 +255,12 @@ struct TaskListView: View {
         .cornerRadius(10)
         .shadow(radius: 10)
         .padding()
+    }
+
+    private func refreshProject() {
+        if let fresh = try? DatabaseManager.shared.getFullProject(id: projectId) {
+            project = fresh
+        }
     }
 
     private func startObservingTasks() {
@@ -466,8 +484,9 @@ struct TaskRowView: View {
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         } icon: {
-                            Text(type.icon ?? "📋")
+                            Image(systemName: iconIdToSFSymbol(type.icon))
                                 .font(.caption)
+                                .foregroundStyle(.tertiary)
                         }
                     }
 

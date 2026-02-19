@@ -1,0 +1,268 @@
+import XCTest
+@testable import NoteCove
+
+final class KanbanFilterTests: XCTestCase {
+
+    // MARK: - Test Helpers
+
+    private func makeTask(
+        stateId: String = "todo",
+        typeId: String? = nil,
+        priority: TaskPriority? = .p3,
+        blockerCount: Int = 0
+    ) -> NoteCove.Task {
+        NoteCove.Task(
+            id: UUID().uuidString,
+            sdId: "sd-1",
+            title: "Test Task",
+            folderId: nil,
+            projectId: "proj-1",
+            stateId: stateId,
+            typeId: typeId,
+            priority: priority,
+            color: nil,
+            parentTaskId: nil,
+            slugShort: "TST-1",
+            slugFull: "task/TST/1",
+            childCount: 0,
+            blockerCount: blockerCount,
+            discoveredFromCount: 0,
+            createdAt: Date(),
+            modifiedAt: Date(),
+            deleted: false
+        )
+    }
+
+    // MARK: - matchesFilter Tests
+
+    func testEmptyFilterMatchesAllTasks() {
+        let filter = KanbanColumnFilter()
+        let task = makeTask()
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testNilFilterMatchesAllTasks() {
+        let task = makeTask()
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: nil, isTerminal: false))
+    }
+
+    func testStateIdFilterMatches() {
+        let filter = KanbanColumnFilter(stateIds: ["todo", "in-progress"])
+        let task = makeTask(stateId: "todo")
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testStateIdFilterDoesNotMatch() {
+        let filter = KanbanColumnFilter(stateIds: ["done"])
+        let task = makeTask(stateId: "todo")
+
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testTypeIdFilterMatches() {
+        let filter = KanbanColumnFilter(typeIds: ["bug", "feature"])
+        let task = makeTask(typeId: "bug")
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testTypeIdFilterDoesNotMatchNilType() {
+        let filter = KanbanColumnFilter(typeIds: ["bug"])
+        let task = makeTask(typeId: nil)
+
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testPriorityFilterMatches() {
+        let filter = KanbanColumnFilter(priorities: [.p1, .p2])
+        let task = makeTask(priority: .p1)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testPriorityFilterDoesNotMatch() {
+        let filter = KanbanColumnFilter(priorities: [.p1, .p2])
+        let task = makeTask(priority: .p4)
+
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testHasBlockersFilterTrue() {
+        let filter = KanbanColumnFilter(hasBlockers: true)
+        let taskWithBlockers = makeTask(blockerCount: 2)
+        let taskWithoutBlockers = makeTask(blockerCount: 0)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: taskWithBlockers, filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: taskWithoutBlockers, filter: filter, isTerminal: false))
+    }
+
+    func testHasBlockersFilterFalse() {
+        let filter = KanbanColumnFilter(hasBlockers: false)
+        let taskWithBlockers = makeTask(blockerCount: 2)
+        let taskWithoutBlockers = makeTask(blockerCount: 0)
+
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: taskWithBlockers, filter: filter, isTerminal: false))
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: taskWithoutBlockers, filter: filter, isTerminal: false))
+    }
+
+    func testIsTerminalFilter() {
+        let filter = KanbanColumnFilter(isTerminal: true)
+        let task = makeTask()
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: true))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    // MARK: - AND Between Criteria Tests
+
+    func testANDLogicBetweenCriteria() {
+        // Filter requires both stateId=todo AND typeId=bug
+        let filter = KanbanColumnFilter(stateIds: ["todo"], typeIds: ["bug"])
+
+        let matchingTask = makeTask(stateId: "todo", typeId: "bug")
+        let wrongState = makeTask(stateId: "done", typeId: "bug")
+        let wrongType = makeTask(stateId: "todo", typeId: "feature")
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: matchingTask, filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: wrongState, filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: wrongType, filter: filter, isTerminal: false))
+    }
+
+    // MARK: - countMatchingCriteria Tests
+
+    func testCountMatchingCriteriaEmptyFilter() {
+        let filter = KanbanColumnFilter()
+        let task = makeTask()
+
+        let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
+        XCTAssertEqual(score, 0, "Empty filter should return 0")
+    }
+
+    func testCountMatchingCriteriaNilFilter() {
+        let task = makeTask()
+
+        let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: nil, isTerminal: false)
+        XCTAssertEqual(score, 0, "Nil filter should return 0")
+    }
+
+    func testCountMatchingCriteriaNoMatch() {
+        let filter = KanbanColumnFilter(stateIds: ["done"])
+        let task = makeTask(stateId: "todo")
+
+        let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
+        XCTAssertEqual(score, -1, "Non-matching filter should return -1")
+    }
+
+    func testCountMatchingCriteriaSingleCriterion() {
+        let filter = KanbanColumnFilter(stateIds: ["todo"])
+        let task = makeTask(stateId: "todo")
+
+        let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
+        XCTAssertEqual(score, 1, "Single matching criterion should return 1")
+    }
+
+    func testCountMatchingCriteriaMultipleCriteria() {
+        let filter = KanbanColumnFilter(stateIds: ["todo"], typeIds: ["bug"], priorities: [.p1])
+        let task = makeTask(stateId: "todo", typeId: "bug", priority: .p1)
+
+        let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
+        XCTAssertEqual(score, 3, "Three matching criteria should return 3")
+    }
+
+    func testCountMatchingCriteriaAllFive() {
+        let filter = KanbanColumnFilter(
+            stateIds: ["todo"],
+            typeIds: ["bug"],
+            priorities: [.p1],
+            hasBlockers: true,
+            isTerminal: false
+        )
+        let task = makeTask(stateId: "todo", typeId: "bug", priority: .p1, blockerCount: 1)
+
+        let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
+        XCTAssertEqual(score, 5, "All five criteria matching should return 5")
+    }
+
+    // MARK: - parseFilter Tests
+
+    func testParseFilterFromJSON() {
+        let json = """
+        {"stateIds":["todo","in-progress"],"priorities":[1,2],"hasBlockers":true}
+        """
+
+        let filter = KanbanFilterMatcher.parseFilter(json: json)
+        XCTAssertNotNil(filter)
+        XCTAssertEqual(filter?.stateIds, ["todo", "in-progress"])
+        XCTAssertEqual(filter?.priorities, [.p1, .p2])
+        XCTAssertEqual(filter?.hasBlockers, true)
+        XCTAssertNil(filter?.typeIds)
+        XCTAssertNil(filter?.isTerminal)
+    }
+
+    func testParseFilterEmptyJSON() {
+        let filter = KanbanFilterMatcher.parseFilter(json: "{}")
+        XCTAssertNotNil(filter)
+        XCTAssertNil(filter?.stateIds)
+    }
+
+    func testParseFilterInvalidJSON() {
+        let filter = KanbanFilterMatcher.parseFilter(json: "not json")
+        XCTAssertNil(filter)
+    }
+
+    // MARK: - bestMatchingColumn Tests
+
+    func testBestMatchingColumnSelectsMostSpecific() {
+        let columns: [KanbanColumnConfig] = [
+            KanbanColumnConfig(id: "col-1", name: "All Todo", stateId: nil, filter: """
+            {"stateIds":["todo"]}
+            """, color: nil, order: 0),
+            KanbanColumnConfig(id: "col-2", name: "Todo Bugs", stateId: nil, filter: """
+            {"stateIds":["todo"],"typeIds":["bug"]}
+            """, color: nil, order: 1),
+            KanbanColumnConfig(id: "col-3", name: "Done", stateId: nil, filter: """
+            {"stateIds":["done"]}
+            """, color: nil, order: 2),
+        ]
+
+        let states: [StateConfig] = [
+            StateConfig(id: "todo", name: "To Do", color: "#000", isTerminal: false, order: 0),
+            StateConfig(id: "done", name: "Done", color: "#000", isTerminal: true, order: 1),
+        ]
+
+        // A "todo" bug should go to "Todo Bugs" (more specific) not "All Todo"
+        let todoBug = makeTask(stateId: "todo", typeId: "bug")
+        let bestCol = KanbanFilterMatcher.bestMatchingColumn(task: todoBug, columns: columns, states: states)
+        XCTAssertEqual(bestCol?.id, "col-2", "Bug in todo should match the more specific 'Todo Bugs' column")
+
+        // A "todo" feature should go to "All Todo"
+        let todoFeature = makeTask(stateId: "todo", typeId: "feature")
+        let bestCol2 = KanbanFilterMatcher.bestMatchingColumn(task: todoFeature, columns: columns, states: states)
+        XCTAssertEqual(bestCol2?.id, "col-1", "Feature in todo should match the general 'All Todo' column")
+
+        // A "done" task should go to "Done"
+        let doneTask = makeTask(stateId: "done")
+        let bestCol3 = KanbanFilterMatcher.bestMatchingColumn(task: doneTask, columns: columns, states: states)
+        XCTAssertEqual(bestCol3?.id, "col-3", "Done task should match the 'Done' column")
+    }
+
+    func testBestMatchingColumnReturnsNilWhenNoMatch() {
+        let columns: [KanbanColumnConfig] = [
+            KanbanColumnConfig(id: "col-1", name: "Done", stateId: nil, filter: """
+            {"stateIds":["done"]}
+            """, color: nil, order: 0),
+        ]
+
+        let states: [StateConfig] = [
+            StateConfig(id: "todo", name: "To Do", color: "#000", isTerminal: false, order: 0),
+            StateConfig(id: "done", name: "Done", color: "#000", isTerminal: true, order: 1),
+        ]
+
+        let todoTask = makeTask(stateId: "todo")
+        let bestCol = KanbanFilterMatcher.bestMatchingColumn(task: todoTask, columns: columns, states: states)
+        XCTAssertNil(bestCol, "Task that doesn't match any filter should return nil")
+    }
+}

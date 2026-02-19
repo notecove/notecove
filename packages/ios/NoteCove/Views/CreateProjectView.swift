@@ -8,6 +8,8 @@ struct CreateProjectView: View {
 
     @State private var name = ""
     @State private var slugPrefix = ""
+    @State private var projectDescription = ""
+    @State private var slugManuallyEdited = false
     @State private var isCreating = false
     @State private var errorMessage: String?
     @State private var slugError: String?
@@ -26,6 +28,17 @@ struct CreateProjectView: View {
         EditableType(id: "task", name: "Task", icon: "checklist")
     ]
 
+    private let availableColors = [
+        "#6B7280", "#EF4444", "#F59E0B", "#10B981",
+        "#3B82F6", "#8B5CF6", "#EC4899", "#14B8A6", "#84CC16"
+    ]
+
+    /// Canonical icon IDs from the shared icon system (TASK_TYPE_ICONS)
+    private let availableIcons = [
+        "bug", "feature", "chore", "task", "question",
+        "docs", "security", "performance", "config"
+    ]
+
     private var isValid: Bool {
         !name.isEmpty && !slugPrefix.isEmpty && slugError == nil && !states.isEmpty
     }
@@ -38,6 +51,11 @@ struct CreateProjectView: View {
                     TextField("Project Name", text: $name)
                         .textInputAutocapitalization(.words)
                         .accessibilityIdentifier("ProjectNameField")
+                        .onChange(of: name) { _, newValue in
+                            if !slugManuallyEdited {
+                                slugPrefix = generateSlugPrefix(newValue)
+                            }
+                        }
 
                     VStack(alignment: .leading, spacing: 4) {
                         TextField("Slug Prefix (e.g., TSK)", text: $slugPrefix)
@@ -45,6 +63,7 @@ struct CreateProjectView: View {
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("SlugPrefixField")
                             .onChange(of: slugPrefix) { _, newValue in
+                                slugManuallyEdited = true
                                 validateSlugPrefix(newValue)
                             }
 
@@ -58,29 +77,22 @@ struct CreateProjectView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+
+                    TextField("Description (optional)", text: $projectDescription, axis: .vertical)
+                        .lineLimit(2...4)
+                        .accessibilityIdentifier("ProjectDescriptionField")
                 }
 
                 // States
                 Section {
-                    ForEach(states.indices, id: \.self) { index in
-                        HStack {
-                            Circle()
-                                .fill(colorFromHex(states[index].color))
-                                .frame(width: 12, height: 12)
-
-                            Text(states[index].name)
-
-                            Spacer()
-
-                            if states[index].isTerminal {
-                                Text("Terminal")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                    ForEach($states) { $state in
+                        stateRow(state: $state)
                     }
                     .onDelete { indexSet in
                         states.remove(atOffsets: indexSet)
+                    }
+                    .onMove { source, destination in
+                        states.move(fromOffsets: source, toOffset: destination)
                     }
                 } header: {
                     HStack {
@@ -98,17 +110,14 @@ struct CreateProjectView: View {
 
                 // Types
                 Section {
-                    ForEach(types.indices, id: \.self) { index in
-                        HStack {
-                            Image(systemName: types[index].icon)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 20)
-
-                            Text(types[index].name)
-                        }
+                    ForEach($types) { $type in
+                        typeRow(type: $type)
                     }
                     .onDelete { indexSet in
                         types.remove(atOffsets: indexSet)
+                    }
+                    .onMove { source, destination in
+                        types.move(fromOffsets: source, toOffset: destination)
                     }
                 } header: {
                     HStack {
@@ -148,6 +157,7 @@ struct CreateProjectView: View {
                     .disabled(!isValid || isCreating)
                 }
             }
+            .environment(\.editMode, .constant(.active))
             .disabled(isCreating)
             .overlay {
                 if isCreating {
@@ -160,28 +170,105 @@ struct CreateProjectView: View {
         }
     }
 
+    // MARK: - State Row
+
+    @ViewBuilder
+    private func stateRow(state: Binding<EditableState>) -> some View {
+        DisclosureGroup {
+            // Name
+            TextField("State Name", text: state.name)
+
+            // Color picker
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(36)), count: 5), spacing: 8) {
+                ForEach(availableColors, id: \.self) { hex in
+                    Circle()
+                        .fill(colorFromHex(hex))
+                        .frame(width: 28, height: 28)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.primary, lineWidth: state.wrappedValue.color == hex ? 2 : 0)
+                        )
+                        .onTapGesture { state.wrappedValue.color = hex }
+                }
+            }
+            .padding(.vertical, 4)
+
+            // Terminal toggle
+            Toggle("Terminal State", isOn: state.isTerminal)
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(colorFromHex(state.wrappedValue.color))
+                    .frame(width: 12, height: 12)
+
+                Text(state.wrappedValue.name.isEmpty ? "Untitled" : state.wrappedValue.name)
+
+                Spacer()
+
+                if state.wrappedValue.isTerminal {
+                    Text("Terminal")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    // MARK: - Type Row
+
+    @ViewBuilder
+    private func typeRow(type: Binding<EditableType>) -> some View {
+        DisclosureGroup {
+            // Name
+            TextField("Type Name", text: type.name)
+
+            // Icon picker
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(44)), count: 5), spacing: 8) {
+                ForEach(availableIcons, id: \.self) { iconId in
+                    Image(systemName: iconIdToSFSymbol(iconId))
+                        .frame(width: 36, height: 36)
+                        .background(type.wrappedValue.icon == iconId
+                            ? Color.accentColor.opacity(0.2) : Color.clear)
+                        .cornerRadius(6)
+                        .onTapGesture { type.wrappedValue.icon = iconId }
+                }
+            }
+            .padding(.vertical, 4)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: iconIdToSFSymbol(type.wrappedValue.icon))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+
+                Text(type.wrappedValue.name.isEmpty ? "Untitled" : type.wrappedValue.name)
+            }
+        }
+    }
+
+    // MARK: - Slug Generation
+
+    private func generateSlugPrefix(_ projectName: String) -> String {
+        generateSlugPrefixFromName(projectName)
+    }
+
     private func validateSlugPrefix(_ value: String) {
         if value.isEmpty {
             slugError = nil
             return
         }
 
-        // Check for valid characters (alphanumeric and underscore only)
         let validCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_"))
         if value.unicodeScalars.contains(where: { !validCharacters.contains($0) }) {
             slugError = "Only letters, numbers, and underscores allowed"
             return
         }
 
-        // Check length
         if value.count > 10 {
             slugError = "Maximum 10 characters"
             return
         }
 
-        // Check for lowercase requirement (auto-convert)
         if value != value.uppercased() {
-            // Auto-uppercase
             slugPrefix = value.uppercased()
         }
 
@@ -190,16 +277,14 @@ struct CreateProjectView: View {
 
     private func addState() {
         let newId = UUID().uuidString.lowercased().prefix(8)
-        let colors = ["#EF4444", "#F59E0B", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"]
-        let color = colors[states.count % colors.count]
-        states.append(EditableState(id: String(newId), name: "New State", color: color, isTerminal: false))
+        let color = availableColors[states.count % availableColors.count]
+        states.append(EditableState(id: String(newId), name: "", color: color, isTerminal: false))
     }
 
     private func addType() {
         let newId = UUID().uuidString.lowercased().prefix(8)
-        let icons = ["doc", "bookmark", "flag", "star", "tag", "folder"]
-        let icon = icons[types.count % icons.count]
-        types.append(EditableType(id: String(newId), name: "New Type", icon: icon))
+        let icon = availableIcons[types.count % availableIcons.count]
+        types.append(EditableType(id: String(newId), name: "", icon: icon))
     }
 
     private func createProject() {
@@ -240,6 +325,7 @@ struct CreateProjectView: View {
                     sdId: sdId,
                     name: name,
                     slugPrefix: slugPrefix,
+                    description: projectDescription.isEmpty ? nil : projectDescription,
                     defaultFolderId: nil,
                     states: stateConfigs,
                     types: typeConfigs
@@ -247,8 +333,9 @@ struct CreateProjectView: View {
 
                 NSLog("[CreateProjectView] Created project: \(projectId)")
 
-                // Trigger sync
+                // Trigger UI refresh and sync
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
 
                 isCreating = false
                 onCreated(projectId)
@@ -273,6 +360,25 @@ struct CreateProjectView: View {
 
         return Color(red: r, green: g, blue: b)
     }
+}
+
+// MARK: - Slug Generation Utility
+
+/// Generate a slug prefix from the project name, matching desktop behavior.
+/// Single word: first 3-4 letters. Multiple words: first letter of each (up to 4).
+func generateSlugPrefixFromName(_ projectName: String) -> String {
+    let words = projectName.trimmingCharacters(in: .whitespacesAndNewlines)
+        .split(separator: " ")
+        .map(String.init)
+
+    if words.count == 1, let word = words.first {
+        return String(word.prefix(4)).uppercased()
+    }
+
+    return words.prefix(4)
+        .compactMap { $0.first.map(String.init) }
+        .joined()
+        .uppercased()
 }
 
 /// Editable state for the form

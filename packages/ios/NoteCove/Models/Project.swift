@@ -13,6 +13,7 @@ struct ProjectInfo: Identifiable, Codable {
     let name: String
     let slugPrefix: String
     let sdId: String
+    let description: String?
     let defaultFolderId: String?
     let deleted: Bool
     let created: Int64  // Unix timestamp in ms
@@ -65,7 +66,9 @@ struct Project: Identifiable, Hashable, Equatable {
     var sdId: String
     var name: String
     var slugPrefix: String
+    var description: String?
     var defaultFolderId: String?
+    var deleted: Bool
     var createdAt: Date
     var modifiedAt: Date
 
@@ -82,7 +85,9 @@ struct Project: Identifiable, Hashable, Equatable {
         sdId: String,
         name: String,
         slugPrefix: String,
+        description: String? = nil,
         defaultFolderId: String? = nil,
+        deleted: Bool = false,
         createdAt: Date,
         modifiedAt: Date,
         states: [StateConfig] = [],
@@ -93,7 +98,9 @@ struct Project: Identifiable, Hashable, Equatable {
         self.sdId = sdId
         self.name = name
         self.slugPrefix = slugPrefix
+        self.description = description
         self.defaultFolderId = defaultFolderId
+        self.deleted = deleted
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
         self.states = states
@@ -121,7 +128,9 @@ extension Project {
         self.sdId = row["sd_id"] as? String ?? ""
         self.name = row["name"] as? String ?? ""
         self.slugPrefix = row["slug_prefix"] as? String ?? ""
+        self.description = row["description"] as? String
         self.defaultFolderId = row["default_folder_id"] as? String
+        self.deleted = (row["deleted"] as? Bool) ?? (row["deleted"] as? Int64).map { $0 != 0 } ?? false
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(row["created"] as? Int64 ?? 0) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(row["modified"] as? Int64 ?? 0) / 1000)
 
@@ -141,7 +150,9 @@ extension Project {
         self.sdId = sdId
         self.name = projectInfo.name
         self.slugPrefix = projectInfo.slugPrefix
+        self.description = projectInfo.description
         self.defaultFolderId = projectInfo.defaultFolderId
+        self.deleted = projectInfo.deleted
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(projectInfo.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(projectInfo.modified) / 1000)
         self.states = projectInfo.states
@@ -159,7 +170,9 @@ extension Project {
         self.sdId = record.sdId
         self.name = record.name
         self.slugPrefix = record.slugPrefix
+        self.description = record.description
         self.defaultFolderId = record.defaultFolderId
+        self.deleted = record.deleted
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)
 

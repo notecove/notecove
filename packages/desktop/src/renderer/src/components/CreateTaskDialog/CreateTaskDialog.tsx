@@ -25,6 +25,7 @@ import {
 import { useProjects, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
 import type { TaskCache, ProjectCache, TypeConfig } from '../../types/electron';
 import type { TaskPriority } from '@notecove/shared';
+import { getIconForType } from '../Settings/TypeConfigList';
 
 // Priority labels for display
 const PRIORITY_LABELS: Record<TaskPriority, string> = {
@@ -253,11 +254,9 @@ export function CreateTaskDialog({
                   {types.map((type: TypeConfig) => (
                     <MenuItem key={type.id} value={type.id}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        {type.icon && (
-                          <Typography component="span" sx={{ fontSize: '1rem' }}>
-                            {type.icon}
-                          </Typography>
-                        )}
+                        <Box sx={{ display: 'flex', fontSize: '1rem' }}>
+                          {getIconForType(type.icon)}
+                        </Box>
                         <Typography>{type.name}</Typography>
                       </Box>
                     </MenuItem>

@@ -888,6 +888,8 @@
 		3AC59A382F3FFD0C00A9BABB /* ProjectDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC59A372F3FFD0C00A9BABB /* ProjectDetailView.swift */; };
 		3AC59A3A2F3FFE0C00A9BABC /* StateEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC59A392F3FFE0C00A9BABC /* StateEditorView.swift */; };
 		3AC59A3C2F3FFF0C00A9BABD /* TypeEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC59A3B2F3FFF0C00A9BABD /* TypeEditorView.swift */; };
+		B2C3D4E5F6A7B8C9D0E1F2A3 /* BoardEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F2 /* BoardEditorView.swift */; };
+		D4E5F6A7B8C9D0E1F2A3B4C5 /* ColumnEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6A7B8C9D0E1F2A3B4 /* ColumnEditorView.swift */; };
 		3AC60D6A4B8963101E5630F3 /* man medium skin tone curly hair.svg in Resources */ = {isa = PBXBuildFile; fileRef = EA59228865ABA791C93EEA94 /* man medium skin tone curly hair.svg */; };
 		3B0769AC791F36A56023196E /* men holding hands medium-light skin tone light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 306EC194F90158887746FB94 /* men holding hands medium-light skin tone light skin tone.svg */; };
 		3B11E67348090202FABBEA61 /* couple with heart person person dark skin tone medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 136AC61A51251B96CE71A7EA /* couple with heart person person dark skin tone medium-dark skin tone.svg */; };
@@ -3725,6 +3727,11 @@
 		F41E8A6248564C8EC8C38A7E /* KanbanBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA75705B06D54F0F486776D /* KanbanBoardView.swift */; };
 		B17444DD86D26090624FD644 /* KanbanColumnView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8AF3B119418C54A8F79E89D /* KanbanColumnView.swift */; };
 		6E94D2569B1F1E6277C4BAF3 /* KanbanTaskCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E6609B1EB9E918C99B7BAD5 /* KanbanTaskCard.swift */; };
+		5783D2CF74A35F36FAA9D97D /* KanbanFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DE0E78892FA9B446CC97E1E /* KanbanFilter.swift */; };
+		32A56EF04BF586AA433AAE12 /* KanbanFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2251D0A83E1DEF51471916E2 /* KanbanFilterTests.swift */; };
+		BBD3C113AED14ECAB0A7A77F /* IconMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE99CF40CFC249D3B6933BB6 /* IconMapping.swift */; };
+		D4E5F6A7B8C9D0E1F2A3B4C6 /* IconMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7B8C9D0E1F2A4 /* IconMappingTests.swift */; };
+		C8D1A4F63E7B92C5D0F8A1E4 /* SlugGenerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -4574,6 +4581,8 @@
 		3AC59A372F3FFD0C00A9BABB /* ProjectDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDetailView.swift; sourceTree = "<group>"; };
 		3AC59A392F3FFE0C00A9BABC /* StateEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateEditorView.swift; sourceTree = "<group>"; };
 		3AC59A3B2F3FFF0C00A9BABD /* TypeEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypeEditorView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6A7B8C9D0E1F2 /* BoardEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardEditorView.swift; sourceTree = "<group>"; };
+		C3D4E5F6A7B8C9D0E1F2A3B4 /* ColumnEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColumnEditorView.swift; sourceTree = "<group>"; };
 		3AD3EAD8450C99925BA5A68A /* men holding hands light skin tone medium-dark skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "men holding hands light skin tone medium-dark skin tone.svg"; sourceTree = "<group>"; };
 		3ADBF34C5BBD5450ADD52A68 /* emoji_u1f468_1f9b3_200d_1f4bc.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f468_1f9b3_200d_1f4bc.svg; sourceTree = "<group>"; };
 		3ADE78FC6FFBECC500F28907 /* emoji_u1f3fa.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f3fa.svg; sourceTree = "<group>"; };
@@ -7467,6 +7476,11 @@
 		DEA75705B06D54F0F486776D /* KanbanBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanBoardView.swift; sourceTree = "<group>"; };
 		C8AF3B119418C54A8F79E89D /* KanbanColumnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanColumnView.swift; sourceTree = "<group>"; };
 		7E6609B1EB9E918C99B7BAD5 /* KanbanTaskCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanTaskCard.swift; sourceTree = "<group>"; };
+		4DE0E78892FA9B446CC97E1E /* KanbanFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanFilter.swift; sourceTree = "<group>"; };
+		2251D0A83E1DEF51471916E2 /* KanbanFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanFilterTests.swift; sourceTree = "<group>"; };
+		AE99CF40CFC249D3B6933BB6 /* IconMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconMapping.swift; sourceTree = "<group>"; };
+		B2C3D4E5F6A7B8C9D0E1F2A4 /* IconMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconMappingTests.swift; sourceTree = "<group>"; };
+		A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlugGenerationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -7545,9 +7559,11 @@
 				12155B8EFC7583D0ECE4BEBC /* FeatureParityIntegrationTests.swift */,
 				E639385655E967371C9D9761 /* FlushCoordinationTests.swift */,
 				D48B5EB89E9BBA19E7F119CB /* FolderOperationsTests.swift */,
+				B2C3D4E5F6A7B8C9D0E1F2A4 /* IconMappingTests.swift */,
 				94694CE67BC4BBE0D4A56635 /* ImageProxyServiceTests.swift */,
 				D88F88E1A204C449552FD9D2 /* ImageSchemeHandlerTests.swift */,
 				1BEE95A0E4DE0FB2F08A2543 /* Info.plist */,
+				2251D0A83E1DEF51471916E2 /* KanbanFilterTests.swift */,
 				71D0B97249C99B686F1C7621 /* MediaSchemeHandlerTests.swift */,
 				E9F1D1EF85185227F4E11564 /* MediaStorageTests.swift */,
 				565C5B989A781C0043491970 /* NoteCoveTests.swift */,
@@ -7560,6 +7576,7 @@
 				747351B652BA654603C5B149 /* RecentlyDeletedIntegrationTests.swift */,
 				1EA61F11CC113270239832F1 /* ReconciliationTests.swift */,
 				2BCAB6C69E69622ADD045FF2 /* SharedUtilitiesBridgeTests.swift */,
+				A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */,
 				84EE4863DF3DF22B18495EE4 /* SnapshotCompressionTests.swift */,
 				24FA2DBD1A6944132D8DB425 /* StorageDirectoryTests.swift */,
 				8B253E13C6AEDE70BB484AEB /* TagsTests.swift */,
@@ -11213,6 +11230,8 @@
 				26D4B9C1A44E8A021B84E52E /* DeletedItem.swift */,
 				9615AC953AAE9E269EA4E26B /* EmojiItem.swift */,
 				9764E24E7D5F2C7D7F556884 /* Folder.swift */,
+				AE99CF40CFC249D3B6933BB6 /* IconMapping.swift */,
+				4DE0E78892FA9B446CC97E1E /* KanbanFilter.swift */,
 				66FA11B67F6593B58F1D1544 /* Note.swift */,
 				0F46D76FB0A0E9237D3AB824 /* ProfilePresence.swift */,
 				D5CCD7E36764DAAA14CDB989 /* Project.swift */,
@@ -11310,6 +11329,8 @@
 				7E6609B1EB9E918C99B7BAD5 /* KanbanTaskCard.swift */,
 				C8AF3B119418C54A8F79E89D /* KanbanColumnView.swift */,
 				DEA75705B06D54F0F486776D /* KanbanBoardView.swift */,
+				A1B2C3D4E5F6A7B8C9D0E1F2 /* BoardEditorView.swift */,
+				C3D4E5F6A7B8C9D0E1F2A3B4 /* ColumnEditorView.swift */,
 				43EC3A6D6738D52C3B05B2A4 /* TipTapWebView.swift */,
 				76F0B9228B747312676426E5 /* TipTapWebView+EditorCommands.swift */,
 			);
@@ -15213,6 +15234,10 @@
 				6E94D2569B1F1E6277C4BAF3 /* KanbanTaskCard.swift in Sources */,
 				B17444DD86D26090624FD644 /* KanbanColumnView.swift in Sources */,
 				F41E8A6248564C8EC8C38A7E /* KanbanBoardView.swift in Sources */,
+				B2C3D4E5F6A7B8C9D0E1F2A3 /* BoardEditorView.swift in Sources */,
+				D4E5F6A7B8C9D0E1F2A3B4C5 /* ColumnEditorView.swift in Sources */,
+				BBD3C113AED14ECAB0A7A77F /* IconMapping.swift in Sources */,
+				5783D2CF74A35F36FAA9D97D /* KanbanFilter.swift in Sources */,
 				D44473E08F872B71CB0B716A /* TipTapWebView+EditorCommands.swift in Sources */,
 				880D2BF4394CB7709127F500 /* TipTapWebView.swift in Sources */,
 				4ED741DDF02DA65F35E7EB15 /* ZstdCompression.swift in Sources */,
@@ -15242,9 +15267,12 @@
 				69187E6AD93C5C6FC5123CB6 /* OEmbedCachingIntegrationTests.swift in Sources */,
 				0D730BC99496F6615D07343E /* OEmbedServiceTests.swift in Sources */,
 				7E5078EDC071F1F7E6405CF0 /* ProjectCRDTTests.swift in Sources */,
+				D4E5F6A7B8C9D0E1F2A3B4C6 /* IconMappingTests.swift in Sources */,
+				32A56EF04BF586AA433AAE12 /* KanbanFilterTests.swift in Sources */,
 				48C5D8A978BCD57224651FC1 /* RecentlyDeletedIntegrationTests.swift in Sources */,
 				7DBDDA7C7CB3B7B92FE3515E /* ReconciliationTests.swift in Sources */,
 				25277DBE65303F096EF6A685 /* SharedUtilitiesBridgeTests.swift in Sources */,
+				C8D1A4F63E7B92C5D0F8A1E4 /* SlugGenerationTests.swift in Sources */,
 				FE60D7A5A05FA1511B2CDD27 /* SnapshotCompressionTests.swift in Sources */,
 				88D906F3ED8A50AAC02561CC /* StorageDirectoryTests.swift in Sources */,
 				1E2A5D4CE70167B04FBB4691 /* TagsTests.swift in Sources */,

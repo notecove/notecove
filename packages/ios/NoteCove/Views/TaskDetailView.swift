@@ -194,13 +194,8 @@ struct TaskDetailView: View {
                         Picker("", selection: $editableTypeId) {
                             Text("None").tag(nil as String?)
                             ForEach(project.types) { type in
-                                HStack {
-                                    if let icon = type.icon {
-                                        Text(icon)
-                                    }
-                                    Text(type.name)
-                                }
-                                .tag(type.id as String?)
+                                Label(type.name, systemImage: iconIdToSFSymbol(type.icon))
+                                    .tag(type.id as String?)
                             }
                         }
                         .pickerStyle(.menu)
@@ -661,6 +656,14 @@ struct TaskDetailView: View {
         }
     }
 
+    // MARK: - Sync Helper
+
+    /// Post notification for UI refresh and trigger background sync
+    private func notifyAndSync() {
+        NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+    }
+
     // MARK: - Update Methods
 
     private func updateTaskState(_ stateId: String) {
@@ -678,8 +681,8 @@ struct TaskDetailView: View {
                 try crdtManager.updateTaskState(taskId: task.id, stateId: stateId)
                 NSLog("[TaskDetailView] Updated task state to: \(stateId)")
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -707,8 +710,8 @@ struct TaskDetailView: View {
                 try crdtManager.updateTaskPriority(taskId: task.id, priority: priority)
                 NSLog("[TaskDetailView] Updated task priority to: \(priority)")
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -736,8 +739,8 @@ struct TaskDetailView: View {
                 try crdtManager.updateTaskType(taskId: task.id, typeId: typeId)
                 NSLog("[TaskDetailView] Updated task type to: \(typeId ?? "nil")")
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -765,8 +768,8 @@ struct TaskDetailView: View {
                 try crdtManager.updateTaskColor(taskId: task.id, color: color)
                 NSLog("[TaskDetailView] Updated task color to: \(color ?? "nil")")
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -799,8 +802,8 @@ struct TaskDetailView: View {
                 // Update local state
                 parentTask = selectedTask
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -829,8 +832,8 @@ struct TaskDetailView: View {
                 // Update local state
                 parentTask = nil
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -864,8 +867,8 @@ struct TaskDetailView: View {
                 // Update local state
                 blockerTasks.append(selectedTask)
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -894,8 +897,8 @@ struct TaskDetailView: View {
                 // Update local state
                 blockerTasks.removeAll { $0.id == blocker.id }
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -929,8 +932,8 @@ struct TaskDetailView: View {
                 // Update local state
                 discoveredFromTasks.append(selectedTask)
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {
@@ -959,8 +962,8 @@ struct TaskDetailView: View {
                 // Update local state
                 discoveredFromTasks.removeAll { $0.id == source.id }
 
-                // Trigger database refresh
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Trigger database refresh and sync
+                notifyAndSync()
 
                 isUpdating = false
             } catch {

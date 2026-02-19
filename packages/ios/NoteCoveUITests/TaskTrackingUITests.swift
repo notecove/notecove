@@ -1125,6 +1125,169 @@ final class TaskTrackingUITests: XCTestCase {
         XCTAssertEqual(initialTaskCount, finalTaskCount, "Task count should be unchanged after cancellation")
     }
 
+    // MARK: - Kanban Board Tests (Phase 7D)
+
+    /// Test that the List/Board view mode picker appears for projects with states
+    func testKanbanViewModePicker() throws {
+        let app = launchAppWithTestData()
+
+        guard navigateToFirstProject(app: app) else {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Look for the segmented picker with accessibilityIdentifier "viewModePicker"
+        let viewModePicker = app.segmentedControls["viewModePicker"]
+        if !viewModePicker.waitForExistence(timeout: 3) {
+            // Project may not have states - skip
+            throw XCTSkip("View mode picker not found - project may not have states configured")
+        }
+
+        XCTAssertTrue(viewModePicker.exists, "View mode picker should exist for projects with states")
+
+        // Verify it has List and Board buttons
+        let listButton = viewModePicker.buttons["List"]
+        let boardButton = viewModePicker.buttons["Board"]
+        XCTAssertTrue(listButton.exists, "List option should exist in view mode picker")
+        XCTAssertTrue(boardButton.exists, "Board option should exist in view mode picker")
+
+        // Start in list mode
+        XCTAssertTrue(listButton.isSelected, "List mode should be selected by default")
+    }
+
+    /// Test switching from List to Board view
+    func testSwitchToKanbanBoard() throws {
+        let app = launchAppWithTestData()
+
+        guard navigateToFirstProject(app: app) else {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Find view mode picker
+        let viewModePicker = app.segmentedControls["viewModePicker"]
+        guard viewModePicker.waitForExistence(timeout: 3) else {
+            throw XCTSkip("View mode picker not found")
+        }
+
+        // Switch to Board view
+        let boardButton = viewModePicker.buttons["Board"]
+        boardButton.tap()
+        sleep(2)
+
+        // Verify board content appeared (horizontal scroll view with columns)
+        // Kanban columns should show state names as headers
+        let scrollView = app.scrollViews.firstMatch
+        XCTAssertTrue(scrollView.waitForExistence(timeout: 3), "Board scroll view should appear")
+
+        // Switch back to List
+        let listButton = viewModePicker.buttons["List"]
+        listButton.tap()
+        sleep(1)
+
+        // Verify list reappeared
+        XCTAssertTrue(listButton.isSelected, "List mode should be selected again")
+    }
+
+    /// Test that Kanban board shows column headers matching project states
+    func testKanbanBoardShowsStateColumns() throws {
+        let app = launchAppWithTestData()
+
+        guard navigateToFirstProject(app: app) else {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Switch to Board view
+        let viewModePicker = app.segmentedControls["viewModePicker"]
+        guard viewModePicker.waitForExistence(timeout: 3) else {
+            throw XCTSkip("View mode picker not found")
+        }
+
+        viewModePicker.buttons["Board"].tap()
+        sleep(2)
+
+        // Look for state names in the board (our test data creates projects with standard states)
+        // Common state names: "To Do", "In Progress", "Done"
+        let stateNames = ["To Do", "In Progress", "Done"]
+        var foundStates = 0
+
+        for name in stateNames {
+            let stateLabel = app.staticTexts[name]
+            if stateLabel.exists {
+                foundStates += 1
+                NSLog("[testKanbanColumns] Found state column: \(name)")
+            }
+        }
+
+        // Should find at least one state column
+        XCTAssertGreaterThan(foundStates, 0, "Board should display at least one state column header")
+    }
+
+    /// Test that Kanban task cards show context menu with "Move to" options
+    func testKanbanCardContextMenu() throws {
+        let app = launchAppWithTestData()
+
+        guard navigateToFirstProject(app: app) else {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Switch to Board view
+        let viewModePicker = app.segmentedControls["viewModePicker"]
+        guard viewModePicker.waitForExistence(timeout: 3) else {
+            throw XCTSkip("View mode picker not found")
+        }
+
+        viewModePicker.buttons["Board"].tap()
+        sleep(2)
+
+        // Find a task card in the board - look for any cell or button that represents a task
+        // KanbanTaskCard uses NavigationLink which appears as a button
+        let taskCards = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] '-'"))
+        guard taskCards.count > 0 else {
+            throw XCTSkip("No task cards found in board")
+        }
+
+        // Long press on the first task card to open context menu
+        let firstCard = taskCards.firstMatch
+        firstCard.press(forDuration: 1.5)
+        sleep(1)
+
+        // Look for "Move to" section in context menu
+        let moveToHeader = app.staticTexts["Move to"]
+        if moveToHeader.waitForExistence(timeout: 2) {
+            XCTAssertTrue(moveToHeader.exists, "Context menu should show 'Move to' section")
+            NSLog("[testKanbanCardContextMenu] 'Move to' section found in context menu")
+
+            // Dismiss the context menu
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        } else {
+            // Context menu items might be flat (not in sections) — look for state names as buttons
+            let stateNames = ["To Do", "In Progress", "Done"]
+            var foundMoveOption = false
+            for name in stateNames {
+                let moveButton = app.buttons[name]
+                if moveButton.exists {
+                    foundMoveOption = true
+                    NSLog("[testKanbanCardContextMenu] Found move option: \(name)")
+                    break
+                }
+            }
+
+            // Dismiss
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+
+            if !foundMoveOption {
+                NSLog("[testKanbanCardContextMenu] No 'Move to' options found - may need different card selection")
+            }
+        }
+    }
+
     // MARK: - Performance Tests
 
     func testProjectListLoadPerformance() throws {

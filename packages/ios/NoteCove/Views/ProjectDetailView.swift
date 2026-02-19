@@ -2,10 +2,18 @@ import SwiftUI
 
 /// Project detail/settings view
 struct ProjectDetailView: View {
-    let project: Project
+    @State private var project: Project
+    private let projectId: String
+
+    init(project: Project) {
+        self._project = State(initialValue: project)
+        self.projectId = project.id
+    }
 
     @State private var projectName: String = ""
+    @State private var projectDescription: String = ""
     @State private var isEditingName = false
+    @State private var isEditingDescription = false
     @State private var showingStateEditor = false
     @State private var showingTypeEditor = false
     @State private var showingArchiveConfirm = false
@@ -47,6 +55,41 @@ struct ProjectDetailView: View {
                     } label: {
                         Image(systemName: isEditingName ? "checkmark.circle.fill" : "pencil")
                             .foregroundStyle(isEditingName ? .green : .secondary)
+                    }
+                }
+
+                // Description
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Description")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button {
+                            if isEditingDescription {
+                                saveDescription()
+                            } else {
+                                isEditingDescription = true
+                            }
+                        } label: {
+                            Image(systemName: isEditingDescription ? "checkmark.circle.fill" : "pencil")
+                                .foregroundStyle(isEditingDescription ? .green : .secondary)
+                        }
+                    }
+
+                    if isEditingDescription {
+                        TextField("Add a description...", text: $projectDescription, axis: .vertical)
+                            .lineLimit(2...4)
+                            .onSubmit {
+                                saveDescription()
+                            }
+                    } else if let desc = project.description, !desc.isEmpty {
+                        Text(desc)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("No description")
+                            .font(.subheadline)
+                            .foregroundStyle(.tertiary)
                     }
                 }
 
@@ -105,15 +148,9 @@ struct ProjectDetailView: View {
             Section {
                 ForEach(project.types.sorted(by: { $0.order < $1.order })) { type in
                     HStack {
-                        if let icon = type.icon {
-                            Text(icon)
-                                .font(.body)
-                                .frame(width: 24)
-                        } else {
-                            Image(systemName: "tag")
-                                .foregroundStyle(.secondary)
-                                .frame(width: 24)
-                        }
+                        Image(systemName: iconIdToSFSymbol(type.icon))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24)
 
                         Text(type.name)
                     }
@@ -158,7 +195,12 @@ struct ProjectDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             projectName = project.name
+            projectDescription = project.description ?? ""
             loadTaskCount()
+            refreshProject()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
+            refreshProject()
         }
         .sheet(isPresented: $showingStateEditor) {
             StateEditorView(
@@ -204,6 +246,14 @@ struct ProjectDetailView: View {
         }
     }
 
+    private func refreshProject() {
+        if let fresh = try? DatabaseManager.shared.getFullProject(id: projectId) {
+            project = fresh
+            projectName = fresh.name
+            projectDescription = fresh.description ?? ""
+        }
+    }
+
     private func loadTaskCount() {
         do {
             let tasks = try DatabaseManager.shared.getTasks(projectId: project.id)
@@ -233,9 +283,39 @@ struct ProjectDetailView: View {
                 )
                 isEditingName = false
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
             } catch {
                 errorMessage = "Failed to update name: \(error.localizedDescription)"
                 projectName = project.name
+            }
+            isLoading = false
+        }
+    }
+
+    private func saveDescription() {
+        let newDesc = projectDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentDesc = project.description ?? ""
+        guard newDesc != currentDesc else {
+            isEditingDescription = false
+            return
+        }
+
+        isLoading = true
+        errorMessage = nil
+
+        _Concurrency.Task { @MainActor in
+            do {
+                try CRDTManager.shared.updateProject(
+                    sdId: project.sdId,
+                    projectId: project.id,
+                    description: newDesc.isEmpty ? "" : newDesc
+                )
+                isEditingDescription = false
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+            } catch {
+                errorMessage = "Failed to update description: \(error.localizedDescription)"
+                projectDescription = currentDesc
             }
             isLoading = false
         }
@@ -252,6 +332,7 @@ struct ProjectDetailView: View {
                     projectId: project.id
                 )
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
                 dismiss()
             } catch {
                 errorMessage = "Failed to archive: \(error.localizedDescription)"

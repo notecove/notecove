@@ -1,66 +1,213 @@
 import SwiftUI
 import GRDB
 
-/// Kanban board view showing tasks in columns by state
-/// For state-based boards, columns are auto-generated from project states
+/// Kanban board view showing tasks in columns by state or custom filters.
+/// For state-based boards, columns map 1:1 to project states.
+/// For custom boards, tasks are placed by explicit position first, then filter matching.
 struct KanbanBoardView: View {
-    let project: Project
+    @State private var project: Project
+    private let projectId: String
+
+    init(project: Project) {
+        self._project = State(initialValue: project)
+        self.projectId = project.id
+    }
 
     @State private var tasks: [Task] = []
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var boardCreationAttempted = false
+    @State private var taskPositions: [String: TaskBoardPositionRecord] = [:] // taskId -> position
+    @State private var showingBoardEditor = false
+    @State private var showingNewBoardEditor = false
+    @State private var selectedBoardIndex = 0
+    /// In-flight state changes that haven't propagated to DB yet (taskId → new stateId).
+    /// Prevents GRDB observation from overwriting optimistic updates.
+    @State private var pendingStateChanges: [String: String] = [:]
 
     @ObservedObject private var dbManager = DatabaseManager.shared
 
-    /// Group tasks by stateId for the board columns
+    /// The active board (selected board, or nil for implicit state-based rendering)
+    private var activeBoard: KanbanBoardConfig? {
+        guard !project.boards.isEmpty else { return nil }
+        let index = min(selectedBoardIndex, project.boards.count - 1)
+        return project.boards[index]
+    }
+
+    /// Whether this board uses custom filter-based columns
+    private var isCustomBoard: Bool {
+        activeBoard?.boardType == "custom"
+    }
+
+    /// Group tasks by stateId for state-based board columns
     private var tasksByState: [String: [Task]] {
         Dictionary(grouping: tasks, by: { $0.stateId })
     }
 
+    /// Group tasks into custom board columns using explicit positions + filter matching
+    private var tasksByColumn: [String: [Task]] {
+        guard let board = activeBoard else { return [:] }
+
+        var result: [String: [Task]] = [:]
+        for column in board.columns {
+            result[column.id] = []
+        }
+
+        for task in tasks {
+            // 1. Check explicit position first
+            if let pos = taskPositions[task.id],
+               result[pos.columnId] != nil {
+                result[pos.columnId]!.append(task)
+                continue
+            }
+
+            // 2. Fall back to filter matching
+            if let bestColumn = KanbanFilterMatcher.bestMatchingColumn(
+                task: task,
+                columns: board.columns,
+                states: project.states
+            ) {
+                result[bestColumn.id]?.append(task)
+            }
+        }
+
+        // Sort: positioned tasks by position value, others by modifiedAt
+        for columnId in result.keys {
+            result[columnId]?.sort { a, b in
+                let posA = taskPositions[a.id]?.position
+                let posB = taskPositions[b.id]?.position
+                if let pA = posA, let pB = posB {
+                    return pA < pB
+                }
+                if posA != nil { return true }
+                if posB != nil { return false }
+                return a.modifiedAt > b.modifiedAt
+            }
+        }
+
+        return result
+    }
+
     var body: some View {
-        Group {
-            if isLoading {
-                ProgressView("Loading board...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let error = errorMessage {
-                VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text(error)
-                        .foregroundStyle(.secondary)
-                    Button("Retry") {
-                        startObservingTasks()
+        VStack(spacing: 0) {
+            // Board header with selector and settings
+            if !project.boards.isEmpty {
+                boardHeaderBar
+            }
+
+            // Board content
+            Group {
+                if isLoading {
+                    ProgressView("Loading board...")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let error = errorMessage {
+                    VStack(spacing: 16) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text(error)
+                            .foregroundStyle(.secondary)
+                        Button("Retry") {
+                            startObservingTasks()
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if project.states.isEmpty && !isCustomBoard {
+                    VStack(spacing: 16) {
+                        Image(systemName: "rectangle.3.group")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("No states configured")
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+                        Text("Add states in project settings to use the board view")
+                            .font(.subheadline)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if isCustomBoard {
+                    customBoardContent
+                } else {
+                    stateBoardContent
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if project.states.isEmpty {
-                VStack(spacing: 16) {
-                    Image(systemName: "rectangle.3.group")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text("No states configured")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                    Text("Add states in project settings to use the board view")
-                        .font(.subheadline)
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                boardContent
             }
         }
         .onAppear {
+            refreshProject()
             startObservingTasks()
+            loadTaskPositions()
+            autoCreateBoardIfNeeded()
         }
         .onDisappear {
             observationCancellable?.cancel()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
+            refreshProject()
+        }
+        .sheet(isPresented: $showingBoardEditor) {
+            BoardEditorView(
+                project: project,
+                board: activeBoard,
+                onSave: { showingBoardEditor = false },
+                onCancel: { showingBoardEditor = false }
+            )
+        }
+        .sheet(isPresented: $showingNewBoardEditor) {
+            BoardEditorView(
+                project: project,
+                board: nil,
+                onSave: { showingNewBoardEditor = false },
+                onCancel: { showingNewBoardEditor = false }
+            )
+        }
     }
 
-    private var boardContent: some View {
+    // MARK: - Board Header
+
+    private var boardHeaderBar: some View {
+        HStack(spacing: 8) {
+            if project.boards.count > 1 {
+                // Board selector for multiple boards
+                Picker("Board", selection: $selectedBoardIndex) {
+                    ForEach(Array(project.boards.enumerated()), id: \.offset) { index, board in
+                        Text(board.name).tag(index)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(.primary)
+            } else if let board = activeBoard {
+                Text(board.name)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+            }
+
+            Spacer()
+
+            Button {
+                showingNewBoardEditor = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.subheadline)
+            }
+            .accessibilityLabel("New Board")
+
+            Button {
+                showingBoardEditor = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.subheadline)
+            }
+            .accessibilityLabel("Board Settings")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color(.secondarySystemBackground))
+    }
+
+    // MARK: - State-Based Board Content
+
+    private var stateBoardContent: some View {
         ScrollView(.horizontal, showsIndicators: true) {
             HStack(alignment: .top, spacing: 12) {
                 ForEach(project.states.sorted(by: { $0.order < $1.order })) { state in
@@ -73,7 +220,10 @@ struct KanbanBoardView: View {
                         tasks: columnTasks,
                         project: project,
                         onDrop: { taskId in
-                            handleDrop(taskId: taskId, toStateId: state.id)
+                            handleStateDrop(taskId: taskId, toStateId: state.id)
+                        },
+                        onMoveTaskToState: { taskId, stateId in
+                            handleStateDrop(taskId: taskId, toStateId: stateId)
                         }
                     )
                 }
@@ -82,6 +232,52 @@ struct KanbanBoardView: View {
             .padding(.vertical, 8)
         }
     }
+
+    // MARK: - Custom Board Content
+
+    private var customBoardContent: some View {
+        guard let board = activeBoard else {
+            return AnyView(EmptyView())
+        }
+
+        let grouped = tasksByColumn
+
+        return AnyView(
+            ScrollView(.horizontal, showsIndicators: true) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(board.columns.sorted(by: { $0.order < $1.order })) { column in
+                        let columnTasks = grouped[column.id] ?? []
+
+                        KanbanColumnView(
+                            columnName: column.name,
+                            columnColor: column.color.flatMap { colorFromHex($0) },
+                            tasks: columnTasks,
+                            project: project,
+                            onDrop: { taskId in
+                                handleCustomDrop(taskId: taskId, toColumnId: column.id, boardId: board.id)
+                            },
+                            onMoveTaskToState: { taskId, stateId in
+                                // For custom boards, context menu still changes state
+                                handleStateDrop(taskId: taskId, toStateId: stateId)
+                            }
+                        )
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+        )
+    }
+
+    // MARK: - Project Refresh
+
+    private func refreshProject() {
+        if let fresh = try? DatabaseManager.shared.getFullProject(id: projectId) {
+            project = fresh
+        }
+    }
+
+    // MARK: - Task Observation
 
     private func startObservingTasks() {
         isLoading = true
@@ -101,21 +297,122 @@ struct KanbanBoardView: View {
             },
             onChange: { taskRecords in
                 _Concurrency.Task { @MainActor in
-                    self.tasks = taskRecords.map { Task(from: $0) }
+                    var newTasks = taskRecords.map { Task(from: $0) }
+
+                    // Apply pending state changes on top of DB results so optimistic
+                    // updates aren't overwritten before the CRDT propagates to DB.
+                    var resolved: [String] = []
+                    for (taskId, pendingStateId) in self.pendingStateChanges {
+                        if let index = newTasks.firstIndex(where: { $0.id == taskId }) {
+                            if newTasks[index].stateId == pendingStateId {
+                                // DB caught up — remove from pending
+                                resolved.append(taskId)
+                            } else {
+                                // Still pending — keep optimistic value
+                                newTasks[index].stateId = pendingStateId
+                            }
+                        }
+                    }
+                    for id in resolved {
+                        self.pendingStateChanges.removeValue(forKey: id)
+                    }
+
+                    self.tasks = newTasks
                     self.isLoading = false
                 }
             }
         )
     }
 
-    private func handleDrop(taskId: String, toStateId: String) {
-        NSLog("[KanbanBoardView] Drop task \(taskId) to state \(toStateId)")
+    // MARK: - Board Position Loading
 
-        // Optimistic local update — move the task immediately so the UI doesn't lag
-        if let index = tasks.firstIndex(where: { $0.id == taskId }) {
-            var updated = tasks[index]
-            updated.stateId = toStateId
-            tasks[index] = updated
+    private func loadTaskPositions() {
+        guard let board = activeBoard, isCustomBoard else { return }
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let positions = try dbManager.getTaskBoardPositions(projectId: project.id, boardId: board.id)
+                var posMap: [String: TaskBoardPositionRecord] = [:]
+                for pos in positions {
+                    posMap[pos.taskId] = pos
+                }
+                self.taskPositions = posMap
+            } catch {
+                NSLog("[KanbanBoardView] Error loading task positions: \(error)")
+            }
+        }
+    }
+
+    // MARK: - Board Auto-Creation
+
+    /// Auto-create a state-based "Main Board" in the CRDT if the project has states but no boards.
+    /// This matches desktop behavior where boards are persisted so they sync across devices.
+    private func autoCreateBoardIfNeeded() {
+        guard !boardCreationAttempted else { return }
+        guard project.boards.isEmpty, !project.states.isEmpty else { return }
+
+        boardCreationAttempted = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                let columns = project.states
+                    .sorted(by: { $0.order < $1.order })
+                    .enumerated()
+                    .map { index, state in
+                        KanbanColumnConfig(
+                            id: String(UUID().uuidString.lowercased().prefix(8)),
+                            name: state.name,
+                            stateId: state.id,
+                            filter: nil,
+                            color: state.color,
+                            order: index
+                        )
+                    }
+
+                let board = KanbanBoardConfig(
+                    id: String(UUID().uuidString.lowercased().prefix(8)),
+                    name: "Main Board",
+                    boardType: "state-based",
+                    columns: columns
+                )
+
+                try crdtManager.addBoard(
+                    sdId: project.sdId,
+                    projectId: project.id,
+                    board: board
+                )
+
+                NSLog("[KanbanBoardView] Auto-created Main Board for project \(project.id)")
+            } catch {
+                NSLog("[KanbanBoardView] Error auto-creating board: \(error)")
+            }
+        }
+    }
+
+    // MARK: - Drop Handlers
+
+    /// Handle drop for state-based boards: change task state
+    private func handleStateDrop(taskId: String, toStateId: String) {
+        // Skip if task is already in the target column
+        if let task = tasks.first(where: { $0.id == taskId }), task.stateId == toStateId {
+            return
+        }
+
+        // Track as pending so GRDB observation won't overwrite
+        pendingStateChanges[taskId] = toStateId
+
+        // Optimistic local update with animation
+        withAnimation(.spring(duration: 0.3)) {
+            if let index = tasks.firstIndex(where: { $0.id == taskId }) {
+                var updated = tasks[index]
+                updated.stateId = toStateId
+                tasks[index] = updated
+            }
         }
 
         _Concurrency.Task { @MainActor in
@@ -125,12 +422,67 @@ struct KanbanBoardView: View {
                     try crdtManager.initialize()
                 }
                 try crdtManager.updateTaskState(taskId: taskId, stateId: toStateId)
-                NSLog("[KanbanBoardView] Updated task \(taskId) state to \(toStateId)")
             } catch {
                 NSLog("[KanbanBoardView] Error updating task state: \(error)")
             }
         }
     }
+
+    /// Handle drop for custom boards: set explicit board position
+    private func handleCustomDrop(taskId: String, toColumnId: String, boardId: String) {
+        // Skip if task is already in the target column
+        if let existing = taskPositions[taskId], existing.columnId == toColumnId {
+            return
+        }
+
+        NSLog("[KanbanBoardView] Custom drop task \(taskId) to column \(toColumnId)")
+
+        // Calculate position: last in target column + 1024
+        let columnTasks = tasksByColumn[toColumnId] ?? []
+        let lastPosition = columnTasks.compactMap { taskPositions[$0.id]?.position }.max() ?? 0
+        let newPosition = lastPosition + 1024.0
+
+        // Optimistic local update
+        withAnimation(.spring(duration: 0.3)) {
+            taskPositions[taskId] = TaskBoardPositionRecord(
+                taskId: taskId,
+                boardId: boardId,
+                projectId: project.id,
+                columnId: toColumnId,
+                position: newPosition
+            )
+        }
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+                try crdtManager.updateTaskBoardPosition(
+                    taskId: taskId,
+                    boardId: boardId,
+                    columnId: toColumnId,
+                    position: newPosition
+                )
+
+                // Save to local DB for immediate reads
+                try dbManager.saveTaskBoardPosition(
+                    TaskBoardPositionRecord(
+                        taskId: taskId,
+                        boardId: boardId,
+                        projectId: project.id,
+                        columnId: toColumnId,
+                        position: newPosition
+                    )
+                )
+            } catch {
+                NSLog("[KanbanBoardView] Error updating task board position: \(error)")
+            }
+        }
+    }
+
+    // MARK: - Helpers
 
     private func colorFromHex(_ hex: String) -> Color {
         var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)

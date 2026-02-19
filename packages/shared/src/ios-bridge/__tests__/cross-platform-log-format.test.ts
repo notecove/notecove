@@ -225,7 +225,8 @@ describe('Cross-Platform Log Format Round-Trip', () => {
         generateCompactId(),
         'Test Project',
         'TST',
-        null,
+        null, // description
+        null, // defaultFolderId
         [], // states
         [], // types
         [] // boards
@@ -317,7 +318,8 @@ describe('Cross-Platform Log Format Round-Trip', () => {
         generateCompactId(),
         'Test Project',
         'TST',
-        null,
+        null, // description
+        null, // defaultFolderId
         [], // states (defaults will be used)
         [], // types
         [] // boards

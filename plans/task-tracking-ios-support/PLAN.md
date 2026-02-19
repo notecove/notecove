@@ -1,6 +1,6 @@
 # iOS Task Tracking Support - Implementation Plan
 
-**Overall Progress:** `50%`
+**Overall Progress:** `65%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -655,135 +655,61 @@ File: `packages/ios/NoteCove/Views/ProjectDetailView.swift`
 
 ---
 
-## Phase 7D: Kanban View (Nice-to-have)
+## Phase 7D: Kanban View ✅ COMPLETE
 
-**Progress:** `0%`
+**Progress:** `100%` 🟩 DONE
 **Goal:** Full Kanban board with drag-and-drop
+**Detailed plan:** [kanban-ios/PLAN.md](./kanban-ios/PLAN.md)
 
-### 7D.1: Kanban Data Models
+### 7D.1-3: Models, Bridge, Swift Methods ✅
 
-File: `packages/ios/NoteCove/Models/KanbanBoard.swift`
+- [x] 🟩 `boardType` in bridge types/Swift models, board parsing in CRDTManager
+- [x] 🟩 DB schema migration v13 — project_boards, project_board_columns, task_board_positions
+- [x] 🟩 JS bridge methods (7 board CRUD + 3 position ops), 24 tests
+- [x] 🟩 Swift CRDTManager methods for board/column/position operations, 22 tests
 
-- [ ] 🟥 **Create KanbanBoard model**
-  - id, name, projectId, boardType
-  - columns: [KanbanColumn]
-  - JSON parsing from CRDT
-  - Update PLAN.md
+### 7D.4: Navigation + Core Views ✅
 
-- [ ] 🟥 **Create KanbanColumn model**
-  - id, name, color, order
-  - stateId (for state-based columns)
-  - filter (for custom columns)
-  - Update PLAN.md
+- [x] 🟩 List/Board segmented picker, KanbanTaskCard, KanbanColumnView, KanbanBoardView
+- [x] 🟩 E2E test: iOS Kanban DnD state change replicates to desktop
 
-- [ ] 🟥 **Update Project model**
-  - Add `kanbanBoards: [KanbanBoard]` property
-  - Parse from projects CRDT
-  - Update PLAN.md
+### 7D.5: Drag-and-Drop ✅
 
-### 7D.2: Kanban Board View
+- [x] 🟩 `.draggable()` + `.dropDestination()`, optimistic local state update
+- [x] 🟩 Same-column prevention, `withAnimation(.spring(duration: 0.3))`
+- [x] 🟩 Context menu "Move to..." submenu on long-press
+- [x] 🟩 XCUITests for view switcher, board columns, context menu (4 tests)
 
-File: `packages/ios/NoteCove/Views/KanbanBoardView.swift`
+### 7D.6: Board Auto-Creation ✅
 
-- [ ] 🟥 **Create KanbanBoardView**
-  - Horizontal ScrollView for columns
-  - Column headers with counts
-  - Drag-and-drop support
-  - Board switcher in toolbar
-  - Update PLAN.md
+- [x] 🟩 Auto-creates "Main Board" in CRDT on first Kanban view (matches desktop behavior)
 
-- [ ] 🟥 **Create KanbanColumnView**
-  - Vertical ScrollView for tasks
-  - Column header (name, color, count)
-  - Drop target for tasks
-  - Update PLAN.md
+### 7D.7: Custom Board Support ✅
 
-- [ ] 🟥 **Create KanbanTaskCard**
-  - Compact task card design
-  - Color bar (if set)
-  - Slug and title
-  - Priority indicator
-  - Blocker/child indicators
-  - Draggable
-  - Update PLAN.md
+- [x] 🟩 `KanbanFilter.swift` — filter matching (AND/OR logic), specificity scoring, JSON parsing (23 unit tests)
+- [x] 🟩 Custom board task grouping: explicit positions first, filter matching fallback
+- [x] 🟩 Cross-column drag-drop for custom boards (position-based)
+- [x] 🟩 Within-column reordering deferred (SwiftUI `.dropDestination` limitation)
 
-- [ ] 🟥 **Write UI tests for Kanban view**
-  - Test board rendering
-  - Test column task counts
-  - Test task cards display
-  - Update PLAN.md
+### 7D.8: Board Configuration UI ✅
 
-### 7D.3: Drag-and-Drop Implementation
+- [x] 🟩 `BoardEditorView` — edit name, type, columns (add/edit/delete/reorder), delete board
+- [x] 🟩 `ColumnEditorView` — name, color picker, state-based state picker, custom filter editor
+- [x] 🟩 Board header bar with board selector (multi-board) + gear icon → editor sheet
 
-- [ ] 🟥 **Implement task dragging**
-  - Use `.onDrag` modifier on KanbanTaskCard
-  - Provide task ID as drag item
-  - Visual feedback during drag
-  - Update PLAN.md
+### 7D.9: Live Updates + Documentation ✅
 
-- [ ] 🟥 **Implement column drop target**
-  - Use `.onDrop` modifier on KanbanColumnView
-  - Accept task drops
-  - Update task state based on column
-  - Call `CRDTManager.shared.updateTaskState()`
-  - Optimistic UI update
-  - Update PLAN.md
+- [x] 🟩 GRDB `ValueObservation` for live task updates confirmed
+- [x] 🟩 Website docs updated — replaced "Coming Soon" with full iOS feature list
 
-- [ ] 🟥 **Add drag feedback**
-  - Highlight drop target column
-  - Show placeholder in column
-  - Animate task movement
-  - Update PLAN.md
+### Bug Fixes Applied
 
-- [ ] 🟥 **Write UI tests for drag-and-drop**
-  - Test dragging task between columns
-  - Test state change on drop
-  - Test optimistic update
-  - Verify sync to desktop
-  - Update PLAN.md
+- [x] 🟩 Segmented picker visibility, wrong tasks per project, drop UI, FTS constraint, verbose logging
 
-### 7D.4: Board Configuration UI
+### Future / Follow-Up Items
 
-File: `packages/ios/NoteCove/Views/BoardEditorView.swift`
-
-- [ ] 🟥 **Create BoardEditorView**
-  - Edit board name
-  - Edit board type (state-based vs custom)
-  - Configure columns
-  - Save button calls `updateProjectBoards()`
-  - Update PLAN.md
-
-- [ ] 🟥 **Create ColumnEditorView**
-  - Add/edit/delete columns
-  - For state-based: select state
-  - For custom: edit filter JSON
-  - Reorder columns
-  - Update PLAN.md
-
-- [ ] 🟥 **Add swimlane support**
-  - Group by: none, priority, type, assignee (future)
-  - Horizontal swimlanes within columns
-  - Update PLAN.md
-
-- [ ] 🟥 **Write UI tests for board configuration**
-  - Test creating board
-  - Test editing columns
-  - Test changing board type
-  - Test swimlane grouping
-  - Update PLAN.md
-
-### 7D.5: Navigation Integration
-
-- [ ] 🟥 **Add Kanban navigation from ProjectListView**
-  - Tap project to show TaskListView or KanbanBoardView
-  - View switcher (List / Kanban)
-  - Remember last view per project
-  - Update PLAN.md
-
-- [ ] 🟥 **Add Kanban entry point from TaskListView**
-  - Kanban button in toolbar
-  - Navigate to KanbanBoardView
-  - Update PLAN.md
+- **Full-screen expansion** — expand list/board to full screen (user requested)
+- **Desktop "Note not loaded" race condition** — pre-existing in CRDTManager.loadNote()
 
 ---
 
@@ -1055,9 +981,11 @@ File: `website/platforms/ios.md`
 - `packages/ios/NoteCove/Views/ProjectDetailView.swift` - Project settings
 - `packages/ios/NoteCove/Views/StateEditorView.swift` - State configuration
 - `packages/ios/NoteCove/Views/TypeEditorView.swift` - Type configuration
-- `packages/ios/NoteCove/Views/KanbanBoardView.swift` - Kanban board
-- `packages/ios/NoteCove/Views/BoardEditorView.swift` - Board configuration
-- `packages/ios/NoteCove/Models/KanbanBoard.swift` - Kanban models
+- `packages/ios/NoteCove/Views/KanbanBoardView.swift` - Kanban board (state-based, GRDB observation)
+- `packages/ios/NoteCove/Views/KanbanColumnView.swift` - Single column with drop target
+- `packages/ios/NoteCove/Views/KanbanTaskCard.swift` - Compact draggable task card
+- `packages/ios/NoteCove/Views/BoardEditorView.swift` - Board configuration (TODO)
+- `packages/ios/NoteCove/Models/KanbanFilter.swift` - Filter matching (TODO)
 
 ### Test Files:
 

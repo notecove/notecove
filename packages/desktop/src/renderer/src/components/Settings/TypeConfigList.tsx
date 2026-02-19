@@ -36,13 +36,15 @@ import BookIcon from '@mui/icons-material/Book';
 import SecurityIcon from '@mui/icons-material/Security';
 import SpeedIcon from '@mui/icons-material/Speed';
 import SettingsIcon from '@mui/icons-material/Settings';
+import ChecklistIcon from '@mui/icons-material/Checklist';
 import type { TypeConfig } from '../../types/electron';
 
-/** Predefined icons for task types */
+/** Predefined icons for task types, matching shared TASK_TYPE_ICONS */
 const TYPE_ICONS: { name: string; icon: React.ReactNode; value: string }[] = [
   { name: 'Bug', icon: <BugReportIcon />, value: 'bug' },
   { name: 'Feature', icon: <NewReleasesIcon />, value: 'feature' },
   { name: 'Chore', icon: <BuildIcon />, value: 'chore' },
+  { name: 'Task', icon: <ChecklistIcon />, value: 'task' },
   { name: 'Question', icon: <HelpIcon />, value: 'question' },
   { name: 'Documentation', icon: <BookIcon />, value: 'docs' },
   { name: 'Security', icon: <SecurityIcon />, value: 'security' },
@@ -51,9 +53,9 @@ const TYPE_ICONS: { name: string; icon: React.ReactNode; value: string }[] = [
 ];
 
 /** Get icon component for a type icon string */
-function getIconForType(iconValue: string | undefined): React.ReactNode {
+export function getIconForType(iconValue: string | undefined): React.ReactNode {
   const found = TYPE_ICONS.find((i) => i.value === iconValue);
-  return found?.icon ?? <BuildIcon />;
+  return found?.icon ?? <ChecklistIcon />;
 }
 
 interface TypeConfigListProps {

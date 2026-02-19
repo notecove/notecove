@@ -411,16 +411,16 @@ Tasks use sharded directory structure for performance:
 
 ## iOS Support
 
-::: info Coming Soon
-iOS task support is planned for a future release. The infrastructure is in place:
+iOS includes full task management support:
 
-- Activity log system works on iOS
-- Deletion sync supported
-- Sharded storage path helpers ready
-- Task CRDT storage compatible
-
-Full iOS task UI and project management features will be added in a future update.
-:::
+- **Task List View**: Browse tasks per project with state filtering
+- **Kanban Board View**: Visual board with columns per workflow state, drag-and-drop between columns
+- **Task Detail View**: View and edit task properties (title, state, type, priority, color)
+- **Task Creation**: Create tasks within projects from the task list
+- **Board Configuration**: Edit board settings, add/remove columns, custom filter-based columns
+- **Context Menu**: Long-press task cards to move between states
+- **Live Updates**: GRDB observation ensures the board updates in real-time as changes sync
+- **Cross-Platform Sync**: Changes made on iOS replicate to desktop and vice versa via the activity log
 
 ## Performance
 

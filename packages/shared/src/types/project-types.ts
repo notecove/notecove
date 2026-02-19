@@ -25,6 +25,9 @@ export interface Project {
   /** Storage directory ID */
   sdId: UUID;
 
+  /** Optional project description */
+  description: string | null;
+
   /** Default folder for new tasks in this project */
   defaultFolderId: UUID | null;
 
@@ -133,12 +136,30 @@ export const DEFAULT_STATES: StateConfig[] = [
 ];
 
 /**
+ * Canonical icon IDs for task types.
+ * Each platform maps these to its native icon system:
+ * - Desktop: Material UI icons
+ * - iOS: SF Symbols
+ */
+export const TASK_TYPE_ICONS: { id: string; name: string }[] = [
+  { id: 'bug', name: 'Bug' },
+  { id: 'feature', name: 'Feature' },
+  { id: 'chore', name: 'Chore' },
+  { id: 'task', name: 'Task' },
+  { id: 'question', name: 'Question' },
+  { id: 'docs', name: 'Documentation' },
+  { id: 'security', name: 'Security' },
+  { id: 'performance', name: 'Performance' },
+  { id: 'config', name: 'Configuration' },
+];
+
+/**
  * Default types for new projects
  */
 export const DEFAULT_TYPES: TypeConfig[] = [
-  { id: 'feature', name: 'Feature', icon: '✨', order: 0 },
-  { id: 'bug', name: 'Bug', icon: '🐛', order: 1 },
-  { id: 'chore', name: 'Chore', icon: '🔧', order: 2 },
+  { id: 'feature', name: 'Feature', icon: 'feature', order: 0 },
+  { id: 'bug', name: 'Bug', icon: 'bug', order: 1 },
+  { id: 'chore', name: 'Chore', icon: 'chore', order: 2 },
 ];
 
 /**
@@ -184,6 +205,9 @@ export interface CreateProjectInput {
   /** Storage directory ID */
   sdId: UUID;
 
+  /** Optional project description */
+  description?: string;
+
   /** Default folder ID (optional) */
   defaultFolderId?: UUID;
 
@@ -200,6 +224,9 @@ export interface CreateProjectInput {
 export interface UpdateProjectInput {
   /** New name */
   name?: string;
+
+  /** New description (use null to clear) */
+  description?: string | null;
 
   /** New default folder ID (use null to clear) */
   defaultFolderId?: UUID | null;

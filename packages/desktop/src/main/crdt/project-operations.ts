@@ -252,6 +252,7 @@ export class ProjectsManager {
             name: project.name,
             slugPrefix: project.slugPrefix,
             sdId: project.sdId,
+            description: project.description,
             defaultFolderId: project.defaultFolderId,
             created: project.created,
             modified: project.modified,

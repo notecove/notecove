@@ -115,6 +115,7 @@ export class ProjectDoc {
       name: this.metadata.get('name') as string,
       slugPrefix: this.metadata.get('slugPrefix') as string,
       sdId: this.metadata.get('sdId') as UUID,
+      description: (this.metadata.get('description') as string | null) ?? null,
       defaultFolderId: (this.metadata.get('defaultFolderId') as UUID | null) ?? null,
       deleted: (this.metadata.get('deleted') as boolean | undefined) ?? false,
       created: (this.metadata.get('created') as number | undefined) ?? now,

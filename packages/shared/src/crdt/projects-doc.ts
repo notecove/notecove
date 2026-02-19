@@ -76,6 +76,7 @@ export class ProjectsDoc {
       metadataMap.set('name', input.name);
       metadataMap.set('slugPrefix', input.slugPrefix);
       metadataMap.set('sdId', input.sdId);
+      metadataMap.set('description', input.description ?? null);
       metadataMap.set('defaultFolderId', input.defaultFolderId ?? null);
       metadataMap.set('deleted', false);
       metadataMap.set('created', now);
@@ -141,6 +142,7 @@ export class ProjectsDoc {
       metadataMap.set('name', data.name);
       metadataMap.set('slugPrefix', data.slugPrefix);
       metadataMap.set('sdId', data.sdId);
+      metadataMap.set('description', data.description ?? null);
       metadataMap.set('defaultFolderId', data.defaultFolderId);
       metadataMap.set('deleted', data.deleted);
       metadataMap.set('created', data.created);
@@ -200,6 +202,9 @@ export class ProjectsDoc {
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       if (updates.name !== undefined) {
         metadataMap.set('name', updates.name);
+      }
+      if (updates.description !== undefined) {
+        metadataMap.set('description', updates.description);
       }
       if (updates.defaultFolderId !== undefined) {
         metadataMap.set('defaultFolderId', updates.defaultFolderId);
@@ -262,6 +267,7 @@ export class ProjectsDoc {
       name: metadataMap.get('name') as string,
       slugPrefix: metadataMap.get('slugPrefix') as string,
       sdId: metadataMap.get('sdId') as UUID,
+      description: (metadataMap.get('description') as string | null) ?? null,
       defaultFolderId: (metadataMap.get('defaultFolderId') as UUID | null) ?? null,
       deleted: (metadataMap.get('deleted') as boolean | undefined) ?? false,
       created: (metadataMap.get('created') as number | undefined) ?? now,

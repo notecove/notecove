@@ -326,6 +326,7 @@ final class DatabaseManager: ObservableObject {
                 sd_id TEXT NOT NULL,
                 name TEXT NOT NULL,
                 slug_prefix TEXT NOT NULL,
+                description TEXT,
                 default_folder_id TEXT,
                 deleted INTEGER NOT NULL DEFAULT 0,
                 created INTEGER NOT NULL,
@@ -1267,6 +1268,16 @@ final class DatabaseManager: ObservableObject {
         }
     }
 
+    /// Fetch a fully populated Project (with states, types, and boards) by ID
+    func getFullProject(id: String) throws -> Project? {
+        guard let record = try getProject(id: id) else { return nil }
+        var project = Project(from: record)
+        project.states = (try? getProjectStates(projectId: id)) ?? []
+        project.types = (try? getProjectTypes(projectId: id)) ?? []
+        project.boards = (try? getProjectBoards(projectId: id)) ?? []
+        return project
+    }
+
     /// Save or update a project
     func saveProject(_ project: Project) throws {
         NSLog("💾 [DatabaseManager] Saving project: '\(project.name)' (id: \(project.id), sdId: \(project.sdId))")
@@ -1276,8 +1287,9 @@ final class DatabaseManager: ObservableObject {
                 sdId: project.sdId,
                 name: project.name,
                 slugPrefix: project.slugPrefix,
+                description: project.description,
                 defaultFolderId: project.defaultFolderId,
-                deleted: false,
+                deleted: project.deleted,
                 created: Int64(project.createdAt.timeIntervalSince1970 * 1000),
                 modified: Int64(project.modifiedAt.timeIntervalSince1970 * 1000)
             )
@@ -1450,11 +1462,14 @@ final class DatabaseManager: ObservableObject {
     }
 
     /// Observe projects for reactive updates
-    func observeProjects(sdId: String) -> ValueObservation<ValueReducers.Fetch<[ProjectRecord]>> {
+    func observeProjects(sdId: String, includeDeleted: Bool = false) -> ValueObservation<ValueReducers.Fetch<[ProjectRecord]>> {
         ValueObservation.tracking { db in
-            try ProjectRecord
-                .filter(ProjectRecord.Columns.deleted == false)
+            var request = ProjectRecord
                 .filter(ProjectRecord.Columns.sdId == sdId)
+            if !includeDeleted {
+                request = request.filter(ProjectRecord.Columns.deleted == false)
+            }
+            return try request
                 .order(ProjectRecord.Columns.name.asc)
                 .fetchAll(db)
         }

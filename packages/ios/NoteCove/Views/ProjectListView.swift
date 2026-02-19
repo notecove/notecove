@@ -10,6 +10,7 @@ struct ProjectListView: View {
     @State private var errorMessage: String?
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var showingCreateProject = false
+    @State private var showArchived = false
 
     @ObservedObject private var dbManager = DatabaseManager.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -55,16 +56,44 @@ struct ProjectListView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(projects) { project in
-                    NavigationLink(destination: TaskListView(project: project)) {
-                        ProjectRowView(project: project)
-                    }
-                    .accessibilityLabel(project.name)
-                    .accessibilityIdentifier("ProjectCell_\(project.id)")
-                    .swipeActions(edge: .trailing) {
-                        NavigationLink(destination: ProjectDetailView(project: project)) {
-                            Label("Settings", systemImage: "gear")
+                    if project.deleted {
+                        // Archived project row — no navigation, just restore action
+                        HStack {
+                            ProjectRowView(project: project)
+                                .opacity(0.5)
+
+                            Spacer()
+
+                            Text("Archived")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(.orange.opacity(0.15))
+                                .cornerRadius(4)
                         }
-                        .tint(.blue)
+                        .accessibilityLabel("\(project.name), Archived")
+                        .accessibilityIdentifier("ArchivedProjectCell_\(project.id)")
+                        .swipeActions(edge: .trailing) {
+                            Button {
+                                restoreProject(project)
+                            } label: {
+                                Label("Restore", systemImage: "arrow.uturn.backward")
+                            }
+                            .tint(.green)
+                        }
+                    } else {
+                        NavigationLink(destination: TaskListView(project: project)) {
+                            ProjectRowView(project: project)
+                        }
+                        .accessibilityLabel(project.name)
+                        .accessibilityIdentifier("ProjectCell_\(project.id)")
+                        .swipeActions(edge: .trailing) {
+                            NavigationLink(destination: ProjectDetailView(project: project)) {
+                                Label("Settings", systemImage: "gear")
+                            }
+                            .tint(.blue)
+                        }
                     }
                 }
             }
@@ -72,10 +101,21 @@ struct ProjectListView: View {
         .navigationTitle("Projects")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    showingCreateProject = true
-                } label: {
-                    Image(systemName: "plus")
+                HStack(spacing: 12) {
+                    Button {
+                        showArchived.toggle()
+                        startObservingProjects()
+                    } label: {
+                        Image(systemName: showArchived ? "archivebox.fill" : "archivebox")
+                    }
+                    .accessibilityLabel(showArchived ? "Hide Archived" : "Show Archived")
+                    .accessibilityIdentifier("ShowArchivedToggle")
+
+                    Button {
+                        showingCreateProject = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
                 }
             }
         }
@@ -117,6 +157,20 @@ struct ProjectListView: View {
         }
     }
 
+    private func restoreProject(_ project: Project) {
+        _Concurrency.Task { @MainActor in
+            do {
+                try CRDTManager.shared.restoreProject(sdId: project.sdId, projectId: project.id)
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                NSLog("[ProjectListView] Restored project: \(project.name)")
+            } catch {
+                NSLog("[ProjectListView] Error restoring project: \(error)")
+                errorMessage = "Failed to restore project: \(error.localizedDescription)"
+            }
+        }
+    }
+
     private func startObservingProjects() {
         isLoading = true
         errorMessage = nil
@@ -125,7 +179,7 @@ struct ProjectListView: View {
         logToFile("[ProjectListView] Starting to observe projects for SD: \(sdId)")
         NSLog("[ProjectListView] Starting to observe projects for SD: \(sdId)")
 
-        let observation = dbManager.observeProjects(sdId: sdId)
+        let observation = dbManager.observeProjects(sdId: sdId, includeDeleted: showArchived)
         observationCancellable = observation.start(
             in: dbManager.pool,
             onError: { error in

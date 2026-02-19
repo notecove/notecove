@@ -248,8 +248,9 @@ struct CreateTaskView: View {
                 onTaskCreated(taskId)
                 dismiss()
 
-                // Trigger sync
+                // Trigger UI refresh and sync
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
 
             } catch {
                 NSLog("[CreateTaskView] Error creating task: \(error)")

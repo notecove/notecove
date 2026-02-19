@@ -4,6 +4,7 @@ import SwiftUI
 struct KanbanTaskCard: View {
     let task: Task
     let project: Project
+    var onMoveToState: ((String) -> Void)?
 
     var state: StateConfig? {
         project.states.first { $0.id == task.stateId }
@@ -54,8 +55,9 @@ struct KanbanTaskCard: View {
                     HStack(spacing: 8) {
                         if let type = type {
                             HStack(spacing: 2) {
-                                Text(type.icon ?? "")
+                                Image(systemName: iconIdToSFSymbol(type.icon))
                                     .font(.caption2)
+                                    .foregroundStyle(.tertiary)
                                 Text(type.name)
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
@@ -85,6 +87,24 @@ struct KanbanTaskCard: View {
             .shadow(color: .black.opacity(0.08), radius: 2, x: 0, y: 1)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if let onMove = onMoveToState {
+                let otherStates = project.states
+                    .sorted(by: { $0.order < $1.order })
+                    .filter { $0.id != task.stateId }
+                if !otherStates.isEmpty {
+                    Section("Move to") {
+                        ForEach(otherStates) { targetState in
+                            Button {
+                                onMove(targetState.id)
+                            } label: {
+                                Label(targetState.name, systemImage: "arrow.right.circle")
+                            }
+                        }
+                    }
+                }
+            }
+        }
         .draggable(task.id)
     }
 

@@ -442,6 +442,52 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(tasks.count, 0, "Deleted tasks should not be returned")
     }
 
+    // MARK: - Full Project Fetch Tests
+
+    func testGetFullProjectIncludesStatesTypesBoards() throws {
+        // Create a project with states, types, and boards
+        let states = [
+            StateConfig(id: "s1", name: "Open", color: "#FF0000", isTerminal: false, order: 0),
+            StateConfig(id: "s2", name: "Done", color: "#00FF00", isTerminal: true, order: 1)
+        ]
+        let types = [
+            TypeConfig(id: "t1", name: "Bug", icon: "bug", order: 0),
+            TypeConfig(id: "t2", name: "Feature", icon: "feature", order: 1)
+        ]
+        let boards = [
+            KanbanBoardConfig(
+                id: "b1",
+                name: "Main Board",
+                boardType: "state-based",
+                columns: [
+                    KanbanColumnConfig(id: "c1", name: "Open", stateId: "s1", filter: nil, color: "#FF0000", order: 0),
+                    KanbanColumnConfig(id: "c2", name: "Done", stateId: "s2", filter: nil, color: "#00FF00", order: 1)
+                ]
+            )
+        ]
+        let project = Project(
+            id: "full-proj", sdId: "test-sd", name: "Full Project",
+            slugPrefix: "FP", defaultFolderId: nil,
+            createdAt: Date(), modifiedAt: Date(),
+            states: states, types: types, boards: boards
+        )
+        try dbManager.saveProject(project)
+
+        // Fetch via getFullProject
+        let fetched = try dbManager.getFullProject(id: "full-proj")
+        XCTAssertNotNil(fetched, "getFullProject should return the project")
+        XCTAssertEqual(fetched?.name, "Full Project")
+        XCTAssertEqual(fetched?.states.count, 2, "Should include states")
+        XCTAssertEqual(fetched?.types.count, 2, "Should include types")
+        XCTAssertEqual(fetched?.boards.count, 1, "Should include boards")
+        XCTAssertEqual(fetched?.boards.first?.columns.count, 2, "Board should include columns")
+    }
+
+    func testGetFullProjectReturnsNilForMissing() throws {
+        let fetched = try dbManager.getFullProject(id: "nonexistent")
+        XCTAssertNil(fetched, "Should return nil for non-existent project")
+    }
+
     // MARK: - Sync State Tests
 
     func testProjectsSyncState() throws {
