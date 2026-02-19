@@ -7,8 +7,10 @@
 
 import React, { useMemo } from 'react';
 import { Box, Typography } from '@mui/material';
-import { countMatchingCriteria } from '@notecove/shared';
+import { countMatchingCriteria, getFolderPathForNote } from '@notecove/shared';
+import type { FolderInfo } from '@notecove/shared';
 import { KanbanColumn, type KanbanColumnConfig, type KanbanTask } from './KanbanColumn';
+import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import type { TaskCache } from '../../types/electron';
 
 /** Board position entry from the database */
@@ -59,9 +61,17 @@ function mapTaskToKanbanTask(
   task: TaskCache,
   states: KanbanBoardProps['states'],
   projectSlugPrefix: string,
-  projectId: string
+  projectId: string,
+  folders: FolderInfo[],
+  getSdName: (sdId: string) => string | undefined,
+  activeSdId: string | null
 ): KanbanTask {
   const state = states.find((s) => s.id === task.stateId);
+
+  // Compute folder path (same logic as NotesListPanel's getNoteFolderPath)
+  const includeSdName = activeSdId != null && task.sdId !== activeSdId;
+  const sdName = includeSdName ? (getSdName(task.sdId) ?? task.sdId) : undefined;
+  const folderPath = getFolderPathForNote(task.folderId, sdName, folders);
 
   const mapped = {
     // TaskCardData fields
@@ -77,6 +87,7 @@ function mapTaskToKanbanTask(
     childCount: task.childCount ?? 0,
     modified: task.modified,
     isTerminal: state?.isTerminal ?? false,
+    folderPath,
     // Additional fields for drag
     taskId: task.id,
     projectId,
@@ -106,6 +117,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   console.log(
     `[KanbanBoard] Rendered with ${tasks.length} tasks, board: ${board.name}, selected: ${selectedTaskId?.substring(0, 8) ?? 'none'}`
   );
+
+  // Get folder context for folder path display
+  const { getSdName, getAllFolders } = useStorageDirectories();
+  const allFolders = useMemo(() => getAllFolders(), [getAllFolders]);
+
+  // Determine active SD from the first task (tasks in a project share the same SD)
+  const activeSdId = useMemo(() => {
+    const firstTask = tasks.find((t) => !t.deleted);
+    return firstTask?.sdId ?? null;
+  }, [tasks]);
 
   // Create a map of positions by taskId for quick lookup
   const positionsByTaskId = useMemo(() => {
@@ -141,7 +162,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         // Find column by stateId
         const column = board.columns.find((c) => c.stateId === task.stateId);
         if (column) {
-          const kanbanTask = mapTaskToKanbanTask(task, states, projectSlugPrefix, projectId);
+          const kanbanTask = mapTaskToKanbanTask(
+            task,
+            states,
+            projectSlugPrefix,
+            projectId,
+            allFolders,
+            getSdName,
+            activeSdId
+          );
           console.log(
             `[KanbanBoard] Adding task ${task.id.substring(0, 8)}... to column "${column.name}" (stateId: ${column.stateId})`
           );
@@ -159,7 +188,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           // Task has an explicit position - use it
           const column = board.columns.find((c) => c.id === explicitPosition.columnId);
           if (column) {
-            const kanbanTask = mapTaskToKanbanTask(task, states, projectSlugPrefix, projectId);
+            const kanbanTask = mapTaskToKanbanTask(
+              task,
+              states,
+              projectSlugPrefix,
+              projectId,
+              allFolders,
+              getSdName,
+              activeSdId
+            );
             result[column.id]?.push(kanbanTask);
             continue; // Skip filter matching
           }
@@ -191,7 +228,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         }
 
         if (bestColumn && bestScore >= 0) {
-          const kanbanTask = mapTaskToKanbanTask(task, states, projectSlugPrefix, projectId);
+          const kanbanTask = mapTaskToKanbanTask(
+            task,
+            states,
+            projectSlugPrefix,
+            projectId,
+            allFolders,
+            getSdName,
+            activeSdId
+          );
           result[bestColumn.id]?.push(kanbanTask);
         }
       }
@@ -228,6 +273,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     projectSlugPrefix,
     projectId,
     positionsByTaskId,
+    allFolders,
+    getSdName,
+    activeSdId,
   ]);
 
   // Handle task drop on column (from cross-column drop)

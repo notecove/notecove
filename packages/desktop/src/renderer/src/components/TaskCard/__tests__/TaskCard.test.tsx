@@ -205,4 +205,35 @@ describe('TaskCard', () => {
     const title = screen.getByText('Fix the login flow bug');
     expect(title).toHaveStyle('text-decoration: none');
   });
+
+  describe('folder path', () => {
+    it('renders folder path with folder icon when folderPath is provided', () => {
+      const task = createMockTask({ folderPath: 'Projects / Work' });
+      render(<TaskCard task={task} />);
+
+      expect(screen.getByText('Projects / Work')).toBeInTheDocument();
+      expect(screen.getByTestId('FolderIcon')).toBeInTheDocument();
+    });
+
+    it('does not render folder path when folderPath is null', () => {
+      const task = createMockTask({ folderPath: null });
+      render(<TaskCard task={task} />);
+
+      expect(screen.queryByTestId('FolderIcon')).not.toBeInTheDocument();
+    });
+
+    it('does not render folder path when folderPath is undefined', () => {
+      const task = createMockTask();
+      render(<TaskCard task={task} />);
+
+      expect(screen.queryByTestId('FolderIcon')).not.toBeInTheDocument();
+    });
+
+    it('renders SD name in folder path for cross-SD tasks', () => {
+      const task = createMockTask({ folderPath: 'Work SD / Projects / Q1' });
+      render(<TaskCard task={task} />);
+
+      expect(screen.getByText('Work SD / Projects / Q1')).toBeInTheDocument();
+    });
+  });
 });

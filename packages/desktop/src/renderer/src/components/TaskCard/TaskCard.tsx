@@ -7,7 +7,11 @@
 
 import React from 'react';
 import { Box, Typography, Chip, Tooltip } from '@mui/material';
-import { Warning as BlockedIcon, SubdirectoryArrowRight as ChildIcon } from '@mui/icons-material';
+import {
+  Warning as BlockedIcon,
+  SubdirectoryArrowRight as ChildIcon,
+  Folder as FolderIcon,
+} from '@mui/icons-material';
 import { PriorityIndicator } from './PriorityIndicator';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, TASK_COLORS } from '@notecove/shared';
 import type { TaskPriority, TaskColor } from '@notecove/shared';
@@ -29,6 +33,8 @@ export interface TaskCardData {
   modified: number;
   /** Whether the task is in a terminal/completed state */
   isTerminal: boolean;
+  /** Folder path for display (e.g., "Projects / Work" or "SD Name / Folder") */
+  folderPath?: string | null;
 }
 
 interface TaskCardProps {
@@ -214,6 +220,36 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       >
         {task.title || 'Untitled Task'}
       </Typography>
+
+      {/* Folder path */}
+      {task.folderPath && (
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.5,
+            mb: 0.5,
+          }}
+        >
+          <FolderIcon
+            sx={{
+              fontSize: '0.875rem',
+              color: 'text.secondary',
+            }}
+          />
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {task.folderPath}
+          </Typography>
+        </Box>
+      )}
 
       {/* Footer: Priority and modified time */}
       <Box

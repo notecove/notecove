@@ -1418,10 +1418,12 @@ function App(): React.ReactElement {
     return (
       <ThemeProvider theme={theme}>
         <CssBaseline />
-        <DndProvider backend={HTML5Backend}>
-          <TaskDragLayer />
-          <ProjectWindow projectId={projectWindowId} />
-        </DndProvider>
+        <StorageDirectoryProvider>
+          <DndProvider backend={HTML5Backend}>
+            <TaskDragLayer />
+            <ProjectWindow projectId={projectWindowId} />
+          </DndProvider>
+        </StorageDirectoryProvider>
       </ThemeProvider>
     );
   }

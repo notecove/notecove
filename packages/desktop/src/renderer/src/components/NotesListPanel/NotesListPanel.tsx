@@ -620,7 +620,12 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                     {filteredTasks.map((task) => (
                       <Box key={task.id} sx={{ mb: 1 }}>
                         <DraggableTaskCard
-                          task={{ ...task, sdId: task.sdId, folderId: task.folderId }}
+                          task={{
+                            ...task,
+                            sdId: task.sdId,
+                            folderId: task.folderId,
+                            folderPath: getNoteFolderPath(task.folderId, task.sdId),
+                          }}
                           selected={selectedTaskId === task.id}
                           onClick={() => {
                             handleTaskClick(task);

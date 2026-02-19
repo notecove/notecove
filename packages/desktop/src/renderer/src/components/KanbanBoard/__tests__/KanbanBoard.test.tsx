@@ -10,6 +10,16 @@ import { KanbanBoard } from '../KanbanBoard';
 import type { KanbanColumnConfig } from '../KanbanColumn';
 import type { TaskCache } from '../../../types/electron';
 
+// Mock useStorageDirectories hook
+const mockGetSdName = jest.fn().mockReturnValue(undefined);
+const mockGetAllFolders = jest.fn().mockReturnValue([]);
+jest.mock('../../../contexts/StorageDirectoryContext', () => ({
+  useStorageDirectories: () => ({
+    getSdName: mockGetSdName,
+    getAllFolders: mockGetAllFolders,
+  }),
+}));
+
 // Wrapper component with DndProvider
 const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <DndProvider backend={HTML5Backend}>{children}</DndProvider>
@@ -62,6 +72,8 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   id: MOCK_UUIDS.task1,
   projectId: MOCK_UUIDS.project,
   title: 'Test Task',
+  sdId: 'default-sd',
+  folderId: null,
   stateId: MOCK_UUIDS.state1,
   priority: 3,
   typeName: null,
@@ -70,9 +82,17 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   childCount: 0,
   modified: Date.now(),
   deleted: false,
+  pinned: false,
+  created: Date.now(),
   parentTaskId: null,
-  description: null,
+  position: null,
+  listPosition: null,
+  contentPreview: '',
+  stateName: 'To Do',
+  stateColor: '#888888',
+  isTerminal: false,
   typeId: null,
+  projectSlugPrefix: 'proj',
   ...overrides,
 });
 
@@ -228,6 +248,55 @@ describe('KanbanBoard', () => {
 
     // All three columns should show "No tasks"
     expect(screen.getAllByText('No tasks')).toHaveLength(3);
+  });
+
+  describe('folder path display', () => {
+    it('displays folder path on task cards when folder data is available', () => {
+      mockGetAllFolders.mockReturnValue([
+        { id: 'folder-1', name: 'Projects', parentId: null },
+        { id: 'folder-2', name: 'Work', parentId: 'folder-1' },
+      ]);
+
+      const tasks = [
+        createMockTask({
+          id: MOCK_UUIDS.task1,
+          title: 'Task with folder',
+          stateId: MOCK_UUIDS.state1,
+          folderId: 'folder-2',
+        }),
+      ];
+
+      render(
+        <DndWrapper>
+          <KanbanBoard {...defaultProps} tasks={tasks} />
+        </DndWrapper>
+      );
+
+      expect(screen.getByText('Task with folder')).toBeInTheDocument();
+      expect(screen.getByText('Projects / Work')).toBeInTheDocument();
+    });
+
+    it('does not display folder path for root tasks', () => {
+      mockGetAllFolders.mockReturnValue([]);
+
+      const tasks = [
+        createMockTask({
+          id: MOCK_UUIDS.task1,
+          title: 'Root task',
+          stateId: MOCK_UUIDS.state1,
+          folderId: null,
+        }),
+      ];
+
+      render(
+        <DndWrapper>
+          <KanbanBoard {...defaultProps} tasks={tasks} />
+        </DndWrapper>
+      );
+
+      expect(screen.getByText('Root task')).toBeInTheDocument();
+      expect(screen.queryByTestId('FolderIcon')).not.toBeInTheDocument();
+    });
   });
 
   describe('custom boards with filters', () => {

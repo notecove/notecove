@@ -288,6 +288,61 @@ describe('NotesListPanel - Task Integration', () => {
     unmount();
   });
 
+  it('should display folder path on task cards', async () => {
+    jest.useRealTimers();
+
+    // Use folder-789 which is "Work" under "Projects" (folder-123) in test-utils mock
+    const taskInFolder = {
+      ...mockTask,
+      folderId: 'folder-789',
+    };
+
+    mockElectronAPI.note.list.mockResolvedValue([]);
+    mockElectronAPI.task.list.mockResolvedValue([taskInFolder]);
+
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder-789" />, {
+      wrapper: TestWrapper,
+    });
+
+    // Wait for task to load
+    await waitFor(() => {
+      expect(screen.getByText('Test Task')).toBeInTheDocument();
+    });
+
+    // Should show folder path "Projects / Work" (folder-789 is child of folder-123)
+    await waitFor(() => {
+      expect(screen.getByText('Projects / Work')).toBeInTheDocument();
+    });
+
+    unmount();
+  });
+
+  it('should not display folder path for tasks in root folder', async () => {
+    jest.useRealTimers();
+
+    const taskInRoot = {
+      ...mockTask,
+      folderId: null,
+    };
+
+    mockElectronAPI.note.list.mockResolvedValue([]);
+    mockElectronAPI.task.list.mockResolvedValue([taskInRoot]);
+
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+      wrapper: TestWrapper,
+    });
+
+    // Wait for task to load
+    await waitFor(() => {
+      expect(screen.getByText('Test Task')).toBeInTheDocument();
+    });
+
+    // Should NOT show a folder icon since task is at root in active SD
+    expect(screen.queryByTestId('FolderIcon')).not.toBeInTheDocument();
+
+    unmount();
+  });
+
   it('should show divider between notes and tasks', async () => {
     jest.useRealTimers();
 
