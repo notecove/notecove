@@ -200,7 +200,7 @@ export function parseAutocompleteQuery(query: string): {
   headingQuery: string;
 } {
   // Check if we're in pending heading mode
-  const markerIndex = query.indexOf(HEADING_MODE_MARKER);
+  const markerIndex = query.lastIndexOf(HEADING_MODE_MARKER);
   if (markerIndex !== -1 && pendingNoteSelection) {
     const headingQuery = query.substring(markerIndex + 1);
     return {

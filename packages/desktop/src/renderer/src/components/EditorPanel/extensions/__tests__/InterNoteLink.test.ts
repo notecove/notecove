@@ -10,7 +10,12 @@
 
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { findDoubleBracketMatch, parseAutocompleteQuery } from '../InterNoteLink';
+import {
+  findDoubleBracketMatch,
+  parseAutocompleteQuery,
+  setPendingNoteSelection,
+  clearPendingNoteSelection,
+} from '../InterNoteLink';
 
 describe('InterNoteLink - findDoubleBracketMatch', () => {
   let editor: Editor;
@@ -282,6 +287,49 @@ describe('InterNoteLink - parseAutocompleteQuery', () => {
       const result = parseAutocompleteQuery('My Note →intro');
       // Without pendingNoteSelection set, this falls through to note mode
       expect(result.mode).toBe('note');
+    });
+
+    describe('with pendingNoteSelection set', () => {
+      afterEach(() => {
+        clearPendingNoteSelection();
+      });
+
+      it('should return pendingHeading mode with correct headingQuery', () => {
+        setPendingNoteSelection({ noteId: 'note-123', noteTitle: 'My Note' });
+        const result = parseAutocompleteQuery('My Note →intro');
+        expect(result.mode).toBe('pendingHeading');
+        expect(result.noteId).toBe('note-123');
+        expect(result.noteTitle).toBe('My Note');
+        expect(result.headingQuery).toBe('intro');
+      });
+
+      it('should handle note titles containing → character', () => {
+        setPendingNoteSelection({ noteId: 'note-456', noteTitle: 'Deployment → Steps' });
+        // When user selects "Deployment → Steps" and types "intro":
+        // The editor inserts: [[Deployment → Steps →intro
+        // The query (after [[) is: "Deployment → Steps →intro"
+        const result = parseAutocompleteQuery('Deployment → Steps →intro');
+        expect(result.mode).toBe('pendingHeading');
+        expect(result.noteId).toBe('note-456');
+        expect(result.noteTitle).toBe('Deployment → Steps');
+        expect(result.headingQuery).toBe('intro');
+      });
+
+      it('should handle note titles with multiple → characters', () => {
+        setPendingNoteSelection({ noteId: 'note-789', noteTitle: 'A → B → C' });
+        const result = parseAutocompleteQuery('A → B → C →setup');
+        expect(result.mode).toBe('pendingHeading');
+        expect(result.noteId).toBe('note-789');
+        expect(result.headingQuery).toBe('setup');
+      });
+
+      it('should return empty headingQuery when no text after marker', () => {
+        setPendingNoteSelection({ noteId: 'note-456', noteTitle: 'Deployment → Steps' });
+        // User just entered heading mode, hasn't typed anything yet
+        const result = parseAutocompleteQuery('Deployment → Steps →');
+        expect(result.mode).toBe('pendingHeading');
+        expect(result.headingQuery).toBe('');
+      });
     });
   });
 });

@@ -20,9 +20,16 @@ interface TaskDetailPanelProps {
   onTaskClick?: (taskId: string) => void;
   /** Callback when the panel should close (e.g., after deletion) */
   onClose?: () => void;
+  /** Callback when a note link is clicked (to navigate to the note) */
+  onNavigateToNote?: (noteId: string, headingId?: string) => void;
 }
 
-export function TaskDetailPanel({ taskId, onTaskClick, onClose }: TaskDetailPanelProps) {
+export function TaskDetailPanel({
+  taskId,
+  onTaskClick,
+  onClose,
+  onNavigateToNote,
+}: TaskDetailPanelProps) {
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -119,7 +126,12 @@ export function TaskDetailPanel({ taskId, onTaskClick, onClose }: TaskDetailPane
             overflow: 'hidden',
           }}
         >
-          <TipTapEditor key={task.id} noteId={task.id} onTaskClick={onTaskClick} />
+          <TipTapEditor
+            key={task.id}
+            noteId={task.id}
+            onTaskClick={onTaskClick}
+            {...(onNavigateToNote && { onNavigateToNote })}
+          />
         </Box>
 
         {/* Relationships section */}

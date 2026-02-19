@@ -2,8 +2,8 @@
 
 ## Automated Testing
 
-| Strategy                               | Tests                                                           | Status      |
-| -------------------------------------- | --------------------------------------------------------------- | ----------- |
+| Strategy                               | Tests                                                           | Status       |
+| -------------------------------------- | --------------------------------------------------------------- | ------------ |
 | Unit Tests (bridge write functions)    | `ios-bridge/__tests__/log-format-operations.test.ts`            | 🟩 Pass (10) |
 | Unit Tests (cross-platform round-trip) | `ios-bridge/__tests__/cross-platform-log-format.test.ts`        | 🟩 Pass (12) |
 | E2E (folder sync)                      | `ios-desktop-folder-sync.spec.ts`                               | 🟩 Pass (6)  |

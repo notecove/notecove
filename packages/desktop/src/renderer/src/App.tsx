@@ -73,6 +73,13 @@ function getUrlParam(name: string): string | null {
 const INITIAL_PROJECT_WINDOW_ID = getUrlParam('projectWindow');
 const IS_PROJECT_WINDOW = !!INITIAL_PROJECT_WINDOW_ID;
 
+/**
+ * Module-level constant: whether this window is a minimal (linked note) window.
+ * Minimal windows are created with an explicit noteId and should not restore
+ * the saved note from the previous session.
+ */
+const IS_MINIMAL_WINDOW = getUrlParam('minimal') === 'true';
+
 function App(): React.ReactElement {
   // Get windowId for per-window panel state
   const { windowId } = useWindowState();
@@ -803,9 +810,9 @@ function App(): React.ReactElement {
     );
   }, [hasSeenMiddlePaneTooltip, panelSizesLoaded]);
 
-  // Auto-select saved note on first load (not in project window mode)
+  // Auto-select saved note on first load (not in project/minimal window mode)
   useEffect(() => {
-    if (IS_PROJECT_WINDOW || projectWindowMode) return;
+    if (IS_PROJECT_WINDOW || projectWindowMode || IS_MINIMAL_WINDOW) return;
 
     let cancelled = false;
     const loadSavedNote = async (): Promise<void> => {
@@ -1656,6 +1663,7 @@ function App(): React.ReactElement {
                               <TaskDetailPanel
                                 taskId={selectedTaskId}
                                 onTaskClick={handleTaskSelect}
+                                onNavigateToNote={handleNavigateToNote}
                                 onClose={() => {
                                   setSelectedTaskId(null);
                                 }}

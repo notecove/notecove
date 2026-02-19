@@ -848,7 +848,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   }, [editor, readOnly, isLoading]);
 
   // Handle scroll/cursor state restoration and persistence
-  useEditorStateRestoration(noteId, editor, isLoading, editorContainerRef);
+  useEditorStateRestoration(noteId, editor, isLoading, editorContainerRef, pendingHeadingId);
 
   // Scroll to heading when pendingHeadingId is set and note has finished loading
   useEffect(() => {

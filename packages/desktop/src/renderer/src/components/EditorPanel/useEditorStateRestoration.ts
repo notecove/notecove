@@ -24,12 +24,14 @@ import { useNoteScrollPosition } from '../../hooks/useNoteScrollPosition';
  * @param editor - TipTap editor instance
  * @param isLoading - Whether the note is currently loading
  * @param editorContainerRef - Ref to the scrollable editor container
+ * @param pendingHeadingId - If set, skip scroll/cursor restoration (heading scroll takes priority)
  */
 export function useEditorStateRestoration(
   noteId: string | null,
   editor: Editor | null,
   isLoading: boolean,
-  editorContainerRef: RefObject<HTMLDivElement>
+  editorContainerRef: RefObject<HTMLDivElement>,
+  pendingHeadingId?: string
 ): void {
   // Window state hooks for session restoration
   const {
@@ -69,6 +71,10 @@ export function useEditorStateRestoration(
   // Load saved state when note loads (for session restoration or per-note persistence)
   useEffect(() => {
     if (!noteId || isLoading) return;
+
+    // Skip scroll/cursor restoration when navigating to a specific heading —
+    // the heading scroll effect in TipTapEditor takes priority
+    if (pendingHeadingId) return;
 
     // Only attempt restoration once per note (prevents duplicate loads for same note)
     if (lastRestoredNoteIdRef.current === noteId) return;

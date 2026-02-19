@@ -63,6 +63,15 @@ export function clearPendingNoteSelection(): void {
 }
 
 /**
+ * Set the pending note selection (for testing)
+ */
+export function setPendingNoteSelection(
+  selection: { noteId: string; noteTitle: string } | null
+): void {
+  pendingNoteSelection = selection;
+}
+
+/**
  * Clear the title cache for a specific note ID
  * This should be called when a note's title changes
  */
@@ -142,7 +151,7 @@ export function parseAutocompleteQuery(query: string): {
 } {
   // Check if we're in pending heading mode (user selected a note, now picking heading)
   // Format: "Note Title →query" where query is the heading search
-  const markerIndex = query.indexOf(HEADING_MODE_MARKER);
+  const markerIndex = query.lastIndexOf(HEADING_MODE_MARKER);
   if (markerIndex !== -1 && pendingNoteSelection) {
     const headingQuery = query.substring(markerIndex + 1);
     return {

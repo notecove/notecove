@@ -24,6 +24,15 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const hasLoadedInitialViewMode = React.useRef(false);
 
+  // Open a note in a new minimal window (project windows don't have a note editor pane)
+  const handleNavigateToNote = useCallback((noteId: string, headingId?: string) => {
+    void window.electronAPI.testing.createWindow({
+      noteId,
+      ...(headingId && { headingId }),
+      minimal: true,
+    });
+  }, []);
+
   // Separate split widths for Kanban and List views
   const [kanbanSplitWidth, setKanbanSplitWidth] = useState(400);
   const [listSplitWidth, setListSplitWidth] = useState(700); // 50/50 default for list view
@@ -169,6 +178,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
             <TaskDetailPanel
               taskId={selectedTaskId}
               onTaskClick={handleTaskSelect}
+              onNavigateToNote={handleNavigateToNote}
               onClose={() => handleTaskSelect(null)}
             />
           ) : (
