@@ -13,6 +13,12 @@
     "package.json",
     "node_modules/**/*"
   ],
+  "asarUnpack": [
+    "node_modules/**/*.node",
+    "node_modules/**/*.dylib",
+    "node_modules/**/*.so",
+    "node_modules/**/*.dll"
+  ],
   "extraResources": [
     {
       "from": "resources",
@@ -32,6 +38,7 @@
     }
   ],
   "mac": {
+    "x64ArchFiles": "Contents/Resources/app.asar.unpacked/**",
     "category": "public.app-category.productivity",
     "target": [
       {
