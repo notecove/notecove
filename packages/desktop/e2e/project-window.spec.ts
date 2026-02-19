@@ -655,6 +655,61 @@ test.describe('Project Window Persistence', () => {
     }
   });
 
+  test('should purge archived project and free slug for reuse', async () => {
+    const sdId = await getSdId();
+    const project = await createProject(sdId, 'Purge Test Project', 'PURG');
+
+    // Wait for board to be created
+    await waitForBoards(project.id);
+
+    // Create some tasks in the project
+    await createTask(project.id, 'Purge Task 1');
+    await createTask(project.id, 'Purge Task 2');
+    await createTask(project.id, 'Purge Task 3');
+
+    // Archive the project first (required before purge)
+    await page.evaluate(async (projectId) => {
+      await (
+        window as unknown as {
+          electronAPI: { project: { delete: (id: string) => Promise<void> } };
+        }
+      ).electronAPI.project.delete(projectId);
+    }, project.id);
+
+    await page.waitForTimeout(500);
+
+    // Purge the archived project
+    const deletedCount = await page.evaluate(async (projectId) => {
+      return (
+        window as unknown as {
+          electronAPI: { project: { purge: (id: string) => Promise<number> } };
+        }
+      ).electronAPI.project.purge(projectId);
+    }, project.id);
+
+    expect(deletedCount).toBe(3);
+
+    // Wait for CRDT sync to complete (purged projects are excluded from DB sync)
+    await page.waitForTimeout(2000);
+
+    // Verify the project is completely gone (not just archived)
+    const projectAfterPurge = await page.evaluate(async (projectId) => {
+      return (
+        window as unknown as {
+          electronAPI: {
+            project: { get: (id: string) => Promise<unknown | null> };
+          };
+        }
+      ).electronAPI.project.get(projectId);
+    }, project.id);
+
+    expect(projectAfterPurge).toBeNull();
+
+    // Verify the slug is reusable by creating a new project with the same slug
+    const newProject = await createProject(sdId, 'Reused Slug Project', 'PURG');
+    expect(newProject.slugPrefix).toBe('PURG');
+  });
+
   test('should close project window when project is archived', async () => {
     const sdId = await getSdId();
     const project = await createProject(sdId, 'Archive Test Project', 'ARCHP');

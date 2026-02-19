@@ -157,6 +157,15 @@ export interface CRDTManager {
   syncProjectsToCache(sdId: string): Promise<void>;
 
   /**
+   * Set the deletion logger callback for cross-instance purge discovery.
+   * When syncProjectsToDb encounters a purged project, it records tombstones
+   * for the project's tasks before deleting them.
+   */
+  setDeletionLoggerCallback(
+    callback: (sdId: string) => import('@notecove/shared').DeletionLogger | undefined
+  ): void;
+
+  /**
    * Set the activity logger for a specific SD
    * @param sdId Storage Directory ID
    * @param logger Activity logger instance

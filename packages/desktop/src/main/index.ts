@@ -705,6 +705,9 @@ void app.whenReady().then(async () => {
     // Initialize polling group for tier 2 persistent polling
     sdWatcherManager.initPollingGroup();
 
+    // Wire deletion logger into CRDTManager for cross-instance purge discovery
+    crdtManager.setDeletionLoggerCallback((sdId) => sdWatcherManager?.getDeletionLogger(sdId));
+
     // Handler for when new SD is created (for IPC)
     const handleNewStorageDir = async (sdId: string, sdPath: string): Promise<void> => {
       if (!database) {

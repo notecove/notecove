@@ -28,6 +28,7 @@ import {
   Collapse,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
+import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import RestoreIcon from '@mui/icons-material/Restore';
 import AddIcon from '@mui/icons-material/Add';
 import FolderIcon from '@mui/icons-material/Folder';
@@ -51,6 +52,9 @@ export const ProjectsSettings: React.FC = () => {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<ProjectCache | null>(null);
+  const [purgeDialogOpen, setPurgeDialogOpen] = useState(false);
+  const [projectToPurge, setProjectToPurge] = useState<ProjectCache | null>(null);
+  const [purging, setPurging] = useState(false);
   const [expandedSds, setExpandedSds] = useState<Set<string>>(new Set());
   const [selectedProject, setSelectedProject] = useState<ProjectCache | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
@@ -129,6 +133,28 @@ export const ProjectsSettings: React.FC = () => {
       setError('Failed to restore project');
     }
   }, []);
+
+  const handlePurgeClick = useCallback((project: ProjectCache) => {
+    setProjectToPurge(project);
+    setPurgeDialogOpen(true);
+  }, []);
+
+  const handlePurgeConfirm = useCallback(async () => {
+    if (!projectToPurge) return;
+
+    try {
+      setError(null);
+      setPurging(true);
+      await window.electronAPI.project.purge(projectToPurge.id);
+      setPurgeDialogOpen(false);
+      setProjectToPurge(null);
+    } catch (err) {
+      console.error('Failed to purge project:', err);
+      setError('Failed to purge project');
+    } finally {
+      setPurging(false);
+    }
+  }, [projectToPurge]);
 
   const handleProjectClick = useCallback((project: ProjectCache) => {
     setSelectedProject(project);
@@ -287,16 +313,29 @@ export const ProjectsSettings: React.FC = () => {
                           <ListItemSecondaryAction>
                             <Box display="flex" gap={0.5}>
                               {project.deleted ? (
-                                <IconButton
-                                  edge="end"
-                                  aria-label="restore"
-                                  onClick={() => {
-                                    void handleRestore(project);
-                                  }}
-                                  size="small"
-                                >
-                                  <RestoreIcon />
-                                </IconButton>
+                                <>
+                                  <IconButton
+                                    edge="end"
+                                    aria-label="restore"
+                                    onClick={() => {
+                                      void handleRestore(project);
+                                    }}
+                                    size="small"
+                                  >
+                                    <RestoreIcon />
+                                  </IconButton>
+                                  <IconButton
+                                    edge="end"
+                                    aria-label="purge"
+                                    onClick={() => {
+                                      handlePurgeClick(project);
+                                    }}
+                                    size="small"
+                                    color="error"
+                                  >
+                                    <DeleteForeverIcon />
+                                  </IconButton>
+                                </>
                               ) : (
                                 <>
                                   <IconButton
@@ -375,6 +414,48 @@ export const ProjectsSettings: React.FC = () => {
             variant="contained"
           >
             Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Purge Project Confirmation Dialog */}
+      <Dialog
+        open={purgeDialogOpen}
+        onClose={() => {
+          if (!purging) {
+            setPurgeDialogOpen(false);
+          }
+        }}
+      >
+        <DialogTitle>Permanently Purge Project?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Are you sure you want to permanently purge &quot;{projectToPurge?.name}&quot;?
+          </Typography>
+          <Alert severity="error" sx={{ mt: 2 }}>
+            This will permanently delete all {projectToPurge?.taskCount ?? 0} task
+            {projectToPurge?.taskCount !== 1 ? 's' : ''} in this project and remove the project
+            entirely. This action cannot be undone.
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              setPurgeDialogOpen(false);
+            }}
+            disabled={purging}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={() => {
+              void handlePurgeConfirm();
+            }}
+            color="error"
+            variant="contained"
+            disabled={purging}
+          >
+            {purging ? 'Purging...' : 'Purge Permanently'}
           </Button>
         </DialogActions>
       </Dialog>

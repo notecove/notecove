@@ -1231,6 +1231,16 @@ export class CRDTManagerImpl implements CRDTManager {
   }
 
   /**
+   * Set deletion logger callback for cross-instance purge discovery.
+   * Must be called after CRDTManager is created and sdWatcherManager is available.
+   */
+  setDeletionLoggerCallback(
+    callback: (sdId: string) => import('@notecove/shared').DeletionLogger | undefined
+  ): void {
+    this.projectsManager.setDeletionLoggerCallback(callback);
+  }
+
+  /**
    * Check if an ID is a task (by querying the tasks table)
    * @param id Item ID (could be note or task)
    * @returns true if the ID is a task, false otherwise

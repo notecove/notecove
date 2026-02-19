@@ -7,17 +7,30 @@
 
 import * as Y from 'yjs';
 import { ProjectsDoc } from '@shared/crdt';
+import { getShardedPath } from '@notecove/shared';
 import type { AppendLogManager, ActivityLogger } from '@shared/storage';
+import type { DeletionLogger } from '@notecove/shared';
 import type { SqliteDatabase } from '../database/database';
+import type { ProjectRepository } from '../database/project-repository';
 
 export class ProjectsManager {
   private projectsDocs = new Map<string, ProjectsDoc>();
+  private getDeletionLogger?: (sdId: string) => DeletionLogger | undefined;
 
   constructor(
     private storageManager: AppendLogManager,
     private database: SqliteDatabase | undefined,
     private getActivityLogger: (sdId: string) => ActivityLogger | undefined
   ) {}
+
+  /**
+   * Set the deletion logger callback for cross-instance purge discovery.
+   * When syncProjectsToDb encounters a purged project, it needs to record
+   * tombstones for its tasks before deleting them.
+   */
+  setDeletionLoggerCallback(callback: (sdId: string) => DeletionLogger | undefined): void {
+    this.getDeletionLogger = callback;
+  }
 
   /**
    * Load projects doc for an SD (async - waits for data to load from disk)
@@ -155,6 +168,12 @@ export class ProjectsManager {
       const boardRepo = this.database.getBoardRepository();
 
       for (const project of projects) {
+        // Purged projects should not exist in SQLite — permanently delete tasks and hard-delete project
+        if (project.purged) {
+          await this.handlePurgedProjectDiscovery(sdId, project.id, projectRepo);
+          continue;
+        }
+
         // Upsert project directly via SQL (bypass validation since CRDT is source of truth)
         const db = this.database.getAdapter();
         await db.exec(
@@ -193,6 +212,82 @@ export class ProjectsManager {
       }
     } catch (error) {
       console.error(`Failed to sync projects to DB for ${sdId}:`, error);
+    }
+  }
+
+  /**
+   * Handle discovery of a purged project during CRDT-to-DB sync.
+   * Permanently deletes all local tasks (tombstone + file + DB) and hard-deletes the project.
+   * This is the cross-instance discovery path — another instance purged the project,
+   * and we see the purged flag when syncing the ProjectsDoc CRDT.
+   */
+  private async handlePurgedProjectDiscovery(
+    sdId: string,
+    projectId: string,
+    projectRepo: ProjectRepository
+  ): Promise<void> {
+    console.log(
+      `[ProjectsManager] Discovered purged project ${projectId} in SD ${sdId}, cleaning up locally`
+    );
+
+    try {
+      // Get all task IDs for this project from the local DB
+      const taskIds = await projectRepo.getTaskIdsForProject(projectId);
+
+      if (taskIds.length > 0) {
+        console.log(
+          `[ProjectsManager] Permanently deleting ${taskIds.length} tasks for purged project ${projectId}`
+        );
+
+        const deletionLogger = this.getDeletionLogger?.(sdId);
+
+        for (const taskId of taskIds) {
+          try {
+            // Record tombstone in deletion log (empty vector clock — originating instance
+            // already wrote proper tombstones, this is a belt-and-suspenders measure)
+            if (deletionLogger) {
+              await deletionLogger.recordDeletionWithVectorClock('task', taskId, Date.now(), {});
+            }
+
+            // Delete CRDT files from disk
+            const sd = await this.database!.getStorageDir(sdId);
+            if (sd) {
+              const path = await import('path');
+              const fs = await import('fs/promises');
+              const shardedRelativePath = getShardedPath('tasks', taskId);
+              const taskDir = path.join(sd.path, shardedRelativePath.slice(0, -1));
+              try {
+                await fs.rm(taskDir, { recursive: true, force: true });
+              } catch {
+                // File may already be deleted — that's fine
+              }
+            }
+
+            // Hard-delete from database
+            const taskRepo = this.database!.getTaskRepository();
+            await taskRepo.hardDeleteTask(taskId);
+          } catch (err) {
+            console.error(
+              `[ProjectsManager] Failed to permanently delete task ${taskId} during purge discovery:`,
+              err
+            );
+            // Continue with other tasks
+          }
+        }
+
+        console.log(
+          `[ProjectsManager] Permanently deleted ${taskIds.length} tasks for purged project ${projectId}`
+        );
+      }
+
+      // Hard-delete the project from SQLite
+      await projectRepo.hardDeleteProject(projectId);
+      console.log(`[ProjectsManager] Hard-deleted purged project ${projectId} from local database`);
+    } catch (error) {
+      console.error(
+        `[ProjectsManager] Failed to handle purged project discovery for ${projectId}:`,
+        error
+      );
     }
   }
 

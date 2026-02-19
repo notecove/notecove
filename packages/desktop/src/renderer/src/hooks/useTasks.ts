@@ -900,11 +900,18 @@ export function useProjects(includeDeleted = false) {
       }
     });
 
+    const cleanupPurged = window.electronAPI.project.onPurged?.((data) => {
+      if (isActive) {
+        setProjects((prev) => prev.filter((p) => p.id !== data.projectId));
+      }
+    });
+
     return () => {
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
       cleanupDeleted();
+      cleanupPurged?.();
     };
   }, [includeDeleted]);
 

@@ -1091,6 +1091,7 @@ declare global {
         ) => Promise<ProjectCache>;
         delete: (projectId: string) => Promise<void>;
         restore: (projectId: string) => Promise<ProjectCache>;
+        purge: (projectId: string) => Promise<number>;
         list: (includeDeleted?: boolean) => Promise<ProjectCache[]>;
         listBySd: (sdId: string, includeDeleted?: boolean) => Promise<ProjectCache[]>;
         getStates: (projectId: string) => Promise<StateConfig[]>;
@@ -1148,6 +1149,9 @@ declare global {
         onDeleted: (callback: (data: { projectId: string; sdId: string }) => void) => () => void;
         onRestored: (
           callback: (data: { project: ProjectCache; sdId: string }) => void
+        ) => () => void;
+        onPurged: (
+          callback: (data: { projectId: string; sdId: string; deletedTaskCount: number }) => void
         ) => () => void;
         onStateAdded: (
           callback: (data: { projectId: string; state: StateConfig }) => void

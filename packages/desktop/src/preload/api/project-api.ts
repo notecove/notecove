@@ -47,6 +47,9 @@ export const projectApi = {
   restore: (projectId: UUID): Promise<ProjectCache> =>
     ipcRenderer.invoke('project:restore', projectId) as Promise<ProjectCache>,
 
+  purge: (projectId: UUID): Promise<number> =>
+    ipcRenderer.invoke('project:purge', projectId) as Promise<number>,
+
   // Query operations
   list: (includeDeleted?: boolean): Promise<ProjectCache[]> =>
     ipcRenderer.invoke('project:list', includeDeleted) as Promise<ProjectCache[]>,
@@ -187,6 +190,21 @@ export const projectApi = {
     ipcRenderer.on('project:restored', listener);
     return () => {
       ipcRenderer.removeListener('project:restored', listener);
+    };
+  },
+
+  onPurged: (
+    callback: (data: { projectId: UUID; sdId: UUID; deletedTaskCount: number }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { projectId: UUID; sdId: UUID; deletedTaskCount: number }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:purged', listener);
+    return () => {
+      ipcRenderer.removeListener('project:purged', listener);
     };
   },
 
