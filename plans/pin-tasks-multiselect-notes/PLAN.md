@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Pin Tasks + Task Multiselect
 
-**Overall Progress:** `45%` (Steps 1-5 of 11 complete)
+**Overall Progress:** `55%` (Steps 1-6 of 11 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -80,11 +80,13 @@ Three features:
   - [x] ✅ All 52 EditorPanel + note-query tests pass
   - [x] ✅ Update PLAN.md
 
-- [ ] 🟥 **Step 6: E2E tests for pinning**
-  - [ ] 🟥 E2E test: Pin/unpin task from context menu — verify icon appears and task moves to top of list
-  - [ ] 🟥 E2E test: Pin/unpin task from task detail panel header
-  - [ ] 🟥 E2E test: Pin/unpin note from editor breadcrumb
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ **Step 6: E2E tests for pinning**
+  - [x] ✅ E2E test: Pin/unpin task from context menu — verify icon appears, "Unpin" shows after pin, and pinned task moves to top of list
+  - [x] ✅ E2E test: Pin/unpin task from task detail panel header — toggle button label changes, pin icon appears/disappears on card
+  - [x] ✅ E2E test: Pin/unpin note from editor breadcrumb — toggle button label changes
+  - [x] ✅ E2E test: Pinned note moves to top of note list
+  - [x] ✅ All 6 E2E tests pass (file: `e2e/task-pin.spec.ts`)
+  - [x] ✅ Update PLAN.md
 
 ### Part B: Task Multiselect
 
