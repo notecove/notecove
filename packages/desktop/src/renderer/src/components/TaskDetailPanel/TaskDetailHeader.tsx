@@ -21,6 +21,8 @@ import {
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
+import PushPinIcon from '@mui/icons-material/PushPin';
+import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import type { TaskCache, ProjectCache } from '../../types/electron';
 
@@ -108,6 +110,12 @@ export function TaskDetailHeader({
     })();
   };
 
+  const handleTogglePin = () => {
+    window.electronAPI.task.togglePin(task.id).catch((err: unknown) => {
+      console.error('[TaskDetailHeader] Failed to toggle pin:', err);
+    });
+  };
+
   const handleDeleteClick = () => {
     setShowDeleteDialog(true);
   };
@@ -166,17 +174,35 @@ export function TaskDetailHeader({
           </Tooltip>
         </Box>
 
-        {/* Delete button */}
-        <Tooltip title="Delete task">
-          <IconButton
-            size="small"
-            onClick={handleDeleteClick}
-            aria-label="Delete task"
-            color="error"
-          >
-            <DeleteIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          {/* Pin toggle button */}
+          <Tooltip title={task.pinned ? 'Unpin task' : 'Pin task'}>
+            <IconButton
+              size="small"
+              onClick={handleTogglePin}
+              aria-label={task.pinned ? 'Unpin task' : 'Pin task'}
+              color={task.pinned ? 'primary' : 'default'}
+            >
+              {task.pinned ? (
+                <PushPinIcon fontSize="small" />
+              ) : (
+                <PushPinOutlinedIcon fontSize="small" />
+              )}
+            </IconButton>
+          </Tooltip>
+
+          {/* Delete button */}
+          <Tooltip title="Delete task">
+            <IconButton
+              size="small"
+              onClick={handleDeleteClick}
+              aria-label="Delete task"
+              color="error"
+            >
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
       </Box>
 
       {/* Project name */}

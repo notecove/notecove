@@ -77,10 +77,20 @@ export function useTask(taskId: string | null) {
       }
     });
 
+    // Subscribe to pin changes
+    const cleanupPinned = window.electronAPI.task.onPinned(
+      (data: { taskId: string; pinned: boolean }) => {
+        if (data.taskId === taskId && isActive) {
+          setTask((prev: TaskCache | null) => (prev ? { ...prev, pinned: data.pinned } : prev));
+        }
+      }
+    );
+
     return () => {
       isActive = false;
       cleanupUpdated();
       cleanupDeleted();
+      cleanupPinned();
     };
   }, [taskId]);
 
@@ -184,11 +194,25 @@ export function useFolderTasks(
       }
     });
 
+    const cleanupPinned = window.electronAPI.task.onPinned((data) => {
+      if (!isActive) return;
+      setTasks((prev) => {
+        const updated = prev.map((t) => (t.id === data.taskId ? { ...t, pinned: data.pinned } : t));
+        // Re-sort: pinned first, then by modified
+        updated.sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return b.modified - a.modified;
+        });
+        return updated;
+      });
+    });
+
     return () => {
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
       cleanupDeleted();
+      cleanupPinned();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folderId, tagFilterKey]);
@@ -278,11 +302,24 @@ export function useAllTasks(
       }
     });
 
+    const cleanupPinned = window.electronAPI.task.onPinned((data) => {
+      if (!isActive) return;
+      setTasks((prev) => {
+        const updated = prev.map((t) => (t.id === data.taskId ? { ...t, pinned: data.pinned } : t));
+        updated.sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return b.modified - a.modified;
+        });
+        return updated;
+      });
+    });
+
     return () => {
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
       cleanupDeleted();
+      cleanupPinned();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sdId, tagFilterKey]);
@@ -385,11 +422,19 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
       }
     });
 
+    const cleanupPinned = window.electronAPI.task.onPinned((data) => {
+      if (!isActive) return;
+      setTasks((prev) =>
+        prev.map((t) => (t.id === data.taskId ? { ...t, pinned: data.pinned } : t))
+      );
+    });
+
     return () => {
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
       cleanupDeleted();
+      cleanupPinned();
     };
     // Intentionally listing specific filter properties to avoid unnecessary re-fetches
     // eslint-disable-next-line react-hooks/exhaustive-deps

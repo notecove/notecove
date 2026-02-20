@@ -87,6 +87,7 @@ function mapTaskToKanbanTask(
     childCount: task.childCount ?? 0,
     modified: task.modified,
     isTerminal: state?.isTerminal ?? false,
+    pinned: task.pinned,
     folderPath,
     // Additional fields for drag
     taskId: task.id,
@@ -242,11 +243,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       }
     }
 
-    // Sort tasks in each column
+    // Sort tasks in each column (pinned tasks always float to top)
     for (const columnId in result) {
       if (board.boardType === 'custom') {
-        // For custom boards, sort by explicit position first, then by modified date
+        // For custom boards, sort by pinned first, then explicit position, then modified date
         result[columnId]?.sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
           const posA = positionsByTaskId.get(a.taskId);
           const posB = positionsByTaskId.get(b.taskId);
           // Tasks with positions come first, sorted by position
@@ -259,8 +261,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           return b.modified - a.modified;
         });
       } else {
-        // For state-based boards, sort by modified date (most recent first)
-        result[columnId]?.sort((a, b) => b.modified - a.modified);
+        // For state-based boards, sort by pinned first, then modified date (most recent first)
+        result[columnId]?.sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return b.modified - a.modified;
+        });
       }
     }
 

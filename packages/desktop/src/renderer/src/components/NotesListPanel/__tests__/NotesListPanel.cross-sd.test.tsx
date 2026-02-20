@@ -47,10 +47,12 @@ const mockElectronAPI = {
     list: jest.fn(),
     listForFolder: jest.fn(),
     listAll: jest.fn(),
+    togglePin: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onMoved: jest.fn().mockReturnValue(noop),
+    onPinned: jest.fn().mockReturnValue(noop),
   },
   tag: {
     getAll: jest.fn().mockResolvedValue([]),

@@ -13,6 +13,7 @@ import {
   updateTaskType,
   updateTaskColor,
   setTaskParent,
+  setTaskPinned,
   addBlockingTask,
   removeBlockingTask,
   addDiscoveredFromTask,
@@ -20,6 +21,7 @@ import {
   getTaskRelationships,
 } from '../task-operations.js';
 import { openNotes } from '../state.js';
+import { base64ToUint8Array } from '../utils.js';
 
 describe('Task Bridge Operations', () => {
   const TEST_SD_ID = 'test-sd-123';
@@ -595,6 +597,87 @@ describe('Task Bridge Operations', () => {
       // Should not throw
       const result = removeDiscoveredFromTask(TEST_TASK_ID, 'nonexistent-source');
       expect(result).toHaveProperty('updateBase64');
+    });
+  });
+
+  describe('setTaskPinned', () => {
+    beforeEach(() => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      const metadata: NoteMetadata = {
+        id: TEST_TASK_ID,
+        created: Date.now(),
+        modified: Date.now(),
+        sdId: TEST_SD_ID,
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: 'Test Task',
+        projectId: TEST_PROJECT_ID,
+        stateId: 'todo',
+        priority: 3,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        boardPositions: null,
+        listPosition: null,
+      };
+      noteDoc.initializeNote(metadata);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+    });
+
+    it('should set pinned to true and return delta update', () => {
+      const result = setTaskPinned(TEST_TASK_ID, true);
+
+      expect(result).toHaveProperty('updateBase64');
+      expect(typeof result.updateBase64).toBe('string');
+      expect(result.updateBase64.length).toBeGreaterThan(0);
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('pinned')).toBe(true);
+    });
+
+    it('should set pinned to false and return delta update', () => {
+      // First pin it
+      setTaskPinned(TEST_TASK_ID, true);
+      expect(openNotes.get(TEST_TASK_ID)!.metadata.get('pinned')).toBe(true);
+
+      // Then unpin it
+      const result = setTaskPinned(TEST_TASK_ID, false);
+
+      expect(result).toHaveProperty('updateBase64');
+      expect(typeof result.updateBase64).toBe('string');
+
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      expect(noteDoc.metadata.get('pinned')).toBe(false);
+    });
+
+    it('should update modified timestamp', () => {
+      const beforeModified = openNotes.get(TEST_TASK_ID)!.metadata.get('modified') as number;
+
+      setTaskPinned(TEST_TASK_ID, true);
+
+      const afterModified = openNotes.get(TEST_TASK_ID)!.metadata.get('modified') as number;
+      expect(afterModified).toBeGreaterThanOrEqual(beforeModified);
+    });
+
+    it('should throw error if task is not open', () => {
+      openNotes.clear();
+      expect(() => setTaskPinned(TEST_TASK_ID, true)).toThrow(
+        `Note ${TEST_TASK_ID} is not open`
+      );
+    });
+
+    it('should return a smaller update than full state encoding', () => {
+      // The delta encoding should be smaller than full state
+      const noteDoc = openNotes.get(TEST_TASK_ID)!;
+      const fullStateSize = Y.encodeStateAsUpdate(noteDoc.doc).length;
+
+      const result = setTaskPinned(TEST_TASK_ID, true);
+      const deltaSize = base64ToUint8Array(result.updateBase64).length;
+
+      // Delta should be smaller than full state (it only contains the pin change)
+      expect(deltaSize).toBeLessThan(fullStateSize);
     });
   });
 

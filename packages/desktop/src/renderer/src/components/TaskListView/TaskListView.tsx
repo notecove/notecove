@@ -179,8 +179,14 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
         sortFn = (a, b) => a.created - b.created;
     }
 
-    incompleteTasks.sort(sortFn);
-    completeTasks.sort(sortFn);
+    // Wrap sort function to always put pinned tasks first within each group
+    const pinnedSortFn = (a: TaskCache, b: TaskCache) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return sortFn(a, b);
+    };
+
+    incompleteTasks.sort(pinnedSortFn);
+    completeTasks.sort(pinnedSortFn);
 
     const result = [...incompleteTasks, ...completeTasks];
     console.log(

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { Box, Card, CardContent, Typography, Chip, IconButton } from '@mui/material';
-import { ArrowUpward, ArrowDownward } from '@mui/icons-material';
+import { ArrowUpward, ArrowDownward, PushPin as PushPinIcon } from '@mui/icons-material';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import type { TaskCache, StateConfig } from '../../types/electron';
 
@@ -70,7 +70,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
       >
         {/* Task content */}
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          {/* Slug and Title */}
+          {/* Slug, Pin, and Title */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
             <Typography
               variant="caption"
@@ -82,6 +82,14 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
             >
               {slug.short}
             </Typography>
+            {task.pinned && (
+              <PushPinIcon
+                sx={{
+                  fontSize: '0.875rem',
+                  color: 'primary.main',
+                }}
+              />
+            )}
             <Typography
               variant="body1"
               sx={{

@@ -151,4 +151,6 @@ export interface TaskAPI {
   onBlockerRemoved: (
     callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
   ) => () => void;
+  togglePin: (taskId: string) => Promise<void>;
+  onPinned: (callback: (data: { taskId: string; pinned: boolean }) => void) => () => void;
 }

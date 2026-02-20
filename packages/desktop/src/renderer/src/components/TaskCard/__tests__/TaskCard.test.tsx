@@ -20,6 +20,7 @@ const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => 
   childCount: 0,
   modified: Date.now() - 3600000, // 1 hour ago
   isTerminal: false,
+  pinned: false,
   ...overrides,
 });
 

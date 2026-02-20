@@ -59,6 +59,24 @@ export function useTaskContextMenu({ tasks, setError }: UseTaskContextMenuOption
     setTaskContextMenu(null);
   }, []);
 
+  // Handle toggle pin from menu
+  const handleTogglePinFromMenu = useCallback(() => {
+    if (!taskContextMenu) return;
+
+    const { taskId } = taskContextMenu;
+    handleTaskContextMenuClose();
+
+    window.electronAPI.task
+      .togglePin(taskId)
+      .then(() => {
+        console.log('[useTaskContextMenu] Task pin toggled:', taskId);
+      })
+      .catch((err: unknown) => {
+        console.error('[useTaskContextMenu] Failed to toggle pin:', err);
+        setError(err instanceof Error ? err.message : 'Failed to toggle pin');
+      });
+  }, [taskContextMenu, handleTaskContextMenuClose, setError]);
+
   // Handle delete task from menu
   const handleDeleteTaskFromMenu = useCallback(() => {
     if (taskContextMenu) {
@@ -163,6 +181,9 @@ export function useTaskContextMenu({ tasks, setError }: UseTaskContextMenuOption
     taskContextMenu,
     handleTaskContextMenu,
     handleTaskContextMenuClose,
+
+    // Pin toggle
+    handleTogglePinFromMenu,
 
     // Delete dialog
     taskDeleteDialogOpen,

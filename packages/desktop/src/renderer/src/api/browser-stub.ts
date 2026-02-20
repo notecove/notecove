@@ -467,6 +467,8 @@ export const browserApiStub: typeof window.electronAPI = {
     onPriorityChanged: stubEventSubscription,
     onBlockerAdded: stubEventSubscription,
     onBlockerRemoved: stubEventSubscription,
+    togglePin: notImplemented('task.togglePin'),
+    onPinned: stubEventSubscription,
     setBoardPosition: notImplemented('task.setBoardPosition'),
     removeBoardPosition: notImplemented('task.removeBoardPosition'),
     getBoardPositions: notImplemented('task.getBoardPositions'),

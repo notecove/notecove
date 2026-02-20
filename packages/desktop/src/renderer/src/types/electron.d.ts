@@ -1065,6 +1065,8 @@ declare global {
         onBlockerRemoved: (
           callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
         ) => () => void;
+        togglePin: (taskId: string) => Promise<void>;
+        onPinned: (callback: (data: { taskId: string; pinned: boolean }) => void) => () => void;
         setBoardPosition: (input: {
           taskId: string;
           projectId: string;

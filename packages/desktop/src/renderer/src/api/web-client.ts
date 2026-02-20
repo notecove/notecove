@@ -278,6 +278,7 @@ export const webClient: typeof window.electronAPI = {
         created: number;
         modified: number;
         deleted: boolean;
+        pinned: boolean;
       }>('GET', `/api/notes/${noteId}`);
 
       // Map API response to IPC format
@@ -289,6 +290,7 @@ export const webClient: typeof window.electronAPI = {
         createdAt: response.created,
         modifiedAt: response.modified,
         deleted: response.deleted,
+        pinned: response.pinned ?? false,
       };
     },
     updateTitle: async (noteId: string, title: string, contentText?: string) => {
@@ -1293,6 +1295,8 @@ export const webClient: typeof window.electronAPI = {
     onPriorityChanged: noopSubscription,
     onBlockerAdded: noopSubscription,
     onBlockerRemoved: noopSubscription,
+    togglePin: browserNotAvailable('task.togglePin'),
+    onPinned: noopSubscription,
     setBoardPosition: browserNotAvailable('task.setBoardPosition'),
     removeBoardPosition: browserNotAvailable('task.removeBoardPosition'),
     getBoardPositions: browserNotAvailable('task.getBoardPositions'),

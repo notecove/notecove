@@ -115,6 +115,9 @@ export const taskApi = {
   updatePriority: (taskId: UUID, priority: TaskPriority): Promise<TaskCache> =>
     ipcRenderer.invoke('task:updatePriority', taskId, priority) as Promise<TaskCache>,
 
+  togglePin: (taskId: UUID): Promise<void> =>
+    ipcRenderer.invoke('task:togglePin', taskId) as Promise<void>,
+
   // Relationships - Blockers
   addBlocker: (taskId: UUID, blockerTaskId: UUID): Promise<void> =>
     ipcRenderer.invoke('task:addBlocker', taskId, blockerTaskId) as Promise<void>,
@@ -288,6 +291,19 @@ export const taskApi = {
     ipcRenderer.on('task:blockerRemoved', listener);
     return () => {
       ipcRenderer.removeListener('task:blockerRemoved', listener);
+    };
+  },
+
+  onPinned: (callback: (data: { taskId: UUID; pinned: boolean }) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { taskId: UUID; pinned: boolean }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('task:pinned', listener);
+    return () => {
+      ipcRenderer.removeListener('task:pinned', listener);
     };
   },
 };

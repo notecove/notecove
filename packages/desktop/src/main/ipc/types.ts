@@ -84,6 +84,7 @@ export interface NoteMetadata {
   createdAt: number;
   modifiedAt: number;
   deleted: boolean;
+  pinned: boolean;
 }
 
 /**

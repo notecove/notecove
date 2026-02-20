@@ -202,6 +202,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     taskContextMenu,
     handleTaskContextMenu,
     handleTaskContextMenuClose,
+    handleTogglePinFromMenu: handleToggleTaskPinFromMenu,
     taskDeleteDialogOpen,
     handleDeleteTaskFromMenu,
     handleConfirmTaskDelete,
@@ -710,7 +711,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         open={taskContextMenu !== null}
         mouseX={taskContextMenu?.mouseX ?? 0}
         mouseY={taskContextMenu?.mouseY ?? 0}
+        isPinned={tasks.find((t) => t.id === taskContextMenu?.taskId)?.pinned ?? false}
         onClose={handleTaskContextMenuClose}
+        onTogglePin={handleToggleTaskPinFromMenu}
         onMoveTo={() => void handleMoveTaskFromMenu()}
         onDelete={handleDeleteTaskFromMenu}
       />

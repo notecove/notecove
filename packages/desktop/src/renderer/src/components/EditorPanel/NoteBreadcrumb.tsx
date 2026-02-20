@@ -4,9 +4,14 @@
  * Displays the full path to the current note: SD Name / Folder / Path / Note Title
  */
 
-import React, { useEffect, useState } from 'react';
-import { Box, Typography } from '@mui/material';
-import { Home as HomeIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Box, Typography, IconButton, Tooltip } from '@mui/material';
+import {
+  Home as HomeIcon,
+  ChevronRight as ChevronRightIcon,
+  PushPin as PushPinIcon,
+  PushPinOutlined as PushPinOutlinedIcon,
+} from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
 
 interface NoteBreadcrumbProps {
@@ -30,6 +35,7 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
 }) => {
   const [sdName, setSdName] = useState<string>('');
   const [folderPath, setFolderPath] = useState<string[]>([]);
+  const [pinned, setPinned] = useState<boolean>(false);
 
   // Fetch SD name
   useEffect(() => {
@@ -81,6 +87,47 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
       }
     })();
   }, [noteFolderId, noteSdId]);
+
+  // Fetch pinned state and subscribe to changes
+  useEffect(() => {
+    if (!noteId) {
+      setPinned(false);
+      return;
+    }
+
+    let isActive = true;
+
+    void (async () => {
+      try {
+        const metadata = await window.electronAPI.note.getMetadata(noteId);
+        if (isActive) {
+          setPinned(metadata.pinned);
+        }
+      } catch (err) {
+        console.error('[NoteBreadcrumb] Failed to fetch pinned state:', err);
+      }
+    })();
+
+    const cleanupPinned = window.electronAPI.note.onPinned(
+      (data: { noteId: string; pinned: boolean }) => {
+        if (data.noteId === noteId && isActive) {
+          setPinned(data.pinned);
+        }
+      }
+    );
+
+    return () => {
+      isActive = false;
+      cleanupPinned();
+    };
+  }, [noteId]);
+
+  const handleTogglePin = useCallback(() => {
+    if (!noteId) return;
+    window.electronAPI.note.togglePin(noteId).catch((err: unknown) => {
+      console.error('[NoteBreadcrumb] Failed to toggle pin:', err);
+    });
+  }, [noteId]);
 
   // Don't render if no note is selected
   if (!noteId) {
@@ -155,6 +202,26 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
           </Typography>
         </>
       )}
+
+      {/* Spacer */}
+      <Box sx={{ flex: 1 }} />
+
+      {/* Pin toggle */}
+      <Tooltip title={pinned ? 'Unpin note' : 'Pin note'}>
+        <IconButton
+          size="small"
+          onClick={handleTogglePin}
+          aria-label={pinned ? 'Unpin note' : 'Pin note'}
+          color={pinned ? 'primary' : 'default'}
+          sx={{ ml: 1 }}
+        >
+          {pinned ? (
+            <PushPinIcon sx={{ fontSize: 16 }} />
+          ) : (
+            <PushPinOutlinedIcon sx={{ fontSize: 16 }} />
+          )}
+        </IconButton>
+      </Tooltip>
     </Box>
   );
 };

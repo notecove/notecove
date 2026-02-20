@@ -12,7 +12,11 @@ Object.defineProperty(window, 'electronAPI', {
   value: {
     note: {
       updateTitle: jest.fn().mockResolvedValue(undefined),
-      getMetadata: jest.fn().mockResolvedValue({ deleted: false }),
+      getMetadata: jest.fn().mockResolvedValue({ deleted: false, pinned: false }),
+      togglePin: jest.fn().mockResolvedValue(undefined),
+      onPinned: jest.fn(() => () => {
+        /* unsubscribe */
+      }),
     },
     comment: {
       createThread: jest.fn().mockResolvedValue('thread-1'),

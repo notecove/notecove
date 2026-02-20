@@ -84,6 +84,7 @@ function handleGetMetadata(ctx: HandlerContext) {
       createdAt: crdtMetadata?.created ?? note.created,
       modifiedAt: crdtMetadata?.modified ?? note.modified,
       deleted: note.deleted,
+      pinned: crdtMetadata?.pinned ?? note.pinned ?? false,
     };
   };
 }

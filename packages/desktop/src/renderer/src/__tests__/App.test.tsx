@@ -323,9 +323,11 @@ const mockElectronAPI = {
   task: {
     list: jest.fn().mockResolvedValue([]),
     create: jest.fn(),
+    togglePin: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
+    onPinned: jest.fn().mockReturnValue(noop),
   },
   project: {
     list: jest.fn().mockResolvedValue([]),

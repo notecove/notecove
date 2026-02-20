@@ -11,6 +11,7 @@ import {
   Warning as BlockedIcon,
   SubdirectoryArrowRight as ChildIcon,
   Folder as FolderIcon,
+  PushPin as PushPinIcon,
 } from '@mui/icons-material';
 import { PriorityIndicator } from './PriorityIndicator';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, TASK_COLORS } from '@notecove/shared';
@@ -33,6 +34,8 @@ export interface TaskCardData {
   modified: number;
   /** Whether the task is in a terminal/completed state */
   isTerminal: boolean;
+  /** Whether the task is pinned */
+  pinned: boolean;
   /** Folder path for display (e.g., "Projects / Work" or "SD Name / Folder") */
   folderPath?: string | null;
 }
@@ -162,6 +165,18 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               backgroundColor: 'action.disabledBackground',
             }}
           />
+        )}
+
+        {/* Pin indicator */}
+        {task.pinned && (
+          <Tooltip title="Pinned">
+            <PushPinIcon
+              sx={{
+                fontSize: '0.875rem',
+                color: 'primary.main',
+              }}
+            />
+          </Tooltip>
         )}
 
         {/* Spacer */}

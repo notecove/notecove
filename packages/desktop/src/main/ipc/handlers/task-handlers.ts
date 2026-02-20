@@ -52,6 +52,7 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   // Task state management
   ipcMain.handle('task:updateState', handleUpdateTaskState(ctx));
   ipcMain.handle('task:updatePriority', handleUpdateTaskPriority(ctx));
+  ipcMain.handle('task:togglePin', handleTogglePinTask(ctx));
 
   // Task relationships
   ipcMain.handle('task:addBlocker', handleAddBlocker(ctx));
@@ -89,6 +90,7 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:getDeletedTaskCount');
   ipcMain.removeHandler('task:updateState');
   ipcMain.removeHandler('task:updatePriority');
+  ipcMain.removeHandler('task:togglePin');
   ipcMain.removeHandler('task:addBlocker');
   ipcMain.removeHandler('task:removeBlocker');
   ipcMain.removeHandler('task:getBlockers');
@@ -735,6 +737,50 @@ function handleUpdateTaskPriority(ctx: HandlerContext) {
     });
 
     return task;
+  };
+}
+
+function handleTogglePinTask(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<void> => {
+    const { crdtManager, broadcastToAll } = ctx;
+    const taskRepo = getTaskRepo(ctx);
+
+    const task = await taskRepo.getTask(taskId);
+    if (!task) {
+      throw new Error(`Task ${taskId} not found`);
+    }
+
+    const newPinned = !task.pinned;
+    const now = Date.now();
+
+    // Update CRDT metadata
+    const noteDoc = crdtManager.getNoteDoc(taskId);
+    if (noteDoc) {
+      noteDoc.updateMetadata({
+        pinned: newPinned,
+        modified: now,
+      });
+    } else {
+      await crdtManager.loadNote(taskId, task.sdId, true);
+      const loadedNoteDoc = crdtManager.getNoteDoc(taskId);
+      if (loadedNoteDoc) {
+        loadedNoteDoc.updateMetadata({
+          pinned: newPinned,
+          modified: now,
+        });
+      }
+    }
+
+    // Update database cache (pinned is on the notes table)
+    await ctx.database
+      .getAdapter()
+      .exec('UPDATE notes SET pinned = ?, modified = ? WHERE id = ?', [
+        newPinned ? 1 : 0,
+        now,
+        taskId,
+      ]);
+
+    broadcastToAll('task:pinned', { taskId, pinned: newPinned });
   };
 }
 

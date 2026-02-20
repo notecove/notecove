@@ -174,6 +174,48 @@ describe('KanbanBoard', () => {
     expect(screen.getByText('Task in Done')).toBeInTheDocument();
   });
 
+  it('sorts pinned tasks before unpinned within state-based columns', () => {
+    const now = Date.now();
+    const tasks = [
+      createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Unpinned Recent',
+        stateId: MOCK_UUIDS.state1,
+        pinned: false,
+        modified: now,
+      }),
+      createMockTask({
+        id: MOCK_UUIDS.task2,
+        title: 'Pinned Old',
+        stateId: MOCK_UUIDS.state1,
+        pinned: true,
+        modified: now - 5000,
+      }),
+      createMockTask({
+        id: MOCK_UUIDS.task3,
+        title: 'Unpinned Old',
+        stateId: MOCK_UUIDS.state1,
+        pinned: false,
+        modified: now - 3000,
+      }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+
+    // Get all task cards in DOM order
+    const cards = screen.getAllByTestId(/^task-card-/);
+    expect(cards).toHaveLength(3);
+    // Pinned task first, despite being oldest
+    expect(cards[0]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task2}`);
+    // Then unpinned sorted by modified desc
+    expect(cards[1]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task1}`);
+    expect(cards[2]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task3}`);
+  });
+
   it('excludes deleted tasks', () => {
     const tasks = [
       createMockTask({
@@ -464,6 +506,59 @@ describe('KanbanBoard', () => {
       const counts = screen.getAllByText(/^[0-3]$/);
       // Sort counts by their parent column order
       expect(counts.map((c) => c.textContent)).toEqual(['1', '1', '1']);
+    });
+
+    it('pinned tasks float to top within custom board columns', () => {
+      const customBoard = createMockBoard({
+        boardType: 'custom',
+        columns: [
+          {
+            id: MOCK_UUIDS.col1,
+            name: 'All',
+            color: '#888888',
+            order: 0,
+          },
+        ],
+      });
+
+      const now = Date.now();
+      const unpinnedOlder = createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Unpinned Older',
+        pinned: false,
+        modified: now - 2000,
+      });
+      const pinnedTask = createMockTask({
+        id: MOCK_UUIDS.task2,
+        title: 'Pinned Task',
+        pinned: true,
+        modified: now - 3000, // older but pinned
+      });
+      const unpinnedNewer = createMockTask({
+        id: MOCK_UUIDS.task3,
+        title: 'Unpinned Newer',
+        pinned: false,
+        modified: now,
+      });
+
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={customBoard}
+            tasks={[unpinnedOlder, pinnedTask, unpinnedNewer]}
+          />
+        </DndWrapper>
+      );
+
+      // Get all task cards by data-testid, in DOM order
+      const cards = screen.getAllByTestId(/^task-card-/);
+      expect(cards).toHaveLength(3);
+      // Pinned task should be first despite being older
+      expect(cards[0]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task2}`);
+      // Unpinned tasks sorted by modified (newer first)
+      expect(cards[1]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task3}`);
+      expect(cards[2]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task1}`);
     });
 
     it('tasks go to Done column when isTerminal matches instead of All', () => {

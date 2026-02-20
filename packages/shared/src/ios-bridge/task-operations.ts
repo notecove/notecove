@@ -491,6 +491,35 @@ export function getTaskRelationships(noteId: string): {
   };
 }
 
+/**
+ * Set pinned state for a task.
+ *
+ * Uses state vector before mutation to produce a minimal delta update,
+ * matching the pattern from note-operations.ts setPinned().
+ *
+ * @param noteId - The task/note ID
+ * @param pinned - Whether the task should be pinned
+ * @returns Object with updateBase64 (delta) for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function setTaskPinned(noteId: string, pinned: boolean): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  // Capture state vector before mutation for delta encoding
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
+  noteDoc.metadata.set('pinned', pinned);
+  noteDoc.metadata.set('modified', Date.now());
+
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
+  const updateBase64 = uint8ArrayToBase64(update);
+
+  return { updateBase64 };
+}
+
 // ==================== Board Position Operations ====================
 
 /**
