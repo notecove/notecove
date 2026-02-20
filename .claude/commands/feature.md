@@ -110,6 +110,7 @@ Based on the full exchange, produce a markdown plan document (`plans/{slug}/PLAN
 - Use TDD: tests are part of the plan and written before the thing they test
 - If you make subsidiary plan files, todos files, memory files, etc., link them from PLAN.md
 - As subsidiary plans change through implementation, update the top level plan as well
+- For EVERY step that changes an interface, service, or component props, add an explicit sub-step: 'Grep for and update all test mocks and fixtures for [changed module]'. List mock update tasks explicitly, don't bundle them into 'fix tests'.
 
 **Priority and Deferral Rules:**
 
