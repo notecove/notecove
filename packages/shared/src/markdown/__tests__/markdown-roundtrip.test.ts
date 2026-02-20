@@ -402,13 +402,12 @@ Paragraph with [[Another Link]].
       expect(tags).toEqual(['work_related', 'high_priority']);
     });
 
-    it('should not support hyphens in tags', () => {
+    it('should support hyphens in tags', () => {
       const text = 'This is #work-related and #high-priority task.';
       const tags = extractTags(text);
 
-      // Hyphens are not supported in tag names
-      // Tags will only match up to the hyphen
-      expect(tags).toEqual(['work', 'high']);
+      // Hyphens are supported in tag names
+      expect(tags).toEqual(['work-related', 'high-priority']);
     });
 
     it('should ignore hashtags in URLs', () => {

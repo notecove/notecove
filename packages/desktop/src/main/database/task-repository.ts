@@ -20,6 +20,7 @@ import type {
   FormattedSlug,
   SlugResolutionResult,
   UnifiedSearchResult,
+  TagFilter,
 } from '@notecove/shared';
 import {
   DEFAULT_PRIORITY,
@@ -34,6 +35,7 @@ import {
   extractSnippet,
 } from '@notecove/shared';
 import { transformForFts } from './adapter';
+import { buildTagFilterSQL } from './tag-filter-sql';
 
 /**
  * Task cache entry (denormalized for efficient display)
@@ -99,6 +101,8 @@ export interface TaskFilter {
   sdId?: UUID;
   /** Limit results */
   limit?: number;
+  /** Tag filter (include/exclude by tag IDs) */
+  tagFilter?: TagFilter;
 }
 
 /**
@@ -758,7 +762,16 @@ export class TaskRepository {
       params.push(filter.deleted ? 1 : 0);
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    // Tag filtering (appended as raw AND clauses)
+    const tagSQL = buildTagFilterSQL('t.note_id', filter.tagFilter);
+    params.push(...tagSQL.params);
+
+    const whereClause =
+      conditions.length > 0
+        ? `WHERE ${conditions.join(' AND ')} ${tagSQL.clause}`
+        : tagSQL.clause
+          ? `WHERE ${tagSQL.clause.replace(/^AND /, '')}`
+          : '';
     let sql = this.buildTaskQuery(whereClause);
     sql += ' ORDER BY t.modified DESC';
 
@@ -996,8 +1009,13 @@ export class TaskRepository {
    * Search tasks with snippet for unified search results.
    * Returns UnifiedSearchResult with type='task'.
    */
-  async searchTasksWithSnippet(query: string, limit = 50): Promise<UnifiedSearchResult[]> {
+  async searchTasksWithSnippet(
+    query: string,
+    limit = 50,
+    tagFilter?: TagFilter
+  ): Promise<UnifiedSearchResult[]> {
     const fts5Query = buildFts5Query(query);
+    const tagSQL = buildTagFilterSQL('t.note_id', tagFilter);
 
     const sql = `
       SELECT
@@ -1021,6 +1039,7 @@ export class TaskRepository {
       INNER JOIN projects p ON t.project_id = p.id
       INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
       WHERE tasks_fts MATCH ? AND n.deleted = 0
+      ${tagSQL.clause}
       ORDER BY tasks_fts.rank
       LIMIT ?
     `;
@@ -1040,7 +1059,7 @@ export class TaskRepository {
       created: number;
       modified: number;
       sd_id: string;
-    }>(sql, [fts5Query, limit]);
+    }>(sql, [fts5Query, ...tagSQL.params, limit]);
 
     const searchResults: UnifiedSearchResult[] = rows.map(
       (row): UnifiedSearchResult => ({
@@ -1664,7 +1683,7 @@ export class TaskRepository {
   /**
    * Get all deleted tasks (for empty trash)
    */
-  async getDeletedTasks(sdId?: UUID): Promise<TaskCache[]> {
+  async getDeletedTasks(sdId?: UUID, tagFilter?: TagFilter): Promise<TaskCache[]> {
     const conditions = ['n.deleted = 1'];
     const params: unknown[] = [];
 
@@ -1673,7 +1692,10 @@ export class TaskRepository {
       params.push(sdId);
     }
 
-    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+    const tagSQL = buildTagFilterSQL('t.note_id', tagFilter);
+    params.push(...tagSQL.params);
+
+    const whereClause = `WHERE ${conditions.join(' AND ')} ${tagSQL.clause}`;
     const sql = this.buildTaskQuery(whereClause) + ' ORDER BY n.modified DESC';
 
     const rows = await this.adapter.all<TaskRow>(sql, params);

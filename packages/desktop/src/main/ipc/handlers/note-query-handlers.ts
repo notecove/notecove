@@ -92,25 +92,26 @@ function handleListNotes(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     sdId: string,
-    folderId?: string | null
+    folderId?: string | null,
+    tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
   ): Promise<NoteCache[]> => {
     const { database } = ctx;
 
-    console.log('[IPC] note:list called with:', { sdId, folderId });
+    console.log('[IPC] note:list called with:', { sdId, folderId, tagFilter });
 
     let notes: NoteCache[];
 
     if (folderId && (folderId === 'all-notes' || folderId.startsWith('all-notes:'))) {
-      notes = await database.getNotesBySd(sdId);
+      notes = await database.getNotesBySd(sdId, tagFilter);
     } else if (
       folderId &&
       (folderId === 'recently-deleted' || folderId.startsWith('recently-deleted:'))
     ) {
-      notes = await database.getDeletedNotes(sdId);
+      notes = await database.getDeletedNotes(sdId, tagFilter);
     } else if (folderId !== undefined) {
-      notes = await database.getNotesByFolder(folderId);
+      notes = await database.getNotesByFolder(folderId, tagFilter);
     } else {
-      notes = await database.getNotesBySd(sdId);
+      notes = await database.getNotesBySd(sdId, tagFilter);
     }
 
     console.log('[IPC] note:list returning', notes.length, 'notes for sdId:', sdId);
@@ -132,9 +133,10 @@ function handleSearchUnified(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     query: string,
-    limit?: number
+    limit?: number,
+    tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
   ): Promise<import('@notecove/shared').UnifiedSearchResult[]> => {
-    return await ctx.database.searchUnified(query, limit);
+    return await ctx.database.searchUnified(query, limit, tagFilter);
   };
 }
 

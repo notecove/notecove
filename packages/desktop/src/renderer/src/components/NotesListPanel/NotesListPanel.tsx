@@ -5,7 +5,7 @@
  * Phase 2.5.1: Basic read-only display.
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Box, Typography, List, Button, Divider } from '@mui/material';
 import {
   DeleteNoteDialog,
@@ -93,15 +93,36 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // isSpecial is only for null (no folder selected) - recently-deleted should show view filter like all-notes
   const isSpecial = isSpecialFolderCheck(selectedFolderId);
 
+  // Build tag filter for task hooks from tagFilters Record
+  const taskTagFilter = useMemo(() => {
+    if (Object.keys(tagFilters).length === 0) return undefined;
+    const includeTagIds: string[] = [];
+    const excludeTagIds: string[] = [];
+    for (const [tagId, filterType] of Object.entries(tagFilters)) {
+      if (filterType === 'include') {
+        includeTagIds.push(tagId);
+      } else {
+        excludeTagIds.push(tagId);
+      }
+    }
+    return {
+      ...(includeTagIds.length > 0 ? { includeTagIds } : {}),
+      ...(excludeTagIds.length > 0 ? { excludeTagIds } : {}),
+    };
+  }, [tagFilters]);
+
   // Fetch tasks: use appropriate hook based on folder type
   const { tasks: folderTasks, loading: folderTasksLoading } = useFolderTasks(
-    isSpecial || isAllNotes || isRecentlyDeleted ? null : selectedFolderId
+    isSpecial || isAllNotes || isRecentlyDeleted ? null : selectedFolderId,
+    taskTagFilter
   );
   const { tasks: allTasks, loading: allTasksLoading } = useAllTasks(
-    isAllNotes ? (activeSdId ?? null) : null
+    isAllNotes ? (activeSdId ?? null) : null,
+    taskTagFilter
   );
   const { tasks: deletedTasks, loading: deletedTasksLoading } = useDeletedTasks(
-    isRecentlyDeleted ? (activeSdId ?? null) : null
+    isRecentlyDeleted ? (activeSdId ?? null) : null,
+    taskTagFilter
   );
   // Use appropriate tasks based on folder type
   const tasks = isAllNotes ? allTasks : isRecentlyDeleted ? deletedTasks : folderTasks;

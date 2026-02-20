@@ -30,6 +30,41 @@ final class TagsTests: XCTestCase {
         XCTAssertEqual(tags.count, 0)
     }
 
+    // MARK: - Hyphenated Tag Extraction Tests
+
+    func testExtractHyphenatedTag() {
+        let tags = TagExtractor.extractTags(from: "Check out #this-thing for details")
+        XCTAssertTrue(tags.contains("this-thing"))
+    }
+
+    func testExtractMultiHyphenTag() {
+        let tags = TagExtractor.extractTags(from: "Filed under #multi-word-tag")
+        XCTAssertTrue(tags.contains("multi-word-tag"))
+    }
+
+    func testExtractTagWithTrailingHyphen() {
+        let tags = TagExtractor.extractTags(from: "Tag #trailing- here")
+        XCTAssertTrue(tags.contains("trailing-"))
+    }
+
+    func testLeadingHyphenNotExtracted() {
+        let tags = TagExtractor.extractTags(from: "Not a tag: #-leading")
+        XCTAssertEqual(tags.count, 0)
+    }
+
+    func testHyphenatedTagNormalizedToLowercase() {
+        let tags = TagExtractor.extractTags(from: "Tag #CamelCase-Hyphen here")
+        XCTAssertTrue(tags.contains("camelcase-hyphen"))
+    }
+
+    func testMixedTagStyles() {
+        let tags = TagExtractor.extractTags(from: "#normal #hyphen-tag #under_score")
+        XCTAssertEqual(tags.count, 3)
+        XCTAssertTrue(tags.contains("normal"))
+        XCTAssertTrue(tags.contains("hyphen-tag"))
+        XCTAssertTrue(tags.contains("under_score"))
+    }
+
     // MARK: - Tag Filtering Tests
 
     func testFilterNotesByIncludedTags_AND_Logic() {

@@ -28,6 +28,16 @@ import type {
 import type { UUID } from '../types.js';
 
 /**
+ * Tag filter parameters for database queries.
+ */
+export interface TagFilter {
+  /** Tag IDs that must ALL be present (AND logic) */
+  includeTagIds?: string[];
+  /** Tag IDs that must NOT be present */
+  excludeTagIds?: string[];
+}
+
+/**
  * Constants for special virtual folders
  */
 
@@ -134,12 +144,12 @@ export interface NoteCacheOperations {
   /**
    * Get all notes in a folder
    */
-  getNotesByFolder(folderId: UUID | null): Promise<NoteCache[]>;
+  getNotesByFolder(folderId: UUID | null, tagFilter?: TagFilter): Promise<NoteCache[]>;
 
   /**
    * Get all notes in an SD
    */
-  getNotesBySd(sdId: string): Promise<NoteCache[]>;
+  getNotesBySd(sdId: string, tagFilter?: TagFilter): Promise<NoteCache[]>;
 
   /**
    * Get all non-deleted notes
@@ -149,7 +159,7 @@ export interface NoteCacheOperations {
   /**
    * Get all deleted notes (for "Recently Deleted")
    */
-  getDeletedNotes(sdId?: string): Promise<NoteCache[]>;
+  getDeletedNotes(sdId?: string, tagFilter?: TagFilter): Promise<NoteCache[]>;
 
   /**
    * Delete a note from the cache
@@ -194,7 +204,11 @@ export interface NoteCacheOperations {
    * Full-text search notes
    */
   searchNotes(query: string, limit?: number): Promise<SearchResult[]>;
-  searchUnified(query: string, limit?: number): Promise<UnifiedSearchResult[]>;
+  searchUnified(
+    query: string,
+    limit?: number,
+    tagFilter?: TagFilter
+  ): Promise<UnifiedSearchResult[]>;
 }
 
 /**

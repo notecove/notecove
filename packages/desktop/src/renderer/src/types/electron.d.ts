@@ -218,9 +218,17 @@ declare global {
         move: (noteId: string, newFolderId: string | null) => Promise<void>;
         getMetadata: (noteId: string) => Promise<NoteMetadata>;
         updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
-        list: (sdId: string, folderId?: string | null) => Promise<NoteListItem[]>;
+        list: (
+          sdId: string,
+          folderId?: string | null,
+          tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
+        ) => Promise<NoteListItem[]>;
         search: (query: string, limit?: number) => Promise<NoteSearchResult[]>;
-        searchUnified: (query: string, limit?: number) => Promise<UnifiedSearchResult[]>;
+        searchUnified: (
+          query: string,
+          limit?: number,
+          tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
+        ) => Promise<UnifiedSearchResult[]>;
         getCountForFolder: (sdId: string, folderId: string | null) => Promise<number>;
         getAllNotesCount: (sdId: string) => Promise<number>;
         getDeletedNoteCount: (sdId: string) => Promise<number>;

@@ -169,6 +169,62 @@ Line 3 with #tag3`;
       });
     });
 
+    describe('hyphenated tags', () => {
+      it('should extract hashtags containing hyphens', () => {
+        const tags = extractTags('Check out #this-thing for details');
+        expect(tags).toEqual(['this-thing']);
+      });
+
+      it('should extract multi-hyphen tags', () => {
+        const tags = extractTags('Filed under #multi-word-tag');
+        expect(tags).toEqual(['multi-word-tag']);
+      });
+
+      it('should extract short hyphenated tags', () => {
+        const tags = extractTags('Tag #a-b-c here');
+        expect(tags).toEqual(['a-b-c']);
+      });
+
+      it('should extract tags with trailing hyphens', () => {
+        const tags = extractTags('Tag #trailing- here');
+        expect(tags).toEqual(['trailing-']);
+      });
+
+      it('should not extract tags starting with a hyphen after #', () => {
+        const tags = extractTags('Not a tag: #-leading');
+        expect(tags).toEqual([]);
+      });
+
+      it('should normalize hyphenated tags to lowercase', () => {
+        const tags = extractTags('Tag #CamelCase-Hyphen here');
+        expect(tags).toEqual(['camelcase-hyphen']);
+      });
+
+      it('should extract mixed tag styles together', () => {
+        const tags = extractTags('#normal #hyphen-tag #under_score');
+        expect(tags).toEqual(expect.arrayContaining(['normal', 'hyphen-tag', 'under_score']));
+        expect(tags).toHaveLength(3);
+      });
+
+      it('should deduplicate hyphenated tags (case-insensitive)', () => {
+        const tags = extractTags('#my-tag #My-Tag #MY-TAG');
+        expect(tags).toEqual(['my-tag']);
+        expect(tags).toHaveLength(1);
+      });
+
+      it('should handle hyphenated tags with numbers', () => {
+        const tags = extractTags('#v2-release and #phase-3-plan');
+        expect(tags).toEqual(expect.arrayContaining(['v2-release', 'phase-3-plan']));
+        expect(tags).toHaveLength(2);
+      });
+
+      it('should handle hyphenated tags adjacent to punctuation', () => {
+        const tags = extractTags('Check #my-tag, and #other-tag!');
+        expect(tags).toEqual(expect.arrayContaining(['my-tag', 'other-tag']));
+        expect(tags).toHaveLength(2);
+      });
+    });
+
     describe('heading IDs', () => {
       it('should not extract heading IDs that look like h_XXXXXXXX', () => {
         // Same-note heading links use [[#h_abc12xyz]] format
@@ -189,6 +245,13 @@ Line 3 with #tag3`;
         const tags = extractTags('#project See [[#h_Abc12xYz]] for #todo');
         expect(tags).toEqual(['project', 'todo']);
       });
+
+      it('should not extract heading IDs that contain hyphens', () => {
+        // Heading IDs can contain hyphens: h_[A-Za-z0-9_-]{8}
+        // e.g., h_abc-defg is a valid heading ID (8 chars after h_)
+        const tags = extractTags('See [[#h_abc-defg]] for details');
+        expect(tags).toEqual([]);
+      });
     });
   });
 
@@ -202,6 +265,8 @@ Line 3 with #tag3`;
       expect('#work'.match(regex)).toBeTruthy();
       expect('#Work123'.match(regex)).toBeTruthy();
       expect('#test_case'.match(regex)).toBeTruthy();
+      expect('#hyphen-tag'.match(regex)).toBeTruthy();
+      expect('#multi-word-tag'.match(regex)).toBeTruthy();
     });
 
     it('should not match invalid hashtags', () => {

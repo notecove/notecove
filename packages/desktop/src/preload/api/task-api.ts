@@ -51,6 +51,7 @@ export interface TaskFilter {
   deleted?: boolean;
   sdId?: UUID;
   limit?: number;
+  tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] };
 }
 
 export const taskApi = {

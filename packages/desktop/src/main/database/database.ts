@@ -13,6 +13,7 @@ import type {
   NoteCache,
   FolderCache,
   Tag,
+  TagFilter,
   User,
   AppState,
   SearchResult,
@@ -131,20 +132,20 @@ export class SqliteDatabase implements Database {
     return this.noteRepo.getNote(noteId);
   }
 
-  async getNotesByFolder(folderId: UUID | null): Promise<NoteCache[]> {
-    return this.noteRepo.getNotesByFolder(folderId);
+  async getNotesByFolder(folderId: UUID | null, tagFilter?: TagFilter): Promise<NoteCache[]> {
+    return this.noteRepo.getNotesByFolder(folderId, tagFilter);
   }
 
-  async getNotesBySd(sdId: string): Promise<NoteCache[]> {
-    return this.noteRepo.getNotesBySd(sdId);
+  async getNotesBySd(sdId: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
+    return this.noteRepo.getNotesBySd(sdId, tagFilter);
   }
 
   async getActiveNotes(): Promise<NoteCache[]> {
     return this.noteRepo.getActiveNotes();
   }
 
-  async getDeletedNotes(sdId?: string): Promise<NoteCache[]> {
-    return this.noteRepo.getDeletedNotes(sdId);
+  async getDeletedNotes(sdId?: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
+    return this.noteRepo.getDeletedNotes(sdId, tagFilter);
   }
 
   async deleteNote(noteId: UUID): Promise<void> {
@@ -179,12 +180,16 @@ export class SqliteDatabase implements Database {
    * Search both notes and tasks, returning unified results sorted by rank.
    * Notes that are tasks are excluded from note results to avoid duplicates.
    */
-  async searchUnified(query: string, limit = 50): Promise<UnifiedSearchResult[]> {
+  async searchUnified(
+    query: string,
+    limit = 50,
+    tagFilter?: TagFilter
+  ): Promise<UnifiedSearchResult[]> {
     // Search notes (excluding tasks)
-    const noteResults = await this.noteRepo.searchNotesExcludingTasks(query, limit);
+    const noteResults = await this.noteRepo.searchNotesExcludingTasks(query, limit, tagFilter);
 
     // Search tasks with snippet info
-    const taskResults = await this.taskRepo.searchTasksWithSnippet(query, limit);
+    const taskResults = await this.taskRepo.searchTasksWithSnippet(query, limit, tagFilter);
 
     // Combine and sort by rank (lower is better in FTS5)
     const combined: UnifiedSearchResult[] = [

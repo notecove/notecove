@@ -3,7 +3,7 @@
  * Handles all note cache operations
  */
 
-import type { DatabaseAdapter, NoteCache, SearchResult, UUID } from '@notecove/shared';
+import type { DatabaseAdapter, NoteCache, SearchResult, UUID, TagFilter } from '@notecove/shared';
 import {
   isNoteSlugPattern,
   parseNoteSlug,
@@ -12,6 +12,7 @@ import {
   resolveLinks,
 } from '@notecove/shared';
 import { transformForFts } from './adapter';
+import { buildTagFilterSQL } from './tag-filter-sql';
 
 export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -144,7 +145,27 @@ export class NoteRepository {
     return titleMap;
   }
 
-  async getNotesByFolder(folderId: UUID | null): Promise<NoteCache[]> {
+  async getNotesByFolder(folderId: UUID | null, tagFilter?: TagFilter): Promise<NoteCache[]> {
+    const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
+    const params: (string | number)[] = [];
+
+    let sql: string;
+    if (folderId === null) {
+      sql = `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON tasks.note_id = notes.id
+           WHERE notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL
+           ${tagSQL.clause}
+           ORDER BY notes.modified DESC`;
+    } else {
+      sql = `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON tasks.note_id = notes.id
+           WHERE notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+           ${tagSQL.clause}
+           ORDER BY notes.modified DESC`;
+      params.push(folderId);
+    }
+    params.push(...tagSQL.params);
+
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -156,23 +177,14 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
-    }>(
-      folderId === null
-        ? `SELECT notes.* FROM notes
-           LEFT JOIN tasks ON tasks.note_id = notes.id
-           WHERE notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL
-           ORDER BY notes.modified DESC`
-        : `SELECT notes.* FROM notes
-           LEFT JOIN tasks ON tasks.note_id = notes.id
-           WHERE notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
-           ORDER BY notes.modified DESC`,
-      folderId === null ? [] : [folderId]
-    );
+    }>(sql, params);
 
     return rows.map((row) => this.mapNoteRow(row));
   }
 
-  async getNotesBySd(sdId: string): Promise<NoteCache[]> {
+  async getNotesBySd(sdId: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
+    const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
+
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -188,8 +200,9 @@ export class NoteRepository {
       `SELECT notes.* FROM notes
        LEFT JOIN tasks ON tasks.note_id = notes.id
        WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+       ${tagSQL.clause}
        ORDER BY notes.modified DESC`,
-      [sdId]
+      [sdId, ...tagSQL.params]
     );
 
     return rows.map((row) => this.mapNoteRow(row));
@@ -217,7 +230,27 @@ export class NoteRepository {
     return rows.map((row) => this.mapNoteRow(row));
   }
 
-  async getDeletedNotes(sdId?: string): Promise<NoteCache[]> {
+  async getDeletedNotes(sdId?: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
+    const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
+    const params: (string | number)[] = [];
+
+    let sql: string;
+    if (sdId) {
+      sql = `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON tasks.note_id = notes.id
+           WHERE notes.deleted = 1 AND notes.sd_id = ? AND tasks.note_id IS NULL
+           ${tagSQL.clause}
+           ORDER BY notes.modified DESC`;
+      params.push(sdId);
+    } else {
+      sql = `SELECT notes.* FROM notes
+           LEFT JOIN tasks ON tasks.note_id = notes.id
+           WHERE notes.deleted = 1 AND tasks.note_id IS NULL
+           ${tagSQL.clause}
+           ORDER BY notes.modified DESC`;
+    }
+    params.push(...tagSQL.params);
+
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -229,18 +262,7 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
-    }>(
-      sdId
-        ? `SELECT notes.* FROM notes
-           LEFT JOIN tasks ON tasks.note_id = notes.id
-           WHERE notes.deleted = 1 AND notes.sd_id = ? AND tasks.note_id IS NULL
-           ORDER BY notes.modified DESC`
-        : `SELECT notes.* FROM notes
-           LEFT JOIN tasks ON tasks.note_id = notes.id
-           WHERE notes.deleted = 1 AND tasks.note_id IS NULL
-           ORDER BY notes.modified DESC`,
-      sdId ? [sdId] : []
-    );
+    }>(sql, params);
 
     return rows.map((row) => this.mapNoteRow(row));
   }
@@ -435,7 +457,11 @@ export class NoteRepository {
   /**
    * Search notes, excluding notes that are tasks (to avoid duplicates in unified search).
    */
-  async searchNotesExcludingTasks(query: string, limit = 50): Promise<SearchResult[]> {
+  async searchNotesExcludingTasks(
+    query: string,
+    limit = 50,
+    tagFilter?: TagFilter
+  ): Promise<SearchResult[]> {
     // Check if query is a note slug pattern (e.g., "note-JVU", "note-abc123")
     const trimmedQuery = query.trim();
     if (isNoteSlugPattern(trimmedQuery)) {
@@ -474,6 +500,8 @@ export class NoteRepository {
       })
       .join(' ');
 
+    const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
+
     const rows = await this.adapter.all<{
       note_id: string;
       title: string;
@@ -497,9 +525,10 @@ export class NoteRepository {
       INNER JOIN notes ON notes_fts.note_id = notes.id
       LEFT JOIN tasks ON notes.id = tasks.note_id
       WHERE notes_fts MATCH ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+      ${tagSQL.clause}
       ORDER BY notes_fts.rank
       LIMIT ?`,
-      [fts5Query, limit]
+      [fts5Query, ...tagSQL.params, limit]
     );
 
     // Map rows to SearchResult objects

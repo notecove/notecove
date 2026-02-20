@@ -178,6 +178,7 @@ Tags provide flexible cross-cutting organization, letting you categorize notes i
 Add tags directly in your note content using hashtag syntax:
 
 - Type `#` followed by the tag name (e.g., `#project`, `#important`)
+- Tags support letters, numbers, underscores, and hyphens (e.g., `#work-in-progress`, `#high_priority`)
 - Tags are automatically recognized and highlighted
 - Add multiple tags anywhere in your note
 
@@ -187,8 +188,8 @@ View and filter by tags in the Tag Panel (iOS: bottom of sidebar, Desktop: right
 
 **Features:**
 
-- Shows all tags used across your notes
-- Displays count of notes for each tag
+- Shows all tags used across your notes and tasks
+- Displays count of notes and tasks for each tag
 - Search tags by name to find specific tags quickly
 - Visual pills for active filters
 
@@ -209,15 +210,15 @@ The tag panel supports tri-state filtering for maximum flexibility:
 
 **Include (blue pill with +):**
 
-- Shows notes that contain the selected tags
-- Multiple include tags use AND logic: notes must have ALL selected tags
+- Shows notes and tasks that contain the selected tags
+- Multiple include tags use AND logic: items must have ALL selected tags
 - Click again to switch to exclude mode
 
 **Exclude (red pill with -):**
 
-- Hides notes that contain the selected tags
+- Hides notes and tasks that contain the selected tags
 - Useful for filtering out specific categories
-- Multiple exclude tags: notes must have NONE of the excluded tags
+- Multiple exclude tags: items must have NONE of the excluded tags
 - Click again to clear the filter (back to none)
 
 **Combining filters:**
@@ -225,6 +226,7 @@ The tag panel supports tri-state filtering for maximum flexibility:
 - Mix include and exclude filters
 - Example: Include `#work` AND `#urgent`, Exclude `#completed`
 - Shows only urgent work items that aren't completed
+- Filters apply to both notes and tasks in the list, as well as search results
 
 **Platform availability:**
 

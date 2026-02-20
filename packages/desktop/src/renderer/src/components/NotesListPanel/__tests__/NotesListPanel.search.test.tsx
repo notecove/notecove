@@ -326,7 +326,7 @@ describe('NotesListPanel - Search', () => {
 
       // Wait for debounced search to fire
       await waitFor(() => {
-        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50, undefined);
       });
     }
 
@@ -355,7 +355,7 @@ describe('NotesListPanel - Search', () => {
 
       // Should call searchUnified (re-run search), NOT note.list
       await waitFor(() => {
-        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50, undefined);
       });
 
       // note.list should NOT have been called
@@ -422,7 +422,7 @@ describe('NotesListPanel - Search', () => {
 
       // Should re-run search
       await waitFor(() => {
-        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50, undefined);
       });
 
       // note.list should NOT have been called
@@ -460,7 +460,7 @@ describe('NotesListPanel - Search', () => {
 
       // Should re-run search (note stays visible because search is global)
       await waitFor(() => {
-        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50, undefined);
       });
 
       // note.list should NOT have been called
@@ -589,7 +589,7 @@ describe('NotesListPanel - Search', () => {
 
       // Should re-run search
       await waitFor(() => {
-        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50);
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('matching', 50, undefined);
       });
 
       // note.list should NOT have been called

@@ -100,10 +100,16 @@ export function useTask(taskId: string | null) {
 /**
  * Hook to fetch tasks in a folder
  */
-export function useFolderTasks(folderId: string | null) {
+export function useFolderTasks(
+  folderId: string | null,
+  tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
+) {
   const [tasks, setTasks] = useState<TaskCache[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+
+  // Serialize tagFilter for dependency tracking
+  const tagFilterKey = JSON.stringify(tagFilter ?? null);
 
   useEffect(() => {
     if (!folderId) {
@@ -119,7 +125,7 @@ export function useFolderTasks(folderId: string | null) {
       setLoading(true);
       setError(null);
       try {
-        const data = await window.electronAPI.task.list({ folderId });
+        const data = await window.electronAPI.task.list({ folderId, tagFilter });
         if (isActive) {
           setTasks(data);
         }
@@ -184,7 +190,8 @@ export function useFolderTasks(folderId: string | null) {
       cleanupUpdated();
       cleanupDeleted();
     };
-  }, [folderId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderId, tagFilterKey]);
 
   return { tasks, loading, error };
 }
@@ -192,10 +199,16 @@ export function useFolderTasks(folderId: string | null) {
 /**
  * Hook to fetch all tasks in a storage directory (for "All Notes/Tasks" view)
  */
-export function useAllTasks(sdId: string | null) {
+export function useAllTasks(
+  sdId: string | null,
+  tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
+) {
   const [tasks, setTasks] = useState<TaskCache[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+
+  // Serialize tagFilter for dependency tracking
+  const tagFilterKey = JSON.stringify(tagFilter ?? null);
 
   useEffect(() => {
     if (!sdId) {
@@ -211,7 +224,7 @@ export function useAllTasks(sdId: string | null) {
       setLoading(true);
       setError(null);
       try {
-        const data = await window.electronAPI.task.list({ sdId });
+        const data = await window.electronAPI.task.list({ sdId, tagFilter });
         if (isActive) {
           setTasks(data);
         }
@@ -271,7 +284,8 @@ export function useAllTasks(sdId: string | null) {
       cleanupUpdated();
       cleanupDeleted();
     };
-  }, [sdId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sdId, tagFilterKey]);
 
   return { tasks, loading, error };
 }
@@ -1263,10 +1277,16 @@ export function useProjectBoards(projectId: string | null) {
 /**
  * Hook to fetch deleted tasks in a storage directory (for "Recently Deleted" view)
  */
-export function useDeletedTasks(sdId: string | null) {
+export function useDeletedTasks(
+  sdId: string | null,
+  tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
+) {
   const [tasks, setTasks] = useState<TaskCache[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+
+  // Serialize tagFilter for dependency tracking
+  const tagFilterKey = JSON.stringify(tagFilter ?? null);
 
   useEffect(() => {
     if (!sdId) {
@@ -1282,7 +1302,7 @@ export function useDeletedTasks(sdId: string | null) {
       setLoading(true);
       setError(null);
       try {
-        const data = await window.electronAPI.task.list({ sdId, deleted: true });
+        const data = await window.electronAPI.task.list({ sdId, deleted: true, tagFilter });
         if (isActive) {
           setTasks(data);
         }
@@ -1305,11 +1325,13 @@ export function useDeletedTasks(sdId: string | null) {
     const cleanupDeleted = window.electronAPI.task.onDeleted(() => {
       // Note: onDeleted fires for soft delete, so we need to fetch the task to add it
       if (isActive) {
-        void window.electronAPI.task.list({ sdId, deleted: true }).then((deletedTasks) => {
-          if (isActive) {
-            setTasks(deletedTasks);
-          }
-        });
+        void window.electronAPI.task
+          .list({ sdId, deleted: true, tagFilter })
+          .then((deletedTasks) => {
+            if (isActive) {
+              setTasks(deletedTasks);
+            }
+          });
       }
     });
 
@@ -1340,7 +1362,8 @@ export function useDeletedTasks(sdId: string | null) {
       cleanupPermanentDeleted();
       cleanupUpdated();
     };
-  }, [sdId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sdId, tagFilterKey]);
 
   return { tasks, loading, error };
 }

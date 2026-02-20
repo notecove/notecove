@@ -38,7 +38,8 @@ export const noteApi = {
     ipcRenderer.invoke('note:updateTitle', noteId, title, contentText) as Promise<void>,
   list: (
     sdId: string,
-    folderId?: string | null
+    folderId?: string | null,
+    tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
   ): Promise<
     {
       id: string;
@@ -52,7 +53,7 @@ export const noteApi = {
       contentText: string;
     }[]
   > =>
-    ipcRenderer.invoke('note:list', sdId, folderId) as Promise<
+    ipcRenderer.invoke('note:list', sdId, folderId, tagFilter) as Promise<
       {
         id: string;
         title: string;
@@ -86,8 +87,14 @@ export const noteApi = {
       }[]
     >,
 
-  searchUnified: (query: string, limit?: number): Promise<UnifiedSearchResult[]> =>
-    ipcRenderer.invoke('note:searchUnified', query, limit) as Promise<UnifiedSearchResult[]>,
+  searchUnified: (
+    query: string,
+    limit?: number,
+    tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
+  ): Promise<UnifiedSearchResult[]> =>
+    ipcRenderer.invoke('note:searchUnified', query, limit, tagFilter) as Promise<
+      UnifiedSearchResult[]
+    >,
 
   getCountForFolder: (sdId: string, folderId: string | null): Promise<number> =>
     ipcRenderer.invoke('note:getCountForFolder', sdId, folderId) as Promise<number>,

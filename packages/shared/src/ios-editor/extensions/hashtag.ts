@@ -10,8 +10,8 @@ import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
-// Hashtag pattern: # followed by a letter, then letters/numbers/underscores
-const HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_]*/g;
+// Hashtag pattern: # followed by a letter, then letters/numbers/underscores/hyphens
+const HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_-]*/g;
 const MAX_TAG_LENGTH = 50;
 
 // Heading ID pattern (h_XXXXXXXX format) to exclude from hashtags

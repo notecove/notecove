@@ -497,7 +497,7 @@ describe('NotesListPanel', () => {
     });
 
     await waitFor(() => {
-      expect(mockElectronAPI.note.list).toHaveBeenCalledWith('default', folderId);
+      expect(mockElectronAPI.note.list).toHaveBeenCalledWith('default', folderId, undefined);
     });
 
     unmount();
@@ -516,7 +516,7 @@ describe('NotesListPanel', () => {
     });
 
     await waitFor(() => {
-      expect(mockElectronAPI.note.list).toHaveBeenCalledWith('default');
+      expect(mockElectronAPI.note.list).toHaveBeenCalledWith('default', undefined, undefined);
     });
   });
 

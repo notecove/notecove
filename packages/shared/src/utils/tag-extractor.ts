@@ -2,7 +2,7 @@
  * Tag Extraction Utilities
  *
  * Extracts hashtags from note content.
- * Pattern: #tagname (must start with a letter, followed by letters, numbers, or underscores)
+ * Pattern: #tagname (must start with a letter, followed by letters, numbers, underscores, or hyphens)
  */
 
 import { getUrlRanges, type UrlRange } from './web-link-utils.js';
@@ -16,9 +16,9 @@ export const MAX_TAG_LENGTH = 50;
 
 /**
  * Regex pattern for matching hashtags
- * Pattern: # followed by a letter, then zero or more letters/numbers/underscores
+ * Pattern: # followed by a letter, then zero or more letters/numbers/underscores/hyphens
  */
-export const HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_]*/g;
+export const HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_-]*/g;
 
 /**
  * Check if a position falls within any URL range

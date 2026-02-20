@@ -228,7 +228,7 @@ describe('NotesListPanel - Cross-SD Folder Path Display', () => {
     // Wait for debounced search to trigger
     await waitFor(
       () => {
-        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('project', 50);
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('project', 50, undefined);
       },
       { timeout: 1000 }
     );

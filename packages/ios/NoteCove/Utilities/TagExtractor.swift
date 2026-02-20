@@ -6,10 +6,10 @@ enum TagExtractor {
     /// Maximum allowed length for a tag name (excluding the # prefix)
     static let maxTagLength = 50
 
-    /// Pattern for matching hashtags: # followed by a letter, then letters/numbers/underscores
+    /// Pattern for matching hashtags: # followed by a letter, then letters/numbers/underscores/hyphens
     /// Note: Swift regex uses different syntax than JavaScript
     private static let hashtagPattern = try! NSRegularExpression(
-        pattern: "#[a-zA-Z][a-zA-Z0-9_]*",
+        pattern: "#[a-zA-Z][a-zA-Z0-9_-]*",
         options: []
     )
 

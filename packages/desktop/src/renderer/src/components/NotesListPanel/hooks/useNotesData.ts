@@ -7,7 +7,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { extractTags } from '@notecove/shared';
 import type { Note } from '../NotesListPanelUtils';
 import type { TaskCache } from '../../../types/electron';
 
@@ -58,6 +57,32 @@ export function useNotesData({
   // Track previous SD ID to detect actual SD changes (not initial load)
   const previousSdIdRef = useRef<string | undefined>(undefined);
 
+  // Build tag filter for IPC from the tagFilters Record
+  const buildTagFilter = useCallback(
+    (
+      filters: Record<string, 'include' | 'exclude'>
+    ): { includeTagIds?: string[]; excludeTagIds?: string[] } | undefined => {
+      if (Object.keys(filters).length === 0) return undefined;
+
+      const includeTagIds: string[] = [];
+      const excludeTagIds: string[] = [];
+
+      for (const [tagId, filterType] of Object.entries(filters)) {
+        if (filterType === 'include') {
+          includeTagIds.push(tagId);
+        } else {
+          excludeTagIds.push(tagId);
+        }
+      }
+
+      return {
+        ...(includeTagIds.length > 0 ? { includeTagIds } : {}),
+        ...(excludeTagIds.length > 0 ? { excludeTagIds } : {}),
+      };
+    },
+    []
+  );
+
   // Perform unified search (notes and tasks)
   const performSearch = useCallback(
     async (query: string) => {
@@ -66,7 +91,8 @@ export function useNotesData({
       setIsSearching(true);
 
       try {
-        const searchResults = await window.electronAPI.note.searchUnified(query, 50);
+        const tagFilter = buildTagFilter(tagFilters);
+        const searchResults = await window.electronAPI.note.searchUnified(query, 50, tagFilter);
 
         // Separate note and task results
         const noteResults: Note[] = [];
@@ -126,7 +152,7 @@ export function useNotesData({
         setLoading(false);
       }
     },
-    [setIsSearching, setSearchTasks, setNotes]
+    [setIsSearching, setSearchTasks, setNotes, buildTagFilter, tagFilters]
   );
 
   // Fetch notes for the selected folder
@@ -142,51 +168,15 @@ export function useNotesData({
       setSearchTasks([]); // Clear search result tasks
 
       try {
+        const tagFilter = buildTagFilter(tagFilters);
         let notesList: Note[];
 
         if (folderId === 'all-notes' || folderId?.startsWith('all-notes:') || folderId === null) {
           // Fetch all notes for the SD
-          notesList = await window.electronAPI.note.list(activeSdId);
+          notesList = await window.electronAPI.note.list(activeSdId, undefined, tagFilter);
         } else {
           // Fetch notes for specific folder
-          notesList = await window.electronAPI.note.list(activeSdId, folderId);
-        }
-
-        // Filter by tag filters if any (AND logic for includes, AND logic for excludes)
-        if (Object.keys(tagFilters).length > 0) {
-          // Get all tags to map tag IDs to tag names
-          const allTags = await window.electronAPI.tag.getAll();
-          const tagIdToName = new Map(allTags.map((t) => [t.id, t.name]));
-
-          // Separate includes and excludes
-          const includeTags: string[] = [];
-          const excludeTags: string[] = [];
-          for (const [tagId, filterType] of Object.entries(tagFilters)) {
-            const tagName = tagIdToName.get(tagId)?.toLowerCase();
-            if (tagName) {
-              if (filterType === 'include') {
-                includeTags.push(tagName);
-              } else {
-                // filterType === 'exclude'
-                excludeTags.push(tagName);
-              }
-            }
-          }
-
-          // Filter notes using AND logic
-          notesList = notesList.filter((note) => {
-            // Extract tags from note content
-            const noteTags = extractTags(note.contentText);
-            const noteTagsLower = noteTags.map((t) => t.toLowerCase());
-
-            // Check includes: note must have ALL include tags (AND logic)
-            const hasAllIncludes = includeTags.every((tag) => noteTagsLower.includes(tag));
-
-            // Check excludes: note must NOT have ANY exclude tags (AND logic - all excludes satisfied)
-            const hasNoExcludes = excludeTags.every((tag) => !noteTagsLower.includes(tag));
-
-            return hasAllIncludes && hasNoExcludes;
-          });
+          notesList = await window.electronAPI.note.list(activeSdId, folderId, tagFilter);
         }
 
         // Sort by pinned status first, then by modified date (newest first)
@@ -206,7 +196,7 @@ export function useNotesData({
         setLoading(false);
       }
     },
-    [activeSdId, tagFilters, setIsSearching, setSearchTasks, setNotes]
+    [activeSdId, tagFilters, buildTagFilter, setIsSearching, setSearchTasks, setNotes]
   );
 
   // Handle search input change
