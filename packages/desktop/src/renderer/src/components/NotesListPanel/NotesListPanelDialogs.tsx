@@ -66,18 +66,27 @@ export const DeleteNoteDialog: FC<DeleteNoteDialogProps> = ({
 
 export interface DeleteTaskDialogProps {
   open: boolean;
+  taskCount: number; // 0 for single task, >0 for multi-select
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export const DeleteTaskDialog: FC<DeleteTaskDialogProps> = ({ open, onCancel, onConfirm }) => {
+export const DeleteTaskDialog: FC<DeleteTaskDialogProps> = ({
+  open,
+  taskCount,
+  onCancel,
+  onConfirm,
+}) => {
+  const isMultiple = taskCount > 0;
+
   return (
     <Dialog open={open} onClose={onCancel}>
-      <DialogTitle>Delete Task?</DialogTitle>
+      <DialogTitle>{isMultiple ? `Delete ${taskCount} Tasks?` : 'Delete Task?'}</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          This task will be moved to Recently Deleted. You can restore it later or permanently
-          delete it from there.
+          {isMultiple
+            ? `These ${taskCount} tasks will be moved to Recently Deleted. You can restore them later or permanently delete them from there.`
+            : 'This task will be moved to Recently Deleted. You can restore it later or permanently delete it from there.'}
         </DialogContentText>
       </DialogContent>
       <DialogActions>
@@ -158,6 +167,7 @@ export interface TaskMoveDialogProps {
   open: boolean;
   availableFolders: SDFolders[];
   task: TaskInfo | undefined;
+  taskCount: number; // 0 for single task, >0 for multi-select
   selectedSdId: string | null;
   selectedFolderId: string | null;
   onSelectionChange: (sdId: string | null, folderId: string | null) => void;
@@ -170,6 +180,7 @@ export const TaskMoveDialog: FC<TaskMoveDialogProps> = ({
   open,
   availableFolders,
   task,
+  taskCount,
   selectedSdId,
   selectedFolderId,
   onSelectionChange,
@@ -182,7 +193,9 @@ export const TaskMoveDialog: FC<TaskMoveDialogProps> = ({
 
   return (
     <Dialog open={open} onClose={onCancel} maxWidth="md" fullWidth>
-      <DialogTitle>Move Task to Folder</DialogTitle>
+      <DialogTitle>
+        {taskCount > 0 ? `Move ${taskCount} Tasks to Folder` : 'Move Task to Folder'}
+      </DialogTitle>
       <DialogContent>
         <DialogContentText>Select a destination folder:</DialogContentText>
         <RadioGroup

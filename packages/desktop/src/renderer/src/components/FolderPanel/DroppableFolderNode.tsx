@@ -19,7 +19,7 @@ interface DroppableFolderNodeProps {
   folderSdId: string; // SD ID of the folder for cross-SD validation
   children: ReactNode;
   onDrop: (noteIds: string[], targetFolderId: string, sourceSdId?: string) => void;
-  onTaskDrop?: (taskId: string, targetFolderId: string) => void;
+  onTaskDrop?: (taskIds: string[], targetFolderId: string) => void;
   isSpecial?: boolean; // For "All Notes" and "Recently Deleted" (currently unused but kept for future use)
 }
 
@@ -51,7 +51,7 @@ export const DroppableFolderNode: React.FC<DroppableFolderNodeProps> = ({
 
   // Set up drop zone for tasks
   const [{ isOver: isOverTask, canDrop: canDropTask }, taskDrop] = useDrop<
-    { taskId: string; sdId: string },
+    { taskIds: string[]; taskId: string; sdId: string; count: number },
     void,
     { isOver: boolean; canDrop: boolean }
   >(
@@ -59,7 +59,7 @@ export const DroppableFolderNode: React.FC<DroppableFolderNodeProps> = ({
       accept: ItemTypes.TASK,
       drop: (item) => {
         if (onTaskDrop) {
-          onTaskDrop(item.taskId, folderId);
+          onTaskDrop(item.taskIds, folderId);
         }
       },
       collect: (monitor) => ({

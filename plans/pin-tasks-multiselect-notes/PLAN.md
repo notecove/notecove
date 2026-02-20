@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Pin Tasks + Task Multiselect
 
-**Overall Progress:** `64%` (Steps 1-7 of 11 complete)
+**Overall Progress:** `82%` (Steps 1-9 of 11 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -103,22 +103,28 @@ Three features:
   - [x] ✅ Verify tests pass (9 unit tests + all existing tests)
   - [x] ✅ Update PLAN.md
 
-- [ ] 🟥 **Step 8: Folder drop target handles multi-task drag**
-  - [ ] 🟥 Folder drop target handles receiving multiple task IDs (move all)
-  - [ ] 🟥 Update PLAN.md
-  - Note: Visual feedback, multi-drag, and selection badge were completed as part of Step 7
+- [x] ✅ **Step 8: Folder drop target handles multi-task drag**
+  - [x] ✅ Updated `DroppableFolderNode` to read `taskIds` array from drag item
+  - [x] ✅ Updated `handleTaskDrop` in `useFolderDragDrop.ts` to batch move/delete using `Promise.all()`
+  - [x] ✅ Updated `TaskDragLayer` to show "N tasks" for multi-drag preview
+  - [x] ✅ Updated type signatures across `FolderTreeNode`, `FolderTree`, `DroppableFolderNode`
+  - [x] ✅ Typecheck and all tests pass
+  - [x] ✅ Update PLAN.md
+  - Note: Visual feedback, multi-drag item data, and selection badge were completed as part of Step 7
 
-- [ ] 🟥 **Step 9: Task context menu batch operations + batch move/delete**
-  - [ ] 🟥 Write unit tests for batch move/delete logic
-  - [ ] 🟥 Pass `selectedCount` to `TaskContextMenu` component
-  - [ ] 🟥 Dynamic text: "Delete" → "Delete N tasks", "Move to..." → "Move N tasks to..."
-  - [ ] 🟥 Hide Pin option when `selectedCount > 0`
-  - [ ] 🟥 Right-click on unselected task adds it to selection (like notes)
-  - [ ] 🟥 Implement batch delete in `useTaskContextMenu.ts` using `Promise.all()`
-  - [ ] 🟥 Implement batch move in `useTaskContextMenu.ts` using `Promise.all()`
-  - [ ] 🟥 Clear multiselect after operation completes
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ **Step 9: Task context menu batch operations + batch move/delete**
+  - [x] ✅ Write unit tests for batch move/delete logic (6 tests: right-click adds to selection, right-click already-selected no-op, batch delete, single delete, batch move, single move)
+  - [x] ✅ Pass `selectedCount` to `TaskContextMenu` component
+  - [x] ✅ Dynamic text: "Delete" → "Delete N tasks", "Move to..." → "Move N tasks to..."
+  - [x] ✅ Hide Pin option when `selectedCount > 0`
+  - [x] ✅ Right-click on unselected task adds it to selection (like notes)
+  - [x] ✅ Implement batch delete in `useTaskContextMenu.ts` using `Promise.all()`
+  - [x] ✅ Implement batch move in `useTaskContextMenu.ts` using `Promise.all()`
+  - [x] ✅ Clear multiselect after operation completes
+  - [x] ✅ Updated `DeleteTaskDialog` and `TaskMoveDialog` with `taskCount` prop for batch text
+  - [x] ✅ Updated `TaskDragLayer` to show "N tasks" for multi-drag preview
+  - [x] ✅ Verify tests pass (all 6 new tests + all existing tests)
+  - [x] ✅ Update PLAN.md
 
 - [ ] 🟥 **Step 10: E2E tests for multiselect**
   - [ ] 🟥 E2E test: Cmd+Click to select multiple tasks, then batch delete via context menu

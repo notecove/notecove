@@ -562,8 +562,8 @@ export const FolderTree: FC<FolderTreeProps> = ({
               onNoteDrop={(noteIds, targetFolderId, sourceSdId) => {
                 void handleNoteDrop(noteIds, targetFolderId, sourceSdId);
               }}
-              onTaskDrop={(taskId, targetFolderId) => {
-                void handleTaskDrop(taskId, targetFolderId);
+              onTaskDrop={(taskIds, targetFolderId) => {
+                void handleTaskDrop(taskIds, targetFolderId);
               }}
             />
           )}

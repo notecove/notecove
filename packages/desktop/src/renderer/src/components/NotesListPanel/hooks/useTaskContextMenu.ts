@@ -21,6 +21,10 @@ interface UseTaskContextMenuOptions {
   tasks: TaskCache[];
   /** Error setter */
   setError: React.Dispatch<React.SetStateAction<string | null>>;
+  /** Set of selected task IDs for multi-select batch operations */
+  selectedTaskIds: Set<string>;
+  /** Setter for selectedTaskIds */
+  setSelectedTaskIds: React.Dispatch<React.SetStateAction<Set<string>>>;
 }
 
 interface TaskContextMenuState {
@@ -29,7 +33,12 @@ interface TaskContextMenuState {
   taskId: string;
 }
 
-export function useTaskContextMenu({ tasks, setError }: UseTaskContextMenuOptions) {
+export function useTaskContextMenu({
+  tasks,
+  setError,
+  selectedTaskIds,
+  setSelectedTaskIds,
+}: UseTaskContextMenuOptions) {
   // Task context menu state
   const [taskContextMenu, setTaskContextMenu] = useState<TaskContextMenuState | null>(null);
 
@@ -45,14 +54,23 @@ export function useTaskContextMenu({ tasks, setError }: UseTaskContextMenuOption
   const [availableFolders, setAvailableFolders] = useState<SimpleFolderGroup[]>([]);
 
   // Handle task context menu open
-  const handleTaskContextMenu = useCallback((event: React.MouseEvent, taskId: string) => {
-    event.preventDefault();
-    setTaskContextMenu({
-      mouseX: event.clientX - 2,
-      mouseY: event.clientY - 4,
-      taskId,
-    });
-  }, []);
+  const handleTaskContextMenu = useCallback(
+    (event: React.MouseEvent, taskId: string) => {
+      event.preventDefault();
+
+      // If right-clicking on a task that's not in the multi-select, add it
+      if (selectedTaskIds.size > 0 && !selectedTaskIds.has(taskId)) {
+        setSelectedTaskIds((prev) => new Set([...prev, taskId]));
+      }
+
+      setTaskContextMenu({
+        mouseX: event.clientX - 2,
+        mouseY: event.clientY - 4,
+        taskId,
+      });
+    },
+    [selectedTaskIds, setSelectedTaskIds]
+  );
 
   // Handle task context menu close
   const handleTaskContextMenuClose = useCallback(() => {
@@ -86,18 +104,24 @@ export function useTaskContextMenu({ tasks, setError }: UseTaskContextMenuOption
     }
   }, [taskContextMenu, handleTaskContextMenuClose]);
 
-  // Handle confirm task delete
+  // Handle confirm task delete (supports batch for multi-select)
   const handleConfirmTaskDelete = useCallback(async () => {
     if (!taskToDelete) return;
 
     try {
-      await window.electronAPI.task.delete(taskToDelete);
+      const tasksToDelete = selectedTaskIds.size > 0 ? Array.from(selectedTaskIds) : [taskToDelete];
+
+      await Promise.all(tasksToDelete.map((id) => window.electronAPI.task.delete(id)));
+
       setTaskDeleteDialogOpen(false);
       setTaskToDelete(null);
+
+      // Clear multi-select
+      setSelectedTaskIds(new Set());
     } catch (err) {
-      console.error('[NotesListPanel] Failed to delete task:', err);
+      console.error('[NotesListPanel] Failed to delete task(s):', err);
     }
-  }, [taskToDelete]);
+  }, [taskToDelete, selectedTaskIds, setSelectedTaskIds]);
 
   // Handle cancel task delete
   const handleCancelTaskDelete = useCallback(() => {
@@ -133,34 +157,47 @@ export function useTaskContextMenu({ tasks, setError }: UseTaskContextMenuOption
     }
   }, [taskContextMenu, handleTaskContextMenuClose, setError]);
 
-  // Handle confirm task move
+  // Handle confirm task move (supports batch for multi-select)
   const handleConfirmTaskMove = useCallback(async () => {
     if (!taskToMove || selectedDestinationSdId === null) return;
 
     try {
-      const task = tasks.find((t) => t.id === taskToMove);
-      if (!task) {
-        throw new Error('Task not found');
+      const tasksToMove = selectedTaskIds.size > 0 ? Array.from(selectedTaskIds) : [taskToMove];
+
+      // Check cross-SD constraint for all tasks
+      for (const id of tasksToMove) {
+        const task = tasks.find((t) => t.id === id);
+        if (task && task.sdId !== selectedDestinationSdId) {
+          setError('Cannot move tasks across storage directories');
+          return;
+        }
       }
 
-      // Tasks don't support cross-SD moves yet, only folder moves within same SD
-      if (task.sdId !== selectedDestinationSdId) {
-        setError('Cannot move tasks across storage directories');
-        return;
-      }
-
-      // Move task to new folder
-      await window.electronAPI.task.move(taskToMove, selectedDestinationFolder);
+      // Move all tasks to new folder
+      await Promise.all(
+        tasksToMove.map((id) => window.electronAPI.task.move(id, selectedDestinationFolder))
+      );
 
       setTaskMoveDialogOpen(false);
       setTaskToMove(null);
       setSelectedDestinationFolder(null);
       setSelectedDestinationSdId(null);
+
+      // Clear multi-select
+      setSelectedTaskIds(new Set());
     } catch (err) {
-      console.error('[NotesListPanel] Failed to move task:', err);
-      setError(err instanceof Error ? err.message : 'Failed to move task');
+      console.error('[NotesListPanel] Failed to move task(s):', err);
+      setError(err instanceof Error ? err.message : 'Failed to move task(s)');
     }
-  }, [taskToMove, selectedDestinationFolder, selectedDestinationSdId, tasks, setError]);
+  }, [
+    taskToMove,
+    selectedDestinationFolder,
+    selectedDestinationSdId,
+    tasks,
+    selectedTaskIds,
+    setSelectedTaskIds,
+    setError,
+  ]);
 
   // Handle cancel task move
   const handleCancelTaskMove = useCallback(() => {

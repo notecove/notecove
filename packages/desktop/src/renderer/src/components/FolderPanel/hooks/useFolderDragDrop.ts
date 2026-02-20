@@ -33,7 +33,7 @@ interface UseFolderDragDropReturn {
   canDrag: (node: NodeModel | undefined) => boolean;
   canDrop: (tree: NodeModel[], options: DropOptions) => boolean;
   handleNoteDrop: (noteIds: string[], targetFolderId: string, sourceSdId?: string) => Promise<void>;
-  handleTaskDrop: (taskId: string, targetFolderId: string) => Promise<void>;
+  handleTaskDrop: (taskIds: string[], targetFolderId: string) => Promise<void>;
 }
 
 export function useFolderDragDrop({
@@ -407,17 +407,19 @@ export function useFolderDragDrop({
     [foldersBySd]
   );
 
-  // Handle task drop on folder
+  // Handle task drop on folder (supports batch for multi-drag)
   const handleTaskDrop = useCallback(
-    async (taskId: string, targetFolderId: string): Promise<void> => {
+    async (taskIds: string[], targetFolderId: string): Promise<void> => {
       try {
+        if (taskIds.length === 0) return;
+
         let actualFolderId: string | null = null;
 
         if (targetFolderId.startsWith('all-notes')) {
           actualFolderId = null;
         } else if (targetFolderId.startsWith('recently-deleted')) {
-          await window.electronAPI.task.delete(taskId);
-          console.log('[FolderTree] Deleted task:', taskId);
+          await Promise.all(taskIds.map((taskId) => window.electronAPI.task.delete(taskId)));
+          console.log('[FolderTree] Deleted tasks:', taskIds);
           return;
         } else if (targetFolderId.startsWith('sd:')) {
           actualFolderId = null;
@@ -425,10 +427,12 @@ export function useFolderDragDrop({
           actualFolderId = targetFolderId;
         }
 
-        await window.electronAPI.task.move(taskId, actualFolderId);
-        console.log('[FolderTree] Moved task:', { taskId, actualFolderId });
+        await Promise.all(
+          taskIds.map((taskId) => window.electronAPI.task.move(taskId, actualFolderId))
+        );
+        console.log('[FolderTree] Moved tasks:', { taskIds, actualFolderId });
       } catch (err) {
-        console.error('[FolderTree] Failed to move task:', err);
+        console.error('[FolderTree] Failed to move tasks:', err);
       }
     },
     []

@@ -12,9 +12,11 @@ import { Task as TaskIcon } from '@mui/icons-material';
 import { ItemTypes } from './DraggableTaskCard';
 
 interface DragItem {
+  taskIds: string[];
   taskId: string;
   sdId: string;
   taskTitle: string;
+  count: number;
 }
 
 const layerStyles: React.CSSProperties = {
@@ -55,6 +57,8 @@ export const TaskDragLayer: React.FC = () => {
     return null;
   }
 
+  const isMultiDrag = item.count > 1;
+
   return (
     <div style={layerStyles}>
       <div style={getItemStyles(currentOffset)}>
@@ -74,7 +78,7 @@ export const TaskDragLayer: React.FC = () => {
         >
           <TaskIcon color="action" fontSize="small" />
           <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
-            {item.taskTitle}
+            {isMultiDrag ? `${item.count} tasks` : item.taskTitle}
           </Typography>
         </Paper>
       </div>

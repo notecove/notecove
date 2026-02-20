@@ -39,7 +39,7 @@ export interface FolderTreeNodeProps {
   onSdContextMenu: (event: MouseEvent<HTMLElement>, sdId: string, sdName: string) => void;
   onToggleExpand: (nodeId: string | number, isOpen: boolean) => void;
   onNoteDrop: (noteIds: string[], targetFolderId: string, sourceSdId?: string) => void;
-  onTaskDrop: (taskId: string, targetFolderId: string) => void;
+  onTaskDrop: (taskIds: string[], targetFolderId: string) => void;
 }
 
 // ============================================================================

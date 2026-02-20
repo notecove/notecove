@@ -98,6 +98,7 @@ export interface TaskContextMenuProps {
   mouseX: number;
   mouseY: number;
   isPinned: boolean;
+  selectedCount: number; // 0 for single task, >0 for multi-select
   onClose: () => void;
   onTogglePin: () => void;
   onMoveTo: () => void;
@@ -109,6 +110,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
   mouseX,
   mouseY,
   isPinned,
+  selectedCount,
   onClose,
   onTogglePin,
   onMoveTo,
@@ -123,9 +125,15 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
       anchorReference="anchorPosition"
       anchorPosition={{ top: mouseY, left: mouseX }}
     >
-      <MenuItem onClick={onTogglePin}>{isPinned ? 'Unpin' : 'Pin'}</MenuItem>
-      <MenuItem onClick={onMoveTo}>Move to...</MenuItem>
-      <MenuItem onClick={onDelete}>Delete</MenuItem>
+      {selectedCount === 0 && (
+        <MenuItem onClick={onTogglePin}>{isPinned ? 'Unpin' : 'Pin'}</MenuItem>
+      )}
+      <MenuItem onClick={onMoveTo}>
+        {selectedCount > 0 ? `Move ${selectedCount} tasks to...` : 'Move to...'}
+      </MenuItem>
+      <MenuItem onClick={onDelete}>
+        {selectedCount > 0 ? `Delete ${selectedCount} tasks` : 'Delete'}
+      </MenuItem>
     </Menu>
   );
 };

@@ -250,7 +250,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleConfirmTaskMove,
     handleCancelTaskMove,
     handleMoveSelectionChange,
-  } = useTaskContextMenu({ tasks, setError });
+  } = useTaskContextMenu({ tasks, setError, selectedTaskIds, setSelectedTaskIds });
 
   // Export progress dialog state
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
@@ -773,6 +773,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         mouseX={taskContextMenu?.mouseX ?? 0}
         mouseY={taskContextMenu?.mouseY ?? 0}
         isPinned={tasks.find((t) => t.id === taskContextMenu?.taskId)?.pinned ?? false}
+        selectedCount={selectedTaskIds.size}
         onClose={handleTaskContextMenuClose}
         onTogglePin={handleToggleTaskPinFromMenu}
         onMoveTo={() => void handleMoveTaskFromMenu()}
@@ -789,6 +790,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
       <DeleteTaskDialog
         open={taskDeleteDialogOpen}
+        taskCount={selectedTaskIds.size}
         onCancel={handleCancelTaskDelete}
         onConfirm={() => void handleConfirmTaskDelete()}
       />
@@ -841,6 +843,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         open={taskMoveDialogOpen}
         availableFolders={availableFolders}
         task={tasks.find((t) => t.id === taskToMove)}
+        taskCount={selectedTaskIds.size}
         selectedSdId={selectedDestinationSdId}
         selectedFolderId={selectedDestinationFolder}
         onSelectionChange={handleMoveSelectionChange}
