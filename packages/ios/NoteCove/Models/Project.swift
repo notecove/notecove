@@ -16,6 +16,7 @@ struct ProjectInfo: Identifiable, Codable {
     let description: String?
     let defaultFolderId: String?
     let deleted: Bool
+    let purged: Bool
     let created: Int64  // Unix timestamp in ms
     let modified: Int64  // Unix timestamp in ms
     let states: [StateConfig]
@@ -69,6 +70,7 @@ struct Project: Identifiable, Hashable, Equatable {
     var description: String?
     var defaultFolderId: String?
     var deleted: Bool
+    var purged: Bool
     var createdAt: Date
     var modifiedAt: Date
 
@@ -88,6 +90,7 @@ struct Project: Identifiable, Hashable, Equatable {
         description: String? = nil,
         defaultFolderId: String? = nil,
         deleted: Bool = false,
+        purged: Bool = false,
         createdAt: Date,
         modifiedAt: Date,
         states: [StateConfig] = [],
@@ -101,6 +104,7 @@ struct Project: Identifiable, Hashable, Equatable {
         self.description = description
         self.defaultFolderId = defaultFolderId
         self.deleted = deleted
+        self.purged = purged
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
         self.states = states
@@ -131,6 +135,7 @@ extension Project {
         self.description = row["description"] as? String
         self.defaultFolderId = row["default_folder_id"] as? String
         self.deleted = (row["deleted"] as? Bool) ?? (row["deleted"] as? Int64).map { $0 != 0 } ?? false
+        self.purged = (row["purged"] as? Bool) ?? (row["purged"] as? Int64).map { $0 != 0 } ?? false
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(row["created"] as? Int64 ?? 0) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(row["modified"] as? Int64 ?? 0) / 1000)
 
@@ -153,6 +158,7 @@ extension Project {
         self.description = projectInfo.description
         self.defaultFolderId = projectInfo.defaultFolderId
         self.deleted = projectInfo.deleted
+        self.purged = projectInfo.purged
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(projectInfo.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(projectInfo.modified) / 1000)
         self.states = projectInfo.states
@@ -173,6 +179,7 @@ extension Project {
         self.description = record.description
         self.defaultFolderId = record.defaultFolderId
         self.deleted = record.deleted
+        self.purged = record.purged
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)
 

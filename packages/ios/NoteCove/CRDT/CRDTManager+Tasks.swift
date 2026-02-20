@@ -137,6 +137,7 @@ extension CRDTManager {
         // Get the combined state
         guard let state = bridge.invokeMethod("getDocumentState", withArguments: [taskId]),
               let stateString = state.toString() else {
+            bridge.invokeMethod("closeNote", withArguments: [taskId])
             throw CRDTError.noteNotOpen(taskId)
         }
 
@@ -255,6 +256,7 @@ extension CRDTManager {
             }
 
             guard let state = bridge.invokeMethod("getEditorState", withArguments: [taskId])?.toString() else {
+                bridge.invokeMethod("closeNote", withArguments: [taskId])
                 throw CRDTError.javaScriptError("Failed to get task editor state")
             }
 
@@ -365,6 +367,7 @@ extension CRDTManager {
                 NSLog("[CRDTManager+Tasks] JavaScript exception message: \(message)")
                 jsContext?.exception = nil
             }
+            bridge.invokeMethod("closeNote", withArguments: [taskId])
             throw CRDTError.noteNotOpen(taskId)
         }
 
@@ -505,44 +508,50 @@ extension CRDTManager {
         // Create an empty note document in JS
         bridge.invokeMethod("createNote", withArguments: [taskId])
 
-        // Set isTask metadata
-        // TODO: Once the bridge supports setting task metadata, add that here
-        // For now, this creates a basic note structure. The task metadata can be set
-        // via updateTaskMetadata() after creation.
+        // Ensure we close the note even if an error occurs during creation
+        do {
+            // Set isTask metadata
+            // TODO: Once the bridge supports setting task metadata, add that here
+            // For now, this creates a basic note structure. The task metadata can be set
+            // via updateTaskMetadata() after creation.
 
-        // Get the initial state
-        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [taskId]),
-              let stateBase64 = stateResult.toString() else {
-            throw CRDTError.javaScriptError("Failed to get initial task state")
+            // Get the initial state
+            guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [taskId]),
+                  let stateBase64 = stateResult.toString() else {
+                throw CRDTError.javaScriptError("Failed to get initial task state")
+            }
+
+            // Save the initial state as a log file
+            let profileId = ProfileID.shared.id
+            let instanceId = InstanceID.shared.id
+            let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+
+            guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
+                  let filename = filenameResult.toString() else {
+                throw CRDTError.javaScriptError("Failed to generate log filename")
+            }
+
+            guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, 1]),
+                  let logDataBase64 = logDataResult.toString() else {
+                throw CRDTError.javaScriptError("Failed to create log file")
+            }
+
+            guard let logData = Data(base64Encoded: logDataBase64) else {
+                throw CRDTError.invalidBase64
+            }
+
+            let fileURL = logsDir.appendingPathComponent(filename)
+            try logData.write(to: fileURL)
+
+            // Record activity for sync (use 'task' item type)
+            ActivityLogger.shared.recordActivity(itemType: .task, itemId: taskId, sequenceNumber: 1)
+
+            // Close the task after creating
+            bridge.invokeMethod("closeNote", withArguments: [taskId])
+        } catch {
+            bridge.invokeMethod("closeNote", withArguments: [taskId])
+            throw error
         }
-
-        // Save the initial state as a log file
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
-        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
-
-        guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
-              let filename = filenameResult.toString() else {
-            throw CRDTError.javaScriptError("Failed to generate log filename")
-        }
-
-        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, 1]),
-              let logDataBase64 = logDataResult.toString() else {
-            throw CRDTError.javaScriptError("Failed to create log file")
-        }
-
-        guard let logData = Data(base64Encoded: logDataBase64) else {
-            throw CRDTError.invalidBase64
-        }
-
-        let fileURL = logsDir.appendingPathComponent(filename)
-        try logData.write(to: fileURL)
-
-        // Record activity for sync (use 'task' item type)
-        ActivityLogger.shared.recordActivity(itemType: .task, itemId: taskId, sequenceNumber: 1)
-
-        // Close the task after creating
-        bridge.invokeMethod("closeNote", withArguments: [taskId])
 
         print("[CRDTManager] Created new task: \(taskId)")
         return taskId

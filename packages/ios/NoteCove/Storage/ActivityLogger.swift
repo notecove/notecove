@@ -82,6 +82,16 @@ class ActivityLogger {
         print("[ActivityLogger] Configured with profileId=\(profileId), instanceId=\(instanceId), timestamp=\(logTimestamp ?? 0), loaded \(sequenceNumbers.count) sequence numbers")
     }
 
+    /// Configure the activity logger for testing with explicit paths
+    func configureForTesting(profileId: String, instanceId: String, activityDir: URL) {
+        self.profileId = profileId
+        self.instanceId = instanceId
+        self.activityDir = activityDir
+        try? FileManager.default.createDirectory(at: activityDir, withIntermediateDirectories: true)
+        findOrCreateLogFile()
+        loadSequenceNumbers()
+    }
+
     /// Find existing activity log file or create new one with timestamp
     private func findOrCreateLogFile() {
         guard let activityDir = activityDir else { return }

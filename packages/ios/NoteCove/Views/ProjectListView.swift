@@ -11,6 +11,10 @@ struct ProjectListView: View {
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var showingCreateProject = false
     @State private var showArchived = false
+    @State private var projectToPurge: Project?
+    @State private var purgeTaskCount: Int = 0
+    @State private var showingPurgeConfirmation = false
+    @State private var isPurging = false
 
     @ObservedObject private var dbManager = DatabaseManager.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -75,6 +79,14 @@ struct ProjectListView: View {
                         .accessibilityLabel("\(project.name), Archived")
                         .accessibilityIdentifier("ArchivedProjectCell_\(project.id)")
                         .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                preparePurge(project)
+                            } label: {
+                                Label("Purge", systemImage: "trash.fill")
+                            }
+                            .tint(.red)
+                            .accessibilityIdentifier("PurgeButton_\(project.id)")
+
                             Button {
                                 restoreProject(project)
                             } label: {
@@ -131,6 +143,21 @@ struct ProjectListView: View {
                 }
             )
         }
+        .alert("Purge Project", isPresented: $showingPurgeConfirmation) {
+            Button("Cancel", role: .cancel) {
+                projectToPurge = nil
+            }
+            Button("Purge", role: .destructive) {
+                if let project = projectToPurge {
+                    executePurge(project)
+                }
+            }
+            .accessibilityIdentifier("ConfirmPurgeButton")
+        } message: {
+            if let project = projectToPurge {
+                Text("Permanently delete \"\(project.name)\" and \(purgeTaskCount) task\(purgeTaskCount == 1 ? "" : "s")? This cannot be undone.")
+            }
+        }
         .onAppear {
             NSLog("[ProjectListView] onAppear for SD: \(sdId)")
             startObservingProjects()
@@ -154,6 +181,36 @@ struct ProjectListView: View {
             }
         } else {
             try? timestamped.write(to: logFile, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private func preparePurge(_ project: Project) {
+        do {
+            let taskIds = try DatabaseManager.shared.getTaskIdsForProject(projectId: project.id)
+            purgeTaskCount = taskIds.count
+            projectToPurge = project
+            showingPurgeConfirmation = true
+        } catch {
+            NSLog("[ProjectListView] Error getting task count for purge: \(error)")
+            errorMessage = "Failed to prepare purge: \(error.localizedDescription)"
+        }
+    }
+
+    private func executePurge(_ project: Project) {
+        guard !isPurging else { return }
+        isPurging = true
+        _Concurrency.Task { @MainActor in
+            do {
+                let deletedCount = try CRDTManager.shared.purgeProject(sdId: project.sdId, projectId: project.id)
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                NSLog("[ProjectListView] Purged project: \(project.name), deleted \(deletedCount) tasks")
+            } catch {
+                NSLog("[ProjectListView] Error purging project: \(error)")
+                errorMessage = "Failed to purge project: \(error.localizedDescription)"
+            }
+            projectToPurge = nil
+            isPurging = false
         }
     }
 

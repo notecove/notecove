@@ -9886,6 +9886,7 @@ ${err2.toString()}`);
         metadataMap.set("description", input.description ?? null);
         metadataMap.set("defaultFolderId", input.defaultFolderId ?? null);
         metadataMap.set("deleted", false);
+        metadataMap.set("purged", false);
         metadataMap.set("created", now);
         metadataMap.set("modified", now);
         projectMap.set("metadata", metadataMap);
@@ -9934,6 +9935,7 @@ ${err2.toString()}`);
         metadataMap.set("description", data.description ?? null);
         metadataMap.set("defaultFolderId", data.defaultFolderId);
         metadataMap.set("deleted", data.deleted);
+        metadataMap.set("purged", data.purged);
         metadataMap.set("created", data.created);
         metadataMap.set("modified", data.modified);
         projectMap.set("metadata", metadataMap);
@@ -10006,6 +10008,22 @@ ${err2.toString()}`);
       });
     }
     /**
+     * Purge a project — marks it as permanently deleted (irreversible)
+     * Sets both purged and deleted to true. Cannot be restored after this.
+     */
+    purgeProject(projectId) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("purged", true);
+        metadataMap.set("deleted", true);
+        metadataMap.set("modified", Date.now());
+      });
+    }
+    /**
      * Restore a deleted project
      */
     restoreProject(projectId) {
@@ -10013,8 +10031,11 @@ ${err2.toString()}`);
       if (!projectMap) {
         throw new Error(`Project not found: ${projectId}`);
       }
+      const metadataMap = projectMap.get("metadata");
+      if (metadataMap.get("purged") === true) {
+        throw new Error("Cannot restore a purged project");
+      }
       this.doc.transact(() => {
-        const metadataMap = projectMap.get("metadata");
         metadataMap.set("deleted", false);
         metadataMap.set("modified", Date.now());
       });
@@ -10041,6 +10062,7 @@ ${err2.toString()}`);
         description: metadataMap.get("description") ?? null,
         defaultFolderId: metadataMap.get("defaultFolderId") ?? null,
         deleted: metadataMap.get("deleted") ?? false,
+        purged: metadataMap.get("purged") ?? false,
         created: metadataMap.get("created") ?? now,
         modified: metadataMap.get("modified") ?? now
       };
@@ -12513,6 +12535,7 @@ ${err2.toString()}`);
         description: project.description,
         defaultFolderId: project.defaultFolderId,
         deleted: project.deleted,
+        purged: project.purged,
         created: project.created,
         modified: project.modified,
         states: states.map((s) => ({
@@ -12570,6 +12593,7 @@ ${err2.toString()}`);
         description,
         defaultFolderId,
         deleted: false,
+        purged: false,
         created: now,
         modified: now,
         states,
@@ -12835,6 +12859,15 @@ ${err2.toString()}`);
       metadataMap.set("deleted", false);
       metadataMap.set("modified", Date.now());
     });
+    const update = projectsDoc.encodeStateAsUpdate();
+    return uint8ArrayToBase64(update);
+  }
+  function purgeProject(sdId, projectId) {
+    const projectsDoc = openProjectsDocs.get(sdId);
+    if (!projectsDoc) {
+      throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
+    }
+    projectsDoc.purgeProject(projectId);
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -14699,6 +14732,7 @@ ${err2.toString()}`);
     removeProjectType,
     deleteProject,
     restoreProject,
+    purgeProject,
     closeProjectsDoc,
     getProjectsVectorClock,
     // Board CRUD

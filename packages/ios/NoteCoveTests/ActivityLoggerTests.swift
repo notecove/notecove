@@ -18,7 +18,8 @@ final class ActivityLoggerTests: XCTestCase {
         // This ensures tests don't see leftover state from other tests
         activityLogger = ActivityLogger.shared
         activityLogger.resetForTesting()
-        activityLogger.configure(profileId: "test-profile", instanceId: "test-instance")
+        let activityDir = tempDir.appendingPathComponent("activity")
+        activityLogger.configureForTesting(profileId: "test-profile", instanceId: "test-instance", activityDir: activityDir)
     }
 
     override func tearDown() async throws {

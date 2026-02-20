@@ -332,6 +332,7 @@ struct ProjectRecord: Codable, FetchableRecord, PersistableRecord, Identifiable 
     var description: String?
     var defaultFolderId: String?
     var deleted: Bool
+    var purged: Bool
     var created: Int64
     var modified: Int64
 
@@ -344,14 +345,14 @@ struct ProjectRecord: Codable, FetchableRecord, PersistableRecord, Identifiable 
         case slugPrefix = "slug_prefix"
         case description
         case defaultFolderId = "default_folder_id"
-        case deleted, created, modified
+        case deleted, purged, created, modified
     }
 
     enum Columns: String, ColumnExpression {
         case id, sdId = "sd_id", name, slugPrefix = "slug_prefix"
         case description
         case defaultFolderId = "default_folder_id"
-        case deleted, created, modified
+        case deleted, purged, created, modified
     }
 }
 

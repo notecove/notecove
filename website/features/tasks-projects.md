@@ -85,6 +85,28 @@ Task types enable filtering and organization:
 - **Color**: Visual indicator
 - **Order**: Sort order in type list
 
+### Project Archiving & Purging
+
+Projects can be archived (soft-deleted) when no longer active, and purged when you want to permanently remove them.
+
+**Archive** (reversible):
+
+- Removes project from the active project list
+- Tasks remain accessible if you "Show Archived" in the project list
+- Project can be restored at any time
+- On desktop, archiving a project automatically closes its window if open
+
+**Purge** (irreversible):
+
+- Only available on archived projects
+- Permanently deletes **all tasks** in the project (records tombstones for cross-instance sync)
+- Marks the project as purged in the CRDT (syncs to all instances)
+- Hard-deletes the project from the local database, freeing the slug prefix for reuse
+- Other instances detect the purge via CRDT sync and clean up their local data automatically
+- A confirmation dialog shows the number of tasks that will be permanently deleted
+
+**Platforms**: Desktop and iOS both support archive and purge.
+
 ## Project Windows
 
 <!-- TODO: Add screenshot of project window in Kanban view showing split-pane layout -->

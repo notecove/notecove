@@ -360,6 +360,7 @@ extension CRDTManager {
 
         let defaultFolderId = dict["defaultFolderId"] as? String
         let deleted = dict["deleted"] as? Bool ?? false
+        let purged = dict["purged"] as? Bool ?? false
         let created = dict["created"] as? Int ?? 0
         let modified = dict["modified"] as? Int ?? 0
 
@@ -427,6 +428,7 @@ extension CRDTManager {
             description: description,
             defaultFolderId: defaultFolderId,
             deleted: deleted,
+            purged: purged,
             created: Int64(created),
             modified: Int64(modified),
             states: states,
@@ -926,6 +928,45 @@ extension CRDTManager {
 
         try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Restored project \(projectId)")
+    }
+
+    /// Purge a project: permanently delete all its tasks and mark project as purged in CRDT
+    @MainActor
+    func purgeProject(sdId: String, projectId: String) throws -> Int {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        let dbManager = DatabaseManager.shared
+        let taskIds = try dbManager.getTaskIdsForProject(projectId: projectId)
+        NSLog("[CRDTManager+Projects] Purging project \(projectId): \(taskIds.count) tasks to permanently delete")
+
+        for taskId in taskIds {
+            do {
+                try permanentlyDeleteTask(taskId: taskId, sdId: sdId)
+            } catch {
+                NSLog("[CRDTManager+Projects] Failed to permanently delete task \(taskId) during purge: \(error)")
+            }
+        }
+
+        guard let result = bridge.invokeMethod(
+            "purgeProject",
+            withArguments: [sdId, projectId]
+        ), let updateBase64 = result.toString(), !updateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("purgeProject returned nil or empty string")
+        }
+
+        if let exception = jsContext?.exception {
+            let msg = exception.toString() ?? "unknown"
+            jsContext?.exception = nil
+            throw CRDTError.javaScriptError(msg)
+        }
+
+        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try dbManager.hardDeleteProject(id: projectId)
+
+        NSLog("[CRDTManager+Projects] Purged project \(projectId): \(taskIds.count) tasks permanently deleted")
+        return taskIds.count
     }
 
     // MARK: - Vector Clock and State

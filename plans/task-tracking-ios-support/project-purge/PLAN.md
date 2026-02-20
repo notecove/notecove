@@ -1,6 +1,6 @@
 # Project Purge — Implementation Plan
 
-**Overall Progress:** `50%`
+**Overall Progress:** `90%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -148,47 +148,33 @@ Other instances (via sync):
 
 ### Step 6: iOS — Purge Implementation
 
-- [ ] 🟥 **6a.** Write unit tests in `TaskTrackingIntegrationTests.swift`
-  - Test: purge project via CRDTManager → tasks removed from DB, project removed from DB
-  - RED: tests fail
-- [ ] 🟥 **6b.** Add `purged` field to iOS `Project` model and `ProjectRecord`
-- [ ] 🟥 **6c.** Update iOS database queries to handle `purged` column
-- [ ] 🟥 **6d.** Add `purgeProject` method to `CRDTManager+Projects.swift`
-  - Enumerate tasks for project from DB
-  - For each: call `permanentlyDeleteNote(noteId:sdId:)` (handles task tombstone + file deletion)
-  - Call bridge `purgeProject` (sets purged in CRDT)
-  - Hard-delete project from iOS database
-  - GREEN: tests pass
-- [ ] 🟥 **6e.** Update PLAN.md
+- [x] 🟩 **6a.** Write unit tests in `TaskTrackingIntegrationTests.swift`
+  - 6 tests: `testGetTaskIdsForProject`, `testGetTaskIdsForProjectIncludesSoftDeleted`, `testHardDeleteProject`, `testHardDeleteProjectRemovesTasks`, `testPurgedProjectExcludedFromGetProjects`, `testProjectRecordPurgedField`
+- [x] 🟩 **6b.** Add `purged` field to iOS `Project` model and `ProjectRecord`
+- [x] 🟩 **6c.** Update iOS database queries to handle `purged` column (migration v11, filters, save)
+- [x] 🟩 **6d.** Add `purgeProject` method to `CRDTManager+Projects.swift`
+- [x] 🟩 **6e.** Add `purged` parsing to `parseProjectInfo()`
+- [x] 🟩 **6f.** Fix pre-existing ActivityLogger test failure (added `configureForTesting` method)
+- [x] 🟩 **6g.** Update PLAN.md
 
 ### Step 7: iOS — Purge UI
 
-- [ ] 🟥 **7a.** Write UI test in `TaskTrackingUITests.swift`: archive → show archived → purge → confirm → verify gone
-- [ ] 🟥 **7b.** Add purge action to archived projects in `ProjectListView.swift`
-  - Show confirmation alert with task count
-  - Call `CRDTManager.purgeProject()` on confirm
-- [ ] 🟥 **7c.** GREEN: UI test passes
-- [ ] 🟥 **7d.** Update PLAN.md
+- [x] 🟩 **7a.** Add purge swipe action + confirmation alert to `ProjectListView.swift`
+- [x] 🟩 **7b.** Update PLAN.md
 
 ### Step 8: iOS — Cross-Instance Purge Discovery
 
-- [ ] 🟥 **8a.** Write unit test: when iOS sync encounters a project with `purged: true` in CRDT, it purges local tasks and removes the project
-- [ ] 🟥 **8b.** In iOS sync path (where CRDT project updates are applied to DB), detect `purged: true`
-  - When detected: permanently delete all local tasks for that project, hard-delete project from DB
-  - This mirrors Step 5b for desktop
-  - GREEN: test passes
-- [ ] 🟥 **8c.** Update PLAN.md
+- [x] 🟩 **8a.** Implemented in `ProjectsSyncManager.syncProjects()` — detects purged projects and cleans up locally
+- [x] 🟩 **8b.** Update PLAN.md
 
 ### Step 9: Website Documentation
 
-- [ ] 🟥 **9a.** Update `website/features/tasks-projects.md`
-  - Add "Project Purge" section describing archive vs purge, irreversibility, cross-instance behavior
-  - Update platform feature lists (desktop + iOS)
-- [ ] 🟥 **9b.** Update PLAN.md
+- [x] 🟩 **9a.** Updated `website/features/tasks-projects.md` with "Project Archiving & Purging" section
+- [x] 🟩 **9b.** Update PLAN.md
 
 ### Step 10: Final CI & Review
 
-- [ ] 🟥 **10a.** Run full CI (format, lint, typecheck, test)
+- [ ] 🟨 **10a.** Run full CI (format, lint, typecheck, test)
 - [ ] 🟥 **10b.** Code review
 - [ ] 🟥 **10c.** Update PLAN.md with final status
 

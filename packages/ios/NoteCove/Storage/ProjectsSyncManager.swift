@@ -62,6 +62,28 @@ final class ProjectsSyncManager: ObservableObject {
 
             // 2. Update database
             for projectInfo in projectsInfo.projects {
+                if projectInfo.purged {
+                    log("🗑 Discovered purged project '\(projectInfo.name)' (id: \(projectInfo.id)), cleaning up locally")
+                    do {
+                        let taskIds = try dbManager.getTaskIdsForProject(projectId: projectInfo.id)
+                        if !taskIds.isEmpty {
+                            log("  Permanently deleting \(taskIds.count) tasks for purged project")
+                            for taskId in taskIds {
+                                do {
+                                    try crdtManager.permanentlyDeleteTask(taskId: taskId, sdId: sdId)
+                                } catch {
+                                    log("  ⚠️ Failed to permanently delete task \(taskId): \(error)")
+                                }
+                            }
+                        }
+                        try dbManager.hardDeleteProject(id: projectInfo.id)
+                        log("✅ Cleaned up purged project \(projectInfo.id)")
+                    } catch {
+                        log("❌ Error cleaning up purged project \(projectInfo.id): \(error)")
+                    }
+                    continue
+                }
+
                 let project = Project(from: projectInfo, sdId: sdId)
                 log("Saving project '\(project.name)' (id: \(project.id)) to database...")
                 try dbManager.saveProject(project)

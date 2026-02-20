@@ -124,6 +124,11 @@ final class DatabaseManager: ObservableObject {
             try self.createKanbanBoardTables(in: db)
         }
 
+        // Migration 11: Add purged column to projects table
+        migrator.registerMigration("v11_project_purged") { db in
+            try self.addProjectPurgedColumn(in: db)
+        }
+
         try migrator.migrate(dbPool)
     }
 
@@ -595,6 +600,14 @@ final class DatabaseManager: ObservableObject {
         """)
 
         NSLog("🔄 [DatabaseManager] Migration v10: Created Kanban board tables")
+    }
+
+    /// Migration v11: Add purged column to projects table
+    nonisolated private func addProjectPurgedColumn(in db: Database) throws {
+        try db.execute(sql: """
+            ALTER TABLE projects ADD COLUMN purged INTEGER NOT NULL DEFAULT 0
+        """)
+        NSLog("🔄 [DatabaseManager] Migration v11: Added purged column to projects table")
     }
 
     // MARK: - Note Operations
@@ -1253,6 +1266,7 @@ final class DatabaseManager: ObservableObject {
         try pool.read { db in
             try ProjectRecord
                 .filter(ProjectRecord.Columns.deleted == false)
+                .filter(ProjectRecord.Columns.purged == false)
                 .filter(ProjectRecord.Columns.sdId == sdId)
                 .order(ProjectRecord.Columns.name.asc)
                 .fetchAll(db)
@@ -1290,6 +1304,7 @@ final class DatabaseManager: ObservableObject {
                 description: project.description,
                 defaultFolderId: project.defaultFolderId,
                 deleted: project.deleted,
+                purged: project.purged,
                 created: Int64(project.createdAt.timeIntervalSince1970 * 1000),
                 modified: Int64(project.modifiedAt.timeIntervalSince1970 * 1000)
             )
@@ -1352,6 +1367,29 @@ final class DatabaseManager: ObservableObject {
             }
 
             NSLog("✅ [DatabaseManager] Saved \(project.states.count) states, \(project.types.count) types, \(project.boards.count) boards for project '\(project.name)'")
+        }
+    }
+
+    /// Get all task IDs for a project (including soft-deleted tasks)
+    func getTaskIdsForProject(projectId: String) throws -> [String] {
+        try pool.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT t.id FROM tasks t WHERE t.project_id = ?
+            """, arguments: [projectId])
+        }
+    }
+
+    /// Hard-delete a project and all related data (CASCADE handles states, types, boards)
+    func hardDeleteProject(id: String) throws {
+        try pool.write { db in
+            // Delete board positions first (no CASCADE from projects)
+            try db.execute(sql: """
+                DELETE FROM task_board_positions WHERE board_id IN (
+                    SELECT id FROM project_boards WHERE project_id = ?
+                )
+            """, arguments: [id])
+            // CASCADE will handle: project_states, project_types, project_boards, project_board_columns, tasks
+            try db.execute(sql: "DELETE FROM projects WHERE id = ?", arguments: [id])
         }
     }
 
@@ -1466,6 +1504,7 @@ final class DatabaseManager: ObservableObject {
         ValueObservation.tracking { db in
             var request = ProjectRecord
                 .filter(ProjectRecord.Columns.sdId == sdId)
+                .filter(ProjectRecord.Columns.purged == false)
             if !includeDeleted {
                 request = request.filter(ProjectRecord.Columns.deleted == false)
             }

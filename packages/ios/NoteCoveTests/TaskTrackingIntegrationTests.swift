@@ -525,4 +525,152 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(updated?.vectorClock, "{\"inst-1\":{\"sequence\":10},\"inst-2\":{\"sequence\":3}}")
         XCTAssertEqual(updated?.updatedAt, now + 1000)
     }
+
+    // MARK: - Project Purge Tests
+
+    func testGetTaskIdsForProject() throws {
+        let sdId = "test-sd"
+        let projectId = "purge-project-1"
+        let project = Project(
+            id: projectId, sdId: sdId, name: "Purge Test", slugPrefix: "PT",
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try dbManager.saveProject(project)
+
+        for i in 1...3 {
+            let task = Task(
+                id: "task-\(i)", sdId: sdId, title: "Task \(i)", folderId: nil,
+                projectId: projectId, stateId: "state-1",
+                typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+                slugShort: "PT-\(i)", slugFull: "PT-\(i)",
+                createdAt: Date(), modifiedAt: Date()
+            )
+            try dbManager.saveTask(task)
+        }
+
+        let taskIds = try dbManager.getTaskIdsForProject(projectId: projectId)
+        XCTAssertEqual(taskIds.count, 3)
+        XCTAssertTrue(taskIds.contains("task-1"))
+        XCTAssertTrue(taskIds.contains("task-2"))
+        XCTAssertTrue(taskIds.contains("task-3"))
+    }
+
+    func testGetTaskIdsForProjectIncludesSoftDeleted() throws {
+        let sdId = "test-sd"
+        let projectId = "purge-project-2"
+        let project = Project(
+            id: projectId, sdId: sdId, name: "Purge Test 2", slugPrefix: "PT2",
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try dbManager.saveProject(project)
+
+        let task1 = Task(
+            id: "task-active", sdId: sdId, title: "Active Task", folderId: nil,
+            projectId: projectId, stateId: "state-1",
+            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            slugShort: "PT2-1", slugFull: "PT2-1",
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try dbManager.saveTask(task1)
+
+        let task2 = Task(
+            id: "task-deleted", sdId: sdId, title: "Deleted Task", folderId: nil,
+            projectId: projectId, stateId: "state-1",
+            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            slugShort: "PT2-2", slugFull: "PT2-2",
+            createdAt: Date(), modifiedAt: Date(), deleted: true
+        )
+        try dbManager.saveTask(task2)
+
+        let taskIds = try dbManager.getTaskIdsForProject(projectId: projectId)
+        XCTAssertEqual(taskIds.count, 2)
+        XCTAssertTrue(taskIds.contains("task-active"))
+        XCTAssertTrue(taskIds.contains("task-deleted"))
+    }
+
+    func testHardDeleteProject() throws {
+        let sdId = "test-sd"
+        let projectId = "hard-delete-project"
+        let project = Project(
+            id: projectId, sdId: sdId, name: "Hard Delete Test", slugPrefix: "HD",
+            createdAt: Date(), modifiedAt: Date(),
+            states: [
+                StateConfig(id: "s1", name: "Open", color: "#00ff00", isTerminal: false, order: 0),
+                StateConfig(id: "s2", name: "Done", color: "#ff0000", isTerminal: true, order: 1)
+            ],
+            types: [
+                TypeConfig(id: "t1", name: "Bug", icon: "bug", order: 0)
+            ]
+        )
+        try dbManager.saveProject(project)
+
+        let before = try dbManager.getProject(id: projectId)
+        XCTAssertNotNil(before)
+
+        try dbManager.hardDeleteProject(id: projectId)
+
+        let after = try dbManager.getProject(id: projectId)
+        XCTAssertNil(after)
+    }
+
+    func testHardDeleteProjectRemovesTasks() throws {
+        let sdId = "test-sd"
+        let projectId = "hard-delete-tasks-project"
+        let project = Project(
+            id: projectId, sdId: sdId, name: "HD Tasks Test", slugPrefix: "HDT",
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try dbManager.saveProject(project)
+
+        let task = Task(
+            id: "hd-task-1", sdId: sdId, title: "A Task", folderId: nil,
+            projectId: projectId, stateId: "state-1",
+            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            slugShort: "HDT-1", slugFull: "HDT-1",
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try dbManager.saveTask(task)
+
+        let tasksBefore = try dbManager.getTaskIdsForProject(projectId: projectId)
+        XCTAssertEqual(tasksBefore.count, 1)
+
+        try dbManager.hardDeleteProject(id: projectId)
+
+        let tasksAfter = try dbManager.getTaskIdsForProject(projectId: projectId)
+        XCTAssertEqual(tasksAfter.count, 0)
+    }
+
+    func testPurgedProjectExcludedFromGetProjects() throws {
+        let sdId = "test-sd"
+        let normalProject = Project(
+            id: "normal-proj", sdId: sdId, name: "Normal", slugPrefix: "NOR",
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try dbManager.saveProject(normalProject)
+
+        let purgedProject = Project(
+            id: "purged-proj", sdId: sdId, name: "Purged", slugPrefix: "PUR",
+            purged: true,
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try dbManager.saveProject(purgedProject)
+
+        let projects = try dbManager.getProjects(sdId: sdId)
+        XCTAssertEqual(projects.count, 1)
+        XCTAssertEqual(projects.first?.name, "Normal")
+    }
+
+    func testProjectRecordPurgedField() throws {
+        let sdId = "test-sd"
+        let project = Project(
+            id: "purged-record-test", sdId: sdId, name: "Record Test", slugPrefix: "RT",
+            purged: true,
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try dbManager.saveProject(project)
+
+        let fetched = try dbManager.getProject(id: "purged-record-test")
+        XCTAssertNotNil(fetched)
+        XCTAssertTrue(fetched?.purged == true)
+    }
 }
