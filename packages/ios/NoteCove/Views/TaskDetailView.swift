@@ -1,21 +1,38 @@
 import SwiftUI
 import GRDB
 import Combine
+import WebKit
+import PhotosUI
 
 /// Detailed view of a task showing all metadata, content, relationships, and comments
 struct TaskDetailView: View {
     let task: Task
     let project: Project
 
-    @State private var contentPreview: String = ""
     @State private var parentTask: Task?
     @State private var childTasks: [Task] = []
     @State private var blockerTasks: [Task] = []
     @State private var discoveredFromTasks: [Task] = []
-    @State private var comments: [Comment] = []
+    @State private var commentCount: Int = 0
     @State private var isLoading = true
 
-    // Editable state
+    // Editor state
+    @State private var yjsStateBase64: String?
+    @State private var editorWebView: WKWebView?
+    @State private var isEditing = false
+    @State private var isEditorReady = false
+    @State private var sdId: String = ""
+
+    // Photo picker
+    @State private var showingImagePicker = false
+    @State private var selectedPhoto: PhotosPickerItem?
+
+    // Comment panel
+    @State private var showCommentPanel = false
+    @State private var showAddCommentInput = false
+    @State private var newCommentText = ""
+
+    // Editable metadata state
     @State private var editableStateId: String
     @State private var editablePriority: TaskPriority?
     @State private var editableTypeId: String?
@@ -29,6 +46,8 @@ struct TaskDetailView: View {
     @State private var showingDiscoveredFromPicker = false
 
     @ObservedObject private var dbManager = DatabaseManager.shared
+    @ObservedObject private var storageManager = StorageDirectoryManager.shared
+    @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
 
     init(task: Task, project: Project) {
         self.task = task
@@ -49,38 +68,88 @@ struct TaskDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                // Task header
-                taskHeader
-
-                Divider()
-
-                // Metadata section
-                metadataSection
-
-                // Content/Description section
-                if !contentPreview.isEmpty {
-                    Divider()
-                    contentSection
+        VStack(spacing: 0) {
+            if isLoading {
+                ProgressView("Loading task...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // Formatting toolbar - only show when editing
+                if isEditing {
+                    EditorFormattingToolbar(webView: editorWebView, onInsertImage: {
+                        showingImagePicker = true
+                    })
                 }
 
-                // Relationships section (always shown for editing)
-                Divider()
-                relationshipsSection
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        // Task header
+                        taskHeader
 
-                // Comments section
-                if !comments.isEmpty {
-                    Divider()
-                    commentsSection
+                        Divider()
+
+                        // Metadata section
+                        metadataSection
+
+                        // Content/Description section with TipTap editor
+                        Divider()
+                        contentSection
+
+                        // Relationships section (always shown for editing)
+                        Divider()
+                        relationshipsSection
+
+                        // Comments section
+                        Divider()
+                        commentsSection
+                    }
+                    .padding()
                 }
             }
-            .padding()
         }
         .navigationTitle("Task Details")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                // Edit/Done toggle
+                if yjsStateBase64 != nil {
+                    Button(action: toggleEditMode) {
+                        Label(
+                            isEditing ? "Done" : "Edit",
+                            systemImage: isEditing ? "checkmark" : "pencil"
+                        )
+                    }
+                }
+
+                Button(action: { showCommentPanel = true }) {
+                    Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
+                }
+            }
+        }
         .onAppear {
             loadTaskDetails()
+        }
+        .onDisappear {
+            // Flush pending changes and close task when view disappears
+            if let webView = editorWebView {
+                webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
+            }
+
+            // Save snapshot AND extract metadata while task is still open in JS
+            if !sdId.isEmpty {
+                CRDTManager.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
+            }
+
+            CRDTManager.shared.closeNote(noteId: task.id)
+            NoteEditorBridge.shared.unregisterEditor()
+        }
+        .photosPicker(isPresented: $showingImagePicker, selection: $selectedPhoto, matching: .images)
+        .onChange(of: selectedPhoto) { _, newValue in
+            if let photo = newValue {
+                handleSelectedPhoto(photo)
+            }
+        }
+        .sheet(isPresented: $showCommentPanel) {
+            CommentPanelView(noteId: task.id, sdId: sdId, itemType: "task")
         }
     }
 
@@ -264,12 +333,26 @@ struct TaskDetailView: View {
             Text("Description")
                 .font(.headline)
 
-            Text(contentPreview)
-                .font(.body)
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondary.opacity(0.05))
+            if yjsStateBase64 != nil {
+                TipTapWebView(
+                    noteId: task.id,
+                    itemType: "task",
+                    yjsStateBase64: yjsStateBase64,
+                    bodyFontFamilyCss: bodyFontFamily.cssValue,
+                    webViewBinding: $editorWebView,
+                    onReady: handleEditorReady
+                )
+                .frame(minHeight: 200)
                 .cornerRadius(10)
+            } else {
+                Text("No content")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.05))
+                    .cornerRadius(10)
+            }
         }
     }
 
@@ -490,21 +573,47 @@ struct TaskDetailView: View {
 
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Discussion (\(comments.count))")
-                .font(.headline)
+            HStack {
+                Text("Discussion")
+                    .font(.headline)
 
-            if comments.isEmpty {
-                Text("No comments yet")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .background(Color.secondary.opacity(0.05))
-                    .cornerRadius(10)
-            } else {
-                ForEach(comments) { comment in
-                    CommentRow(comment: comment)
+                if commentCount > 0 {
+                    Text("(\(commentCount))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
+
+                Spacer()
+
+                if commentCount > 0 {
+                    Button {
+                        showCommentPanel = true
+                    } label: {
+                        Label("View All", systemImage: "bubble.left.and.text.bubble.right")
+                            .font(.subheadline)
+                    }
+                }
+            }
+
+            // Add comment input
+            HStack {
+                TextField("Add a comment...", text: $newCommentText, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...4)
+
+                Button {
+                    submitNewComment()
+                } label: {
+                    Image(systemName: "paperplane.fill")
+                }
+                .disabled(newCommentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if commentCount == 0 {
+                Text("No comments yet")
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 4)
             }
         }
     }
@@ -512,9 +621,9 @@ struct TaskDetailView: View {
     private func loadTaskDetails() {
         isLoading = true
 
-        // Load content preview
-        if let noteRecord = try? DatabaseManager.shared.getNote(id: task.id) {
-            contentPreview = noteRecord.contentPreview
+        // Resolve sdId from active SD
+        if let activeDir = storageManager.activeDirectory {
+            sdId = activeDir.id
         }
 
         // Load parent task
@@ -532,13 +641,11 @@ struct TaskDetailView: View {
         // Load blocker and discovered-from tasks from CRDT
         loadRelationshipsFromCRDT()
 
-        // Load comments from CRDT
-        loadCommentsFromCRDT()
-
-        isLoading = false
+        // Load task content for TipTap editor
+        loadTaskForEditor()
     }
 
-    private func loadCommentsFromCRDT() {
+    private func loadTaskForEditor() {
         _Concurrency.Task { @MainActor in
             do {
                 let crdtManager = CRDTManager.shared
@@ -547,38 +654,62 @@ struct TaskDetailView: View {
                     try crdtManager.initialize()
                 }
 
-                // Ensure task is open in CRDT (needed to access comments)
-                guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
-                      let sdURL = activeDir.url else {
+                guard !sdId.isEmpty else {
+                    NSLog("[TaskDetailView] No active SD for task editor")
+                    isLoading = false
                     return
                 }
 
-                _ = try crdtManager.loadTaskInfo(taskId: task.id).taskInfo
+                let state = try await crdtManager.loadTaskStateForEditor(taskId: task.id, sdId: sdId)
+                yjsStateBase64 = state
 
-                // Get comment threads from CRDT
-                let threads = try crdtManager.getCommentThreads(noteId: task.id)
-                NSLog("[TaskDetailView] Loaded \(threads.count) comment threads from CRDT")
+                // Load comment count while doc is open
+                loadCommentCount()
 
-                // Convert to Comment model
-                self.comments = threads.map { thread in
-                    Comment(
-                        id: thread.id,
-                        noteId: thread.noteId,
-                        content: thread.content,
-                        authorId: thread.authorId,
-                        authorName: thread.authorName,
-                        createdAt: thread.created,
-                        resolved: thread.resolved,
-                        replyCount: 0  // Could load replies if needed
-                    )
-                }
+                isLoading = false
             } catch {
-                NSLog("[TaskDetailView] Error loading comments from CRDT: \(error)")
-                // Fall back to database
-                if let commentRecords = try? DatabaseManager.shared.getComments(noteId: task.id) {
-                    self.comments = commentRecords.map { Comment(from: $0) }
-                }
+                NSLog("[TaskDetailView] Error loading task for editor: \(error)")
+                errorMessage = "Could not load task content"
+                isLoading = false
             }
+        }
+    }
+
+    private func loadCommentCount() {
+        do {
+            let threads = try CRDTManager.shared.getCommentThreads(noteId: task.id)
+            commentCount = threads.count
+            NSLog("[TaskDetailView] Loaded \(threads.count) comment threads")
+        } catch {
+            NSLog("[TaskDetailView] Error loading comment count: \(error)")
+            commentCount = 0
+        }
+    }
+
+    private func submitNewComment() {
+        let content = newCommentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty else { return }
+
+        let input = CommentThreadInput(
+            noteId: task.id,
+            anchorStartBase64: "",
+            anchorEndBase64: "",
+            originalText: "",
+            authorId: ProfileID.shared.id,
+            authorName: "You",
+            authorHandle: "@me",
+            content: content
+        )
+
+        do {
+            _ = try CRDTManager.shared.addCommentThread(noteId: task.id, thread: input, itemType: "task")
+            newCommentText = ""
+            loadCommentCount()
+            notifyAndSync()
+            NSLog("[TaskDetailView] Added new comment thread")
+        } catch {
+            NSLog("[TaskDetailView] Error adding comment: \(error)")
+            errorMessage = "Failed to add comment"
         }
     }
 
@@ -653,6 +784,84 @@ struct TaskDetailView: View {
         case "pink": return .pink
         case "gray": return .gray
         default: return .gray
+        }
+    }
+
+    // MARK: - Editor Lifecycle
+
+    private func handleEditorReady() {
+        isEditorReady = true
+        editorWebView?.evaluateJavaScript("NoteCoveEditor.setEditable(\(isEditing))") { _, _ in }
+        if let webView = editorWebView {
+            NoteEditorBridge.shared.registerEditor(webView: webView, noteId: task.id)
+        }
+    }
+
+    private func toggleEditMode() {
+        if isEditing {
+            // Exiting edit mode - save and switch to read-only
+            if let webView = editorWebView {
+                webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in
+                    webView.evaluateJavaScript("NoteCoveEditor.setEditable(false)") { _, _ in }
+                }
+            }
+            isEditing = false
+
+            // Update metadata now that user finished editing
+            if !sdId.isEmpty {
+                CRDTManager.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
+            }
+        } else {
+            // Entering edit mode
+            isEditing = true
+            if let webView = editorWebView {
+                webView.evaluateJavaScript("NoteCoveEditor.setEditable(true)") { _, _ in }
+            }
+        }
+    }
+
+    private func handleSelectedPhoto(_ photo: PhotosPickerItem) {
+        _Concurrency.Task { @MainActor in
+            do {
+                guard let imageData = try await photo.loadTransferable(type: Data.self) else {
+                    print("[TaskDetailView] Failed to load image data")
+                    selectedPhoto = nil
+                    return
+                }
+
+                guard let uiImage = UIImage(data: imageData) else {
+                    print("[TaskDetailView] Failed to create UIImage from data")
+                    selectedPhoto = nil
+                    return
+                }
+
+                let mimeType = "image/jpeg"
+
+                let (attachmentId, resolvedSdId) = try MediaStorage.shared.saveMedia(
+                    uiImage,
+                    itemType: "task",
+                    itemId: task.id,
+                    originalFilename: "photo.jpg",
+                    mimeType: mimeType
+                )
+
+                let imageId = "tasks_\(task.id)_\(attachmentId)"
+                print("[TaskDetailView] Image saved: imageId=\(imageId), sdId=\(resolvedSdId)")
+
+                // Insert the image into the editor
+                if let webView = editorWebView {
+                    let js = "NoteCoveEditor.insertNotecoveImage('\(imageId)', '\(resolvedSdId)')"
+                    webView.evaluateJavaScript(js) { _, error in
+                        if let error = error {
+                            print("[TaskDetailView] Failed to insert image: \(error)")
+                        }
+                    }
+                }
+                selectedPhoto = nil
+            } catch {
+                print("[TaskDetailView] Failed to save image: \(error)")
+                selectedPhoto = nil
+            }
         }
     }
 
@@ -1081,68 +1290,3 @@ struct MetadataRow: View {
     }
 }
 
-/// Simple comment model (minimal for display only)
-struct Comment: Identifiable {
-    let id: String
-    let authorName: String
-    let content: String
-    let created: Date
-
-    init(from record: CommentRecord) {
-        self.id = record.id
-        self.authorName = record.authorProfileId // Placeholder, would need profile lookup
-        self.content = record.content
-        self.created = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
-    }
-
-    init(id: String, noteId: String, content: String, authorId: String, authorName: String, createdAt: Date, resolved: Bool, replyCount: Int) {
-        self.id = id
-        self.authorName = authorName
-        self.content = content
-        self.created = createdAt
-    }
-}
-
-/// Comment display row
-struct CommentRow: View {
-    let comment: Comment
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(comment.authorName)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-
-                Spacer()
-
-                Text(formatRelativeTime(comment.created))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Text(comment.content)
-                .font(.body)
-        }
-        .padding(12)
-        .background(Color.secondary.opacity(0.05))
-        .cornerRadius(8)
-    }
-
-    private func formatRelativeTime(_ date: Date) -> String {
-        let now = Date()
-        let diff = now.timeIntervalSince(date)
-        let minutes = Int(diff / 60)
-        let hours = Int(diff / 3600)
-        let days = Int(diff / 86400)
-
-        if minutes < 1 { return "Just now" }
-        if minutes < 60 { return "\(minutes)m ago" }
-        if hours < 24 { return "\(hours)h ago" }
-        if days < 7 { return "\(days)d ago" }
-
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        return formatter.string(from: date)
-    }
-}

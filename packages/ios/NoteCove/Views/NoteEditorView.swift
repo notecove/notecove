@@ -231,7 +231,7 @@ struct NoteEditorView: View {
             }
         }
         .sheet(isPresented: $showCommentPanel) {
-            CommentPanelView(noteId: note.id, sdId: note.sdId)
+            CommentPanelView(noteId: note.id, sdId: note.sdId, itemType: "note")
         }
         .sheet(isPresented: $showCommentInput) {
             CommentInputSheet(
@@ -287,6 +287,7 @@ struct NoteEditorView: View {
     private func makeTipTapWebView() -> some View {
         TipTapWebView(
             noteId: note.id,
+            itemType: "note",
             yjsStateBase64: yjsStateBase64,
             htmlContent: nil,
             isNewNote: isNewNoteMode,

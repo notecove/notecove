@@ -110,12 +110,13 @@ extension CRDTManager {
         return array.compactMap { parseCommentReaction($0) }
     }
 
-    /// Add a new comment thread to a note
+    /// Add a new comment thread to a note or task
     /// - Parameters:
-    ///   - noteId: The note ID (note must be open)
+    ///   - noteId: The note/task ID (must be open)
     ///   - thread: The thread input data
+    ///   - itemType: "note" or "task" — determines save routing
     /// - Returns: The new thread ID
-    func addCommentThread(noteId: String, thread: CommentThreadInput) throws -> String {
+    func addCommentThread(noteId: String, thread: CommentThreadInput, itemType: String = "note") throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -149,18 +150,23 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to add comment thread")
         }
 
-        // Persist the update
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        // Persist the update to the correct directory
+        if itemType == "task" {
+            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+        } else {
+            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        }
 
         return threadId
     }
 
     /// Update a comment thread
     /// - Parameters:
-    ///   - noteId: The note ID (note must be open)
+    ///   - noteId: The note/task ID (must be open)
     ///   - threadId: The thread ID
     ///   - updates: The fields to update
-    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate) throws {
+    ///   - itemType: "note" or "task" — determines save routing
+    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate, itemType: String = "note") throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -189,15 +195,20 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to update comment thread")
         }
 
-        // Persist the update
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        // Persist the update to the correct directory
+        if itemType == "task" {
+            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+        } else {
+            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        }
     }
 
     /// Delete a comment thread
     /// - Parameters:
-    ///   - noteId: The note ID (note must be open)
+    ///   - noteId: The note/task ID (must be open)
     ///   - threadId: The thread ID
-    func deleteCommentThread(noteId: String, threadId: String) throws {
+    ///   - itemType: "note" or "task" — determines save routing
+    func deleteCommentThread(noteId: String, threadId: String, itemType: String = "note") throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -212,17 +223,22 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to delete comment thread")
         }
 
-        // Persist the update
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        // Persist the update to the correct directory
+        if itemType == "task" {
+            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+        } else {
+            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        }
     }
 
     /// Add a reply to a comment thread
     /// - Parameters:
-    ///   - noteId: The note ID (note must be open)
+    ///   - noteId: The note/task ID (must be open)
     ///   - threadId: The thread ID
     ///   - reply: The reply input data
+    ///   - itemType: "note" or "task" — determines save routing
     /// - Returns: The new reply ID
-    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput) throws -> String {
+    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput, itemType: String = "note") throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -251,19 +267,24 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to add comment reply")
         }
 
-        // Persist the update
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        // Persist the update to the correct directory
+        if itemType == "task" {
+            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+        } else {
+            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        }
 
         return replyId
     }
 
     /// Update a comment reply
     /// - Parameters:
-    ///   - noteId: The note ID (note must be open)
+    ///   - noteId: The note/task ID (must be open)
     ///   - threadId: The thread ID
     ///   - replyId: The reply ID
     ///   - content: The new content
-    func updateCommentReply(noteId: String, threadId: String, replyId: String, content: String) throws {
+    ///   - itemType: "note" or "task" — determines save routing
+    func updateCommentReply(noteId: String, threadId: String, replyId: String, content: String, itemType: String = "note") throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -278,16 +299,21 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to update comment reply")
         }
 
-        // Persist the update
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        // Persist the update to the correct directory
+        if itemType == "task" {
+            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+        } else {
+            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        }
     }
 
     /// Delete a comment reply
     /// - Parameters:
-    ///   - noteId: The note ID (note must be open)
+    ///   - noteId: The note/task ID (must be open)
     ///   - threadId: The thread ID
     ///   - replyId: The reply ID
-    func deleteCommentReply(noteId: String, threadId: String, replyId: String) throws {
+    ///   - itemType: "note" or "task" — determines save routing
+    func deleteCommentReply(noteId: String, threadId: String, replyId: String, itemType: String = "note") throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -302,16 +328,21 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to delete comment reply")
         }
 
-        // Persist the update
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        // Persist the update to the correct directory
+        if itemType == "task" {
+            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+        } else {
+            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        }
     }
 
     /// Add a reaction to a comment thread or reply
     /// - Parameters:
-    ///   - noteId: The note ID (note must be open)
+    ///   - noteId: The note/task ID (must be open)
     ///   - reaction: The reaction input data
+    ///   - itemType: "note" or "task" — determines save routing
     /// - Returns: The new reaction ID
-    func addCommentReaction(noteId: String, reaction: CommentReactionInput) throws -> String {
+    func addCommentReaction(noteId: String, reaction: CommentReactionInput, itemType: String = "note") throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -340,18 +371,23 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to add comment reaction")
         }
 
-        // Persist the update
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        // Persist the update to the correct directory
+        if itemType == "task" {
+            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+        } else {
+            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        }
 
         return reactionId
     }
 
     /// Remove a reaction from a comment
     /// - Parameters:
-    ///   - noteId: The note ID (note must be open)
+    ///   - noteId: The note/task ID (must be open)
     ///   - threadId: The thread ID containing the reaction
     ///   - reactionId: The reaction ID
-    func removeCommentReaction(noteId: String, threadId: String, reactionId: String) throws {
+    ///   - itemType: "note" or "task" — determines save routing
+    func removeCommentReaction(noteId: String, threadId: String, reactionId: String, itemType: String = "note") throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -366,8 +402,12 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to remove comment reaction")
         }
 
-        // Persist the update
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        // Persist the update to the correct directory
+        if itemType == "task" {
+            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+        } else {
+            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        }
     }
 
     // MARK: - Comment Parsing Helpers

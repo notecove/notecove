@@ -54,6 +54,7 @@ Primary language is TypeScript. All new files should be .ts/.tsx unless there's 
   - `pnpm lint`
   - `pnpm typecheck`
   - `pnpm test`
+  - iOS build: `cd packages/ios && xcodebuild build -project NoteCove.xcodeproj -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet`
 - **NEVER EVER** claim failures are "pre-existing" without verifying against previous commit
 - **NEVER EVER** skip tests without asking first
 - If tests are broken: FIX THEM, even if unrelated to current work

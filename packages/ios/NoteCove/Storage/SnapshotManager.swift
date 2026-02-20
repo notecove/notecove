@@ -5,7 +5,7 @@
  * Each snapshot captures the full Y.js document state with vector clock
  * for efficient incremental loading.
  *
- * Directory: {SD}/notes/{n1}/{n2}/{noteId}/snapshots/
+ * Directory: {SD}/{notes|tasks}/{n1}/{n2}/{itemId}/snapshots/
  * Filename: {profileId}.{instanceId}.{timestamp}.snapshot.zst
  *
  * Benefits:
@@ -46,12 +46,13 @@ class SnapshotManager {
 
     // MARK: - Snapshot Writing
 
-    /// Save a snapshot for a note to the filesystem
+    /// Save a snapshot for a note or task to the filesystem
     /// - Parameters:
-    ///   - noteId: The note ID (must be open in CRDTManager)
+    ///   - noteId: The note/task ID (must be open in CRDTManager)
     ///   - sdURL: The storage directory URL
+    ///   - itemType: "note" or "task" — determines snapshot directory path
     /// - Returns: URL of the written snapshot file, or nil on failure
-    func saveSnapshot(noteId: String, sdURL: URL) -> URL? {
+    func saveSnapshot(noteId: String, sdURL: URL, itemType: String = "note") -> URL? {
         guard !profileId.isEmpty, !instanceId.isEmpty else {
             print("[SnapshotManager] Not configured, skipping snapshot save")
             return nil
@@ -90,7 +91,7 @@ class SnapshotManager {
         }
 
         // Get the snapshot directory
-        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
+        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL, itemType: itemType)
 
         // Ensure directory exists
         do {
@@ -108,7 +109,7 @@ class SnapshotManager {
 
             // Opportunistically clean up old snapshots after writing
             _Concurrency.Task.detached(priority: .utility) { [weak self] in
-                await self?.cleanupSnapshotsWithDecay(noteId: noteId, sdURL: sdURL)
+                await self?.cleanupSnapshotsWithDecay(noteId: noteId, sdURL: sdURL, itemType: itemType)
             }
 
             return fileURL
@@ -307,15 +308,16 @@ class SnapshotManager {
         return rawData // Legacy uncompressed
     }
 
-    /// Get the snapshot directory for a note using sharding
-    /// Path: {SD}/notes/{n1}/{n2}/{noteId}/snapshots/
-    private func getSnapshotDirectory(noteId: String, sdURL: URL) -> URL {
+    /// Get the snapshot directory for a note or task using sharding
+    /// Path: {SD}/{itemType}s/{n1}/{n2}/{itemId}/snapshots/
+    private func getSnapshotDirectory(noteId: String, sdURL: URL, itemType: String = "note") -> URL {
         // Sharding: first char and second char of note ID
         let n1 = String(noteId.prefix(1)).lowercased()
         let n2 = String(noteId.dropFirst().prefix(1)).lowercased()
+        let dirName = itemType == "task" ? "tasks" : "notes"
 
         return sdURL
-            .appendingPathComponent("notes")
+            .appendingPathComponent(dirName)
             .appendingPathComponent(n1)
             .appendingPathComponent(n2)
             .appendingPathComponent(noteId)
@@ -364,9 +366,10 @@ class SnapshotManager {
     func cleanupSnapshotsWithDecay(
         noteId: String,
         sdURL: URL,
+        itemType: String = "note",
         policy: (weeklyForWeeks: Int, monthlyForMonths: Int)? = nil
     ) -> Int {
-        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL)
+        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL, itemType: itemType)
 
         // List all snapshot files
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: snapshotDir.path) else {

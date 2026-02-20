@@ -270,6 +270,67 @@ export async function simulateIOSPermanentDeleteTask(
 }
 
 /**
+ * Add a comment thread to an existing task's Yjs doc.
+ * Uses the same Y.Map('comments') structure as NoteDoc.addCommentThread().
+ */
+export function addCommentToTaskDoc(
+  doc: Y.Doc,
+  options: {
+    content: string;
+    authorId?: string;
+    authorName?: string;
+    authorHandle?: string;
+  }
+): string {
+  const threadId = `comment-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const comments = doc.getMap('comments') as Y.Map<Y.Map<unknown>>;
+
+  const threadMap = new Y.Map<unknown>();
+  threadMap.set('noteId', doc.getMap('metadata').get('id') ?? '');
+  threadMap.set('content', options.content);
+  threadMap.set('authorId', options.authorId ?? IOS_PROFILE_ID);
+  threadMap.set('authorName', options.authorName ?? 'iOS User');
+  threadMap.set('authorHandle', options.authorHandle ?? '@ios-user');
+  threadMap.set('originalText', '');
+  threadMap.set('anchorBlockId', null);
+  threadMap.set('anchorOffset', null);
+  threadMap.set('anchorLength', null);
+  threadMap.set('resolved', false);
+  threadMap.set('resolvedBy', null);
+  threadMap.set('resolvedAt', null);
+  threadMap.set('created', Date.now());
+  // Empty replies map
+  threadMap.set('replies', new Y.Map());
+
+  comments.set(threadId, threadMap);
+  return threadId;
+}
+
+/**
+ * Simulate iOS creating a task with a comment (writes CRDT + activity log)
+ */
+export async function simulateIOSCreateTaskWithComment(
+  sdPath: string,
+  taskId: string,
+  options: {
+    title: string;
+    sdId: string;
+    projectId: string;
+    stateId?: string;
+    commentContent: string;
+  }
+): Promise<{ doc: Y.Doc; threadId: string }> {
+  const doc = createTaskDoc(taskId, options);
+  const threadId = addCommentToTaskDoc(doc, { content: options.commentContent });
+
+  await writeTaskCRDTLog(sdPath, taskId, doc, 1);
+  await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+
+  console.log(`[iOS Simulator] Created task ${taskId} with comment ${threadId}`);
+  return { doc, threadId };
+}
+
+/**
  * Get the vector clock from a task's CRDT logs
  * Returns a simplified version (instance -> max sequence)
  */

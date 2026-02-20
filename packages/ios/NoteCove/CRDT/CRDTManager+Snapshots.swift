@@ -305,6 +305,98 @@ extension CRDTManager {
         }
     }
 
+    /// Save a snapshot and update metadata for a task that is currently open in the JS bridge.
+    /// Similar to saveSnapshotAndUpdateMetadata but uses extractTaskInfo and updates task records.
+    /// - Parameters:
+    ///   - taskId: The task ID (must be open in bridge)
+    ///   - sdId: The storage directory ID
+    func saveTaskSnapshotAndUpdateMetadata(taskId: String, sdId: String) {
+        guard isInitialized, let bridge = bridge else { return }
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        // Get current document state
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [taskId]),
+              let stateBase64 = stateResult.toString(),
+              !stateBase64.isEmpty,
+              stateBase64 != "undefined" else {
+            print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: task \(taskId) not open or no state")
+            return
+        }
+
+        // Get current vector clock
+        guard let clockResult = bridge.invokeMethod("getVectorClock", withArguments: [taskId]),
+              let vectorClock = clockResult.toString() else {
+            print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to get vector clock for \(taskId)")
+            return
+        }
+
+        // Extract task metadata while task is still open
+        guard let metaResult = bridge.invokeMethod("extractTaskInfo", withArguments: [taskId]),
+              let dict = metaResult.toDictionary() as? [String: Any],
+              let title = dict["title"] as? String else {
+            print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to extract metadata for \(taskId)")
+            return
+        }
+
+        let preview = dict["preview"] as? String ?? ""
+        let created = dict["created"] as? Double ?? Date().timeIntervalSince1970 * 1000
+        let modified = dict["modified"] as? Double ?? Date().timeIntervalSince1970 * 1000
+        let deleted = dict["deleted"] as? Bool ?? false
+        let pinned = dict["pinned"] as? Bool ?? false
+        let folderId = dict["folderId"] as? String
+
+        // Decode state to Data
+        guard let stateData = Data(base64Encoded: stateBase64) else {
+            print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to decode state for \(taskId)")
+            return
+        }
+
+        // Save sync state (snapshot) — uses same note_sync_states table (tasks are notes)
+        let syncRecord = NoteSyncStateRecord(
+            noteId: taskId,
+            sdId: sdId,
+            vectorClock: vectorClock,
+            documentState: stateData,
+            updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+
+        do {
+            try dbManager.saveNoteSyncState(syncRecord)
+        } catch {
+            print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to save sync state for \(taskId): \(error)")
+        }
+
+        // Update note record (tasks are notes — the note record stores content preview)
+        let noteRecord = NoteRecord(
+            id: taskId,
+            title: title,
+            sdId: sdId,
+            folderId: folderId,
+            created: Int64(created),
+            modified: Int64(modified),
+            deleted: deleted,
+            pinned: pinned,
+            contentPreview: preview,
+            contentText: preview
+        )
+
+        do {
+            try dbManager.upsertNote(noteRecord)
+            print("[CRDTManager] Saved snapshot and metadata for task \(taskId): '\(title)'")
+            NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        } catch {
+            print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to update note for \(taskId): \(error)")
+        }
+
+        // Also save filesystem snapshot to tasks/ directory
+        if let activeDir = storageManager.activeDirectory,
+           let sdURL = activeDir.url {
+            _ = SnapshotManager.shared.saveSnapshot(noteId: taskId, sdURL: sdURL, itemType: "task")
+        }
+    }
+
     /// Load a note and extract its metadata with optional snapshot saving.
     /// File I/O runs on a background thread; bridge calls run on main thread.
     /// - Parameters:

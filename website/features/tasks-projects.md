@@ -437,7 +437,10 @@ iOS includes full task management support:
 
 - **Task List View**: Browse tasks per project with state filtering
 - **Kanban Board View**: Visual board with columns per workflow state, drag-and-drop between columns
-- **Task Detail View**: View and edit task properties (title, state, type, priority, color)
+- **Task Detail View**: View and edit task properties (title, state, type, priority, color) with full rich-text editor
+- **Rich Text Editor**: Full TipTap editor for task descriptions — same formatting capabilities as notes (headings, lists, code blocks, tables, etc.)
+- **Photo Attachments**: Add photos to tasks directly from the camera roll, stored as co-located attachments
+- **Comments & Discussion**: Full comment thread support — add comments, reply, resolve, and delete threads on tasks
 - **Task Creation**: Create tasks within projects from the task list
 - **Board Configuration**: Edit board settings, add/remove columns, custom filter-based columns
 - **Context Menu**: Long-press task cards to move between states

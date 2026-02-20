@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// A panel view for displaying and managing comments on a note
+/// A panel view for displaying and managing comments on a note or task
 struct CommentPanelView: View {
     let noteId: String
     let sdId: String
+    let itemType: String  // "note" or "task" — determines load and save routing
     @Environment(\.dismiss) private var dismiss
     @State private var threads: [CommentThread] = []
     @State private var isLoading = true
@@ -32,6 +33,7 @@ struct CommentPanelView: View {
                         CommentThreadRow(
                             thread: thread,
                             noteId: noteId,
+                            itemType: itemType,
                             onResolveToggle: { resolveThread(thread) },
                             onDelete: { deleteThread(thread) }
                         )
@@ -62,13 +64,17 @@ struct CommentPanelView: View {
         isLoading = true
         errorMessage = nil
 
-        print("[CommentPanelView] Loading comments for note: \(noteId)")
+        print("[CommentPanelView] Loading comments for \(itemType): \(noteId)")
         do {
-            // Ensure the note is open in the bridge
+            // Ensure the note/task is open in the bridge
             let crdtManager = CRDTManager.shared
             if !crdtManager.isNoteOpen(noteId: noteId) {
-                print("[CommentPanelView] Note not open, loading it first")
-                _ = try await crdtManager.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+                print("[CommentPanelView] \(itemType) not open, loading it first")
+                if itemType == "task" {
+                    _ = try await crdtManager.loadTaskStateForEditor(taskId: noteId, sdId: sdId)
+                } else {
+                    _ = try await crdtManager.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+                }
             }
 
             threads = try crdtManager.getCommentThreads(noteId: noteId)
@@ -95,7 +101,8 @@ struct CommentPanelView: View {
             try CRDTManager.shared.updateCommentThread(
                 noteId: noteId,
                 threadId: thread.id,
-                updates: updates
+                updates: updates,
+                itemType: itemType
             )
             // Refresh the list
             _Concurrency.Task { await loadComments() }
@@ -107,7 +114,7 @@ struct CommentPanelView: View {
     @MainActor
     private func deleteThread(_ thread: CommentThread) {
         do {
-            try CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: thread.id)
+            try CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
             // Remove from local list
             threads.removeAll { $0.id == thread.id }
         } catch {
@@ -120,6 +127,7 @@ struct CommentPanelView: View {
 struct CommentThreadRow: View {
     let thread: CommentThread
     let noteId: String
+    let itemType: String  // "note" or "task" — determines save routing for replies
     let onResolveToggle: () -> Void
     let onDelete: () -> Void
 
@@ -301,7 +309,8 @@ struct CommentThreadRow: View {
                 _ = try CRDTManager.shared.addCommentReply(
                     noteId: noteId,
                     threadId: thread.id,
-                    reply: input
+                    reply: input,
+                    itemType: itemType
                 )
                 replyText = ""
                 showReplyInput = false
@@ -343,5 +352,5 @@ struct CommentReplyRow: View {
 }
 
 #Preview {
-    CommentPanelView(noteId: "test-note-id", sdId: "test-sd-id")
+    CommentPanelView(noteId: "test-note-id", sdId: "test-sd-id", itemType: "note")
 }

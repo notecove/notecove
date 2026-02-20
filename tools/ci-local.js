@@ -28,6 +28,10 @@ const checks = [
     cmd: 'cd packages/desktop && pnpm rebuild better-sqlite3',
   },
   { name: 'Unit Tests', cmd: 'pnpm test' },
+  {
+    name: 'iOS Build',
+    cmd: "cd packages/ios && xcodebuild build -project NoteCove.xcodeproj -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet",
+  },
   ...(fastMode ? [] : [{ name: 'Coverage', cmd: 'pnpm test:coverage' }]),
   {
     name: 'Rebuild for Electron',

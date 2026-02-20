@@ -4,6 +4,7 @@ import WebKit
 /// WKWebView wrapper for TipTap editor
 struct TipTapWebView: UIViewRepresentable {
     let noteId: String
+    let itemType: String  // "note" or "task" — determines save routing and attachment paths
     let yjsStateBase64: String?
     let htmlContent: String?
     let isNewNote: Bool  // Whether this is a newly created note (triggers H1 insertion)
@@ -20,6 +21,7 @@ struct TipTapWebView: UIViewRepresentable {
 
     init(
         noteId: String,
+        itemType: String = "note",
         yjsStateBase64: String? = nil,
         htmlContent: String? = nil,
         isNewNote: Bool = false,
@@ -35,6 +37,7 @@ struct TipTapWebView: UIViewRepresentable {
         pendingHeadingId: String? = nil
     ) {
         self.noteId = noteId
+        self.itemType = itemType
         self.yjsStateBase64 = yjsStateBase64
         self.htmlContent = htmlContent
         self.isNewNote = isNewNote
@@ -471,16 +474,18 @@ struct TipTapWebView: UIViewRepresentable {
 
             do {
                 // Save as co-located attachment with base32 ID
+                let itemType = parent.itemType
+                let itemTypePrefix = itemType == "task" ? "tasks" : "notes"
                 let (attachmentId, sdId) = try MediaStorage.shared.saveMediaData(
                     imageData,
-                    itemType: "note",
+                    itemType: itemType,
                     itemId: parent.noteId,
                     originalFilename: "pasted.\(ext)",
                     mimeType: mimeType
                 )
 
-                // Construct imageId in new format: notes_{noteId}_{attachmentId}
-                let imageId = "notes_\(parent.noteId)_\(attachmentId)"
+                // Construct imageId: {itemType}s_{itemId}_{attachmentId}
+                let imageId = "\(itemTypePrefix)_\(parent.noteId)_\(attachmentId)"
                 print("[TipTapWebView] Pasted image saved: imageId=\(imageId), sdId=\(sdId)")
 
                 // Insert the image into the editor
@@ -502,16 +507,18 @@ struct TipTapWebView: UIViewRepresentable {
 
             do {
                 // Save as co-located attachment with base32 ID
+                let itemType = parent.itemType
+                let itemTypePrefix = itemType == "task" ? "tasks" : "notes"
                 let (attachmentId, sdId) = try MediaStorage.shared.saveMediaData(
                     imageData,
-                    itemType: "note",
+                    itemType: itemType,
                     itemId: parent.noteId,
                     originalFilename: filename,
                     mimeType: mimeType
                 )
 
-                // Construct imageId in new format: notes_{noteId}_{attachmentId}
-                let imageId = "notes_\(parent.noteId)_\(attachmentId)"
+                // Construct imageId: {itemType}s_{itemId}_{attachmentId}
+                let imageId = "\(itemTypePrefix)_\(parent.noteId)_\(attachmentId)"
                 print("[TipTapWebView] Dropped image saved: imageId=\(imageId), sdId=\(sdId)")
 
                 // Insert the image into the editor
@@ -813,12 +820,18 @@ struct TipTapWebView: UIViewRepresentable {
             // during Scribble input. The debounced auto-save doesn't need to be synchronous.
             // Note: When navigating away, NoteEditorView.saveCurrentNote() does a synchronous
             // save via syncAndGetUpdate to ensure content is persisted before navigation.
+            let itemType = parent.itemType
             _Concurrency.Task {
                 do {
-                    try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
-                    print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
+                    if itemType == "task" {
+                        try CRDTManager.shared.saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+                        print("[TipTapWebView] Auto-save CRDT completed for task \(noteId)")
+                    } else {
+                        try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+                        print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
+                    }
                 } catch {
-                    print("[TipTapWebView] Auto-save CRDT failed for note \(noteId): \(error)")
+                    print("[TipTapWebView] Auto-save CRDT failed for \(itemType) \(noteId): \(error)")
                 }
 
                 // If title is provided and not "Untitled", update database directly
@@ -827,15 +840,22 @@ struct TipTapWebView: UIViewRepresentable {
                     let dbManager = DatabaseManager.shared
                     if dbManager.isInitialized {
                         do {
-                            if var record = try dbManager.fetchNote(id: noteId) {
-                                // Only update if title actually changed
-                                if record.title != title {
-                                    record.title = title
-                                    record.modified = Int64(Date().timeIntervalSince1970 * 1000)
-                                    try dbManager.upsertNote(record)
-                                    print("[TipTapWebView] Updated title for note \(noteId): '\(title)'")
-                                    // Notify UI to update
-                                    NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                            if itemType == "task" {
+                                // updateTaskTitle updates both tasks and notes tables
+                                try dbManager.updateTaskTitle(id: noteId, title: title)
+                                print("[TipTapWebView] Updated title for task \(noteId): '\(title)'")
+                                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                            } else {
+                                if var record = try dbManager.fetchNote(id: noteId) {
+                                    // Only update if title actually changed
+                                    if record.title != title {
+                                        record.title = title
+                                        record.modified = Int64(Date().timeIntervalSince1970 * 1000)
+                                        try dbManager.upsertNote(record)
+                                        print("[TipTapWebView] Updated title for note \(noteId): '\(title)'")
+                                        // Notify UI to update
+                                        NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                                    }
                                 }
                             }
                         } catch {
@@ -843,10 +863,19 @@ struct TipTapWebView: UIViewRepresentable {
                         }
                     }
                 } else if title == nil {
-                    // Sync to database - this is for UI list update
-                    // Use fromLocalAutoSave: true so we don't skip due to race condition protection
-                    await BackgroundSyncService.shared.syncChangedNotes([noteId], fromLocalAutoSave: true)
-                    print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
+                    if itemType == "task" {
+                        // For tasks, just update the modified timestamp (full metadata extracted on close)
+                        let dbManager = DatabaseManager.shared
+                        if dbManager.isInitialized {
+                            try? dbManager.updateNoteModifiedTimestamp(id: noteId)
+                        }
+                        print("[TipTapWebView] Auto-save DB timestamp updated for task \(noteId)")
+                    } else {
+                        // Sync to database - this is for UI list update
+                        // Use fromLocalAutoSave: true so we don't skip due to race condition protection
+                        await BackgroundSyncService.shared.syncChangedNotes([noteId], fromLocalAutoSave: true)
+                        print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
+                    }
                 }
             }
         }
