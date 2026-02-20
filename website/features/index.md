@@ -236,11 +236,10 @@ Reusable note templates:
 - Variable substitution
 - Template library
 
-### Mobile Apps
+### Android App
 
-Native mobile experience:
+Native Android experience:
 
-- iOS app with SwiftUI (coming soon)
 - Android app (planned)
 - Full offline support
 - Touch-optimized interface
