@@ -8,14 +8,14 @@ Unlike many note-taking apps where tasks are just checkboxes in notes, NoteCove 
 
 ### Key Differences from Notes
 
-| Feature           | Notes                    | Tasks                                |
-| ----------------- | ------------------------ | ------------------------------------ |
-| **Storage**       | `{SD}/notes/` directory  | `{SD}/tasks/` directory (separate)   |
-| **Sync**          | Independent sync streams | Independent sync streams             |
-| **Metadata**      | Title, folder, pinned    | Title, folder, state, priority, type |
-| **Organization**  | Folders only             | Folders, projects, states, types     |
-| **Views**         | List, search             | Kanban boards, filters, list, search |
-| **Relationships** | Links to other notes     | Parent tasks, blockers, discovered   |
+| Feature           | Notes                    | Tasks                                        |
+| ----------------- | ------------------------ | -------------------------------------------- |
+| **Storage**       | `{SD}/notes/` directory  | `{SD}/tasks/` directory (separate)           |
+| **Sync**          | Independent sync streams | Independent sync streams                     |
+| **Metadata**      | Title, folder, pinned    | Title, folder, pinned, state, priority, type |
+| **Organization**  | Folders only             | Folders, projects, states, types             |
+| **Views**         | List, search             | Kanban boards, filters, list, search         |
+| **Relationships** | Links to other notes     | Parent tasks, blockers, discovered           |
 
 ### Why Separate?
 
@@ -335,6 +335,48 @@ Task link chips update automatically when:
 - **Tab**: Focus task link chips
 - **Enter/Space**: Open preview popup on focused chip
 - **Escape**: Close preview popup
+
+## Pinning Tasks
+
+Pin important tasks to keep them at the top of any list. Pinning works across all task views: folder sidebar, project list, and Kanban boards.
+
+### How to Pin
+
+- **Context Menu**: Right-click a task and select "Pin" (or "Unpin" to remove)
+- **Task Detail Panel**: Click the pin icon in the task detail header
+
+### Pinned Task Behavior
+
+- **Folder sidebar**: Pinned tasks float to the top of the task list
+- **Project list view**: Pinned tasks appear first in both active and completed sections
+- **Kanban boards**: Pinned tasks float to the top within each column
+- **Cross-instance sync**: Pin state syncs across all devices via CRDT
+
+## Task Multiselect (Desktop)
+
+Select multiple tasks at once to perform batch operations.
+
+### Selection Methods
+
+- **Cmd/Ctrl+Click**: Toggle individual tasks into/out of the selection
+- **Shift+Click**: Select a range of tasks (from the last clicked to the current)
+- **Click without modifiers**: Deselects all and opens the clicked task
+
+### Selection Indicators
+
+- Selected tasks are highlighted with a blue tint
+- A badge at the top of the task list shows "N tasks selected" with a "Clear Selection" button
+
+### Batch Operations
+
+Right-click on any selected task to see batch options:
+
+- **Delete N tasks**: Permanently delete all selected tasks (with confirmation dialog)
+- **Move N tasks to...**: Move all selected tasks to a different folder
+
+### Multi-Drag
+
+Drag any selected task to a folder in the sidebar to move all selected tasks at once. The drag preview shows "N tasks" to indicate a batch operation.
 
 ## Desktop-Specific Features
 

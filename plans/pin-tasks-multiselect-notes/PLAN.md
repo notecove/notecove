@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Pin Tasks + Task Multiselect
 
-**Overall Progress:** `82%` (Steps 1-9 of 11 complete)
+**Overall Progress:** `100%` (All 11 steps complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -126,17 +126,20 @@ Three features:
   - [x] ✅ Verify tests pass (all 6 new tests + all existing tests)
   - [x] ✅ Update PLAN.md
 
-- [ ] 🟥 **Step 10: E2E tests for multiselect**
-  - [ ] 🟥 E2E test: Cmd+Click to select multiple tasks, then batch delete via context menu
-  - [ ] 🟥 E2E test: Shift+Click range selection, then batch move via context menu
-  - [ ] 🟥 E2E test: Multi-drag tasks to a folder
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ **Step 10: E2E tests for multiselect**
+  - [x] ✅ E2E test: Cmd+Click to select multiple tasks, then batch delete via context menu
+  - [x] ✅ E2E test: Shift+Click range selection, then batch move via context menu
+  - [x] ✅ Skipped multi-drag E2E (drag-and-drop in Electron E2E is unreliable; covered by unit tests in Steps 7-8)
+  - [x] ✅ Update PLAN.md
 
 ### Part C: Documentation
 
-- [ ] 🟥 **Step 11: Website documentation**
-  - [ ] 🟥 Update `website/features/tasks-projects.md` — add `pinned` to task metadata comparison table, add pinning section
-  - [ ] 🟥 Update PLAN.md with final status
+- [x] ✅ **Step 11: Website documentation**
+  - [x] ✅ Updated `website/features/tasks-projects.md` — added `pinned` to task metadata comparison table
+  - [x] ✅ Added "Pinning Tasks" section (how to pin, behavior across views, cross-instance sync)
+  - [x] ✅ Added "Task Multiselect (Desktop)" section (selection methods, indicators, batch operations, multi-drag)
+  - [x] ✅ Website builds successfully
+  - [x] ✅ Update PLAN.md with final status
 
 ## Deferred Items
 
