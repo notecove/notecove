@@ -55,6 +55,7 @@ Notes already support dragging multiple selected items. The plan doesn't mention
 ## 5. Risk Assessment
 
 **Low risk overall.** Both features mirror existing, proven patterns:
+
 - Task pinning mirrors note pinning (same CRDT metadata, same event pattern)
 - Task multiselect mirrors note multiselect (same hook pattern, same batch operations)
 
@@ -73,6 +74,7 @@ These are UI-only steps, but the plan puts E2E tests at the very end (Step 13). 
 ### Recommendation
 
 Move E2E tests to:
+
 - After the combined "IPC + event + sorting + context menu + icon" steps (pin E2E)
 - After Step 12 (multiselect E2E)
 - Step 8 can have its own small E2E for note editor pin
@@ -82,6 +84,7 @@ Move E2E tests to:
 Based on the above:
 
 ### Part A: Pin Tasks
+
 1. iOS bridge `setTaskPinned()` (with unit test)
 2. IPC handler + preload API + broadcast + event handling + sorting (with unit tests) — the complete backend-to-UI data path
 3. Context menu pin/unpin + pin icon on all card types (visual layer)
@@ -90,10 +93,12 @@ Based on the above:
 6. E2E tests for all pin features
 
 ### Part B: Task Multiselect
+
 7. Selection state hook (with unit tests) + clear cross-selection with notes
 8. Visual feedback (blue tint, badge)
 9. Context menu batch operations + batch move/delete (with unit tests)
 10. E2E tests for multiselect
 
 ### Part C: Documentation
+
 11. Website docs

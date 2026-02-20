@@ -5,6 +5,7 @@
 ### Context
 
 Notes already support pinning with a full implementation:
+
 - CRDT metadata field `pinned: boolean`
 - Database column in `notes` table (shared by tasks via FK)
 - IPC handler `note:togglePin`
@@ -26,21 +27,20 @@ Tasks share the `notes` table and already have `pinned` in the DB schema and `Ta
 
 Agree
 
-
 2. **Pin toggle UI**: The note context menu shows "Pin" or "Unpin" depending on current state. Should the task context menu follow the same pattern? Are there any additional places you want pin toggle (e.g., task detail panel, keyboard shortcut)?
 
 yes, same pattern. Task detail panel would be good. Should probably do it on the note editor too to match
 
 3. **iOS support**: Notes have `setPinned()` in `note-operations.ts` for iOS. Should I add `setTaskPinned()` in `task-operations.ts` now, or defer iOS task pinning?
 
-yes - do ios also
----
+## yes - do ios also
 
 ## Feature 2: Multiselect Notes (Move & Delete)
 
 ### Context
 
 Notes **already support multiselect** with the following implementation:
+
 - **Cmd/Ctrl+Click**: Toggle individual note in selection
 - **Shift+Click**: Range selection
 - **Normal Click**: Clears multiselect, selects single note for editing
@@ -51,10 +51,10 @@ Notes **already support multiselect** with the following implementation:
 **Wait — re-reading the prompt more carefully**: "I also want the ability to multiselect notes for the existing move and delete functions in the context menu."
 
 Based on my analysis, **multiselect for notes already exists and already works with move and delete**. The implementation is in:
+
 - `useNotesListSelection.ts` — Cmd/Ctrl+Click and Shift+Click selection
 - `useNoteContextMenu.ts` — Batch move/delete using `selectedNoteIds`
 - `NotesListPanelContextMenus.tsx` — Dynamic menu text based on `selectedCount`
-
 
 ### Questions
 
@@ -64,8 +64,7 @@ Yes, I was more saying that I want task multiselect to work the same way
 
 5. **If it's already working**: Did you perhaps mean multiselect for **tasks** (not notes) in the context menu? Tasks currently have no multiselect support — only single-item context menu with Move and Delete.
 
-It's very possible I mistyped. I want it for tasks as notes already works
----
+## It's very possible I mistyped. I want it for tasks as notes already works
 
 ## Relevant Design Documents
 
@@ -81,15 +80,16 @@ It's very possible I mistyped. I want it for tasks as notes already works
 
 ### Applicable Testing Strategies
 
-| Strategy | Applicable? | Rationale |
-|----------|-------------|-----------|
-| **Unit Tests** | Yes | Test pin toggle logic, CRDT metadata updates, sorting with pinned items |
-| **E2E (Playwright)** | Yes | Test pin toggle from context menu, verify sort order, visual pin icon |
-| **Multi-Instance** | Maybe | Pin state should sync across windows — but this uses existing CRDT sync mechanism |
-| **Sloppy Sync** | No | Pin is a simple boolean toggle, not a complex conflict scenario |
-| **CRDT Inspection** | No | Pin uses existing metadata Y.Map pattern, already proven |
+| Strategy             | Applicable? | Rationale                                                                         |
+| -------------------- | ----------- | --------------------------------------------------------------------------------- |
+| **Unit Tests**       | Yes         | Test pin toggle logic, CRDT metadata updates, sorting with pinned items           |
+| **E2E (Playwright)** | Yes         | Test pin toggle from context menu, verify sort order, visual pin icon             |
+| **Multi-Instance**   | Maybe       | Pin state should sync across windows — but this uses existing CRDT sync mechanism |
+| **Sloppy Sync**      | No          | Pin is a simple boolean toggle, not a complex conflict scenario                   |
+| **CRDT Inspection**  | No          | Pin uses existing metadata Y.Map pattern, already proven                          |
 
 ### Recommended Strategy
+
 1. **Unit tests** for sorting logic with pinned items (task list, Kanban columns)
 2. **E2E Playwright tests** for pin toggle from context menu and visual indicators
 3. Skip multi-instance testing since pin uses the same CRDT metadata pattern already proven by note pinning

@@ -663,9 +663,7 @@ describe('Task Bridge Operations', () => {
 
     it('should throw error if task is not open', () => {
       openNotes.clear();
-      expect(() => setTaskPinned(TEST_TASK_ID, true)).toThrow(
-        `Note ${TEST_TASK_ID} is not open`
-      );
+      expect(() => setTaskPinned(TEST_TASK_ID, true)).toThrow(`Note ${TEST_TASK_ID} is not open`);
     });
 
     it('should return a smaller update than full state encoding', () => {

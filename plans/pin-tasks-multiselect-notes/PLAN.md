@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Pin Tasks + Task Multiselect
 
-**Overall Progress:** `55%` (Steps 1-6 of 11 complete)
+**Overall Progress:** `64%` (Steps 1-7 of 11 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -15,6 +15,7 @@
 ## Summary
 
 Three features:
+
 1. **Pin Tasks** — Same pin/unpin UX as notes, across all task views (folder sidebar, project list, kanban), context menu, task detail panel, and iOS bridge.
 2. **Pin in Note Editor** — Add pin toggle to note editor breadcrumb header (to match task detail panel).
 3. **Task Multiselect** — Cmd/Ctrl+Click and Shift+Click selection for tasks in folder sidebar, with batch move, delete, and multi-drag via context menu.
@@ -90,21 +91,22 @@ Three features:
 
 ### Part B: Task Multiselect
 
-- [ ] 🟥 **Step 7: Task selection state management**
-  - [ ] 🟥 Write unit tests for task selection logic (Cmd/Ctrl+Click toggle, Shift+Click range, normal click clears, folder change clears)
-  - [ ] 🟥 Create `useTasksListSelection.ts` hook (mirror `useNotesListSelection.ts`)
-  - [ ] 🟥 Integrate into `NotesListPanel.tsx` — pass selection handlers to `DraggableTaskCard`
-  - [ ] 🟥 Clear note selection when task selection starts, and vice versa (mutual exclusion)
-  - [ ] 🟥 Clear task selection on folder change
-  - [ ] 🟥 Verify tests pass
-  - [ ] 🟥 Update PLAN.md
+- [x] ✅ **Step 7: Task selection state management**
+  - [x] ✅ Write unit tests for task selection logic (9 tests: empty initial, normal click, Cmd+Click toggle, Ctrl+Click toggle, Shift+Click range forward/reverse/no-prev, folder change clears, clearSelection)
+  - [x] ✅ Create `useTasksListSelection.ts` hook (mirror `useNotesListSelection.ts`)
+  - [x] ✅ Integrate into `NotesListPanel.tsx` — pass selection handlers to `DraggableTaskCard`
+  - [x] ✅ Clear note selection when task selection starts, and vice versa (mutual exclusion)
+  - [x] ✅ Clear task selection on folder change
+  - [x] ✅ Added `isMultiSelected` + `selectedTaskIds` props to `DraggableTaskCard` — blue tint highlight
+  - [x] ✅ Added selection count badge with "Clear Selection" button for tasks (mirrors notes badge)
+  - [x] ✅ Multi-drag: when dragging a selected task, include all selected task IDs in drag item data
+  - [x] ✅ Verify tests pass (9 unit tests + all existing tests)
+  - [x] ✅ Update PLAN.md
 
-- [ ] 🟥 **Step 8: Task multiselect visual feedback + multi-drag**
-  - [ ] 🟥 Add `isMultiSelected` prop to `DraggableTaskCard` — blue tint highlight (`rgba(33, 150, 243, 0.12)`)
-  - [ ] 🟥 Add selection count badge with "Clear Selection" button for tasks (mirror notes badge)
-  - [ ] 🟥 Multi-drag: when dragging a selected task, include all selected task IDs in drag item data
+- [ ] 🟥 **Step 8: Folder drop target handles multi-task drag**
   - [ ] 🟥 Folder drop target handles receiving multiple task IDs (move all)
   - [ ] 🟥 Update PLAN.md
+  - Note: Visual feedback, multi-drag, and selection badge were completed as part of Step 7
 
 - [ ] 🟥 **Step 9: Task context menu batch operations + batch move/delete**
   - [ ] 🟥 Write unit tests for batch move/delete logic
@@ -139,12 +141,14 @@ Three features:
 ## Design Compliance
 
 ### Documents Checked
+
 - `ADR/storage/format-design.md` — ✅ Pin uses existing metadata Y.Map pattern, no new storage structures needed
 - `ADR/storage/supplemental.md` — ✅ Activity logs handle pin state changes via existing CRDT update mechanism
 - `ADR/storage/sync-coordination.md` — ✅ No new sync patterns needed; pin toggle is a normal CRDT metadata update
 - `ADR/testing/README.md` — ✅ Using recommended unit + E2E strategy
 
 ### Violations Found
+
 - None. Pin feature uses the same CRDT metadata pattern as all other task/note fields. Multiselect is purely UI-layer.
 
 ---

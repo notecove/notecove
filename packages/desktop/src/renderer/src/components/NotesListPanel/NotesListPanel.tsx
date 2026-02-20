@@ -44,6 +44,7 @@ import {
 import { NotesListPanelHeader } from './NotesListPanelHeader';
 import {
   useNotesListSelection,
+  useTasksListSelection,
   useNotesListFiltering,
   useNoteContextMenu,
   useNoteEvents,
@@ -184,18 +185,51 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     refreshStorageDirectories,
   });
 
-  // Use selection hook for multi-select
+  // Use selection hook for note multi-select
   const {
     selectedNoteIds,
     setSelectedNoteIds,
     lastSelectedIndexRef,
-    handleNoteClick,
-    clearSelection,
+    handleNoteClick: rawHandleNoteClick,
+    clearSelection: clearNoteSelection,
   } = useNotesListSelection({
     notes: filteredNotes, // Use filtered notes for correct range selection
     onNoteSelect: onNoteSelect,
     selectedFolderId,
   });
+
+  // Use selection hook for task multi-select
+  const {
+    selectedTaskIds,
+    setSelectedTaskIds,
+    lastSelectedIndexRef: lastSelectedTaskIndexRef,
+    handleTaskClick: rawHandleTaskMultiClick,
+    clearSelection: clearTaskSelection,
+  } = useTasksListSelection({
+    tasks: filteredTasks,
+    onTaskSelect: (taskId: string) => {
+      // Normal task click: clear note selection and select the task
+      onNoteSelect(null);
+      clearNoteSelection();
+      onTaskSelect?.(taskId);
+    },
+    selectedFolderId,
+  });
+
+  // Wrapped note click: also clears task selection
+  const handleNoteClick = useCallback(
+    (noteId: string, index: number, event: React.MouseEvent) => {
+      clearTaskSelection();
+      rawHandleNoteClick(noteId, index, event);
+    },
+    [clearTaskSelection, rawHandleNoteClick]
+  );
+
+  // Convenience: clear all selection (notes + tasks)
+  const clearSelection = useCallback(() => {
+    clearNoteSelection();
+    clearTaskSelection();
+  }, [clearNoteSelection, clearTaskSelection]);
 
   // Use task context menu hook
   const {
@@ -263,19 +297,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     fetchNotes,
     setError,
   });
-
-  // Handle task click
-  const handleTaskClick = useCallback(
-    (task: TaskCache) => {
-      // Clear note selection when selecting a task
-      onNoteSelect(null);
-      // Clear multi-select
-      clearSelection();
-      // Select the task
-      onTaskSelect?.(task.id);
-    },
-    [onNoteSelect, onTaskSelect, clearSelection]
-  );
 
   // Handle task created
   const handleTaskCreated = useCallback(
@@ -520,7 +541,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onCreateTask={() => setShowCreateTaskDialog(true)}
       />
 
-      {/* Multi-select Badge */}
+      {/* Note Multi-select Badge */}
       {selectedNoteIds.size > 0 && (
         <Box
           sx={{
@@ -543,6 +564,44 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             onClick={() => {
               setSelectedNoteIds(new Set());
               lastSelectedIndexRef.current = -1;
+            }}
+            sx={{
+              color: 'inherit',
+              borderColor: 'primary.contrastText',
+              '&:hover': {
+                borderColor: 'primary.contrastText',
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+              },
+            }}
+          >
+            Clear Selection
+          </Button>
+        </Box>
+      )}
+
+      {/* Task Multi-select Badge */}
+      {selectedTaskIds.size > 0 && (
+        <Box
+          sx={{
+            padding: 1,
+            backgroundColor: 'primary.light',
+            color: 'primary.contrastText',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}
+        >
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            {selectedTaskIds.size} {selectedTaskIds.size === 1 ? 'task' : 'tasks'} selected
+          </Typography>
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => {
+              setSelectedTaskIds(new Set());
+              lastSelectedTaskIndexRef.current = -1;
             }}
             sx={{
               color: 'inherit',
@@ -639,7 +698,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                   </Box>
                 ) : filteredTasks.length > 0 ? (
                   <Box sx={{ px: 1, py: 0.5 }}>
-                    {filteredTasks.map((task) => (
+                    {filteredTasks.map((task, index) => (
                       <Box key={task.id} sx={{ mb: 1 }}>
                         <DraggableTaskCard
                           task={{
@@ -649,8 +708,10 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                             folderPath: getNoteFolderPath(task.folderId, task.sdId),
                           }}
                           selected={selectedTaskId === task.id}
-                          onClick={() => {
-                            handleTaskClick(task);
+                          isMultiSelected={selectedTaskIds.has(task.id)}
+                          selectedTaskIds={selectedTaskIds}
+                          onClick={(event) => {
+                            rawHandleTaskMultiClick(task.id, index, event);
                           }}
                           onContextMenu={(e) => {
                             handleTaskContextMenu(e, task.id);
