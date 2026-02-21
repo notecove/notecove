@@ -385,6 +385,7 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
     // Cleanup functions for subscriptions
     let cleanupUpdated: (() => void) | null = null;
     let cleanupDeleted: (() => void) | null = null;
+    let cleanupStateChanged: (() => void) | null = null;
 
     return [
       new Plugin({
@@ -431,6 +432,22 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
               }
             });
 
+            cleanupStateChanged = window.electronAPI.task.onStateChanged((data) => {
+              // State changes also provide the updated task
+              const taskId = data.task.id;
+              for (const [key, cachedTask] of taskCache.entries()) {
+                if (cachedTask.id === taskId) {
+                  taskCache.set(key, data.task);
+                  if (editorView && !editorView.isDestroyed) {
+                    const tr = editorView.state.tr;
+                    tr.setMeta('forceTaskLinkDecoration', true);
+                    editorView.dispatch(tr);
+                  }
+                  break;
+                }
+              }
+            });
+
             cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
               // Mark task as broken if it's in our cache
               const taskId = data.taskId;
@@ -457,6 +474,10 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
               if (cleanupUpdated) {
                 cleanupUpdated();
                 cleanupUpdated = null;
+              }
+              if (cleanupStateChanged) {
+                cleanupStateChanged();
+                cleanupStateChanged = null;
               }
               if (cleanupDeleted) {
                 cleanupDeleted();

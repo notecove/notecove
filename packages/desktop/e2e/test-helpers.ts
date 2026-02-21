@@ -82,15 +82,15 @@ export async function createNoteViaAPI(
   const { page } = ctx;
 
   // Wait for app to be ready with the welcome note
-  await page.waitForSelector('[data-testid^="note-item-"]', { timeout: 10000 });
+  await page.waitForSelector('[data-testid="note-list-item"]', { timeout: 10000 });
   await page.waitForTimeout(1000);
 
   // If no specific content requested, use the welcome note
   if (!options.title && !options.content) {
     // Get the first note (welcome note)
     const noteId = await page.evaluate(() => {
-      const firstNote = document.querySelector('[data-testid^="note-item-"]');
-      return firstNote?.getAttribute('data-testid')?.replace('note-item-', '') ?? '';
+      const firstNote = document.querySelector('[data-testid="note-list-item"]');
+      return firstNote?.getAttribute('data-note-id') ?? '';
     });
 
     if (!noteId) {
@@ -98,7 +98,7 @@ export async function createNoteViaAPI(
     }
 
     // Click it to make sure it's selected and editor is open
-    await page.click(`[data-testid="note-item-${noteId}"]`);
+    await page.click(`[data-testid="note-list-item"][data-note-id="${noteId}"]`);
     await page.waitForTimeout(500);
 
     // Wait for editor to be visible
@@ -118,16 +118,14 @@ export async function createNoteViaAPI(
 
   // Get the newly created note's ID
   const noteId = await page.evaluate(() => {
-    // Get the selected note
-    const selectedNote = document.querySelector(
-      '[data-testid^="note-item-"][aria-selected="true"]'
-    );
+    // Get the selected note (MUI ListItemButton with selected adds Mui-selected class)
+    const selectedNote = document.querySelector('[data-testid="note-list-item"].Mui-selected');
     if (selectedNote) {
-      return selectedNote.getAttribute('data-testid')?.replace('note-item-', '') ?? '';
+      return selectedNote.getAttribute('data-note-id') ?? '';
     }
     // Fallback to first note
-    const firstNote = document.querySelector('[data-testid^="note-item-"]');
-    return firstNote?.getAttribute('data-testid')?.replace('note-item-', '') ?? '';
+    const firstNote = document.querySelector('[data-testid="note-list-item"]');
+    return firstNote?.getAttribute('data-note-id') ?? '';
   });
 
   if (!noteId) {
@@ -168,13 +166,13 @@ export async function createNoteViaAPI(
 export async function openNoteInEditor(page: Page, noteId: string): Promise<void> {
   // Check if this note is already selected
   const isAlreadySelected = await page.evaluate((id) => {
-    const noteItem = document.querySelector(`[data-testid="note-item-${id}"]`);
-    return noteItem?.getAttribute('aria-selected') === 'true';
+    const noteItem = document.querySelector(`[data-testid="note-list-item"][data-note-id="${id}"]`);
+    return noteItem?.classList.contains('Mui-selected') ?? false;
   }, noteId);
 
   // If not selected, click it
   if (!isAlreadySelected) {
-    const noteItem = page.locator(`[data-testid="note-item-${noteId}"]`);
+    const noteItem = page.locator(`[data-testid="note-list-item"][data-note-id="${noteId}"]`);
     await noteItem.click();
     await page.waitForTimeout(500);
   }

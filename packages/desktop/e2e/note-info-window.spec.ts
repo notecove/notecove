@@ -31,12 +31,13 @@ async function getFirstWindow(app: ElectronApplication): Promise<Page> {
 async function openNoteInfoForSelectedNote(page: Page): Promise<string> {
   const noteId = await page.evaluate(async () => {
     // Get the currently selected note ID from the app state
+    // data-note-id is on the ListItemButton (data-testid="note-list-item"), not on the li
     const notesList = document.querySelector('#middle-panel [data-testid="notes-list"]');
-    const selectedNote = notesList?.querySelector('li.Mui-selected, li[class*="selected"]');
+    const selectedNote = notesList?.querySelector('[data-testid="note-list-item"].Mui-selected');
     const id = selectedNote?.getAttribute('data-note-id');
     if (!id) {
       // Fallback: get the first note's ID
-      const firstNote = notesList?.querySelector('li');
+      const firstNote = notesList?.querySelector('[data-testid="note-list-item"]');
       const firstId = firstNote?.getAttribute('data-note-id');
       if (!firstId) throw new Error('No notes found');
       return firstId;

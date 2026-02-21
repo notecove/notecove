@@ -141,6 +141,7 @@ test.describe('Task Links - Basic Rendering', () => {
           projectId: pid,
           title: 'To Be Deleted',
         });
+        await window.electronAPI.task.delete(newTask.id);
         await window.electronAPI.task.permanentDelete(newTask.id);
         return newTask;
       },
@@ -412,26 +413,25 @@ test.describe('Task Links - Live Updates', () => {
     await page.keyboard.type(`Watch me change: [[T:${taskSlug}]]`);
     await page.waitForTimeout(2000);
 
-    // Verify initial state is "Open"
+    // Verify initial state is "To Do"
     const linkElement = page.locator('.ProseMirror .task-link');
     let linkText = await linkElement.textContent();
-    expect(linkText).toContain('Open');
+    expect(linkText).toContain('To Do');
 
     // Get the "Done" state ID and update the task
     await page.evaluate(
       async ({ taskId, projectId: pid }) => {
-        const states = await window.electronAPI.state.listByProject(pid);
-        const doneState = states.find((s) => s.isTerminal);
-        if (doneState) {
-          await window.electronAPI.task.updateState(taskId, doneState.id);
+        const states = await window.electronAPI.project.getStates(pid);
+        const doneState = states.find((s: { isTerminal: boolean }) => s.isTerminal);
+        if (!doneState) {
+          throw new Error(`No terminal state found among: ${JSON.stringify(states)}`);
         }
+        await window.electronAPI.task.updateState(taskId, doneState.id);
       },
       { taskId: task.id, projectId }
     );
-    await page.waitForTimeout(1000);
 
-    // Verify chip updated to show "Done" state
-    linkText = await linkElement.textContent();
-    expect(linkText).toContain('Done');
+    // Wait for chip to update with the new state
+    await expect(linkElement).toContainText('Done', { timeout: 5000 });
   });
 });

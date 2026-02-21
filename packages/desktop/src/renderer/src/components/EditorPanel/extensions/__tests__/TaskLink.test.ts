@@ -57,6 +57,7 @@ const mockElectronAPI = {
     }),
     onUpdated: jest.fn().mockReturnValue(() => {}),
     onDeleted: jest.fn().mockReturnValue(() => {}),
+    onStateChanged: jest.fn().mockReturnValue(() => {}),
   },
 };
 
