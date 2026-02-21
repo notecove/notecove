@@ -11,7 +11,7 @@ final class CRDTManagerTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        crdtManager.clearCache()
+        crdtManager?.clearCache()
     }
 
     // MARK: - Initialization Tests

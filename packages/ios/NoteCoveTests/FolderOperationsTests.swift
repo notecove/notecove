@@ -44,8 +44,10 @@ final class FolderOperationsTests: XCTestCase {
 
     override func tearDownWithError() throws {
         // Close any open folder trees
-        crdtManager.closeFolderTree(sdId: sdId)
-        crdtManager.clearCache()
+        if let sdId = sdId {
+            crdtManager?.closeFolderTree(sdId: sdId)
+        }
+        crdtManager?.clearCache()
 
         // Clean up temp directory
         if let tempDir = tempDir {

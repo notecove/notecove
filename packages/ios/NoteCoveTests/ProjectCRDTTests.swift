@@ -42,7 +42,7 @@ final class ProjectCRDTTests: XCTestCase {
 
     override func tearDownWithError() throws {
         // Clear cache
-        crdtManager.clearCache()
+        crdtManager?.clearCache()
 
         // Clean up temp directory
         if let tempDir = tempDir {

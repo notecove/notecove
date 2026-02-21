@@ -41,7 +41,7 @@ final class NoteDirectoryStructureTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        storageManager.clearTestDirectory()
+        storageManager?.clearTestDirectory()
         if let url = testDatabaseURL {
             try? FileManager.default.removeItem(at: url)
         }
