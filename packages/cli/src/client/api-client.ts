@@ -71,8 +71,12 @@ export class APIClient {
     projectSlugPrefix: string;
     cwd: string;
     scope?: CLIAccessScope;
-  }): Promise<{ approved: boolean; sharedSecret?: string }> {
-    return this.request<{ approved: boolean; sharedSecret?: string }>('POST', '/cli/auth', params);
+  }): Promise<{ approved: boolean; sharedSecret?: string; resolvedScope?: CLIAccessScope }> {
+    return this.request<{
+      approved: boolean;
+      sharedSecret?: string;
+      resolvedScope?: CLIAccessScope;
+    }>('POST', '/cli/auth', params);
   }
 
   async healthCheck(): Promise<{ status: string }> {

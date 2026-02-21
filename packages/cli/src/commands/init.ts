@@ -14,8 +14,9 @@ export const initCommand = new Command('init')
   .option('--notes', 'Request access to notes (SD-scoped to authorized projects)')
   .option('--all-notes', 'Request access to all notes across all SDs')
   .option(
-    '--folder <id...>',
-    'Restrict notes access to specific folder(s) (repeatable, requires --notes)'
+    '--folder <path...>',
+    'Restrict notes access to specific folder(s) by path or ID (repeatable, requires --notes). ' +
+      'Use "foo/bar" for nested paths, "/sdname/foo" to specify SD, or pass a folder ID directly.'
   )
   .action(
     async (options: {
@@ -98,7 +99,7 @@ export const initCommand = new Command('init')
       console.log(chalk.dim('Please approve in the Notecove app.'));
 
       const client = new APIClient(instance.socketPath);
-      let result: { approved: boolean; sharedSecret?: string };
+      let result: { approved: boolean; sharedSecret?: string; resolvedScope?: CLIAccessScope };
 
       try {
         result = await client.requestCLIAccess({
@@ -107,8 +108,25 @@ export const initCommand = new Command('init')
           scope,
         });
       } catch (error: unknown) {
+        const errMsg = error instanceof Error ? error.message : String(error);
+        // Check for validation errors (400) vs connection errors
+        if (errMsg.includes('Request failed: 400')) {
+          // Extract error from JSON response body: Request failed: 400 {"error":"..."}
+          try {
+            const jsonStart = errMsg.indexOf('{');
+            if (jsonStart !== -1) {
+              const body = JSON.parse(errMsg.substring(jsonStart)) as { error?: string };
+              console.error(chalk.red(`\n${body.error ?? 'Unknown error'}`));
+            } else {
+              console.error(chalk.red(`\n${errMsg}`));
+            }
+          } catch {
+            console.error(chalk.red(`\n${errMsg}`));
+          }
+          process.exit(1);
+        }
         console.error(chalk.red('\nFailed to connect to Notecove app'));
-        console.error(chalk.dim(error instanceof Error ? error.message : String(error)));
+        console.error(chalk.dim(errMsg));
         process.exit(1);
       }
 
@@ -123,11 +141,12 @@ export const initCommand = new Command('init')
         process.exit(1);
       }
 
-      // Write config
+      // Write config - use resolvedScope from server if available (paths resolved to IDs)
+      const finalScope = result.resolvedScope || scope;
       const configPath = writeNotecoveConfig(process.cwd(), {
         version: 2,
         profileId,
-        scope,
+        scope: finalScope,
         sharedSecret: result.sharedSecret,
       });
 

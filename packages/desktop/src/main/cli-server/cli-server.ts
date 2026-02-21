@@ -9,6 +9,7 @@ import {
 } from '../cli-auth/cli-auth-store.js';
 import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
 import { resolveAccessScope, ResolvedAccessScope } from '../cli-auth/cli-scope-resolver.js';
+import { validateAndResolveScope } from '../cli-auth/cli-scope-validation.js';
 import type { HandlerContext } from '../ipc/handlers/types';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
@@ -181,10 +182,10 @@ export function isNoteAuthorized(
   if (!request.resolvedScope.hasNotesAccess) return false;
   if (!request.resolvedScope.sdIds.has(note.sdId)) return false;
   // If folder-scoped, check folder authorization
-  if (request.resolvedScope.folderIds !== null && note.folderId) {
+  if (request.resolvedScope.folderIds !== null) {
+    if (!note.folderId) return false; // Note not in any folder → deny when folder-scoped
     return request.resolvedScope.folderIds.has(note.folderId);
   }
-  // If folder-scoped but note has no folder, allow (root-level notes are accessible)
   return true;
 }
 
@@ -272,8 +273,24 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       cwd: string;
       scope?: CLIAccessScope;
     };
-  }>('/cli/auth', async (request) => {
+  }>('/cli/auth', async (request, reply) => {
     const { projectSlugPrefix, cwd, scope } = request.body;
+
+    // Validate and resolve scope if provided and server is ready
+    if (scope && handlerContext) {
+      try {
+        const { resolvedScope, resolvedDetails } = await validateAndResolveScope(
+          scope,
+          handlerContext.database as SqliteDatabase
+        );
+        return handleCLIAuthRequest(projectSlugPrefix, cwd, resolvedScope, resolvedDetails);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        reply.code(400).send({ error: message });
+        return;
+      }
+    }
+
     return handleCLIAuthRequest(projectSlugPrefix, cwd, scope);
   });
 

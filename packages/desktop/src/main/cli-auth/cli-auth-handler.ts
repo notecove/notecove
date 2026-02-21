@@ -5,6 +5,7 @@ import {
   type CLIAuthorization,
   type CLIAccessScope,
 } from './cli-auth-store.js';
+import type { ResolvedScopeDetails } from './cli-scope-validation.js';
 
 export interface CLIAuthRequest {
   requestId: string;
@@ -34,15 +35,24 @@ function defaultScopeFromSlug(projectSlugPrefix: string): CLIAccessScope {
 
 /**
  * Format scope into a human-readable summary for the approval dialog.
+ * When resolvedDetails is provided, shows human-readable names instead of raw IDs/slugs.
  */
-function formatScopeDetail(scope: CLIAccessScope, cwd: string): string {
+export function formatScopeDetail(
+  scope: CLIAccessScope,
+  cwd: string,
+  resolvedDetails?: ResolvedScopeDetails
+): string {
   const lines: string[] = [];
 
   // Projects
   if (scope.projects.mode === 'all') {
     lines.push('Projects: All projects');
   } else {
-    lines.push(`Projects: ${scope.projects.allowedSlugs.join(', ')}`);
+    const projectLabels = scope.projects.allowedSlugs.map((slug) => {
+      const name = resolvedDetails?.projectNames[slug];
+      return name ? `${slug} (${name})` : slug;
+    });
+    lines.push(`Projects: ${projectLabels.join(', ')}`);
   }
 
   // Notes/storage access
@@ -65,9 +75,13 @@ function formatScopeDetail(scope: CLIAccessScope, cwd: string): string {
       break;
   }
 
-  // Folder restrictions
+  // Folder restrictions - show paths when available
   if (scope.storage.mode === 'folder-scoped' && scope.storage.folderAccess) {
-    lines.push(`Folder restrictions: ${scope.storage.folderAccess.allowedFolderIds.join(', ')}`);
+    const folderLabels = scope.storage.folderAccess.allowedFolderIds.map((id) => {
+      const path = resolvedDetails?.folderPaths[id];
+      return path ?? id;
+    });
+    lines.push(`Folders: ${folderLabels.join(', ')}`);
   } else if (scope.storage.mode !== 'none') {
     lines.push('Folder restrictions: None');
   }
@@ -79,18 +93,29 @@ function formatScopeDetail(scope: CLIAccessScope, cwd: string): string {
 
 /**
  * Handle a CLI access request. Shows a native OS dialog for approval/denial.
+ *
+ * @param projectSlugPrefix Legacy slug prefix for backward compat
+ * @param cwd Working directory of the CLI
+ * @param scope Access scope (optional for legacy clients)
+ * @param resolvedDetails Human-readable details from validation (optional)
  */
 export async function handleCLIAuthRequest(
   projectSlugPrefix: string,
   cwd: string,
-  scope?: CLIAccessScope
-): Promise<{ approved: boolean; sharedSecret?: string }> {
+  scope?: CLIAccessScope,
+  resolvedDetails?: ResolvedScopeDetails
+): Promise<{ approved: boolean; sharedSecret?: string; resolvedScope?: CLIAccessScope }> {
   const resolvedScope = scope || defaultScopeFromSlug(projectSlugPrefix);
 
   const projectLabel =
     resolvedScope.projects.mode === 'all'
       ? 'all projects'
-      : resolvedScope.projects.allowedSlugs.join(', ');
+      : resolvedScope.projects.allowedSlugs
+          .map((slug) => {
+            const name = resolvedDetails?.projectNames[slug];
+            return name ? `${slug} (${name})` : slug;
+          })
+          .join(', ');
 
   const result = await dialog.showMessageBox({
     type: 'question',
@@ -99,7 +124,7 @@ export async function handleCLIAuthRequest(
     cancelId: 1,
     title: 'CLI Access Request',
     message: `CLI is requesting access to: ${projectLabel}`,
-    detail: formatScopeDetail(resolvedScope, cwd),
+    detail: formatScopeDetail(resolvedScope, cwd, resolvedDetails),
   });
 
   // result.response is the index of the button clicked (0 = Approve, 1 = Deny)
@@ -115,7 +140,7 @@ export async function handleCLIAuthRequest(
     };
     storeCLIAuthorization(auth);
 
-    return { approved: true, sharedSecret };
+    return { approved: true, sharedSecret, resolvedScope };
   }
 
   return { approved: false };

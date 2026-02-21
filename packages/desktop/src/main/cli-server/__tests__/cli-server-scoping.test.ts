@@ -193,15 +193,17 @@ describe('isNoteAuthorized', () => {
     );
   });
 
-  it('should allow root-level notes (no folder) even when folder-scoped', () => {
+  it('should deny root-level notes (no folder) when folder-scoped', () => {
     const scope: ResolvedAccessScope = {
       projectIds: new Set(),
       hasNotesAccess: true,
       sdIds: new Set(['sd-1']),
       folderIds: new Set(['folder-a']),
     };
-    expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1', folderId: null })).toBe(true);
-    expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1' })).toBe(true);
+    expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1', folderId: null })).toBe(
+      false
+    );
+    expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1' })).toBe(false);
   });
 
   it('should return true when resolvedScope is undefined', () => {
