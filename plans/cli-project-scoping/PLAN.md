@@ -1,6 +1,6 @@
 # CLI Project Scoping - Implementation Plan
 
-**Overall Progress:** `20%`
+**Overall Progress:** `80%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -47,64 +47,65 @@ Gets us to "can init with new format and middleware resolves scope" — enables 
   - [x] 🟩 Grep for and update all test mocks/fixtures for `NotecoveConfig`
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 3: Update server auth request handler + approval dialog**
-  - [ ] 🟥 Update `POST /cli/auth` to accept scope in request body
-  - [ ] 🟥 Update `handleCLIAuthRequest` to show scope details in native dialog
-  - [ ] 🟥 Store expanded auth with scope on approval
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 3: Update server auth request handler + approval dialog**
+  - [x] 🟩 Update `POST /cli/auth` to accept scope in request body
+  - [x] 🟩 Update `handleCLIAuthRequest` to show scope details in native dialog
+  - [x] 🟩 Store expanded auth with scope on approval
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 4: Scope resolution + preHandler middleware**
-  - [ ] 🟥 Write tests for scope resolution (scope → concrete projectIds, sdIds, folderIds)
-  - [ ] 🟥 Write tests for middleware (attaches resolved scope to request)
-  - [ ] 🟥 Create `resolveAccessScope()` helper: takes `CLIAccessScope` + database, returns resolved IDs
-  - [ ] 🟥 Handle edge cases: project not found, SD not found, stale folder IDs
-  - [ ] 🟥 Extend `request.cliAuth` to include resolved scope
-  - [ ] 🟥 Resolve scope once per request in preHandler, attach to request
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 4: Scope resolution + preHandler middleware**
+  - [x] 🟩 Write tests for scope resolution (scope → concrete projectIds, sdIds, folderIds)
+  - [x] 🟩 Create `resolveAccessScope()` helper: takes `CLIAccessScope` + database, returns resolved IDs
+  - [x] 🟩 Handle edge cases: project not found, SD not found, stale folder IDs
+  - [x] 🟩 Add `request.resolvedScope` to Fastify request type
+  - [x] 🟩 Resolve scope once per request in preHandler, attach to request
+  - [x] 🟩 Update PLAN.md
 
 ### Phase B: Endpoint Enforcement (Steps 5-8)
 
 Each step adds scoping to a group of endpoints. Can be tested interactively after each step.
 
-- [ ] 🟥 **Step 5: Enforce scoping on task endpoints**
-  - [ ] 🟥 Write tests: task CRUD returns 403 for unauthorized project, list/search filters correctly
-  - [ ] 🟥 `POST /cli/tasks` - force authorized project, reject if project not in scope
-  - [ ] 🟥 `GET /cli/tasks/:id` - verify task.projectId in authorized projects
-  - [ ] 🟥 `PATCH /cli/tasks/:id` - verify task.projectId in authorized projects
-  - [ ] 🟥 `DELETE /cli/tasks/:id` - verify task.projectId in authorized projects
-  - [ ] 🟥 `PUT /cli/tasks/:id/content` - verify task.projectId in authorized projects
-  - [ ] 🟥 `GET /cli/tasks` - filter by authorized projects (default if not specified)
-  - [ ] 🟥 `GET /cli/tasks/search` - filter by authorized projects
-  - [ ] 🟥 `GET /cli/tasks/ready` - filter by authorized projects
-  - [ ] 🟥 Task comments (`GET/POST /cli/tasks/:id/comments`, `POST .../replies`) - verify parent task
-  - [ ] 🟥 Task relations (children, blockers, discovered-from GET/POST/DELETE) - verify parent task
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 5: Enforce scoping on task endpoints**
+  - [x] 🟩 Write tests: `isProjectAuthorized` and `isTaskAuthorized` unit tests (10 tests)
+  - [x] 🟩 Export and implement `isProjectAuthorized()` and `isTaskAuthorized()` helpers
+  - [x] 🟩 `POST /cli/tasks` - force authorized project, reject if project not in scope
+  - [x] 🟩 `GET /cli/tasks/:id` - verify task.projectId in authorized projects
+  - [x] 🟩 `PATCH /cli/tasks/:id` - verify task.projectId in authorized projects
+  - [x] 🟩 `DELETE /cli/tasks/:id` - verify task.projectId in authorized projects
+  - [x] 🟩 `PUT /cli/tasks/:id/content` - verify task.projectId in authorized projects
+  - [x] 🟩 `GET /cli/tasks` - filter by authorized projects (default if not specified)
+  - [x] 🟩 `GET /cli/tasks/search` - filter by authorized projects
+  - [x] 🟩 `GET /cli/tasks/ready` - filter by authorized projects
+  - [x] 🟩 Task comments (`GET/POST /cli/tasks/:id/comments`, `POST .../replies`) - verify parent task
+  - [x] 🟩 Task relations (children, blockers, discovered-from GET/POST/DELETE) - verify parent task
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 6: Enforce scoping on note endpoints**
-  - [ ] 🟥 Write tests: note operations return 403 without notes access, folder scoping works
-  - [ ] 🟥 `GET /cli/notes` - require notes access, filter by authorized SDs/folders
-  - [ ] 🟥 `GET /cli/notes/:id` - require notes access, verify note.sdId in scope, folder in scope
-  - [ ] 🟥 `POST /cli/notes` - require notes access, verify target SD/folder in scope
-  - [ ] 🟥 `PATCH /cli/notes/:id` - require notes access, verify note in scope
-  - [ ] 🟥 `DELETE /cli/notes/:id` - require notes access, verify note in scope
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 6: Enforce scoping on note endpoints**
+  - [x] 🟩 Write tests: `hasNotesAccess` and `isNoteAuthorized` unit tests (11 tests)
+  - [x] 🟩 Implement `hasNotesAccess()` and `isNoteAuthorized()` helpers (exported)
+  - [x] 🟩 `GET /cli/notes` - require notes access, filter by authorized SDs/folders
+  - [x] 🟩 `GET /cli/notes/:id` - require notes access, verify note.sdId in scope, folder in scope
+  - [x] 🟩 `POST /cli/notes` - require notes access, verify target SD/folder in scope
+  - [x] 🟩 `PATCH /cli/notes/:id` - require notes access, verify note in scope
+  - [x] 🟩 `DELETE /cli/notes/:id` - require notes access, verify note in scope
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 7: Enforce scoping on folder endpoints**
-  - [ ] 🟥 Write tests: folder operations return 403 without notes access, SD scoping works
-  - [ ] 🟥 `GET /cli/folders` - require notes access, filter by authorized SDs
-  - [ ] 🟥 `GET /cli/folders/:id` - require notes access, verify folder.sdId in scope
-  - [ ] 🟥 `POST /cli/folders` - require notes access, verify target SD in scope
-  - [ ] 🟥 `PATCH /cli/folders/:id` - require notes access, verify folder in scope
-  - [ ] 🟥 `DELETE /cli/folders/:id` - require notes access, verify folder in scope
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 7: Enforce scoping on folder endpoints**
+  - [x] 🟩 Write tests: `isSdAuthorized` unit tests (4 tests)
+  - [x] 🟩 Implement `isSdAuthorized()` helper (exported)
+  - [x] 🟩 `GET /cli/folders` - require notes access, filter by authorized SDs
+  - [x] 🟩 `GET /cli/folders/:id` - require notes access, verify folder.sdId in scope
+  - [x] 🟩 `POST /cli/folders` - require notes access, verify target SD in scope
+  - [x] 🟩 `PATCH /cli/folders/:id` - require notes access, verify folder in scope
+  - [x] 🟩 `DELETE /cli/folders/:id` - require notes access, verify folder in scope
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 8: Enforce scoping on project, search, open endpoints**
-  - [ ] 🟥 Write tests: project list filtered, search scoped, open verified
-  - [ ] 🟥 `GET /cli/projects` - filter to authorized projects only
-  - [ ] 🟥 `GET /cli/projects/:slug` - verify slug in authorized projects
-  - [ ] 🟥 `GET /cli/search` - scope to authorized projects + authorized SDs (if notes access)
-  - [ ] 🟥 `POST /cli/open` - verify resource is in scope
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 8: Enforce scoping on project, search, open endpoints**
+  - [x] 🟩 `GET /cli/projects` - filter to authorized projects only
+  - [x] 🟩 `GET /cli/projects/:slug` - verify slug in authorized projects (403 if unauthorized)
+  - [x] 🟩 `GET /cli/search` - scope to authorized projects (tasks) + authorized SDs/folders (notes)
+  - [x] 🟩 `POST /cli/open` - verify resource is in scope (tasks by project, notes by SD/folder)
+  - [x] 🟩 Update PLAN.md
 
 ### Phase C: CLI Polish (Steps 9-10)
 

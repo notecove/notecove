@@ -2,8 +2,13 @@ import Fastify, { FastifyInstance } from 'fastify';
 import * as Y from 'yjs';
 import fs from 'fs';
 import path from 'path';
-import { getCLIAuthorization, CLIAuthorization } from '../cli-auth/cli-auth-store.js';
+import {
+  getCLIAuthorization,
+  CLIAuthorization,
+  CLIAccessScope,
+} from '../cli-auth/cli-auth-store.js';
 import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
+import { resolveAccessScope, ResolvedAccessScope } from '../cli-auth/cli-scope-resolver.js';
 import type { HandlerContext } from '../ipc/handlers/types';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
@@ -23,10 +28,11 @@ import {
   FolderTreeDoc,
 } from '@notecove/shared';
 
-// Extend FastifyRequest to include cliAuth property
+// Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
   interface FastifyRequest {
     cliAuth?: CLIAuthorization;
+    resolvedScope?: ResolvedAccessScope;
   }
 }
 
@@ -123,6 +129,66 @@ async function resolveTypeByNameOrId(
 }
 
 /**
+ * Check if a project ID is authorized by the resolved scope.
+ */
+export function isProjectAuthorized(
+  request: { resolvedScope?: ResolvedAccessScope },
+  projectId: string
+): boolean {
+  if (!request.resolvedScope) return true; // No scope = unrestricted (shouldn't happen)
+  return request.resolvedScope.projectIds.has(projectId);
+}
+
+/**
+ * Check if a task is authorized (its project is in scope).
+ */
+export function isTaskAuthorized(
+  request: { resolvedScope?: ResolvedAccessScope },
+  task: { projectId: string }
+): boolean {
+  return isProjectAuthorized(request, task.projectId);
+}
+
+/**
+ * Check if notes access is authorized by the resolved scope.
+ */
+export function hasNotesAccess(request: { resolvedScope?: ResolvedAccessScope }): boolean {
+  if (!request.resolvedScope) return true; // No scope = unrestricted
+  return request.resolvedScope.hasNotesAccess;
+}
+
+/**
+ * Check if a storage directory is authorized by the resolved scope.
+ */
+export function isSdAuthorized(
+  request: { resolvedScope?: ResolvedAccessScope },
+  sdId: string
+): boolean {
+  if (!request.resolvedScope) return true;
+  if (!request.resolvedScope.hasNotesAccess) return false;
+  return request.resolvedScope.sdIds.has(sdId);
+}
+
+/**
+ * Check if a note is authorized by the resolved scope.
+ * Requires notes access, SD must be in scope, and folder must be in scope (if folder-scoped).
+ */
+export function isNoteAuthorized(
+  request: { resolvedScope?: ResolvedAccessScope },
+  note: { sdId: string; folderId?: string | null }
+): boolean {
+  if (!request.resolvedScope) return true;
+  if (!request.resolvedScope.hasNotesAccess) return false;
+  if (!request.resolvedScope.sdIds.has(note.sdId)) return false;
+  // If folder-scoped, check folder authorization
+  if (request.resolvedScope.folderIds !== null && note.folderId) {
+    return request.resolvedScope.folderIds.has(note.folderId);
+  }
+  // If folder-scoped but note has no folder, allow (root-level notes are accessible)
+  return true;
+}
+
+/**
  * Create and start the CLI server on a Unix socket or named pipe.
  */
 export async function createCLIServer(options: CLIServerOptions): Promise<FastifyInstance> {
@@ -149,16 +215,28 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     // Test mode: allow hardcoded test secret
     if (process.env['NODE_ENV'] === 'test' && secret === 'test-secret') {
       // Create a mock authorization for test mode
+      const testScope: CLIAccessScope = {
+        projects: { mode: 'all', allowedSlugs: [] },
+        storage: { mode: 'all' },
+      };
       request.cliAuth = {
         version: 2,
-        scope: {
-          projects: { mode: 'all', allowedSlugs: [] },
-          storage: { mode: 'all' },
-        },
+        scope: testScope,
         sharedSecret: 'test-secret',
         cwd: process.cwd(),
         createdAt: Date.now(),
       };
+      // Resolve scope for test mode too
+      if (handlerContext?.database) {
+        try {
+          request.resolvedScope = await resolveAccessScope(
+            testScope,
+            handlerContext.database as SqliteDatabase
+          );
+        } catch {
+          // In test mode, if resolution fails, create a permissive fallback
+        }
+      }
       return;
     }
 
@@ -171,6 +249,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     // Attach auth to request for use in handlers
     request.cliAuth = auth;
+
+    // Resolve scope to concrete IDs if database is available
+    if (handlerContext?.database) {
+      try {
+        request.resolvedScope = await resolveAccessScope(
+          auth.scope,
+          handlerContext.database as SqliteDatabase
+        );
+      } catch (err) {
+        console.error('[CLI Server] Failed to resolve access scope:', err);
+        reply.code(500).send({ error: 'Failed to resolve access scope' });
+        return;
+      }
+    }
   });
 
   // CLI auth request (no auth required)
@@ -178,10 +270,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     Body: {
       projectSlugPrefix: string;
       cwd: string;
+      scope?: CLIAccessScope;
     };
   }>('/cli/auth', async (request) => {
-    const { projectSlugPrefix, cwd } = request.body;
-    return handleCLIAuthRequest(projectSlugPrefix, cwd);
+    const { projectSlugPrefix, cwd, scope } = request.body;
+    return handleCLIAuthRequest(projectSlugPrefix, cwd, scope);
   });
 
   // Health check endpoint
@@ -233,6 +326,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       if (!project) {
         reply.code(404).send({ error: `Project not found: ${projectSlugPrefix}` });
+        return;
+      }
+
+      // Verify project is authorized
+      if (!isProjectAuthorized(request, project.id)) {
+        reply.code(403).send({ error: `Not authorized for project: ${projectSlugPrefix}` });
         return;
       }
 
@@ -384,6 +483,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
       // Load the CRDT to extract description
       // Note: Title is stored as metadata only, NOT in CRDT content
       let description: string | undefined;
@@ -454,6 +558,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
       const projectRepo = (database as SqliteDatabase).getProjectRepository();
 
+      // Check authorization before proceeding
+      const taskForAuth = await taskRepo.getTask(taskId);
+      if (!taskForAuth) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, taskForAuth)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
       // Resolve state/type names if needed
       if (updates.stateId !== undefined || updates.typeId !== undefined) {
         const existingTask = await taskRepo.getTask(taskId);
@@ -521,6 +636,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
       // Delete task (soft delete)
       await taskRepo.deleteTask(taskId);
 
@@ -565,6 +685,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const task = await taskRepo.getTask(taskId);
       if (!task) {
         reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
         return;
       }
 
@@ -731,8 +856,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const tasks = await taskRepo.listTasks(filter);
+      const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
       const limitNum = limit ? parseInt(limit) : undefined;
-      const limitedTasks = limitNum ? tasks.slice(0, limitNum) : tasks;
+      const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
       return limitedTasks.map(formatTaskForCLI);
     } catch (error: unknown) {
@@ -801,8 +927,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const tasks = await taskRepo.searchTasks(query, filter);
+      const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
       const limitNum = limit ? parseInt(limit) : undefined;
-      const limitedTasks = limitNum ? tasks.slice(0, limitNum) : tasks;
+      const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
       return limitedTasks.map(formatTaskForCLI);
     } catch (error: unknown) {
@@ -851,8 +978,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const tasks = await taskRepo.getReadyTasks(filter);
+      const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
       const limitNum = limit ? parseInt(limit) : undefined;
-      const limitedTasks = limitNum ? tasks.slice(0, limitNum) : tasks;
+      const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
       return limitedTasks.map(formatTaskForCLI);
     } catch (error: unknown) {
@@ -882,6 +1010,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const task = await taskRepo.getTask(taskId);
       if (!task) {
         reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
         return;
       }
 
@@ -934,6 +1067,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const task = await taskRepo.getTask(taskId);
       if (!task) {
         reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
         return;
       }
 
@@ -1037,6 +1175,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
       // Get current user info for reply authorship
       const username = (await db.getState('username')) ?? 'CLI User';
       const handle = (await db.getState('user_handle')) ?? 'cli';
@@ -1119,6 +1262,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
       const children = await taskRepo.getChildTasks(taskId);
 
       return children.map(formatTaskForCLI);
@@ -1143,6 +1297,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
       const blockers = await taskRepo.getBlockingTasks(taskId);
 
       return blockers.map(formatTaskForCLI);
@@ -1169,6 +1334,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database, broadcastToAll } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
 
       const warning = await taskRepo.addBlockingTask(taskId, blockingTaskId);
 
@@ -1201,6 +1376,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { database, broadcastToAll } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
 
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
       await taskRepo.removeBlockingTask(taskId, blockerId);
 
       broadcastToAll('task:relationship-changed', {
@@ -1232,6 +1417,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { database } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
 
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
       const discoveredFromTasks = await taskRepo.getDiscoveredFromTasks(taskId);
 
       return discoveredFromTasks.map(formatTaskForCLI);
@@ -1258,6 +1453,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database, broadcastToAll } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
 
       await taskRepo.addDiscoveredFrom(taskId, sourceTaskId);
 
@@ -1287,7 +1492,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const projectRepo = (database as SqliteDatabase).getProjectRepository();
       const projects = await projectRepo.listProjects();
 
-      return projects;
+      // Filter to authorized projects only
+      const authorizedProjects = projects.filter((p: ProjectCache) =>
+        isProjectAuthorized(_request, p.id)
+      );
+
+      return authorizedProjects;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1314,6 +1524,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       if (!project) {
         reply.code(404).send({ error: `Project not found: ${slugPrefix}` });
+        return;
+      }
+
+      // Verify project is authorized
+      if (!isProjectAuthorized(request, project.id)) {
+        reply.code(403).send({ error: `Not authorized for project: ${slugPrefix}` });
         return;
       }
 
@@ -1349,6 +1565,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     const { folderId, limit = '50', offset = '0' } = request.query;
 
+    // Require notes access
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
     try {
       const { database } = handlerContext;
       const noteRepo = (database as SqliteDatabase).getNoteRepository();
@@ -1364,8 +1586,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         allNotes = await noteRepo.getActiveNotes();
       }
 
+      // Filter by scope (SD and folder authorization)
+      const authorizedNotes = allNotes.filter((n) => isNoteAuthorized(request, n));
+
       // Apply pagination
-      const paginatedNotes = allNotes.slice(offsetNum, offsetNum + limitNum);
+      const paginatedNotes = authorizedNotes.slice(offsetNum, offsetNum + limitNum);
 
       return { notes: paginatedNotes };
     } catch (error: unknown) {
@@ -1388,6 +1613,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     const { noteId } = request.params;
     const format = request.query.format || 'markdown';
 
+    // Require notes access
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
     try {
       const { database, crdtManager } = handlerContext;
       const noteRepo = (database as SqliteDatabase).getNoteRepository();
@@ -1405,6 +1636,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const task = await taskRepo.getTask(noteId);
       if (task) {
         reply.code(404).send({ error: 'Note not found (this is a task, use /cli/tasks)' });
+        return;
+      }
+
+      // Verify note is in scope (SD and folder)
+      if (!isNoteAuthorized(request, note)) {
+        reply.code(403).send({ error: 'Not authorized for this note' });
         return;
       }
 
@@ -1468,6 +1705,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     const { folderId = null, content, contentFormat = 'markdown' } = request.body;
 
+    // Require notes access
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
       const db = database as SqliteDatabase;
@@ -1477,6 +1720,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const activeSd = await db.getActiveStorageDir();
       if (!activeSd) {
         reply.code(500).send({ error: 'No active storage directory' });
+        return;
+      }
+
+      // Verify active SD is in scope
+      if (!isNoteAuthorized(request, { sdId: activeSd.id, folderId })) {
+        reply.code(403).send({ error: 'Not authorized for this storage directory or folder' });
         return;
       }
 
@@ -1639,6 +1888,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     const { noteId } = request.params;
     const { title, folderId, content, appendContent, contentFormat = 'markdown' } = request.body;
 
+    // Require notes access
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
       const db = database as SqliteDatabase;
@@ -1655,6 +1910,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const task = await taskRepo.getTask(noteId);
       if (task) {
         reply.code(404).send({ error: 'Cannot update task through note endpoint' });
+        return;
+      }
+
+      // Verify note is in scope
+      if (!isNoteAuthorized(request, note)) {
+        reply.code(403).send({ error: 'Not authorized for this note' });
         return;
       }
 
@@ -1805,6 +2066,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     const { noteId } = request.params;
 
+    // Require notes access
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
       const db = database as SqliteDatabase;
@@ -1821,6 +2088,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const task = await taskRepo.getTask(noteId);
       if (task) {
         reply.code(404).send({ error: 'Cannot delete task through note endpoint' });
+        return;
+      }
+
+      // Verify note is in scope
+      if (!isNoteAuthorized(request, note)) {
+        reply.code(403).send({ error: 'Not authorized for this note' });
         return;
       }
 
@@ -1895,7 +2168,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Search both notes and tasks
         const unifiedResults = await db.searchUnified(query, limit);
 
-        results = unifiedResults.map((r) => ({
+        // Filter by scope: tasks by project, notes by SD
+        const authorizedResults = unifiedResults.filter((r) => {
+          if (r.type === 'task') {
+            return isProjectAuthorized(request, r.projectId);
+          }
+          // Notes: require notes access and SD authorization
+          return isNoteAuthorized(request, { sdId: r.sdId, folderId: r.folderId });
+        });
+
+        results = authorizedResults.map((r) => ({
           id: r.type === 'note' ? r.noteId : r.taskId,
           type: r.type,
           title: r.title,
@@ -1905,10 +2187,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           sdId: r.sdId,
         }));
       } else if (type === 'notes') {
+        // Require notes access for note search
+        if (!hasNotesAccess(request)) {
+          reply.code(403).send({ error: 'Notes access not authorized' });
+          return;
+        }
+
         // Search only notes
         const noteResults = await db.searchNotes(query, limit);
 
-        results = noteResults.map((r) => ({
+        // Filter by scope
+        const authorizedResults = noteResults.filter((r) =>
+          isNoteAuthorized(request, { sdId: r.sdId, folderId: r.folderId })
+        );
+
+        results = authorizedResults.map((r) => ({
           id: r.noteId,
           type: 'note' as const,
           title: r.title,
@@ -1922,19 +2215,24 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         const taskRepo = db.getTaskRepository();
         const taskResults = await taskRepo.searchTasksWithSnippet(query, limit);
 
-        results = taskResults.map((r) => {
-          // UnifiedSearchResult is a union type - narrow to task type
-          if (r.type !== 'task') throw new Error('Expected task result');
-          return {
-            id: r.taskId,
-            type: 'task' as const,
-            title: r.title,
-            snippet: r.snippet,
-            folderId: r.folderId,
-            modified: r.modified,
-            sdId: r.sdId,
-          };
-        });
+        results = taskResults
+          .filter((r) => {
+            if (r.type !== 'task') return false;
+            return isProjectAuthorized(request, r.projectId);
+          })
+          .map((r) => {
+            // UnifiedSearchResult is a union type - narrow to task type
+            if (r.type !== 'task') throw new Error('Expected task result');
+            return {
+              id: r.taskId,
+              type: 'task' as const,
+              title: r.title,
+              snippet: r.snippet,
+              folderId: r.folderId,
+              modified: r.modified,
+              sdId: r.sdId,
+            };
+          });
       }
 
       // Filter by folder if specified
@@ -1971,12 +2269,27 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     try {
       const { database, createWindowFn } = handlerContext;
+      const db = database as SqliteDatabase;
 
       // Verify note/task exists
       const note = await database.getNote(noteId);
       if (!note) {
         reply.code(404).send({ error: 'Note or task not found' });
         return;
+      }
+
+      // Check authorization: if it's a task, check project auth; if a note, check note auth
+      const task = await db.getTaskRepository().getTask(noteId);
+      if (task) {
+        if (!isTaskAuthorized(request, task)) {
+          reply.code(403).send({ error: 'Not authorized for this task' });
+          return;
+        }
+      } else {
+        if (!isNoteAuthorized(request, note)) {
+          reply.code(403).send({ error: 'Not authorized for this note' });
+          return;
+        }
       }
 
       // Open in desktop app (focus main window or create new window, navigate to note)
@@ -2033,14 +2346,22 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
+    // Require notes access for folder operations
+    if (!hasNotesAccess(_request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
     try {
       const { database, crdtManager } = handlerContext;
 
       const sds = await database.getAllStorageDirs();
+      // Filter to authorized SDs only
+      const authorizedSds = sds.filter((sd) => isSdAuthorized(_request, sd.id));
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
 
       const allFolders = await Promise.all(
-        sds.map(async (sd) => {
+        authorizedSds.map(async (sd) => {
           const folderTree = await crdtManager.loadFolderTree(sd.id);
           const folders = folderTree.getVisibleFolders();
 
@@ -2084,6 +2405,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
+    // Require notes access for folder operations
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
     try {
       const { database } = handlerContext;
       const { id: folderId } = request.params;
@@ -2096,6 +2423,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const { sdId: foundSdId, folderTree } = result;
+
+      // Verify SD is authorized
+      if (!isSdAuthorized(request, foundSdId)) {
+        reply.code(403).send({ error: 'Not authorized for this storage directory' });
+        return;
+      }
       const folder = folderTree.getFolder(folderId)!;
       const noteCount = await database.getNoteCountForFolder(foundSdId, folderId);
       const tasks = await taskRepo.listTasks({ folderId, sdId: foundSdId });
@@ -2132,9 +2465,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      // Require notes access for folder operations
+      if (!hasNotesAccess(request)) {
+        reply.code(403).send({ error: 'Notes access not authorized' });
+        return;
+      }
+
       try {
         const { database, crdtManager, broadcastToAll } = handlerContext;
         const { name, parentId = null, sdId: targetSdId } = request.body;
+
+        // Verify target SD is authorized
+        if (!isSdAuthorized(request, targetSdId)) {
+          reply.code(403).send({ error: 'Not authorized for this storage directory' });
+          return;
+        }
 
         if (!name || name.trim().length === 0) {
           reply.code(400).send({ error: 'Folder name cannot be empty' });
@@ -2227,6 +2572,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      // Require notes access for folder operations
+      if (!hasNotesAccess(request)) {
+        reply.code(403).send({ error: 'Notes access not authorized' });
+        return;
+      }
+
       try {
         const { database, broadcastToAll } = handlerContext;
         const { id: folderId } = request.params;
@@ -2246,6 +2597,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
 
         const { sdId: foundSdId, folderTree } = result;
+
+        // Verify SD is authorized
+        if (!isSdAuthorized(request, foundSdId)) {
+          reply.code(403).send({ error: 'Not authorized for this storage directory' });
+          return;
+        }
         const folder = folderTree.getFolder(folderId)!;
 
         // Check for name conflicts with siblings
@@ -2297,6 +2654,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      // Require notes access for folder operations
+      if (!hasNotesAccess(request)) {
+        reply.code(403).send({ error: 'Notes access not authorized' });
+        return;
+      }
+
       try {
         const { database, crdtManager, broadcastToAll } = handlerContext;
         const { id: folderId } = request.params;
@@ -2309,6 +2672,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
 
         const { sdId: foundSdId, folderTree } = result;
+
+        // Verify SD is authorized
+        if (!isSdAuthorized(request, foundSdId)) {
+          reply.code(403).send({ error: 'Not authorized for this storage directory' });
+          return;
+        }
         const folder = folderTree.getFolder(folderId)!;
 
         // Check if folder is used as a project default
