@@ -25,6 +25,35 @@ export async function getClient(config: NotecoveConfig): Promise<APIClient> {
 
 export { getConfigOrFail, findNotecoveConfig };
 
+/**
+ * Resolve the effective project slug prefix.
+ * When the config has multi-project auth (mode 'all' or multiple slugs),
+ * the --project flag is required. Exits with a clear error if not provided.
+ */
+export function getProjectSlug(config: NotecoveConfig, projectOption?: string): string {
+  if (projectOption) {
+    return projectOption;
+  }
+
+  const { scope } = config;
+  const isMultiProject = scope.projects.mode === 'all' || scope.projects.allowedSlugs.length > 1;
+
+  if (isMultiProject) {
+    const availableSlugs =
+      scope.projects.mode === 'all' ? '(all projects)' : scope.projects.allowedSlugs.join(', ');
+
+    console.error(
+      chalk.red(
+        `Multiple projects authorized (${availableSlugs}). ` +
+          `Use --project <slug> to specify which project.`
+      )
+    );
+    process.exit(1);
+  }
+
+  return config.projectSlugPrefix;
+}
+
 // Re-export utilities
 export * from './slug.js';
 export * from './output.js';

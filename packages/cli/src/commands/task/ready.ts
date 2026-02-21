@@ -1,8 +1,9 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient, groupBy } from '../../utils/index.js';
+import { getConfigOrFail, getClient, getProjectSlug, groupBy } from '../../utils/index.js';
 import chalk from 'chalk';
 
 interface ReadyTaskOptions {
+  project?: string;
   priority?: number;
   limit?: number;
   json?: boolean;
@@ -10,16 +11,18 @@ interface ReadyTaskOptions {
 
 export const readyCommand = new Command('ready')
   .description('List tasks ready to work on (not terminal, no blockers)')
+  .option('--project <slug>', 'Project slug prefix')
   .option('--priority <n>', 'Filter by minimum priority (1-5)', parseInt)
   .option('--limit <n>', 'Limit number of results', parseInt)
   .option('--json', 'Output as JSON')
   .action(async (options: ReadyTaskOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
 
     try {
       const tasks = await client.getReadyTasks({
-        projectSlugPrefix: config.projectSlugPrefix,
+        projectSlugPrefix: projectSlug,
         priority: options.priority,
         limit: options.limit,
       });

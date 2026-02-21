@@ -1,5 +1,11 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient, coloredDot, priorityBars } from '../../utils/index.js';
+import {
+  getConfigOrFail,
+  getClient,
+  getProjectSlug,
+  coloredDot,
+  priorityBars,
+} from '../../utils/index.js';
 import type { ListTaskOptions } from '../../types.js';
 import chalk from 'chalk';
 
@@ -18,7 +24,7 @@ export const listCommand = new Command('list')
 
     try {
       const tasks = await client.listTasks({
-        projectSlugPrefix: options.project || config.projectSlugPrefix,
+        projectSlugPrefix: getProjectSlug(config, options.project),
         state: options.state,
         priority: options.priority,
         type: options.type,

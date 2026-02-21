@@ -1,16 +1,24 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient, resolveSlugOrExit } from '../../utils/index.js';
+import {
+  getConfigOrFail,
+  getClient,
+  getProjectSlug,
+  resolveSlugOrExit,
+} from '../../utils/index.js';
 import chalk from 'chalk';
 
 interface ListCommentsOptions {
+  project?: string;
   json?: boolean;
 }
 
 interface AddCommentOptions {
+  project?: string;
   json?: boolean;
 }
 
 interface ReplyCommentOptions {
+  project?: string;
   json?: boolean;
 }
 
@@ -22,14 +30,16 @@ commentsCommand
   .command('list')
   .description('List comments on a task')
   .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
+  .option('--project <slug>', 'Project slug prefix')
   .option('--json', 'Output as JSON')
   .action(async (slug: string, options: ListCommentsOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
 
     try {
       // Resolve slug to task ID
-      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
+      const taskId = await resolveSlugOrExit(client, slug, projectSlug);
       const task = await client.getTask(taskId);
 
       // Get comments for the task
@@ -98,14 +108,16 @@ commentsCommand
   .description('Add a comment to a task')
   .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
   .argument('<content>', 'Comment content')
+  .option('--project <slug>', 'Project slug prefix')
   .option('--json', 'Output as JSON')
   .action(async (slug: string, content: string, options: AddCommentOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
 
     try {
       // Resolve slug to task ID
-      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
+      const taskId = await resolveSlugOrExit(client, slug, projectSlug);
 
       // Create the comment
       const result = await client.createComment(taskId, content);
@@ -136,14 +148,16 @@ commentsCommand
   .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
   .argument('<thread-id>', 'Comment thread ID to reply to')
   .argument('<content>', 'Reply content')
+  .option('--project <slug>', 'Project slug prefix')
   .option('--json', 'Output as JSON')
   .action(async (slug: string, threadId: string, content: string, options: ReplyCommentOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
 
     try {
       // Resolve slug to task ID
-      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
+      const taskId = await resolveSlugOrExit(client, slug, projectSlug);
 
       // Create the reply
       const result = await client.replyToComment(taskId, threadId, content);

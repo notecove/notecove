@@ -1,22 +1,24 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { getConfigOrFail, getClient, getProjectSlug } from '../../utils/index.js';
 import type { ListTaskOptions } from '../../types.js';
 import chalk from 'chalk';
 
 export const searchCommand = new Command('search')
   .description('Search tasks by text query')
   .argument('<query>', 'Search query (searches title, slug, and content)')
+  .option('--project <slug>', 'Project slug prefix')
   .option('--state <name>', 'Filter by state')
   .option('--priority <n>', 'Filter by priority (1-5)', parseInt)
   .option('--limit <n>', 'Limit number of results', parseInt)
   .option('--json', 'Output as JSON')
   .action(async (query: string, options: ListTaskOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
 
     try {
       const tasks = await client.searchTasks(query, {
-        projectSlugPrefix: config.projectSlugPrefix,
+        projectSlugPrefix: projectSlug,
         state: options.state,
         priority: options.priority,
         limit: options.limit,

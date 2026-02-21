@@ -81,22 +81,60 @@ notecove note view <note-id>
 **Create a task**:
 
 ```bash
-notecove task create "Fix login bug" --project "Notecove"
-notecove task create "Write documentation" --priority high
+notecove task create "Fix login bug"
+notecove task create "Write documentation" --priority 3
+notecove task create "Bug report" --project BACKEND
 ```
 
 **List tasks**:
 
 ```bash
 notecove task list
-notecove task list --project "Notecove"
-notecove task list --state "in-progress"
+notecove task list --state "In Progress"
+notecove task list --project BACKEND --limit 10
 ```
 
-**Update task state**:
+**Show task details**:
 
 ```bash
-notecove task update <task-id> --state "done"
+notecove task show PROJ-42
+notecove task show PROJ-42 --json
+```
+
+**Update a task**:
+
+```bash
+notecove task change PROJ-42 --state "Done"
+notecove task change PROJ-42 --priority 5 --title "Updated title"
+notecove task change PROJ-42 --block PROJ-10  # add blocker
+```
+
+**Find ready tasks** (not blocked, not completed):
+
+```bash
+notecove task ready
+notecove task ready --priority 3
+```
+
+**Search tasks**:
+
+```bash
+notecove task search "authentication"
+```
+
+**Delete a task**:
+
+```bash
+notecove task delete PROJ-42
+notecove task delete PROJ-42 --force  # skip confirmation
+```
+
+**Comments**:
+
+```bash
+notecove task comments list PROJ-42
+notecove task comments add PROJ-42 "Looks good to me"
+notecove task comments reply PROJ-42 <thread-id> "Thanks!"
 ```
 
 ### Folders
@@ -131,9 +169,76 @@ notecove add "Quick thought to capture"
 echo "Piped content" | notecove add
 ```
 
+## Authentication & Access Control
+
+The CLI uses a per-directory authentication model. Before using commands, you must initialize access for each directory where you want to use the CLI.
+
+### Initializing Access
+
+```bash
+# Basic: single project access (tasks only)
+notecove init --profile <profile-id> --project MYPROJ
+
+# Multiple projects
+notecove init --profile <profile-id> --project PROJ1 --project PROJ2
+
+# All projects
+notecove init --profile <profile-id> --all-projects
+
+# With notes access (SD-scoped to your project)
+notecove init --profile <profile-id> --project MYPROJ --notes
+
+# With folder-scoped notes access (by path or ID)
+notecove init --profile <profile-id> --project MYPROJ --notes --folder "Documents"
+notecove init --profile <profile-id> --project MYPROJ --notes --folder "Work/Projects"
+
+# Disambiguate when folder exists in multiple SDs (prefix with /sdname/)
+notecove init --profile <profile-id> --project MYPROJ --notes --folder "/My SD/Documents"
+
+# Full access to all notes across all SDs
+notecove init --profile <profile-id> --all-projects --all-notes
+```
+
+When you run `init`, the desktop app will show an approval dialog describing exactly what access is being requested. Access is only granted after approval.
+
+### Access Scoping
+
+The CLI enforces server-side access scoping. You only see and can modify resources within your authorized scope:
+
+| Scope        | What It Controls                                     |
+| ------------ | ---------------------------------------------------- |
+| **Projects** | Which task projects you can access                   |
+| **Notes**    | Whether you can access notes at all (off by default) |
+| **SDs**      | Which storage directories your notes access covers   |
+| **Folders**  | Optionally restrict notes to specific folders        |
+
+### Multi-Project Usage
+
+When authorized for multiple projects, task commands require the `--project` flag:
+
+```bash
+# Single-project auth: --project is optional
+notecove task list
+
+# Multi-project auth: --project is required
+notecove task list --project MYPROJ
+notecove task create "New task" --project MYPROJ
+notecove task show MYPROJ-42 --project MYPROJ
+```
+
+### Checking Your Configuration
+
+```bash
+notecove debug
+```
+
+This shows your current scope, connection status, and authentication details.
+
 ## Configuration
 
 The CLI communicates with the running NoteCove desktop app. Ensure the desktop app is running when using CLI commands.
+
+A `.notecove` config file is created in the directory where you run `init`. This file contains your access credentials and scope — treat it like a secret and don't commit it to version control.
 
 ### Environment Variables
 
@@ -208,20 +313,23 @@ After installing, you may need to:
 The CLI is designed for integration with AI assistants. When using Claude Code or similar tools:
 
 1. Install the CLI using the desktop app menu
-2. The AI can use `notecove` commands to interact with your notes
-3. Create notes, search content, manage tasks programmatically
+2. Initialize access in your project directory: `notecove init --profile <id> --project MYPROJ --notes`
+3. Approve the access request in the desktop app
+4. The AI can now use `notecove` commands within the authorized scope
 
 ### Example: Claude Code Integration
 
 ```bash
-# Claude can create notes
-notecove note create "Meeting Notes - $(date +%Y-%m-%d)"
-
-# Search for context
+# Search for context in notes
 notecove note search "project requirements"
 
-# Create tasks from discussions
-notecove task create "Follow up on API design" --project "Backend"
+# Create notes from discussions
+notecove note create "Meeting Notes - $(date +%Y-%m-%d)"
+
+# Manage tasks
+notecove task create "Follow up on API design"
+notecove task ready  # see what needs work
+notecove task search "authentication"
 ```
 
 ## Requirements

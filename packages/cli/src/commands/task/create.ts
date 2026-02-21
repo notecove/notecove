@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import {
   getConfigOrFail,
   getClient,
+  getProjectSlug,
   resolveSlugOrExit,
   resolveSlugsOrExit,
 } from '../../utils/index.js';
@@ -23,6 +24,7 @@ export const createCommand = new Command('create')
   .option('--folder <id>', 'Folder ID')
   .option('--parent <slug>', 'Parent task slug')
   .option('--block <slug>', 'Add blocking task (can use multiple times)', collect, [])
+  .option('--project <slug>', 'Project slug prefix')
   .option('--discovered-from <slug>', 'Add discovered-from relationship')
   .option('--content <text>', 'Task content/description')
   .option(
@@ -32,13 +34,14 @@ export const createCommand = new Command('create')
   )
   .action(async (title: string, options: CreateTaskOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
 
     try {
       // Resolve parent slug if provided
       let parentTaskId: string | undefined;
       if (options.parent) {
-        parentTaskId = await resolveSlugOrExit(client, options.parent, config.projectSlugPrefix);
+        parentTaskId = await resolveSlugOrExit(client, options.parent, projectSlug);
       }
 
       // Validate priority
@@ -52,7 +55,7 @@ export const createCommand = new Command('create')
       // Create the task
       const task = await client.createTask({
         title,
-        projectSlugPrefix: config.projectSlugPrefix,
+        projectSlugPrefix: projectSlug,
         stateId: options.state,
         typeId: options.type,
         priority: options.priority,
@@ -67,11 +70,7 @@ export const createCommand = new Command('create')
 
       // Add blocking relationships if specified
       if (options.block && options.block.length > 0) {
-        const blockerIds = await resolveSlugsOrExit(
-          client,
-          options.block,
-          config.projectSlugPrefix
-        );
+        const blockerIds = await resolveSlugsOrExit(client, options.block, projectSlug);
         for (const blockerId of blockerIds) {
           const result = await client.addBlockingTask(taskId, blockerId);
           if (result.warning) {
@@ -82,11 +81,7 @@ export const createCommand = new Command('create')
 
       // Add discovered-from relationship if specified
       if (options.discoveredFrom) {
-        const sourceId = await resolveSlugOrExit(
-          client,
-          options.discoveredFrom,
-          config.projectSlugPrefix
-        );
+        const sourceId = await resolveSlugOrExit(client, options.discoveredFrom, projectSlug);
         await client.addDiscoveredFrom(taskId, sourceId);
       }
 

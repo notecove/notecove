@@ -1,24 +1,32 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient, resolveSlugOrExit } from '../../utils/index.js';
+import {
+  getConfigOrFail,
+  getClient,
+  getProjectSlug,
+  resolveSlugOrExit,
+} from '../../utils/index.js';
 import chalk from 'chalk';
 import * as readline from 'readline/promises';
 import { stdin as input, stdout as output } from 'process';
 
 interface DeleteTaskOptions {
+  project?: string;
   force?: boolean;
 }
 
 export const deleteCommand = new Command('delete')
   .description('Delete a task (soft delete)')
   .argument('<slug>', 'Task slug (e.g., ABC-123)')
+  .option('--project <slug>', 'Project slug prefix')
   .option('--force', 'Skip confirmation prompt')
   .action(async (slug: string, options: DeleteTaskOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
 
     try {
       // Resolve slug to task ID
-      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
+      const taskId = await resolveSlugOrExit(client, slug, projectSlug);
 
       // Get task to show what we're deleting
       const task = await client.getTask(taskId);

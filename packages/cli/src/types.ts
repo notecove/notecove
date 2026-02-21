@@ -34,6 +34,7 @@ export interface TaskResponse {
 }
 
 export interface CreateTaskOptions {
+  project?: string;
   state?: string;
   type?: string;
   priority?: number;

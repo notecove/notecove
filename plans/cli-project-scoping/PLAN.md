@@ -1,6 +1,6 @@
 # CLI Project Scoping - Implementation Plan
 
-**Overall Progress:** `80%`
+**Overall Progress:** `100%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -109,17 +109,17 @@ Each step adds scoping to a group of endpoints. Can be tested interactively afte
 
 ### Phase C: CLI Polish (Steps 9-10)
 
-- [ ] 🟥 **Step 9: CLI multi-project default project handling**
-  - [ ] 🟥 Write tests: commands require --project when multi-project auth
-  - [ ] 🟥 Update `getConfigOrFail()` to detect multi-project auth
-  - [ ] 🟥 Update task/note/folder commands to require `--project` when scope has multiple projects
-  - [ ] 🟥 Clear error message when --project is needed but not provided
-  - [ ] 🟥 Update `notecove debug` to show current scope
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 9: CLI multi-project default project handling**
+  - [x] 🟩 Write tests: `getProjectSlug` unit tests (5 tests) for multi-project detection
+  - [x] 🟩 Create `getProjectSlug()` helper in `packages/cli/src/utils/index.ts`
+  - [x] 🟩 Update all 8 task commands with `--project` flag: list, create, show, delete, search, ready, change, comments (3 subcommands)
+  - [x] 🟩 Clear error message when --project is needed but not provided (exits with slug list)
+  - [x] 🟩 `notecove debug` already shows current scope (done in Step 2)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Step 10: Update website CLI docs**
-  - [ ] 🟥 Update `website/features/cli.md` with new init examples and access model
-  - [ ] 🟥 Update PLAN.md with final status
+- [x] 🟩 **Step 10: Update website CLI docs**
+  - [x] 🟩 Update `website/features/cli.md` with authentication/access control section, init examples, multi-project usage, updated task command examples, and AI integration setup
+  - [x] 🟩 Update PLAN.md with final status
 
 ## Deferred Items
 

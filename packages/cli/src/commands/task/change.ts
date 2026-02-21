@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import {
   getConfigOrFail,
   getClient,
+  getProjectSlug,
   resolveSlugOrExit,
   resolveSlugsOrExit,
 } from '../../utils/index.js';
@@ -10,6 +11,7 @@ import chalk from 'chalk';
 type ContentFormat = 'text' | 'markdown' | 'json';
 
 interface ChangeTaskOptions {
+  project?: string;
   title?: string;
   state?: string;
   priority?: number;
@@ -31,6 +33,7 @@ function collect(value: string, previous: string[]): string[] {
 export const changeCommand = new Command('change')
   .description('Update task properties')
   .argument('<slug>', 'Task slug (e.g., ABC-123)')
+  .option('--project <slug>', 'Project slug prefix')
   .option('--title <text>', 'New task title')
   .option('--state <name>', 'New state name')
   .option('--priority <n>', 'New priority (1-5)', parseInt)
@@ -49,6 +52,7 @@ export const changeCommand = new Command('change')
   .option('--discovered-from <slug>', 'Add discovered-from relationship')
   .action(async (slug: string, options: ChangeTaskOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
 
     // Validate that at least one option is provided
@@ -76,7 +80,7 @@ export const changeCommand = new Command('change')
 
     try {
       // Resolve slug to task ID
-      const taskId = await resolveSlugOrExit(client, slug, config.projectSlugPrefix);
+      const taskId = await resolveSlugOrExit(client, slug, projectSlug);
 
       // Build the updates object for field changes
       const updates: {
@@ -124,7 +128,7 @@ export const changeCommand = new Command('change')
         updates.parentTaskId = null;
         hasUpdates = true;
       } else if (options.parent) {
-        const parentId = await resolveSlugOrExit(client, options.parent, config.projectSlugPrefix);
+        const parentId = await resolveSlugOrExit(client, options.parent, projectSlug);
         updates.parentTaskId = parentId;
         hasUpdates = true;
       }
@@ -142,11 +146,7 @@ export const changeCommand = new Command('change')
 
       // Handle blocking relationships
       if (options.block && options.block.length > 0) {
-        const blockerIds = await resolveSlugsOrExit(
-          client,
-          options.block,
-          config.projectSlugPrefix
-        );
+        const blockerIds = await resolveSlugsOrExit(client, options.block, projectSlug);
         for (const blockerId of blockerIds) {
           const result = await client.addBlockingTask(taskId, blockerId);
           if (result.warning) {
@@ -156,11 +156,7 @@ export const changeCommand = new Command('change')
       }
 
       if (options.unblock && options.unblock.length > 0) {
-        const blockerIds = await resolveSlugsOrExit(
-          client,
-          options.unblock,
-          config.projectSlugPrefix
-        );
+        const blockerIds = await resolveSlugsOrExit(client, options.unblock, projectSlug);
         for (const blockerId of blockerIds) {
           await client.removeBlockingTask(taskId, blockerId);
         }
@@ -168,11 +164,7 @@ export const changeCommand = new Command('change')
 
       // Handle discovered-from
       if (options.discoveredFrom) {
-        const sourceId = await resolveSlugOrExit(
-          client,
-          options.discoveredFrom,
-          config.projectSlugPrefix
-        );
+        const sourceId = await resolveSlugOrExit(client, options.discoveredFrom, projectSlug);
         await client.addDiscoveredFrom(taskId, sourceId);
       }
 
