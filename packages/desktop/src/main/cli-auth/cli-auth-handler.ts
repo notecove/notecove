@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { dialog } from 'electron';
 import crypto from 'crypto';
 import { storeCLIAuthorization, type CLIAuthorization } from './cli-auth-store.js';
 
@@ -17,34 +17,43 @@ interface PendingRequest {
 const pendingRequests = new Map<string, PendingRequest>();
 
 /**
- * Handle a CLI access request. Shows auth dialog to user and waits for approval/denial.
+ * Handle a CLI access request. Shows a native OS dialog for approval/denial.
  */
 export async function handleCLIAuthRequest(
   projectSlugPrefix: string,
   cwd: string
 ): Promise<{ approved: boolean; sharedSecret?: string }> {
-  return new Promise((resolve) => {
-    const requestId = crypto.randomUUID();
-    pendingRequests.set(requestId, { projectSlugPrefix, cwd, resolve });
+  const result = await dialog.showMessageBox({
+    type: 'question',
+    buttons: ['Approve', 'Deny'],
+    defaultId: 0,
+    cancelId: 1,
+    title: 'CLI Access Request',
+    message: `CLI is requesting access to project "${projectSlugPrefix}"`,
+    detail: `Working directory: ${cwd}\n\nDo you want to allow CLI access to this project?`,
+  });
 
-    // Show dialog in renderer
-    const mainWindow = BrowserWindow.getAllWindows()[0];
-    if (!mainWindow) {
-      resolve({ approved: false });
-      pendingRequests.delete(requestId);
-      return;
-    }
+  // result.response is the index of the button clicked (0 = Approve, 1 = Deny)
+  if (result.response === 0) {
+    const sharedSecret = crypto.randomBytes(32).toString('hex');
 
-    mainWindow.webContents.send('cli-auth-request', {
-      requestId,
+    const auth: CLIAuthorization = {
       projectSlugPrefix,
       cwd,
-    });
-  });
+      sharedSecret,
+      createdAt: Date.now(),
+    };
+    storeCLIAuthorization(auth);
+
+    return { approved: true, sharedSecret };
+  }
+
+  return { approved: false };
 }
 
 /**
  * Approve a CLI auth request, generate shared secret, and store authorization.
+ * Used by IPC handler for renderer-initiated approvals.
  */
 export function approveCLIAuthRequest(requestId: string): void {
   const request = pendingRequests.get(requestId);
@@ -68,6 +77,7 @@ export function approveCLIAuthRequest(requestId: string): void {
 
 /**
  * Deny a CLI auth request.
+ * Used by IPC handler for renderer-initiated denials.
  */
 export function denyCLIAuthRequest(requestId: string): void {
   const request = pendingRequests.get(requestId);

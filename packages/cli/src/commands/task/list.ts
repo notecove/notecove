@@ -43,7 +43,7 @@ export const listCommand = new Command('list')
         const blockedIndicator =
           task.blockerCount && task.blockerCount > 0 ? chalk.yellow(' ⚠') : '';
         const priorityDisplay = priorityBars(task.priority);
-        const slug = chalk.cyan(task.slug.short.padEnd(15));
+        const slug = chalk.cyan(task.slug.full);
 
         console.log(
           `${stateIndicator} ${slug} ${priorityDisplay} ${task.title}${blockedIndicator}`

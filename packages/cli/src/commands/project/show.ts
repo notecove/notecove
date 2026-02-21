@@ -33,8 +33,30 @@ export const showCommand = new Command('show')
       console.log();
 
       console.log(chalk.bold('Configuration:'));
-      console.log(`  States: ${project.stateCount}`);
-      console.log(`  Types: ${project.typeCount}`);
+
+      // List states with IDs and colors
+      if (project.states && project.states.length > 0) {
+        console.log(`  States (${project.states.length}):`);
+        for (const state of project.states) {
+          const terminal = state.isTerminal ? chalk.dim(' [terminal]') : '';
+          console.log(
+            `    ${chalk.dim(state.id)}  ${state.name}  ${chalk.dim(`(${state.color})`)}${terminal}`
+          );
+        }
+      } else {
+        console.log(`  States: ${project.stateCount}`);
+      }
+
+      // List types with IDs
+      if (project.types && project.types.length > 0) {
+        console.log(`  Types (${project.types.length}):`);
+        for (const type of project.types) {
+          const icon = type.icon ? ` ${type.icon}` : '';
+          console.log(`    ${chalk.dim(type.id)}  ${type.name}${icon}`);
+        }
+      } else {
+        console.log(`  Types: ${project.typeCount}`);
+      }
       console.log();
 
       console.log(chalk.bold('Metadata:'));

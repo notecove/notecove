@@ -48,7 +48,7 @@ export const readyCommand = new Command('ready')
         console.log(priorityLabel);
         for (const task of priorityTasks) {
           const stateLabel = task.stateName ? chalk.gray(` [${task.stateName}]`) : '';
-          console.log(`  ${chalk.cyan(task.slug.short)} - ${task.title}${stateLabel}`);
+          console.log(`  ${chalk.cyan(task.slug.full)} - ${task.title}${stateLabel}`);
         }
         console.log();
       }

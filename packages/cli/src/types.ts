@@ -87,6 +87,21 @@ export interface CommentThreadResponse {
   replies: CommentReplyResponse[];
 }
 
+export interface StateConfig {
+  id: string;
+  name: string;
+  color: string;
+  isTerminal: boolean;
+  order: number;
+}
+
+export interface TypeConfig {
+  id: string;
+  name: string;
+  icon?: string;
+  order: number;
+}
+
 export interface ProjectResponse {
   id: string;
   name: string;
@@ -100,4 +115,6 @@ export interface ProjectResponse {
   typeCount: number;
   taskCount: number;
   activeTaskCount: number;
+  states: StateConfig[];
+  types: TypeConfig[];
 }

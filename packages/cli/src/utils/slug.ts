@@ -58,7 +58,7 @@ export async function resolveSlugOrExit(
     // Ambiguous - show matches
     console.error(chalk.yellow('\nAmbiguous slug. Multiple tasks match:\n'));
     for (const match of matches) {
-      console.error(`  ${chalk.cyan(match.slug.short)}  ${match.title}`);
+      console.error(`  ${chalk.cyan(match.slug.full)}  ${match.title}`);
     }
     console.error(chalk.yellow('\nPlease use a more specific slug.\n'));
     process.exit(1);

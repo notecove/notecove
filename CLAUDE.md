@@ -44,7 +44,8 @@ This is a FEATURE - it prevents context degradation from causing mistakes.
 - Learned patterns are stored in shared `~/.claude/shared-learning/notecove/MISTAKES.md` - read it at session start
 - Shared state is accessible from all notecove worktrees
 
-## Code Style 
+## Code Style
+
 Primary language is TypeScript. All new files should be .ts/.tsx unless there's a specific reason otherwise.
 
 ## CI - MANDATORY BEFORE EVERY COMMIT
@@ -161,12 +162,12 @@ Implied by the above, is that even the top level plan should be written to disk.
 And only merged to main when I've accepted that the feature is acceptable.
 
 # Testing
+
 When modifying component props or service interfaces, always update ALL corresponding test mock files and test fixtures before running tests. Search for all test files that import or mock the changed module using Grep.
-**This project uses Jest (not Vitest).** 
+**This project uses Jest (not Vitest).**
 **ALWAYS** run tests from the project root using the correct test runner. Check package.json for the test script before running any tests.
 
-* When adding a new property or method to a service/model interface, do a project-wide grep for all mock implementations of that interface and update them in the same pass. Pattern: `grep -r 'mock.*<ServiceName>' --include='*.ts' --include='*.tsx'`
-
+- When adding a new property or method to a service/model interface, do a project-wide grep for all mock implementations of that interface and update them in the same pass. Pattern: `grep -r 'mock.*<ServiceName>' --include='*.ts' --include='*.tsx'`
 
 # Tooling
 

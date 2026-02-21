@@ -28,7 +28,7 @@ export const deleteCommand = new Command('delete')
         const rl = readline.createInterface({ input, output });
         const answer = await rl.question(
           chalk.yellow(
-            `Delete task "${chalk.bold(task.title)}" (${chalk.cyan(task.slug.short)})? [y/N] `
+            `Delete task "${chalk.bold(task.title)}" (${chalk.cyan(task.slug.full)})? [y/N] `
           )
         );
         rl.close();
@@ -43,7 +43,7 @@ export const deleteCommand = new Command('delete')
       await client.deleteTask(taskId);
 
       console.log(chalk.green('✓ Task deleted'));
-      console.log(`  ${chalk.cyan(task.slug.short)}: ${task.title}`);
+      console.log(`  ${chalk.cyan(task.slug.full)}: ${task.title}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(chalk.red('Failed to delete task:'), message);

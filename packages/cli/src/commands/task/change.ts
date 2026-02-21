@@ -179,7 +179,7 @@ export const changeCommand = new Command('change')
       // Show result
       const task = await client.getTask(taskId);
       console.log(chalk.green('✓ Task updated'));
-      console.log(`  ${chalk.cyan(task.slug.short)}: ${task.title}`);
+      console.log(`  ${chalk.cyan(task.slug.full)}: ${task.title}`);
       if (options.title) {
         console.log(`  Title: ${task.title}`);
       }
@@ -201,7 +201,7 @@ export const changeCommand = new Command('change')
       if (options.parent !== undefined) {
         if (task.parentTaskId) {
           const parent = await client.getTask(task.parentTaskId);
-          console.log(`  Parent: ${chalk.cyan(parent.slug.short)}`);
+          console.log(`  Parent: ${chalk.cyan(parent.slug.full)}`);
         } else {
           console.log(`  Parent: None`);
         }

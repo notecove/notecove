@@ -54,6 +54,75 @@ function formatTaskForCLI(task: TaskCache) {
 }
 
 /**
+ * Normalize a name for fuzzy matching: lowercase, strip non-alphanumeric, collapse spaces.
+ */
+function normalizeName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Resolve a state value that could be an ID or a name.
+ * Returns the state ID, or undefined if not found.
+ */
+async function resolveStateByNameOrId(
+  projectId: string,
+  value: string,
+  projectRepo: { getStates(projectId: string): Promise<Array<{ id: string; name: string }>> }
+): Promise<string | undefined> {
+  const states = await projectRepo.getStates(projectId);
+
+  // Try exact ID match first
+  const byId = states.find((s) => s.id === value);
+  if (byId) return byId.id;
+
+  // Try exact name match (case-insensitive)
+  const lowerValue = value.toLowerCase();
+  const byExactName = states.find((s) => s.name.toLowerCase() === lowerValue);
+  if (byExactName) return byExactName.id;
+
+  // Try normalized name match
+  const normalizedValue = normalizeName(value);
+  const byNormalized = states.find((s) => normalizeName(s.name) === normalizedValue);
+  if (byNormalized) return byNormalized.id;
+
+  return undefined;
+}
+
+/**
+ * Resolve a type value that could be an ID or a name.
+ * Returns the type ID, or undefined if not found.
+ */
+async function resolveTypeByNameOrId(
+  projectId: string,
+  value: string,
+  projectRepo: {
+    getTypes(projectId: string): Promise<Array<{ id: string; name: string }>>;
+  }
+): Promise<string | undefined> {
+  const types = await projectRepo.getTypes(projectId);
+
+  // Try exact ID match first
+  const byId = types.find((t) => t.id === value);
+  if (byId) return byId.id;
+
+  // Try exact name match (case-insensitive)
+  const lowerValue = value.toLowerCase();
+  const byExactName = types.find((t) => t.name.toLowerCase() === lowerValue);
+  if (byExactName) return byExactName.id;
+
+  // Try normalized name match
+  const normalizedValue = normalizeName(value);
+  const byNormalized = types.find((t) => normalizeName(t.name) === normalizedValue);
+  if (byNormalized) return byNormalized.id;
+
+  return undefined;
+}
+
+/**
  * Create and start the CLI server on a Unix socket or named pipe.
  */
 export async function createCLIServer(options: CLIServerOptions): Promise<FastifyInstance> {
@@ -179,8 +248,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         projectId: project.id,
       };
 
-      if (stateId !== undefined) input.stateId = stateId;
-      if (typeId !== undefined) input.typeId = typeId;
+      if (stateId !== undefined) {
+        const resolvedStateId = await resolveStateByNameOrId(project.id, stateId, projectRepo);
+        input.stateId = resolvedStateId !== undefined ? resolvedStateId : stateId;
+      }
+      if (typeId !== undefined) {
+        const resolvedTypeId = await resolveTypeByNameOrId(project.id, typeId, projectRepo);
+        input.typeId = resolvedTypeId !== undefined ? resolvedTypeId : typeId;
+      }
       if (priority !== undefined && priority >= 1 && priority <= 5) {
         input.priority = priority as TaskPriority;
       }
@@ -373,6 +448,34 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database, broadcastToAll } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+
+      // Resolve state/type names if needed
+      if (updates.stateId !== undefined || updates.typeId !== undefined) {
+        const existingTask = await taskRepo.getTask(taskId);
+        if (existingTask) {
+          if (updates.stateId !== undefined) {
+            const resolvedStateId = await resolveStateByNameOrId(
+              existingTask.projectId,
+              updates.stateId,
+              projectRepo
+            );
+            if (resolvedStateId !== undefined) {
+              updates.stateId = resolvedStateId;
+            }
+          }
+          if (updates.typeId !== undefined && updates.typeId !== null) {
+            const resolvedTypeId = await resolveTypeByNameOrId(
+              existingTask.projectId,
+              updates.typeId,
+              projectRepo
+            );
+            if (resolvedTypeId !== undefined) {
+              updates.typeId = resolvedTypeId;
+            }
+          }
+        }
+      }
 
       // Update task in database
       const task = await taskRepo.updateTask(taskId, updates);
@@ -589,7 +692,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         filter.projectId = projectId;
       }
 
-      if (state !== undefined) {
+      if (state !== undefined && projectId !== undefined) {
+        const resolvedStateId = await resolveStateByNameOrId(projectId, state, projectRepo);
+        if (resolvedStateId !== undefined) {
+          filter.stateId = resolvedStateId;
+        } else {
+          // If we can't resolve the name, use it as-is (might be a raw ID)
+          filter.stateId = state;
+        }
+      } else if (state !== undefined) {
         filter.stateId = state;
       }
 
@@ -600,7 +711,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
-      if (type !== undefined) {
+      if (type !== undefined && projectId !== undefined) {
+        const resolvedTypeId = await resolveTypeByNameOrId(projectId, type, projectRepo);
+        if (resolvedTypeId !== undefined) {
+          filter.typeId = resolvedTypeId;
+        } else {
+          filter.typeId = type;
+        }
+      } else if (type !== undefined) {
         filter.typeId = type;
       }
 
@@ -650,15 +768,24 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Build filter
       const filter: TaskFilter = {};
 
+      let projectId: string | undefined;
       if (projectSlugPrefix) {
         const projects = await projectRepo.listProjects();
         const project = projects.find((p) => p.slugPrefix === projectSlugPrefix);
         if (project) {
+          projectId = project.id;
           filter.projectId = project.id;
         }
       }
 
-      if (state !== undefined) {
+      if (state !== undefined && projectId !== undefined) {
+        const resolvedStateId = await resolveStateByNameOrId(projectId, state, projectRepo);
+        if (resolvedStateId !== undefined) {
+          filter.stateId = resolvedStateId;
+        } else {
+          filter.stateId = state;
+        }
+      } else if (state !== undefined) {
         filter.stateId = state;
       }
 
@@ -1186,7 +1313,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      return project;
+      // Fetch states and types for the project
+      const states = await projectRepo.getStates(project.id);
+      const types = await projectRepo.getTypes(project.id);
+
+      return {
+        ...project,
+        states,
+        types,
+      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

@@ -46,7 +46,7 @@ commentsCommand
       }
 
       console.log(
-        chalk.bold(`\nComments on ${chalk.cyan(task.slug.short)} (${comments.length}):\n`)
+        chalk.bold(`\nComments on ${chalk.cyan(task.slug.full)} (${comments.length}):\n`)
       );
 
       for (const thread of comments) {

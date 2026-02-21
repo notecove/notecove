@@ -92,7 +92,7 @@ export const createCommand = new Command('create')
 
       // Display results
       console.log(chalk.green('✓ Task created'));
-      console.log(`  Slug: ${chalk.cyan(task.slug.short)}`);
+      console.log(`  Slug: ${chalk.cyan(task.slug.full)}`);
       console.log(`  Title: ${task.title}`);
       if (task.stateName) {
         console.log(`  State: ${task.stateName}`);

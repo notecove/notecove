@@ -35,7 +35,7 @@ export const searchCommand = new Command('search')
       console.log(chalk.bold(`\nFound ${tasks.length} task(s):\n`));
 
       for (const task of tasks) {
-        console.log(chalk.cyan(task.slug.short) + chalk.gray(' • ') + task.title);
+        console.log(chalk.cyan(task.slug.full) + chalk.gray(' • ') + task.title);
         if (task.stateName) {
           console.log(`  State: ${task.stateName}`);
         }

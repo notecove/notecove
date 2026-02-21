@@ -15,7 +15,8 @@ export const showCommand = new Command('show')
     'markdown'
   )
   .action(async (slug: string, options: ShowTaskOptions & { format?: string }) => {
-    const contentFormat = (options.format || 'markdown') as ContentFormat;
+    // When --json, always request json format to get contentJson; otherwise use specified format
+    const contentFormat = options.json ? 'json' : ((options.format || 'markdown') as ContentFormat);
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
@@ -78,7 +79,7 @@ export const showCommand = new Command('show')
         console.log('');
         const parent = await client.getTask(task.parentTaskId);
         console.log(chalk.bold('Parent:'));
-        console.log(`  ${chalk.cyan(parent.slug.short)} - ${parent.title}`);
+        console.log(`  ${chalk.cyan(parent.slug.full)} - ${parent.title}`);
       }
 
       // Show children if any
@@ -88,7 +89,7 @@ export const showCommand = new Command('show')
         const children = await client.getChildTasks(taskId);
         for (const child of children) {
           const stateLabel = child.stateName ? chalk.gray(` [${child.stateName}]`) : '';
-          console.log(`  ${chalk.cyan(child.slug.short)} - ${child.title}${stateLabel}`);
+          console.log(`  ${chalk.cyan(child.slug.full)} - ${child.title}${stateLabel}`);
         }
       }
 
@@ -103,7 +104,7 @@ export const showCommand = new Command('show')
             blocker.stateName?.toLowerCase().includes('done') ||
             blocker.stateName?.toLowerCase().includes('complete');
           const status = isComplete ? chalk.green('✓') : chalk.yellow('○');
-          console.log(`  ${status} ${chalk.cyan(blocker.slug.short)} - ${blocker.title}`);
+          console.log(`  ${status} ${chalk.cyan(blocker.slug.full)} - ${blocker.title}`);
         }
       }
 
@@ -114,7 +115,7 @@ export const showCommand = new Command('show')
         const discoveredFrom = await client.getDiscoveredFromTasks(taskId);
         for (const source of discoveredFrom) {
           const stateLabel = source.stateName ? chalk.gray(` [${source.stateName}]`) : '';
-          console.log(`  ${chalk.cyan(source.slug.short)} - ${source.title}${stateLabel}`);
+          console.log(`  ${chalk.cyan(source.slug.full)} - ${source.title}${stateLabel}`);
         }
       }
 
