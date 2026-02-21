@@ -213,8 +213,9 @@ function handleUpdateProject(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(currentProject.sdId);
 
-    // Update in CRDT (will auto-sync to SQLite)
+    // Update in CRDT and sync to SQLite cache
     projectsDoc.updateProject(projectId, updates);
+    await crdtManager.syncProjectsToCache(currentProject.sdId);
 
     // Read from cache
     const project = await projectRepo.getProject(projectId);
@@ -261,8 +262,9 @@ function handleDeleteProject(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Delete in CRDT (will auto-sync to SQLite)
+    // Delete in CRDT and sync to SQLite cache
     projectsDoc.deleteProject(projectId);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     broadcastToAll('project:deleted', {
       projectId,
@@ -285,8 +287,9 @@ function handleRestoreProject(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(currentProject.sdId);
 
-    // Restore in CRDT (will auto-sync to SQLite)
+    // Restore in CRDT and sync to SQLite cache
     projectsDoc.restoreProject(projectId);
+    await crdtManager.syncProjectsToCache(currentProject.sdId);
 
     // Read from cache
     const project = await projectRepo.getProject(projectId);
@@ -358,9 +361,10 @@ function handlePurgeProject(ctx: HandlerContext) {
 
     console.log(`[PurgeProject] Permanently deleted ${deletedCount}/${taskIds.length} tasks`);
 
-    // Set purged=true in CRDT (for cross-instance sync)
+    // Set purged=true in CRDT (for cross-instance sync) and sync
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
     projectsDoc.purgeProject(projectId);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     // Hard-delete project from SQLite (frees slug for reuse)
     await projectRepo.hardDeleteProject(projectId);
@@ -432,8 +436,9 @@ function handleAddState(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Add state to CRDT (will auto-sync to SQLite)
+    // Add state to CRDT and sync to SQLite cache
     projectsDoc.addState(projectId, state as StateConfig);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     // Read from cache
     const states = await projectRepo.getStates(projectId);
@@ -470,8 +475,9 @@ function handleUpdateState(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Update state in CRDT (will auto-sync to SQLite)
+    // Update state in CRDT and sync to SQLite cache
     projectsDoc.updateState(projectId, stateId, updates);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     // Read from cache
     const states = await projectRepo.getStates(projectId);
@@ -504,9 +510,10 @@ function handleRemoveState(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Remove state from CRDT (will auto-sync to SQLite)
+    // Remove state from CRDT and sync to SQLite cache
     // Note: This will fail if tasks are using the state (CRDT validation)
     projectsDoc.removeState(projectId, stateId);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     broadcastToAll('project:stateRemoved', {
       projectId,
@@ -529,7 +536,7 @@ function handleReorderStates(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Reorder states in CRDT (will auto-sync to SQLite)
+    // Reorder states in CRDT and sync to SQLite cache
     const states = projectsDoc.extractStates(projectId);
     for (let i = 0; i < stateIds.length; i++) {
       const stateId = stateIds[i];
@@ -539,6 +546,7 @@ function handleReorderStates(ctx: HandlerContext) {
         projectsDoc.updateState(projectId, stateId, { ...state, order: i });
       }
     }
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     broadcastToAll('project:statesReordered', {
       projectId,
@@ -578,8 +586,9 @@ function handleAddType(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Add type to CRDT (will auto-sync to SQLite)
+    // Add type to CRDT and sync to SQLite cache
     projectsDoc.addType(projectId, type as TypeConfig);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     // Read from cache
     const types = await projectRepo.getTypes(projectId);
@@ -616,8 +625,9 @@ function handleUpdateType(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Update type in CRDT (will auto-sync to SQLite)
+    // Update type in CRDT and sync to SQLite cache
     projectsDoc.updateType(projectId, typeId, updates);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     // Read from cache
     const types = await projectRepo.getTypes(projectId);
@@ -650,8 +660,9 @@ function handleRemoveType(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Remove type from CRDT (will auto-sync to SQLite)
+    // Remove type from CRDT and sync to SQLite cache
     projectsDoc.removeType(projectId, typeId);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     broadcastToAll('project:typeRemoved', {
       projectId,
@@ -674,7 +685,7 @@ function handleReorderTypes(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Reorder types in CRDT (will auto-sync to SQLite)
+    // Reorder types in CRDT and sync to SQLite cache
     const types = projectsDoc.extractTypes(projectId);
     for (let i = 0; i < typeIds.length; i++) {
       const typeId = typeIds[i];
@@ -684,6 +695,7 @@ function handleReorderTypes(ctx: HandlerContext) {
         projectsDoc.updateType(projectId, typeId, { ...type, order: i });
       }
     }
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     broadcastToAll('project:typesReordered', {
       projectId,
@@ -732,8 +744,9 @@ function handleAddBoard(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Add board to CRDT (will auto-sync to SQLite)
+    // Add board to CRDT and sync to SQLite cache
     projectsDoc.addBoard(projectId, board);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     broadcastToAll('project:boardAdded', {
       projectId,
@@ -798,8 +811,9 @@ function handleDeleteBoard(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Remove board from CRDT (will auto-sync to SQLite)
+    // Remove board from CRDT and sync to SQLite cache
     projectsDoc.removeBoard(projectId, boardId);
+    await crdtManager.syncProjectsToCache(project.sdId);
 
     broadcastToAll('project:boardDeleted', {
       projectId,

@@ -58,6 +58,8 @@ export interface MockCRDTManager {
   getNoteDoc: jest.Mock;
   getDocument: jest.Mock;
   getVectorClock: jest.Mock;
+  loadProjectsDoc: jest.Mock;
+  syncProjectsToCache: jest.Mock;
 }
 
 export interface MockDatabase {
@@ -105,6 +107,8 @@ export interface MockDatabase {
   deleteNoteSyncState: jest.Mock;
   getTaskSyncStateRepository: jest.Mock;
   getProjectsUsingFolderAsDefault: jest.Mock;
+  getProjectRepository: jest.Mock;
+  getBoardRepository: jest.Mock;
   getAdapter: jest.Mock;
   adapter: {
     exec: jest.Mock;
@@ -245,6 +249,21 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
     getNoteDoc: jest.fn().mockReturnValue(createMockNoteDoc()),
     getDocument: jest.fn().mockReturnValue(createMockYDoc()),
     getVectorClock: jest.fn().mockReturnValue({}),
+    loadProjectsDoc: jest.fn().mockResolvedValue({
+      addState: jest.fn(),
+      updateState: jest.fn(),
+      removeState: jest.fn(),
+      extractStates: jest.fn().mockReturnValue([]),
+      addType: jest.fn(),
+      updateType: jest.fn(),
+      removeType: jest.fn(),
+      extractTypes: jest.fn().mockReturnValue([]),
+      addBoard: jest.fn(),
+      updateBoard: jest.fn(),
+      removeBoard: jest.fn(),
+      extractBoards: jest.fn().mockReturnValue([]),
+    }),
+    syncProjectsToCache: jest.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -314,6 +333,19 @@ export function createMockDatabase(): MockDatabase {
       deleteTaskSyncState: jest.fn().mockResolvedValue(undefined),
     }),
     getProjectsUsingFolderAsDefault: jest.fn().mockResolvedValue([]),
+    getProjectRepository: jest.fn().mockReturnValue({
+      getProject: jest.fn().mockResolvedValue({ id: 'test-project-id', sdId: 'test-sd-id' }),
+      listProjects: jest.fn().mockResolvedValue([]),
+      getStates: jest.fn().mockResolvedValue([]),
+      getTypes: jest.fn().mockResolvedValue([]),
+      syncStatesFromCrdt: jest.fn().mockResolvedValue(undefined),
+      syncTypesFromCrdt: jest.fn().mockResolvedValue(undefined),
+    }),
+    getBoardRepository: jest.fn().mockReturnValue({
+      getBoards: jest.fn().mockResolvedValue([]),
+      getBoard: jest.fn().mockResolvedValue(null),
+      syncBoardsFromCrdt: jest.fn().mockResolvedValue(undefined),
+    }),
     getAdapter: jest.fn().mockReturnValue(adapter),
     adapter,
   };

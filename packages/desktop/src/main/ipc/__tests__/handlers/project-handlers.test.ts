@@ -1,0 +1,329 @@
+/**
+ * Project Handlers Tests
+ *
+ * Tests for project state/type/board configuration IPC handlers.
+ * Specifically verifies that CRDT→SQLite sync is awaited before
+ * reading from cache or broadcasting events.
+ */
+
+import {
+  createAllMocks,
+  castMocksToReal,
+  resetUuidCounter,
+  clearHandlerRegistry,
+  invokeHandler,
+  createMockEvent,
+  type AllMocks,
+} from './test-utils';
+
+// Mock electron with handler registry
+/* eslint-disable @typescript-eslint/no-require-imports */
+jest.mock('electron', () => ({
+  ipcMain: require('./test-utils').createMockIpcMain(),
+  BrowserWindow: {
+    getAllWindows: jest.fn(() => []),
+  },
+  app: {
+    getPath: jest.fn((name: string) => {
+      if (name === 'userData') {
+        return '/mock/user/data';
+      }
+      return `/mock/${name}`;
+    }),
+  },
+}));
+
+// Mock crypto and uuid
+jest.mock('crypto', () => ({
+  ...jest.requireActual('crypto'),
+  randomUUID: jest.fn((): string => {
+    const { nextUuid } = require('./test-utils');
+    return nextUuid();
+  }),
+}));
+
+jest.mock('uuid', () => ({
+  v4: jest.fn((): string => {
+    const { nextUuid } = require('./test-utils');
+    return nextUuid();
+  }),
+}));
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+// Mock fs/promises
+jest.mock('fs/promises', () => ({
+  ...jest.requireActual('fs/promises'),
+  readdir: jest.fn().mockResolvedValue([]),
+  readFile: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  writeFile: jest.fn().mockResolvedValue(undefined),
+  unlink: jest.fn().mockResolvedValue(undefined),
+  mkdir: jest.fn().mockResolvedValue(undefined),
+  access: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+}));
+
+// Mock node-fs-adapter
+jest.mock('../../../storage/node-fs-adapter', () => {
+  const fileStore = new Map<string, Uint8Array>();
+
+  return {
+    NodeFileSystemAdapter: jest.fn().mockImplementation(() => ({
+      exists: jest.fn().mockImplementation(async (filePath: string) => {
+        return fileStore.has(filePath);
+      }),
+      mkdir: jest.fn().mockResolvedValue(undefined),
+      readFile: jest.fn().mockImplementation(async (filePath: string) => {
+        if (fileStore.has(filePath)) {
+          return fileStore.get(filePath);
+        }
+        const error = new Error(
+          `ENOENT: no such file or directory, open '${filePath}'`
+        ) as NodeJS.ErrnoException;
+        error.code = 'ENOENT';
+        throw error;
+      }),
+      writeFile: jest.fn().mockImplementation(async (filePath: string, data: Uint8Array) => {
+        fileStore.set(filePath, data);
+      }),
+      deleteFile: jest.fn().mockImplementation(async (filePath: string) => {
+        fileStore.delete(filePath);
+      }),
+      listFiles: jest.fn().mockResolvedValue([]),
+      listDirectories: jest.fn().mockResolvedValue([]),
+    })),
+    __clearFileStore: () => fileStore.clear(),
+  };
+});
+
+import { IPCHandlers } from '../../handlers';
+
+describe('Project Handlers - CRDT sync before read/broadcast', () => {
+  let handlers: IPCHandlers;
+  let mocks: AllMocks;
+  let mockProjectsDoc: {
+    addState: jest.Mock;
+    updateState: jest.Mock;
+    removeState: jest.Mock;
+    extractStates: jest.Mock;
+    addType: jest.Mock;
+    updateType: jest.Mock;
+    removeType: jest.Mock;
+    extractTypes: jest.Mock;
+    addBoard: jest.Mock;
+    updateBoard: jest.Mock;
+    removeBoard: jest.Mock;
+    extractBoards: jest.Mock;
+  };
+  let mockProjectRepo: {
+    getProject: jest.Mock;
+    listProjects: jest.Mock;
+    getStates: jest.Mock;
+    getTypes: jest.Mock;
+    syncStatesFromCrdt: jest.Mock;
+    syncTypesFromCrdt: jest.Mock;
+  };
+  const mockEvent = createMockEvent();
+
+  beforeEach(async () => {
+    resetUuidCounter();
+
+    // Clear the mock filesystem
+    const nodeFs = await import('../../../storage/node-fs-adapter');
+    const nodeFsWithClear = nodeFs as unknown as { __clearFileStore?: () => void };
+    if (typeof nodeFsWithClear.__clearFileStore === 'function') {
+      nodeFsWithClear.__clearFileStore();
+    }
+
+    mocks = createAllMocks();
+
+    // Get references to the nested mocks for assertions
+    mockProjectsDoc =
+      mocks.crdtManager.loadProjectsDoc.mock.results[0]?.value ??
+      (await mocks.crdtManager.loadProjectsDoc());
+    // Reset after extracting the mock
+    mocks.crdtManager.loadProjectsDoc.mockResolvedValue(mockProjectsDoc);
+
+    mockProjectRepo = mocks.database.getProjectRepository();
+    mocks.database.getBoardRepository();
+
+    // Set up project repo to return a valid project
+    mockProjectRepo.getProject.mockResolvedValue({
+      id: 'test-project-id',
+      sdId: 'test-sd-id',
+      name: 'Test Project',
+    });
+
+    const realMocks = castMocksToReal(mocks);
+    handlers = new IPCHandlers(
+      realMocks.crdtManager,
+      realMocks.database,
+      realMocks.configManager,
+      realMocks.appendLogManager,
+      realMocks.diagnosticsManager,
+      realMocks.backupManager,
+      'test-profile-id'
+    );
+  });
+
+  afterEach(() => {
+    handlers.destroy();
+    clearHandlerRegistry();
+  });
+
+  // =========================================================================
+  // State handlers
+  // =========================================================================
+
+  describe('State handlers', () => {
+    test('addState calls syncProjectsToCache before reading from cache', async () => {
+      const testState = { id: 'state-1', name: 'New', color: '#3B82F6', isTerminal: false };
+      mockProjectRepo.getStates.mockResolvedValue([{ ...testState, order: 0 }]);
+
+      // Track call order
+      const callOrder: string[] = [];
+      mocks.crdtManager.syncProjectsToCache.mockImplementation(async () => {
+        callOrder.push('syncProjectsToCache');
+      });
+      mockProjectRepo.getStates.mockImplementation(async () => {
+        callOrder.push('getStates');
+        return [{ ...testState, order: 0 }];
+      });
+
+      await invokeHandler('project:addState', mockEvent, 'test-project-id', testState);
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+      expect(callOrder.indexOf('syncProjectsToCache')).toBeLessThan(callOrder.indexOf('getStates'));
+    });
+
+    test('updateState calls syncProjectsToCache before reading from cache', async () => {
+      const updates = { name: 'Updated' };
+      mockProjectRepo.getStates.mockResolvedValue([
+        { id: 'state-1', name: 'Updated', color: '#3B82F6', isTerminal: false, order: 0 },
+      ]);
+
+      const callOrder: string[] = [];
+      mocks.crdtManager.syncProjectsToCache.mockImplementation(async () => {
+        callOrder.push('syncProjectsToCache');
+      });
+      mockProjectRepo.getStates.mockImplementation(async () => {
+        callOrder.push('getStates');
+        return [{ id: 'state-1', name: 'Updated', color: '#3B82F6', isTerminal: false, order: 0 }];
+      });
+
+      await invokeHandler('project:updateState', mockEvent, 'test-project-id', 'state-1', updates);
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+      expect(callOrder.indexOf('syncProjectsToCache')).toBeLessThan(callOrder.indexOf('getStates'));
+    });
+
+    test('removeState calls syncProjectsToCache before broadcasting', async () => {
+      await invokeHandler('project:removeState', mockEvent, 'test-project-id', 'state-1');
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+    });
+
+    test('reorderStates calls syncProjectsToCache before broadcasting', async () => {
+      mockProjectsDoc.extractStates.mockReturnValue([
+        { id: 'state-1', name: 'A', order: 0 },
+        { id: 'state-2', name: 'B', order: 1 },
+      ]);
+
+      await invokeHandler('project:reorderStates', mockEvent, 'test-project-id', [
+        'state-2',
+        'state-1',
+      ]);
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+    });
+  });
+
+  // =========================================================================
+  // Type handlers
+  // =========================================================================
+
+  describe('Type handlers', () => {
+    test('addType calls syncProjectsToCache before reading from cache', async () => {
+      const testType = { id: 'type-1', name: 'Bug', icon: 'bug' };
+      mockProjectRepo.getTypes.mockResolvedValue([{ ...testType, order: 0 }]);
+
+      const callOrder: string[] = [];
+      mocks.crdtManager.syncProjectsToCache.mockImplementation(async () => {
+        callOrder.push('syncProjectsToCache');
+      });
+      mockProjectRepo.getTypes.mockImplementation(async () => {
+        callOrder.push('getTypes');
+        return [{ ...testType, order: 0 }];
+      });
+
+      await invokeHandler('project:addType', mockEvent, 'test-project-id', testType);
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+      expect(callOrder.indexOf('syncProjectsToCache')).toBeLessThan(callOrder.indexOf('getTypes'));
+    });
+
+    test('updateType calls syncProjectsToCache before reading from cache', async () => {
+      const updates = { name: 'Feature' };
+      mockProjectRepo.getTypes.mockResolvedValue([
+        { id: 'type-1', name: 'Feature', icon: 'feature', order: 0 },
+      ]);
+
+      const callOrder: string[] = [];
+      mocks.crdtManager.syncProjectsToCache.mockImplementation(async () => {
+        callOrder.push('syncProjectsToCache');
+      });
+      mockProjectRepo.getTypes.mockImplementation(async () => {
+        callOrder.push('getTypes');
+        return [{ id: 'type-1', name: 'Feature', icon: 'feature', order: 0 }];
+      });
+
+      await invokeHandler('project:updateType', mockEvent, 'test-project-id', 'type-1', updates);
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+      expect(callOrder.indexOf('syncProjectsToCache')).toBeLessThan(callOrder.indexOf('getTypes'));
+    });
+
+    test('removeType calls syncProjectsToCache before broadcasting', async () => {
+      await invokeHandler('project:removeType', mockEvent, 'test-project-id', 'type-1');
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+    });
+
+    test('reorderTypes calls syncProjectsToCache before broadcasting', async () => {
+      mockProjectsDoc.extractTypes.mockReturnValue([
+        { id: 'type-1', name: 'Bug', order: 0 },
+        { id: 'type-2', name: 'Feature', order: 1 },
+      ]);
+
+      await invokeHandler('project:reorderTypes', mockEvent, 'test-project-id', [
+        'type-2',
+        'type-1',
+      ]);
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+    });
+  });
+
+  // =========================================================================
+  // Board handlers
+  // =========================================================================
+
+  describe('Board handlers', () => {
+    test('addBoard calls syncProjectsToCache before broadcasting', async () => {
+      const board = {
+        id: 'board-1',
+        name: 'My Board',
+        boardType: 'state-based' as const,
+        columns: [{ id: 'col-1', name: 'Todo', order: 0, stateId: 'state-1' }],
+      };
+
+      await invokeHandler('project:addBoard', mockEvent, 'test-project-id', board);
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+    });
+
+    test('deleteBoard calls syncProjectsToCache before broadcasting', async () => {
+      await invokeHandler('project:deleteBoard', mockEvent, 'test-project-id', 'board-1');
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+    });
+  });
+});
