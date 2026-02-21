@@ -775,8 +775,38 @@ function handleUpdateBoard(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
 
-    // Update board in CRDT
+    // Update board metadata in CRDT (name, boardType — excludes columns)
     projectsDoc.updateBoard(projectId, boardId, updates);
+
+    // Update columns if provided
+    if (updates.columns) {
+      const existingBoard = projectsDoc.extractBoards(projectId).find((b) => b.id === boardId);
+      const existingColumns = existingBoard?.columns ?? [];
+      const existingColumnIds = new Set(existingColumns.map((c) => c.id));
+      const newColumnIds = new Set(updates.columns.map((c) => c.id));
+
+      // Remove columns that no longer exist
+      for (const col of existingColumns) {
+        if (!newColumnIds.has(col.id)) {
+          projectsDoc.removeColumn(projectId, boardId, col.id);
+        }
+      }
+
+      // Add new columns and update existing ones
+      for (const col of updates.columns) {
+        if (existingColumnIds.has(col.id)) {
+          projectsDoc.updateColumn(projectId, boardId, col.id, {
+            name: col.name,
+            order: col.order,
+            ...(col.stateId !== undefined && { stateId: col.stateId }),
+            ...(col.filter !== undefined && { filter: col.filter }),
+            ...(col.color !== undefined && { color: col.color }),
+          });
+        } else {
+          projectsDoc.addColumn(projectId, boardId, col);
+        }
+      }
+    }
 
     // Sync to SQLite cache immediately (CRDT → SQLite sync is async, so we must wait for it)
     await crdtManager.syncProjectsToCache(project.sdId);

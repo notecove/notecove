@@ -62,13 +62,12 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
   // Move a column up in order
   const handleMoveUp = useCallback(
     (columnId: string) => {
-      const index = columns.findIndex((c) => c.id === columnId);
+      const sorted = [...columns].sort((a, b) => a.order - b.order);
+      const index = sorted.findIndex((c) => c.id === columnId);
       if (index <= 0) return;
 
-      const newColumns = [...columns];
-      [newColumns[index - 1], newColumns[index]] = [newColumns[index]!, newColumns[index - 1]!];
-      // Update order values
-      onChange(newColumns.map((c, i) => ({ ...c, order: i })));
+      [sorted[index - 1], sorted[index]] = [sorted[index]!, sorted[index - 1]!];
+      onChange(sorted.map((c, i) => ({ ...c, order: i })));
     },
     [columns, onChange]
   );
@@ -76,13 +75,12 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
   // Move a column down in order
   const handleMoveDown = useCallback(
     (columnId: string) => {
-      const index = columns.findIndex((c) => c.id === columnId);
-      if (index < 0 || index >= columns.length - 1) return;
+      const sorted = [...columns].sort((a, b) => a.order - b.order);
+      const index = sorted.findIndex((c) => c.id === columnId);
+      if (index < 0 || index >= sorted.length - 1) return;
 
-      const newColumns = [...columns];
-      [newColumns[index], newColumns[index + 1]] = [newColumns[index + 1]!, newColumns[index]!];
-      // Update order values
-      onChange(newColumns.map((c, i) => ({ ...c, order: i })));
+      [sorted[index], sorted[index + 1]] = [sorted[index + 1]!, sorted[index]!];
+      onChange(sorted.map((c, i) => ({ ...c, order: i })));
     },
     [columns, onChange]
   );

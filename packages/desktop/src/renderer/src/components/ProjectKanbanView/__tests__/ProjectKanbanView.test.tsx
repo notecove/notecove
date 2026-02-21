@@ -43,6 +43,7 @@ jest.mock('../../../hooks/useTasks', () => ({
     ],
     loading: false,
   }),
+  useProjectTypes: () => ({ types: [], loading: false }),
   useProjectBoards: () => ({
     boards: [
       {

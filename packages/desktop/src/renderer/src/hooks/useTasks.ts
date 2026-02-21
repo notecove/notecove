@@ -1304,6 +1304,8 @@ export function useProjectBoards(projectId: string | null) {
     ) => {
       if (!projectId) return;
       await window.electronAPI.project.updateBoard(projectId, boardId, updates);
+      // Optimistically update local state so callers see changes immediately
+      setBoards((prev) => prev.map((b) => (b.id === boardId ? { ...b, ...updates } : b)));
     },
     [projectId]
   );

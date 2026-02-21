@@ -31,7 +31,7 @@ import {
   DragIndicator as DragIcon,
 } from '@mui/icons-material';
 import { useState } from 'react';
-import type { KanbanColumnConfig } from '@notecove/shared';
+import type { KanbanColumnConfig, StateConfig, TypeConfig } from '@notecove/shared';
 import { FilterBuilder } from './FilterBuilder';
 import { ColorPickerPopover } from './ColorPickerPopover';
 
@@ -40,9 +40,13 @@ interface CustomColumnConfigProps {
   columns: KanbanColumnConfig[];
   /** Callback when columns change */
   onChange: (columns: KanbanColumnConfig[]) => void;
+  /** Available project states for filtering */
+  states?: StateConfig[];
+  /** Available project types for filtering */
+  types?: TypeConfig[];
 }
 
-export function CustomColumnConfig({ columns, onChange }: CustomColumnConfigProps) {
+export function CustomColumnConfig({ columns, onChange, states, types }: CustomColumnConfigProps) {
   // Track which column's filter is expanded
   const [expandedColumnId, setExpandedColumnId] = useState<string | null>(null);
 
@@ -120,12 +124,12 @@ export function CustomColumnConfig({ columns, onChange }: CustomColumnConfigProp
   // Move a column up in order
   const handleMoveUp = useCallback(
     (columnId: string) => {
-      const index = columns.findIndex((c) => c.id === columnId);
+      const sorted = [...columns].sort((a, b) => a.order - b.order);
+      const index = sorted.findIndex((c) => c.id === columnId);
       if (index <= 0) return;
 
-      const newColumns = [...columns];
-      [newColumns[index - 1], newColumns[index]] = [newColumns[index]!, newColumns[index - 1]!];
-      onChange(newColumns.map((c, i) => ({ ...c, order: i })));
+      [sorted[index - 1], sorted[index]] = [sorted[index]!, sorted[index - 1]!];
+      onChange(sorted.map((c, i) => ({ ...c, order: i })));
     },
     [columns, onChange]
   );
@@ -133,12 +137,12 @@ export function CustomColumnConfig({ columns, onChange }: CustomColumnConfigProp
   // Move a column down in order
   const handleMoveDown = useCallback(
     (columnId: string) => {
-      const index = columns.findIndex((c) => c.id === columnId);
-      if (index < 0 || index >= columns.length - 1) return;
+      const sorted = [...columns].sort((a, b) => a.order - b.order);
+      const index = sorted.findIndex((c) => c.id === columnId);
+      if (index < 0 || index >= sorted.length - 1) return;
 
-      const newColumns = [...columns];
-      [newColumns[index], newColumns[index + 1]] = [newColumns[index + 1]!, newColumns[index]!];
-      onChange(newColumns.map((c, i) => ({ ...c, order: i })));
+      [sorted[index], sorted[index + 1]] = [sorted[index + 1]!, sorted[index]!];
+      onChange(sorted.map((c, i) => ({ ...c, order: i })));
     },
     [columns, onChange]
   );
@@ -165,6 +169,9 @@ export function CustomColumnConfig({ columns, onChange }: CustomColumnConfigProp
               <ListItem
                 secondaryAction={
                   <Box sx={{ display: 'flex', gap: 0.5 }}>
+                    <IconButton size="small" onClick={() => handleToggleExpanded(column.id)}>
+                      {expandedColumnId === column.id ? <CollapseIcon /> : <ExpandIcon />}
+                    </IconButton>
                     <IconButton
                       size="small"
                       onClick={() => handleMoveUp(column.id)}
@@ -220,15 +227,14 @@ export function CustomColumnConfig({ columns, onChange }: CustomColumnConfigProp
                     )
                   }
                 />
-                <IconButton size="small" onClick={() => handleToggleExpanded(column.id)}>
-                  {expandedColumnId === column.id ? <CollapseIcon /> : <ExpandIcon />}
-                </IconButton>
               </ListItem>
               <Collapse in={expandedColumnId === column.id} timeout="auto" unmountOnExit>
                 <Box sx={{ p: 2, pt: 0 }}>
                   <FilterBuilder
                     filter={column.filter}
                     onChange={(filter) => handleUpdateFilter(column.id, filter)}
+                    states={states ?? []}
+                    types={types ?? []}
                   />
                 </Box>
               </Collapse>

@@ -21,7 +21,12 @@ import {
   Typography,
   Divider,
 } from '@mui/material';
-import type { KanbanBoardConfig, KanbanColumnConfig, StateConfig } from '@notecove/shared';
+import type {
+  KanbanBoardConfig,
+  KanbanColumnConfig,
+  StateConfig,
+  TypeConfig,
+} from '@notecove/shared';
 import { StateColumnConfig } from './StateColumnConfig';
 import { CustomColumnConfig } from './CustomColumnConfig';
 
@@ -31,11 +36,13 @@ export interface BoardSettingsDialogProps {
   /** Callback when the dialog is closed */
   onClose: () => void;
   /** Callback when the board is saved */
-  onSave: (board: KanbanBoardConfig) => void;
+  onSave: (board: KanbanBoardConfig) => void | Promise<void>;
   /** Existing board to edit (undefined for new board) */
   board?: KanbanBoardConfig;
   /** Project states (for state-based boards) */
   states: StateConfig[];
+  /** Project types (for custom board filtering) */
+  types?: TypeConfig[];
   /** Project ID */
   projectId: string;
 }
@@ -46,6 +53,7 @@ export function BoardSettingsDialog({
   onSave,
   board,
   states,
+  types,
   projectId: _projectId,
 }: BoardSettingsDialogProps) {
   const isEditing = !!board;
@@ -92,7 +100,7 @@ export function BoardSettingsDialog({
       boardType,
       columns,
     };
-    onSave(boardConfig);
+    void onSave(boardConfig);
     onClose();
   }, [board?.id, name, boardType, columns, onSave, onClose]);
 
@@ -144,7 +152,12 @@ export function BoardSettingsDialog({
             {boardType === 'state-based' ? (
               <StateColumnConfig columns={columns} states={states} onChange={setColumns} />
             ) : (
-              <CustomColumnConfig columns={columns} onChange={setColumns} />
+              <CustomColumnConfig
+                columns={columns}
+                onChange={setColumns}
+                states={states}
+                types={types ?? []}
+              />
             )}
           </Box>
         </Box>

@@ -17,7 +17,7 @@ import {
   Typography,
   Chip,
 } from '@mui/material';
-import type { KanbanColumnFilter, TaskPriority } from '@notecove/shared';
+import type { KanbanColumnFilter, TaskPriority, StateConfig, TypeConfig } from '@notecove/shared';
 import { parseFilter, serializeFilter, isFilterEmpty } from '@notecove/shared';
 
 // Priority labels for display
@@ -34,9 +34,13 @@ interface FilterBuilderProps {
   filter: string | undefined;
   /** Callback when filter changes */
   onChange: (filter: string | undefined) => void;
+  /** Available project states for state filtering */
+  states?: StateConfig[];
+  /** Available project types for type filtering */
+  types?: TypeConfig[];
 }
 
-export function FilterBuilder({ filter, onChange }: FilterBuilderProps) {
+export function FilterBuilder({ filter, onChange, states, types }: FilterBuilderProps) {
   // Parse the filter into state
   const [filterState, setFilterState] = useState<KanbanColumnFilter>(() => {
     return parseFilter(filter) ?? {};
@@ -106,6 +110,42 @@ export function FilterBuilder({ filter, onChange }: FilterBuilderProps) {
     [filterState, updateFilter]
   );
 
+  // Toggle a state ID in filter
+  const handleToggleState = useCallback(
+    (stateId: string) => {
+      const current = filterState.stateIds ?? [];
+      const newStateIds = current.includes(stateId)
+        ? current.filter((id) => id !== stateId)
+        : [...current, stateId];
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (newStateIds.length > 0) {
+        updated.stateIds = newStateIds;
+      } else {
+        delete updated.stateIds;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Toggle a type ID in filter
+  const handleToggleType = useCallback(
+    (typeId: string) => {
+      const current = filterState.typeIds ?? [];
+      const newTypeIds = current.includes(typeId)
+        ? current.filter((id) => id !== typeId)
+        : [...current, typeId];
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (newTypeIds.length > 0) {
+        updated.typeIds = newTypeIds;
+      } else {
+        delete updated.typeIds;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
   // Clear all filters
   const handleClearAll = useCallback(() => {
     updateFilter({});
@@ -121,6 +161,70 @@ export function FilterBuilder({ filter, onChange }: FilterBuilderProps) {
           <Chip label="Clear All" size="small" onClick={handleClearAll} onDelete={handleClearAll} />
         )}
       </Box>
+
+      {/* State Filter */}
+      {states && states.length > 0 && (
+        <FormControl component="fieldset" variant="standard">
+          <FormLabel component="legend">
+            <Typography variant="caption">States</Typography>
+          </FormLabel>
+          <FormGroup>
+            {[...states]
+              .sort((a, b) => a.order - b.order)
+              .map((state) => (
+                <FormControlLabel
+                  key={state.id}
+                  control={
+                    <Checkbox
+                      checked={filterState.stateIds?.includes(state.id) ?? false}
+                      onChange={() => handleToggleState(state.id)}
+                      size="small"
+                    />
+                  }
+                  label={
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Box
+                        sx={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: '50%',
+                          bgcolor: state.color,
+                        }}
+                      />
+                      <Typography variant="body2">{state.name}</Typography>
+                    </Box>
+                  }
+                />
+              ))}
+          </FormGroup>
+        </FormControl>
+      )}
+
+      {/* Type Filter */}
+      {types && types.length > 0 && (
+        <FormControl component="fieldset" variant="standard">
+          <FormLabel component="legend">
+            <Typography variant="caption">Types</Typography>
+          </FormLabel>
+          <FormGroup>
+            {[...types]
+              .sort((a, b) => a.order - b.order)
+              .map((type) => (
+                <FormControlLabel
+                  key={type.id}
+                  control={
+                    <Checkbox
+                      checked={filterState.typeIds?.includes(type.id) ?? false}
+                      onChange={() => handleToggleType(type.id)}
+                      size="small"
+                    />
+                  }
+                  label={<Typography variant="body2">{type.name}</Typography>}
+                />
+              ))}
+          </FormGroup>
+        </FormControl>
+      )}
 
       {/* Priority Filter */}
       <FormControl component="fieldset" variant="standard">

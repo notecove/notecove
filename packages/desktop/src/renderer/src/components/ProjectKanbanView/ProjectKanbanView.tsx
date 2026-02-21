@@ -33,6 +33,7 @@ import {
   useProject,
   useProjectTasks,
   useProjectStates,
+  useProjectTypes,
   useProjectBoards,
   useSearchTasks,
 } from '../../hooks/useTasks';
@@ -88,6 +89,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     : projectTasks;
 
   const { states, loading: statesLoading } = useProjectStates(projectId);
+  const { types } = useProjectTypes(projectId);
   const {
     boards,
     loading: boardsLoading,
@@ -501,9 +503,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       <BoardSettingsDialog
         open={boardSettingsOpen}
         onClose={handleCloseSettings}
-        onSave={(board) => void handleSaveBoard(board)}
+        onSave={handleSaveBoard}
         {...(editingBoard && { board: editingBoard })}
         states={states}
+        types={types}
         projectId={projectId}
       />
     </Box>
