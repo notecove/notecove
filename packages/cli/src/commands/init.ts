@@ -3,80 +3,187 @@ import { findNotecoveConfig, writeNotecoveConfig } from '../config/notecove-file
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import { APIClient } from '../client/api-client.js';
+import type { CLIAccessScope } from '../config/types.js';
 import chalk from 'chalk';
 
 export const initCommand = new Command('init')
   .description('Initialize CLI access for this directory')
   .requiredOption('--profile <id>', 'Profile ID to connect to')
-  .requiredOption('--project <slug>', 'Project slug prefix (e.g., PROJ for PROJ-123)')
-  .action(async (options: { profile: string; project: string }) => {
-    const { profile: profileId, project: projectSlug } = options;
+  .option('--project <slug...>', 'Project slug prefix(es) to authorize (repeatable)')
+  .option('--all-projects', 'Authorize access to all projects')
+  .option('--notes', 'Request access to notes (SD-scoped to authorized projects)')
+  .option('--all-notes', 'Request access to all notes across all SDs')
+  .option(
+    '--folder <id...>',
+    'Restrict notes access to specific folder(s) (repeatable, requires --notes)'
+  )
+  .action(
+    async (options: {
+      profile: string;
+      project?: string[];
+      allProjects?: boolean;
+      notes?: boolean;
+      allNotes?: boolean;
+      folder?: string[];
+    }) => {
+      const { profile: profileId } = options;
 
-    // Check if already configured
-    const existing = findNotecoveConfig();
-    if (existing) {
-      console.log(chalk.yellow(`Already configured at ${existing.path}`));
-      console.log('Delete the file to reconfigure.');
-      return;
-    }
+      // Validate: must specify --project or --all-projects
+      if (!options.project && !options.allProjects) {
+        console.error(chalk.red('Error: must specify --project <slug> or --all-projects'));
+        process.exit(1);
+      }
 
-    // Find running instance for this profile
-    const instances = await listInstances();
-    const instance = instances.find(
-      (i: RunningInstanceInfo) => i.profileId === profileId && isInstanceAlive(i)
-    );
+      if (options.project && options.allProjects) {
+        console.error(chalk.red('Error: cannot use --project and --all-projects together'));
+        process.exit(1);
+      }
 
-    if (!instance) {
-      console.error(chalk.red(`No running Notecove instance found for profile "${profileId}"`));
-      console.log('\nTo see available profiles: notecove profiles');
-      process.exit(1);
-    }
+      // Validate: --folder requires --notes
+      if (options.folder && !options.notes) {
+        console.error(chalk.red('Error: --folder requires --notes'));
+        process.exit(1);
+      }
 
-    console.log(chalk.green(`Found running instance: ${instance.profileName}`));
-    console.log(chalk.dim(`  Version: ${instance.version}`));
-    console.log(chalk.dim(`  Socket: ${instance.socketPath}`));
+      // Validate: --all-notes and --notes are mutually exclusive
+      if (options.allNotes && options.notes) {
+        console.error(chalk.red('Error: cannot use --notes and --all-notes together'));
+        process.exit(1);
+      }
 
-    // Send auth request to app
-    console.log(`\nRequesting access to project "${projectSlug}"...`);
-    console.log(chalk.dim('Please approve in the Notecove app.'));
+      // Build scope
+      const scope: CLIAccessScope = {
+        projects: options.allProjects
+          ? { mode: 'all', allowedSlugs: [] }
+          : { mode: 'allowlist', allowedSlugs: options.project! },
+        storage: buildStorageAccess(options),
+      };
 
-    const client = new APIClient(instance.socketPath);
-    let result: { approved: boolean; sharedSecret?: string };
+      // Check if already configured
+      try {
+        const existing = findNotecoveConfig();
+        if (existing) {
+          console.log(chalk.yellow(`Already configured at ${existing.path}`));
+          console.log('Delete the file to reconfigure.');
+          return;
+        }
+      } catch {
+        // Old format or invalid - we'll overwrite it
+      }
 
-    try {
-      result = await client.requestCLIAccess({
-        projectSlugPrefix: projectSlug,
-        cwd: process.cwd(),
+      // Find running instance for this profile
+      const instances = await listInstances();
+      const instance = instances.find(
+        (i: RunningInstanceInfo) => i.profileId === profileId && isInstanceAlive(i)
+      );
+
+      if (!instance) {
+        console.error(chalk.red(`No running Notecove instance found for profile "${profileId}"`));
+        console.log('\nTo see available profiles: notecove profiles');
+        process.exit(1);
+      }
+
+      console.log(chalk.green(`Found running instance: ${instance.profileName}`));
+      console.log(chalk.dim(`  Version: ${instance.version}`));
+      console.log(chalk.dim(`  Socket: ${instance.socketPath}`));
+
+      // Display what's being requested
+      const projectDesc = options.allProjects
+        ? 'all projects'
+        : `project(s): ${options.project!.join(', ')}`;
+      console.log(`\nRequesting access to ${projectDesc}...`);
+      if (scope.storage.mode !== 'none') {
+        console.log(chalk.dim(`  Notes access: ${describeStorageAccess(scope)}`));
+      }
+      console.log(chalk.dim('Please approve in the Notecove app.'));
+
+      const client = new APIClient(instance.socketPath);
+      let result: { approved: boolean; sharedSecret?: string };
+
+      try {
+        result = await client.requestCLIAccess({
+          projectSlugPrefix: options.allProjects ? '__ALL__' : (options.project![0] ?? ''),
+          cwd: process.cwd(),
+          scope,
+        });
+      } catch (error: unknown) {
+        console.error(chalk.red('\nFailed to connect to Notecove app'));
+        console.error(chalk.dim(error instanceof Error ? error.message : String(error)));
+        process.exit(1);
+      }
+
+      if (!result.approved) {
+        console.error(chalk.red('\nAccess denied.'));
+        console.log('The request was rejected in the Notecove app.');
+        process.exit(1);
+      }
+
+      if (!result.sharedSecret) {
+        console.error(chalk.red('\nNo shared secret received from app'));
+        process.exit(1);
+      }
+
+      // Write config
+      const configPath = writeNotecoveConfig(process.cwd(), {
+        version: 2,
+        profileId,
+        scope,
+        sharedSecret: result.sharedSecret,
       });
-    } catch (error: unknown) {
-      console.error(chalk.red('\nFailed to connect to Notecove app'));
-      console.error(chalk.dim(error instanceof Error ? error.message : String(error)));
-      process.exit(1);
+
+      console.log(chalk.green(`\n✓ CLI access configured!`));
+      console.log(`  Config written to: ${configPath}`);
+      console.log(`  Profile: ${profileId}`);
+      console.log(`  Projects: ${projectDesc}`);
+      if (scope.storage.mode !== 'none') {
+        console.log(`  Notes: ${describeStorageAccess(scope)}`);
+      }
+      console.log(`\nYou can now use commands like:`);
+      console.log(`  notecove task list`);
+      console.log(`  notecove task create "My task"`);
     }
+  );
 
-    if (!result.approved) {
-      console.error(chalk.red('\nAccess denied.'));
-      console.log('The request was rejected in the Notecove app.');
-      process.exit(1);
+function buildStorageAccess(options: {
+  notes?: boolean;
+  allNotes?: boolean;
+  folder?: string[];
+}): CLIAccessScope['storage'] {
+  if (options.allNotes) {
+    return { mode: 'all' };
+  }
+
+  if (options.notes && options.folder) {
+    return {
+      mode: 'folder-scoped',
+      folderAccess: {
+        mode: 'allowlist',
+        allowedFolderIds: options.folder,
+        inheritSubfolders: true,
+      },
+    };
+  }
+
+  if (options.notes) {
+    return { mode: 'sd-scoped' };
+  }
+
+  return { mode: 'none' };
+}
+
+function describeStorageAccess(scope: CLIAccessScope): string {
+  switch (scope.storage.mode) {
+    case 'none':
+      return 'none';
+    case 'sd-scoped':
+      return 'yes (project SD scoped)';
+    case 'folder-scoped': {
+      const ids = scope.storage.folderAccess?.allowedFolderIds ?? [];
+      return `folder-scoped (${ids.length} folder${ids.length !== 1 ? 's' : ''})`;
     }
-
-    if (!result.sharedSecret) {
-      console.error(chalk.red('\nNo shared secret received from app'));
-      process.exit(1);
-    }
-
-    // Write config
-    const configPath = writeNotecoveConfig(process.cwd(), {
-      profileId,
-      projectSlugPrefix: projectSlug,
-      sharedSecret: result.sharedSecret,
-    });
-
-    console.log(chalk.green(`\n✓ CLI access configured!`));
-    console.log(`  Config written to: ${configPath}`);
-    console.log(`  Profile: ${profileId}`);
-    console.log(`  Project: ${projectSlug}`);
-    console.log(`\nYou can now use commands like:`);
-    console.log(`  notecove task list`);
-    console.log(`  notecove task create "My task"`);
-  });
+    case 'all':
+      return 'all SDs';
+    default:
+      return scope.storage.mode;
+  }
+}

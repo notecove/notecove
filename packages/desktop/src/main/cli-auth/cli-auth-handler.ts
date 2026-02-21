@@ -1,28 +1,47 @@
 import { dialog } from 'electron';
 import crypto from 'crypto';
-import { storeCLIAuthorization, type CLIAuthorization } from './cli-auth-store.js';
+import {
+  storeCLIAuthorization,
+  type CLIAuthorization,
+  type CLIAccessScope,
+} from './cli-auth-store.js';
 
 export interface CLIAuthRequest {
   requestId: string;
   projectSlugPrefix: string;
   cwd: string;
+  scope?: CLIAccessScope;
 }
 
 interface PendingRequest {
   projectSlugPrefix: string;
   cwd: string;
+  scope?: CLIAccessScope;
   resolve: (result: { approved: boolean; sharedSecret?: string }) => void;
 }
 
 const pendingRequests = new Map<string, PendingRequest>();
 
 /**
+ * Build a default scope from a single project slug prefix (backward-compat bridge).
+ */
+function defaultScopeFromSlug(projectSlugPrefix: string): CLIAccessScope {
+  return {
+    projects: { mode: 'allowlist', allowedSlugs: [projectSlugPrefix] },
+    storage: { mode: 'none' },
+  };
+}
+
+/**
  * Handle a CLI access request. Shows a native OS dialog for approval/denial.
  */
 export async function handleCLIAuthRequest(
   projectSlugPrefix: string,
-  cwd: string
+  cwd: string,
+  scope?: CLIAccessScope
 ): Promise<{ approved: boolean; sharedSecret?: string }> {
+  const resolvedScope = scope || defaultScopeFromSlug(projectSlugPrefix);
+
   const result = await dialog.showMessageBox({
     type: 'question',
     buttons: ['Approve', 'Deny'],
@@ -38,7 +57,8 @@ export async function handleCLIAuthRequest(
     const sharedSecret = crypto.randomBytes(32).toString('hex');
 
     const auth: CLIAuthorization = {
-      projectSlugPrefix,
+      version: 2,
+      scope: resolvedScope,
       cwd,
       sharedSecret,
       createdAt: Date.now(),
@@ -62,9 +82,12 @@ export function approveCLIAuthRequest(requestId: string): void {
   // Generate shared secret
   const sharedSecret = crypto.randomBytes(32).toString('hex');
 
+  const resolvedScope = request.scope || defaultScopeFromSlug(request.projectSlugPrefix);
+
   // Store authorization
   const auth: CLIAuthorization = {
-    projectSlugPrefix: request.projectSlugPrefix,
+    version: 2,
+    scope: resolvedScope,
     cwd: request.cwd,
     sharedSecret,
     createdAt: Date.now(),

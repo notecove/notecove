@@ -8,21 +8,37 @@ export interface FolderAccessConfig {
   inheritSubfolders: boolean;
 }
 
-export const DEFAULT_FOLDER_ACCESS: FolderAccessConfig = {
-  mode: 'all', // Default to full access (no restrictions yet)
-  allowedFolderIds: [],
-  inheritSubfolders: true,
-};
+export interface ProjectAccess {
+  mode: 'all' | 'allowlist';
+  allowedSlugs: string[];
+}
+
+export interface StorageAccess {
+  mode: 'none' | 'sd-scoped' | 'folder-scoped' | 'all';
+  allowedSdIds?: string[];
+  folderAccess?: FolderAccessConfig;
+}
+
+export interface CLIAccessScope {
+  projects: ProjectAccess;
+  storage: StorageAccess;
+}
 
 export interface CLIAuthorization {
-  projectSlugPrefix: string;
+  version: 2;
+  scope: CLIAccessScope;
   cwd: string;
   sharedSecret: string;
   createdAt: number;
+}
 
-  // Folder access control (reserved for future Phase 9.x implementation)
-  // Currently defaults to 'all' mode - no restrictions
-  folderAccess?: FolderAccessConfig;
+function isV2Authorization(obj: unknown): obj is CLIAuthorization {
+  return (
+    typeof obj === 'object' &&
+    obj !== null &&
+    (obj as Record<string, unknown>)['version'] === 2 &&
+    typeof (obj as Record<string, unknown>)['scope'] === 'object'
+  );
 }
 
 /**
@@ -50,13 +66,14 @@ function getAuthorizationsPath(): string {
 }
 
 /**
- * Load all CLI authorizations from disk.
+ * Load all CLI authorizations from disk, filtering out old v1 entries.
  */
 function loadAuthorizations(): CLIAuthorization[] {
   try {
     const filePath = getAuthorizationsPath();
     const content = fs.readFileSync(filePath, 'utf-8');
-    return JSON.parse(content) as CLIAuthorization[];
+    const parsed = JSON.parse(content) as unknown[];
+    return parsed.filter(isV2Authorization);
   } catch {
     return [];
   }

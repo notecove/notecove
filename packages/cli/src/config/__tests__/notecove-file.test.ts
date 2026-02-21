@@ -2,7 +2,20 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { findNotecoveConfig, writeNotecoveConfig, getConfigOrFail } from '../notecove-file';
-import type { NotecoveConfig } from '../types';
+import type { NotecoveConfigFile } from '../types';
+
+function makeConfigFile(overrides?: Partial<NotecoveConfigFile>): NotecoveConfigFile {
+  return {
+    version: 2,
+    profileId: 'test-profile',
+    scope: {
+      projects: { mode: 'allowlist', allowedSlugs: ['TEST'] },
+      storage: { mode: 'none' },
+    },
+    sharedSecret: 'secret123',
+    ...overrides,
+  };
+}
 
 describe('notecove-file', () => {
   let tempDir: string;
@@ -43,11 +56,7 @@ describe('notecove-file', () => {
 
   describe('writeNotecoveConfig', () => {
     it('should write config file to specified directory', () => {
-      const config: NotecoveConfig = {
-        profileId: 'test-profile',
-        projectSlugPrefix: 'TEST',
-        sharedSecret: 'secret123',
-      };
+      const config = makeConfigFile();
 
       const configPath = writeNotecoveConfig(tempDir, config);
 
@@ -60,11 +69,7 @@ describe('notecove-file', () => {
     });
 
     it('should write pretty-printed JSON', () => {
-      const config: NotecoveConfig = {
-        profileId: 'test-profile',
-        projectSlugPrefix: 'TEST',
-        sharedSecret: 'secret123',
-      };
+      const config = makeConfigFile();
 
       const configPath = writeNotecoveConfig(tempDir, config);
       const content = fs.readFileSync(configPath, 'utf-8');
@@ -77,11 +82,7 @@ describe('notecove-file', () => {
 
   describe('findNotecoveConfig', () => {
     it('should find config in current directory', () => {
-      const config: NotecoveConfig = {
-        profileId: 'test-profile',
-        projectSlugPrefix: 'TEST',
-        sharedSecret: 'secret123',
-      };
+      const config = makeConfigFile();
 
       writeNotecoveConfig(tempDir, config);
       process.chdir(tempDir);
@@ -89,16 +90,51 @@ describe('notecove-file', () => {
       const result = findNotecoveConfig();
 
       expect(result).not.toBeNull();
-      expect(result?.config).toEqual(config);
+      expect(result?.config.version).toBe(2);
+      expect(result?.config.scope).toEqual(config.scope);
+      expect(result?.config.projectSlugPrefix).toBe('TEST');
       expect(result?.path).toBe(path.join(tempDir, '.notecove'));
     });
 
+    it('should derive projectSlugPrefix from scope', () => {
+      const config = makeConfigFile({
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['MYPROJ'] },
+          storage: { mode: 'none' },
+        },
+      });
+
+      writeNotecoveConfig(tempDir, config);
+      process.chdir(tempDir);
+
+      const result = findNotecoveConfig();
+      expect(result?.config.projectSlugPrefix).toBe('MYPROJ');
+    });
+
+    it('should set empty projectSlugPrefix for all-projects mode', () => {
+      const config = makeConfigFile({
+        scope: {
+          projects: { mode: 'all', allowedSlugs: [] },
+          storage: { mode: 'none' },
+        },
+      });
+
+      writeNotecoveConfig(tempDir, config);
+      process.chdir(tempDir);
+
+      const result = findNotecoveConfig();
+      expect(result?.config.projectSlugPrefix).toBe('');
+    });
+
     it('should find config in parent directory', () => {
-      const config: NotecoveConfig = {
+      const config = makeConfigFile({
         profileId: 'parent-profile',
-        projectSlugPrefix: 'PARENT',
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['PARENT'] },
+          storage: { mode: 'none' },
+        },
         sharedSecret: 'secret456',
-      };
+      });
 
       // Write config to temp dir
       writeNotecoveConfig(tempDir, config);
@@ -111,16 +147,19 @@ describe('notecove-file', () => {
       const result = findNotecoveConfig();
 
       expect(result).not.toBeNull();
-      expect(result?.config).toEqual(config);
+      expect(result?.config.projectSlugPrefix).toBe('PARENT');
       expect(result?.path).toBe(path.join(tempDir, '.notecove'));
     });
 
     it('should find config in nested parent directories', () => {
-      const config: NotecoveConfig = {
+      const config = makeConfigFile({
         profileId: 'nested-profile',
-        projectSlugPrefix: 'NEST',
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['NEST'] },
+          storage: { mode: 'none' },
+        },
         sharedSecret: 'secret789',
-      };
+      });
 
       // Write config to temp dir
       writeNotecoveConfig(tempDir, config);
@@ -133,7 +172,7 @@ describe('notecove-file', () => {
       const result = findNotecoveConfig();
 
       expect(result).not.toBeNull();
-      expect(result?.config).toEqual(config);
+      expect(result?.config.projectSlugPrefix).toBe('NEST');
       expect(result?.path).toBe(path.join(tempDir, '.notecove'));
     });
 
@@ -154,11 +193,14 @@ describe('notecove-file', () => {
     });
 
     it('should check home directory as fallback', () => {
-      const config: NotecoveConfig = {
+      const config = makeConfigFile({
         profileId: 'home-profile',
-        projectSlugPrefix: 'HOME',
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['HOME'] },
+          storage: { mode: 'none' },
+        },
         sharedSecret: 'home-secret',
-      };
+      });
 
       // Write config to a different temp dir (simulating home)
       let homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notecove-home-'));
@@ -176,7 +218,7 @@ describe('notecove-file', () => {
         const result = findNotecoveConfig();
 
         expect(result).not.toBeNull();
-        expect(result?.config).toEqual(config);
+        expect(result?.config.projectSlugPrefix).toBe('HOME');
         expect(result?.path).toBe(path.join(homeDir, '.notecove'));
       } finally {
         // Restore original homedir
@@ -185,22 +227,57 @@ describe('notecove-file', () => {
         fs.rmSync(homeDir, { recursive: true, force: true });
       }
     });
-  });
 
-  describe('getConfigOrFail', () => {
-    it('should return config when found', () => {
-      const config: NotecoveConfig = {
+    it('should reject old v1 config format with clear error', () => {
+      const oldConfig = {
         profileId: 'test-profile',
         projectSlugPrefix: 'TEST',
         sharedSecret: 'secret123',
       };
+
+      const configPath = path.join(tempDir, '.notecove');
+      fs.writeFileSync(configPath, JSON.stringify(oldConfig), 'utf-8');
+      process.chdir(tempDir);
+
+      expect(() => findNotecoveConfig()).toThrow(/no longer supported/);
+      expect(() => findNotecoveConfig()).toThrow(/notecove init/);
+    });
+
+    it('should preserve storage scope with folder access', () => {
+      const config = makeConfigFile({
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['PROJ'] },
+          storage: {
+            mode: 'folder-scoped',
+            allowedSdIds: ['sd-1'],
+            folderAccess: {
+              mode: 'allowlist',
+              allowedFolderIds: ['f1', 'f2'],
+              inheritSubfolders: true,
+            },
+          },
+        },
+      });
+
+      writeNotecoveConfig(tempDir, config);
+      process.chdir(tempDir);
+
+      const result = findNotecoveConfig();
+      expect(result?.config.scope.storage.mode).toBe('folder-scoped');
+      expect(result?.config.scope.storage.folderAccess?.allowedFolderIds).toEqual(['f1', 'f2']);
+    });
+  });
+
+  describe('getConfigOrFail', () => {
+    it('should return config when found', () => {
+      const config = makeConfigFile();
 
       writeNotecoveConfig(tempDir, config);
       process.chdir(tempDir);
 
       const result = getConfigOrFail();
 
-      expect(result.config).toEqual(config);
+      expect(result.config.projectSlugPrefix).toBe('TEST');
       expect(result.path).toBe(path.join(tempDir, '.notecove'));
     });
 

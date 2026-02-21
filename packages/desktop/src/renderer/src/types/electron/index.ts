@@ -95,6 +95,10 @@ export type {
   CLIUninstallResult,
   CLIConfig,
   CLIAuthorization,
+  CLIAccessScope,
+  ProjectAccess,
+  StorageAccess,
+  FolderAccessConfig,
   CLIAuthRequest,
 } from './cli-types';
 

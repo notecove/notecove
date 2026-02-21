@@ -65,14 +65,48 @@ export interface CLIConfig {
 }
 
 /**
+ * CLI project access
+ */
+export interface ProjectAccess {
+  mode: 'all' | 'allowlist';
+  allowedSlugs: string[];
+}
+
+/**
+ * CLI folder access config
+ */
+export interface FolderAccessConfig {
+  mode: 'all' | 'allowlist';
+  allowedFolderIds: string[];
+  inheritSubfolders: boolean;
+}
+
+/**
+ * CLI storage access
+ */
+export interface StorageAccess {
+  mode: 'none' | 'sd-scoped' | 'folder-scoped' | 'all';
+  allowedSdIds?: string[];
+  folderAccess?: FolderAccessConfig;
+}
+
+/**
+ * CLI access scope
+ */
+export interface CLIAccessScope {
+  projects: ProjectAccess;
+  storage: StorageAccess;
+}
+
+/**
  * CLI authorization
  */
 export interface CLIAuthorization {
-  projectSlugPrefix: string;
+  version: 2;
+  scope: CLIAccessScope;
   cwd: string;
   sharedSecret: string;
   createdAt: number;
-  allowedFolders?: string[];
 }
 
 /**

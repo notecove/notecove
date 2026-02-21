@@ -25,7 +25,16 @@ describe('folder create command', () => {
     };
 
     (utils.getConfigOrFail as jest.Mock).mockReturnValue({
-      config: { projectSlugPrefix: 'TEST', sharedSecret: 'secret' },
+      config: {
+        version: 2,
+        profileId: 'test',
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['TEST'] },
+          storage: { mode: 'none' },
+        },
+        sharedSecret: 'secret',
+        projectSlugPrefix: 'TEST',
+      },
       path: '/path/to/.notecove',
     });
     (utils.getClient as jest.Mock).mockResolvedValue(mockClient);

@@ -1,13 +1,44 @@
 /**
- * Configuration for Notecove CLI stored in .notecove file
+ * CLI access scope - mirrors server-side CLIAccessScope
  */
-export interface NotecoveConfig {
-  /** Profile ID to connect to */
+export interface CLIProjectAccess {
+  mode: 'all' | 'allowlist';
+  allowedSlugs: string[];
+}
+
+export interface CLIFolderAccessConfig {
+  mode: 'all' | 'allowlist';
+  allowedFolderIds: string[];
+  inheritSubfolders: boolean;
+}
+
+export interface CLIStorageAccess {
+  mode: 'none' | 'sd-scoped' | 'folder-scoped' | 'all';
+  allowedSdIds?: string[];
+  folderAccess?: CLIFolderAccessConfig;
+}
+
+export interface CLIAccessScope {
+  projects: CLIProjectAccess;
+  storage: CLIStorageAccess;
+}
+
+/**
+ * On-disk format for .notecove config file (v2)
+ */
+export interface NotecoveConfigFile {
+  version: 2;
   profileId: string;
-  /** Project slug prefix for task IDs (e.g., "PROJ" for PROJ-123) */
-  projectSlugPrefix: string;
-  /** Shared secret for authentication */
+  scope: CLIAccessScope;
   sharedSecret: string;
-  /** Optional instance ID override (useful for multiple instances) */
   instanceId?: string;
+}
+
+/**
+ * In-memory configuration with computed convenience fields.
+ * `projectSlugPrefix` is derived from scope for backward compatibility.
+ */
+export interface NotecoveConfig extends NotecoveConfigFile {
+  /** Derived from scope - first/only project slug, or empty for 'all' mode */
+  projectSlugPrefix: string;
 }

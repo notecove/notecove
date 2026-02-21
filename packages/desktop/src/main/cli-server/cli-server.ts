@@ -150,8 +150,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     if (process.env['NODE_ENV'] === 'test' && secret === 'test-secret') {
       // Create a mock authorization for test mode
       request.cliAuth = {
+        version: 2,
+        scope: {
+          projects: { mode: 'all', allowedSlugs: [] },
+          storage: { mode: 'all' },
+        },
         sharedSecret: 'test-secret',
-        projectSlugPrefix: 'TEST',
         cwd: process.cwd(),
         createdAt: Date.now(),
       };

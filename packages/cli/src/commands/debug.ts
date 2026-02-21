@@ -27,7 +27,27 @@ export const debugCommand = new Command('debug')
     console.log(chalk.green('  ✓ Config file found'));
     console.log(chalk.dim(`    Path: ${configResult.path}`));
     console.log(chalk.dim(`    Profile ID: ${configResult.config.profileId}`));
-    console.log(chalk.dim(`    Project: ${configResult.config.projectSlugPrefix}`));
+
+    // Show scope details
+    const { scope } = configResult.config;
+    if (scope.projects.mode === 'all') {
+      console.log(chalk.dim(`    Projects: all`));
+    } else {
+      console.log(chalk.dim(`    Projects: ${scope.projects.allowedSlugs.join(', ')}`));
+    }
+    if (scope.storage.mode !== 'none') {
+      console.log(chalk.dim(`    Notes access: ${scope.storage.mode}`));
+      if (scope.storage.allowedSdIds) {
+        console.log(chalk.dim(`    SDs: ${scope.storage.allowedSdIds.join(', ')}`));
+      }
+      if (scope.storage.folderAccess) {
+        console.log(
+          chalk.dim(`    Folders: ${scope.storage.folderAccess.allowedFolderIds.join(', ')}`)
+        );
+      }
+    } else {
+      console.log(chalk.dim(`    Notes access: none`));
+    }
 
     // Check file permissions
     try {

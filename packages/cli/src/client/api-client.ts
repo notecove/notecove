@@ -1,5 +1,5 @@
 import http from 'http';
-import type { NotecoveConfig } from '../config/types.js';
+import type { NotecoveConfig, CLIAccessScope } from '../config/types.js';
 import type { TaskResponse, CommentThreadResponse, ProjectResponse } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
 
@@ -70,6 +70,7 @@ export class APIClient {
   async requestCLIAccess(params: {
     projectSlugPrefix: string;
     cwd: string;
+    scope?: CLIAccessScope;
   }): Promise<{ approved: boolean; sharedSecret?: string }> {
     return this.request<{ approved: boolean; sharedSecret?: string }>('POST', '/cli/auth', params);
   }
