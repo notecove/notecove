@@ -41,6 +41,8 @@ const mockTask: TaskCache = {
   isTerminal: false,
   typeName: 'Bug',
   childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
   projectSlugPrefix: 'TEST',
 };

@@ -11,7 +11,13 @@ import type { TaskPriority } from '../types/task-types.js';
  * Filter criteria for custom Kanban columns
  */
 /** Task depth classification for hierarchy filtering */
-export type TaskDepthFilter = 'root' | 'leaf' | 'parent' | 'has-parent';
+export type TaskDepthFilter =
+  | 'root'
+  | 'leaf'
+  | 'parent'
+  | 'has-parent'
+  | 'has-grandchildren'
+  | 'has-great-grandchildren';
 
 export interface KanbanColumnFilter {
   /** Tasks must be in one of these states (OR) */
@@ -39,6 +45,8 @@ export interface FilterableTask {
   isTerminal: boolean;
   parentTaskId?: string | null;
   childCount?: number;
+  hasGrandchildren?: boolean;
+  hasGreatGrandchildren?: boolean;
 }
 
 /**
@@ -144,6 +152,10 @@ export function matchesFilter(
           return (task.childCount ?? 0) > 0;
         case 'has-parent':
           return !!task.parentTaskId;
+        case 'has-grandchildren':
+          return task.hasGrandchildren === true;
+        case 'has-great-grandchildren':
+          return task.hasGreatGrandchildren === true;
         default:
           return false;
       }

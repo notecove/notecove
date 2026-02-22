@@ -28,6 +28,8 @@ export interface TaskCache {
   isTerminal: boolean;
   typeName: string | null;
   childCount: number;
+  hasGrandchildren: boolean;
+  hasGreatGrandchildren: boolean;
   hasUncompletedBlockers: boolean;
   projectSlugPrefix: string;
 }

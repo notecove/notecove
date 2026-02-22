@@ -42,6 +42,8 @@ describe('NotesListPanel - Task Integration', () => {
     isTerminal: false,
     typeName: 'Bug',
     childCount: 0,
+    hasGrandchildren: false,
+    hasGreatGrandchildren: false,
     hasUncompletedBlockers: false,
     projectSlugPrefix: 'TEST',
   };

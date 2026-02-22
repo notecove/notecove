@@ -26,6 +26,8 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   color: null,
   hasUncompletedBlockers: false,
   childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
   modified: Date.now(),
   created: Date.now(),
   deleted: false,

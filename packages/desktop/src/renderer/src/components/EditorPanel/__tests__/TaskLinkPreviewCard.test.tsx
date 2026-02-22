@@ -32,6 +32,8 @@ const mockTask = {
   isTerminal: false,
   typeName: 'Feature',
   childCount: 3,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
   projectSlugPrefix: 'auth',
 };

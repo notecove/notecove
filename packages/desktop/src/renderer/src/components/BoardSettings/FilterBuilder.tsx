@@ -29,9 +29,11 @@ import { parseFilter, serializeFilter, isFilterEmpty } from '@notecove/shared';
 // Depth labels for display
 const DEPTH_OPTIONS: Array<{ value: TaskDepthFilter; label: string }> = [
   { value: 'root', label: 'Top-level (no parent)' },
+  { value: 'has-parent', label: 'Has parent' },
   { value: 'leaf', label: 'Leaf (no children)' },
   { value: 'parent', label: 'Has children' },
-  { value: 'has-parent', label: 'Has parent' },
+  { value: 'has-grandchildren', label: 'Has grandchildren' },
+  { value: 'has-great-grandchildren', label: 'Has great-grandchildren' },
 ];
 
 // Priority labels for display

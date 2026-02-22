@@ -51,6 +51,10 @@ export interface TaskCache extends Task {
   typeName: string | null;
   /** Number of child tasks */
   childCount: number;
+  /** Whether any child tasks themselves have children */
+  hasGrandchildren: boolean;
+  /** Whether any grandchild tasks themselves have children */
+  hasGreatGrandchildren: boolean;
   /** Whether task has uncompleted blockers */
   hasUncompletedBlockers: boolean;
   /** Total number of blocking tasks */
@@ -133,6 +137,8 @@ interface TaskRow {
   is_terminal: number;
   type_name: string | null;
   child_count: number;
+  has_grandchildren: number;
+  has_great_grandchildren: number;
   uncompleted_blocker_count: number;
   blocker_count: number;
   discovered_from_count: number;
@@ -872,6 +878,8 @@ export class TaskRepository {
         ps.is_terminal,
         pt.name as type_name,
         (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
+        EXISTS(SELECT 1 FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id)) as has_grandchildren,
+        EXISTS(SELECT 1 FROM tasks ggc WHERE ggc.parent_task_id IN (SELECT gc.note_id FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id))) as has_great_grandchildren,
         (SELECT COUNT(*) FROM task_relationships tr
          JOIN tasks bt ON tr.related_task_id = bt.note_id
          JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id
@@ -981,6 +989,8 @@ export class TaskRepository {
         ps.is_terminal,
         pt.name as type_name,
         (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
+        EXISTS(SELECT 1 FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id)) as has_grandchildren,
+        EXISTS(SELECT 1 FROM tasks ggc WHERE ggc.parent_task_id IN (SELECT gc.note_id FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id))) as has_great_grandchildren,
         (SELECT COUNT(*) FROM task_relationships tr
          JOIN tasks bt ON tr.related_task_id = bt.note_id
          JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id
@@ -1694,6 +1704,8 @@ export class TaskRepository {
         ps.is_terminal,
         pt.name as type_name,
         (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
+        EXISTS(SELECT 1 FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id)) as has_grandchildren,
+        EXISTS(SELECT 1 FROM tasks ggc WHERE ggc.parent_task_id IN (SELECT gc.note_id FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id))) as has_great_grandchildren,
         (SELECT COUNT(*) FROM task_relationships tr
          JOIN tasks bt ON tr.related_task_id = bt.note_id
          JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id
@@ -1822,6 +1834,8 @@ export class TaskRepository {
       isTerminal: row.is_terminal === 1,
       typeName: row.type_name,
       childCount: row.child_count,
+      hasGrandchildren: row.has_grandchildren === 1,
+      hasGreatGrandchildren: row.has_great_grandchildren === 1,
       hasUncompletedBlockers: row.uncompleted_blocker_count > 0,
       blockerCount: row.blocker_count,
       discoveredFromCount: row.discovered_from_count,

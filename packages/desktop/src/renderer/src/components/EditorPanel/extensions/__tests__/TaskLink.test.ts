@@ -33,6 +33,8 @@ const TEST_TASK = {
   isTerminal: false,
   typeName: null,
   childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
   projectSlugPrefix: 'myproj',
 };

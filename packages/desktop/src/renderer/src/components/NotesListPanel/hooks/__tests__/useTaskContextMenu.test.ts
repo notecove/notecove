@@ -47,6 +47,8 @@ function mockTask(id: string, overrides: Partial<TaskCache> = {}): TaskCache {
     color: null,
     hasUncompletedBlockers: false,
     childCount: 0,
+    hasGrandchildren: false,
+    hasGreatGrandchildren: false,
     folderId: null,
     parentTaskId: null,
     pinned: false,

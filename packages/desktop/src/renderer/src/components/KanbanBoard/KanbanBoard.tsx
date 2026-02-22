@@ -213,6 +213,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           isTerminal: state?.isTerminal ?? false,
           parentTaskId: task.parentTaskId,
           childCount: task.childCount,
+          hasGrandchildren: task.hasGrandchildren,
+          hasGreatGrandchildren: task.hasGreatGrandchildren,
         };
 
         // Find the best matching column (most criteria matched)

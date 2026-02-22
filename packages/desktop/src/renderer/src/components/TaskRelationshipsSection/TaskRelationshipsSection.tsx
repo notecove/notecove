@@ -128,6 +128,9 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
     }
   }, [taskId]);
 
+  // Set of all direct child IDs so NestedTaskLink can avoid showing duplicates
+  const childIds = useMemo(() => new Set(children.map((c) => c.id)), [children]);
+
   // Exclude self and current parent from parent picker
   const excludeFromParentPicker = useMemo(() => {
     const excluded = new Set<string>([taskId]);
@@ -195,6 +198,7 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
             task={child}
             {...(onTaskClick && { onClick: () => onTaskClick(child.id) })}
             {...(onTaskClick && { onTaskClick })}
+            siblingIds={childIds}
           />
         ))}
       </RelationshipGroup>
