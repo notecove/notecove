@@ -588,6 +588,7 @@ export interface OEmbedFetchCache {
  * - v17: Added task_sync_state table for CRDT sync state tracking of tasks
  * - v18: Added emoji preference columns to users table (emoji_recently_used, emoji_skin_tone_preference, emoji_animations_disabled)
  * - v24: Added purged column to projects table for permanent project deletion
+ * - v25: Added note_task_links table for tracking task references in notes
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -595,7 +596,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 25;
 
 /**
  * SQL schema definitions
@@ -714,6 +715,23 @@ export const SCHEMA_SQL = {
 
     CREATE INDEX IF NOT EXISTS idx_note_links_source ON note_links(source_note_id);
     CREATE INDEX IF NOT EXISTS idx_note_links_target ON note_links(target_note_id);
+  `,
+
+  /**
+   * Note-Task Links table
+   * Tracks links from notes to tasks (task references within note content)
+   */
+  noteTaskLinks: `
+    CREATE TABLE IF NOT EXISTS note_task_links (
+      source_note_id TEXT NOT NULL,
+      target_task_id TEXT NOT NULL,
+      PRIMARY KEY (source_note_id, target_task_id),
+      FOREIGN KEY (source_note_id) REFERENCES notes(id) ON DELETE CASCADE,
+      FOREIGN KEY (target_task_id) REFERENCES tasks(note_id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_note_task_links_source ON note_task_links(source_note_id);
+    CREATE INDEX IF NOT EXISTS idx_note_task_links_target ON note_task_links(target_task_id);
   `,
 
   /**

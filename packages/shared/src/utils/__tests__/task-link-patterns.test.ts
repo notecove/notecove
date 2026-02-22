@@ -1,10 +1,10 @@
 /**
  * Tests for Task Link Pattern Utilities
  *
- * Task links use the syntax [[T:PROJECT-abc]] where:
+ * Task links use the syntax [[T:taskId|Title Text]] where:
  * - T: is a prefix to distinguish from note links
- * - PROJECT is the project slug prefix (1-10 lowercase alphanumeric/underscore)
- * - abc is the partial task ID (base32 or base64url characters)
+ * - taskId is the full task ID (26-char Base32 or 22-char legacy Base64)
+ * - Title Text is the task title at time of insertion (fallback for deleted tasks)
  */
 
 import {
@@ -12,162 +12,202 @@ import {
   parseTaskLink,
   isTaskLink,
   formatTaskLinkSyntax,
+  extractTaskLinks,
 } from '../task-link-patterns.js';
 
+// Example IDs for testing
+const BASE32_ID = '7zjn42r72k7cgzy589m7jy7f7f'; // 26 chars
+const BASE64_ID = 'VQ6EAOKbQdSnFkRmVUQAAA'; // 22 chars (legacy)
+const SHORT_ID = 'abc123def456ghi789jkl'; // Not a valid full ID
+
 describe('TASK_LINK_PATTERN', () => {
-  it('should match basic task link syntax', () => {
-    const text = 'Check out [[T:myproj-abc]]';
+  it('should match task link with full Base32 ID and title', () => {
+    const text = `Check out [[T:${BASE32_ID}|Fix login bug]]`;
     const matches = text.match(TASK_LINK_PATTERN);
     expect(matches).not.toBeNull();
-    expect(matches![0]).toBe('[[T:myproj-abc]]');
+    expect(matches![0]).toBe(`[[T:${BASE32_ID}|Fix login bug]]`);
   });
 
-  it('should match task link with longer partial ID', () => {
-    const text = '[[T:proj-abcdefgh]]';
+  it('should match task link with legacy Base64 ID and title', () => {
+    const text = `See [[T:${BASE64_ID}|Update dashboard]]`;
     const matches = text.match(TASK_LINK_PATTERN);
     expect(matches).not.toBeNull();
-    expect(matches![0]).toBe('[[T:proj-abcdefgh]]');
-  });
-
-  it('should match task link with full ID (colon separator)', () => {
-    const text = '[[T:myproj-abc:defghijklmnopqrstuvwxy]]';
-    const matches = text.match(TASK_LINK_PATTERN);
-    expect(matches).not.toBeNull();
-    expect(matches![0]).toBe('[[T:myproj-abc:defghijklmnopqrstuvwxy]]');
+    expect(matches![0]).toBe(`[[T:${BASE64_ID}|Update dashboard]]`);
   });
 
   it('should match multiple task links in text', () => {
-    const text = 'See [[T:proj-abc]] and [[T:other-xyz]]';
+    const text = `See [[T:${BASE32_ID}|Task One]] and [[T:${BASE64_ID}|Task Two]]`;
     const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
     const matches = [...text.matchAll(regex)];
     expect(matches).toHaveLength(2);
-    expect(matches[0][0]).toBe('[[T:proj-abc]]');
-    expect(matches[1][0]).toBe('[[T:other-xyz]]');
-  });
-
-  it('should match task link with underscore in project prefix', () => {
-    const text = '[[T:my_proj-abc]]';
-    const matches = text.match(TASK_LINK_PATTERN);
-    expect(matches).not.toBeNull();
-    expect(matches![0]).toBe('[[T:my_proj-abc]]');
-  });
-
-  it('should match task link with numbers in project prefix', () => {
-    const text = '[[T:proj2-abc]]';
-    const matches = text.match(TASK_LINK_PATTERN);
-    expect(matches).not.toBeNull();
-    expect(matches![0]).toBe('[[T:proj2-abc]]');
+    expect(matches[0][0]).toBe(`[[T:${BASE32_ID}|Task One]]`);
+    expect(matches[1][0]).toBe(`[[T:${BASE64_ID}|Task Two]]`);
   });
 
   it('should be case-insensitive for T: prefix', () => {
-    const text1 = '[[T:proj-abc]]';
-    const text2 = '[[t:proj-abc]]';
+    const text1 = `[[T:${BASE32_ID}|My Task]]`;
+    const text2 = `[[t:${BASE32_ID}|My Task]]`;
     expect(text1.match(TASK_LINK_PATTERN)).not.toBeNull();
     expect(text2.match(TASK_LINK_PATTERN)).not.toBeNull();
   });
 
+  it('should match task link with pipe character in title', () => {
+    const text = `[[T:${BASE32_ID}|Fix A | B issue]]`;
+    const matches = text.match(TASK_LINK_PATTERN);
+    expect(matches).not.toBeNull();
+    expect(matches![0]).toBe(`[[T:${BASE32_ID}|Fix A | B issue]]`);
+  });
+
   it('should NOT match inter-note links (no T: prefix)', () => {
-    const text = '[[550e8400-e29b-41d4-a716-446655440000]]';
+    const text = '[[550e8400-e29b-41d4-a716-446655440000|My Note]]';
     const matches = text.match(TASK_LINK_PATTERN);
     expect(matches).toBeNull();
   });
 
-  it('should NOT match malformed task links', () => {
-    // Missing T: prefix
-    expect('[[proj-abc]]'.match(TASK_LINK_PATTERN)).toBeNull();
-    // Missing project prefix
-    expect('[[T:abc]]'.match(TASK_LINK_PATTERN)).toBeNull();
-    // Missing closing brackets
-    expect('[[T:proj-abc'.match(TASK_LINK_PATTERN)).toBeNull();
-    // Extra characters
-    expect('[[T:proj-abc]]extra'.match(TASK_LINK_PATTERN)).not.toBeNull(); // This should still match the valid part
+  it('should NOT match old format without title', () => {
+    const text = `[[T:myproj-abc]]`;
+    const matches = text.match(TASK_LINK_PATTERN);
+    expect(matches).toBeNull();
   });
 
-  it('should NOT match if project prefix is too long (>10 chars)', () => {
-    const text = '[[T:verylongprefix-abc]]'; // 14 chars before dash
+  it('should NOT match if missing title after pipe', () => {
+    const text = `[[T:${BASE32_ID}|]]`;
     const matches = text.match(TASK_LINK_PATTERN);
     expect(matches).toBeNull();
   });
 });
 
 describe('parseTaskLink', () => {
-  it('should parse basic task link', () => {
-    const result = parseTaskLink('[[T:myproj-abc]]');
+  it('should parse task link with Base32 ID and title', () => {
+    const result = parseTaskLink(`[[T:${BASE32_ID}|Fix login bug]]`);
     expect(result).not.toBeNull();
-    expect(result!.projectSlugPrefix).toBe('myproj');
-    expect(result!.partialId).toBe('abc');
-    expect(result!.isComplete).toBe(false);
+    expect(result!.taskId).toBe(BASE32_ID);
+    expect(result!.title).toBe('Fix login bug');
   });
 
-  it('should parse task link with full ID', () => {
-    const result = parseTaskLink('[[T:proj-abc:defghijklmnopqrstuvwxy]]');
+  it('should parse task link with legacy Base64 ID', () => {
+    const result = parseTaskLink(`[[T:${BASE64_ID}|Update dashboard]]`);
     expect(result).not.toBeNull();
-    expect(result!.projectSlugPrefix).toBe('proj');
-    expect(result!.partialId).toBe('abcdefghijklmnopqrstuvwxy');
-  });
-
-  it('should normalize project prefix to lowercase', () => {
-    const result = parseTaskLink('[[T:MyProj-abc]]');
-    expect(result).not.toBeNull();
-    expect(result!.projectSlugPrefix).toBe('myproj');
+    expect(result!.taskId).toBe(BASE64_ID);
+    expect(result!.title).toBe('Update dashboard');
   });
 
   it('should handle case-insensitive T: prefix', () => {
-    const result1 = parseTaskLink('[[T:proj-abc]]');
-    const result2 = parseTaskLink('[[t:proj-abc]]');
+    const result1 = parseTaskLink(`[[T:${BASE32_ID}|My Task]]`);
+    const result2 = parseTaskLink(`[[t:${BASE32_ID}|My Task]]`);
     expect(result1).not.toBeNull();
     expect(result2).not.toBeNull();
-    expect(result1!.projectSlugPrefix).toBe('proj');
-    expect(result2!.projectSlugPrefix).toBe('proj');
+    expect(result1!.taskId).toBe(BASE32_ID);
+    expect(result2!.taskId).toBe(BASE32_ID);
   });
 
-  it('should return null for invalid task link', () => {
-    expect(parseTaskLink('[[proj-abc]]')).toBeNull(); // Missing T:
+  it('should handle title with pipe character', () => {
+    const result = parseTaskLink(`[[T:${BASE32_ID}|Fix A | B issue]]`);
+    expect(result).not.toBeNull();
+    expect(result!.title).toBe('Fix A | B issue');
+  });
+
+  it('should handle title with special characters', () => {
+    const result = parseTaskLink(`[[T:${BASE32_ID}|Task: "fix" <bugs> & more!]]`);
+    expect(result).not.toBeNull();
+    expect(result!.title).toBe('Task: "fix" <bugs> & more!');
+  });
+
+  it('should preserve case of task ID', () => {
+    const result = parseTaskLink(`[[T:${BASE64_ID}|My Task]]`);
+    expect(result).not.toBeNull();
+    expect(result!.taskId).toBe(BASE64_ID);
+  });
+
+  it('should return null for old format (no title)', () => {
+    expect(parseTaskLink('[[T:myproj-abc]]')).toBeNull();
+  });
+
+  it('should return null for invalid input', () => {
+    expect(parseTaskLink('[[proj-abc]]')).toBeNull();
     expect(parseTaskLink('not a link')).toBeNull();
     expect(parseTaskLink('')).toBeNull();
-    expect(parseTaskLink('[[T:]]')).toBeNull(); // Empty slug
-  });
-
-  it('should return null for null/undefined input', () => {
     expect(parseTaskLink(null as unknown as string)).toBeNull();
     expect(parseTaskLink(undefined as unknown as string)).toBeNull();
   });
 
-  it('should preserve case of partial ID (base64url is case-sensitive)', () => {
-    const result = parseTaskLink('[[T:proj-AbCdEf]]');
-    expect(result).not.toBeNull();
-    expect(result!.partialId).toBe('AbCdEf');
+  it('should return null for empty title', () => {
+    expect(parseTaskLink(`[[T:${BASE32_ID}|]]`)).toBeNull();
   });
 });
 
 describe('isTaskLink', () => {
   it('should return true for valid task link syntax', () => {
-    expect(isTaskLink('[[T:proj-abc]]')).toBe(true);
-    expect(isTaskLink('[[t:proj-abc]]')).toBe(true);
-    expect(isTaskLink('[[T:my_proj-abc:def]]')).toBe(true);
+    expect(isTaskLink(`[[T:${BASE32_ID}|My Task]]`)).toBe(true);
+    expect(isTaskLink(`[[t:${BASE64_ID}|Another Task]]`)).toBe(true);
+  });
+
+  it('should return false for old format', () => {
+    expect(isTaskLink('[[T:proj-abc]]')).toBe(false);
   });
 
   it('should return false for non-task links', () => {
-    expect(isTaskLink('[[note-id]]')).toBe(false);
-    expect(isTaskLink('[[550e8400-e29b-41d4-a716-446655440000]]')).toBe(false);
+    expect(isTaskLink('[[note-id|title]]')).toBe(false);
     expect(isTaskLink('plain text')).toBe(false);
     expect(isTaskLink('')).toBe(false);
+  });
+
+  it('should handle whitespace around the link', () => {
+    expect(isTaskLink(`  [[T:${BASE32_ID}|My Task]]  `)).toBe(true);
   });
 });
 
 describe('formatTaskLinkSyntax', () => {
-  it('should format task link syntax from components', () => {
-    const result = formatTaskLinkSyntax('myproj', 'abc');
-    expect(result).toBe('[[T:myproj-abc]]');
+  it('should format task link with ID and title', () => {
+    const result = formatTaskLinkSyntax(BASE32_ID, 'Fix login bug');
+    expect(result).toBe(`[[T:${BASE32_ID}|Fix login bug]]`);
   });
 
-  it('should format with full ID including colon', () => {
-    const result = formatTaskLinkSyntax('proj', 'abc:defghijklmnop');
-    expect(result).toBe('[[T:proj-abc:defghijklmnop]]');
+  it('should format with legacy Base64 ID', () => {
+    const result = formatTaskLinkSyntax(BASE64_ID, 'My Task');
+    expect(result).toBe(`[[T:${BASE64_ID}|My Task]]`);
   });
 
-  it('should lowercase the project prefix', () => {
-    const result = formatTaskLinkSyntax('MyProj', 'abc');
-    expect(result).toBe('[[T:myproj-abc]]');
+  it('should preserve title with pipe characters', () => {
+    const result = formatTaskLinkSyntax(BASE32_ID, 'Fix A | B issue');
+    expect(result).toBe(`[[T:${BASE32_ID}|Fix A | B issue]]`);
+  });
+});
+
+describe('extractTaskLinks', () => {
+  it('should extract task IDs from text', () => {
+    const text = `See [[T:${BASE32_ID}|Fix bug]] for details`;
+    const result = extractTaskLinks(text);
+    expect(result).toEqual([BASE32_ID]);
+  });
+
+  it('should extract multiple unique task IDs', () => {
+    const text = `See [[T:${BASE32_ID}|Task 1]] and [[T:${BASE64_ID}|Task 2]]`;
+    const result = extractTaskLinks(text);
+    expect(result).toHaveLength(2);
+    expect(result).toContain(BASE32_ID);
+    expect(result).toContain(BASE64_ID);
+  });
+
+  it('should deduplicate task IDs', () => {
+    const text = `See [[T:${BASE32_ID}|Task]] and [[T:${BASE32_ID}|Same Task]]`;
+    const result = extractTaskLinks(text);
+    expect(result).toEqual([BASE32_ID]);
+  });
+
+  it('should not confuse note links with task links', () => {
+    const text = `[[${BASE32_ID}|My Note]] and [[T:${BASE32_ID}|My Task]]`;
+    const result = extractTaskLinks(text);
+    expect(result).toEqual([BASE32_ID]);
+  });
+
+  it('should return empty array for text with no task links', () => {
+    expect(extractTaskLinks('no links here')).toEqual([]);
+    expect(extractTaskLinks('')).toEqual([]);
+  });
+
+  it('should handle null/undefined input', () => {
+    expect(extractTaskLinks(null as unknown as string)).toEqual([]);
+    expect(extractTaskLinks(undefined as unknown as string)).toEqual([]);
   });
 });

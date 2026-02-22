@@ -19,7 +19,7 @@ import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { UUID } from '@notecove/shared';
 import { generateBase32Id, SyncDirectoryStructure, getShardedPath } from '@notecove/shared';
-import { extractTags, extractLinks } from '@notecove/shared';
+import { extractTags, extractLinks, extractTaskLinks } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import { NoteDeletionService } from '../../services/note-deletion-service.js';
 
@@ -319,6 +319,22 @@ function handleApplyUpdate(ctx: HandlerContext) {
           for (const linkId of linksToAdd) {
             console.log(`[IPC] Adding link ${noteId} -> ${linkId}`);
             await database.addLink(noteId, linkId);
+          }
+
+          // Extract and update task links
+          const taskLinks = extractTaskLinks(contentText);
+          const existingTaskLinks: UUID[] = await database.getTaskLinksFromNote(noteId);
+          const existingTaskLinksSet = new Set<UUID>(existingTaskLinks);
+          const newTaskLinksSet = new Set<UUID>(taskLinks);
+
+          const taskLinksToRemove = existingTaskLinks.filter((id) => !newTaskLinksSet.has(id));
+          const taskLinksToAdd = taskLinks.filter((id) => !existingTaskLinksSet.has(id));
+
+          for (const taskId of taskLinksToRemove) {
+            await database.removeTaskLink(noteId, taskId);
+          }
+          for (const taskId of taskLinksToAdd) {
+            await database.addTaskLink(noteId, taskId);
           }
         }
       }

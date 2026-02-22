@@ -1,7 +1,8 @@
 /**
  * Link Resolution Utility
  *
- * Resolves [[uuid]] inter-note links to [[title]] for display.
+ * Resolves [[id|embedded_title]] inter-note links for display.
+ * Prefers DB title (handles renames), falls back to embedded title when item not found/deleted.
  * Used when extracting titles and snippets for the notes list.
  */
 
@@ -22,15 +23,15 @@ export type NoteTitleResolver = (noteId: string) => Promise<string | null>;
 export type BatchNoteTitleResolver = (noteIds: string[]) => Promise<Map<string, string | null>>;
 
 /**
- * Resolve all [[uuid]] links in text to [[title]].
+ * Resolve all [[id|title]] links in text for display.
  *
- * - Replaces each [[uuid]] with [[title]] where title is looked up via resolver
- * - Broken links (deleted/non-existent) become [[deleted note]]
+ * - Replaces each [[id|embedded_title]] with [[db_title]] where db_title is looked up via resolver
+ * - If note is deleted/not found: uses the embedded title from the link as fallback
  * - Only resolves one level deep (doesn't recurse into resolved titles)
  *
- * @param text - Text containing [[uuid]] links
+ * @param text - Text containing [[id|title]] links
  * @param resolver - Function to look up note title by ID
- * @returns Text with links resolved to titles
+ * @returns Text with links resolved to display titles
  */
 export async function resolveLinks(text: string, resolver: NoteTitleResolver): Promise<string> {
   // Handle null/undefined input
@@ -55,21 +56,26 @@ export async function resolveLinks(text: string, resolver: NoteTitleResolver): P
   }
 
   // Resolve all titles in parallel
-  const titleMap = new Map<string, string>();
+  const titleMap = new Map<string, string | null>();
   await Promise.all(
     Array.from(linkIds).map(async (noteId) => {
       const title = await resolver(noteId);
-      titleMap.set(noteId, title ?? 'deleted note');
+      titleMap.set(noteId, title);
     })
   );
 
   // Replace all links with resolved titles
-  const result = text.replace(new RegExp(LINK_PATTERN.source, 'gi'), (_match, uuid: string) => {
-    // Only lowercase full UUIDs - compact UUIDs are case-sensitive
-    const normalizedId = isFullUuid(uuid) ? uuid.toLowerCase() : uuid;
-    const title = titleMap.get(normalizedId) ?? 'deleted note';
-    return `[[${title}]]`;
-  });
+  const result = text.replace(
+    new RegExp(LINK_PATTERN.source, 'gi'),
+    (_match, uuid: string, embeddedTitle: string) => {
+      // Only lowercase full UUIDs - compact UUIDs are case-sensitive
+      const normalizedId = isFullUuid(uuid) ? uuid.toLowerCase() : uuid;
+      const dbTitle = titleMap.get(normalizedId);
+      // Prefer DB title, fall back to embedded title
+      const displayTitle = dbTitle ?? embeddedTitle;
+      return `[[${displayTitle}]]`;
+    }
+  );
 
   return result;
 }
@@ -78,20 +84,25 @@ export async function resolveLinks(text: string, resolver: NoteTitleResolver): P
  * Resolve links in text using a pre-fetched title map.
  * This is a synchronous version used by resolveLinksBatched.
  *
- * @param text - Text containing [[uuid]] links
+ * @param text - Text containing [[id|title]] links
  * @param titleMap - Map of noteId → title (null for deleted notes)
- * @returns Text with links resolved to titles
+ * @returns Text with links resolved to display titles
  */
 function resolveLinksFast(text: string, titleMap: Map<string, string | null>): string {
   if (!text) {
     return '';
   }
 
-  const result = text.replace(new RegExp(LINK_PATTERN.source, 'gi'), (_match, uuid: string) => {
-    const normalizedId = isFullUuid(uuid) ? uuid.toLowerCase() : uuid;
-    const title = titleMap.get(normalizedId) ?? null;
-    return `[[${title ?? 'deleted note'}]]`;
-  });
+  const result = text.replace(
+    new RegExp(LINK_PATTERN.source, 'gi'),
+    (_match, uuid: string, embeddedTitle: string) => {
+      const normalizedId = isFullUuid(uuid) ? uuid.toLowerCase() : uuid;
+      const dbTitle = titleMap.get(normalizedId);
+      // Prefer DB title, fall back to embedded title
+      const displayTitle = dbTitle ?? embeddedTitle;
+      return `[[${displayTitle}]]`;
+    }
+  );
 
   return result;
 }
@@ -106,7 +117,7 @@ export interface ResolvableItem {
 }
 
 /**
- * Batch resolve [[uuid]] links in multiple items (e.g., search results).
+ * Batch resolve [[id|title]] links in multiple items (e.g., search results).
  *
  * This is more efficient than calling resolveLinks() on each item individually,
  * because it:

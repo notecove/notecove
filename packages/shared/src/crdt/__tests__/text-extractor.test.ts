@@ -198,6 +198,25 @@ describe('extractSnippet', () => {
     const snippet = extractSnippet(text, 200);
     expect(snippet).toBe('First line\nSecond line');
   });
+
+  it('should replace task links [[T:id|title]] with title text', () => {
+    const text = 'Title\nSee [[T:7zjn42r72k7cgzy589m7jy7f7f|Fix login bug]] for details';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('See Fix login bug for details');
+  });
+
+  it('should replace note links [[id|title]] with title text', () => {
+    const text = 'Title\nCheck [[550e8400-e29b-41d4-a716-446655440000|My Note]] out';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('Check My Note out');
+  });
+
+  it('should replace multiple links in snippet', () => {
+    const text =
+      'Title\n[[T:7zjn42r72k7cgzy589m7jy7f7f|Task A]] and [[550e8400-e29b-41d4-a716-446655440000|Note B]]';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('Task A and Note B');
+  });
 });
 
 describe('extractTextAndSnippet', () => {

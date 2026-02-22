@@ -19,12 +19,10 @@ export const TASK_LINK_CLICK_EVENT = 'task-link-click';
  * Custom event detail for task link click events
  */
 export interface TaskLinkClickEventDetail {
-  /** The task slug (e.g., "auth-abc") */
-  slug: string;
-  /** Project slug prefix */
-  projectSlugPrefix: string;
-  /** Partial task ID */
-  partialId: string;
+  /** The full task ID */
+  taskId: string;
+  /** The embedded title from the link syntax (fallback for deleted tasks) */
+  embeddedTitle: string;
   /** The clicked element */
   element: HTMLElement;
   /** Cached task data if available */
@@ -46,9 +44,8 @@ export function dispatchTaskLinkClick(detail: TaskLinkClickEventDetail): void {
  * State for the task link preview
  */
 interface TaskLinkPreviewState {
-  slug: string;
-  projectSlugPrefix: string;
-  partialId: string;
+  taskId: string;
+  embeddedTitle: string;
   element: HTMLElement;
   task: TaskCache | null;
   isLoading: boolean;
@@ -71,10 +68,10 @@ export function useTaskLinkPreview(options: UseTaskLinkPreviewOptions = {}): voi
   const handleTaskLinkClick = useCallback(
     (event: Event) => {
       const customEvent = event as CustomEvent<TaskLinkClickEventDetail>;
-      const { slug, projectSlugPrefix, partialId, element, task } = customEvent.detail;
+      const { taskId, embeddedTitle, element, task } = customEvent.detail;
 
       // If clicking the same link, close it
-      if (previewState?.slug === slug && popupRef.current) {
+      if (previewState?.taskId === taskId && popupRef.current) {
         popupRef.current.destroy();
         popupRef.current = null;
         setPreviewState(null);
@@ -89,9 +86,8 @@ export function useTaskLinkPreview(options: UseTaskLinkPreviewOptions = {}): voi
 
       // Set initial state
       setPreviewState({
-        slug,
-        projectSlugPrefix,
-        partialId,
+        taskId,
+        embeddedTitle,
         element,
         task,
         isLoading: !task,
@@ -99,32 +95,28 @@ export function useTaskLinkPreview(options: UseTaskLinkPreviewOptions = {}): voi
 
       // If we don't have task data, fetch it
       if (!task) {
-        void fetchTaskData(projectSlugPrefix, partialId, slug);
+        void fetchTaskData(taskId);
       }
     },
     [previewState]
   );
 
   // Fetch task data if not cached
-  const fetchTaskData = async (
-    projectSlugPrefix: string,
-    partialId: string,
-    slug: string
-  ): Promise<void> => {
+  const fetchTaskData = async (taskId: string): Promise<void> => {
     try {
-      const result = await window.electronAPI.task.getBySlug(projectSlugPrefix, partialId);
+      const task = await window.electronAPI.task.get(taskId);
       setPreviewState((prev) => {
-        if (prev?.slug !== slug) return prev;
+        if (prev?.taskId !== taskId) return prev;
         return {
           ...prev,
-          task: result?.task ?? null,
+          task: task ?? null,
           isLoading: false,
         };
       });
     } catch (error) {
       console.error('[TaskLinkPreview] Failed to fetch task:', error);
       setPreviewState((prev) => {
-        if (prev?.slug !== slug) return prev;
+        if (prev?.taskId !== taskId) return prev;
         return {
           ...prev,
           task: null,
@@ -207,7 +199,12 @@ export function useTaskLinkPreview(options: UseTaskLinkPreviewOptions = {}): voi
       return;
     }
 
-    const { slug, element, task, isLoading } = previewState;
+    const { element, task, isLoading } = previewState;
+
+    // Build slug for display
+    const slug = task
+      ? `${task.projectSlugPrefix}-${previewState.taskId.substring(0, 3)}`
+      : previewState.embeddedTitle;
 
     // Create a container for the React component
     const container = document.createElement('div');

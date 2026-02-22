@@ -2,47 +2,73 @@
  * Inter-Note Link Extraction Utilities
  *
  * Extracts inter-note links from note content.
- * Pattern: [[note-id]] where note-id is a UUID (full, compact, or Base32 format)
- * Also supports: [[note-id#heading-slug]] for linking to headings
- * And: [[#heading-slug]] for same-note heading links
+ * Pattern: [[note-id|title]] where note-id is a UUID (full, compact, or Base32 format)
+ * Also supports: [[note-id#heading-id|title]] for linking to headings
+ * And: [[#heading-id|title]] for same-note heading links
  *
- * Links are stored as note IDs internally, but displayed with note titles in the UI.
+ * The title after the pipe is a snapshot at insertion time, used as fallback for deleted items.
+ * Links are stored with embedded titles but displayed with live DB titles in the UI.
  */
 
 import type { UUID } from '../types.js';
 import { normalizeNoteId } from './id-utils.js';
 
 /**
- * Regex pattern for matching inter-note links (backward compatible, no heading support)
- * Pattern: [[ followed by a UUID (full or compact), followed by ]]
- *
- * Supports two formats:
- * - Full UUID: 8-4-4-4-12 hexadecimal characters (36 chars with dashes)
- *   Example: [[550e8400-e29b-41d4-a716-446655440000]]
- * - Compact UUID: 22 base64url characters (A-Za-z0-9_-)
- *   Example: [[VQ6EAOKbQdSnFkRmVUQAAA]]
+ * ID pattern components (reused across regexes)
+ * Matches: full UUID (36 chars), Base32 (26 chars), or compact UUID (22 chars)
  */
-export const LINK_PATTERN =
-  /\[\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})\]\]/gi;
+const ID_PATTERN =
+  '(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})';
 
 /**
- * Regex pattern for matching inter-note links with optional heading support
+ * Heading ID pattern: h_XXXXXXXX (8 base64url characters after prefix)
+ */
+const HEADING_PATTERN = 'h_[A-Za-z0-9_-]{8}';
+
+/**
+ * Title pattern: one or more characters that aren't ]] (handles pipes in titles)
+ * Uses the same approach as task links: [^\]]+(?:\][^\]])* matches everything
+ * up to ]] while allowing single ] characters within the title.
+ */
+const TITLE_PATTERN = '[^\\]]+(?:\\][^\\]])*';
+
+/**
+ * Regex pattern for matching inter-note links with title.
+ * Pattern: [[id|title]]
+ *
+ * Supports three ID formats:
+ * - Full UUID: 8-4-4-4-12 hexadecimal characters (36 chars with dashes)
+ * - Base32 ID: 26 lowercase alphanumeric chars
+ * - Compact UUID: 22 base64url characters
+ *
+ * Requires |title segment (no backward compat with old [[id]] format).
+ * Title is everything after the first | up to ]].
+ *
+ * Negative lookbehind (?<![Tt]:) prevents matching task links [[T:id|title]].
+ *
+ * Capture groups:
+ * - Group 1: Note ID
+ * - Group 2: Title text
+ */
+export const LINK_PATTERN = new RegExp(
+  `\\[\\[(?<![Tt]:)(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
+  'gi'
+);
+
+/**
+ * Regex pattern for matching inter-note links with optional heading and required title.
  *
  * Supports these formats:
- * - [[note-id]] - link to note (group 1: note-id, group 2: undefined)
- * - [[note-id#heading-id]] - link to heading (group 1: note-id, group 2: heading-id)
- * - [[#heading-id]] - same-note heading link (group 1: undefined, group 2: heading-id)
+ * - [[note-id|title]] - link to note (group 1: note-id, group 3: title)
+ * - [[note-id#heading-id|title]] - link to heading (group 1: note-id, group 2: heading-id, group 3: title)
+ * - [[#heading-id|title]] - same-note heading link (group 2: heading-id, group 3: title)
  *
- * Note ID formats (order matters - longer patterns first):
- * - Full UUID: 36 chars with dashes (e.g., 550e8400-e29b-41d4-a716-446655440000)
- * - Base32 ID: 26 chars Crockford Base32 (e.g., 7zjn42r72k7cgzy589m7jy7f7f)
- * - Compact UUID: 22 chars base64url (e.g., VQ6EAOKbQdSnFkRmVUQAAA)
- *
- * Heading IDs: short UUIDs using base64url characters (A-Za-z0-9_-)
- * Format: h_XXXXXXXX (8 chars after prefix)
+ * All require |title segment.
  */
-export const LINK_WITH_HEADING_PATTERN =
-  /\[\[(?:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22}))?(?:#(h_[A-Za-z0-9_-]{8}))?\]\]/gi;
+export const LINK_WITH_HEADING_PATTERN = new RegExp(
+  `\\[\\[(?:(${ID_PATTERN}))?(?:#(${HEADING_PATTERN}))?\\|(${TITLE_PATTERN})\\]\\]`,
+  'gi'
+);
 
 /**
  * Check if a string is a full UUID format (36 chars with dashes)
@@ -57,12 +83,13 @@ function isFullUuidFormat(id: string): boolean {
 export interface ParsedLink {
   noteId: string | null;
   headingId: string | null;
+  title: string;
 }
 
 /**
  * Parse a link string into its components
- * @param linkText The full link text including brackets, e.g., "[[note-id#h_abc12xyz]]"
- * @returns ParsedLink with noteId and headingId, or null if invalid
+ * @param linkText The full link text including brackets, e.g., "[[note-id|title]]" or "[[note-id#h_abc12xyz|title]]"
+ * @returns ParsedLink with noteId, headingId, and title, or null if invalid
  */
 export function parseLink(linkText: string): ParsedLink | null {
   if (!linkText || typeof linkText !== 'string') {
@@ -78,9 +105,13 @@ export function parseLink(linkText: string): ParsedLink | null {
 
   const noteId = match[1];
   const headingId = match[2];
+  const title = match[3];
 
-  // Must have at least a note ID or a heading ID
+  // Must have at least a note ID or a heading ID, and must have title
   if (!noteId && !headingId) {
+    return null;
+  }
+  if (!title) {
     return null;
   }
 
@@ -93,6 +124,7 @@ export function parseLink(linkText: string): ParsedLink | null {
   return {
     noteId: normalizedNoteId,
     headingId: normalizedHeadingId,
+    title,
   };
 }
 
@@ -109,7 +141,7 @@ export function extractHeadingFromLink(linkText: string): string | null {
 /**
  * Check if a link is a same-note heading link (no note ID)
  * @param linkText The full link text including brackets
- * @returns true if this is a same-note link like [[#h_abc12xyz]]
+ * @returns true if this is a same-note link like [[#h_abc12xyz|title]]
  */
 export function isSameNoteLink(linkText: string): boolean {
   const parsed = parseLink(linkText);
@@ -132,7 +164,7 @@ export function extractLinks(text: string): UUID[] {
 
   let match;
   while ((match = regex.exec(text)) !== null) {
-    // Extract the UUID from the capture group (match[1])
+    // Extract the ID from the capture group (match[1])
     const id = match[1];
     if (!id) continue;
     // Normalize full UUIDs to lowercase for consistency

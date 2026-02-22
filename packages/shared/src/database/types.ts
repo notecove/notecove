@@ -328,6 +328,37 @@ export interface LinkOperations {
 }
 
 /**
+ * Note-to-task link operations
+ */
+export interface TaskLinkOperations {
+  /**
+   * Add a link from a note to a task
+   * @returns true if link was added, false if target task doesn't exist
+   */
+  addTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<boolean>;
+
+  /**
+   * Remove a link from a note to a task
+   */
+  removeTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<void>;
+
+  /**
+   * Get all task IDs linked from a note (outgoing task links)
+   */
+  getTaskLinksFromNote(sourceNoteId: UUID): Promise<UUID[]>;
+
+  /**
+   * Get all note IDs that link to a task (incoming references)
+   */
+  getNotesLinkingToTask(targetTaskId: UUID): Promise<UUID[]>;
+
+  /**
+   * Remove all task links from a note
+   */
+  removeAllTaskLinksFromNote(noteId: UUID): Promise<void>;
+}
+
+/**
  * App state operations
  */
 export interface AppStateOperations {
@@ -825,6 +856,7 @@ export interface Database
     FolderCacheOperations,
     TagOperations,
     LinkOperations,
+    TaskLinkOperations,
     AppStateOperations,
     UserOperations,
     StorageDirOperations,

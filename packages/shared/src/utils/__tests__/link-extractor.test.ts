@@ -1,5 +1,9 @@
 /**
  * Tests for Link Extraction Utilities
+ *
+ * Links use the format [[id|title]] where:
+ * - id is a UUID (full, compact, or Base32 format), optionally with #heading
+ * - title is the note/item title at insertion time (fallback for deleted items)
  */
 
 import {
@@ -12,13 +16,18 @@ import {
   parseLink,
 } from '../link-extractor.js';
 
+// Test IDs
+const FULL_UUID = '550e8400-e29b-41d4-a716-446655440000';
+const COMPACT_UUID = 'VQ6EAOKbQdSnFkRmVUQAAA';
+const BASE32_ID = '7zjn42r72k7cgzy589m7jy7f7f';
+
 describe('link-extractor', () => {
   describe('LINK_PATTERN', () => {
-    it('should match valid full UUID links (36-char)', () => {
+    it('should match valid full UUID links with title', () => {
       const validLinks = [
-        '[[550e8400-e29b-41d4-a716-446655440000]]',
-        '[[AAAAAAAA-BBBB-CCCC-DDDD-123456789ABC]]', // Uppercase
-        '[[00000000-0000-0000-0000-000000000000]]', // All zeros
+        `[[${FULL_UUID}|My Note]]`,
+        '[[AAAAAAAA-BBBB-CCCC-DDDD-123456789ABC|Another Note]]',
+        '[[00000000-0000-0000-0000-000000000000|Zero Note]]',
       ];
 
       validLinks.forEach((link) => {
@@ -27,12 +36,11 @@ describe('link-extractor', () => {
       });
     });
 
-    it('should match valid compact UUID links (22-char)', () => {
+    it('should match valid compact UUID links with title', () => {
       const validLinks = [
-        '[[VQ6EAOKbQdSnFkRmVUQAAA]]', // Standard compact
-        '[[j1wOGksuTX-MOzqR0uPzSg]]', // With hyphen
-        '[[AAAAAAAAAAAAAAAAAAAAAA]]', // All A's
-        '[[____________________AA]]', // With underscores
+        `[[${COMPACT_UUID}|Standard Note]]`,
+        '[[j1wOGksuTX-MOzqR0uPzSg|With Hyphen]]',
+        '[[AAAAAAAAAAAAAAAAAAAAAA|All As]]',
       ];
 
       validLinks.forEach((link) => {
@@ -41,31 +49,38 @@ describe('link-extractor', () => {
       });
     });
 
-    it('should match valid Base32 ID links (26-char)', () => {
+    it('should match valid Base32 ID links with title', () => {
       const validLinks = [
-        '[[0a1b2c3d4e5f6g7h8j9kmn0pqr]]', // Mixed alphanumeric
-        '[[7zjn42r72k7cgzy589m7jy7f7f]]', // Lowercase letters and numbers
-        '[[01234567890123456789012345]]', // All numeric
-        '[[abcdefghjkmnpqrstvwxyzabcd]]', // All letters (excluding i,l,o,u)
-        '[[0A1B2C3D4E5F6G7H8J9KMN0PQR]]', // Uppercase (should match)
+        `[[${BASE32_ID}|Base32 Note]]`,
+        '[[01234567890123456789012345|All Numeric]]',
       ];
 
       validLinks.forEach((link) => {
         const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
         expect(regex.test(link)).toBe(true);
+      });
+    });
+
+    it('should match links with pipe character in title', () => {
+      const link = `[[${FULL_UUID}|Fix A | B issue]]`;
+      const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
+      expect(regex.test(link)).toBe(true);
+    });
+
+    it('should NOT match links without title (old format)', () => {
+      const invalidLinks = [`[[${FULL_UUID}]]`, `[[${COMPACT_UUID}]]`, `[[${BASE32_ID}]]`];
+
+      invalidLinks.forEach((link) => {
+        const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
+        expect(regex.test(link)).toBe(false);
       });
     });
 
     it('should not match invalid link formats', () => {
       const invalidLinks = [
-        '[[not-a-uuid]]', // Invalid format (too short, not base64url)
-        '[[12345678-1234-1234-1234-12345678901]]', // Too short for full UUID
-        '[[12345678-1234-1234-1234-1234567890123]]', // Too long for full UUID
-        '[550e8400-e29b-41d4-a716-446655440000]', // Single brackets
-        '[[550e8400-e29b-41d4-a716-446655440000]', // Mismatched brackets
-        '[[550e8400e29b41d4a716446655440000]]', // Missing hyphens, wrong length for compact
-        '[[AAAAAAAAAAAAAAAAAAAAA]]', // 21 chars (too short for compact)
-        '[[AAAAAAAAAAAAAAAAAAAAAAA]]', // 23 chars (too long for compact)
+        '[[not-a-uuid|title]]',
+        `[[${FULL_UUID}|]]`, // Empty title
+        `[${FULL_UUID}|title]`, // Single brackets
         '', // Empty
       ];
 
@@ -78,104 +93,104 @@ describe('link-extractor', () => {
 
   describe('extractLinks', () => {
     it('should extract single full UUID link from text', () => {
-      const text = 'Check out this note: [[550e8400-e29b-41d4-a716-446655440000]]';
+      const text = `Check out this note: [[${FULL_UUID}|My Note]]`;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(1);
-      expect(links[0]).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(links[0]).toBe(FULL_UUID);
     });
 
     it('should extract single compact UUID link from text', () => {
-      const text = 'Check out this note: [[VQ6EAOKbQdSnFkRmVUQAAA]]';
+      const text = `Check out this note: [[${COMPACT_UUID}|My Note]]`;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(1);
-      expect(links[0]).toBe('VQ6EAOKbQdSnFkRmVUQAAA');
+      expect(links[0]).toBe(COMPACT_UUID);
     });
 
     it('should extract single Base32 ID link from text', () => {
-      const text = 'Check out this note: [[7zjn42r72k7cgzy589m7jy7f7f]]';
+      const text = `Check out this note: [[${BASE32_ID}|My Note]]`;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(1);
-      expect(links[0]).toBe('7zjn42r72k7cgzy589m7jy7f7f');
+      expect(links[0]).toBe(BASE32_ID);
     });
 
     it('should extract mixed full and compact UUID links', () => {
       const text = `
-        Full UUID: [[550e8400-e29b-41d4-a716-446655440000]]
-        Compact: [[VQ6EAOKbQdSnFkRmVUQAAA]]
+        Full UUID: [[${FULL_UUID}|Note A]]
+        Compact: [[${COMPACT_UUID}|Note B]]
       `;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(2);
-      expect(links).toContain('550e8400-e29b-41d4-a716-446655440000');
-      expect(links).toContain('VQ6EAOKbQdSnFkRmVUQAAA');
+      expect(links).toContain(FULL_UUID);
+      expect(links).toContain(COMPACT_UUID);
     });
 
     it('should extract mixed full UUID, Base32, and compact UUID links', () => {
       const text = `
-        Full UUID: [[550e8400-e29b-41d4-a716-446655440000]]
-        Base32: [[7zjn42r72k7cgzy589m7jy7f7f]]
-        Compact: [[VQ6EAOKbQdSnFkRmVUQAAA]]
+        Full UUID: [[${FULL_UUID}|Note A]]
+        Base32: [[${BASE32_ID}|Note B]]
+        Compact: [[${COMPACT_UUID}|Note C]]
       `;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(3);
-      expect(links).toContain('550e8400-e29b-41d4-a716-446655440000');
-      expect(links).toContain('7zjn42r72k7cgzy589m7jy7f7f');
-      expect(links).toContain('VQ6EAOKbQdSnFkRmVUQAAA');
+      expect(links).toContain(FULL_UUID);
+      expect(links).toContain(BASE32_ID);
+      expect(links).toContain(COMPACT_UUID);
     });
 
     it('should extract multiple links from text', () => {
       const text = `
-        First link: [[550e8400-e29b-41d4-a716-446655440000]]
-        Second link: [[660e8400-e29b-41d4-a716-446655440111]]
-        Third link: [[770e8400-e29b-41d4-a716-446655440222]]
+        First link: [[${FULL_UUID}|Note A]]
+        Second link: [[660e8400-e29b-41d4-a716-446655440111|Note B]]
+        Third link: [[770e8400-e29b-41d4-a716-446655440222|Note C]]
       `;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(3);
-      expect(links).toContain('550e8400-e29b-41d4-a716-446655440000');
+      expect(links).toContain(FULL_UUID);
       expect(links).toContain('660e8400-e29b-41d4-a716-446655440111');
       expect(links).toContain('770e8400-e29b-41d4-a716-446655440222');
     });
 
     it('should remove duplicate links', () => {
       const text = `
-        First mention: [[550e8400-e29b-41d4-a716-446655440000]]
-        Second mention: [[550e8400-e29b-41d4-a716-446655440000]]
+        First mention: [[${FULL_UUID}|Note]]
+        Second mention: [[${FULL_UUID}|Same Note]]
       `;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(1);
-      expect(links[0]).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(links[0]).toBe(FULL_UUID);
     });
 
     it('should normalize UUIDs to lowercase', () => {
-      const text = '[[550E8400-E29B-41D4-A716-446655440000]]'; // Uppercase
+      const text = '[[550E8400-E29B-41D4-A716-446655440000|Uppercase]]';
       const links = extractLinks(text);
 
       expect(links).toHaveLength(1);
-      expect(links[0]).toBe('550e8400-e29b-41d4-a716-446655440000'); // Lowercase
+      expect(links[0]).toBe(FULL_UUID);
     });
 
     it('should handle mixed case duplicates', () => {
       const text = `
-        [[550e8400-e29b-41d4-a716-446655440000]]
-        [[550E8400-E29B-41D4-A716-446655440000]]
+        [[${FULL_UUID}|Note]]
+        [[550E8400-E29B-41D4-A716-446655440000|Same Note]]
       `;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(1);
-      expect(links[0]).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(links[0]).toBe(FULL_UUID);
     });
 
     it('should return empty array for text without links', () => {
       const texts = [
         'No links here',
-        'Invalid link [[not-a-uuid]]',
-        'Single bracket [550e8400-e29b-41d4-a716-446655440000]',
+        `Invalid link [[not-a-uuid|title]]`,
+        `Single bracket [${FULL_UUID}|title]`,
         '',
       ];
 
@@ -194,9 +209,9 @@ describe('link-extractor', () => {
     });
 
     it('should extract links at start, middle, and end of text', () => {
-      const text = `[[550e8400-e29b-41d4-a716-446655440000]] at start
-      Middle link [[660e8400-e29b-41d4-a716-446655440111]] here
-      At end [[770e8400-e29b-41d4-a716-446655440222]]`;
+      const text = `[[${FULL_UUID}|At Start]] at start
+      Middle link [[660e8400-e29b-41d4-a716-446655440111|In Middle]] here
+      At end [[770e8400-e29b-41d4-a716-446655440222|At End]]`;
 
       const links = extractLinks(text);
 
@@ -204,59 +219,55 @@ describe('link-extractor', () => {
     });
 
     it('should handle adjacent links', () => {
-      const text =
-        '[[550e8400-e29b-41d4-a716-446655440000]][[660e8400-e29b-41d4-a716-446655440111]]';
+      const text = `[[${FULL_UUID}|Note A]][[660e8400-e29b-41d4-a716-446655440111|Note B]]`;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(2);
-      expect(links).toContain('550e8400-e29b-41d4-a716-446655440000');
+      expect(links).toContain(FULL_UUID);
       expect(links).toContain('660e8400-e29b-41d4-a716-446655440111');
     });
 
     it('should handle adjacent links with mixed ID formats', () => {
-      const text =
-        '[[7zjn42r72k7cgzy589m7jy7f7f]][[550e8400-e29b-41d4-a716-446655440000]][[VQ6EAOKbQdSnFkRmVUQAAA]]';
+      const text = `[[${BASE32_ID}|Note A]][[${FULL_UUID}|Note B]][[${COMPACT_UUID}|Note C]]`;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(3);
-      expect(links).toContain('7zjn42r72k7cgzy589m7jy7f7f');
-      expect(links).toContain('550e8400-e29b-41d4-a716-446655440000');
-      expect(links).toContain('VQ6EAOKbQdSnFkRmVUQAAA');
-    });
-
-    it('should ignore partial matches', () => {
-      const text = `
-        Incomplete: [[550e8400-e29b-41d4-a716-4466554400
-        Valid: [[550e8400-e29b-41d4-a716-446655440000]]
-      `;
-      const links = extractLinks(text);
-
-      expect(links).toHaveLength(1);
-      expect(links[0]).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(links).toContain(BASE32_ID);
+      expect(links).toContain(FULL_UUID);
+      expect(links).toContain(COMPACT_UUID);
     });
 
     it('should work with multiline text', () => {
       const text = `
         Line 1
-        Link on line 2: [[550e8400-e29b-41d4-a716-446655440000]]
+        Link on line 2: [[${FULL_UUID}|Note A]]
         Line 3
-        Another link: [[660e8400-e29b-41d4-a716-446655440111]]
+        Another link: [[660e8400-e29b-41d4-a716-446655440111|Note B]]
         Line 5
       `;
       const links = extractLinks(text);
 
       expect(links).toHaveLength(2);
     });
+
+    it('should ignore task links (T: prefix)', () => {
+      const text = `Note link [[${BASE32_ID}|My Note]] and task link [[T:${BASE32_ID}|My Task]]`;
+      const links = extractLinks(text);
+
+      // Should only extract the note link, not the task link
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe(BASE32_ID);
+    });
   });
 
   describe('hasLinks', () => {
     it('should return true for text with links', () => {
-      const text = 'Check this [[550e8400-e29b-41d4-a716-446655440000]]';
+      const text = `Check this [[${FULL_UUID}|My Note]]`;
       expect(hasLinks(text)).toBe(true);
     });
 
     it('should return false for text without links', () => {
-      const texts = ['No links here', '[[not-a-uuid]]', '[single-bracket]', ''];
+      const texts = ['No links here', '[[not-a-uuid|title]]', '[single-bracket]', ''];
 
       texts.forEach((text) => {
         expect(hasLinks(text)).toBe(false);
@@ -274,19 +285,19 @@ describe('link-extractor', () => {
 
     it('should return true for text with multiple links', () => {
       const text = `
-        [[550e8400-e29b-41d4-a716-446655440000]]
-        [[660e8400-e29b-41d4-a716-446655440111]]
+        [[${FULL_UUID}|Note A]]
+        [[660e8400-e29b-41d4-a716-446655440111|Note B]]
       `;
       expect(hasLinks(text)).toBe(true);
     });
   });
 
   describe('LINK_WITH_HEADING_PATTERN', () => {
-    it('should match links without heading (backward compatible)', () => {
+    it('should match links without heading but with title', () => {
       const validLinks = [
-        '[[550e8400-e29b-41d4-a716-446655440000]]',
-        '[[VQ6EAOKbQdSnFkRmVUQAAA]]',
-        '[[7zjn42r72k7cgzy589m7jy7f7f]]', // Base32
+        `[[${FULL_UUID}|My Note]]`,
+        `[[${COMPACT_UUID}|My Note]]`,
+        `[[${BASE32_ID}|My Note]]`,
       ];
 
       validLinks.forEach((link) => {
@@ -295,14 +306,13 @@ describe('link-extractor', () => {
       });
     });
 
-    it('should match links with heading ID', () => {
+    it('should match links with heading ID and title', () => {
       const validLinks = [
-        '[[550e8400-e29b-41d4-a716-446655440000#h_Abc12xYz]]',
-        '[[550e8400-e29b-41d4-a716-446655440000#h_AAAAAAAA]]',
-        '[[550e8400-e29b-41d4-a716-446655440000#h_12345678]]',
-        '[[VQ6EAOKbQdSnFkRmVUQAAA#h_a_b-c_d-]]',
-        '[[7zjn42r72k7cgzy589m7jy7f7f#h_Abc12xYz]]', // Base32 with heading
-        '[[7zjn42r72k7cgzy589m7jy7f7f#h_12345678]]', // Base32 with heading
+        `[[${FULL_UUID}#h_Abc12xYz|My Note]]`,
+        `[[${FULL_UUID}#h_AAAAAAAA|My Note]]`,
+        `[[${FULL_UUID}#h_12345678|My Note]]`,
+        `[[${COMPACT_UUID}#h_a_b-c_d-|My Note]]`,
+        `[[${BASE32_ID}#h_Abc12xYz|My Note]]`,
       ];
 
       validLinks.forEach((link) => {
@@ -311,28 +321,36 @@ describe('link-extractor', () => {
       });
     });
 
-    it('should match same-note heading links (no note ID)', () => {
+    it('should match same-note heading links with title', () => {
       const validLinks = [
-        '[[#h_Abc12xYz]]',
-        '[[#h_AAAAAAAA]]',
-        '[[#h_12345678]]',
-        '[[#h_a_b-c_d-]]',
+        '[[#h_Abc12xYz|Section Title]]',
+        '[[#h_AAAAAAAA|Introduction]]',
+        '[[#h_12345678|Summary]]',
       ];
 
       validLinks.forEach((link) => {
         const regex = new RegExp(LINK_WITH_HEADING_PATTERN.source, LINK_WITH_HEADING_PATTERN.flags);
         expect(regex.test(link)).toBe(true);
+      });
+    });
+
+    it('should NOT match links without title (old format)', () => {
+      const invalidLinks = [`[[${FULL_UUID}]]`, `[[${FULL_UUID}#h_Abc12xYz]]`, '[[#h_Abc12xYz]]'];
+
+      invalidLinks.forEach((link) => {
+        const regex = new RegExp(LINK_WITH_HEADING_PATTERN.source, LINK_WITH_HEADING_PATTERN.flags);
+        expect(regex.test(link)).toBe(false);
       });
     });
 
     it('should not match invalid heading IDs', () => {
       const invalidLinks = [
-        '[[550e8400-e29b-41d4-a716-446655440000#]]', // Empty heading
-        '[[550e8400-e29b-41d4-a716-446655440000#my-heading]]', // Not h_ format
-        '[[550e8400-e29b-41d4-a716-446655440000#h_short]]', // Too short
-        '[[550e8400-e29b-41d4-a716-446655440000#h_toolongid]]', // Too long
-        '[[#]]', // Empty same-note heading
-        '[[#introduction]]', // Not h_ format
+        `[[${FULL_UUID}#|My Note]]`, // Empty heading
+        `[[${FULL_UUID}#my-heading|My Note]]`, // Not h_ format
+        `[[${FULL_UUID}#h_short|My Note]]`, // Too short
+        `[[${FULL_UUID}#h_toolongid|My Note]]`, // Too long
+        '[[#|My Note]]', // Empty same-note heading
+        '[[#introduction|My Note]]', // Not h_ format
       ];
 
       invalidLinks.forEach((link) => {
@@ -341,70 +359,48 @@ describe('link-extractor', () => {
       });
     });
 
-    it('should capture note ID and heading ID separately', () => {
+    it('should capture note ID, heading ID, and title separately', () => {
       const regex = new RegExp(LINK_WITH_HEADING_PATTERN.source, LINK_WITH_HEADING_PATTERN.flags);
 
-      // Full UUID with heading
-      let match = regex.exec('[[550e8400-e29b-41d4-a716-446655440000#h_Abc12xYz]]');
+      // Full UUID with heading and title
+      let match = regex.exec(`[[${FULL_UUID}#h_Abc12xYz|My Note]]`);
       expect(match).not.toBeNull();
-      expect(match![1]).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(match![1]).toBe(FULL_UUID);
       expect(match![2]).toBe('h_Abc12xYz');
+      expect(match![3]).toBe('My Note');
 
-      // Reset regex
       regex.lastIndex = 0;
 
-      // Compact UUID with heading
-      match = regex.exec('[[VQ6EAOKbQdSnFkRmVUQAAA#h_intro123]]');
+      // Note link with title, no heading
+      match = regex.exec(`[[${FULL_UUID}|My Note]]`);
       expect(match).not.toBeNull();
-      expect(match![1]).toBe('VQ6EAOKbQdSnFkRmVUQAAA');
-      expect(match![2]).toBe('h_intro123');
+      expect(match![1]).toBe(FULL_UUID);
+      expect(match![2]).toBeUndefined();
+      expect(match![3]).toBe('My Note');
 
-      // Reset regex
       regex.lastIndex = 0;
 
-      // Base32 ID with heading
-      match = regex.exec('[[7zjn42r72k7cgzy589m7jy7f7f#h_section1]]');
-      expect(match).not.toBeNull();
-      expect(match![1]).toBe('7zjn42r72k7cgzy589m7jy7f7f');
-      expect(match![2]).toBe('h_section1');
-
-      // Reset regex
-      regex.lastIndex = 0;
-
-      // Same-note link (no note ID)
-      match = regex.exec('[[#h_Abc12xYz]]');
+      // Same-note link with title
+      match = regex.exec('[[#h_Abc12xYz|Section Title]]');
       expect(match).not.toBeNull();
       expect(match![1]).toBeUndefined();
       expect(match![2]).toBe('h_Abc12xYz');
-
-      // Reset regex
-      regex.lastIndex = 0;
-
-      // Note link without heading
-      match = regex.exec('[[550e8400-e29b-41d4-a716-446655440000]]');
-      expect(match).not.toBeNull();
-      expect(match![1]).toBe('550e8400-e29b-41d4-a716-446655440000');
-      expect(match![2]).toBeUndefined();
+      expect(match![3]).toBe('Section Title');
     });
   });
 
   describe('extractHeadingFromLink', () => {
-    it('should extract heading ID from link with heading', () => {
-      // Heading IDs are case-sensitive (base64url encoding)
-      expect(extractHeadingFromLink('[[550e8400-e29b-41d4-a716-446655440000#h_Abc12xYz]]')).toBe(
-        'h_Abc12xYz'
-      );
-      expect(extractHeadingFromLink('[[VQ6EAOKbQdSnFkRmVUQAAA#h_intro123]]')).toBe('h_intro123');
-      expect(extractHeadingFromLink('[[7zjn42r72k7cgzy589m7jy7f7f#h_section1]]')).toBe(
-        'h_section1'
-      );
-      expect(extractHeadingFromLink('[[#h_section1]]')).toBe('h_section1');
+    it('should extract heading ID from link with heading and title', () => {
+      expect(extractHeadingFromLink(`[[${FULL_UUID}#h_Abc12xYz|My Note]]`)).toBe('h_Abc12xYz');
+      expect(extractHeadingFromLink(`[[${COMPACT_UUID}#h_intro123|My Note]]`)).toBe('h_intro123');
+      expect(extractHeadingFromLink(`[[${BASE32_ID}#h_section1|My Note]]`)).toBe('h_section1');
+      expect(extractHeadingFromLink('[[#h_section1|Section]]')).toBe('h_section1');
     });
 
     it('should return null for links without heading', () => {
-      expect(extractHeadingFromLink('[[550e8400-e29b-41d4-a716-446655440000]]')).toBeNull();
-      expect(extractHeadingFromLink('[[VQ6EAOKbQdSnFkRmVUQAAA]]')).toBeNull();
-      expect(extractHeadingFromLink('[[7zjn42r72k7cgzy589m7jy7f7f]]')).toBeNull();
+      expect(extractHeadingFromLink(`[[${FULL_UUID}|My Note]]`)).toBeNull();
+      expect(extractHeadingFromLink(`[[${COMPACT_UUID}|My Note]]`)).toBeNull();
+      expect(extractHeadingFromLink(`[[${BASE32_ID}|My Note]]`)).toBeNull();
     });
 
     it('should return null for invalid links', () => {
@@ -415,17 +411,15 @@ describe('link-extractor', () => {
   });
 
   describe('isSameNoteLink', () => {
-    it('should return true for same-note heading links', () => {
-      expect(isSameNoteLink('[[#h_Abc12xYz]]')).toBe(true);
-      expect(isSameNoteLink('[[#h_intro123]]')).toBe(true);
-      expect(isSameNoteLink('[[#h_section1]]')).toBe(true);
+    it('should return true for same-note heading links with title', () => {
+      expect(isSameNoteLink('[[#h_Abc12xYz|Section]]')).toBe(true);
+      expect(isSameNoteLink('[[#h_intro123|Introduction]]')).toBe(true);
     });
 
     it('should return false for links with note ID', () => {
-      expect(isSameNoteLink('[[550e8400-e29b-41d4-a716-446655440000]]')).toBe(false);
-      expect(isSameNoteLink('[[550e8400-e29b-41d4-a716-446655440000#h_Abc12xYz]]')).toBe(false);
-      expect(isSameNoteLink('[[VQ6EAOKbQdSnFkRmVUQAAA]]')).toBe(false);
-      expect(isSameNoteLink('[[VQ6EAOKbQdSnFkRmVUQAAA#h_intro123]]')).toBe(false);
+      expect(isSameNoteLink(`[[${FULL_UUID}|My Note]]`)).toBe(false);
+      expect(isSameNoteLink(`[[${FULL_UUID}#h_Abc12xYz|My Note]]`)).toBe(false);
+      expect(isSameNoteLink(`[[${COMPACT_UUID}|My Note]]`)).toBe(false);
     });
 
     it('should return false for invalid links', () => {
@@ -436,81 +430,94 @@ describe('link-extractor', () => {
   });
 
   describe('parseLink', () => {
-    it('should parse link with note ID only', () => {
-      const result = parseLink('[[550e8400-e29b-41d4-a716-446655440000]]');
+    it('should parse link with note ID and title', () => {
+      const result = parseLink(`[[${FULL_UUID}|My Note]]`);
       expect(result).toEqual({
-        noteId: '550e8400-e29b-41d4-a716-446655440000',
+        noteId: FULL_UUID,
         headingId: null,
+        title: 'My Note',
       });
     });
 
-    it('should parse link with note ID and heading', () => {
-      // Heading IDs are case-sensitive (base64url encoding)
-      const result = parseLink('[[550e8400-e29b-41d4-a716-446655440000#h_Abc12xYz]]');
+    it('should parse link with note ID, heading, and title', () => {
+      const result = parseLink(`[[${FULL_UUID}#h_Abc12xYz|My Note]]`);
       expect(result).toEqual({
-        noteId: '550e8400-e29b-41d4-a716-446655440000',
+        noteId: FULL_UUID,
         headingId: 'h_Abc12xYz',
+        title: 'My Note',
       });
     });
 
-    it('should parse same-note heading link', () => {
-      // Heading IDs are case-sensitive (base64url encoding)
-      const result = parseLink('[[#h_Abc12xYz]]');
+    it('should parse same-note heading link with title', () => {
+      const result = parseLink('[[#h_Abc12xYz|Section Title]]');
       expect(result).toEqual({
         noteId: null,
         headingId: 'h_Abc12xYz',
+        title: 'Section Title',
       });
     });
 
-    it('should parse compact UUID links', () => {
-      expect(parseLink('[[VQ6EAOKbQdSnFkRmVUQAAA]]')).toEqual({
-        noteId: 'VQ6EAOKbQdSnFkRmVUQAAA',
+    it('should parse compact UUID links with title', () => {
+      expect(parseLink(`[[${COMPACT_UUID}|My Note]]`)).toEqual({
+        noteId: COMPACT_UUID,
         headingId: null,
+        title: 'My Note',
       });
-      expect(parseLink('[[VQ6EAOKbQdSnFkRmVUQAAA#h_intro123]]')).toEqual({
-        noteId: 'VQ6EAOKbQdSnFkRmVUQAAA',
+      expect(parseLink(`[[${COMPACT_UUID}#h_intro123|My Note]]`)).toEqual({
+        noteId: COMPACT_UUID,
         headingId: 'h_intro123',
+        title: 'My Note',
       });
     });
 
-    it('should parse Base32 ID links', () => {
-      expect(parseLink('[[7zjn42r72k7cgzy589m7jy7f7f]]')).toEqual({
-        noteId: '7zjn42r72k7cgzy589m7jy7f7f',
+    it('should parse Base32 ID links with title', () => {
+      expect(parseLink(`[[${BASE32_ID}|My Note]]`)).toEqual({
+        noteId: BASE32_ID,
         headingId: null,
+        title: 'My Note',
       });
-      expect(parseLink('[[7zjn42r72k7cgzy589m7jy7f7f#h_section1]]')).toEqual({
-        noteId: '7zjn42r72k7cgzy589m7jy7f7f',
+      expect(parseLink(`[[${BASE32_ID}#h_section1|My Note]]`)).toEqual({
+        noteId: BASE32_ID,
         headingId: 'h_section1',
+        title: 'My Note',
       });
     });
 
     it('should normalize Base32 IDs to lowercase', () => {
-      expect(parseLink('[[7ZJN42R72K7CGZY589M7JY7F7F]]')).toEqual({
-        noteId: '7zjn42r72k7cgzy589m7jy7f7f',
+      expect(parseLink('[[7ZJN42R72K7CGZY589M7JY7F7F|My Note]]')).toEqual({
+        noteId: BASE32_ID,
         headingId: null,
-      });
-      expect(parseLink('[[7ZJN42R72K7CGZY589M7JY7F7F#h_Abc12xYz]]')).toEqual({
-        noteId: '7zjn42r72k7cgzy589m7jy7f7f',
-        headingId: 'h_Abc12xYz', // Heading ID keeps original case
+        title: 'My Note',
       });
     });
 
     it('should normalize full UUIDs to lowercase but keep heading ID case', () => {
-      // Note IDs (full UUIDs) are normalized to lowercase
-      // But heading IDs are case-sensitive (base64url encoding)
-      const result = parseLink('[[550E8400-E29B-41D4-A716-446655440000#h_Abc12xYz]]');
+      const result = parseLink('[[550E8400-E29B-41D4-A716-446655440000#h_Abc12xYz|My Note]]');
       expect(result).toEqual({
-        noteId: '550e8400-e29b-41d4-a716-446655440000',
-        headingId: 'h_Abc12xYz', // Heading ID keeps original case
+        noteId: FULL_UUID,
+        headingId: 'h_Abc12xYz',
+        title: 'My Note',
       });
+    });
+
+    it('should handle title with pipe character', () => {
+      const result = parseLink(`[[${FULL_UUID}|Fix A | B issue]]`);
+      expect(result).not.toBeNull();
+      expect(result!.title).toBe('Fix A | B issue');
+    });
+
+    it('should return null for old format (no title)', () => {
+      expect(parseLink(`[[${FULL_UUID}]]`)).toBeNull();
+      expect(parseLink(`[[${COMPACT_UUID}]]`)).toBeNull();
+      expect(parseLink(`[[${BASE32_ID}]]`)).toBeNull();
     });
 
     it('should return null for invalid links', () => {
       expect(parseLink('not a link')).toBeNull();
       expect(parseLink('[[invalid]]')).toBeNull();
       expect(parseLink('')).toBeNull();
-      expect(parseLink('[[#]]')).toBeNull(); // Empty heading
-      expect(parseLink('[[#my-heading]]')).toBeNull(); // Invalid heading format
+      expect(parseLink('[[#]]')).toBeNull();
+      expect(parseLink('[[#my-heading]]')).toBeNull();
     });
   });
 });

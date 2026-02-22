@@ -97,7 +97,7 @@ describe('InterNoteLink Decoration Management', () => {
             suggestion: { items: async () => [] },
           }),
         ],
-        content: `<p>text [[${TEST_UUID}]]</p>`,
+        content: `<p>text [[${TEST_UUID}|Test Note]]</p>`,
       });
 
       // Wait for async title fetch
@@ -115,7 +115,7 @@ describe('InterNoteLink Decoration Management', () => {
             suggestion: { items: async () => [] },
           }),
         ],
-        content: `<p>sometext [[${TEST_UUID}]]</p>`,
+        content: `<p>sometext [[${TEST_UUID}|Test Note]]</p>`,
       });
 
       // Wait for async title fetch
@@ -167,9 +167,9 @@ describe('InterNoteLink Decoration Management', () => {
       editor.commands.setContent(`
         <ul>
           <li data-type="taskItem" data-checked="unchecked"><p>sometext</p></li>
-          <li data-type="taskItem" data-checked="unchecked"><p>[[${TEST_UUID}]]</p></li>
+          <li data-type="taskItem" data-checked="unchecked"><p>[[${TEST_UUID}|Test Note]]</p></li>
         </ul>
-        <p>[[${TEST_UUID}]]</p>
+        <p>[[${TEST_UUID}|Test Note]]</p>
       `);
 
       // Wait for async title fetch
@@ -218,7 +218,7 @@ describe('InterNoteLink Decoration Management', () => {
             suggestion: { items: async () => [] },
           }),
         ],
-        content: `<p>text [[${TEST_UUID}]] more [[${TEST_UUID_2}]]</p>`,
+        content: `<p>text [[${TEST_UUID}|Test Note]] more [[${TEST_UUID_2}|Another Note]]</p>`,
       });
 
       // Wait for async title fetch
@@ -246,7 +246,7 @@ describe('InterNoteLink Decoration Management', () => {
             suggestion: { items: async () => [] },
           }),
         ],
-        content: `<p>[[${TEST_UUID}]][[${TEST_UUID_2}]]</p>`,
+        content: `<p>[[${TEST_UUID}|Test Note]][[${TEST_UUID_2}|Another Note]]</p>`,
       });
 
       // Wait for async title fetch
@@ -256,7 +256,7 @@ describe('InterNoteLink Decoration Management', () => {
       expect(countLinkWidgets()).toBe(2);
 
       // Find position between the two links (after first link)
-      const linkLength = `[[${TEST_UUID}]]`.length;
+      const linkLength = `[[${TEST_UUID}|Test Note]]`.length;
       const posAfterFirstLink = 1 + linkLength;
       editor.commands.setTextSelection(posAfterFirstLink);
 

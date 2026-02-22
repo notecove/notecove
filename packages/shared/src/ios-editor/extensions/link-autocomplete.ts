@@ -343,7 +343,7 @@ function handleItemSelect(
             .chain()
             .focus()
             .deleteRange({ from: range.from, to: range.to })
-            .insertContent(`[[${item.id}]]`)
+            .insertContent(`[[${item.id}|${item.title}]]`)
             .run();
         } else {
           // Multiple headings - enter heading mode with title displayed
@@ -365,7 +365,7 @@ function handleItemSelect(
           .chain()
           .focus()
           .deleteRange({ from: range.from, to: range.to })
-          .insertContent(`[[${item.id}]]`)
+          .insertContent(`[[${item.id}|${item.title}]]`)
           .run();
       }
     })();
@@ -375,8 +375,9 @@ function handleItemSelect(
     const originalText = editor.state.doc.textBetween(range.from, range.to, '\0', '\0');
     const isSameNoteHeading = originalText.startsWith('[[#');
 
-    // Get the note ID - either from pending selection or from the item
+    // Get the note ID and title - either from pending selection or from the item
     const noteId = pendingNoteSelection?.noteId ?? item.noteId;
+    const noteTitle = pendingNoteSelection?.noteTitle ?? item.title;
     pendingNoteSelection = null;
 
     // IMPORTANT: If linking to a heading in the current note, always use [[#heading]] format
@@ -384,33 +385,34 @@ function handleItemSelect(
     const isLinkingToCurrentNote = noteId === currentNoteId;
 
     if (isSameNoteHeading || isLinkingToCurrentNote) {
-      // Same-note heading: use [[#heading-id]] format
+      // Same-note heading: use [[#heading-id|text]] format
       editor
         .chain()
         .focus()
         .deleteRange({ from: range.from, to: range.to })
-        .insertContent(`[[#${item.id}]]`)
+        .insertContent(`[[#${item.id}|${item.text}]]`)
         .run();
     } else {
-      // Cross-note heading: use [[note-id#heading-id]] format
+      // Cross-note heading: use [[note-id#heading-id|noteTitle]] format
       editor
         .chain()
         .focus()
         .deleteRange({ from: range.from, to: range.to })
-        .insertContent(`[[${noteId}#${item.id}]]`)
+        .insertContent(`[[${noteId}#${item.id}|${noteTitle}]]`)
         .run();
     }
   } else {
     // "Link to entire note" selected
-    // Get the note ID from pending selection or from the item
+    // Get the note ID and title from pending selection or from the item
     const noteId = pendingNoteSelection?.noteId ?? item.id;
+    const noteTitle = pendingNoteSelection?.noteTitle ?? item.title;
     pendingNoteSelection = null;
 
     editor
       .chain()
       .focus()
       .deleteRange({ from: range.from, to: range.to })
-      .insertContent(`[[${noteId}]]`)
+      .insertContent(`[[${noteId}|${noteTitle}]]`)
       .run();
   }
 }

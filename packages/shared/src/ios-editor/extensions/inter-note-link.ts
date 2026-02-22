@@ -157,6 +157,7 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
       const to = from + match[0].length;
       const noteId = match[1] || null; // May be undefined for same-note heading links
       const headingId = match[2] || null; // May be undefined for note-only links
+      const embeddedTitle = match[3] || null; // Title embedded in the link
 
       // Skip invalid matches (must have at least noteId or headingId)
       if (!noteId && !headingId) {
@@ -205,8 +206,8 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
           displayText = '#...'; // Loading
         }
       } else {
-        // Cross-note link
-        const title = noteTitleCache.get(resolvedNoteId) ?? 'Loading...';
+        // Cross-note link: prefer DB title, fall back to embedded title
+        const title = noteTitleCache.get(resolvedNoteId) ?? embeddedTitle ?? 'Loading...';
         displayText = title;
 
         if (headingId) {

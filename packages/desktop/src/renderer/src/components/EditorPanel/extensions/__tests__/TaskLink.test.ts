@@ -2,16 +2,27 @@
  * Tests for TaskLink Extension
  *
  * Tests that task link decorations are properly rendered in the editor.
- * Task links use the syntax [[T:PROJECT-abc]] and display as styled chips.
+ * Task links use the syntax [[T:fullTaskId|Title Text]] and display as styled chips.
  */
 
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { TaskLinkExtension, clearTaskLinkCache, findTaskLinkMatch } from '../TaskLink';
+import {
+  TaskLinkExtension,
+  clearTaskLinkCache,
+  findTaskLinkMatch,
+  findTaskLinkEndingAt,
+  findTaskLinkStartingAt,
+} from '../TaskLink';
+
+// Full-length task IDs (22-26 char base32)
+const TASK_ID_1 = '7zjn42r72k7cgzy589m7jy7f7f';
+const TASK_ID_2 = 'abc123def456ghi789jkl012';
+const TASK_ID_DELETED = 'deleted456789012345678901';
 
 // Sample task data for testing
 const TEST_TASK = {
-  id: '7zjn42r72k7cgzy589m7jy7f7f',
+  id: TASK_ID_1,
   title: 'Test Task',
   sdId: 'test-sd',
   folderId: null,
@@ -41,19 +52,19 @@ const TEST_TASK = {
 
 const TEST_TASK_DELETED = {
   ...TEST_TASK,
-  id: 'deleted123456789012345678',
+  id: TASK_ID_DELETED,
   deleted: true,
 };
 
 // Mock window.electronAPI for TaskLink extension
 const mockElectronAPI = {
   task: {
-    getBySlug: jest.fn().mockImplementation((projectSlugPrefix: string, partialId: string) => {
-      if (projectSlugPrefix === 'myproj' && partialId.startsWith('abc')) {
-        return Promise.resolve({ task: TEST_TASK, exactMatch: true });
+    get: jest.fn().mockImplementation((taskId: string) => {
+      if (taskId === TASK_ID_1) {
+        return Promise.resolve(TEST_TASK);
       }
-      if (projectSlugPrefix === 'myproj' && partialId.startsWith('del')) {
-        return Promise.resolve({ task: TEST_TASK_DELETED, exactMatch: true });
+      if (taskId === TASK_ID_DELETED) {
+        return Promise.resolve(TEST_TASK_DELETED);
       }
       return Promise.resolve(null);
     }),
@@ -102,7 +113,7 @@ describe('TaskLink Extension', () => {
     it('should detect and decorate a basic task link', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>Check out [[T:myproj-abc]]</p>',
+        content: `<p>Check out [[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
       // Wait for decorations to be applied
@@ -118,7 +129,7 @@ describe('TaskLink Extension', () => {
     it('should detect multiple task links in the same paragraph', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>See [[T:myproj-abc]] and [[T:myproj-xyz]]</p>',
+        content: `<p>See [[T:${TASK_ID_1}|Task One]] and [[T:${TASK_ID_2}|Task Two]]</p>`,
       });
 
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -130,7 +141,7 @@ describe('TaskLink Extension', () => {
     it('should detect task links across multiple paragraphs', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>First [[T:myproj-abc]]</p><p>Second [[T:myproj-xyz]]</p>',
+        content: `<p>First [[T:${TASK_ID_1}|Task One]]</p><p>Second [[T:${TASK_ID_2}|Task Two]]</p>`,
       });
 
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -141,7 +152,7 @@ describe('TaskLink Extension', () => {
     it('should NOT detect inter-note links (no T: prefix)', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>Note link [[550e8400-e29b-41d4-a716-446655440000]]</p>',
+        content: '<p>Note link [[550e8400-e29b-41d4-a716-446655440000|My Note]]</p>',
       });
 
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -152,7 +163,7 @@ describe('TaskLink Extension', () => {
     it('should handle case-insensitive T: prefix', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>Lowercase [[t:myproj-abc]]</p>',
+        content: `<p>Lowercase [[t:${TASK_ID_1}|Test Task]]</p>`,
       });
 
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -162,18 +173,17 @@ describe('TaskLink Extension', () => {
   });
 
   describe('task link data attributes', () => {
-    it('should set data-project-slug and data-partial-id attributes', async () => {
+    it('should set data-task-id attribute', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>[[T:myproj-abc]]</p>',
+        content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 
       const widget = editor.view.dom.querySelector('.task-link');
       expect(widget).not.toBeNull();
-      expect(widget?.getAttribute('data-project-slug')).toBe('myproj');
-      expect(widget?.getAttribute('data-partial-id')).toBe('abc');
+      expect(widget?.getAttribute('data-task-id')).toBe(TASK_ID_1);
     });
   });
 
@@ -181,7 +191,7 @@ describe('TaskLink Extension', () => {
     it('should have tabindex="0" for keyboard focus', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>[[T:myproj-abc]]</p>',
+        content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -194,7 +204,7 @@ describe('TaskLink Extension', () => {
     it('should have role="link" for screen readers', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>[[T:myproj-abc]]</p>',
+        content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -209,7 +219,7 @@ describe('TaskLink Extension', () => {
     it('should not duplicate widgets when typing nearby', async () => {
       editor = new Editor({
         extensions: [StarterKit, TaskLinkExtension],
-        content: '<p>text [[T:myproj-abc]]</p>',
+        content: `<p>text [[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -223,6 +233,20 @@ describe('TaskLink Extension', () => {
 
       // Should still have exactly one widget
       expect(countTaskLinkWidgets()).toBe(1);
+    });
+  });
+
+  describe('task data fetching', () => {
+    it('should fetch task data using full taskId via task.get()', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Should have called task.get with the full taskId
+      expect(mockElectronAPI.task.get).toHaveBeenCalledWith(TASK_ID_1);
     });
   });
 });
@@ -294,7 +318,6 @@ describe('findTaskLinkMatch', () => {
         extensions: [StarterKit],
         content: '<p>[[T:proj-ab</p>',
       });
-      // Position 1 = start of content, so position 12 = after 'proj-ab' (11 chars)
       editor.commands.setTextSelection(12);
 
       const match = getSuggestionMatch();
@@ -307,7 +330,6 @@ describe('findTaskLinkMatch', () => {
         extensions: [StarterKit],
         content: '<p>See task [[T:proj</p>',
       });
-      // "See task [[T:proj" = 17 chars, position 1 = start, so position 18 = end
       editor.commands.setTextSelection(18);
 
       const match = getSuggestionMatch();
@@ -340,13 +362,14 @@ describe('findTaskLinkMatch', () => {
       expect(match).toBeNull();
     });
 
-    it('should NOT match completed [[T:xxx]] (with closing brackets)', () => {
+    it('should NOT match completed [[T:xxx|title]] (with closing brackets)', () => {
       editor = new Editor({
         extensions: [StarterKit],
-        content: '<p>[[T:proj-abc]]</p>',
+        content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
       });
       // Position cursor after the ]]
-      editor.commands.setTextSelection(15);
+      const endPos = 5 + TASK_ID_1.length + '|Test Task]]'.length;
+      editor.commands.setTextSelection(endPos);
 
       const match = getSuggestionMatch();
       expect(match).toBeNull();
@@ -388,6 +411,268 @@ describe('findTaskLinkMatch', () => {
       // Range should span from [[ to cursor
       expect(match?.range.from).toBe(8); // Position of [[
       expect(match?.range.to).toBe(13); // Cursor position
+    });
+  });
+});
+
+/**
+ * Tests for task link find helpers (used for keyboard handling)
+ */
+describe('TaskLink find helpers', () => {
+  let editor: Editor;
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  const linkText = `[[T:${TASK_ID_1}|Test Task]]`;
+
+  describe('findTaskLinkEndingAt', () => {
+    it('should find a task link ending at the given position', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: `<p>foo ${linkText}</p>`,
+      });
+
+      // "foo " is 4 chars, link starts at pos 5, ends at 5 + linkText.length
+      const result = findTaskLinkEndingAt(editor.state.doc, 5 + linkText.length);
+
+      expect(result).not.toBeNull();
+      expect(result!.from).toBe(5);
+      expect(result!.to).toBe(5 + linkText.length);
+    });
+
+    it('should return null when no task link ends at position', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>foo bar</p>',
+      });
+
+      const result = findTaskLinkEndingAt(editor.state.doc, 4);
+      expect(result).toBeNull();
+    });
+
+    it('should not match note links (no T: prefix)', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>foo [[550e8400-e29b-41d4-a716-446655440000|Note]]</p>',
+      });
+
+      const noteLink = '[[550e8400-e29b-41d4-a716-446655440000|Note]]';
+      const result = findTaskLinkEndingAt(editor.state.doc, 5 + noteLink.length);
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('findTaskLinkStartingAt', () => {
+    it('should find a task link starting at the given position', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: `<p>foo ${linkText}</p>`,
+      });
+
+      const result = findTaskLinkStartingAt(editor.state.doc, 5);
+
+      expect(result).not.toBeNull();
+      expect(result!.from).toBe(5);
+      expect(result!.to).toBe(5 + linkText.length);
+    });
+
+    it('should return null when no task link starts at position', () => {
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: '<p>foo bar</p>',
+      });
+
+      const result = findTaskLinkStartingAt(editor.state.doc, 1);
+      expect(result).toBeNull();
+    });
+  });
+});
+
+/**
+ * Tests for TaskLink keyboard handling (atomic backspace/delete/arrow)
+ */
+describe('TaskLink Keyboard Handling', () => {
+  let editor: Editor;
+
+  beforeEach(() => {
+    clearTaskLinkCache();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  const linkText = `[[T:${TASK_ID_1}|Test Task]]`;
+
+  function getSelection() {
+    const { selection } = editor.state;
+    return { from: selection.from, to: selection.to, empty: selection.empty };
+  }
+
+  function pressBackspace() {
+    const event = new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true });
+    editor.view.dom.dispatchEvent(event);
+  }
+
+  function pressDelete() {
+    const event = new KeyboardEvent('keydown', { key: 'Delete', bubbles: true });
+    editor.view.dom.dispatchEvent(event);
+  }
+
+  function pressLeft() {
+    const event = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true });
+    editor.view.dom.dispatchEvent(event);
+  }
+
+  function pressRight() {
+    const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
+    editor.view.dom.dispatchEvent(event);
+  }
+
+  describe('Backspace behavior', () => {
+    it('should select the task link when cursor is immediately after ]]', () => {
+      // "foo " (4 chars) + linkText
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText}</p>`,
+      });
+
+      const linkEnd = 5 + linkText.length;
+      editor.commands.setTextSelection(linkEnd);
+
+      pressBackspace();
+
+      const sel = getSelection();
+      expect(sel.empty).toBe(false);
+      expect(sel.from).toBe(5);
+      expect(sel.to).toBe(linkEnd);
+    });
+
+    it('should delete task link when pressed twice (select then delete)', () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText}</p>`,
+      });
+
+      const linkEnd = 5 + linkText.length;
+      editor.commands.setTextSelection(linkEnd);
+
+      // First backspace selects
+      pressBackspace();
+      expect(getSelection().empty).toBe(false);
+
+      // Second backspace deletes
+      pressBackspace();
+
+      // Verify the link text is gone
+      const text = editor.state.doc.textContent;
+      expect(text).toBe('foo ');
+    });
+
+    it('should not interfere when not after a task link', () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: '<p>foo bar</p>',
+      });
+
+      editor.commands.setTextSelection(4); // After "foo"
+
+      // Verify no task link is found at this position
+      const linkRange = findTaskLinkEndingAt(editor.state.doc, 4);
+      expect(linkRange).toBeNull();
+
+      // Our handler returns false, allowing default behavior
+      // (jsdom doesn't actually perform the deletion)
+    });
+  });
+
+  describe('Delete behavior', () => {
+    it('should select the task link when cursor is immediately before [[', () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText}</p>`,
+      });
+
+      editor.commands.setTextSelection(5); // Before [[
+
+      pressDelete();
+
+      const sel = getSelection();
+      expect(sel.empty).toBe(false);
+      expect(sel.from).toBe(5);
+      expect(sel.to).toBe(5 + linkText.length);
+    });
+
+    it('should delete task link when pressed twice', () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText}</p>`,
+      });
+
+      editor.commands.setTextSelection(5);
+
+      // First delete selects
+      pressDelete();
+      expect(getSelection().empty).toBe(false);
+
+      // Second delete deletes
+      pressDelete();
+
+      expect(editor.state.doc.textContent).toBe('foo ');
+    });
+  });
+
+  describe('Arrow key navigation', () => {
+    it('should skip over task link when pressing Left arrow after link', () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText}</p>`,
+      });
+
+      const linkEnd = 5 + linkText.length;
+      editor.commands.setTextSelection(linkEnd);
+
+      pressLeft();
+
+      expect(getSelection().from).toBe(5); // Before the link
+    });
+
+    it('should skip over task link when pressing Right arrow before link', () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText}</p>`,
+      });
+
+      editor.commands.setTextSelection(5); // Before [[
+
+      pressRight();
+
+      expect(getSelection().from).toBe(5 + linkText.length); // After the link
+    });
+
+    it('should not interfere when not adjacent to a task link', () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: '<p>foo bar</p>',
+      });
+
+      editor.commands.setTextSelection(4); // After "foo"
+
+      const initialPos = getSelection().from;
+
+      pressLeft();
+
+      // Our handler returns false, allowing default behavior
+      // In jsdom, default cursor movement may not work fully
+      const sel = getSelection();
+      expect(sel.from).toBeLessThanOrEqual(initialPos);
     });
   });
 });

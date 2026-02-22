@@ -607,10 +607,10 @@ function renderText(node: JSONContent, ctx: CommentRenderContext): string {
 function highlightInterNoteLinks(text: string): string {
   // Create a new RegExp instance to avoid global state issues
   const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
-  return text.replace(regex, (_match, uuid: string) => {
-    // For print, show as a styled chip with the UUID (or title if resolved)
+  return text.replace(regex, (_match, uuid: string, title: string) => {
+    // For print, show as a styled chip with the embedded title
     // The data-note-id attribute allows post-processing to resolve titles
-    return `<span class="inter-note-link" data-note-id="${escapeHtml(uuid)}">[[${escapeHtml(uuid)}]]</span>`;
+    return `<span class="inter-note-link" data-note-id="${escapeHtml(uuid)}">${escapeHtml(title)}</span>`;
   });
 }
 

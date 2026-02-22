@@ -12,6 +12,7 @@ import type { UUID } from '@notecove/shared';
 import {
   extractTags,
   extractLinks,
+  extractTaskLinks,
   extractSnippet,
   resolveLinks,
   MediaStorage,
@@ -690,6 +691,22 @@ function handleUpdateTitle(ctx: HandlerContext) {
           `[IPC] Verification: Note ${noteId} now has ${verifyLinks.length} outgoing links:`,
           verifyLinks
         );
+
+        // Extract and update task links
+        const taskLinks = extractTaskLinks(contentText);
+        const existingTaskLinks: UUID[] = await database.getTaskLinksFromNote(noteId);
+        const existingTaskLinksSet = new Set<UUID>(existingTaskLinks);
+        const newTaskLinksSet = new Set<UUID>(taskLinks);
+
+        const taskLinksToRemove = existingTaskLinks.filter((id) => !newTaskLinksSet.has(id));
+        const taskLinksToAdd = taskLinks.filter((id) => !existingTaskLinksSet.has(id));
+
+        for (const taskId of taskLinksToRemove) {
+          await database.removeTaskLink(noteId, taskId);
+        }
+        for (const taskId of taskLinksToAdd) {
+          await database.addTaskLink(noteId, taskId);
+        }
       } catch (err) {
         console.error(`[IPC] Failed to update tags/links for note ${noteId}:`, err);
       }

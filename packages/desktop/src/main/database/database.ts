@@ -50,6 +50,7 @@ import { BoardRepository } from './board-repository';
 import { TaskBoardPositionRepository } from './task-board-position-repository';
 import { ProjectsSyncStateRepository } from './projects-sync-state-repository';
 import { TaskSyncStateRepository } from './task-sync-state-repository';
+import { TaskLinkRepository } from './task-link-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -71,6 +72,7 @@ export class SqliteDatabase implements Database {
   private readonly taskBoardPositionRepo: TaskBoardPositionRepository;
   private readonly projectsSyncStateRepo: ProjectsSyncStateRepository;
   private readonly taskSyncStateRepo: TaskSyncStateRepository;
+  private readonly taskLinkRepo: TaskLinkRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -92,6 +94,7 @@ export class SqliteDatabase implements Database {
     this.taskBoardPositionRepo = new TaskBoardPositionRepository(adapter);
     this.projectsSyncStateRepo = new ProjectsSyncStateRepository(adapter);
     this.taskSyncStateRepo = new TaskSyncStateRepository(adapter);
+    this.taskLinkRepo = new TaskLinkRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -320,6 +323,30 @@ export class SqliteDatabase implements Database {
 
   async removeAllLinksToNote(noteId: UUID): Promise<void> {
     return this.linkRepo.removeAllLinksToNote(noteId);
+  }
+
+  // ============================================================================
+  // Note-Task Link Operations - Delegated to TaskLinkRepository
+  // ============================================================================
+
+  async addTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<boolean> {
+    return this.taskLinkRepo.addTaskLink(sourceNoteId, targetTaskId);
+  }
+
+  async removeTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<void> {
+    return this.taskLinkRepo.removeTaskLink(sourceNoteId, targetTaskId);
+  }
+
+  async getTaskLinksFromNote(sourceNoteId: UUID): Promise<UUID[]> {
+    return this.taskLinkRepo.getTaskLinksFromNote(sourceNoteId);
+  }
+
+  async getNotesLinkingToTask(targetTaskId: UUID): Promise<UUID[]> {
+    return this.taskLinkRepo.getNotesLinkingToTask(targetTaskId);
+  }
+
+  async removeAllTaskLinksFromNote(noteId: UUID): Promise<void> {
+    return this.taskLinkRepo.removeAllTaskLinksFromNote(noteId);
   }
 
   // ============================================================================

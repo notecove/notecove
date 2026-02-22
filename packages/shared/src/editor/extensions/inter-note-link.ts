@@ -879,7 +879,7 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
                   .chain()
                   .focus()
                   .deleteRange({ from: range.from, to: range.to })
-                  .insertContent(`[[${item.id}]]`)
+                  .insertContent(`[[${item.id}|${item.title}]]`)
                   .run();
               } else {
                 pendingNoteSelection = { noteId: item.id, noteTitle: item.title };
@@ -898,7 +898,7 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
                 .chain()
                 .focus()
                 .deleteRange({ from: range.from, to: range.to })
-                .insertContent(`[[${item.id}]]`)
+                .insertContent(`[[${item.id}|${item.title}]]`)
                 .run();
             }
           })();
@@ -913,25 +913,27 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
               .chain()
               .focus()
               .deleteRange({ from: range.from, to: range.to })
-              .insertContent(`[[#${item.id}]]`)
+              .insertContent(`[[#${item.id}|${item.text}]]`)
               .run();
           } else {
             editor
               .chain()
               .focus()
               .deleteRange({ from: range.from, to: range.to })
-              .insertContent(`[[${noteId}#${item.id}]]`)
+              .insertContent(`[[${noteId}#${item.id}|${item.noteTitle}]]`)
               .run();
           }
         } else {
           const noteId = pendingNoteSelection?.noteId ?? item.id;
+          const noteTitle =
+            pendingNoteSelection?.noteTitle ?? (item as EntireNoteSuggestionItem).noteTitle;
           pendingNoteSelection = null;
 
           editor
             .chain()
             .focus()
             .deleteRange({ from: range.from, to: range.to })
-            .insertContent(`[[${noteId}]]`)
+            .insertContent(`[[${noteId}|${noteTitle}]]`)
             .run();
         }
       },

@@ -17,6 +17,7 @@ import {
   extractTextAndSnippet,
   extractSnippet,
   extractLinks,
+  extractTaskLinks,
   resolveLinks,
   getShardedPath,
   type ActivitySyncCallbacks,
@@ -182,6 +183,12 @@ export function createActivitySyncCallbacks(
             }
 
             console.log(`[ActivitySync] Links stored successfully for new note ${noteId}`);
+
+            // Store task links
+            const taskLinks = extractTaskLinks(contentText);
+            for (const taskId of taskLinks) {
+              await database.addTaskLink(noteId, taskId);
+            }
           } catch (err) {
             console.error(`[ActivitySync] Failed to store links for new note ${noteId}:`, err);
           }
@@ -368,6 +375,22 @@ export function createActivitySyncCallbacks(
               }
 
               console.log(`[ActivitySync] Links updated successfully for note ${noteId}`);
+
+              // Extract and update task links
+              const taskLinks = extractTaskLinks(contentText);
+              const existingTaskLinks: UUID[] = await database.getTaskLinksFromNote(noteId);
+              const existingTaskLinksSet = new Set<UUID>(existingTaskLinks);
+              const newTaskLinksSet = new Set<UUID>(taskLinks);
+
+              const taskLinksToRemove = existingTaskLinks.filter((id) => !newTaskLinksSet.has(id));
+              const taskLinksToAdd = taskLinks.filter((id) => !existingTaskLinksSet.has(id));
+
+              for (const taskId of taskLinksToRemove) {
+                await database.removeTaskLink(noteId, taskId);
+              }
+              for (const taskId of taskLinksToAdd) {
+                await database.addTaskLink(noteId, taskId);
+              }
             } catch (err) {
               console.error(`[ActivitySync] Failed to update links for note ${noteId}:`, err);
             }

@@ -119,6 +119,7 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.projectTypes);
     await this.adapter.exec(SCHEMA_SQL.tasks);
     await this.adapter.exec(SCHEMA_SQL.taskRelationships);
+    await this.adapter.exec(SCHEMA_SQL.noteTaskLinks);
     await this.adapter.exec(SCHEMA_SQL.tasksFts);
     await this.adapter.exec(SCHEMA_SQL.projectSyncState);
 
@@ -244,6 +245,11 @@ export class SchemaRepository {
     // Migration v23 -> v24: Add purged column to projects table
     if (fromVersion < 24) {
       await this.migrateToVersion24();
+    }
+
+    // Migration v24 -> v25: Add note_task_links table
+    if (fromVersion < 25) {
+      await this.migrateToVersion25();
     }
 
     // Add future migrations here following the pattern:
@@ -801,5 +807,18 @@ export class SchemaRepository {
 
     await this.recordVersion(24, 'Added purged column to projects table');
     console.log('[Database] Migration to v24 complete');
+  }
+
+  /**
+   * Migration to version 25:
+   * - Add note_task_links table for tracking task references in notes
+   */
+  private async migrateToVersion25(): Promise<void> {
+    console.log('[Database] Migrating to v25: Adding note_task_links table');
+
+    await this.adapter.exec(SCHEMA_SQL.noteTaskLinks);
+
+    await this.recordVersion(25, 'Added note_task_links table for task reference tracking');
+    console.log('[Database] Migration to v25 complete');
   }
 }

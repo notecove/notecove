@@ -345,7 +345,7 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
                     .chain()
                     .focus()
                     .deleteRange({ from: range.from, to: range.to })
-                    .insertContent(`[[${item.id}]]`)
+                    .insertContent(`[[${item.id}|${item.title}]]`)
                     .run();
                 } else {
                   // Multiple headings - enter heading mode with title displayed
@@ -367,7 +367,7 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
                   .chain()
                   .focus()
                   .deleteRange({ from: range.from, to: range.to })
-                  .insertContent(`[[${item.id}]]`)
+                  .insertContent(`[[${item.id}|${item.title}]]`)
                   .run();
               }
             })();
@@ -382,33 +382,34 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
             pendingNoteSelection = null;
 
             if (isSameNoteHeading) {
-              // Same-note heading: use [[#heading-id]] format
+              // Same-note heading: use [[#heading-id|heading text]] format
               editor
                 .chain()
                 .focus()
                 .deleteRange({ from: range.from, to: range.to })
-                .insertContent(`[[#${item.id}]]`)
+                .insertContent(`[[#${item.id}|${item.text}]]`)
                 .run();
             } else {
-              // Cross-note heading: use [[note-id#heading-id]] format
+              // Cross-note heading: use [[note-id#heading-id|note title]] format
               editor
                 .chain()
                 .focus()
                 .deleteRange({ from: range.from, to: range.to })
-                .insertContent(`[[${noteId}#${item.id}]]`)
+                .insertContent(`[[${noteId}#${item.id}|${item.noteTitle}]]`)
                 .run();
             }
           } else {
             // "Link to entire note" selected
-            // Get the note ID from pending selection or from the item
+            // Get the note ID and title from pending selection or from the item
             const noteId = pendingNoteSelection?.noteId ?? item.id;
+            const noteTitle = pendingNoteSelection?.noteTitle ?? item.noteTitle;
             pendingNoteSelection = null;
 
             editor
               .chain()
               .focus()
               .deleteRange({ from: range.from, to: range.to })
-              .insertContent(`[[${noteId}]]`)
+              .insertContent(`[[${noteId}|${noteTitle}]]`)
               .run();
           }
         },

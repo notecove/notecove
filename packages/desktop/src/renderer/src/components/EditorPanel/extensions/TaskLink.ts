@@ -1,17 +1,18 @@
 /**
  * Task Link TipTap Extension
  *
- * Parses and renders [[T:PROJECT-abc]] syntax for task links in the editor.
- * - User types [[T:project-slug]] and sees a styled chip with task info
+ * Parses and renders [[T:taskId|Title Text]] syntax for task links in the editor.
+ * - User types [[T:query and sees autocomplete suggestions
  * - Chips display: slug | state (colored) | title
  * - Links update live when task state changes
+ * - Deleted/missing tasks fall back to embedded title from the link
  *
  * This uses a ProseMirror decoration plugin to identify and style task links
  * without modifying the document structure itself.
  */
 
 import { Extension } from '@tiptap/react';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
@@ -33,7 +34,7 @@ export interface TaskLinkOptions {
   suggestion: Omit<SuggestionOptions<TaskSuggestionItem>, 'editor'>;
 }
 
-// Cache for task data to avoid excessive IPC calls
+// Cache for task data keyed by full taskId
 const taskCache = new Map<string, TaskCache>();
 
 // Cache for broken/deleted tasks
@@ -42,7 +43,7 @@ const brokenTaskCache = new Set<string>();
 // Track pending fetches to avoid duplicate requests
 const pendingFetches = new Set<string>();
 
-// Loading state cache - tracks which slugs are currently loading
+// Loading state cache
 const loadingCache = new Set<string>();
 
 /**
@@ -71,7 +72,6 @@ export function findTaskLinkMatch($position: ResolvedPos): SuggestionMatch {
 
   // Look for [[T: or [[t: followed by any characters that aren't ] (the query)
   // Must be at the end of the text (where cursor is)
-  // Pattern: [[T: followed by any non-] characters, ending at cursor position
   const regex = /\[\[[Tt]:([^\]]*?)$/;
   const match = regex.exec(text);
 
@@ -95,10 +95,51 @@ export function findTaskLinkMatch($position: ResolvedPos): SuggestionMatch {
 }
 
 /**
- * Get a cache key for a task link
+ * Find a complete [[T:taskId|title]] link ending exactly at the given position.
  */
-function getCacheKey(projectSlugPrefix: string, partialId: string): string {
-  return `${projectSlugPrefix}-${partialId}`;
+export function findTaskLinkEndingAt(
+  doc: PMNode,
+  pos: number
+): { from: number; to: number } | null {
+  const $pos = doc.resolve(pos);
+  const parentStart = $pos.start();
+  const textBefore = doc.textBetween(parentStart, pos, '\0', '\0');
+
+  const regex = new RegExp(TASK_LINK_PATTERN.source + '$', 'i');
+  const match = regex.exec(textBefore);
+
+  if (!match) {
+    return null;
+  }
+
+  const from = parentStart + match.index;
+  const to = pos;
+
+  return { from, to };
+}
+
+/**
+ * Find a complete [[T:taskId|title]] link starting exactly at the given position.
+ */
+export function findTaskLinkStartingAt(
+  doc: PMNode,
+  pos: number
+): { from: number; to: number } | null {
+  const $pos = doc.resolve(pos);
+  const parentEnd = $pos.end();
+  const textAfter = doc.textBetween(pos, parentEnd, '\0', '\0');
+
+  const regex = new RegExp('^' + TASK_LINK_PATTERN.source, 'i');
+  const match = regex.exec(textAfter);
+
+  if (!match) {
+    return null;
+  }
+
+  const from = pos;
+  const to = pos + match[0].length;
+
+  return { from, to };
 }
 
 /**
@@ -120,37 +161,31 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
       const from = pos + match.index;
       const to = from + match[0].length;
 
-      // Parse the link to extract components
+      // Parse the link to extract taskId and embedded title
       const parsed = parseTaskLink(match[0]);
       if (!parsed) {
         continue;
       }
 
-      const { projectSlugPrefix, partialId } = parsed;
-      const cacheKey = getCacheKey(projectSlugPrefix, partialId);
+      const { taskId, title: embeddedTitle } = parsed;
 
       // Check if we need to fetch task data
-      if (
-        !taskCache.has(cacheKey) &&
-        !brokenTaskCache.has(cacheKey) &&
-        !pendingFetches.has(cacheKey)
-      ) {
-        loadingCache.add(cacheKey);
-        void fetchTaskData(projectSlugPrefix, partialId, editorView);
+      if (!taskCache.has(taskId) && !brokenTaskCache.has(taskId) && !pendingFetches.has(taskId)) {
+        loadingCache.add(taskId);
+        void fetchTaskData(taskId, editorView);
       }
 
       // Capture values for use in widget factory
-      const capturedProjectSlug = projectSlugPrefix;
-      const capturedPartialId = partialId;
-      const capturedCacheKey = cacheKey;
+      const capturedTaskId = taskId;
+      const capturedEmbeddedTitle = embeddedTitle;
 
       // Create a widget that renders the task chip
       const widget = Decoration.widget(
         to,
         () => {
-          const task = taskCache.get(capturedCacheKey);
-          const isBroken = brokenTaskCache.has(capturedCacheKey);
-          const isLoading = loadingCache.has(capturedCacheKey);
+          const task = taskCache.get(capturedTaskId);
+          const isBroken = brokenTaskCache.has(capturedTaskId);
+          const isLoading = loadingCache.has(capturedTaskId);
 
           const span = document.createElement('span');
 
@@ -162,20 +197,20 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
             span.className = 'task-link';
           }
 
-          span.setAttribute('data-project-slug', capturedProjectSlug);
-          span.setAttribute('data-partial-id', capturedPartialId);
+          span.setAttribute('data-task-id', capturedTaskId);
           span.setAttribute('role', 'link');
           span.setAttribute('tabindex', '0');
 
           // Build display text
           let displayText: string;
           if (isBroken) {
-            displayText = `${capturedProjectSlug}-${capturedPartialId} (deleted)`;
+            // Deleted/missing task: show embedded title as fallback
+            displayText = `${capturedEmbeddedTitle} (deleted)`;
           } else if (isLoading || !task) {
-            displayText = `${capturedProjectSlug}-${capturedPartialId}...`;
+            displayText = `${capturedEmbeddedTitle}...`;
           } else {
-            // Format: SLUG | State | Title
-            const shortSlug = `${task.projectSlugPrefix}-${capturedPartialId.substring(0, 3)}`;
+            // Format: SLUG | State | Title (live from DB)
+            const shortSlug = `${task.projectSlugPrefix}-${capturedTaskId.substring(0, 3)}`;
             displayText = `${shortSlug} | ${task.stateName} | ${task.title}`;
           }
 
@@ -191,11 +226,9 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
           span.addEventListener('keydown', (event: KeyboardEvent) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
-              const slug = `${capturedProjectSlug}-${capturedPartialId.substring(0, 3)}`;
               dispatchTaskLinkClick({
-                slug,
-                projectSlugPrefix: capturedProjectSlug,
-                partialId: capturedPartialId,
+                taskId: capturedTaskId,
+                embeddedTitle: capturedEmbeddedTitle,
                 element: span,
                 task: task ?? null,
               });
@@ -209,7 +242,7 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
         }
       );
 
-      // Hide the original [[T:PROJECT-abc]] text
+      // Hide the original [[T:taskId|title]] text
       const hideDecoration = Decoration.inline(from, to, {
         class: 'task-link-hidden',
       });
@@ -224,35 +257,29 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
 /**
  * Fetch task data from the API and cache it
  */
-async function fetchTaskData(
-  projectSlugPrefix: string,
-  partialId: string,
-  editorView?: EditorView | null
-): Promise<void> {
-  const cacheKey = getCacheKey(projectSlugPrefix, partialId);
-
+async function fetchTaskData(taskId: string, editorView?: EditorView | null): Promise<void> {
   // Avoid duplicate fetches
-  if (pendingFetches.has(cacheKey)) {
+  if (pendingFetches.has(taskId)) {
     return;
   }
 
-  pendingFetches.add(cacheKey);
+  pendingFetches.add(taskId);
 
   try {
-    const result = await window.electronAPI.task.getBySlug(projectSlugPrefix, partialId);
+    const task = await window.electronAPI.task.get(taskId);
 
-    if (result && result.task) {
-      if (result.task.deleted) {
-        brokenTaskCache.add(cacheKey);
+    if (task) {
+      if (task.deleted) {
+        brokenTaskCache.add(taskId);
       } else {
-        taskCache.set(cacheKey, result.task);
+        taskCache.set(taskId, task);
       }
     } else {
       // Task not found
-      brokenTaskCache.add(cacheKey);
+      brokenTaskCache.add(taskId);
     }
 
-    loadingCache.delete(cacheKey);
+    loadingCache.delete(taskId);
 
     // Trigger editor update to re-render with task data
     if (editorView && !editorView.isDestroyed) {
@@ -262,8 +289,8 @@ async function fetchTaskData(
     }
   } catch (error) {
     console.error('[TaskLink] Failed to fetch task data:', error);
-    brokenTaskCache.add(cacheKey);
-    loadingCache.delete(cacheKey);
+    brokenTaskCache.add(taskId);
+    loadingCache.delete(taskId);
 
     // Still trigger re-render to show error state
     if (editorView && !editorView.isDestroyed) {
@@ -272,7 +299,7 @@ async function fetchTaskData(
       editorView.dispatch(tr);
     }
   } finally {
-    pendingFetches.delete(cacheKey);
+    pendingFetches.delete(taskId);
   }
 }
 
@@ -296,12 +323,12 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
           // props contains the selected task item
           const item = props as TaskSuggestionItem;
 
-          // Insert the task link with full slug
+          // Insert the task link with full taskId and title
           editor
             .chain()
             .focus()
             .deleteRange({ from: range.from, to: range.to })
-            .insertContent(`[[T:${item.slug}]]`)
+            .insertContent(`[[T:${item.id}|${item.title}]]`)
             .run();
         },
 
@@ -378,6 +405,94 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
     };
   },
 
+  addKeyboardShortcuts() {
+    return {
+      Backspace: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        if (!selection.empty) {
+          return false;
+        }
+
+        const linkRange = findTaskLinkEndingAt(state.doc, selection.from);
+        if (!linkRange) {
+          return false;
+        }
+
+        if (selection.from === linkRange.from && selection.to === linkRange.to) {
+          return false;
+        }
+
+        const tr = state.tr.setSelection(
+          TextSelection.create(state.doc, linkRange.from, linkRange.to)
+        );
+        view.dispatch(tr);
+        return true;
+      },
+
+      Delete: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        if (!selection.empty) {
+          return false;
+        }
+
+        const linkRange = findTaskLinkStartingAt(state.doc, selection.from);
+        if (!linkRange) {
+          return false;
+        }
+
+        if (selection.from === linkRange.from && selection.to === linkRange.to) {
+          return false;
+        }
+
+        const tr = state.tr.setSelection(
+          TextSelection.create(state.doc, linkRange.from, linkRange.to)
+        );
+        view.dispatch(tr);
+        return true;
+      },
+
+      ArrowLeft: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        if (!selection.empty) {
+          return false;
+        }
+
+        const linkRange = findTaskLinkEndingAt(state.doc, selection.from);
+        if (linkRange) {
+          const tr = state.tr.setSelection(TextSelection.create(state.doc, linkRange.from));
+          view.dispatch(tr);
+          return true;
+        }
+
+        return false;
+      },
+
+      ArrowRight: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        if (!selection.empty) {
+          return false;
+        }
+
+        const linkRange = findTaskLinkStartingAt(state.doc, selection.from);
+        if (linkRange) {
+          const tr = state.tr.setSelection(TextSelection.create(state.doc, linkRange.to));
+          view.dispatch(tr);
+          return true;
+        }
+
+        return false;
+      },
+    };
+  },
+
   addProseMirrorPlugins() {
     // Store a reference to the editor view for triggering re-renders
     let editorView: EditorView | null = null;
@@ -415,53 +530,38 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
           // Subscribe to task updates for live refresh
           if (typeof window !== 'undefined' && window.electronAPI?.task) {
             cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
-              // Check if any of our cached tasks match
               const taskId = data.task.id;
-              for (const [key, cachedTask] of taskCache.entries()) {
-                if (cachedTask.id === taskId) {
-                  // Update the cache
-                  taskCache.set(key, data.task);
-                  // Trigger re-render
-                  if (editorView && !editorView.isDestroyed) {
-                    const tr = editorView.state.tr;
-                    tr.setMeta('forceTaskLinkDecoration', true);
-                    editorView.dispatch(tr);
-                  }
-                  break;
+              if (taskCache.has(taskId)) {
+                taskCache.set(taskId, data.task);
+                if (editorView && !editorView.isDestroyed) {
+                  const tr = editorView.state.tr;
+                  tr.setMeta('forceTaskLinkDecoration', true);
+                  editorView.dispatch(tr);
                 }
               }
             });
 
             cleanupStateChanged = window.electronAPI.task.onStateChanged((data) => {
-              // State changes also provide the updated task
               const taskId = data.task.id;
-              for (const [key, cachedTask] of taskCache.entries()) {
-                if (cachedTask.id === taskId) {
-                  taskCache.set(key, data.task);
-                  if (editorView && !editorView.isDestroyed) {
-                    const tr = editorView.state.tr;
-                    tr.setMeta('forceTaskLinkDecoration', true);
-                    editorView.dispatch(tr);
-                  }
-                  break;
+              if (taskCache.has(taskId)) {
+                taskCache.set(taskId, data.task);
+                if (editorView && !editorView.isDestroyed) {
+                  const tr = editorView.state.tr;
+                  tr.setMeta('forceTaskLinkDecoration', true);
+                  editorView.dispatch(tr);
                 }
               }
             });
 
             cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
-              // Mark task as broken if it's in our cache
               const taskId = data.taskId;
-              for (const [key, cachedTask] of taskCache.entries()) {
-                if (cachedTask.id === taskId) {
-                  taskCache.delete(key);
-                  brokenTaskCache.add(key);
-                  // Trigger re-render
-                  if (editorView && !editorView.isDestroyed) {
-                    const tr = editorView.state.tr;
-                    tr.setMeta('forceTaskLinkDecoration', true);
-                    editorView.dispatch(tr);
-                  }
-                  break;
+              if (taskCache.has(taskId)) {
+                taskCache.delete(taskId);
+                brokenTaskCache.add(taskId);
+                if (editorView && !editorView.isDestroyed) {
+                  const tr = editorView.state.tr;
+                  tr.setMeta('forceTaskLinkDecoration', true);
+                  editorView.dispatch(tr);
                 }
               }
             });
@@ -470,7 +570,6 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
           return {
             destroy() {
               editorView = null;
-              // Cleanup subscriptions
               if (cleanupUpdated) {
                 cleanupUpdated();
                 cleanupUpdated = null;
@@ -496,21 +595,17 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
               return false;
             }
 
-            const projectSlug = target.getAttribute('data-project-slug');
-            const partialId = target.getAttribute('data-partial-id');
-            if (!projectSlug || !partialId) {
+            const taskId = target.getAttribute('data-task-id');
+            if (!taskId) {
               return false;
             }
 
-            const cacheKey = getCacheKey(projectSlug, partialId);
-            const task = taskCache.get(cacheKey) ?? null;
-            const slug = `${projectSlug}-${partialId.substring(0, 3)}`;
+            const task = taskCache.get(taskId) ?? null;
 
             // Dispatch click event to show preview popup
             dispatchTaskLinkClick({
-              slug,
-              projectSlugPrefix: projectSlug,
-              partialId,
+              taskId,
+              embeddedTitle: task?.title ?? '',
               element: target,
               task,
             });

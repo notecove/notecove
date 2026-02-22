@@ -1097,13 +1097,18 @@ describe('generatePrintHtml', () => {
   });
 
   describe('inter-note links (Phase 3)', () => {
-    it('should render inter-note link pattern [[uuid]]', () => {
+    it('should render inter-note link pattern [[uuid|title]]', () => {
       const content: JSONContent = {
         type: 'doc',
         content: [
           {
             type: 'paragraph',
-            content: [{ type: 'text', text: 'See [[a1b2c3d4-e5f6-7890-abcd-ef1234567890]]' }],
+            content: [
+              {
+                type: 'text',
+                text: 'See [[a1b2c3d4-e5f6-7890-abcd-ef1234567890|My Test Note]]',
+              },
+            ],
           },
         ],
       };
@@ -1112,6 +1117,7 @@ describe('generatePrintHtml', () => {
 
       expect(html).toContain('inter-note-link');
       expect(html).toContain('data-note-id="a1b2c3d4-e5f6-7890-abcd-ef1234567890"');
+      expect(html).toContain('My Test Note');
     });
 
     it('should handle multiple inter-note links', () => {
@@ -1123,7 +1129,7 @@ describe('generatePrintHtml', () => {
             content: [
               {
                 type: 'text',
-                text: '[[11111111-1111-1111-1111-111111111111]] and [[22222222-2222-2222-2222-222222222222]]',
+                text: '[[11111111-1111-1111-1111-111111111111|First Note]] and [[22222222-2222-2222-2222-222222222222|Second Note]]',
               },
             ],
           },

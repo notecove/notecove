@@ -1,0 +1,99 @@
+# Feature Implementation Plan: Links Related Tasks (NOTE-ag0)
+
+**Overall Progress:** `33%` (Phase 1 complete)
+
+**Original Prompt:** [PROMPT.md](./PROMPT.md)
+
+**Verification Strategy:** [VERIFICATION.md](./VERIFICATION.md)
+
+**Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
+
+**Plan Critique:** [QUESTIONS-PLAN-1.md](./QUESTIONS-PLAN-1.md)
+
+## Summary of Decisions
+
+- **Task link format**: `[[T:fullTaskId|Title Text]]` (full ID, pipe-separated title)
+- **Note link format**: `[[noteId|Note Title]]` (same pattern for note links)
+- **No backward compatibility** — old format links won't be supported
+- **Rendered display**: Still shows human-readable slug (`PROJECT-abc`) despite storing full ID
+- **Move task**: Both desktop and iOS; map state/type by name, prompt if no match; subtasks stay
+- **Autocomplete**: Also matches on slug text
+- **Backspace**: Atomic — deletes entire `[[...]]` link
+- **iOS live updates**: Push via `evaluateJavaScript` (same pattern as CRDT updates)
+- **Order**: NOTE-p67 → NOTE-7xk → NOTE-tcs
+
+---
+
+## Phase 1: NOTE-p67 — New Link Format (Task + Note Links) ✅
+
+Detailed plan: [PLAN-PHASE-1.md](./PLAN-PHASE-1.md)
+
+- [x] 🟩 **Step 1.1: Update shared task link patterns (TDD)**
+- [x] 🟩 **Step 1.2: Update shared note link patterns (TDD)** — includes `resolve-links.ts`
+- [x] 🟩 **Step 1.3: Update text extraction and snippets (TDD)**
+- [x] 🟩 **Step 1.4: Add task link reference tracking (TDD)** — `note_task_links` table
+- [x] 🟩 **Step 1.5: Update desktop TaskLink TipTap extension (TDD)**
+- [x] 🟩 **Step 1.6: Update desktop InterNoteLink TipTap extension (TDD)**
+- [x] 🟩 **Step 1.7: Update iOS inter-note-link extension** — format change is foundational
+- [x] 🟩 **Step 1.8: Update desktop task link autocomplete insertion** — done as part of 1.5
+- [x] 🟩 **Step 1.9: Update desktop note link autocomplete insertion** — done as part of 1.6
+- [x] 🟩 **Step 1.10: Atomic backspace for task links (TDD)**
+- [x] 🟩 **Step 1.11: Atomic backspace for note links (TDD)** — already existed in InterNoteLink
+- [x] 🟩 **Step 1.12: Update E2E tests**
+- [x] 🟩 **Step 1.13: Update plan docs**
+
+### Phase 1 Deviations from Plan
+
+- Steps 1.8/1.9 were naturally accomplished as part of 1.5/1.6 (autocomplete insertion is in the extension code)
+- Step 1.11 was already implemented — InterNoteLink keyboard handling (Backspace/Delete/Arrow) was pre-existing
+- Additional fixes needed: `generate-print-html.ts` and its tests needed updating for new `[[id|title]]` format
+- Additional fix: `schema.test.ts` version assertion updated to v25
+- iOS `link-autocomplete.ts` insertion points updated (5 locations) — was missed from initial 1.7 scope
+
+## Phase 2: NOTE-7xk — Move Task Between Projects + Autocomplete on Slug
+
+Detailed plan: [PLAN-PHASE-2.md](./PLAN-PHASE-2.md)
+
+- [ ] 🟥 **Step 2.1: Slug-based autocomplete matching (TDD)**
+- [ ] 🟥 **Step 2.2: Move task — shared logic (TDD)**
+- [ ] 🟥 **Step 2.3: Move task — desktop IPC handler**
+- [ ] 🟥 **Step 2.4: Move task — desktop UI (state/type mapping dialog)**
+- [ ] 🟥 **Step 2.5: Move task — iOS bridge + UI**
+- [ ] 🟥 **Step 2.6: E2E tests for move task**
+- [ ] 🟥 **Step 2.7: Update plan docs**
+
+## Phase 3: NOTE-tcs — iOS Task Link Support
+
+Detailed plan: [PLAN-PHASE-3.md](./PLAN-PHASE-3.md)
+
+- [ ] 🟥 **Step 3.1: Add TaskLink extension to iOS editor bundle**
+- [ ] 🟥 **Step 3.2: iOS bridge — task lookup by ID (TDD)**
+- [ ] 🟥 **Step 3.3: iOS bridge — task search for autocomplete (TDD)**
+- [ ] 🟥 **Step 3.4: iOS Swift side — handle bridge calls**
+- [ ] 🟥 **Step 3.5: iOS live task state updates (push pattern)**
+- [ ] 🟥 **Step 3.6: iOS XCTest for task link bridge**
+- [ ] 🟥 **Step 3.7: Update plan docs**
+
+## Phase 4: Documentation & Cleanup
+
+- [ ] 🟥 **Step 4.1: Update website documentation**
+- [ ] 🟥 **Step 4.2: Final CI run and code review**
+- [ ] 🟥 **Step 4.3: Update plan docs with final status**
+
+## Design Compliance
+
+| Document                       | Status       | Notes                                                                  |
+| ------------------------------ | ------------ | ---------------------------------------------------------------------- |
+| `ADR/storage/format-design.md` | ✅ Compliant | Changes are to note/task content text, not storage directory structure |
+| `ADR/testing/README.md`        | ✅ Compliant | Using unit tests + e2e-playwright + ios-testing as recommended         |
+
+## Deferred Items
+
+(Items moved here only with user approval)
+
+- None
+
+## Resolved Questions
+
+1. **Task link reference tracking**: Yes — add `note_task_links` table (Step 1.4)
+2. **`resolveLinks()` behavior**: Prefer DB title, fall back to embedded title when item not found/deleted

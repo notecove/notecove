@@ -129,7 +129,7 @@ describe('InterNoteLink Keyboard Handling', () => {
 
   describe('Helper function: findLinkEndingAt', () => {
     it('should find a link ending at the given position', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}bar</p>`, 1);
 
       const result = findLinkEndingAt(editor.state.doc, 4 + linkText.length);
@@ -148,7 +148,7 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should find link at start of paragraph', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>${linkText}bar</p>`, 1);
 
       const result = findLinkEndingAt(editor.state.doc, 1 + linkText.length);
@@ -160,7 +160,7 @@ describe('InterNoteLink Keyboard Handling', () => {
 
   describe('Helper function: findLinkStartingAt', () => {
     it('should find a link starting at the given position', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}bar</p>`, 1);
 
       const result = findLinkStartingAt(editor.state.doc, 4);
@@ -181,7 +181,7 @@ describe('InterNoteLink Keyboard Handling', () => {
 
   describe('Backspace behavior', () => {
     it('should select the link when cursor is immediately after ]]', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       const cursorPos = 4 + linkText.length; // after ]]
       setContentAndCursor(`<p>foo${linkText}bar</p>`, cursorPos);
 
@@ -199,7 +199,7 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should delete link when pressed twice (link selected then deleted)', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}bar</p>`, 4 + linkText.length);
 
       // First backspace selects
@@ -225,7 +225,7 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should not interfere with range selection deletion', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}bar</p>`, 1);
       setRangeSelection(1, 4); // select "foo"
 
@@ -236,8 +236,8 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should only select the immediately preceding link with consecutive links', () => {
-      const link1 = `[[${TEST_UUID}]]`;
-      const link2 = `[[${TEST_UUID_2}]]`;
+      const link1 = `[[${TEST_UUID}|Test Note]]`;
+      const link2 = `[[${TEST_UUID_2}|Another Note]]`;
       const cursorPos = 1 + link1.length + link2.length; // after link2
       setContentAndCursor(`<p>${link1}${link2}bar</p>`, cursorPos);
 
@@ -252,7 +252,7 @@ describe('InterNoteLink Keyboard Handling', () => {
 
   describe('Delete behavior', () => {
     it('should select the link when cursor is immediately before [[', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}bar</p>`, 4); // before [[
 
       pressDelete();
@@ -265,7 +265,7 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should delete link when pressed twice', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}bar</p>`, 4);
 
       // First delete selects
@@ -290,7 +290,7 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should not interfere with range selection deletion', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}bar</p>`, 1);
       setRangeSelection(1, 4); // select "foo"
 
@@ -303,7 +303,7 @@ describe('InterNoteLink Keyboard Handling', () => {
 
   describe('Edge cases', () => {
     it('should handle link at start of paragraph (Backspace)', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>${linkText}bar</p>`, 1 + linkText.length);
 
       pressBackspace();
@@ -314,7 +314,7 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should handle link at start of paragraph (Delete)', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>${linkText}bar</p>`, 1);
 
       pressDelete();
@@ -325,7 +325,7 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should handle link at end of paragraph', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}</p>`, 4 + linkText.length);
 
       pressBackspace();
@@ -336,7 +336,7 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should handle link as only content in paragraph', () => {
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>${linkText}</p>`, 1 + linkText.length);
 
       pressBackspace();
@@ -350,7 +350,7 @@ describe('InterNoteLink Keyboard Handling', () => {
   describe('Shift+Left selection behavior', () => {
     it('should extend selection to include entire link when cursor is after link', () => {
       // Content: "foo [[uuid]] bar" with cursor after the link: "foo [[uuid]]|bar"
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       const cursorPos = 4 + linkText.length; // position after ]]
       setContentAndCursor(`<p>foo${linkText}bar</p>`, cursorPos);
 
@@ -371,7 +371,7 @@ describe('InterNoteLink Keyboard Handling', () => {
       // Content: "foo [[uuid]]bar" with cursor after "bar", having already selected back to link end
       // This simulates: user at end of "bar", presses Shift+Left twice to select "ar",
       // then the next Shift+Left should jump to include the entire link
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       const linkEnd = 4 + linkText.length;
       // Create a backward selection: anchor at end of "bar", head at end of link
       // This is like having selected "bar" by pressing Shift+Left three times
@@ -406,8 +406,8 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should select only the immediately preceding link when multiple links exist', () => {
-      const link1 = `[[${TEST_UUID}]]`;
-      const link2 = `[[${TEST_UUID_2}]]`;
+      const link1 = `[[${TEST_UUID}|Test Note]]`;
+      const link2 = `[[${TEST_UUID_2}|Another Note]]`;
       const link2End = 1 + link1.length + link2.length;
       setContentAndCursor(`<p>${link1}${link2}bar</p>`, link2End);
 
@@ -423,7 +423,7 @@ describe('InterNoteLink Keyboard Handling', () => {
   describe('Shift+Cmd+Left selection behavior (select to beginning of line)', () => {
     it('should include entire link when selecting to beginning of line', () => {
       // Content: "foo [[uuid]]| bar" - cursor immediately after link
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       const cursorPos = 4 + linkText.length; // after ]]
       setContentAndCursor(`<p>foo${linkText} bar</p>`, cursorPos);
 
@@ -438,7 +438,7 @@ describe('InterNoteLink Keyboard Handling', () => {
 
     it('should include link when selecting from end of line through link', () => {
       // Content: "foo [[uuid]] bar|" - cursor at end
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       const endPos = 4 + linkText.length + 4; // "foo" + link + " bar"
       setContentAndCursor(`<p>foo${linkText} bar</p>`, endPos);
 
@@ -451,8 +451,8 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should handle multiple links in line', () => {
-      const link1 = `[[${TEST_UUID}]]`;
-      const link2 = `[[${TEST_UUID_2}]]`;
+      const link1 = `[[${TEST_UUID}|Test Note]]`;
+      const link2 = `[[${TEST_UUID_2}|Another Note]]`;
       // Content: "foo [[uuid1]] bar [[uuid2]]|"
       const endPos = 4 + link1.length + 5 + link2.length; // "foo" + link1 + " bar " + link2
       setContentAndCursor(`<p>foo${link1} bar ${link2}</p>`, endPos);
@@ -467,7 +467,7 @@ describe('InterNoteLink Keyboard Handling', () => {
 
     it('should handle link at start of line', () => {
       // Content: "[[uuid]]| bar" - link at start, cursor after link
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       const cursorPos = 1 + linkText.length;
       setContentAndCursor(`<p>${linkText} bar</p>`, cursorPos);
 
@@ -483,7 +483,7 @@ describe('InterNoteLink Keyboard Handling', () => {
   describe('Arrow key navigation (skip over links)', () => {
     it('should skip over link when pressing Left arrow after link', () => {
       // Content: "foo[[uuid]]bar" with cursor after the link: "foo[[uuid]]|bar"
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       const cursorPos = 4 + linkText.length; // position after ]]
       setContentAndCursor(`<p>foo${linkText}bar</p>`, cursorPos);
 
@@ -498,7 +498,7 @@ describe('InterNoteLink Keyboard Handling', () => {
 
     it('should skip over link when pressing Right arrow before link', () => {
       // Content: "foo[[uuid]]bar" with cursor before the link: "foo|[[uuid]]bar"
-      const linkText = `[[${TEST_UUID}]]`;
+      const linkText = `[[${TEST_UUID}|Test Note]]`;
       setContentAndCursor(`<p>foo${linkText}bar</p>`, 4); // before [[
 
       // Verify initial cursor position
@@ -539,8 +539,8 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should handle consecutive links with Left arrow', () => {
-      const link1 = `[[${TEST_UUID}]]`;
-      const link2 = `[[${TEST_UUID_2}]]`;
+      const link1 = `[[${TEST_UUID}|Test Note]]`;
+      const link2 = `[[${TEST_UUID_2}|Another Note]]`;
       // Position after link2: "[[uuid1]][[uuid2]]|bar"
       const cursorPos = 1 + link1.length + link2.length;
       setContentAndCursor(`<p>${link1}${link2}bar</p>`, cursorPos);
@@ -555,8 +555,8 @@ describe('InterNoteLink Keyboard Handling', () => {
     });
 
     it('should handle consecutive links with Right arrow', () => {
-      const link1 = `[[${TEST_UUID}]]`;
-      const link2 = `[[${TEST_UUID_2}]]`;
+      const link1 = `[[${TEST_UUID}|Test Note]]`;
+      const link2 = `[[${TEST_UUID_2}|Another Note]]`;
       // Position before link1: "|[[uuid1]][[uuid2]]bar"
       setContentAndCursor(`<p>${link1}${link2}bar</p>`, 1);
 

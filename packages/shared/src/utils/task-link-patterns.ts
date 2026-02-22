@@ -2,53 +2,48 @@
  * Task Link Pattern Utilities
  *
  * Implements parsing and formatting for task link syntax in the editor.
- * Task links use the format: [[T:PROJECT-partialId]] or [[T:PROJECT-prefix:rest]]
+ * Task links use the format: [[T:taskId|Title Text]]
  *
  * Examples:
- * - [[T:myproj-abc]] - short form with 3-char partial ID
- * - [[T:myproj-abc:defghijklmnopqrstuvwxy]] - full form with complete ID
+ * - [[T:7zjn42r72k7cgzy589m7jy7f7f|Fix login bug]] - Base32 ID with title
+ * - [[T:VQ6EAOKbQdSnFkRmVUQAAA|Update dashboard]] - Legacy Base64 ID with title
  *
- * The T: prefix distinguishes task links from inter-note links which use [[note-id]].
+ * The T: prefix distinguishes task links from inter-note links which use [[note-id|title]].
+ * The title after the pipe is a snapshot at insertion time, used as fallback for deleted tasks.
  */
+
+import type { UUID } from '../types.js';
 
 /**
  * Parsed task link components
  */
 export interface ParsedTaskLink {
-  /** Project slug prefix (e.g., "myproj") - always lowercase */
-  projectSlugPrefix: string;
-  /** Partial or full task ID (preserves case for base64url compatibility) */
-  partialId: string;
-  /** True if the full ID was provided (26 chars for Base32, 22 for legacy Base64) */
-  isComplete: boolean;
+  /** Full task ID (26-char Base32 or 22-char legacy Base64) */
+  taskId: string;
+  /** Task title at time of link insertion (fallback for deleted tasks) */
+  title: string;
 }
 
 /**
  * Regex pattern for matching task links in text.
  *
- * Pattern: [[T:prefix-id]] or [[t:prefix-id]] (case-insensitive T)
+ * Pattern: [[T:taskId|title]] or [[t:taskId|title]] (case-insensitive T)
  * - T: or t: - required prefix to distinguish from note links
- * - prefix: 1-10 chars of letters, numbers, underscores (project slug prefix)
- * - id: base64url/base32 characters, optionally with colon separator
+ * - taskId: Base32 (26 chars, lowercase alphanumeric) or Base64url (22 chars) task ID
+ * - |: pipe separator
+ * - title: one or more characters (the task title, may contain pipes)
  *
  * Capture groups:
- * - Group 1: Full slug including prefix-id (e.g., "myproj-abc" or "myproj-abc:def...")
+ * - Group 1: Task ID
+ * - Group 2: Title text
  */
-export const TASK_LINK_PATTERN =
-  /\[\[[Tt]:([a-zA-Z0-9_]{1,10}-[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]*)?)\]\]/g;
-
-/**
- * Full encoded UUID length (Base32 format)
- * Note: Legacy Base64 IDs are 22 chars, new Base32 IDs are 26 chars
- */
-const FULL_ENCODED_LENGTH_BASE32 = 26;
-const FULL_ENCODED_LENGTH_BASE64 = 22;
+export const TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]])*)\]\]/g;
 
 /**
  * Parse a task link string into its components.
  *
- * @param linkText The full link text including brackets, e.g., "[[T:myproj-abc]]"
- * @returns ParsedTaskLink with projectSlugPrefix and partialId, or null if invalid
+ * @param linkText The full link text including brackets, e.g., "[[T:taskId|Title]]"
+ * @returns ParsedTaskLink with taskId and title, or null if invalid
  */
 export function parseTaskLink(linkText: string): ParsedTaskLink | null {
   // Input validation
@@ -57,34 +52,22 @@ export function parseTaskLink(linkText: string): ParsedTaskLink | null {
   }
 
   // Create a non-global regex for single match
-  const regex = /\[\[[Tt]:([a-zA-Z0-9_]{1,10})-([A-Za-z0-9_-]+)(?::([A-Za-z0-9_-]*))?\]\]/;
+  const regex = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]])*)\]\]/;
   const match = regex.exec(linkText);
 
   if (!match) {
     return null;
   }
 
-  const [, rawProjectPrefix, firstPart, secondPart] = match;
+  const [, taskId, title] = match;
 
-  if (!rawProjectPrefix || !firstPart) {
+  if (!taskId || !title) {
     return null;
   }
 
-  // Normalize project prefix to lowercase
-  const projectSlugPrefix = rawProjectPrefix.toLowerCase();
-
-  // Combine ID parts (firstPart + secondPart if present)
-  const partialId = secondPart !== undefined ? firstPart + secondPart : firstPart;
-
-  // Determine if this is a complete ID
-  const isComplete =
-    partialId.length === FULL_ENCODED_LENGTH_BASE32 ||
-    partialId.length === FULL_ENCODED_LENGTH_BASE64;
-
   return {
-    projectSlugPrefix,
-    partialId,
-    isComplete,
+    taskId,
+    title,
   };
 }
 
@@ -99,20 +82,41 @@ export function isTaskLink(str: string): boolean {
     return false;
   }
 
-  // Create a non-global regex for testing
-  const regex = /^\[\[[Tt]:[a-zA-Z0-9_]{1,10}-[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]*)?\]\]$/;
-  return regex.test(str.trim());
+  const regex = /^\s*\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]])*)\]\]\s*$/;
+  return regex.test(str);
 }
 
 /**
  * Format a task link syntax string from components.
  *
- * @param projectSlugPrefix The project's slug prefix
- * @param partialOrFullId The partial or full task ID
- * @returns Formatted task link string, e.g., "[[T:myproj-abc]]"
+ * @param taskId The full task ID (Base32 or legacy Base64)
+ * @param title The task title to embed
+ * @returns Formatted task link string, e.g., "[[T:taskId|Title]]"
  */
-export function formatTaskLinkSyntax(projectSlugPrefix: string, partialOrFullId: string): string {
-  // Normalize project prefix to lowercase
-  const normalizedPrefix = projectSlugPrefix.toLowerCase();
-  return `[[T:${normalizedPrefix}-${partialOrFullId}]]`;
+export function formatTaskLinkSyntax(taskId: string, title: string): string {
+  return `[[T:${taskId}|${title}]]`;
+}
+
+/**
+ * Extract all task link task IDs from text.
+ *
+ * @param text Plain text content
+ * @returns Array of unique task IDs that are linked to
+ */
+export function extractTaskLinks(text: string): UUID[] {
+  if (text === null || text === undefined || typeof text !== 'string') {
+    return [];
+  }
+
+  const taskIds = new Set<UUID>();
+  const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
+
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const id = match[1];
+    if (!id) continue;
+    taskIds.add(id);
+  }
+
+  return Array.from(taskIds);
 }

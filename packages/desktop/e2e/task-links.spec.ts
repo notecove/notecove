@@ -1,7 +1,7 @@
 /**
  * E2E Tests for Task Links
  *
- * Tests task link syntax [[T:PROJECT-abc]], rendering, autocomplete,
+ * Tests task link syntax [[T:taskId|Title]], rendering, autocomplete,
  * preview popup, and navigation.
  */
 
@@ -120,7 +120,7 @@ test.describe('Task Links - Basic Rendering', () => {
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Link to task: [[T:${taskSlug}]]`);
+    await page.keyboard.type(`Link to task: [[T:${task.id}|Test Task for Rendering]]`);
     await page.waitForTimeout(2000); // Wait for decoration to apply and task data to load
 
     // Check that link has the 'task-link' class
@@ -156,7 +156,7 @@ test.describe('Task Links - Basic Rendering', () => {
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Broken link: [[T:${taskSlug}]]`);
+    await page.keyboard.type(`Broken link: [[T:${task.id}|To Be Deleted]]`);
     await page.waitForTimeout(2000); // Wait for decoration to apply
 
     // Check that link has the 'task-link-broken' class
@@ -333,7 +333,7 @@ test.describe('Task Links - Preview Popup', () => {
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Click me: [[T:${taskSlug}]]`);
+    await page.keyboard.type(`Click me: [[T:${task.id}|Preview Test Task]]`);
     await page.waitForTimeout(2000);
 
     // Click the task link chip
@@ -367,7 +367,7 @@ test.describe('Task Links - Preview Popup', () => {
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Press Escape: [[T:${taskSlug}]]`);
+    await page.keyboard.type(`Press Escape: [[T:${task.id}|Escape Popup Task]]`);
     await page.waitForTimeout(2000);
 
     // Click the task link chip
@@ -410,7 +410,7 @@ test.describe('Task Links - Live Updates', () => {
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Watch me change: [[T:${taskSlug}]]`);
+    await page.keyboard.type(`Watch me change: [[T:${task.id}|State Change Task]]`);
     await page.waitForTimeout(2000);
 
     // Verify initial state is "To Do"
