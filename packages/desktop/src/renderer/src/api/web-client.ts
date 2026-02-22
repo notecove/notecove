@@ -1268,6 +1268,7 @@ export const webClient: typeof window.electronAPI = {
     update: browserNotAvailable('task.update'),
     delete: browserNotAvailable('task.delete'),
     move: browserNotAvailable('task.move'),
+    moveToProject: browserNotAvailable('task.moveToProject'),
     permanentDelete: browserNotAvailable('task.permanentDelete'),
     emptyTrash: browserNotAvailable('task.emptyTrash'),
     getDeletedTaskCount: browserNotAvailable('task.getDeletedTaskCount'),

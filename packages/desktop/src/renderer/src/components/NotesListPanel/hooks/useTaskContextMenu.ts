@@ -46,6 +46,10 @@ export function useTaskContextMenu({
   const [taskDeleteDialogOpen, setTaskDeleteDialogOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<string | null>(null);
 
+  // Task move to project dialog state
+  const [taskMoveToProjectDialogOpen, setTaskMoveToProjectDialogOpen] = useState(false);
+  const [taskToMoveToProject, setTaskToMoveToProject] = useState<string | null>(null);
+
   // Task move to folder dialog state
   const [taskMoveDialogOpen, setTaskMoveDialogOpen] = useState(false);
   const [taskToMove, setTaskToMove] = useState<string | null>(null);
@@ -127,6 +131,20 @@ export function useTaskContextMenu({
   const handleCancelTaskDelete = useCallback(() => {
     setTaskDeleteDialogOpen(false);
     setTaskToDelete(null);
+  }, []);
+
+  // Handle move task to project from menu
+  const handleMoveTaskToProjectFromMenu = useCallback(() => {
+    if (!taskContextMenu) return;
+    setTaskToMoveToProject(taskContextMenu.taskId);
+    setTaskMoveToProjectDialogOpen(true);
+    handleTaskContextMenuClose();
+  }, [taskContextMenu, handleTaskContextMenuClose]);
+
+  // Handle close move to project dialog
+  const handleCloseMoveToProjectDialog = useCallback(() => {
+    setTaskMoveToProjectDialogOpen(false);
+    setTaskToMoveToProject(null);
   }, []);
 
   // Handle move task from menu
@@ -228,6 +246,12 @@ export function useTaskContextMenu({
     handleDeleteTaskFromMenu,
     handleConfirmTaskDelete,
     handleCancelTaskDelete,
+
+    // Move to project dialog
+    taskMoveToProjectDialogOpen,
+    taskToMoveToProject,
+    handleMoveTaskToProjectFromMenu,
+    handleCloseMoveToProjectDialog,
 
     // Move dialog
     taskMoveDialogOpen,

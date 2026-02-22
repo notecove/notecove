@@ -40,6 +40,11 @@ struct TaskDetailView: View {
     @State private var errorMessage: String?
     @State private var isUpdating = false
 
+    // Move to project
+    @State private var showingMoveToProject = false
+    @State private var availableProjects: [Project] = []
+    @State private var selectedTargetProjectId: String?
+
     // Relationship picker sheets
     @State private var showingParentPicker = false
     @State private var showingBlockerPicker = false
@@ -120,8 +125,15 @@ struct TaskDetailView: View {
                     }
                 }
 
-                Button(action: { showCommentPanel = true }) {
-                    Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
+                Menu {
+                    Button(action: { loadProjectsAndShowMoveSheet() }) {
+                        Label("Move to Project...", systemImage: "arrow.right.doc.on.clipboard")
+                    }
+                    Button(action: { showCommentPanel = true }) {
+                        Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
+                    }
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle")
                 }
             }
         }
@@ -150,6 +162,23 @@ struct TaskDetailView: View {
         }
         .sheet(isPresented: $showCommentPanel) {
             CommentPanelView(noteId: task.id, sdId: sdId, itemType: "task")
+        }
+        .sheet(isPresented: $showingMoveToProject) {
+            MoveToProjectSheet(
+                task: task,
+                currentProject: project,
+                availableProjects: availableProjects,
+                onMove: { targetProject, stateId, typeId in
+                    moveTaskToProject(
+                        targetProjectId: targetProject.id,
+                        stateId: stateId,
+                        typeId: typeId,
+                        folderId: targetProject.defaultFolderId
+                    )
+                    showingMoveToProject = false
+                },
+                onCancel: { showingMoveToProject = false }
+            )
         }
     }
 
@@ -991,6 +1020,54 @@ struct TaskDetailView: View {
         }
     }
 
+    // MARK: - Move to Project
+
+    private func loadProjectsAndShowMoveSheet() {
+        do {
+            let sdId = task.sdId
+            let records = try DatabaseManager.shared.getProjects(sdId: sdId)
+            availableProjects = records.compactMap { record -> Project? in
+                guard record.id != task.projectId, !record.deleted else { return nil }
+                return try? DatabaseManager.shared.getFullProject(id: record.id)
+            }
+            showingMoveToProject = true
+        } catch {
+            NSLog("[TaskDetailView] Error loading projects: \(error)")
+            errorMessage = "Failed to load projects"
+        }
+    }
+
+    private func moveTaskToProject(targetProjectId: String, stateId: String, typeId: String?, folderId: String?) {
+        errorMessage = nil
+        isUpdating = true
+
+        _Concurrency.Task { @MainActor in
+            do {
+                let crdtManager = CRDTManager.shared
+
+                if !crdtManager.isInitialized {
+                    try crdtManager.initialize()
+                }
+
+                try crdtManager.moveTaskToProject(
+                    taskId: task.id,
+                    projectId: targetProjectId,
+                    stateId: stateId,
+                    typeId: typeId,
+                    folderId: folderId
+                )
+                NSLog("[TaskDetailView] Moved task to project: \(targetProjectId)")
+
+                notifyAndSync()
+                isUpdating = false
+            } catch {
+                NSLog("[TaskDetailView] Error moving task to project: \(error)")
+                errorMessage = "Failed to move task"
+                isUpdating = false
+            }
+        }
+    }
+
     // MARK: - Relationship Methods
 
     private func setParentTask(_ selectedTask: Task) {
@@ -1287,6 +1364,179 @@ struct MetadataRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+}
+
+/// Sheet for moving a task to a different project with state/type mapping
+struct MoveToProjectSheet: View {
+    let task: Task
+    let currentProject: Project
+    let availableProjects: [Project]
+    let onMove: (Project, String, String?) -> Void
+    let onCancel: () -> Void
+
+    @State private var selectedProjectId: String?
+    @State private var selectedStateId: String?
+    @State private var selectedTypeId: String?
+    @State private var stateNeedsOverride = false
+    @State private var typeNeedsOverride = false
+
+    private var selectedProject: Project? {
+        guard let id = selectedProjectId else { return nil }
+        return availableProjects.first { $0.id == id }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Current Project") {
+                    Text(currentProject.name)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Move To") {
+                    if availableProjects.isEmpty {
+                        Text("No other projects available")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Picker("Project", selection: $selectedProjectId) {
+                            Text("Select a project...").tag(nil as String?)
+                            ForEach(availableProjects) { project in
+                                Text(project.name).tag(project.id as String?)
+                            }
+                        }
+                    }
+                }
+
+                if let targetProject = selectedProject {
+                    // State mapping
+                    if stateNeedsOverride {
+                        Section {
+                            Text("No matching state found in target project.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            Picker("Map to State", selection: $selectedStateId) {
+                                ForEach(targetProject.states) { state in
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(colorFromHex(state.color))
+                                            .frame(width: 8, height: 8)
+                                        Text(state.name)
+                                        if state.isTerminal {
+                                            Text("(done)")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .tag(state.id as String?)
+                                }
+                            }
+                        } header: {
+                            Text("State Mapping")
+                        }
+                    }
+
+                    // Type mapping
+                    if typeNeedsOverride {
+                        Section {
+                            Text("No matching type found in target project.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            Picker("Map to Type", selection: $selectedTypeId) {
+                                Text("None").tag(nil as String?)
+                                ForEach(targetProject.types) { type in
+                                    Text(type.name).tag(type.id as String?)
+                                }
+                            }
+                        } header: {
+                            Text("Type Mapping")
+                        }
+                    }
+
+                    // Subtask warning
+                    if task.childCount > 0 {
+                        Section {
+                            Label(
+                                "This task has \(task.childCount) subtask\(task.childCount > 1 ? "s" : ""). They will stay in the current project.",
+                                systemImage: "exclamationmark.triangle"
+                            )
+                            .foregroundStyle(.orange)
+                            .font(.subheadline)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Move to Project")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onCancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Move") {
+                        guard let targetProject = selectedProject,
+                              let stateId = selectedStateId else { return }
+                        onMove(targetProject, stateId, selectedTypeId)
+                    }
+                    .disabled(selectedProject == nil || selectedStateId == nil)
+                }
+            }
+            .onChange(of: selectedProjectId) { _, _ in
+                resolveMapping()
+            }
+        }
+    }
+
+    private func resolveMapping() {
+        guard let targetProject = selectedProject else {
+            stateNeedsOverride = false
+            typeNeedsOverride = false
+            selectedStateId = nil
+            selectedTypeId = nil
+            return
+        }
+
+        // Auto-map state by name
+        let currentStateName = currentProject.states.first { $0.id == task.stateId }?.name
+        if let stateName = currentStateName,
+           let matched = targetProject.states.first(where: { $0.name == stateName }) {
+            selectedStateId = matched.id
+            stateNeedsOverride = false
+        } else {
+            // Default to first non-terminal state
+            let firstNonTerminal = targetProject.states.first { !$0.isTerminal }
+            selectedStateId = firstNonTerminal?.id ?? targetProject.states.first?.id
+            stateNeedsOverride = true
+        }
+
+        // Auto-map type by name
+        if let typeId = task.typeId,
+           let currentTypeName = currentProject.types.first(where: { $0.id == typeId })?.name {
+            if let matched = targetProject.types.first(where: { $0.name == currentTypeName }) {
+                selectedTypeId = matched.id
+                typeNeedsOverride = false
+            } else {
+                selectedTypeId = nil
+                typeNeedsOverride = true
+            }
+        } else {
+            selectedTypeId = nil
+            typeNeedsOverride = false
+        }
+    }
+
+    private func colorFromHex(_ hex: String) -> Color {
+        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
+
+        var rgb: UInt64 = 0
+        Scanner(string: hexSanitized).scanHexInt64(&rgb)
+
+        let r = Double((rgb & 0xFF0000) >> 16) / 255.0
+        let g = Double((rgb & 0x00FF00) >> 8) / 255.0
+        let b = Double(rgb & 0x0000FF) / 255.0
+
+        return Color(red: r, green: g, blue: b)
     }
 }
 

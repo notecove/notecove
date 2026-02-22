@@ -21,6 +21,7 @@ import {
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
+import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
@@ -31,6 +32,7 @@ interface TaskDetailHeaderProps {
   project: ProjectCache | null;
   onDelete?: () => void;
   onTitleUpdate?: (title: string) => void;
+  onMoveToProject?: () => void;
 }
 
 /**
@@ -52,6 +54,7 @@ export function TaskDetailHeader({
   project,
   onDelete,
   onTitleUpdate,
+  onMoveToProject,
 }: TaskDetailHeaderProps) {
   const [showCopied, setShowCopied] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -175,6 +178,19 @@ export function TaskDetailHeader({
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          {/* Move to project button */}
+          {onMoveToProject && (
+            <Tooltip title="Move to project">
+              <IconButton
+                size="small"
+                onClick={onMoveToProject}
+                aria-label="Move to project"
+              >
+                <DriveFileMoveIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+
           {/* Pin toggle button */}
           <Tooltip title={task.pinned ? 'Unpin task' : 'Pin task'}>
             <IconButton

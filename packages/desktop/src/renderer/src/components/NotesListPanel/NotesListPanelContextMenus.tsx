@@ -102,6 +102,7 @@ export interface TaskContextMenuProps {
   onClose: () => void;
   onTogglePin: () => void;
   onMoveTo: () => void;
+  onMoveToProject: () => void;
   onDelete: () => void;
 }
 
@@ -114,6 +115,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
   onClose,
   onTogglePin,
   onMoveTo,
+  onMoveToProject,
   onDelete,
 }) => {
   if (!open) return null;
@@ -129,8 +131,11 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
         <MenuItem onClick={onTogglePin}>{isPinned ? 'Unpin' : 'Pin'}</MenuItem>
       )}
       <MenuItem onClick={onMoveTo}>
-        {selectedCount > 0 ? `Move ${selectedCount} tasks to...` : 'Move to...'}
+        {selectedCount > 0 ? `Move ${selectedCount} tasks to...` : 'Move to folder...'}
       </MenuItem>
+      {selectedCount === 0 && (
+        <MenuItem onClick={onMoveToProject}>Move to project...</MenuItem>
+      )}
       <MenuItem onClick={onDelete}>
         {selectedCount > 0 ? `Delete ${selectedCount} tasks` : 'Delete'}
       </MenuItem>

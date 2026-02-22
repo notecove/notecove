@@ -13273,6 +13273,26 @@ ${err2.toString()}`);
     const meta = noteDoc.getMetadata();
     return meta.boardPositions ?? {};
   }
+  function moveTaskToProject(noteId, projectId, stateId, typeId, folderId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set("projectId", projectId);
+      noteDoc.metadata.set("stateId", stateId);
+      noteDoc.metadata.set("typeId", typeId);
+      noteDoc.metadata.set("parentTaskId", null);
+      noteDoc.metadata.set("folderId", folderId);
+      noteDoc.metadata.set("boardPositions", null);
+      noteDoc.metadata.set("listPosition", null);
+      noteDoc.metadata.set("modified", Date.now());
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
 
   // src/ios-bridge/comment-serialization.ts
   function serializeCommentThread(thread) {
@@ -14774,6 +14794,8 @@ ${err2.toString()}`);
     updateTaskBoardPosition,
     removeTaskBoardPosition,
     extractTaskBoardPositions,
+    // Task Move Operations
+    moveTaskToProject,
     // ==================== Comment Operations ====================
     getCommentThreads,
     getCommentReplies,

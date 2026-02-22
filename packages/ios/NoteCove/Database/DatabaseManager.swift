@@ -1758,6 +1758,24 @@ final class DatabaseManager: ObservableObject {
         }
     }
 
+    /// Move a task to a different project, updating all project-related fields
+    func moveTaskToProject(id: String, projectId: String, stateId: String, typeId: String?, folderId: String?) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE tasks
+                SET project_id = ?, state_id = ?, type_id = ?, parent_task_id = NULL
+                WHERE id = ?
+            """, arguments: [projectId, stateId, typeId, id])
+
+            try db.execute(sql: """
+                UPDATE notes
+                SET folder_id = ?, modified = ?
+                WHERE id = ?
+            """, arguments: [folderId, now, id])
+        }
+    }
+
     /// Delete a task (soft delete the underlying note)
     func deleteTask(id: String) throws {
         try pool.write { db in

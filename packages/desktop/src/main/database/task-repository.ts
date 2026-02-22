@@ -439,6 +439,121 @@ export class TaskRepository {
   }
 
   /**
+   * Move a task to a different project.
+   * Maps state/type by name, clears parent if cross-project, updates folder to target default.
+   * Subtasks are NOT moved — their parentTaskId is cleared.
+   */
+  async moveTaskToProject(
+    taskId: UUID,
+    targetProjectId: UUID,
+    overrides?: { stateId?: string; typeId?: string | null }
+  ): Promise<{ task: TaskCache; affectedChildIds: UUID[] }> {
+    const task = await this.getTask(taskId);
+    if (!task) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    // Validate target project exists
+    const targetProject = await this.adapter.get<{
+      id: string;
+      default_folder_id: string | null;
+    }>('SELECT id, default_folder_id FROM projects WHERE id = ? AND deleted = 0', [
+      targetProjectId,
+    ]);
+    if (!targetProject) {
+      throw new Error(`Target project not found: ${targetProjectId}`);
+    }
+
+    // Get target project states and types
+    const targetStates = await this.adapter.all<{
+      id: string;
+      name: string;
+      is_terminal: number;
+      sort_order: number;
+    }>(
+      'SELECT id, name, is_terminal, sort_order FROM project_states WHERE project_id = ? ORDER BY sort_order',
+      [targetProjectId]
+    );
+    const targetTypes = await this.adapter.all<{
+      id: string;
+      name: string;
+    }>('SELECT id, name FROM project_types WHERE project_id = ?', [targetProjectId]);
+
+    // Resolve state: use override, or map by name, or first non-terminal
+    let newStateId: string;
+    if (overrides?.stateId) {
+      newStateId = overrides.stateId;
+    } else {
+      const matchedState = targetStates.find((s) => s.name === task.stateName);
+      if (matchedState) {
+        newStateId = matchedState.id;
+      } else {
+        const firstNonTerminal = targetStates.find((s) => !s.is_terminal);
+        const fallbackId = firstNonTerminal?.id ?? targetStates[0]?.id;
+        if (!fallbackId) {
+          throw new Error('Target project has no states');
+        }
+        newStateId = fallbackId;
+      }
+    }
+
+    // Resolve type: use override, or map by name, or clear
+    let newTypeId: string | null;
+    if (overrides?.typeId !== undefined) {
+      newTypeId = overrides.typeId;
+    } else if (task.typeId && task.typeName) {
+      const matchedType = targetTypes.find((t) => t.name === task.typeName);
+      newTypeId = matchedType?.id ?? null;
+    } else {
+      newTypeId = null;
+    }
+
+    // Clear parentTaskId (parent stays in original project)
+    const newParentTaskId: string | null = null;
+
+    const now = Date.now();
+    const newFolderId = targetProject.default_folder_id;
+
+    // Update the task (clear position/list_position since they're project-specific)
+    await this.adapter.exec(
+      `UPDATE tasks SET project_id = ?, state_id = ?, type_id = ?, parent_task_id = ?, position = NULL, list_position = NULL, modified = ?
+       WHERE note_id = ?`,
+      [targetProjectId, newStateId, newTypeId, newParentTaskId, now, taskId]
+    );
+
+    // Update folder in notes table
+    if (newFolderId) {
+      await this.adapter.exec('UPDATE notes SET folder_id = ?, modified = ? WHERE id = ?', [
+        newFolderId,
+        now,
+        taskId,
+      ]);
+    }
+
+    // Find children that reference this task before clearing
+    const children = await this.adapter.all<{ note_id: string }>(
+      'SELECT note_id FROM tasks WHERE parent_task_id = ?',
+      [taskId]
+    );
+    const affectedChildIds = children.map((c) => c.note_id);
+
+    // Clear parentTaskId on any children that reference this task
+    // (they stay in original project, so parent reference becomes invalid)
+    if (affectedChildIds.length > 0) {
+      await this.adapter.exec(
+        'UPDATE tasks SET parent_task_id = NULL, modified = ? WHERE parent_task_id = ?',
+        [now, taskId]
+      );
+    }
+
+    const result = await this.getTask(taskId);
+    if (!result) {
+      throw new Error('Failed to move task');
+    }
+    return { task: result, affectedChildIds };
+  }
+
+  /**
    * Soft delete a task
    */
   async deleteTask(taskId: UUID): Promise<void> {

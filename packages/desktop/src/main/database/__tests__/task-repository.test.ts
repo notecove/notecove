@@ -758,4 +758,206 @@ describe('TaskRepository', () => {
       expect(slug.full).toMatch(/^test-[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]*$/);
     });
   });
+
+  describe('moveTaskToProject', () => {
+    // Second project setup
+    const targetProjectId = 'project-target-001' as UUID;
+    const targetFolderId = 'folder-target-001' as UUID;
+    let targetTriageId: string;
+    let targetDoingId: string;
+    let targetDoneId: string;
+    let targetBugTypeId: string;
+
+    beforeEach(async () => {
+      // Create target folder
+      await db.upsertFolder({
+        id: targetFolderId,
+        name: 'Target Folder',
+        parentId: null,
+        sdId: testSdId,
+        order: 1,
+        deleted: false,
+      });
+
+      // Create target project
+      const adapter = (repository as unknown as { adapter: BetterSqliteAdapter }).adapter;
+      await adapter.exec(
+        `INSERT INTO projects (id, name, slug_prefix, sd_id, default_folder_id, created, modified, deleted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+        [targetProjectId, 'Target Project', 'tgt', testSdId, targetFolderId, Date.now(), Date.now()]
+      );
+
+      // Create states for target project (same names as source for mapping tests)
+      targetTriageId = 'tgt-state-triage';
+      targetDoingId = 'tgt-state-doing';
+      targetDoneId = 'tgt-state-done';
+
+      await adapter.exec(
+        `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [targetTriageId, targetProjectId, 'Triage', '#808080', 0, 0]
+      );
+      await adapter.exec(
+        `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [targetDoingId, targetProjectId, 'Doing', '#0000FF', 0, 1]
+      );
+      await adapter.exec(
+        `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [targetDoneId, targetProjectId, 'Done', '#00FF00', 1, 2]
+      );
+
+      // Create a type for target project
+      targetBugTypeId = 'tgt-type-bug';
+      await adapter.exec(
+        `INSERT INTO project_types (id, project_id, name, icon, sort_order)
+         VALUES (?, ?, ?, ?, ?)`,
+        [targetBugTypeId, targetProjectId, 'Bug', '🐛', 0]
+      );
+    });
+
+    it('should move task to a different project with state mapped by name', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Task to move', stateId: doneStateId })
+      );
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
+
+      expect(result.projectId).toBe(targetProjectId);
+      // "Done" exists in both projects, should be mapped by name
+      expect(result.stateId).toBe(targetDoneId);
+      expect(result.stateName).toBe('Done');
+    });
+
+    it('should use first non-terminal state when no name match found', async () => {
+      // Put task in "In Progress" state (no match in target project)
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Task IP', stateId: inProgressStateId })
+      );
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
+
+      expect(result.projectId).toBe(targetProjectId);
+      // "In Progress" doesn't exist in target, should fall back to first non-terminal
+      expect(result.stateId).toBe(targetTriageId);
+    });
+
+    it('should map type by name when match exists', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Bug task', typeId: bugTypeId })
+      );
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
+
+      expect(result.projectId).toBe(targetProjectId);
+      // "Bug" exists in both projects
+      expect(result.typeId).toBe(targetBugTypeId);
+      expect(result.typeName).toBe('Bug');
+    });
+
+    it('should clear type when no name match found', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Feature task', typeId: featureTypeId })
+      );
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
+
+      expect(result.projectId).toBe(targetProjectId);
+      // "Feature" doesn't exist in target
+      expect(result.typeId).toBeNull();
+    });
+
+    it('should clear parentTaskId when parent is in original project', async () => {
+      const parent = await repository.createTask(
+        createTestTaskInput({ title: 'Parent task' })
+      );
+      const child = await repository.createTask(
+        createTestTaskInput({ title: 'Child task', parentTaskId: parent.id })
+      );
+
+      expect(child.parentTaskId).toBe(parent.id);
+
+      const { task: result } = await repository.moveTaskToProject(child.id, targetProjectId);
+
+      expect(result.projectId).toBe(targetProjectId);
+      expect(result.parentTaskId).toBeNull();
+    });
+
+    it('should use provided stateId override', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Override test' }));
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId, {
+        stateId: targetDoingId,
+      });
+
+      expect(result.projectId).toBe(targetProjectId);
+      expect(result.stateId).toBe(targetDoingId);
+    });
+
+    it('should use provided typeId override', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Type override' }));
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId, {
+        typeId: targetBugTypeId,
+      });
+
+      expect(result.projectId).toBe(targetProjectId);
+      expect(result.typeId).toBe(targetBugTypeId);
+    });
+
+    it('should update folder to target project default folder', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Folder test' }));
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
+
+      expect(result.folderId).toBe(targetFolderId);
+    });
+
+    it('should clear position and list_position when moving', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Position test' }));
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
+
+      expect(result.position).toBeNull();
+      expect(result.listPosition).toBeNull();
+    });
+
+    it('should throw if task not found', async () => {
+      await expect(
+        repository.moveTaskToProject('nonexistent-id' as UUID, targetProjectId)
+      ).rejects.toThrow('Task not found');
+    });
+
+    it('should throw if target project not found', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Bad project' }));
+
+      await expect(
+        repository.moveTaskToProject(task.id, 'nonexistent-project' as UUID)
+      ).rejects.toThrow('Target project not found');
+    });
+
+    it('should not move subtasks (they stay in original project)', async () => {
+      const parent = await repository.createTask(
+        createTestTaskInput({ title: 'Parent to move' })
+      );
+      const child = await repository.createTask(
+        createTestTaskInput({ title: 'Child stays', parentTaskId: parent.id })
+      );
+
+      const { affectedChildIds } = await repository.moveTaskToProject(
+        parent.id,
+        targetProjectId
+      );
+
+      // Should report affected child IDs
+      expect(affectedChildIds).toContain(child.id);
+
+      // Child should still be in original project
+      const childAfter = await repository.getTask(child.id);
+      expect(childAfter?.projectId).toBe(testProjectId);
+      // Child's parentTaskId should be cleared since parent moved away
+      expect(childAfter?.parentTaskId).toBeNull();
+    });
+  });
 });

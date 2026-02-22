@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Links Related Tasks (NOTE-ag0)
 
-**Overall Progress:** `33%` (Phase 1 complete)
+**Overall Progress:** `66%` (Phase 1 complete, Phase 2 complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -54,13 +54,22 @@ Detailed plan: [PLAN-PHASE-1.md](./PLAN-PHASE-1.md)
 
 Detailed plan: [PLAN-PHASE-2.md](./PLAN-PHASE-2.md)
 
-- [ ] 🟥 **Step 2.1: Slug-based autocomplete matching (TDD)**
-- [ ] 🟥 **Step 2.2: Move task — shared logic (TDD)**
-- [ ] 🟥 **Step 2.3: Move task — desktop IPC handler**
-- [ ] 🟥 **Step 2.4: Move task — desktop UI (state/type mapping dialog)**
-- [ ] 🟥 **Step 2.5: Move task — iOS bridge + UI**
-- [ ] 🟥 **Step 2.6: E2E tests for move task**
-- [ ] 🟥 **Step 2.7: Update plan docs**
+- [x] 🟩 **Step 2.1: Slug-based autocomplete matching** — already implemented in `searchTasks()`
+- [x] 🟩 **Step 2.2: Move task — repository logic (TDD)** — 11 tests, all passing
+- [x] 🟩 **Step 2.3: Move task — desktop IPC handler** — CRDT + SQL dual update
+- [x] 🟩 **Step 2.4: Move task — desktop UI** — MoveToProjectDialog, context menu, header button
+- [x] 🟩 **Step 2.5: Move task — iOS bridge + UI** — 3-layer bridge + MoveToProjectSheet
+- [x] 🟩 **Step 2.6: E2E tests for move task** — 7 tests, all passing
+- [x] 🟩 **Step 2.8: Bug fix — card not updating after move** — SQL/CRDT parity fix, child broadcast
+- [x] 🟩 **Step 2.9: Update plan docs**
+
+### Phase 2 Deviations from Plan
+
+- Step 2.1 was already done — no changes needed
+- Move logic in task-repository.ts (desktop-only) not shared package — SQL-coupled
+- Simpler API: client-side handles state/type mapping prompts, repository takes overrides
+- iOS bridge uses atomic CRDT transaction (updates 8 fields in one `transact()`)
+- Bug fix added: SQL wasn't clearing position/list_position; child task updates weren't broadcast
 
 ## Phase 3: NOTE-tcs — iOS Task Link Support
 

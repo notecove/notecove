@@ -37,6 +37,7 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:update', handleUpdateTask(ctx));
   ipcMain.handle('task:delete', handleDeleteTask(ctx));
   ipcMain.handle('task:move', handleMoveTask(ctx));
+  ipcMain.handle('task:moveToProject', handleMoveTaskToProject(ctx));
   ipcMain.handle('task:permanentDelete', handlePermanentDeleteTask(ctx));
   ipcMain.handle('task:emptyTrash', handleEmptyTaskTrash(ctx));
 
@@ -79,6 +80,7 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:update');
   ipcMain.removeHandler('task:delete');
   ipcMain.removeHandler('task:move');
+  ipcMain.removeHandler('task:moveToProject');
   ipcMain.removeHandler('task:permanentDelete');
   ipcMain.removeHandler('task:emptyTrash');
   ipcMain.removeHandler('task:list');
@@ -491,6 +493,101 @@ function handleMoveTask(ctx: HandlerContext) {
 
     broadcastToAll('task:moved', { taskId, oldFolderId, newFolderId });
     broadcastToAll('task:updated', { task: updatedTask });
+  };
+}
+
+/**
+ * Move a task to a different project.
+ * Updates CRDT metadata (projectId, stateId, typeId, parentTaskId, boardPositions)
+ * and SQL database, then broadcasts changes.
+ */
+function handleMoveTaskToProject(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskId: UUID,
+    targetProjectId: UUID,
+    overrides?: { stateId?: string; typeId?: string | null }
+  ): Promise<TaskCache> => {
+    const { crdtManager, broadcastToAll } = ctx;
+    const taskRepo = getTaskRepo(ctx);
+
+    // Get existing task before move
+    const existingTask = await taskRepo.getTask(taskId);
+    if (!existingTask) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    const oldProjectId = existingTask.projectId;
+
+    // Perform the SQL move (includes state/type mapping)
+    const { task: movedTask, affectedChildIds } = await taskRepo.moveTaskToProject(
+      taskId,
+      targetProjectId,
+      overrides
+    );
+
+    // Update CRDT metadata
+    try {
+      await crdtManager.loadNote(taskId, existingTask.sdId, true);
+      const noteDoc = crdtManager.getNoteDoc(taskId);
+
+      if (noteDoc) {
+        if (!noteDoc.hasMetadata()) {
+          noteDoc.initializeNote({
+            id: existingTask.id,
+            created: existingTask.created,
+            modified: Date.now(),
+            sdId: existingTask.sdId,
+            folderId: movedTask.folderId,
+            deleted: existingTask.deleted,
+            pinned: existingTask.pinned,
+            isTask: true,
+            title: existingTask.title,
+            projectId: targetProjectId,
+            stateId: movedTask.stateId,
+            priority: existingTask.priority,
+            typeId: movedTask.typeId,
+            color: existingTask.color,
+            parentTaskId: null,
+            boardPositions: null,
+            listPosition: null,
+          });
+        } else {
+          noteDoc.updateMetadata({
+            projectId: targetProjectId,
+            stateId: movedTask.stateId,
+            typeId: movedTask.typeId,
+            parentTaskId: null,
+            boardPositions: null,
+            listPosition: null,
+            folderId: movedTask.folderId,
+            modified: Date.now(),
+          });
+        }
+      }
+
+      await crdtManager.unloadNote(taskId);
+    } catch (error) {
+      console.error(`[Task] Failed to update CRDT for moveToProject ${taskId}:`, error);
+      // SQL already updated, CRDT will catch up on next sync
+    }
+
+    broadcastToAll('task:movedToProject', {
+      task: movedTask,
+      oldProjectId,
+      newProjectId: targetProjectId,
+    });
+    broadcastToAll('task:updated', { task: movedTask });
+
+    // Broadcast updates for child tasks whose parentTaskId was cleared
+    for (const childId of affectedChildIds) {
+      const childTask = await taskRepo.getTask(childId);
+      if (childTask) {
+        broadcastToAll('task:updated', { task: childTask });
+      }
+    }
+
+    return movedTask;
   };
 }
 

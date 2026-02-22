@@ -998,6 +998,11 @@ declare global {
         ) => Promise<TaskCache>;
         delete: (taskId: string) => Promise<void>;
         move: (taskId: string, newFolderId: string | null) => Promise<void>;
+        moveToProject: (
+          taskId: string,
+          targetProjectId: string,
+          overrides?: { stateId?: string; typeId?: string | null }
+        ) => Promise<TaskCache>;
         permanentDelete: (taskId: string) => Promise<void>;
         emptyTrash: (sdId: string) => Promise<number>;
         getDeletedTaskCount: (sdId: string) => Promise<number>;

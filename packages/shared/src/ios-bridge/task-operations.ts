@@ -589,3 +589,48 @@ export function extractTaskBoardPositions(noteId: string): Record<string, TaskBo
   const meta = noteDoc.getMetadata();
   return meta.boardPositions ?? {};
 }
+
+/**
+ * Move a task to a different project, updating all project-related metadata atomically.
+ *
+ * Updates: projectId, stateId, typeId, parentTaskId (cleared), folderId, boardPositions (cleared),
+ * listPosition (cleared), modified timestamp.
+ *
+ * @param noteId - The task/note ID
+ * @param projectId - The target project ID
+ * @param stateId - The target state ID (mapped or overridden by caller)
+ * @param typeId - The target type ID, or null
+ * @param folderId - The target folder ID (usually project default), or null
+ * @returns Object with updateBase64 for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function moveTaskToProject(
+  noteId: string,
+  projectId: string,
+  stateId: string,
+  typeId: string | null,
+  folderId: string | null
+): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
+  noteDoc.doc.transact(() => {
+    noteDoc.metadata.set('projectId', projectId);
+    noteDoc.metadata.set('stateId', stateId);
+    noteDoc.metadata.set('typeId', typeId);
+    noteDoc.metadata.set('parentTaskId', null);
+    noteDoc.metadata.set('folderId', folderId);
+    noteDoc.metadata.set('boardPositions', null);
+    noteDoc.metadata.set('listPosition', null);
+    noteDoc.metadata.set('modified', Date.now());
+  });
+
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
+  const updateBase64 = uint8ArrayToBase64(update);
+
+  return { updateBase64 };
+}

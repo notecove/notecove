@@ -30,6 +30,7 @@ import { useWindowState } from '../../hooks/useWindowState';
 import { useFolderTasks, useAllTasks, useDeletedTasks } from '../../hooks/useTasks';
 import { DraggableTaskCard } from './DraggableTaskCard';
 import { CreateTaskDialog } from '../CreateTaskDialog';
+import { MoveToProjectDialog } from '../TaskDetailPanel/MoveToProjectDialog';
 import type { TaskCache } from '../../types/electron';
 import {
   type Note,
@@ -250,6 +251,10 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleConfirmTaskMove,
     handleCancelTaskMove,
     handleMoveSelectionChange,
+    taskMoveToProjectDialogOpen,
+    taskToMoveToProject,
+    handleMoveTaskToProjectFromMenu,
+    handleCloseMoveToProjectDialog,
   } = useTaskContextMenu({ tasks, setError, selectedTaskIds, setSelectedTaskIds });
 
   // Export progress dialog state
@@ -777,6 +782,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onClose={handleTaskContextMenuClose}
         onTogglePin={handleToggleTaskPinFromMenu}
         onMoveTo={() => void handleMoveTaskFromMenu()}
+        onMoveToProject={handleMoveTaskToProjectFromMenu}
         onDelete={handleDeleteTaskFromMenu}
       />
 
@@ -851,6 +857,21 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onConfirm={() => void handleConfirmTaskMove()}
         buildFolderPath={buildFolderPath}
       />
+
+      {/* Move to Project Dialog */}
+      {taskMoveToProjectDialogOpen && taskToMoveToProject && (() => {
+        const moveTask = tasks.find((t) => t.id === taskToMoveToProject);
+        if (!moveTask) return null;
+        return (
+          <MoveToProjectDialog
+            open={taskMoveToProjectDialogOpen}
+            task={moveTask}
+            currentProject={null}
+            onClose={handleCloseMoveToProjectDialog}
+            onMoved={handleCloseMoveToProjectDialog}
+          />
+        );
+      })()}
 
       {/* Create Task Dialog */}
       <CreateTaskDialog

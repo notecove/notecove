@@ -10,6 +10,7 @@ import { Box, CircularProgress, Alert } from '@mui/material';
 import { useTask, useProject, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
 import { TaskDetailHeader } from './TaskDetailHeader';
 import { TaskDetailMetadata } from './TaskDetailMetadata';
+import { MoveToProjectDialog } from './MoveToProjectDialog';
 import { TaskCommentsSection } from '../TaskCommentsSection';
 import { TaskRelationshipsSection } from '../TaskRelationshipsSection';
 import { TipTapEditor } from '../EditorPanel/TipTapEditor';
@@ -39,6 +40,7 @@ export function TaskDetailPanel({
 }: TaskDetailPanelProps) {
   // Search term state managed locally (matching EditorPanel's pattern)
   const [searchTerm, setSearchTerm] = useState('');
+  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -112,8 +114,26 @@ export function TaskDetailPanel({
         task={task}
         project={project}
         onTitleUpdate={handleTitleUpdate}
+        onMoveToProject={() => {
+          setMoveDialogOpen(true);
+        }}
         {...(onClose ? { onDelete: onClose } : {})}
       />
+
+      {moveDialogOpen && (
+        <MoveToProjectDialog
+          open={moveDialogOpen}
+          task={task}
+          currentProject={project}
+          onClose={() => {
+            setMoveDialogOpen(false);
+          }}
+          onMoved={() => {
+            // Task was moved to a different project, close the detail panel
+            onClose?.();
+          }}
+        />
+      )}
 
       <Box
         sx={{

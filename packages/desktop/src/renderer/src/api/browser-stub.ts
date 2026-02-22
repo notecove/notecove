@@ -440,6 +440,7 @@ export const browserApiStub: typeof window.electronAPI = {
     update: notImplemented('task.update'),
     delete: notImplemented('task.delete'),
     move: notImplemented('task.move'),
+    moveToProject: notImplemented('task.moveToProject'),
     permanentDelete: notImplemented('task.permanentDelete'),
     emptyTrash: notImplemented('task.emptyTrash'),
     getDeletedTaskCount: notImplemented('task.getDeletedTaskCount'),

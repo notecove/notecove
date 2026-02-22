@@ -131,6 +131,8 @@ const bridge = {
   updateTaskBoardPosition: taskOperations.updateTaskBoardPosition,
   removeTaskBoardPosition: taskOperations.removeTaskBoardPosition,
   extractTaskBoardPositions: taskOperations.extractTaskBoardPositions,
+  // Task Move Operations
+  moveTaskToProject: taskOperations.moveTaskToProject,
 
   // ==================== Comment Operations ====================
   getCommentThreads: commentOperations.getCommentThreads,

@@ -1378,6 +1378,66 @@ extension CRDTManager {
 
         return positions
     }
+
+    /// Move a task to a different project, updating all project-related metadata atomically.
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - projectId: The target project ID
+    ///   - stateId: The target state ID (mapped or overridden by caller)
+    ///   - typeId: The target type ID (or nil)
+    ///   - folderId: The target folder ID (or nil for no folder)
+    func moveTaskToProject(taskId: String, projectId: String, stateId: String, typeId: String?, folderId: String?) throws {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        guard let activeDir = storageManager.activeDirectory,
+              let sdURL = activeDir.url else {
+            throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        // Load task if not already open
+        let wasOpen = isTaskOpen(taskId: taskId)
+        if !wasOpen {
+            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+        }
+
+        let typeIdArg: Any = typeId ?? NSNull()
+        let folderIdArg: Any = folderId ?? NSNull()
+        guard let result = bridge.invokeMethod("moveTaskToProject",
+              withArguments: [taskId, projectId, stateId, typeIdArg, folderIdArg]),
+              let dict = result.toDictionary() as? [String: Any],
+              let updateBase64 = dict["updateBase64"] as? String else {
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError("Failed to move task to project")
+        }
+
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            if !wasOpen { closeTask(taskId: taskId) }
+            throw CRDTError.javaScriptError(message)
+        }
+
+        // Save the update to disk
+        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+
+        // Update database cache so UI updates immediately
+        try DatabaseManager.shared.moveTaskToProject(
+            id: taskId,
+            projectId: projectId,
+            stateId: stateId,
+            typeId: typeId,
+            folderId: folderId
+        )
+
+        // Close task if we opened it
+        if !wasOpen {
+            closeTask(taskId: taskId)
+        }
+
+        print("[CRDTManager] Moved task \(taskId) to project \(projectId)")
+    }
 }
 
 /// Computed task slug components (matches desktop formatTaskSlug output)
