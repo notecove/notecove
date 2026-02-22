@@ -100,6 +100,7 @@ Y.Doc {
 - **color**: Visual color tag (TaskColor enum), or null if not set
 - **parentTaskId**: UUID of parent task for subtask hierarchy, or null if top-level
 - **boardPositions**: Map of board IDs to {columnId, position} for Kanban boards
+- **listPosition**: Fractional index string for manual ordering in folder/smart folder list views, or null for default ordering. Used by both tasks and regular notes.
 
 ### Content Structure
 

@@ -12,6 +12,7 @@ export {
   NoteDoc,
   FolderTreeDoc,
   ProjectDoc,
+  SmartFolderDoc,
   UpdateType,
   UPDATE_FORMAT_VERSION,
   parseUpdateFilename,

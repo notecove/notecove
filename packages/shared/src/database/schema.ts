@@ -21,6 +21,7 @@ export interface NoteCache {
   pinned: boolean; // Whether note is pinned to top of list
   contentPreview: string; // First ~200 chars of note content
   contentText: string; // Full plain text for FTS5 search
+  listPosition?: string | null; // Fractional index for manual ordering
 }
 
 /**
@@ -589,6 +590,7 @@ export interface OEmbedFetchCache {
  * - v18: Added emoji preference columns to users table (emoji_recently_used, emoji_skin_tone_preference, emoji_animations_disabled)
  * - v24: Added purged column to projects table for permanent project deletion
  * - v25: Added note_task_links table for tracking task references in notes
+ * - v26: Added smart folder tables (smart_folders, smart_folder_sync_state, smart_folder_item_positions), list_position column to notes
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -596,7 +598,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 /**
  * SQL schema definitions
@@ -616,7 +618,8 @@ export const SCHEMA_SQL = {
       deleted INTEGER NOT NULL DEFAULT 0,
       pinned INTEGER NOT NULL DEFAULT 0,
       content_preview TEXT NOT NULL,
-      content_text TEXT NOT NULL
+      content_text TEXT NOT NULL,
+      list_position TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_notes_sd_id ON notes(sd_id);
@@ -1341,5 +1344,58 @@ export const SCHEMA_SQL = {
 
     CREATE INDEX IF NOT EXISTS idx_task_board_positions_board ON task_board_positions(project_id, board_id);
     CREATE INDEX IF NOT EXISTS idx_task_board_positions_column ON task_board_positions(project_id, board_id, column_id);
+  `,
+
+  // ============================================================================
+  // SMART FOLDERS (v25)
+  // ============================================================================
+
+  /**
+   * Smart folders table
+   * Caches smart folder definitions from SmartFolderDoc CRDT
+   */
+  smartFolders: `
+    CREATE TABLE IF NOT EXISTS smart_folders (
+      id TEXT PRIMARY KEY,
+      sd_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      filter_json TEXT NOT NULL,
+      sort_json TEXT NOT NULL,
+      created INTEGER NOT NULL,
+      modified INTEGER NOT NULL,
+      deleted INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_smart_folders_sd_id ON smart_folders(sd_id);
+  `,
+
+  /**
+   * Smart folder sync state table (singleton per SD)
+   * Stores vector clock and document state for SmartFolderDoc CRDT
+   */
+  smartFolderSyncState: `
+    CREATE TABLE IF NOT EXISTS smart_folder_sync_state (
+      sd_id TEXT PRIMARY KEY,
+      vector_clock TEXT NOT NULL,
+      document_state BLOB NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+  `,
+
+  /**
+   * Smart folder item positions table
+   * SQLite cache of CRDT item positions for query ordering
+   */
+  smartFolderItemPositions: `
+    CREATE TABLE IF NOT EXISTS smart_folder_item_positions (
+      smart_folder_id TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      item_type TEXT NOT NULL,
+      position TEXT NOT NULL,
+      PRIMARY KEY (smart_folder_id, item_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_smart_folder_item_positions_folder ON smart_folder_item_positions(smart_folder_id);
   `,
 };

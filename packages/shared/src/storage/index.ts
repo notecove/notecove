@@ -97,6 +97,12 @@ export {
   type ProjectsSyncStateDb,
 } from './projects-storage.js';
 export {
+  SmartFolderStorage,
+  type SmartFolderPaths,
+  type LoadSmartFoldersResult,
+  type SmartFolderSyncStateDb,
+} from './smart-folder-storage.js';
+export {
   CrashRecovery,
   type RecoverDocumentResult,
   type LogValidationResult,

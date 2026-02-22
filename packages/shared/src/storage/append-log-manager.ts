@@ -17,6 +17,7 @@ import {
 import { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager.js';
 import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager.js';
 import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage.js';
+import { SmartFolderStorage, type SmartFolderSyncStateDb } from './smart-folder-storage.js';
 import { LogSync } from './log-sync.js';
 import { SnapshotReader } from './snapshot-reader.js';
 import { SnapshotWriter } from './snapshot-writer.js';
@@ -37,7 +38,12 @@ export interface LoadResult {
 
 /** Combined database interface for AppendLogManager */
 export interface AppendLogManagerDb
-  extends NoteSyncStateDb, TaskSyncStateDb, FolderSyncStateDb, ProjectsSyncStateDb {}
+  extends
+    NoteSyncStateDb,
+    TaskSyncStateDb,
+    FolderSyncStateDb,
+    ProjectsSyncStateDb,
+    SmartFolderSyncStateDb {}
 
 export class AppendLogManager {
   private readonly fs: FileSystemAdapter;
@@ -51,12 +57,14 @@ export class AppendLogManager {
   private readonly taskManagers = new Map<string, TaskStorageManager>();
   private readonly folderManagers = new Map<string, FolderStorageManager>();
   private readonly projectsManagers = new Map<string, ProjectsStorage>();
+  private readonly smartFolderManagers = new Map<string, SmartFolderStorage>();
 
   /** Track current vector clocks per note for snapshot building */
   private readonly noteVectorClocks = new Map<string, VectorClock>();
   private readonly taskVectorClocks = new Map<string, VectorClock>();
   private readonly folderVectorClocks = new Map<string, VectorClock>();
   private readonly projectsVectorClocks = new Map<string, VectorClock>();
+  private readonly smartFolderVectorClocks = new Map<string, VectorClock>();
 
   constructor(
     fs: FileSystemAdapter,
@@ -175,6 +183,18 @@ export class AppendLogManager {
   }
 
   /**
+   * Get smart folder paths for a given SD.
+   * Smart folders are stored at: {SD}/virtual-folders/
+   */
+  private getSmartFolderPaths(sdId: string): { logs: string; snapshots: string } {
+    const sdPath = this.getSDPath(sdId);
+    return {
+      logs: this.fs.joinPath(sdPath, 'virtual-folders', 'logs'),
+      snapshots: this.fs.joinPath(sdPath, 'virtual-folders', 'snapshots'),
+    };
+  }
+
+  /**
    * Get or create a NoteStorageManager for an SD.
    */
   private getNoteManager(sdId: string): NoteStorageManager {
@@ -242,6 +262,24 @@ export class AppendLogManager {
         this.compressionOptions
       );
       this.projectsManagers.set(sdId, manager);
+    }
+    return manager;
+  }
+
+  /**
+   * Get or create a SmartFolderStorage for an SD.
+   */
+  private getSmartFolderManager(sdId: string): SmartFolderStorage {
+    let manager = this.smartFolderManagers.get(sdId);
+    if (!manager) {
+      manager = new SmartFolderStorage(
+        this.fs,
+        this.db,
+        this.profileId,
+        this.instanceId,
+        this.compressionOptions
+      );
+      this.smartFolderManagers.set(sdId, manager);
     }
     return manager;
   }
@@ -508,6 +546,66 @@ export class AppendLogManager {
   }
 
   /**
+   * Write a smart folder update to the log file.
+   * Returns the sequence number of the written update.
+   */
+  async writeSmartFolderUpdate(sdId: string, update: Uint8Array): Promise<number> {
+    const manager = this.getSmartFolderManager(sdId);
+    const paths = this.getSmartFolderPaths(sdId);
+
+    const result = await manager.saveUpdate(sdId, paths, update);
+
+    // Update vector clock for smart folders
+    const existingClock = this.smartFolderVectorClocks.get(sdId) || {};
+    existingClock[this.instanceId] = {
+      sequence: result.sequence,
+      offset: result.offset,
+      file: result.file,
+    };
+    this.smartFolderVectorClocks.set(sdId, existingClock);
+
+    return result.sequence;
+  }
+
+  /**
+   * Load smart folders from storage.
+   * First tries DB cache, then falls back to full load from files.
+   */
+  async loadSmartFolders(sdId: string): Promise<LoadResult> {
+    const manager = this.getSmartFolderManager(sdId);
+    const paths = this.getSmartFolderPaths(sdId);
+
+    // Try cache first
+    const cached = await manager.loadSmartFoldersFromCache(sdId, paths);
+    if (cached) {
+      this.smartFolderVectorClocks.set(sdId, cached.vectorClock);
+      return cached;
+    }
+
+    // Full load from files
+    const result = await manager.loadSmartFolders(sdId, paths);
+    this.smartFolderVectorClocks.set(sdId, result.vectorClock);
+    return result;
+  }
+
+  /**
+   * Save a smart folders snapshot to the database.
+   */
+  async saveSmartFolderSnapshot(sdId: string, doc: Y.Doc): Promise<void> {
+    const manager = this.getSmartFolderManager(sdId);
+    const vectorClock = this.smartFolderVectorClocks.get(sdId) || {};
+
+    await manager.saveDbSnapshot(sdId, doc, vectorClock);
+  }
+
+  /**
+   * Get the current vector clock for smart folders.
+   */
+  getSmartFolderVectorClock(sdId: string): VectorClock {
+    return this.smartFolderVectorClocks.get(sdId) || {};
+  }
+
+  /**
    * Get the current vector clock for a note.
    */
   getNoteVectorClock(sdId: string, noteId: string): VectorClock {
@@ -651,6 +749,11 @@ export class AppendLogManager {
 
     // Finalize all projects managers
     for (const manager of this.projectsManagers.values()) {
+      await manager.finalize();
+    }
+
+    // Finalize all smart folder managers
+    for (const manager of this.smartFolderManagers.values()) {
       await manager.finalize();
     }
   }

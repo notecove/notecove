@@ -66,6 +66,12 @@ NoteCove uses a file-based CRDT storage system designed for reliable sync across
 │   │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
 │   └── snapshots/
 │       └── {profileId}.{instanceId}.{timestamp}.snapshot.zst
+├── virtual-folders/                # Singleton (one CRDT doc per SD) - Smart Folders
+│   ├── logs/
+│   │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
+│   │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
+│   └── snapshots/
+│       └── {profileId}.{instanceId}.{timestamp}.snapshot.zst
 ├── activity/
 │   └── {profileId}.{instanceId}.{timestamp}.log
 └── deleted/

@@ -64,6 +64,7 @@ export function createTestNote(overrides: Partial<NoteCache> = {}): NoteCache {
     pinned: false,
     contentPreview: 'This is a test note',
     contentText: 'This is a test note with full content',
+    listPosition: null,
     ...overrides,
   };
 }

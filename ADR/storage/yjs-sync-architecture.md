@@ -306,7 +306,7 @@ Each activity log is a text file with one record per line:
 <itemType>|<itemId>|<sequenceNo>
 ```
 
-**Item types**: `note`, `task`, `folder`, `project`, `media-note`, `media-task`
+**Item types**: `note`, `task`, `folder`, `project`, `media-note`, `media-task`, `virtual-folder`
 
 **Example**:
 
@@ -314,6 +314,7 @@ Each activity log is a text file with one record per line:
 note|abc123|42
 task|def456|17
 folder|0|5
+virtual-folder|0|3
 ```
 
 **Purpose**: When cloud sync detects changes, read activity logs from other instances to know which items need to be synced. Each instance only writes to its own log file (no multi-writer conflicts).

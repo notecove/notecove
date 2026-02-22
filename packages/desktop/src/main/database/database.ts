@@ -51,6 +51,7 @@ import { TaskBoardPositionRepository } from './task-board-position-repository';
 import { ProjectsSyncStateRepository } from './projects-sync-state-repository';
 import { TaskSyncStateRepository } from './task-sync-state-repository';
 import { TaskLinkRepository } from './task-link-repository';
+import { SmartFolderSyncStateRepository } from './smart-folder-sync-state-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -73,6 +74,7 @@ export class SqliteDatabase implements Database {
   private readonly projectsSyncStateRepo: ProjectsSyncStateRepository;
   private readonly taskSyncStateRepo: TaskSyncStateRepository;
   private readonly taskLinkRepo: TaskLinkRepository;
+  private readonly smartFolderSyncStateRepo: SmartFolderSyncStateRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -95,6 +97,7 @@ export class SqliteDatabase implements Database {
     this.projectsSyncStateRepo = new ProjectsSyncStateRepository(adapter);
     this.taskSyncStateRepo = new TaskSyncStateRepository(adapter);
     this.taskLinkRepo = new TaskLinkRepository(adapter);
+    this.smartFolderSyncStateRepo = new SmartFolderSyncStateRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -759,5 +762,13 @@ export class SqliteDatabase implements Database {
    */
   getTaskSyncStateRepository(): TaskSyncStateRepository {
     return this.taskSyncStateRepo;
+  }
+
+  /**
+   * Get the smart folder sync state repository for direct access
+   * Used by SmartFolderStorage for CRDT cache management
+   */
+  getSmartFolderSyncStateRepository(): SmartFolderSyncStateRepository {
+    return this.smartFolderSyncStateRepo;
   }
 }

@@ -29,6 +29,8 @@ const mockDb: AppendLogManagerDb = {
   upsertFolderSyncState: async () => {},
   getProjectsSyncState: async () => null,
   upsertProjectsSyncState: async () => {},
+  getSmartFolderSyncState: async () => null,
+  upsertSmartFolderSyncState: async () => {},
 };
 
 describe('Note Endpoints Integration (Phase 9.1.6)', () => {

@@ -132,6 +132,11 @@ export class SchemaRepository {
 
     // Projects sync state (v16) - singleton per SD
     await this.adapter.exec(SCHEMA_SQL.projectsSyncState);
+
+    // Smart folders (v25)
+    await this.adapter.exec(SCHEMA_SQL.smartFolders);
+    await this.adapter.exec(SCHEMA_SQL.smartFolderSyncState);
+    await this.adapter.exec(SCHEMA_SQL.smartFolderItemPositions);
   }
 
   /**
@@ -250,6 +255,11 @@ export class SchemaRepository {
     // Migration v24 -> v25: Add note_task_links table
     if (fromVersion < 25) {
       await this.migrateToVersion25();
+    }
+
+    // Migration v25 -> v26: Add smart folder tables and list_position to notes
+    if (fromVersion < 26) {
+      await this.migrateToVersion26();
     }
 
     // Add future migrations here following the pattern:
@@ -820,5 +830,29 @@ export class SchemaRepository {
 
     await this.recordVersion(25, 'Added note_task_links table for task reference tracking');
     console.log('[Database] Migration to v25 complete');
+  }
+
+  /**
+   * Migration to version 26:
+   * - Add smart_folders table
+   * - Add smart_folder_sync_state table
+   * - Add smart_folder_item_positions table
+   * - Add list_position column to notes table
+   */
+  private async migrateToVersion26(): Promise<void> {
+    console.log('[Database] Migrating to v26: Adding smart folder tables and notes list_position');
+
+    await this.adapter.exec(SCHEMA_SQL.smartFolders);
+    await this.adapter.exec(SCHEMA_SQL.smartFolderSyncState);
+    await this.adapter.exec(SCHEMA_SQL.smartFolderItemPositions);
+
+    try {
+      await this.adapter.exec('ALTER TABLE notes ADD COLUMN list_position TEXT');
+    } catch {
+      // Column may already exist if database was created with v26+ schema
+    }
+
+    await this.recordVersion(26, 'Added smart folder tables and notes list_position');
+    console.log('[Database] Migration to v26 complete');
   }
 }

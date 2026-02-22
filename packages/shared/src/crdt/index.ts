@@ -6,6 +6,7 @@ export { NoteDoc, type CommentChangeEvent, type CommentChangeEventType } from '.
 export { FolderTreeDoc } from './folder-tree-doc.js';
 export { ProjectDoc } from './project-doc.js';
 export { ProjectsDoc } from './projects-doc.js';
+export { SmartFolderDoc } from './smart-folder-doc.js';
 export {
   UpdateType,
   UPDATE_FORMAT_VERSION,
