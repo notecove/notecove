@@ -57,6 +57,13 @@ import {
   getIOSLinkDisplayPreference,
   chipPluginKey,
 } from './extensions/web-link.js';
+import {
+  iOSTaskLink,
+  updateTaskLinkState,
+  markTaskLinkBroken,
+  clearTaskLinkCache as clearTaskLinkCacheExt,
+  type TaskLinkData,
+} from './extensions/task-link.js';
 import { resolveSwiftRequest } from './swift-bridge.js';
 
 // Nodes
@@ -243,6 +250,7 @@ export const NoteCoveEditor = {
         iOSOEmbedUnfurl,
         iOSCommentMark,
         iOSEmoji,
+        iOSTaskLink,
       ],
       editorProps: {
         attributes: {
@@ -793,6 +801,28 @@ export const NoteCoveEditor = {
   refreshLinkDecorations() {
     if (!editor) return;
     const tr = editor.state.tr.setMeta('forceDecoration', true);
+    editor.view.dispatch(tr);
+  },
+
+  // MARK: - Task Links
+
+  updateTaskLinkState(taskId: string, data: Partial<TaskLinkData> & { id: string }) {
+    updateTaskLinkState(taskId, data);
+    this.refreshTaskLinkDecorations();
+  },
+
+  markTaskLinkBroken(taskId: string) {
+    markTaskLinkBroken(taskId);
+    this.refreshTaskLinkDecorations();
+  },
+
+  clearTaskLinkCache() {
+    clearTaskLinkCacheExt();
+  },
+
+  refreshTaskLinkDecorations() {
+    if (!editor) return;
+    const tr = editor.state.tr.setMeta('forceTaskLinkDecoration', true);
     editor.view.dispatch(tr);
   },
 

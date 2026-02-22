@@ -67,3 +67,14 @@ export {
   chipPluginKey,
   type LinkDisplayPreference,
 } from './web-link.js';
+
+export {
+  iOSTaskLink,
+  updateTaskLinkState,
+  markTaskLinkBroken,
+  clearTaskLinkCache,
+  findAndDecorateTaskLinks as findAndDecorateTaskLinksForTasks,
+  findTaskLinkEndingAt,
+  findTaskLinkStartingAt,
+  type TaskLinkData,
+} from './task-link.js';

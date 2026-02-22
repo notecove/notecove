@@ -17,6 +17,7 @@ struct TipTapWebView: UIViewRepresentable {
     let onCommentClicked: ((String) -> Void)?  // Called when a comment highlight is clicked
     let onShowDatePicker: ((Date?, @escaping (Date) -> Void) -> Void)?  // Called when JS wants to show date picker
     let onShowMentionPopover: ((String, String, String) -> Void)?  // Called when a mention is clicked (profileId, handle, displayName)
+    let onTaskLinkClicked: ((String) -> Void)?  // Called when a task link is clicked (taskId)
     let pendingHeadingId: String?  // Heading to scroll to after loading
 
     init(
@@ -34,6 +35,7 @@ struct TipTapWebView: UIViewRepresentable {
         onCommentClicked: ((String) -> Void)? = nil,
         onShowDatePicker: ((Date?, @escaping (Date) -> Void) -> Void)? = nil,
         onShowMentionPopover: ((String, String, String) -> Void)? = nil,
+        onTaskLinkClicked: ((String) -> Void)? = nil,
         pendingHeadingId: String? = nil
     ) {
         self.noteId = noteId
@@ -50,6 +52,7 @@ struct TipTapWebView: UIViewRepresentable {
         self.onCommentClicked = onCommentClicked
         self.onShowDatePicker = onShowDatePicker
         self.onShowMentionPopover = onShowMentionPopover
+        self.onTaskLinkClicked = onTaskLinkClicked
         self.pendingHeadingId = pendingHeadingId
     }
 
@@ -304,8 +307,15 @@ struct TipTapWebView: UIViewRepresentable {
                     print("[TipTapWebView] Link to current note without heading - already here")
                 }
 
+            default:
+                handleExtensionAction(action: action, body: body)
+            }
+        }
+
+        // swiftlint:disable:next cyclomatic_complexity
+        private func handleExtensionAction(action: String, body: [String: Any]) {
+            switch action {
             case "requestNoteTitle":
-                // Look up note title and send back to JS
                 guard let noteId = body["noteId"] as? String else {
                     print("[TipTapWebView] requestNoteTitle: missing noteId")
                     return
@@ -313,23 +323,18 @@ struct TipTapWebView: UIViewRepresentable {
                 handleNoteTitleRequest(noteId: noteId)
 
             case "searchNotesForLink":
-                // JS wants to search notes for autocomplete
                 let query = body["query"] as? String ?? ""
-                print("[TipTapWebView] Searching notes for link: '\(query)'")
                 handleSearchNotesForLink(query: query)
 
             case "searchHeadingsForLink":
-                // JS wants to get headings from a specific note
                 guard let noteId = body["noteId"] as? String else {
                     print("[TipTapWebView] searchHeadingsForLink: missing noteId")
                     return
                 }
                 let sameNote = body["sameNote"] as? Bool ?? false
-                print("[TipTapWebView] Searching headings for note: '\(noteId)', sameNote: \(sameNote)")
                 handleSearchHeadingsForLink(noteId: noteId, sameNote: sameNote)
 
             case "getHeadingsForLinkSelection":
-                // JS selected a note and wants to check if it has headings for heading mode
                 guard let noteId = body["noteId"] as? String else {
                     print("[TipTapWebView] getHeadingsForLinkSelection: missing noteId")
                     return
@@ -337,7 +342,6 @@ struct TipTapWebView: UIViewRepresentable {
                 handleGetHeadingsForLinkSelection(noteId: noteId)
 
             case "searchNotesForAutocomplete":
-                // Promise-based note search for autocomplete
                 guard let requestId = body["requestId"] as? String else {
                     print("[TipTapWebView] searchNotesForAutocomplete: missing requestId")
                     return
@@ -346,7 +350,6 @@ struct TipTapWebView: UIViewRepresentable {
                 handleSearchNotesForAutocomplete(query: query, requestId: requestId)
 
             case "getHeadingsForNote":
-                // Promise-based heading fetch for autocomplete
                 guard let noteId = body["noteId"] as? String,
                       let requestId = body["requestId"] as? String else {
                     print("[TipTapWebView] getHeadingsForNote: missing noteId or requestId")
@@ -355,7 +358,6 @@ struct TipTapWebView: UIViewRepresentable {
                 handleGetHeadingsForNote(noteId: noteId, requestId: requestId)
 
             case "requestHeadingText":
-                // JS wants to look up a heading's text for display in a link
                 guard let noteId = body["noteId"] as? String,
                       let headingId = body["headingId"] as? String else {
                     print("[TipTapWebView] requestHeadingText: missing noteId or headingId")
@@ -364,7 +366,6 @@ struct TipTapWebView: UIViewRepresentable {
                 handleHeadingTextRequest(noteId: noteId, headingId: headingId)
 
             case "fetchOEmbed":
-                // JS wants to fetch oEmbed data for a URL
                 guard let url = body["url"] as? String,
                       let requestId = body["requestId"] as? String else {
                     print("[TipTapWebView] fetchOEmbed: missing url or requestId")
@@ -373,7 +374,6 @@ struct TipTapWebView: UIViewRepresentable {
                 handleFetchOEmbed(url: url, requestId: requestId)
 
             case "fetchChipMetadata":
-                // JS wants to fetch title and favicon for a chip link
                 guard let url = body["url"] as? String,
                       let requestId = body["requestId"] as? String else {
                     print("[TipTapWebView] fetchChipMetadata: missing url or requestId")
@@ -382,7 +382,6 @@ struct TipTapWebView: UIViewRepresentable {
                 handleFetchChipMetadata(url: url, requestId: requestId)
 
             case "openUrl":
-                // JS wants to open a URL in browser
                 guard let urlString = body["url"] as? String,
                       let url = URL(string: urlString) else {
                     print("[TipTapWebView] openUrl: invalid URL")
@@ -391,35 +390,45 @@ struct TipTapWebView: UIViewRepresentable {
                 UIApplication.shared.open(url)
 
             case "commentClicked":
-                // JS reports a comment highlight was clicked
                 guard let threadId = body["threadId"] as? String else {
                     print("[TipTapWebView] commentClicked: missing threadId")
                     return
                 }
-                print("[TipTapWebView] Comment clicked: \(threadId)")
                 parent.onCommentClicked?(threadId)
 
             case "showDatePicker":
-                // JS wants to show native date picker
                 let dateString = body["date"] as? String
                 let requestId = body["requestId"] as? String ?? ""
-                print("[TipTapWebView] showDatePicker requested with date: \(dateString ?? "nil"), requestId: \(requestId)")
                 handleShowDatePicker(dateString: dateString, requestId: requestId)
 
             case "getMentionUsers":
-                // JS wants to get mention user suggestions
                 let query = body["query"] as? String ?? ""
                 let requestId = body["requestId"] as? String ?? ""
-                print("[TipTapWebView] getMentionUsers requested with query: '\(query)', requestId: \(requestId)")
                 handleGetMentionUsers(query: query, requestId: requestId)
 
             case "showMentionPopover":
-                // JS wants to show mention popover
                 let profileId = body["profileId"] as? String ?? ""
                 let handle = body["handle"] as? String ?? ""
                 let displayName = body["displayName"] as? String ?? ""
-                print("[TipTapWebView] showMentionPopover requested for @\(handle) (\(displayName))")
                 parent.onShowMentionPopover?(profileId, handle, displayName)
+
+            case "getTaskLinkData":
+                guard let taskId = body["taskId"] as? String,
+                      let requestId = body["requestId"] as? String else {
+                    print("[TipTapWebView] getTaskLinkData: missing taskId or requestId")
+                    return
+                }
+                handleGetTaskLinkData(taskId: taskId, requestId: requestId)
+
+            case "taskLink":
+                guard let taskId = body["taskId"] as? String else {
+                    print("[TipTapWebView] taskLink: missing taskId")
+                    return
+                }
+                parent.onTaskLinkClicked?(taskId)
+
+            case "refreshTaskLinkDecorations":
+                callJS("NoteCoveEditor.refreshTaskLinkDecorations()")
 
             default:
                 print("[TipTapWebView] Unknown action: \(action)")
@@ -633,6 +642,56 @@ struct TipTapWebView: UIViewRepresentable {
                         callJS("NoteCoveEditor.setNoteTitle('\(noteId)', '[Note not found]', true)")
                     }
                 }
+            }
+        }
+
+        /// Handle getTaskLinkData request — fetch task + state info for rendering task link chips
+        private func handleGetTaskLinkData(taskId: String, requestId: String) {
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                // Database not ready, resolve with null
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', null)")
+                return
+            }
+
+            do {
+                guard let task = try dbManager.getTask(id: taskId) else {
+                    // Task not found — resolve with null (will show as broken)
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', null)")
+                    return
+                }
+
+                // Look up state info for color and name
+                var stateName = "Unknown"
+                var stateColor = "#888888"
+                var isTerminal = false
+
+                let states = try dbManager.getProjectStates(projectId: task.projectId)
+                if let state = states.first(where: { $0.id == task.stateId }) {
+                    stateName = state.name
+                    stateColor = state.color
+                    isTerminal = state.isTerminal
+                }
+
+                // Build result dictionary
+                let result: [String: Any] = [
+                    "id": task.id,
+                    "title": task.title,
+                    "slug": task.slugShort,
+                    "stateColor": stateColor,
+                    "stateName": stateName,
+                    "isTerminal": isTerminal
+                ]
+
+                if let jsonData = try? JSONSerialization.data(withJSONObject: result),
+                   let jsonString = String(data: jsonData, encoding: .utf8) {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(jsonString))")
+                } else {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', null)")
+                }
+            } catch {
+                print("[TipTapWebView] Error fetching task link data: \(error)")
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', null)")
             }
         }
 
