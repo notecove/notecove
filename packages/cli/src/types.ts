@@ -53,6 +53,7 @@ export interface ListTaskOptions {
   priority?: number;
   type?: string;
   folder?: string;
+  parent?: string;
   limit?: number;
   json?: boolean;
 }

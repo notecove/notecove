@@ -513,23 +513,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         await crdtManager.loadNote(task.id, task.sdId, true);
         const doc = crdtManager.getDocument(task.id);
         if (doc) {
-          const contentFragment = doc.getXmlFragment('content');
-
           switch (format) {
             case 'json': {
-              // Return raw ProseMirror JSON structure
-              contentJson = xmlFragmentToJson(contentFragment);
+              // Serialize the entire Y.doc
+              contentJson = doc.toJSON();
               break;
             }
             case 'markdown': {
-              // Convert to Markdown with formatting preserved
+              const contentFragment = doc.getXmlFragment('content');
               const jsonContent = xmlFragmentToJson(contentFragment);
               description = prosemirrorToMarkdown(jsonContent);
               break;
             }
             case 'text':
             default: {
-              // Plain text extraction (strips all formatting)
+              const contentFragment = doc.getXmlFragment('content');
               const fullText = extractTextFromFragment(contentFragment);
               const nonEmptyLines = fullText.split('\n').filter((line) => line.trim().length > 0);
               if (nonEmptyLines.length > 0) {
@@ -807,6 +805,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       priority?: string;
       type?: string;
       folder?: string;
+      parentTaskId?: string;
       limit?: string;
     };
   }>('/cli/tasks', async (request, reply) => {
@@ -815,7 +814,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { projectSlugPrefix, state, priority, type, folder, limit } = request.query;
+    const { projectSlugPrefix, state, priority, type, folder, parentTaskId, limit } =
+      request.query;
 
     try {
       const { database } = handlerContext;
@@ -825,9 +825,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let projectId: string | undefined;
       if (projectSlugPrefix) {
         const projects = await projectRepo.listProjects();
-        const project = projects.find((p) => p.slugPrefix === projectSlugPrefix);
+        const project = projects.find((p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase());
         if (project) {
           projectId = project.id;
+        } else {
+          reply.code(404).send({ error: `Project not found: ${projectSlugPrefix}` });
+          return;
         }
       }
 
@@ -870,6 +873,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       if (folder !== undefined) {
         filter.folderId = folder;
+      }
+
+      if (parentTaskId !== undefined) {
+        filter.parentTaskId = parentTaskId;
       }
 
       const tasks = await taskRepo.listTasks(filter);
@@ -918,10 +925,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let projectId: string | undefined;
       if (projectSlugPrefix) {
         const projects = await projectRepo.listProjects();
-        const project = projects.find((p) => p.slugPrefix === projectSlugPrefix);
+        const project = projects.find((p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase());
         if (project) {
           projectId = project.id;
           filter.projectId = project.id;
+        } else {
+          reply.code(404).send({ error: `Project not found: ${projectSlugPrefix}` });
+          return;
         }
       }
 
@@ -981,9 +991,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       if (projectSlugPrefix) {
         const projects = await projectRepo.listProjects();
-        const project = projects.find((p) => p.slugPrefix === projectSlugPrefix);
+        const project = projects.find((p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase());
         if (project) {
           filter.projectId = project.id;
+        } else {
+          reply.code(404).send({ error: `Project not found: ${projectSlugPrefix}` });
+          return;
         }
       }
 
@@ -1670,21 +1683,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
         const doc = crdtManager.getDocument(noteId);
         if (doc) {
-          const contentFragment = doc.getXmlFragment('content');
-
           switch (format) {
             case 'json': {
-              contentJson = xmlFragmentToJson(contentFragment);
-              content = JSON.stringify(contentJson, null, 2);
+              // Serialize the entire Y.doc
+              contentJson = doc.toJSON();
               break;
             }
             case 'markdown': {
+              const contentFragment = doc.getXmlFragment('content');
               const jsonContent = xmlFragmentToJson(contentFragment);
               content = prosemirrorToMarkdown(jsonContent);
               break;
             }
             case 'text':
             default: {
+              const contentFragment = doc.getXmlFragment('content');
               content = extractTextFromFragment(contentFragment);
               break;
             }

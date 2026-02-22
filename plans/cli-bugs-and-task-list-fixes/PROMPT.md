@@ -1,0 +1,1 @@
+NOTE-f94: Misc Task and CLI things - work through the subtasks starting with the CLI bugs (NOTE-3qc: task list --project shows all projects, NOTE-2dz: note show --json outputs textual content instead of contentJson, NOTE-bva: add --parent flag to task list command)

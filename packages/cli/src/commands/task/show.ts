@@ -5,7 +5,7 @@ import {
   getProjectSlug,
   resolveSlugOrExit,
 } from '../../utils/index.js';
-import type { ShowTaskOptions, TaskResponse } from '../../types.js';
+import type { ShowTaskOptions, TaskResponse, CommentThreadResponse } from '../../types.js';
 import chalk from 'chalk';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
@@ -42,8 +42,14 @@ export const showCommand = new Command('show')
             children?: TaskResponse[];
             blockers?: TaskResponse[];
             discoveredFrom?: TaskResponse[];
+            comments?: CommentThreadResponse[];
           }
           const jsonOutput: TaskWithRelations = { ...task };
+
+          // Strip redundant description when contentJson is present
+          if (jsonOutput.contentJson !== undefined) {
+            delete jsonOutput.description;
+          }
 
           // Fetch parent if exists
           if (task.parentTaskId) {
@@ -64,6 +70,9 @@ export const showCommand = new Command('show')
           if (task.discoveredFromCount && task.discoveredFromCount > 0) {
             jsonOutput.discoveredFrom = await client.getDiscoveredFromTasks(taskId);
           }
+
+          // Always fetch comments
+          jsonOutput.comments = await client.getTaskComments(taskId);
 
           console.log(JSON.stringify(jsonOutput, null, 2));
           return;

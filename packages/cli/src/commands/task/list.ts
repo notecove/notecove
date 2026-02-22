@@ -3,6 +3,7 @@ import {
   getConfigOrFail,
   getClient,
   getProjectSlug,
+  resolveSlugOrExit,
   coloredDot,
   priorityBars,
 } from '../../utils/index.js';
@@ -16,19 +17,27 @@ export const listCommand = new Command('list')
   .option('--priority <n>', 'Filter by priority (1-5)', parseInt)
   .option('--type <type>', 'Filter by type ID')
   .option('--folder <id>', 'Filter by folder ID')
+  .option('--parent <slug>', 'Filter by parent task slug')
   .option('--limit <n>', 'Limit number of results', parseInt)
   .option('--json', 'Output as JSON')
   .action(async (options: ListTaskOptions) => {
     const { config } = getConfigOrFail();
     const client = await getClient(config);
+    const projectSlug = getProjectSlug(config, options.project);
 
     try {
+      let parentTaskId: string | undefined;
+      if (options.parent) {
+        parentTaskId = await resolveSlugOrExit(client, options.parent, projectSlug);
+      }
+
       const tasks = await client.listTasks({
-        projectSlugPrefix: getProjectSlug(config, options.project),
+        projectSlugPrefix: projectSlug,
         state: options.state,
         priority: options.priority,
         type: options.type,
         folder: options.folder,
+        parentTaskId,
         limit: options.limit || 50,
       });
 

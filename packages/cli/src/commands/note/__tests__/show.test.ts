@@ -166,6 +166,36 @@ describe('note show command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('folder-abc'));
   });
 
+  it('should force format=json when --json is used and strip redundant content field', async () => {
+    // Reset commander state from previous tests
+    showCommand.setOptionValue('json', undefined);
+    showCommand.setOptionValue('format', 'markdown');
+
+    const mockNote = {
+      id: 'note-json-fix',
+      title: 'JSON Fix Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      content: '{"type":"doc","content":[]}', // stringified duplicate
+      contentJson: { type: 'doc', content: [] }, // actual structured data
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-json-fix', '--json']);
+
+    // Should request json format to get contentJson
+    expect(mockClient.getNote).toHaveBeenCalledWith('note-json-fix', 'json');
+
+    // The JSON output should include contentJson but NOT the redundant content field
+    const jsonOutput = consoleLogSpy.mock.calls[0][0] as string;
+    const parsed = JSON.parse(jsonOutput) as Record<string, unknown>;
+    expect(parsed.contentJson).toEqual({ type: 'doc', content: [] });
+    expect(parsed.content).toBeUndefined();
+  });
+
   it('should handle errors gracefully', async () => {
     mockClient.getNote!.mockRejectedValue(new Error('Note not found'));
 

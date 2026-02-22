@@ -20,7 +20,10 @@ export const showCommand = new Command('show')
     'markdown'
   )
   .action(async (id: string, options: ShowNoteOptions) => {
-    const contentFormat = (options.format || 'markdown') as ContentFormat;
+    // When --json, always request json format to get contentJson (like task show does)
+    const contentFormat = options.json
+      ? 'json'
+      : ((options.format || 'markdown') as ContentFormat);
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
@@ -31,6 +34,10 @@ export const showCommand = new Command('show')
       };
 
       if (options.json) {
+        // Strip redundant content field when contentJson is present
+        if (note.contentJson !== undefined) {
+          delete note.content;
+        }
         console.log(JSON.stringify(note, null, 2));
         return;
       }

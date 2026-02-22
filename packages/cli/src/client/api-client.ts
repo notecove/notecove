@@ -140,6 +140,7 @@ export class APIClient {
     priority?: number;
     type?: string;
     folder?: string;
+    parentTaskId?: string;
     limit?: number;
   }): Promise<TaskResponse[]> {
     const params = new URLSearchParams();
@@ -148,6 +149,7 @@ export class APIClient {
     if (filter?.priority !== undefined) params.set('priority', String(filter.priority));
     if (filter?.type) params.set('type', filter.type);
     if (filter?.folder) params.set('folder', filter.folder);
+    if (filter?.parentTaskId) params.set('parentTaskId', filter.parentTaskId);
     if (filter?.limit !== undefined) params.set('limit', String(filter.limit));
 
     const query = params.toString();
