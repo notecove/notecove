@@ -113,6 +113,8 @@ function App(): React.ReactElement {
   // Selected folder ID - lifted from FolderPanel for window isolation
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [selectedFolderLoaded, setSelectedFolderLoaded] = useState(false);
+  // Track if folder was set via URL param (prevents async loadSelectedFolder from overwriting)
+  const folderFromUrlParam = useRef(false);
   const [themeMode, setThemeMode] = useState<PaletteMode>('light');
   const [themeLoaded, setThemeLoaded] = useState(false);
   // Ref to track if theme change came from broadcast (skip redundant save)
@@ -299,6 +301,7 @@ function App(): React.ReactElement {
 
       if (folderIdParam) {
         console.log('[App] Navigating to folder from URL parameter:', folderIdParam);
+        folderFromUrlParam.current = true;
         setSelectedFolderId(folderIdParam);
       }
 
@@ -661,6 +664,11 @@ function App(): React.ReactElement {
   useEffect(() => {
     const loadSelectedFolder = async (): Promise<void> => {
       try {
+        // If a folderId was provided via URL param, don't overwrite it
+        if (folderFromUrlParam.current) {
+          setSelectedFolderLoaded(true);
+          return;
+        }
         const saved = await window.electronAPI.appState.get(AppStateKey.SelectedFolderId);
         if (saved) {
           setSelectedFolderId(saved);

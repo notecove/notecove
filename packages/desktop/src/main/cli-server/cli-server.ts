@@ -814,8 +814,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { projectSlugPrefix, state, priority, type, folder, parentTaskId, limit } =
-      request.query;
+    const { projectSlugPrefix, state, priority, type, folder, parentTaskId, limit } = request.query;
 
     try {
       const { database } = handlerContext;
@@ -825,7 +824,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let projectId: string | undefined;
       if (projectSlugPrefix) {
         const projects = await projectRepo.listProjects();
-        const project = projects.find((p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase());
+        const project = projects.find(
+          (p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase()
+        );
         if (project) {
           projectId = project.id;
         } else {
@@ -925,7 +926,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let projectId: string | undefined;
       if (projectSlugPrefix) {
         const projects = await projectRepo.listProjects();
-        const project = projects.find((p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase());
+        const project = projects.find(
+          (p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase()
+        );
         if (project) {
           projectId = project.id;
           filter.projectId = project.id;
@@ -991,7 +994,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       if (projectSlugPrefix) {
         const projects = await projectRepo.listProjects();
-        const project = projects.find((p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase());
+        const project = projects.find(
+          (p) => p.slugPrefix.toLowerCase() === projectSlugPrefix.toLowerCase()
+        );
         if (project) {
           filter.projectId = project.id;
         } else {
@@ -1917,8 +1922,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { noteId } = request.params;
-    const { title, folderId, pinned, content, appendContent, contentFormat = 'markdown' } =
-      request.body;
+    const {
+      title,
+      folderId,
+      pinned,
+      content,
+      appendContent,
+      contentFormat = 'markdown',
+    } = request.body;
 
     // Require notes access
     if (!hasNotesAccess(request)) {
@@ -1952,6 +1963,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const now = Date.now();
+      const originalFolderId = note.folderId;
 
       // Update title, folder, or pinned if provided
       if (title !== undefined || folderId !== undefined || pinned !== undefined) {
@@ -2078,8 +2090,23 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         await crdtManager.unloadNote(noteId);
       }
 
-      // Broadcast event
-      broadcastToAll('note:updated', { noteId });
+      // Broadcast specific events so the renderer UI updates in real-time
+      if (pinned !== undefined) {
+        broadcastToAll('note:pinned', { noteId, pinned });
+      }
+      if (folderId !== undefined) {
+        broadcastToAll('note:moved', {
+          noteId,
+          oldFolderId: originalFolderId,
+          newFolderId: folderId,
+        });
+      }
+      if (title !== undefined) {
+        broadcastToAll('note:title-updated', { noteId, title });
+      }
+      if (content !== undefined || appendContent !== undefined) {
+        broadcastToAll('note:updated', { noteId });
+      }
 
       // Return updated note
       const updatedNote = await noteRepo.getNote(noteId);

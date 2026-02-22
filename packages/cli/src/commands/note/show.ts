@@ -21,9 +21,7 @@ export const showCommand = new Command('show')
   )
   .action(async (id: string, options: ShowNoteOptions) => {
     // When --json, always request json format to get contentJson (like task show does)
-    const contentFormat = options.json
-      ? 'json'
-      : ((options.format || 'markdown') as ContentFormat);
+    const contentFormat = options.json ? 'json' : ((options.format || 'markdown') as ContentFormat);
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 

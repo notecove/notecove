@@ -29,16 +29,17 @@ No questions - all three bugs have clear root causes and straightforward fixes.
 
 ## Verification Strategy
 
-| Strategy | Tests | Status |
-|----------|-------|--------|
-| Unit Tests | CLI `task list` command tests (new - no test file exists yet) | 🟥 To Do |
+| Strategy   | Tests                                                              | Status   |
+| ---------- | ------------------------------------------------------------------ | -------- |
+| Unit Tests | CLI `task list` command tests (new - no test file exists yet)      | 🟥 To Do |
 | Unit Tests | CLI `note show` command test for `--json` + `contentJson` behavior | 🟥 To Do |
-| Unit Tests | Server-side task list endpoint: project not found returns error | 🟥 To Do |
-| Unit Tests | Server-side task list endpoint: parentTaskId filter | 🟥 To Do |
+| Unit Tests | Server-side task list endpoint: project not found returns error    | 🟥 To Do |
+| Unit Tests | Server-side task list endpoint: parentTaskId filter                | 🟥 To Do |
 
 **Testing approach**: CLI command tests follow the pattern in `packages/cli/src/commands/note/__tests__/show.test.ts` - mocking the API client and testing command behavior. Server-side tests would need integration test setup similar to existing tests in `packages/desktop/src/main/cli-server/__tests__/`.
 
 Given the server-side integration tests are heavier, I'll focus on:
+
 1. CLI-side unit tests for all three bugs (matching existing patterns)
 2. Targeted server-side fix that's testable via the existing scoping test patterns
 

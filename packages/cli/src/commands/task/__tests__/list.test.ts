@@ -121,11 +121,7 @@ describe('task list command', () => {
 
     await listCommand.parseAsync(['node', 'test', '--parent', 'TEST-abc']);
 
-    expect(utils.resolveSlugOrExit).toHaveBeenCalledWith(
-      mockClient,
-      'TEST-abc',
-      'TEST'
-    );
+    expect(utils.resolveSlugOrExit).toHaveBeenCalledWith(mockClient, 'TEST-abc', 'TEST');
     expect(mockClient.listTasks).toHaveBeenCalledWith(
       expect.objectContaining({ parentTaskId: 'resolved-parent-id' })
     );

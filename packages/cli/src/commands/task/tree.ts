@@ -51,7 +51,9 @@ function renderTree(
       ? chalk.dim(` (+${task.childCount})`)
       : '';
 
-  console.log(`${prefix}${connector}${stateIndicator} ${slug} ${priorityDisplay} ${task.title}${childInfo}`);
+  console.log(
+    `${prefix}${connector}${stateIndicator} ${slug} ${priorityDisplay} ${task.title}${childInfo}`
+  );
 
   if (task.children && task.children.length > 0) {
     const childPrefix = isRoot ? '' : prefix + (isLast ? '    ' : '│   ');
