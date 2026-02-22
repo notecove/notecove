@@ -1008,12 +1008,48 @@ export class TaskRepository {
   /**
    * Search tasks with snippet for unified search results.
    * Returns UnifiedSearchResult with type='task'.
+   * Also matches task slugs (e.g., "NOTE-f94" or "f94").
    */
   async searchTasksWithSnippet(
     query: string,
     limit = 50,
     tagFilter?: TagFilter
   ): Promise<UnifiedSearchResult[]> {
+    const trimmedQuery = query.trim();
+
+    // Check if query looks like a task slug - if so, do slug search first
+    if (isTaskSlugPattern(trimmedQuery) || isBase64UrlPattern(trimmedQuery)) {
+      const slugResults = await this.searchTasksBySlug(trimmedQuery, {});
+      if (slugResults.length > 0) {
+        // Convert TaskCache results to UnifiedSearchResult format
+        const slugSearchResults: UnifiedSearchResult[] = slugResults.slice(0, limit).map(
+          (task): UnifiedSearchResult => ({
+            type: 'task',
+            taskId: task.id,
+            noteId: task.id,
+            title: task.title,
+            snippet: task.contentPreview ?? '',
+            rank: -1, // Slug matches rank highest
+            projectId: task.projectId,
+            projectSlugPrefix: task.projectSlugPrefix,
+            stateId: task.stateId,
+            stateName: task.stateName,
+            stateColor: task.stateColor,
+            priority: task.priority as 1 | 2 | 3 | 4 | 5,
+            folderId: task.folderId,
+            created: task.created,
+            modified: task.modified,
+            sdId: task.sdId,
+          })
+        );
+
+        const resolvedResults = await resolveLinksBatched(slugSearchResults, async (noteIds) => {
+          return this.getNotesTitlesBatch(noteIds);
+        });
+        return resolvedResults;
+      }
+    }
+
     const fts5Query = buildFts5Query(query);
     const tagSQL = buildTagFilterSQL('t.note_id', tagFilter);
 

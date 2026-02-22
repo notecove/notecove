@@ -14,6 +14,10 @@ export const initCommand = new Command('init')
   .option('--notes', 'Request access to notes (SD-scoped to authorized projects)')
   .option('--all-notes', 'Request access to all notes across all SDs')
   .option(
+    '--sd <id...>',
+    'Restrict notes access to specific storage directory ID(s) (repeatable, requires --notes)'
+  )
+  .option(
     '--folder <path...>',
     'Restrict notes access to specific folder(s) by path or ID (repeatable, requires --notes). ' +
       'Use "foo/bar" for nested paths, "/sdname/foo" to specify SD, or pass a folder ID directly.'
@@ -25,24 +29,39 @@ export const initCommand = new Command('init')
       allProjects?: boolean;
       notes?: boolean;
       allNotes?: boolean;
+      sd?: string[];
       folder?: string[];
     }) => {
       const { profile: profileId } = options;
-
-      // Validate: must specify --project or --all-projects
-      if (!options.project && !options.allProjects) {
-        console.error(chalk.red('Error: must specify --project <slug> or --all-projects'));
-        process.exit(1);
-      }
 
       if (options.project && options.allProjects) {
         console.error(chalk.red('Error: cannot use --project and --all-projects together'));
         process.exit(1);
       }
 
-      // Validate: --folder requires --notes
+      // Must request access to something
+      if (!options.project && !options.allProjects && !options.notes && !options.allNotes) {
+        console.error(
+          chalk.red(
+            'Error: must specify at least one of --project, --all-projects, --notes, or --all-notes'
+          )
+        );
+        process.exit(1);
+      }
+
+      // Validate: --folder and --sd require --notes
       if (options.folder && !options.notes) {
         console.error(chalk.red('Error: --folder requires --notes'));
+        process.exit(1);
+      }
+
+      if (options.sd && !options.notes) {
+        console.error(chalk.red('Error: --sd requires --notes'));
+        process.exit(1);
+      }
+
+      if (options.sd && options.folder) {
+        console.error(chalk.red('Error: cannot use --sd and --folder together'));
         process.exit(1);
       }
 
@@ -56,7 +75,7 @@ export const initCommand = new Command('init')
       const scope: CLIAccessScope = {
         projects: options.allProjects
           ? { mode: 'all', allowedSlugs: [] }
-          : { mode: 'allowlist', allowedSlugs: options.project! },
+          : { mode: 'allowlist', allowedSlugs: options.project ?? [] },
         storage: buildStorageAccess(options),
       };
 
@@ -91,7 +110,9 @@ export const initCommand = new Command('init')
       // Display what's being requested
       const projectDesc = options.allProjects
         ? 'all projects'
-        : `project(s): ${options.project!.join(', ')}`;
+        : options.project
+          ? `project(s): ${options.project.join(', ')}`
+          : 'no projects (notes only)';
       console.log(`\nRequesting access to ${projectDesc}...`);
       if (scope.storage.mode !== 'none') {
         console.log(chalk.dim(`  Notes access: ${describeStorageAccess(scope)}`));
@@ -103,7 +124,7 @@ export const initCommand = new Command('init')
 
       try {
         result = await client.requestCLIAccess({
-          projectSlugPrefix: options.allProjects ? '__ALL__' : (options.project![0] ?? ''),
+          projectSlugPrefix: options.allProjects ? '__ALL__' : (options.project?.[0] ?? ''),
           cwd: process.cwd(),
           scope,
         });
@@ -158,14 +179,21 @@ export const initCommand = new Command('init')
         console.log(`  Notes: ${describeStorageAccess(scope)}`);
       }
       console.log(`\nYou can now use commands like:`);
-      console.log(`  notecove task list`);
-      console.log(`  notecove task create "My task"`);
+      if (options.project || options.allProjects) {
+        console.log(`  notecove task list`);
+        console.log(`  notecove task create "My task"`);
+      }
+      if (scope.storage.mode !== 'none') {
+        console.log(`  notecove note list`);
+        console.log(`  notecove note create --content "Hello"`);
+      }
     }
   );
 
 function buildStorageAccess(options: {
   notes?: boolean;
   allNotes?: boolean;
+  sd?: string[];
   folder?: string[];
 }): CLIAccessScope['storage'] {
   if (options.allNotes) {
@@ -183,6 +211,10 @@ function buildStorageAccess(options: {
     };
   }
 
+  if (options.notes && options.sd) {
+    return { mode: 'sd-scoped', allowedSdIds: options.sd };
+  }
+
   if (options.notes) {
     return { mode: 'sd-scoped' };
   }
@@ -194,8 +226,13 @@ function describeStorageAccess(scope: CLIAccessScope): string {
   switch (scope.storage.mode) {
     case 'none':
       return 'none';
-    case 'sd-scoped':
+    case 'sd-scoped': {
+      const sdIds = scope.storage.allowedSdIds;
+      if (sdIds && sdIds.length > 0) {
+        return `yes (${sdIds.length} SD${sdIds.length !== 1 ? 's' : ''})`;
+      }
       return 'yes (project SD scoped)';
+    }
     case 'folder-scoped': {
       const ids = scope.storage.folderAccess?.allowedFolderIds ?? [];
       return `folder-scoped (${ids.length} folder${ids.length !== 1 ? 's' : ''})`;

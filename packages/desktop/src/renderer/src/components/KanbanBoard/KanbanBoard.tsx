@@ -211,6 +211,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           priority: task.priority,
           hasUncompletedBlockers: task.hasUncompletedBlockers ?? false,
           isTerminal: state?.isTerminal ?? false,
+          parentTaskId: task.parentTaskId,
+          childCount: task.childCount,
         };
 
         // Find the best matching column (most criteria matched)

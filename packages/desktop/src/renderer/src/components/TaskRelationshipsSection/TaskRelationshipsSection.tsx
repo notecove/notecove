@@ -19,6 +19,7 @@ import {
 } from '../../hooks/useTasks';
 import { RelationshipGroup } from './RelationshipGroup';
 import { TaskLink } from './TaskLink';
+import { NestedTaskLink } from './NestedTaskLink';
 import { TaskPickerDialog } from './TaskPickerDialog';
 
 interface TaskRelationshipsSectionProps {
@@ -189,14 +190,11 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
         showEmpty={false}
       >
         {children.map((child) => (
-          <TaskLink
+          <NestedTaskLink
             key={child.id}
             task={child}
-            {...(onTaskClick && {
-              onClick: () => {
-                onTaskClick(child.id);
-              },
-            })}
+            {...(onTaskClick && { onClick: () => onTaskClick(child.id) })}
+            {...(onTaskClick && { onTaskClick })}
           />
         ))}
       </RelationshipGroup>

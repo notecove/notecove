@@ -37,6 +37,8 @@ export interface BoardSettingsDialogProps {
   onClose: () => void;
   /** Callback when the board is saved */
   onSave: (board: KanbanBoardConfig) => void | Promise<void>;
+  /** Callback when the board is deleted (only shown when editing) */
+  onDelete?: (boardId: string) => void | Promise<void>;
   /** Existing board to edit (undefined for new board) */
   board?: KanbanBoardConfig;
   /** Project states (for state-based boards) */
@@ -45,18 +47,23 @@ export interface BoardSettingsDialogProps {
   types?: TypeConfig[];
   /** Project ID */
   projectId: string;
+  /** Whether this is the only board (prevents deletion) */
+  isOnlyBoard?: boolean;
 }
 
 export function BoardSettingsDialog({
   open,
   onClose,
   onSave,
+  onDelete,
   board,
   states,
   types,
   projectId: _projectId,
+  isOnlyBoard = false,
 }: BoardSettingsDialogProps) {
   const isEditing = !!board;
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   // Form state
   const [name, setName] = useState(board?.name ?? 'New Board');
@@ -67,6 +74,7 @@ export function BoardSettingsDialog({
 
   // Reset form when dialog opens or board changes
   useEffect(() => {
+    setConfirmingDelete(false);
     if (open && board) {
       const initialBoardType = board.boardType;
       setName(board.name);
@@ -103,6 +111,18 @@ export function BoardSettingsDialog({
     void onSave(boardConfig);
     onClose();
   }, [board?.id, name, boardType, columns, onSave, onClose]);
+
+  // Handle delete
+  const handleDelete = useCallback(() => {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+      return;
+    }
+    if (board && onDelete) {
+      void onDelete(board.id);
+      onClose();
+    }
+  }, [confirmingDelete, board, onDelete, onClose]);
 
   // Check if form is valid
   const isValid = name.trim().length > 0 && columns.length > 0;
@@ -162,11 +182,25 @@ export function BoardSettingsDialog({
           </Box>
         </Box>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={handleSave} variant="contained" disabled={!isValid}>
-          {isEditing ? 'Save' : 'Create'}
-        </Button>
+      <DialogActions sx={{ justifyContent: 'space-between' }}>
+        <Box>
+          {isEditing && onDelete && (
+            <Button
+              onClick={handleDelete}
+              color="error"
+              disabled={isOnlyBoard}
+              title={isOnlyBoard ? 'Cannot delete the only board' : undefined}
+            >
+              {confirmingDelete ? 'Confirm Delete' : 'Delete Board'}
+            </Button>
+          )}
+        </Box>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSave} variant="contained" disabled={!isValid}>
+            {isEditing ? 'Save' : 'Create'}
+          </Button>
+        </Box>
       </DialogActions>
     </Dialog>
   );

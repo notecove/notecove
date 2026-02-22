@@ -27,6 +27,7 @@ import {
   extractTitleFromFragment,
   type ProseMirrorNode,
   FolderTreeDoc,
+  validateSlugPrefix,
 } from '@notecove/shared';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
@@ -1577,6 +1578,120 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         states,
         types,
       };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Create project
+  fastify.post<{
+    Body: {
+      name: string;
+      slugPrefix: string;
+      sdId?: string;
+      description?: string;
+    };
+  }>('/cli/projects', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { name, slugPrefix, sdId, description } = request.body;
+
+    // Require all-projects access to create projects
+    const scope = request.resolvedScope;
+    if (!scope || scope.projectIds.size > 0) {
+      // Only allow creation when scope includes all projects (empty projectIds = all)
+      // Check if scope mode is 'all'
+      const authScope = request.cliAuth?.scope;
+      if (!authScope || authScope.projects.mode !== 'all') {
+        reply.code(403).send({ error: 'Project creation requires --all-projects access' });
+        return;
+      }
+    }
+
+    // Validate required fields
+    if (!name || !slugPrefix) {
+      reply.code(400).send({ error: 'name and slugPrefix are required' });
+      return;
+    }
+
+    // Validate slug prefix format
+    const slugError = validateSlugPrefix(slugPrefix);
+    if (slugError) {
+      reply.code(400).send({ error: slugError });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      // Resolve SD: use provided sdId or first available
+      let targetSdId = sdId;
+      if (!targetSdId) {
+        const sds = await db.getAllStorageDirs();
+        if (sds.length === 0) {
+          reply.code(400).send({ error: 'No storage directories available' });
+          return;
+        }
+        targetSdId = sds[0]!.id;
+      } else {
+        // Verify SD exists
+        const sd = await db.getStorageDir(targetSdId);
+        if (!sd) {
+          reply.code(404).send({ error: `Storage directory not found: ${targetSdId}` });
+          return;
+        }
+      }
+
+      // Check slug prefix uniqueness
+      const projectRepo = db.getProjectRepository();
+      const existingProjects = await projectRepo.listProjects();
+      if (existingProjects.some((p) => p.slugPrefix.toLowerCase() === slugPrefix.toLowerCase())) {
+        reply.code(409).send({ error: `Slug prefix already in use: ${slugPrefix}` });
+        return;
+      }
+
+      // Create project via CRDT
+      const projectsDoc = await crdtManager.loadProjectsDoc(targetSdId);
+      const project = projectsDoc.createProject({
+        name,
+        slugPrefix,
+        sdId: targetSdId,
+        ...(description !== undefined ? { description } : {}),
+      });
+
+      // Sync to SQLite cache
+      await crdtManager.syncProjectsToCache(targetSdId);
+
+      // Auto-create default Kanban board
+      const states = projectsDoc.extractStates(project.id);
+      if (states.length > 0) {
+        const defaultBoard = {
+          id: generateBase32Id(),
+          name: 'Main Board',
+          boardType: 'state-based' as const,
+          columns: states.map((state, index) => ({
+            id: generateBase32Id(),
+            name: state.name,
+            stateId: state.id,
+            color: state.color,
+            order: index,
+          })),
+        };
+        projectsDoc.addBoard(project.id, defaultBoard);
+        await crdtManager.syncProjectsToCache(targetSdId);
+        broadcastToAll('project:boardAdded', { projectId: project.id, board: defaultBoard });
+      }
+
+      broadcastToAll('project:created', { project, sdId: targetSdId });
+
+      // Return cached project
+      const cached = await projectRepo.getProject(project.id);
+      return cached ?? project;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

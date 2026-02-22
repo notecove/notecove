@@ -264,6 +264,15 @@ export class APIClient {
     return this.request<ProjectResponse>('GET', `/cli/projects/${slugPrefix}`);
   }
 
+  async createProject(params: {
+    name: string;
+    slugPrefix: string;
+    sdId?: string;
+    description?: string;
+  }): Promise<unknown> {
+    return this.request<unknown>('POST', '/cli/projects', params);
+  }
+
   // Note operations (Phase 9.1)
   async listNotes(options?: {
     folderId?: string;

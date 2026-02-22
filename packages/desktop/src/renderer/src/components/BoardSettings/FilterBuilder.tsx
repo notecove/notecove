@@ -17,8 +17,22 @@ import {
   Typography,
   Chip,
 } from '@mui/material';
-import type { KanbanColumnFilter, TaskPriority, StateConfig, TypeConfig } from '@notecove/shared';
+import type {
+  KanbanColumnFilter,
+  TaskPriority,
+  TaskDepthFilter,
+  StateConfig,
+  TypeConfig,
+} from '@notecove/shared';
 import { parseFilter, serializeFilter, isFilterEmpty } from '@notecove/shared';
+
+// Depth labels for display
+const DEPTH_OPTIONS: Array<{ value: TaskDepthFilter; label: string }> = [
+  { value: 'root', label: 'Top-level (no parent)' },
+  { value: 'leaf', label: 'Leaf (no children)' },
+  { value: 'parent', label: 'Has children' },
+  { value: 'has-parent', label: 'Has parent' },
+];
 
 // Priority labels for display
 const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
@@ -140,6 +154,24 @@ export function FilterBuilder({ filter, onChange, states, types }: FilterBuilder
         updated.typeIds = newTypeIds;
       } else {
         delete updated.typeIds;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Toggle a depth filter
+  const handleToggleDepth = useCallback(
+    (depth: TaskDepthFilter) => {
+      const current = filterState.depths ?? [];
+      const newDepths = current.includes(depth)
+        ? current.filter((d) => d !== depth)
+        : [...current, depth];
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (newDepths.length > 0) {
+        updated.depths = newDepths;
+      } else {
+        delete updated.depths;
       }
       updateFilter(updated);
     },
@@ -318,6 +350,28 @@ export function FilterBuilder({ filter, onChange, states, types }: FilterBuilder
             }
           />
         </Box>
+      </FormControl>
+
+      {/* Depth Filter */}
+      <FormControl component="fieldset" variant="standard">
+        <FormLabel component="legend">
+          <Typography variant="caption">Task Depth</Typography>
+        </FormLabel>
+        <FormGroup>
+          {DEPTH_OPTIONS.map((option) => (
+            <FormControlLabel
+              key={option.value}
+              control={
+                <Checkbox
+                  checked={filterState.depths?.includes(option.value) ?? false}
+                  onChange={() => handleToggleDepth(option.value)}
+                  size="small"
+                />
+              }
+              label={<Typography variant="body2">{option.label}</Typography>}
+            />
+          ))}
+        </FormGroup>
       </FormControl>
 
       {/* Summary */}

@@ -10,6 +10,9 @@ import type { TaskPriority } from '../types/task-types.js';
 /**
  * Filter criteria for custom Kanban columns
  */
+/** Task depth classification for hierarchy filtering */
+export type TaskDepthFilter = 'root' | 'leaf' | 'parent' | 'has-parent';
+
 export interface KanbanColumnFilter {
   /** Tasks must be in one of these states (OR) */
   stateIds?: string[];
@@ -21,6 +24,8 @@ export interface KanbanColumnFilter {
   hasBlockers?: boolean;
   /** Tasks must be terminal (true) or non-terminal (false) */
   isTerminal?: boolean;
+  /** Tasks must match one of these depth filters (OR) */
+  depths?: TaskDepthFilter[];
 }
 
 /**
@@ -32,6 +37,8 @@ export interface FilterableTask {
   priority: TaskPriority;
   hasUncompletedBlockers: boolean;
   isTerminal: boolean;
+  parentTaskId?: string | null;
+  childCount?: number;
 }
 
 /**
@@ -50,6 +57,7 @@ export function parseFilter(filterJson: string | undefined): KanbanColumnFilter 
       !parsed.stateIds?.length &&
       !parsed.typeIds?.length &&
       !parsed.priorities?.length &&
+      !parsed.depths?.length &&
       parsed.hasBlockers === undefined &&
       parsed.isTerminal === undefined
     ) {
@@ -124,6 +132,27 @@ export function matchesFilter(
     }
   }
 
+  // Check depths (OR logic)
+  if (parsedFilter.depths && parsedFilter.depths.length > 0) {
+    const matchesAnyDepth = parsedFilter.depths.some((depth) => {
+      switch (depth) {
+        case 'root':
+          return !task.parentTaskId;
+        case 'leaf':
+          return (task.childCount ?? 0) === 0;
+        case 'parent':
+          return (task.childCount ?? 0) > 0;
+        case 'has-parent':
+          return !!task.parentTaskId;
+        default:
+          return false;
+      }
+    });
+    if (!matchesAnyDepth) {
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -143,6 +172,7 @@ export function isFilterEmpty(filter: KanbanColumnFilter | null | undefined): bo
     (!filter.stateIds || filter.stateIds.length === 0) &&
     (!filter.typeIds || filter.typeIds.length === 0) &&
     (!filter.priorities || filter.priorities.length === 0) &&
+    (!filter.depths || filter.depths.length === 0) &&
     filter.hasBlockers === undefined &&
     filter.isTerminal === undefined
   );
@@ -191,6 +221,10 @@ export function countMatchingCriteria(
   }
 
   if (parsedFilter.isTerminal !== undefined) {
+    count++;
+  }
+
+  if (parsedFilter.depths && parsedFilter.depths.length > 0) {
     count++;
   }
 

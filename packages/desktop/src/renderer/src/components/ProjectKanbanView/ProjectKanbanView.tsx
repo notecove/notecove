@@ -268,9 +268,21 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     [editingBoard, updateBoard, addBoard]
   );
 
-  // Note: deleteBoard function is available but not yet exposed in UI
-  // Will be used when delete functionality is added to BoardSettingsDialog
-  void deleteBoard;
+  const handleDeleteBoard = useCallback(
+    async (boardId: string) => {
+      try {
+        await deleteBoard(boardId);
+        // Select another board after deletion
+        const remaining = boards.filter((b) => b.id !== boardId);
+        if (remaining.length > 0) {
+          setSelectedBoardId(remaining[0]!.id);
+        }
+      } catch (error) {
+        console.error('[ProjectKanbanView] Failed to delete board:', error);
+      }
+    },
+    [deleteBoard, boards]
+  );
 
   // Handle task state change via drag-and-drop
   const handleTaskStateChange = useCallback(async (taskId: string, stateId: string) => {
@@ -504,10 +516,12 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         open={boardSettingsOpen}
         onClose={handleCloseSettings}
         onSave={handleSaveBoard}
+        onDelete={handleDeleteBoard}
         {...(editingBoard && { board: editingBoard })}
         states={states}
         types={types}
         projectId={projectId}
+        isOnlyBoard={boards.length <= 1}
       />
     </Box>
   );
