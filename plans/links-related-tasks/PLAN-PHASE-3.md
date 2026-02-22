@@ -1,6 +1,6 @@
 # Phase 3: NOTE-tcs — iOS Task Link Support
 
-**Progress:** `60%`
+**Progress:** `90%`
 
 ## Context
 
@@ -50,9 +50,10 @@ The `swiftRequest('getTaskLinkData', { taskId })` pattern in the editor extensio
 ### Step 3.5: iOS live task state updates (push pattern)
 
 - [x] 🟩 `NoteCoveEditor.updateTaskLinkState()` JS API is ready
-- [ ] 🟥 Wire Swift-side push: when task state changes, call `evaluateJavaScript("NoteCoveEditor.updateTaskLinkState(...)")` on open editors
-  - This requires hooking into BackgroundSyncService or DatabaseManager task update notifications
-  - **Deferred**: Live push updates are a nice-to-have; the initial fetch on note load handles the common case
+- [x] 🟩 Added `.taskDidUpdate` notification to `SyncMonitor.swift`
+- [x] 🟩 `NoteEditorBridge.pushTaskLinkUpdate(taskId:)` — fetches task + state from DB, calls `NoteCoveEditor.updateTaskLinkState()` on WebView
+- [x] 🟩 NoteEditorBridge subscribes to both `.taskDidSyncFromOtherInstance` (remote) and `.taskDidUpdate` (local)
+- [x] 🟩 `TaskDetailView.notifyAndSync()` now posts `.taskDidUpdate` with taskId for local edits
 
 ### Step 3.6: iOS XCTest for task link bridge
 

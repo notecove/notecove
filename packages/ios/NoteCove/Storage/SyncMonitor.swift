@@ -391,4 +391,8 @@ extension Notification.Name {
     /// Posted when a task is synced from another instance
     /// userInfo contains: ["taskId": String]
     static let taskDidSyncFromOtherInstance = Notification.Name("NoteCove.taskDidSyncFromOtherInstance")
+
+    /// Posted when a task's metadata is updated locally (state, type, priority, etc.)
+    /// userInfo contains: ["taskId": String]
+    static let taskDidUpdate = Notification.Name("NoteCove.taskDidUpdate")
 }

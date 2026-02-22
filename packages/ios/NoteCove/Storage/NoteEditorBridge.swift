@@ -6,6 +6,9 @@
  *
  * This enables live collaboration where edits from desktop or other iOS
  * devices appear in the editor in real-time.
+ *
+ * Also pushes task link state updates when tasks referenced in the open
+ * note are modified (locally or via sync).
  */
 
 import Foundation
@@ -21,7 +24,13 @@ class NoteEditorBridge: ObservableObject {
     /// The ID of the note currently being edited
     private(set) var currentNoteId: String?
 
-    private init() {}
+    /// Notification observers for task updates
+    private var taskSyncObserver: NSObjectProtocol?
+    private var taskUpdateObserver: NSObjectProtocol?
+
+    private init() {
+        setupTaskNotifications()
+    }
 
     /// Called by NoteEditorView when editor becomes active
     /// - Parameters:
@@ -121,6 +130,97 @@ class NoteEditorBridge: ObservableObject {
             } else {
                 print("[NoteEditorBridge] Update pushed successfully")
             }
+        }
+    }
+
+    // MARK: - Task Link Live Updates
+
+    /// Set up notification observers for task changes (remote sync + local edits)
+    private func setupTaskNotifications() {
+        // Remote task sync — another device changed a task
+        taskSyncObserver = NotificationCenter.default.addObserver(
+            forName: .taskDidSyncFromOtherInstance,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let taskId = notification.userInfo?["taskId"] as? String else { return }
+            _Concurrency.Task { @MainActor in
+                self?.pushTaskLinkUpdate(taskId: taskId)
+            }
+        }
+
+        // Local task update — user edited a task on this device
+        taskUpdateObserver = NotificationCenter.default.addObserver(
+            forName: .taskDidUpdate,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let taskId = notification.userInfo?["taskId"] as? String else { return }
+            _Concurrency.Task { @MainActor in
+                self?.pushTaskLinkUpdate(taskId: taskId)
+            }
+        }
+    }
+
+    /// Push updated task link data to the open editor.
+    /// Fetches fresh task + state data from DB and calls NoteCoveEditor.updateTaskLinkState().
+    /// - Parameter taskId: The ID of the task that changed
+    func pushTaskLinkUpdate(taskId: String) {
+        guard currentWebView != nil else { return }
+        guard let webView = currentWebView else { return }
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        do {
+            guard let task = try dbManager.getTask(id: taskId) else {
+                // Task was deleted — mark as broken
+                let js = "NoteCoveEditor.markTaskLinkBroken('\(taskId)')"
+                webView.evaluateJavaScript(js) { _, error in
+                    if let error = error {
+                        print("[NoteEditorBridge] Failed to mark task link broken: \(error)")
+                    }
+                }
+                return
+            }
+
+            // Look up state info
+            var stateName = "Unknown"
+            var stateColor = "#888888"
+            var isTerminal = false
+
+            let states = try dbManager.getProjectStates(projectId: task.projectId)
+            if let state = states.first(where: { $0.id == task.stateId }) {
+                stateName = state.name
+                stateColor = state.color
+                isTerminal = state.isTerminal
+            }
+
+            // Build JSON for the JS call
+            let result: [String: Any] = [
+                "id": task.id,
+                "title": task.title,
+                "slug": task.slugShort,
+                "stateColor": stateColor,
+                "stateName": stateName,
+                "isTerminal": isTerminal
+            ]
+
+            guard let jsonData = try? JSONSerialization.data(withJSONObject: result),
+                  let jsonString = String(data: jsonData, encoding: .utf8) else {
+                return
+            }
+
+            let escapedTaskId = taskId.replacingOccurrences(of: "'", with: "\\'")
+            let js = "NoteCoveEditor.updateTaskLinkState('\(escapedTaskId)', \(jsonString))"
+
+            webView.evaluateJavaScript(js) { _, error in
+                if let error = error {
+                    print("[NoteEditorBridge] Failed to push task link update: \(error)")
+                }
+            }
+        } catch {
+            print("[NoteEditorBridge] Error fetching task data for link update: \(error)")
         }
     }
 }

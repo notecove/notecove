@@ -899,6 +899,12 @@ struct TaskDetailView: View {
     /// Post notification for UI refresh and trigger background sync
     private func notifyAndSync() {
         NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        // Also notify that this specific task was updated (for live task link chips in editors)
+        NotificationCenter.default.post(
+            name: .taskDidUpdate,
+            object: nil,
+            userInfo: ["taskId": task.id]
+        )
         _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
     }
 
