@@ -51,6 +51,7 @@ import * as fs from 'fs/promises';
 export interface CreateWindowOptions {
   noteId?: string;
   headingId?: string;
+  folderId?: string;
   minimal?: boolean;
   syncStatus?: boolean;
   noteInfo?: boolean;
@@ -277,6 +278,9 @@ export function createWindow(
   }
   if (options?.headingId) {
     params.set('headingId', options.headingId);
+  }
+  if (options?.folderId) {
+    params.set('folderId', options.folderId);
   }
   if (options?.minimal) {
     params.set('minimal', 'true');

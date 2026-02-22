@@ -299,6 +299,7 @@ export class APIClient {
     updates: {
       title?: string;
       folderId?: string | null;
+      pinned?: boolean;
       content?: string;
       appendContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
@@ -358,6 +359,10 @@ export class APIClient {
       noteId,
       ...(headingId && { headingId }),
     });
+  }
+
+  async openFolder(folderId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('POST', '/cli/open', { folderId });
   }
 
   // Folder operations

@@ -4,6 +4,7 @@ import { showCommand } from './show.js';
 import { createCommand } from './create.js';
 import { renameCommand } from './rename.js';
 import { deleteCommand } from './delete.js';
+import { openCommand } from './open.js';
 
 export function createFolderCommand() {
   const folder = new Command('folder').description('Folder operations');
@@ -13,6 +14,7 @@ export function createFolderCommand() {
   folder.addCommand(createCommand);
   folder.addCommand(renameCommand);
   folder.addCommand(deleteCommand);
+  folder.addCommand(openCommand);
 
   return folder;
 }

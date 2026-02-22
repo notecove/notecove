@@ -1905,6 +1905,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     Body: {
       title?: string;
       folderId?: string | null;
+      pinned?: boolean;
       content?: string;
       appendContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
@@ -1916,7 +1917,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { noteId } = request.params;
-    const { title, folderId, content, appendContent, contentFormat = 'markdown' } = request.body;
+    const { title, folderId, pinned, content, appendContent, contentFormat = 'markdown' } =
+      request.body;
 
     // Require notes access
     if (!hasNotesAccess(request)) {
@@ -1951,13 +1953,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const now = Date.now();
 
-      // Update title or folder if provided
-      if (title !== undefined || folderId !== undefined) {
+      // Update title, folder, or pinned if provided
+      if (title !== undefined || folderId !== undefined || pinned !== undefined) {
         if (title !== undefined) {
           note.title = title;
         }
         if (folderId !== undefined) {
           note.folderId = folderId;
+        }
+        if (pinned !== undefined) {
+          note.pinned = pinned;
         }
         note.modified = now;
         await noteRepo.upsertNote(note);
@@ -1968,6 +1973,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         if (noteDoc) {
           noteDoc.updateMetadata({
             ...(folderId !== undefined ? { folderId } : {}),
+            ...(pinned !== undefined ? { pinned } : {}),
             modified: now,
           });
         }
@@ -2278,11 +2284,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
-  // Open note or task in desktop app
+  // Open note, task, or folder in desktop app
   fastify.post<{
     Body: {
-      noteId: string;
+      noteId?: string;
       headingId?: string;
+      folderId?: string;
     };
   }>('/cli/open', async (request, reply) => {
     if (!handlerContext) {
@@ -2290,10 +2297,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { noteId, headingId } = request.body;
+    const { noteId, headingId, folderId } = request.body;
 
-    if (!noteId) {
-      reply.code(400).send({ error: 'noteId is required' });
+    if (!noteId && !folderId) {
+      reply.code(400).send({ error: 'noteId or folderId is required' });
       return;
     }
 
@@ -2301,15 +2308,31 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { database, createWindowFn } = handlerContext;
       const db = database as SqliteDatabase;
 
+      if (folderId) {
+        // Open folder in desktop app
+        const folder = await db.getFolder(folderId);
+        if (!folder) {
+          reply.code(404).send({ error: 'Folder not found' });
+          return;
+        }
+
+        if (createWindowFn) {
+          createWindowFn({ folderId });
+        }
+
+        return { success: true };
+      }
+
+      // Open note/task
       // Verify note/task exists
-      const note = await database.getNote(noteId);
+      const note = await database.getNote(noteId!);
       if (!note) {
         reply.code(404).send({ error: 'Note or task not found' });
         return;
       }
 
       // Check authorization: if it's a task, check project auth; if a note, check note auth
-      const task = await db.getTaskRepository().getTask(noteId);
+      const task = await db.getTaskRepository().getTask(noteId!);
       if (task) {
         if (!isTaskAuthorized(request, task)) {
           reply.code(403).send({ error: 'Not authorized for this task' });
@@ -2325,7 +2348,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Open in desktop app (focus main window or create new window, navigate to note)
       if (createWindowFn) {
         createWindowFn({
-          noteId,
+          noteId: noteId!,
           ...(headingId && { headingId }),
         });
       }

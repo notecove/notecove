@@ -238,6 +238,7 @@ function App(): React.ReactElement {
       const searchParams = new URLSearchParams(window.location.search);
       let noteIdParam = searchParams.get('noteId');
       let headingIdParam = searchParams.get('headingId');
+      let folderIdParam = searchParams.get('folderId');
       let minimalParam = searchParams.get('minimal');
       let syncStatusParam = searchParams.get('syncStatus');
       let noteInfoParam = searchParams.get('noteInfo');
@@ -268,6 +269,7 @@ function App(): React.ReactElement {
         const hashParams = new URLSearchParams(window.location.hash.substring(1));
         noteIdParam = hashParams.get('noteId');
         headingIdParam = hashParams.get('headingId');
+        folderIdParam = hashParams.get('folderId');
         minimalParam = hashParams.get('minimal');
         syncStatusParam = hashParams.get('syncStatus');
         noteInfoParam = hashParams.get('noteInfo');
@@ -293,6 +295,11 @@ function App(): React.ReactElement {
         if (headingIdParam) {
           setPendingHeadingId(headingIdParam);
         }
+      }
+
+      if (folderIdParam) {
+        console.log('[App] Navigating to folder from URL parameter:', folderIdParam);
+        setSelectedFolderId(folderIdParam);
       }
 
       if (minimalParam === 'true') {
