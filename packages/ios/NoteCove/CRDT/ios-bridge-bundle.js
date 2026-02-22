@@ -10705,6 +10705,19 @@ ${err2.toString()}`);
     return text2;
   }
 
+  // src/utils/link-extractor.ts
+  var ID_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})";
+  var HEADING_PATTERN = "h_[A-Za-z0-9_-]{8}";
+  var TITLE_PATTERN = "[^\\]]+(?:\\][^\\]])*";
+  var LINK_PATTERN = new RegExp(
+    `\\[\\[(?<![Tt]:)(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
+  var LINK_WITH_HEADING_PATTERN = new RegExp(
+    `\\[\\[(?:(${ID_PATTERN}))?(?:#(${HEADING_PATTERN}))?\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
+
   // src/storage/binary-format.ts
   var LOG_MAGIC = 1313033287;
   var LOG_VERSION = 1;
