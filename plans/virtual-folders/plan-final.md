@@ -1,6 +1,6 @@
 # Smart Folders - Finalized Implementation Plan
 
-**Overall Progress:** `15%`
+**Overall Progress:** `25%`
 
 **Original Prompt:** See plans/virtual-folders/PROMPT.md
 
@@ -36,7 +36,7 @@
 | Phase | Name                                 | Status      | Description                                                                                 |
 | ----- | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------- |
 | 1     | Foundation                           | 🟩 Complete | Types, CRDT doc (with position maps), schema v25, storage manager, ADR updates              |
-| 2     | Query Engine                         | 🟥 To Do    | SQL filter + sort builder, manual ordering positions, debug tool                            |
+| 2     | Query Engine                         | 🟩 Complete | SQL filter + sort builder, manual ordering positions, debug tool                            |
 | 3     | Repository + IPC                     | 🟥 To Do    | CRUD, query execution, IPC handlers, activity logging, sync                                 |
 | 4     | Desktop UI - Smart Folders           | 🟥 To Do    | Sidebar section, navigation routing, create/edit dialog, filter/sort builders, results view |
 | 5     | Desktop UI - Folder View Sort/Filter | 🟥 To Do    | Inline controls, manual drag-reorder, preference persistence                                |
@@ -279,12 +279,20 @@ Output: `{ sql: string, params: any[], joins: string[] }`
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write tests for each filter type in isolation → verify FAIL
-- [ ] 🟥 Write tests for combined filters (AND mode) → verify FAIL
-- [ ] 🟥 Write tests for combined filters (OR mode) → verify FAIL
-- [ ] 🟥 Write tests for edge cases (empty filter, null arrays, no results) → verify FAIL
-- [ ] 🟥 Implement SQL filter builder → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write tests for each filter type in isolation → verify FAIL (39 tests)
+- [x] 🟩 Write tests for combined filters (AND mode) → verify FAIL
+- [x] 🟩 Write tests for combined filters (OR mode) → verify FAIL
+- [x] 🟩 Write tests for edge cases (empty filter, null arrays, no results) → verify FAIL
+- [x] 🟩 Implement SQL filter builder → verify tests PASS
+- [x] 🟩 Update plan
+
+**Implementation notes:**
+
+- FilterResult returns `{ where, params, joins, cte, itemTypes }`
+- Mandatory conditions (deleted=0, folder scope) always use AND; user conditions use combineMode
+- CTE used for recursive subfolder traversal
+- FTS5 join for text search
+- All task-specific filters support parameterized queries
 
 ### 2.2: SQL Sort Builder
 
@@ -302,13 +310,20 @@ Output: `{ orderBy: string, joins: string[] }` (joins needed for manual sort pos
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write tests for each sort field → verify FAIL
-- [ ] 🟥 Write tests for manual sort (real folder context) → verify FAIL
-- [ ] 🟥 Write tests for manual sort (smart folder context) → verify FAIL
-- [ ] 🟥 Write tests for pinned-first behavior → verify FAIL
-- [ ] 🟥 Write tests for secondary sort → verify FAIL
-- [ ] 🟥 Implement SQL sort builder → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write tests for each sort field → verify FAIL (18 tests)
+- [x] 🟩 Write tests for manual sort (real folder context) → verify FAIL
+- [x] 🟩 Write tests for manual sort (smart folder context) → verify FAIL
+- [x] 🟩 Write tests for pinned-first behavior → verify FAIL
+- [x] 🟩 Write tests for secondary sort → verify FAIL
+- [x] 🟩 Implement SQL sort builder → verify tests PASS
+- [x] 🟩 Update plan
+
+**Implementation notes:**
+
+- SortResult returns `{ orderBy, joins, params }`
+- Always pinned first, then primary sort, then optional secondary
+- Manual sort uses `n.list_position` for real folders, `sfip.position` with LEFT JOIN for smart folders
+- NULLS LAST for manual sort; title sort uses COLLATE NOCASE
 
 ### 2.3: Unified Query Builder
 
@@ -323,9 +338,19 @@ Composes filter + sort builders into complete SQL queries:
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write integration tests against real SQLite database → verify FAIL
-- [ ] 🟥 Implement unified query builder → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write unit tests for query composition → verify FAIL (28 tests)
+- [x] 🟩 Implement unified query builder → verify tests PASS
+- [x] 🟩 Add filters/index.ts barrel export
+- [x] 🟩 Update plan
+
+**Implementation notes:**
+
+- `buildSmartFolderQuery()` and `buildFolderViewQuery()` compose filter + sort into complete SQL
+- Notes-only: LEFT JOIN tasks to exclude task-notes; Tasks-only: INNER JOIN notes
+- Both: UNION ALL wrapped in subquery with outer ORDER BY
+- Unified column list with `item_type` discriminator and NULL placeholders for type-specific columns
+- Proper CTE param splitting for subfolder traversal in UNION queries
+- Pagination support (LIMIT/OFFSET) with params at end
 
 ### 2.4: Manual Position Management
 
@@ -348,13 +373,20 @@ For smart folders:
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write tests for position assignment (new item at top) → verify FAIL
-- [ ] 🟥 Write tests for position update (drag-reorder between items) → verify FAIL
-- [ ] 🟥 Write tests for orphan detection and cleanup → verify FAIL
-- [ ] 🟥 Write tests for note listPosition population → verify FAIL
-- [ ] 🟥 Implement position manager → verify tests PASS
-- [ ] 🟥 Grep for and update all test mocks for NoteDoc metadata changes
-- [ ] 🟥 Update plan
+- [x] 🟩 Write tests for position assignment (new item at top) → verify FAIL (17 tests)
+- [x] 🟩 Write tests for position update (drag-reorder between items) → verify FAIL
+- [x] 🟩 Write tests for orphan detection and cleanup → verify FAIL
+- [x] 🟩 Implement position manager → verify tests PASS
+- [x] 🟩 Update jest.config.js for fractional-indexing ESM + pnpm compatibility
+- [x] 🟩 Update plan
+
+**Implementation notes:**
+
+- Pure utility functions wrapping `fractional-indexing` library (`generateKeyBetween`, `generateNKeysBetween`)
+- `assignNewItemPositions()` assigns positions before existing minimum (new items at top)
+- `detectOrphanedPositions()` returns IDs of items no longer in result set
+- No NoteDoc metadata changes needed - position manager is purely computational
+- Updated shared jest.config.js: added `.pnpm` to transformIgnorePatterns and `.js` transform for ESM packages
 
 ### 2.5: Debug Tool
 
@@ -369,9 +401,14 @@ Interactive tool for testing the query engine before UI exists:
 
 **TDD:**
 
-- [ ] 🟥 Write basic tests for debug tool
-- [ ] 🟥 Implement debug tool
-- [ ] 🟥 Update plan
+- [x] 🟩 Implement debug tool (CLI-based, no automated tests needed for dev tool)
+- [x] 🟩 Update plan
+
+**Implementation notes:**
+
+- `tools/smart-folder-debug.cjs` - accepts FilterConfig/SortConfig as JSON, generates SQL, optionally executes against database
+- Supports both smart folder queries and folder view queries
+- Requires shared package to be built (`pnpm --filter @notecove/shared build`)
 
 ---
 

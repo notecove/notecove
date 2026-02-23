@@ -7,14 +7,20 @@ export default {
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   transform: {
-    '^.+\\.ts$': [
+    '^.+\\.tsx?$': [
+      'ts-jest',
+      {
+        useESM: true,
+      },
+    ],
+    '^.+\\.js$': [
       'ts-jest',
       {
         useESM: true,
       },
     ],
   },
-  transformIgnorePatterns: ['node_modules/(?!(uuid|marked)/)'],
+  transformIgnorePatterns: ['node_modules/(?!(\\.pnpm|uuid|marked|fractional-indexing)/)'],
   testMatch: ['**/__tests__/**/*.test.ts'],
   testPathIgnorePatterns: ['/node_modules/', '\\.e2e\\.test\\.ts$'],
   collectCoverageFrom: [
