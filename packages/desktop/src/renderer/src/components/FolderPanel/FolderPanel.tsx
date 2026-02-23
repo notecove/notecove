@@ -20,6 +20,8 @@ import {
 import { Add as AddIcon, Settings as SettingsIcon } from '@mui/icons-material';
 import { FolderTree } from './FolderTree';
 import { ProjectsSection } from './ProjectsSection';
+import { SmartFolderPanel } from '../SmartFolderPanel/SmartFolderPanel';
+import { SmartFolderDialog } from '../SmartFolderDialog/SmartFolderDialog';
 
 export interface FolderPanelProps {
   onOpenSettings?: () => void;
@@ -45,6 +47,11 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   const folderNameInputRef = useRef<HTMLInputElement>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [stateLoaded, setStateLoaded] = useState(false);
+  const [smartFolderDialog, setSmartFolderDialog] = useState<{
+    open: boolean;
+    mode: 'create' | 'edit';
+    smartFolderId?: string;
+  }>({ open: false, mode: 'create' });
 
   const loadState = useCallback(async (): Promise<void> => {
     try {
@@ -186,7 +193,8 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
         if (
           selectedFolderId.startsWith('all-notes:') ||
           selectedFolderId.startsWith('recently-deleted:') ||
-          selectedFolderId.startsWith('sd:')
+          selectedFolderId.startsWith('sd:') ||
+          selectedFolderId.startsWith('smart-folder:')
         ) {
           // Creating at root level of the SD
           parentId = null;
@@ -283,6 +291,17 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
 
         {/* Projects Section */}
         <ProjectsSection />
+
+        {/* Smart Folders Section */}
+        <SmartFolderPanel
+          activeSdId={activeSdId}
+          selectedFolderId={selectedFolderId}
+          onFolderSelect={onFolderSelect}
+          onCreateClick={() => setSmartFolderDialog({ open: true, mode: 'create' })}
+          onEditClick={(smartFolderId) =>
+            setSmartFolderDialog({ open: true, mode: 'edit', smartFolderId })
+          }
+        />
       </Box>
 
       {/* Create Folder Dialog */}
@@ -319,6 +338,22 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Smart Folder Dialog */}
+      {activeSdId && (
+        <SmartFolderDialog
+          open={smartFolderDialog.open}
+          mode={smartFolderDialog.mode}
+          {...(smartFolderDialog.smartFolderId && {
+            smartFolderId: smartFolderDialog.smartFolderId,
+          })}
+          sdId={activeSdId}
+          onClose={() => setSmartFolderDialog({ open: false, mode: 'create' })}
+          onSaved={(smartFolderId) => {
+            onFolderSelect(`smart-folder:${smartFolderId}`);
+          }}
+        />
+      )}
     </Box>
   );
 };

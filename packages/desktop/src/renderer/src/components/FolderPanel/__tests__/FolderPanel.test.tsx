@@ -11,6 +11,14 @@ jest.mock('../FolderTree', () => ({
   FolderTree: () => <div data-testid="folder-tree">FolderTree Mock</div>,
 }));
 
+// Mock SmartFolderPanel and SmartFolderDialog to avoid their internal dependencies
+jest.mock('../../SmartFolderPanel/SmartFolderPanel', () => ({
+  SmartFolderPanel: () => <div data-testid="smart-folder-panel">SmartFolderPanel Mock</div>,
+}));
+jest.mock('../../SmartFolderDialog/SmartFolderDialog', () => ({
+  SmartFolderDialog: () => null,
+}));
+
 // Mock electron API
 const mockAppStateGet = jest.fn();
 const mockAppStateSet = jest.fn();

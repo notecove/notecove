@@ -347,6 +347,18 @@ const mockElectronAPI = {
     }),
     respondToAuth: jest.fn().mockResolvedValue(undefined),
   },
+  smartFolder: {
+    list: jest.fn().mockResolvedValue([]),
+    get: jest.fn().mockResolvedValue(null),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
+    query: jest.fn().mockResolvedValue([]),
+    count: jest.fn().mockResolvedValue(0),
+    updatePosition: jest.fn(),
+    duplicate: jest.fn(),
+    onUpdated: jest.fn().mockReturnValue(noop),
+  },
 };
 
 Object.defineProperty(window, 'electronAPI', {
