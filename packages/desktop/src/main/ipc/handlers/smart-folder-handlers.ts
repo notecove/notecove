@@ -4,13 +4,16 @@
  * IPC handlers for smart folder operations: list, get, create, update,
  * delete, query, count, update-position, duplicate.
  *
- * Uses SmartFolderDoc CRDT as source of truth, with SQLite cache for queries.
+ * Write operations use the singleton SmartFolderDoc from CRDTManager.
+ * The SmartFolderManager's update listener handles disk persistence,
+ * activity logging, and SQLite cache sync automatically.
+ * Read operations (list, get, query, count) use the SQLite cache.
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { FilterConfig, SortConfig, SmartFolder } from '@notecove/shared';
-import { SmartFolderDoc, buildSmartFolderQuery } from '@notecove/shared';
+import { buildSmartFolderQuery } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import type { SmartFolderCache } from '../../database/smart-folder-repository';
 
@@ -51,46 +54,11 @@ function getSmartFolderRepo(ctx: HandlerContext) {
 }
 
 /**
- * Load the SmartFolderDoc CRDT for the given SD.
- * Creates a new one if none exists on disk.
+ * Get the singleton SmartFolderDoc for an SD from CRDTManager.
+ * Loads it if not already loaded.
  */
-async function loadSmartFolderDoc(ctx: HandlerContext, sdId: string): Promise<SmartFolderDoc> {
-  const loadResult = await ctx.storageManager.loadSmartFolders(sdId);
-  return new SmartFolderDoc(sdId, loadResult.doc);
-}
-
-/**
- * Save the SmartFolderDoc CRDT update and snapshot.
- */
-async function saveSmartFolderDoc(
-  ctx: HandlerContext,
-  sdId: string,
-  sfDoc: SmartFolderDoc
-): Promise<void> {
-  const update = sfDoc.encodeStateAsUpdate();
-  await ctx.storageManager.writeSmartFolderUpdate(sdId, update);
-  await ctx.storageManager.saveSmartFolderSnapshot(sdId, sfDoc.doc);
-}
-
-/**
- * Sync a SmartFolder from CRDT to the SQLite cache.
- */
-async function syncFolderToCache(
-  ctx: HandlerContext,
-  sdId: string,
-  folder: SmartFolder
-): Promise<void> {
-  const repo = getSmartFolderRepo(ctx);
-  await repo.syncFromCRDT(sdId, {
-    id: folder.id,
-    name: folder.name,
-    icon: folder.icon,
-    filter: folder.filter as unknown as Record<string, unknown>,
-    sort: folder.sort as unknown as Record<string, unknown>,
-    created: folder.created,
-    modified: folder.modified,
-    deleted: folder.deleted,
-  });
+async function getSmartFolderDoc(ctx: HandlerContext, sdId: string) {
+  return ctx.crdtManager.loadSmartFolderDoc(sdId);
 }
 
 // =============================================================================
@@ -124,7 +92,7 @@ function handleCreateSmartFolder(ctx: HandlerContext) {
       throw new Error('Smart folder name cannot be empty');
     }
 
-    const sfDoc = await loadSmartFolderDoc(ctx, sdId);
+    const sfDoc = await getSmartFolderDoc(ctx, sdId);
     const folder = sfDoc.createFolder({
       name: name.trim(),
       icon: icon as SmartFolder['icon'],
@@ -133,9 +101,7 @@ function handleCreateSmartFolder(ctx: HandlerContext) {
       sdId,
     });
 
-    await saveSmartFolderDoc(ctx, sdId, sfDoc);
-    await syncFolderToCache(ctx, sdId, folder);
-    sfDoc.destroy();
+    // SmartFolderManager's update listener handles persistence + cache sync
 
     ctx.broadcastToAll('smart-folder:updated', {
       sdId,
@@ -154,7 +120,7 @@ function handleUpdateSmartFolder(ctx: HandlerContext) {
     sdId: string,
     updates: { name?: string; icon?: string; filter?: FilterConfig; sort?: SortConfig }
   ): Promise<void> => {
-    const sfDoc = await loadSmartFolderDoc(ctx, sdId);
+    const sfDoc = await getSmartFolderDoc(ctx, sdId);
 
     sfDoc.updateFolder(
       id,
@@ -166,12 +132,7 @@ function handleUpdateSmartFolder(ctx: HandlerContext) {
       }
     );
 
-    const folder = sfDoc.getFolder(id);
-    if (folder) {
-      await saveSmartFolderDoc(ctx, sdId, sfDoc);
-      await syncFolderToCache(ctx, sdId, folder);
-    }
-    sfDoc.destroy();
+    // SmartFolderManager's update listener handles persistence + cache sync
 
     ctx.broadcastToAll('smart-folder:updated', {
       sdId,
@@ -183,16 +144,10 @@ function handleUpdateSmartFolder(ctx: HandlerContext) {
 
 function handleDeleteSmartFolder(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, id: string, sdId: string): Promise<void> => {
-    const sfDoc = await loadSmartFolderDoc(ctx, sdId);
-
+    const sfDoc = await getSmartFolderDoc(ctx, sdId);
     sfDoc.deleteFolder(id);
 
-    const folder = sfDoc.getFolder(id);
-    if (folder) {
-      await saveSmartFolderDoc(ctx, sdId, sfDoc);
-      await syncFolderToCache(ctx, sdId, folder);
-    }
-    sfDoc.destroy();
+    // SmartFolderManager's update listener handles persistence + cache sync
 
     // Clean up position cache
     const repo = getSmartFolderRepo(ctx);
@@ -254,13 +209,11 @@ function handleUpdatePosition(ctx: HandlerContext) {
     itemType: string,
     position: string
   ): Promise<void> => {
-    // Update in CRDT
-    const sfDoc = await loadSmartFolderDoc(ctx, sdId);
+    // Update in CRDT (SmartFolderManager handles persistence + activity logging)
+    const sfDoc = await getSmartFolderDoc(ctx, sdId);
     sfDoc.updateItemPosition(smartFolderId, itemId, position);
-    await saveSmartFolderDoc(ctx, sdId, sfDoc);
-    sfDoc.destroy();
 
-    // Update SQLite cache
+    // Update SQLite cache directly (positions are not synced via the folder-level cache)
     const repo = getSmartFolderRepo(ctx);
     await repo.upsertItemPosition(smartFolderId, itemId, itemType, position);
 
@@ -284,7 +237,7 @@ function handleDuplicateSmartFolder(ctx: HandlerContext) {
     const filter = JSON.parse(cached.filterJson) as FilterConfig;
     const sort = JSON.parse(cached.sortJson) as SortConfig;
 
-    const sfDoc = await loadSmartFolderDoc(ctx, sdId);
+    const sfDoc = await getSmartFolderDoc(ctx, sdId);
     const duplicate = sfDoc.createFolder({
       name: `${cached.name} (copy)`,
       icon: cached.icon as SmartFolder['icon'],
@@ -293,9 +246,7 @@ function handleDuplicateSmartFolder(ctx: HandlerContext) {
       sdId,
     });
 
-    await saveSmartFolderDoc(ctx, sdId, sfDoc);
-    await syncFolderToCache(ctx, sdId, duplicate);
-    sfDoc.destroy();
+    // SmartFolderManager's update listener handles persistence + cache sync
 
     ctx.broadcastToAll('smart-folder:updated', {
       sdId,

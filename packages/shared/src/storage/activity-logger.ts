@@ -5,8 +5,8 @@
  * Each instance maintains its own log file to avoid multi-writer conflicts.
  *
  * Format: itemtype|itemid|sequenceno
- * - itemtype: 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task'
- * - itemid: UUID for notes/tasks, '0' for singletons (folder/project), '{itemid}' for media
+ * - itemtype: 'note' | 'task' | 'folder' | 'project' | 'virtual-folder' | 'media-note' | 'media-task'
+ * - itemid: UUID for notes/tasks, '0' for singletons (folder/project/virtual-folder), '{itemid}' for media
  * - sequenceno: Sequence number for this item type
  *
  * Compaction: When the log reaches COMPACTION_THRESHOLD entries (default 100,000),
@@ -19,7 +19,14 @@ import type { FileSystemAdapter } from './types.js';
 /**
  * Item types that can be tracked in activity log
  */
-export type ItemType = 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task';
+export type ItemType =
+  | 'note'
+  | 'task'
+  | 'folder'
+  | 'project'
+  | 'virtual-folder'
+  | 'media-note'
+  | 'media-task';
 
 /** Default compaction threshold: compact when log reaches this many entries */
 export const DEFAULT_COMPACTION_THRESHOLD = 100_000;

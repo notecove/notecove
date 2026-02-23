@@ -1,6 +1,7 @@
 import {
   SMART_FOLDER_ICONS,
   SORT_FIELDS,
+  SMART_FOLDER_PREFIX,
   DEFAULT_FILTER_CONFIG,
   DEFAULT_SORT_CONFIG,
   validateFilterConfig,
@@ -8,6 +9,9 @@ import {
   validateSmartFolderName,
   isValidSmartFolderIcon,
   isValidSortField,
+  isSmartFolderId,
+  getSmartFolderId,
+  toSmartFolderFolderId,
   type SmartFolder,
   type SmartFolderIcon,
   type FilterConfig,
@@ -413,6 +417,63 @@ describe('smart-folder-types', () => {
         colors: null,
       };
       expect(taskFilter.projectIds).toBeNull();
+    });
+  });
+
+  describe('Navigation Routing Helpers', () => {
+    describe('SMART_FOLDER_PREFIX', () => {
+      it('should be "smart-folder:"', () => {
+        expect(SMART_FOLDER_PREFIX).toBe('smart-folder:');
+      });
+    });
+
+    describe('isSmartFolderId', () => {
+      it('should return true for smart folder IDs', () => {
+        expect(isSmartFolderId('smart-folder:abc123')).toBe(true);
+        expect(isSmartFolderId('smart-folder:sf-1')).toBe(true);
+      });
+
+      it('should return false for null', () => {
+        expect(isSmartFolderId(null)).toBe(false);
+      });
+
+      it('should return false for regular folder IDs', () => {
+        expect(isSmartFolderId('folder-123')).toBe(false);
+        expect(isSmartFolderId('all-notes')).toBe(false);
+        expect(isSmartFolderId('recently-deleted')).toBe(false);
+      });
+
+      it('should return false for just the prefix', () => {
+        expect(isSmartFolderId('smart-folder:')).toBe(false);
+      });
+
+      it('should return false for empty string', () => {
+        expect(isSmartFolderId('')).toBe(false);
+      });
+    });
+
+    describe('getSmartFolderId', () => {
+      it('should extract the smart folder ID from a folder ID', () => {
+        expect(getSmartFolderId('smart-folder:abc123')).toBe('abc123');
+        expect(getSmartFolderId('smart-folder:sf-1')).toBe('sf-1');
+      });
+
+      it('should return null for non-smart-folder IDs', () => {
+        expect(getSmartFolderId('folder-123')).toBeNull();
+        expect(getSmartFolderId(null)).toBeNull();
+        expect(getSmartFolderId('')).toBeNull();
+      });
+
+      it('should return null for just the prefix', () => {
+        expect(getSmartFolderId('smart-folder:')).toBeNull();
+      });
+    });
+
+    describe('toSmartFolderFolderId', () => {
+      it('should construct a folder ID from a smart folder ID', () => {
+        expect(toSmartFolderFolderId('abc123')).toBe('smart-folder:abc123');
+        expect(toSmartFolderFolderId('sf-1')).toBe('smart-folder:sf-1');
+      });
     });
   });
 });

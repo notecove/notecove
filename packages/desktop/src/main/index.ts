@@ -651,6 +651,18 @@ void app.whenReady().then(async () => {
     }
     console.log('[Init] Projects loading complete');
 
+    // Load smart folders for all SDs on startup
+    console.log('[Init] Loading smart folders for all SDs...');
+    for (const sd of allStorageDirs) {
+      try {
+        await crdtManager.loadSmartFolderDoc(sd.id);
+        console.log(`[Init] Loaded smart folders for SD: ${sd.id}`);
+      } catch (error: unknown) {
+        console.error(`[Init] Failed to load smart folders for SD ${sd.id}:`, error);
+      }
+    }
+    console.log('[Init] Smart folders loading complete');
+
     // Discover existing notes in all SDs during startup
     // This handles the case where a new profile points to an existing SD with notes
     console.log('[Init] Discovering existing notes in all SDs...');
@@ -785,6 +797,15 @@ void app.whenReady().then(async () => {
         } catch (error: unknown) {
           console.error(`[Init] Step 4.5: Failed to load projects:`, error);
           // Don't fail the entire SD registration if projects fail to load
+        }
+
+        // 4.6. Load smart folders for this SD
+        console.log(`[Init] Step 4.6: Loading smart folders`);
+        try {
+          await crdtManager.loadSmartFolderDoc(sdId);
+          console.log(`[Init] Step 4.6: Smart folders loaded`);
+        } catch (error: unknown) {
+          console.error(`[Init] Step 4.6: Failed to load smart folders:`, error);
         }
 
         // 5. Set up watchers for this SD

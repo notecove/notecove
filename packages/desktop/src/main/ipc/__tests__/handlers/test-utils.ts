@@ -60,6 +60,10 @@ export interface MockCRDTManager {
   getVectorClock: jest.Mock;
   loadProjectsDoc: jest.Mock;
   syncProjectsToCache: jest.Mock;
+  loadSmartFolderDoc: jest.Mock;
+  getSmartFolderDoc: jest.Mock;
+  reloadSmartFolders: jest.Mock;
+  syncSmartFoldersToCache: jest.Mock;
 }
 
 export interface MockDatabase {
@@ -114,6 +118,7 @@ export interface MockDatabase {
   getProjectsUsingFolderAsDefault: jest.Mock;
   getProjectRepository: jest.Mock;
   getBoardRepository: jest.Mock;
+  getSmartFolderRepository: jest.Mock;
   getAdapter: jest.Mock;
   adapter: {
     exec: jest.Mock;
@@ -269,6 +274,20 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
       extractBoards: jest.fn().mockReturnValue([]),
     }),
     syncProjectsToCache: jest.fn().mockResolvedValue(undefined),
+    loadSmartFolderDoc: jest.fn().mockResolvedValue({
+      createFolder: jest.fn(),
+      updateFolder: jest.fn(),
+      deleteFolder: jest.fn(),
+      getFolder: jest.fn(),
+      getAllFolders: jest.fn().mockReturnValue([]),
+      updateItemPosition: jest.fn(),
+      getItemPositions: jest.fn().mockReturnValue({}),
+      destroy: jest.fn(),
+      doc: {},
+    }),
+    getSmartFolderDoc: jest.fn().mockReturnValue(undefined),
+    reloadSmartFolders: jest.fn().mockResolvedValue(undefined),
+    syncSmartFoldersToCache: jest.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -356,6 +375,19 @@ export function createMockDatabase(): MockDatabase {
       getBoards: jest.fn().mockResolvedValue([]),
       getBoard: jest.fn().mockResolvedValue(null),
       syncBoardsFromCrdt: jest.fn().mockResolvedValue(undefined),
+    }),
+    getSmartFolderRepository: jest.fn().mockReturnValue({
+      getSmartFolder: jest.fn().mockResolvedValue(null),
+      getSmartFoldersBySd: jest.fn().mockResolvedValue([]),
+      upsertSmartFolder: jest.fn().mockResolvedValue(undefined),
+      deleteSmartFolder: jest.fn().mockResolvedValue(undefined),
+      executeQuery: jest.fn().mockResolvedValue([]),
+      getQueryCount: jest.fn().mockResolvedValue(0),
+      upsertItemPosition: jest.fn().mockResolvedValue(undefined),
+      deleteItemPosition: jest.fn().mockResolvedValue(undefined),
+      deleteAllItemPositions: jest.fn().mockResolvedValue(undefined),
+      getItemPositions: jest.fn().mockResolvedValue([]),
+      syncFromCRDT: jest.fn().mockResolvedValue(undefined),
     }),
     getAdapter: jest.fn().mockReturnValue(adapter),
     adapter,

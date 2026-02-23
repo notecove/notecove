@@ -346,3 +346,35 @@ export interface UpdateSmartFolderInput {
   /** New sort configuration */
   sort?: SortConfig;
 }
+
+// =============================================================================
+// Navigation Routing Helpers
+// =============================================================================
+
+/** Prefix used for smart folder navigation IDs (e.g., 'smart-folder:sf-abc123') */
+export const SMART_FOLDER_PREFIX = 'smart-folder:';
+
+/**
+ * Check if a folder ID represents a smart folder.
+ * Smart folder IDs use the pattern `smart-folder:{smartFolderId}`.
+ */
+export function isSmartFolderId(folderId: string | null): boolean {
+  if (!folderId) return false;
+  return folderId.startsWith(SMART_FOLDER_PREFIX) && folderId.length > SMART_FOLDER_PREFIX.length;
+}
+
+/**
+ * Extract the smart folder ID from a navigation folder ID.
+ * Returns null if the folder ID is not a smart folder.
+ */
+export function getSmartFolderId(folderId: string | null): string | null {
+  if (!isSmartFolderId(folderId)) return null;
+  return folderId!.slice(SMART_FOLDER_PREFIX.length);
+}
+
+/**
+ * Construct a navigation folder ID from a smart folder ID.
+ */
+export function toSmartFolderFolderId(smartFolderId: string): string {
+  return `${SMART_FOLDER_PREFIX}${smartFolderId}`;
+}

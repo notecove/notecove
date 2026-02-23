@@ -8,6 +8,7 @@
 import * as Y from 'yjs';
 import type { CRDTManager, DocumentState, SyncEvent } from './types';
 import { NoteDoc, FolderTreeDoc, ProjectsDoc } from '@shared/crdt';
+import type { SmartFolderDoc } from '@notecove/shared';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
 import type { VectorClock } from '@shared/storage/note-storage-manager';
@@ -18,6 +19,7 @@ import { generateBase32Id } from '@shared/utils';
 import type { SqliteDatabase } from '../database/database';
 import { FolderTreeManager } from './folder-operations';
 import { ProjectsManager } from './project-operations';
+import { SmartFolderManager } from './smart-folder-manager';
 import { SnapshotManager } from './snapshot-manager';
 import { appendFileSync } from 'fs';
 
@@ -55,9 +57,10 @@ export class CRDTManagerImpl implements CRDTManager {
   // Prevents concurrent loads of the same note
   private loadNoteQueues = new Map<string, Promise<Y.Doc>>();
 
-  // Delegated managers for folder trees, projects, and snapshots
+  // Delegated managers for folder trees, projects, smart folders, and snapshots
   private folderTreeManager: FolderTreeManager;
   private projectsManager: ProjectsManager;
+  private smartFolderManager: SmartFolderManager;
   private snapshotManager: SnapshotManager;
 
   constructor(
@@ -69,6 +72,9 @@ export class CRDTManagerImpl implements CRDTManager {
       this.activityLoggers.get(sdId)
     );
     this.projectsManager = new ProjectsManager(storageManager, database, (sdId) =>
+      this.activityLoggers.get(sdId)
+    );
+    this.smartFolderManager = new SmartFolderManager(storageManager, database, (sdId) =>
       this.activityLoggers.get(sdId)
     );
     this.snapshotManager = new SnapshotManager(
@@ -793,6 +799,9 @@ export class CRDTManagerImpl implements CRDTManager {
     } else if (itemType === 'project') {
       // Projects are singleton CRDTs per SD at {SD}/projects/logs/
       logsPath = fsAdapter.joinPath(sdPath, 'projects', 'logs');
+    } else if (itemType === 'virtual-folder') {
+      // Smart folders are singleton CRDTs per SD at {SD}/virtual-folders/logs/
+      logsPath = fsAdapter.joinPath(sdPath, 'virtual-folders', 'logs');
     } else {
       // Notes and tasks use sharded storage
       const baseDir = itemType === 'task' ? 'tasks' : 'notes';
@@ -1230,6 +1239,36 @@ export class CRDTManagerImpl implements CRDTManager {
     return this.projectsManager.syncProjectsToCache(sdId);
   }
 
+  // MARK: - Smart Folder Operations (delegated to SmartFolderManager)
+
+  /**
+   * Load smart folder doc for an SD (async - waits for data to load from disk)
+   */
+  async loadSmartFolderDoc(sdId: string): Promise<SmartFolderDoc> {
+    return this.smartFolderManager.loadSmartFolderDoc(sdId);
+  }
+
+  /**
+   * Reload smart folders from disk (for cross-instance sync)
+   */
+  async reloadSmartFolders(sdId: string): Promise<void> {
+    return this.smartFolderManager.reloadSmartFolderDoc(sdId);
+  }
+
+  /**
+   * Get loaded smart folder doc
+   */
+  getSmartFolderDoc(sdId: string): SmartFolderDoc | undefined {
+    return this.smartFolderManager.getSmartFolderDoc(sdId);
+  }
+
+  /**
+   * Force sync of smart folders CRDT to SQLite cache
+   */
+  async syncSmartFoldersToCache(sdId: string): Promise<void> {
+    return this.smartFolderManager.syncSmartFoldersToCache(sdId);
+  }
+
   /**
    * Set deletion logger callback for cross-instance purge discovery.
    * Must be called after CRDTManager is created and sdWatcherManager is available.
@@ -1429,5 +1468,6 @@ export class CRDTManagerImpl implements CRDTManager {
     // Destroy delegated managers
     this.folderTreeManager.destroy();
     this.projectsManager.destroy();
+    this.smartFolderManager.destroy();
   }
 }

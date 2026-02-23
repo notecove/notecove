@@ -1,6 +1,6 @@
 # Smart Folders - Finalized Implementation Plan
 
-**Overall Progress:** `30%`
+**Overall Progress:** `38%`
 
 **Original Prompt:** See plans/virtual-folders/PROMPT.md
 
@@ -37,7 +37,7 @@
 | ----- | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------- |
 | 1     | Foundation                           | 🟩 Complete | Types, CRDT doc (with position maps), schema v25, storage manager, ADR updates              |
 | 2     | Query Engine                         | 🟩 Complete | SQL filter + sort builder, manual ordering positions, debug tool                            |
-| 3     | Repository + IPC                     | 🟨 Active   | CRUD, query execution, IPC handlers, activity logging, sync                                 |
+| 3     | Repository + IPC                     | 🟩 Complete | CRUD, query execution, IPC handlers, activity logging, sync, navigation routing             |
 | 4     | Desktop UI - Smart Folders           | 🟥 To Do    | Sidebar section, navigation routing, create/edit dialog, filter/sort builders, results view |
 | 5     | Desktop UI - Folder View Sort/Filter | 🟥 To Do    | Inline controls, manual drag-reorder, preference persistence                                |
 | 6     | CLI Commands                         | 🟥 To Do    | smart-folder list/show/create/query/delete                                                  |
@@ -505,10 +505,27 @@ Also updated:
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write sync integration tests → verify FAIL
-- [ ] 🟥 Implement activity logging and startup loading → verify tests PASS
-- [ ] 🟥 Implement cross-instance polling → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write SmartFolderManager tests (14 tests) → verify FAIL
+- [x] 🟩 Implement SmartFolderManager → verify tests PASS
+- [x] 🟩 Add `virtual-folder` to ItemType/ActivityItemType in shared
+- [x] 🟩 Wire SmartFolderManager into CRDTManagerImpl (load, reload, get, sync, destroy)
+- [x] 🟩 Add `virtual-folder` case to checkCRDTLogExists
+- [x] 🟩 Add `virtual-folder` case to sd-watcher-callbacks reloadItem
+- [x] 🟩 Add startup loading in index.ts (app init + SD registration)
+- [x] 🟩 Refactor IPC handlers to use CRDTManager singleton instead of temporary docs
+- [x] 🟩 Update handler tests (17 tests) for new CRDTManager pattern
+- [x] 🟩 Update test-utils.ts mock CRDTManager + mock Database with smart folder methods
+- [x] 🟩 Export SmartFolderManager from crdt/index.ts
+- [x] 🟩 Update plan
+
+**Implementation notes (3.3):**
+
+- SmartFolderManager at `packages/desktop/src/main/crdt/smart-folder-manager.ts` follows FolderTreeManager pattern
+- Singleton SmartFolderDoc per SD, cached in memory, with update listener for disk persistence + activity logging
+- Activity type: `virtual-folder|0|{seq}` (singleton marker '0')
+- Cross-instance sync: sd-watcher-callbacks reloadItem handles `virtual-folder` type, calls `crdtManager.reloadSmartFolders(sdId)`, broadcasts `smart-folder:updated`
+- IPC handlers refactored to use `crdtManager.loadSmartFolderDoc(sdId)` instead of creating temporary docs
+- SmartFolderManager automatically syncs CRDT state to SQLite cache on load/reload/update
 
 ### 3.4: Navigation Routing
 
@@ -527,10 +544,16 @@ When `smart-folder:{id}` is selected:
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write tests for smart folder ID helpers → verify FAIL
-- [ ] 🟥 Write tests for data fetching routing → verify FAIL
-- [ ] 🟥 Implement routing → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write tests for smart folder ID helpers (10 tests) → verify FAIL
+- [x] 🟩 Implement SMART_FOLDER_PREFIX, isSmartFolderId, getSmartFolderId, toSmartFolderFolderId in shared → verify tests PASS
+- [x] 🟩 Add isSmartFolder helper to NotesListPanelUtils.ts
+- [x] 🟩 Update plan
+
+**Implementation notes (3.4):**
+
+- Navigation helpers in `packages/shared/src/types/smart-folder-types.ts` (cross-package)
+- `isSmartFolder()` renderer helper in `NotesListPanelUtils.ts` alongside existing `isRecentlyDeletedFolder`, `isAllNotesFolder`
+- Data fetching routing deferred to Phase 4 (requires UI components to integrate with)
 
 ---
 

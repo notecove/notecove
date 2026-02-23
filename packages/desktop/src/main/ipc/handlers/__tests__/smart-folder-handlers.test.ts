@@ -3,6 +3,8 @@
  *
  * Tests for smart folder operations: list, get, create, update, delete,
  * query, count, update-position, duplicate.
+ *
+ * Handlers now use the singleton SmartFolderDoc from CRDTManager.
  */
 
 import type { HandlerContext } from '../types';
@@ -17,7 +19,7 @@ jest.mock('electron', () => ({
   },
 }));
 
-// Create a mock SmartFolderDoc class
+// Create a mock SmartFolderDoc instance
 const mockSmartFolderDocInstance = {
   createFolder: jest.fn(),
   updateFolder: jest.fn(),
@@ -32,15 +34,12 @@ const mockSmartFolderDocInstance = {
   doc: {},
 };
 
-const MockSmartFolderDoc = jest.fn().mockImplementation(() => mockSmartFolderDocInstance);
-
 // Mock @notecove/shared - keep buildSmartFolderQuery real, mock SmartFolderDoc
 jest.mock('@notecove/shared', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const actual = jest.requireActual<Record<string, unknown>>('@notecove/shared');
   return {
     ...actual,
-    SmartFolderDoc: MockSmartFolderDoc,
+    SmartFolderDoc: jest.fn().mockImplementation(() => mockSmartFolderDocInstance),
   };
 });
 
@@ -134,20 +133,15 @@ function createMockContext(): {
     getSmartFolderRepository: jest.fn().mockReturnValue(smartFolderRepo),
   };
 
-  const storageManager = {
-    loadSmartFolders: jest.fn().mockResolvedValue({
-      doc: {},
-      vectorClock: {},
-    }),
-    writeSmartFolderUpdate: jest.fn().mockResolvedValue(1),
-    saveSmartFolderSnapshot: jest.fn(),
+  const crdtManager = {
+    loadSmartFolderDoc: jest.fn().mockResolvedValue(mockSmartFolderDocInstance),
   };
 
   const ctx = {
     database,
-    storageManager,
+    crdtManager,
+    storageManager: {},
     broadcastToAll: jest.fn(),
-    crdtManager: {},
     configManager: {},
     diagnosticsManager: {},
     backupManager: {},
@@ -327,8 +321,8 @@ describe('SmartFolderHandlers', () => {
   });
 
   describe('smart-folder:create', () => {
-    it('should create via CRDT, sync to cache, and broadcast', async () => {
-      const { ctx, smartFolderRepo } = createMockContext();
+    it('should create via CRDT singleton and broadcast', async () => {
+      const { ctx } = createMockContext();
 
       registerSmartFolderHandlers(ctx);
       const handler = getRegisteredHandler('smart-folder:create');
@@ -341,12 +335,15 @@ describe('SmartFolderHandlers', () => {
         createMockSortConfig()
       );
 
-      expect(MockSmartFolderDoc).toHaveBeenCalled();
+      // Should use CRDTManager's singleton doc
+      expect(
+        (ctx as unknown as { crdtManager: { loadSmartFolderDoc: jest.Mock } }).crdtManager
+          .loadSmartFolderDoc
+      ).toHaveBeenCalledWith('sd-1');
       expect(mockSmartFolderDocInstance.createFolder).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'My Folder', icon: 'star', sdId: 'sd-1' })
       );
-      expect(smartFolderRepo.syncFromCRDT).toHaveBeenCalled();
-      expect(mockSmartFolderDocInstance.destroy).toHaveBeenCalled();
+      // No explicit save/sync needed - SmartFolderManager handles it
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
         'smart-folder:updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'create' })
@@ -366,8 +363,8 @@ describe('SmartFolderHandlers', () => {
   });
 
   describe('smart-folder:update', () => {
-    it('should update via CRDT, sync to cache, and broadcast', async () => {
-      const { ctx, smartFolderRepo } = createMockContext();
+    it('should update via CRDT singleton and broadcast', async () => {
+      const { ctx } = createMockContext();
 
       registerSmartFolderHandlers(ctx);
       const handler = getRegisteredHandler('smart-folder:update');
@@ -376,7 +373,6 @@ describe('SmartFolderHandlers', () => {
       expect(mockSmartFolderDocInstance.updateFolder).toHaveBeenCalledWith('sf-1', {
         name: 'Updated Name',
       });
-      expect(smartFolderRepo.syncFromCRDT).toHaveBeenCalled();
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
         'smart-folder:updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'update' })
@@ -385,18 +381,14 @@ describe('SmartFolderHandlers', () => {
   });
 
   describe('smart-folder:delete', () => {
-    it('should soft-delete via CRDT, sync to cache, clean up positions, and broadcast', async () => {
+    it('should soft-delete via CRDT singleton, clean up positions, and broadcast', async () => {
       const { ctx, smartFolderRepo } = createMockContext();
-      mockSmartFolderDocInstance.getFolder.mockReturnValue(
-        createMockSmartFolder({ deleted: true })
-      );
 
       registerSmartFolderHandlers(ctx);
       const handler = getRegisteredHandler('smart-folder:delete');
       await handler({}, 'sf-1', 'sd-1');
 
       expect(mockSmartFolderDocInstance.deleteFolder).toHaveBeenCalledWith('sf-1');
-      expect(smartFolderRepo.syncFromCRDT).toHaveBeenCalled();
       expect(smartFolderRepo.deleteAllItemPositions).toHaveBeenCalledWith('sf-1');
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
         'smart-folder:updated',
@@ -417,7 +409,6 @@ describe('SmartFolderHandlers', () => {
       expect(mockSmartFolderDocInstance.createFolder).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Test Smart Folder (copy)' })
       );
-      expect(smartFolderRepo.syncFromCRDT).toHaveBeenCalled();
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
         'smart-folder:updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'create' })

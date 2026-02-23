@@ -131,6 +131,11 @@ export function isRecentlyDeletedFolder(folderId: string | null): boolean {
   return folderId === 'recently-deleted' || (folderId?.startsWith('recently-deleted:') ?? false);
 }
 
+/** Check if a folder ID represents a smart folder (saved search/filter view) */
+export function isSmartFolder(folderId: string | null): boolean {
+  return folderId?.startsWith('smart-folder:') ?? false;
+}
+
 /** Check if a folder ID represents a special folder (null means no folder selected) */
 export function isSpecialFolder(folderId: string | null): boolean {
   return folderId === null;

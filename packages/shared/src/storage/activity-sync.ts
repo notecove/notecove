@@ -56,7 +56,14 @@ export interface SyncMetricsCallbacks {
 /**
  * Item types supported in activity sync
  */
-export type ActivityItemType = 'note' | 'task' | 'folder' | 'project' | 'media-note' | 'media-task';
+export type ActivityItemType =
+  | 'note'
+  | 'task'
+  | 'folder'
+  | 'project'
+  | 'virtual-folder'
+  | 'media-note'
+  | 'media-task';
 
 export interface ActivitySyncCallbacks {
   /**

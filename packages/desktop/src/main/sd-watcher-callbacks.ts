@@ -827,6 +827,22 @@ export function createActivitySyncCallbacks(
           console.error(`[ActivitySync] Error reloading projects:`, error);
           // Don't rethrow - log and continue
         }
+      } else if (itemType === 'virtual-folder') {
+        // Smart folder reload - reload the singleton smart folder CRDT
+        console.log(`[ActivitySync] Reloading smart folders from SD ${sdIdFromSync}`);
+        try {
+          await crdtManager.reloadSmartFolders(sdIdFromSync);
+          for (const window of BrowserWindow.getAllWindows()) {
+            window.webContents.send('smart-folder:updated', {
+              sdId: sdIdFromSync,
+              operation: 'sync',
+              smartFolderId: '0',
+            });
+          }
+        } catch (error) {
+          console.error(`[ActivitySync] Error reloading smart folders:`, error);
+          // Don't rethrow - log and continue
+        }
       } else if (itemType === 'media-note' || itemType === 'media-task') {
         // Media files - signal that media may have been updated
         console.log(`[ActivitySync] Media update signaled for ${itemType} ${itemId}`);

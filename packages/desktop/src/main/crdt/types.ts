@@ -157,6 +157,33 @@ export interface CRDTManager {
   syncProjectsToCache(sdId: string): Promise<void>;
 
   /**
+   * Load a smart folder document for an SD
+   * @param sdId Sync Directory ID
+   * @returns Promise resolving to the SmartFolderDoc instance
+   */
+  loadSmartFolderDoc(sdId: string): Promise<import('@notecove/shared').SmartFolderDoc>;
+
+  /**
+   * Get the loaded smart folder doc for an SD
+   * @param sdId Sync Directory ID
+   * @returns The SmartFolderDoc instance or undefined
+   */
+  getSmartFolderDoc(sdId: string): import('@notecove/shared').SmartFolderDoc | undefined;
+
+  /**
+   * Reload smart folders from disk, merging with existing in-memory state
+   * Used for cross-instance sync when another instance updates smart folders
+   * @param sdId Sync Directory ID
+   */
+  reloadSmartFolders(sdId: string): Promise<void>;
+
+  /**
+   * Force sync of smart folders CRDT to SQLite cache
+   * @param sdId Sync Directory ID
+   */
+  syncSmartFoldersToCache(sdId: string): Promise<void>;
+
+  /**
    * Set the deletion logger callback for cross-instance purge discovery.
    * When syncProjectsToDb encounters a purged project, it records tombstones
    * for the project's tasks before deleting them.
