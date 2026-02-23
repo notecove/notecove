@@ -135,6 +135,14 @@ export type {
   CachedFetchEntry,
 } from './oembed-types';
 
+// Smart folder types
+export type {
+  SmartFolderCacheData,
+  SmartFolderData,
+  FilterConfig,
+  SortConfig,
+} from './smart-folder-types';
+
 // Window types
 export type {
   AppInfo,

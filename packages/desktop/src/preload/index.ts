@@ -45,6 +45,7 @@ import { taskApi } from './api/task-api';
 import { projectApi } from './api/project-api';
 import { cliAuthApi } from './api/cli-auth-api';
 import { cliIntegrationApi } from './api/cli-integration-api';
+import { smartFolderApi } from './api/smart-folder-api';
 
 // Expose IPC API to renderer
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -178,6 +179,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // CLI shell integration operations
   cliIntegration: cliIntegrationApi,
+
+  // Smart folder operations
+  smartFolder: smartFolderApi,
 
   // Internal testing operations (only available in NODE_ENV=test)
   internal: internalApi,

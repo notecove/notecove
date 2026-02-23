@@ -82,6 +82,10 @@ import {
   registerCliIntegrationHandlers,
   unregisterCliIntegrationHandlers,
 } from './cli-integration-handlers';
+import {
+  registerSmartFolderHandlers,
+  unregisterSmartFolderHandlers,
+} from './smart-folder-handlers';
 
 // Re-export types for external use
 export type {
@@ -322,6 +326,7 @@ export class IPCHandlers {
     registerAttachmentHandlers(this.ctx);
     registerMiscHandlers(this.ctx);
     registerCliIntegrationHandlers(this.ctx);
+    registerSmartFolderHandlers(this.ctx);
   }
 
   /**
@@ -350,6 +355,7 @@ export class IPCHandlers {
     unregisterAttachmentHandlers();
     unregisterMiscHandlers();
     unregisterCliIntegrationHandlers();
+    unregisterSmartFolderHandlers();
   }
 }
 

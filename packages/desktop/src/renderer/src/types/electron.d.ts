@@ -108,6 +108,10 @@ export type {
   FontFamily,
   ProfileMode,
   TagInfo,
+  SmartFolderCacheData,
+  SmartFolderData,
+  FilterConfig,
+  SortConfig,
 } from './electron';
 
 // Import types for use in Window interface
@@ -189,6 +193,10 @@ import type {
   FeatureFlagInfo,
   FontFamily,
   TagInfo,
+  SmartFolderCacheData,
+  SmartFolderData,
+  FilterConfig,
+  SortConfig,
 } from './electron';
 
 declare global {
@@ -470,6 +478,42 @@ declare global {
         install: (shells: ShellType[]) => Promise<CLIInstallResult>;
         uninstall: (shells: ShellType[]) => Promise<CLIUninstallResult>;
         getConfig: (shell: ShellType) => Promise<CLIConfig>;
+      };
+
+      smartFolder: {
+        list: (sdId: string) => Promise<SmartFolderCacheData[]>;
+        get: (id: string) => Promise<SmartFolderCacheData | null>;
+        create: (
+          sdId: string,
+          name: string,
+          icon: string,
+          filter: FilterConfig,
+          sort: SortConfig
+        ) => Promise<SmartFolderData>;
+        update: (
+          id: string,
+          sdId: string,
+          updates: {
+            name?: string;
+            icon?: string;
+            filter?: FilterConfig;
+            sort?: SortConfig;
+          }
+        ) => Promise<void>;
+        delete: (id: string, sdId: string) => Promise<void>;
+        query: (id: string, limit?: number) => Promise<Record<string, unknown>[]>;
+        count: (id: string) => Promise<number>;
+        updatePosition: (
+          smartFolderId: string,
+          sdId: string,
+          itemId: string,
+          itemType: string,
+          position: string
+        ) => Promise<void>;
+        duplicate: (id: string, sdId: string) => Promise<SmartFolderData>;
+        onUpdated: (
+          callback: (data: { sdId: string; operation: string; smartFolderId: string }) => void
+        ) => () => void;
       };
 
       export: {

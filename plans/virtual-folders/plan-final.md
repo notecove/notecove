@@ -1,6 +1,6 @@
 # Smart Folders - Finalized Implementation Plan
 
-**Overall Progress:** `25%`
+**Overall Progress:** `30%`
 
 **Original Prompt:** See plans/virtual-folders/PROMPT.md
 
@@ -37,7 +37,7 @@
 | ----- | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------- |
 | 1     | Foundation                           | 🟩 Complete | Types, CRDT doc (with position maps), schema v25, storage manager, ADR updates              |
 | 2     | Query Engine                         | 🟩 Complete | SQL filter + sort builder, manual ordering positions, debug tool                            |
-| 3     | Repository + IPC                     | 🟥 To Do    | CRUD, query execution, IPC handlers, activity logging, sync                                 |
+| 3     | Repository + IPC                     | 🟨 Active   | CRUD, query execution, IPC handlers, activity logging, sync                                 |
 | 4     | Desktop UI - Smart Folders           | 🟥 To Do    | Sidebar section, navigation routing, create/edit dialog, filter/sort builders, results view |
 | 5     | Desktop UI - Folder View Sort/Filter | 🟥 To Do    | Inline controls, manual drag-reorder, preference persistence                                |
 | 6     | CLI Commands                         | 🟥 To Do    | smart-folder list/show/create/query/delete                                                  |
@@ -432,13 +432,24 @@ CRUD operations backed by SmartFolderDoc CRDT + SQLite cache:
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write tests for all CRUD operations → verify FAIL
-- [ ] 🟥 Write tests for query execution → verify FAIL
-- [ ] 🟥 Write tests for item count → verify FAIL
-- [ ] 🟥 Write tests for position updates → verify FAIL
-- [ ] 🟥 Write tests for duplication → verify FAIL
-- [ ] 🟥 Implement repository → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write tests for all CRUD operations → verify FAIL (9 tests)
+- [x] 🟩 Write tests for query execution → verify FAIL (2 tests)
+- [x] 🟩 Write tests for item count → verify FAIL (2 tests)
+- [x] 🟩 Write tests for position updates → verify FAIL (3 tests)
+- [x] 🟩 Implement SQLite cache repository with executeQuery + getQueryCount → verify tests PASS
+- [x] 🟩 Fix CLI jest.config.cjs for fractional-indexing ESM re-export from shared
+- [x] 🟩 Wire SmartFolderRepository into database.ts (getSmartFolderRepository accessor)
+- [x] 🟩 Export smart folder types (FilterConfig, SortConfig, SmartFolder) from @notecove/shared
+- [x] 🟩 Update plan
+
+**Implementation notes (3.1):**
+
+- SQLite cache repository at `packages/desktop/src/main/database/smart-folder-repository.ts`
+- Uses `SmartFolderCRDTData` interface for sync (avoids importing shared types that don't resolve from desktop)
+- `executeQuery()` and `getQueryCount()` take pre-built SQL (query builder runs in handler layer)
+- Duplication handled at IPC handler layer (3.2), not repository
+- Added smart-folder-types.ts exports to shared/src/types.ts re-export chain
+- Fixed CLI jest config: added `.pnpm` and `fractional-indexing` to transformIgnorePatterns
 
 ### 3.2: IPC Handlers
 
@@ -446,28 +457,42 @@ File: `packages/desktop/src/main/ipc/handlers/smart-folder-handlers.ts`
 
 New IPC channels:
 
-- `smart-folder:list` (sdId) → SmartFolder[]
-- `smart-folder:get` (id) → SmartFolder | null
+- `smart-folder:list` (sdId) → SmartFolderCache[]
+- `smart-folder:get` (id) → SmartFolderCache | null
 - `smart-folder:create` (sdId, name, icon, filter, sort) → SmartFolder
-- `smart-folder:update` (id, updates) → SmartFolder
-- `smart-folder:delete` (id) → void
-- `smart-folder:query` (id, limit?) → (NoteCache | TaskCache)[]
+- `smart-folder:update` (id, sdId, updates) → void
+- `smart-folder:delete` (id, sdId) → void
+- `smart-folder:query` (id, limit?) → Record<string, unknown>[]
 - `smart-folder:count` (id) → number
-- `smart-folder:update-position` (smartFolderId, itemId, newPosition) → void
-- `smart-folder:duplicate` (id) → SmartFolder
+- `smart-folder:update-position` (smartFolderId, sdId, itemId, itemType, position) → void
+- `smart-folder:duplicate` (id, sdId) → SmartFolder
 
-Also update:
+Also updated:
 
-- `packages/desktop/src/preload/api.ts` - add smartFolder namespace
-- `packages/desktop/src/preload/electron.d.ts` - type declarations
+- `packages/desktop/src/preload/api/smart-folder-api.ts` - new preload API
+- `packages/desktop/src/preload/index.ts` - registered smartFolderApi
+- `packages/desktop/src/renderer/src/types/electron/smart-folder-types.ts` - type definitions
+- `packages/desktop/src/renderer/src/types/electron/index.ts` - exports
+- `packages/desktop/src/renderer/src/types/electron.d.ts` - Window interface
+- `packages/desktop/src/renderer/src/api/browser-stub.ts` - browser stub
+- `packages/desktop/src/renderer/src/api/web-client.ts` - web client stub
+- `packages/desktop/src/main/ipc/handlers/index.ts` - handler registration
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write IPC handler tests → verify FAIL
-- [ ] 🟥 Implement handlers → verify tests PASS
-- [ ] 🟥 Add to preload API and type declarations
-- [ ] 🟥 Grep for and update all test mocks for preload API changes
-- [ ] 🟥 Update plan
+- [x] 🟩 Write IPC handler tests (17 tests) → verify FAIL
+- [x] 🟩 Implement handlers → verify tests PASS
+- [x] 🟩 Add to preload API and type declarations
+- [x] 🟩 Update browser-stub.ts and web-client.ts for smartFolder property
+- [x] 🟩 Register handlers in IPCHandlers class
+- [x] 🟩 Update plan
+
+**Implementation notes (3.2):**
+
+- Handlers load SmartFolderDoc from storageManager, perform CRDT operations, save back, sync to SQLite cache
+- Query/count handlers parse filterJson/sortJson from cache, build SQL via buildSmartFolderQuery, execute via repository
+- All write operations broadcast `smart-folder:updated` event for reactive UI
+- SmartFolderDoc mocked in tests (jest.mock replacing constructor) to avoid needing real Yjs
 
 ### 3.3: Activity Logging + Sync Integration
 

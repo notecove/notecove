@@ -52,6 +52,7 @@ import { ProjectsSyncStateRepository } from './projects-sync-state-repository';
 import { TaskSyncStateRepository } from './task-sync-state-repository';
 import { TaskLinkRepository } from './task-link-repository';
 import { SmartFolderSyncStateRepository } from './smart-folder-sync-state-repository';
+import { SmartFolderRepository } from './smart-folder-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -75,6 +76,7 @@ export class SqliteDatabase implements Database {
   private readonly taskSyncStateRepo: TaskSyncStateRepository;
   private readonly taskLinkRepo: TaskLinkRepository;
   private readonly smartFolderSyncStateRepo: SmartFolderSyncStateRepository;
+  private readonly smartFolderRepo: SmartFolderRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -98,6 +100,7 @@ export class SqliteDatabase implements Database {
     this.taskSyncStateRepo = new TaskSyncStateRepository(adapter);
     this.taskLinkRepo = new TaskLinkRepository(adapter);
     this.smartFolderSyncStateRepo = new SmartFolderSyncStateRepository(adapter);
+    this.smartFolderRepo = new SmartFolderRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -770,5 +773,13 @@ export class SqliteDatabase implements Database {
    */
   getSmartFolderSyncStateRepository(): SmartFolderSyncStateRepository {
     return this.smartFolderSyncStateRepo;
+  }
+
+  /**
+   * Get the smart folder repository for direct access
+   * Used by IPC handlers for smart folder CRUD and query operations
+   */
+  getSmartFolderRepository(): SmartFolderRepository {
+    return this.smartFolderRepo;
   }
 }

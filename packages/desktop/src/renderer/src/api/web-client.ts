@@ -1368,6 +1368,19 @@ export const webClient: typeof window.electronAPI = {
     listAuthorizations: browserNotAvailable('cliAuth.listAuthorizations'),
     revokeAuthorization: browserNotAvailable('cliAuth.revokeAuthorization'),
   },
+
+  smartFolder: {
+    list: browserNotAvailable('smartFolder.list'),
+    get: browserNotAvailable('smartFolder.get'),
+    create: browserNotAvailable('smartFolder.create'),
+    update: browserNotAvailable('smartFolder.update'),
+    delete: browserNotAvailable('smartFolder.delete'),
+    query: browserNotAvailable('smartFolder.query'),
+    count: browserNotAvailable('smartFolder.count'),
+    updatePosition: browserNotAvailable('smartFolder.updatePosition'),
+    duplicate: browserNotAvailable('smartFolder.duplicate'),
+    onUpdated: noopSubscription,
+  },
 };
 
 /**

@@ -121,3 +121,4 @@ export interface CreateStorageDirParams {
 // Re-export task and project types
 export * from './types/task-types.js';
 export * from './types/project-types.js';
+export * from './types/smart-folder-types.js';

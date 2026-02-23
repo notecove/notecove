@@ -539,6 +539,19 @@ export const browserApiStub: typeof window.electronAPI = {
     listAuthorizations: notImplemented('cliAuth.listAuthorizations'),
     revokeAuthorization: notImplemented('cliAuth.revokeAuthorization'),
   },
+
+  smartFolder: {
+    list: notImplemented('smartFolder.list'),
+    get: notImplemented('smartFolder.get'),
+    create: notImplemented('smartFolder.create'),
+    update: notImplemented('smartFolder.update'),
+    delete: notImplemented('smartFolder.delete'),
+    query: notImplemented('smartFolder.query'),
+    count: notImplemented('smartFolder.count'),
+    updatePosition: notImplemented('smartFolder.updatePosition'),
+    duplicate: notImplemented('smartFolder.duplicate'),
+    onUpdated: stubEventSubscription,
+  },
 };
 
 /**
