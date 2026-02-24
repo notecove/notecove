@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Note } from '../NotesListPanelUtils';
+import { isSmartFolder } from '../NotesListPanelUtils';
 import type { TaskCache } from '../../../types/electron';
 
 interface UseNotesDataOptions {
@@ -158,6 +159,12 @@ export function useNotesData({
   // Fetch notes for the selected folder
   const fetchNotes = useCallback(
     async (folderId: string | null) => {
+      // Smart folders have their own data fetching via useSmartFolderResults
+      if (isSmartFolder(folderId)) {
+        setLoading(false);
+        setNotes([]);
+        return;
+      }
       if (!activeSdId) {
         setLoading(true); // Show loading until SD is available
         return;

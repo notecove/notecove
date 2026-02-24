@@ -22,6 +22,8 @@ export interface FilterResult {
   cte: string;
   /** Which item types this filter targets */
   itemTypes: ('note' | 'task')[];
+  /** Whether FTS5 full-text search is required (FROM clause must use notes_fts as primary) */
+  ftsRequired: boolean;
 }
 
 /**
@@ -102,6 +104,7 @@ export function buildFilterSQL(config: FilterConfig, noteIdColumn = 'n.id'): Fil
     joins,
     cte,
     itemTypes: [...config.itemTypes],
+    ftsRequired: joins !== '',
   };
 }
 
@@ -193,7 +196,13 @@ function buildTextSearchFilter(
     return null;
   }
 
-  const searchTerm = config.textSearch.trim();
+  let searchTerm = config.textSearch.trim();
+
+  // Transform hashtags and slash commands to match the FTS index format.
+  // The FTS triggers use transform_hashtags() which converts #tag to __hashtag__tag
+  // and /command to __slash__command during indexing.
+  searchTerm = searchTerm.replace(/#(\w+)/g, '__hashtag__$1');
+  searchTerm = searchTerm.replace(/\/(\w+)/g, '__slash__$1');
 
   // Join notes_fts for FTS5 full-text search
   clauses.push(`notes_fts MATCH ?`);

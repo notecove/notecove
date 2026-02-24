@@ -192,6 +192,44 @@ describe('SQL Filter Builder', () => {
 
       expect(result.joins || '').not.toContain('notes_fts');
     });
+
+    it('should transform hashtags to __hashtag__ format for FTS matching', () => {
+      const result = buildFilterSQL(createFilter({ textSearch: '#foo' }));
+
+      expect(result.params).toContain('__hashtag__foo');
+      expect(result.params).not.toContain('#foo');
+    });
+
+    it('should transform slash commands to __slash__ format for FTS matching', () => {
+      const result = buildFilterSQL(createFilter({ textSearch: '/feature' }));
+
+      expect(result.params).toContain('__slash__feature');
+      expect(result.params).not.toContain('/feature');
+    });
+
+    it('should transform mixed hashtags and plain text', () => {
+      const result = buildFilterSQL(createFilter({ textSearch: 'meeting #work' }));
+
+      expect(result.params).toContain('meeting __hashtag__work');
+    });
+
+    it('should set ftsRequired to true when textSearch is set', () => {
+      const result = buildFilterSQL(createFilter({ textSearch: 'hello' }));
+
+      expect(result.ftsRequired).toBe(true);
+    });
+
+    it('should set ftsRequired to false when textSearch is null', () => {
+      const result = buildFilterSQL(createFilter({ textSearch: null }));
+
+      expect(result.ftsRequired).toBe(false);
+    });
+
+    it('should set ftsRequired to false when textSearch is empty', () => {
+      const result = buildFilterSQL(createFilter({ textSearch: '' }));
+
+      expect(result.ftsRequired).toBe(false);
+    });
   });
 
   describe('date range filtering', () => {

@@ -5,7 +5,7 @@
  * Phase 2.5.1: Basic read-only display.
  */
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Box, Typography, List, Button, Divider } from '@mui/material';
 import {
   DeleteNoteDialog,
@@ -39,9 +39,14 @@ import {
   formatDate,
   isAllNotesFolder,
   isRecentlyDeletedFolder,
+  isSmartFolder as isSmartFolderCheck,
   isSpecialFolder as isSpecialFolderCheck,
   DEFAULT_TAG_FILTERS,
 } from './NotesListPanelUtils';
+import { useSmartFolderResults } from '../../hooks/useSmartFolderResults';
+import { DraggableSmartFolderItem, type SmartFolderItemData } from './DraggableSmartFolderItem';
+import type { SortConfig } from '@notecove/shared';
+import { generateKeyBetween } from 'fractional-indexing';
 import { NotesListPanelHeader } from './NotesListPanelHeader';
 import {
   useNotesListSelection,
@@ -94,6 +99,95 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const isRecentlyDeleted = isRecentlyDeletedFolder(selectedFolderId);
   // isSpecial is only for null (no folder selected) - recently-deleted should show view filter like all-notes
   const isSpecial = isSpecialFolderCheck(selectedFolderId);
+  const isSmartFolderView = isSmartFolderCheck(selectedFolderId);
+
+  // Smart folder results
+  const smartFolderIdForHook =
+    isSmartFolderView && selectedFolderId ? selectedFolderId.replace('smart-folder:', '') : null;
+  const {
+    items: smartFolderItems,
+    smartFolder: smartFolderMetadata,
+    loading: smartFolderLoading,
+  } = useSmartFolderResults(smartFolderIdForHook);
+
+  // Detect manual sort mode from smart folder metadata
+  const isManualSort = useMemo(() => {
+    if (!smartFolderMetadata?.sortJson) return false;
+    try {
+      const sortConfig = JSON.parse(smartFolderMetadata.sortJson) as SortConfig;
+      return sortConfig.field === 'manual';
+    } catch {
+      return false;
+    }
+  }, [smartFolderMetadata?.sortJson]);
+
+  // Local state for optimistic reorder of smart folder items
+  const [reorderedItems, setReorderedItems] = useState<SmartFolderItemData[] | null>(null);
+  const reorderInProgressRef = useRef(false);
+
+  // Convert raw smart folder items to SmartFolderItemData
+  const smartFolderItemData: SmartFolderItemData[] = useMemo(() => {
+    return smartFolderItems.map((item) => ({
+      id: item.id,
+      itemType: (item.item_type as 'note' | 'task') || 'note',
+      title: item.title || 'Untitled',
+      sdId: item.sd_id || '',
+      contentPreview: (item['content_preview'] as string) || '',
+      modified: (item['modified'] as number) || 0,
+      pinned: !!(item['pinned'] as boolean | number),
+      listPosition: (item['list_position'] as string) || null,
+    }));
+  }, [smartFolderItems]);
+
+  // Reset reordered items when the underlying data changes, but not during
+  // an active reorder (the broadcast from updatePosition triggers a re-fetch
+  // which would otherwise reset the optimistic state before new data arrives).
+  useEffect(() => {
+    if (!reorderInProgressRef.current) {
+      setReorderedItems(null);
+    }
+  }, [smartFolderItemData]);
+
+  const displayedSmartFolderItems = reorderedItems ?? smartFolderItemData;
+
+  // Handle reorder via drag-and-drop
+  const handleSmartFolderReorder = useCallback(
+    (dragIndex: number, hoverIndex: number) => {
+      const items = [...(reorderedItems ?? smartFolderItemData)];
+      const [draggedItem] = items.splice(dragIndex, 1);
+      if (!draggedItem) return;
+      items.splice(hoverIndex, 0, draggedItem);
+      setReorderedItems(items);
+      reorderInProgressRef.current = true;
+
+      // Calculate fractional index position
+      const before = hoverIndex > 0 ? (items[hoverIndex - 1]?.listPosition ?? null) : null;
+      const after =
+        hoverIndex < items.length - 1 ? (items[hoverIndex + 1]?.listPosition ?? null) : null;
+      const newPosition = generateKeyBetween(before, after);
+
+      // Persist the position, then clear the reorder lock after a delay
+      // to allow the re-fetched data (with updated position) to arrive.
+      if (smartFolderIdForHook && draggedItem.sdId) {
+        void window.electronAPI.smartFolder
+          .updatePosition(
+            smartFolderIdForHook,
+            draggedItem.sdId,
+            draggedItem.id,
+            draggedItem.itemType,
+            newPosition
+          )
+          .finally(() => {
+            setTimeout(() => {
+              reorderInProgressRef.current = false;
+            }, 500);
+          });
+      } else {
+        reorderInProgressRef.current = false;
+      }
+    },
+    [reorderedItems, smartFolderItemData, smartFolderIdForHook]
+  );
 
   // Build tag filter for task hooks from tagFilters Record
   const taskTagFilter = useMemo(() => {
@@ -115,7 +209,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
   // Fetch tasks: use appropriate hook based on folder type
   const { tasks: folderTasks, loading: folderTasksLoading } = useFolderTasks(
-    isSpecial || isAllNotes || isRecentlyDeleted ? null : selectedFolderId,
+    isSpecial || isAllNotes || isRecentlyDeleted || isSmartFolderView ? null : selectedFolderId,
     taskTagFilter
   );
   const { tasks: allTasks, loading: allTasksLoading } = useAllTasks(
@@ -529,22 +623,42 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   return (
     <Box sx={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
-      <NotesListPanelHeader
-        filteredNotesCount={filteredNotes.length}
-        filteredTasksCount={filteredTasks.length}
-        isSpecialFolder={isSpecial}
-        viewFilter={viewFilter}
-        dateFilter={dateFilter}
-        searchQuery={searchQuery}
-        creating={creating}
-        searchInputRef={searchInputRef}
-        onViewFilterChange={setViewFilter}
-        onDateFilterChange={setDateFilter}
-        onSearchChange={handleSearchChange}
-        onClearSearch={handleClearSearch}
-        onCreateNote={() => void handleCreateNote()}
-        onCreateTask={() => setShowCreateTaskDialog(true)}
-      />
+      {isSmartFolderView && smartFolderMetadata ? (
+        <Box
+          sx={{
+            padding: 2,
+            borderBottom: 1,
+            borderColor: 'divider',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <Typography variant="h6" noWrap>
+            {smartFolderMetadata.name}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {smartFolderItems.length} {smartFolderItems.length === 1 ? 'item' : 'items'}
+          </Typography>
+        </Box>
+      ) : (
+        <NotesListPanelHeader
+          filteredNotesCount={filteredNotes.length}
+          filteredTasksCount={filteredTasks.length}
+          isSpecialFolder={isSpecial}
+          viewFilter={viewFilter}
+          dateFilter={dateFilter}
+          searchQuery={searchQuery}
+          creating={creating}
+          searchInputRef={searchInputRef}
+          onViewFilterChange={setViewFilter}
+          onDateFilterChange={setDateFilter}
+          onSearchChange={handleSearchChange}
+          onClearSearch={handleClearSearch}
+          onCreateNote={() => void handleCreateNote()}
+          onCreateTask={() => setShowCreateTaskDialog(true)}
+        />
+      )}
 
       {/* Note Multi-select Badge */}
       {selectedNoteIds.size > 0 && (
@@ -624,7 +738,46 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
       {/* Notes and Tasks List or Status */}
       <Box sx={{ flexGrow: 1, overflow: 'auto' }} data-testid="notes-list">
-        {(loading || tasksLoading) && filteredNotes.length === 0 && filteredTasks.length === 0 ? (
+        {isSmartFolderView ? (
+          smartFolderLoading ? (
+            <Box sx={{ padding: 2 }}>
+              <Typography variant="body2" color="text.secondary">
+                Loading...
+              </Typography>
+            </Box>
+          ) : displayedSmartFolderItems.length === 0 ? (
+            <Box sx={{ padding: 2 }}>
+              <Typography variant="body2" color="text.secondary">
+                No items match this smart folder&apos;s filters
+              </Typography>
+            </Box>
+          ) : (
+            <List disablePadding>
+              {displayedSmartFolderItems.map((item, idx) => (
+                <DraggableSmartFolderItem
+                  key={`${item.itemType}-${item.id}`}
+                  item={item}
+                  index={idx}
+                  isManualSort={isManualSort}
+                  isSelected={
+                    (item.itemType === 'note' && selectedNoteId === item.id) ||
+                    (item.itemType === 'task' && selectedTaskId === item.id)
+                  }
+                  onClick={() => {
+                    if (item.itemType === 'note') {
+                      onNoteSelect(item.id);
+                    } else if (onTaskSelect) {
+                      onTaskSelect(item.id);
+                    }
+                  }}
+                  onReorder={handleSmartFolderReorder}
+                />
+              ))}
+            </List>
+          )
+        ) : (loading || tasksLoading) &&
+          filteredNotes.length === 0 &&
+          filteredTasks.length === 0 ? (
           <Box sx={{ padding: 2 }}>
             <Typography variant="body2" color="text.secondary">
               Loading...

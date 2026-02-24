@@ -135,6 +135,7 @@ function createMockContext(): {
 
   const crdtManager = {
     loadSmartFolderDoc: jest.fn().mockResolvedValue(mockSmartFolderDocInstance),
+    syncSmartFoldersToCache: jest.fn().mockResolvedValue(undefined),
   };
 
   const ctx = {

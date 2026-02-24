@@ -154,6 +154,10 @@ export class SchemaRepository {
       // Run migrations sequentially
       await this.runMigrations(currentVersion);
     }
+
+    // Repair: ensure columns that may have been missed by migrations that
+    // previously swallowed ALTER TABLE errors (see v25 migration fix)
+    await this.addColumnIfNotExists('notes', 'list_position', 'TEXT');
   }
 
   /**
@@ -846,13 +850,26 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.smartFolderSyncState);
     await this.adapter.exec(SCHEMA_SQL.smartFolderItemPositions);
 
-    try {
-      await this.adapter.exec('ALTER TABLE notes ADD COLUMN list_position TEXT');
-    } catch {
-      // Column may already exist if database was created with v26+ schema
-    }
+    await this.addColumnIfNotExists('notes', 'list_position', 'TEXT');
 
     await this.recordVersion(26, 'Added smart folder tables and notes list_position');
     console.log('[Database] Migration to v26 complete');
+  }
+
+  // ===========================================================================
+  // Helpers
+  // ===========================================================================
+
+  /**
+   * Safely add a column to a table if it doesn't already exist.
+   * Uses PRAGMA table_info to check rather than swallowing all ALTER TABLE errors.
+   */
+  private async addColumnIfNotExists(table: string, column: string, type: string): Promise<void> {
+    const columns = await this.adapter.all<{ name: string }>(`PRAGMA table_info(${table})`);
+    const exists = columns.some((c) => c.name === column);
+    if (!exists) {
+      await this.adapter.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      console.log(`[Database] Added column ${table}.${column}`);
+    }
   }
 }

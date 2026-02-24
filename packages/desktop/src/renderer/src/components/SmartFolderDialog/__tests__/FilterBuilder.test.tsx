@@ -1,13 +1,57 @@
 /**
- * FilterBuilder Component Tests (Basic sections)
+ * FilterBuilder Component Tests
  *
- * Tests item types, text search, and combine mode sections.
+ * Tests all filter sections: item types, text search, combine mode,
+ * date filters, folder scope, tags, and task filters.
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { FilterBuilder } from '../FilterBuilder';
 import type { FilterConfig } from '@notecove/shared';
+
+const noop = () => {};
+
+const mockFolderList = jest.fn().mockResolvedValue([]);
+const mockTagGetAll = jest.fn().mockResolvedValue([]);
+const mockProjectList = jest.fn().mockResolvedValue([]);
+
+beforeAll(() => {
+  Object.defineProperty(window, 'electronAPI', {
+    value: {
+      folder: {
+        list: mockFolderList,
+        get: jest.fn(),
+        create: jest.fn(),
+        delete: jest.fn(),
+        onUpdated: jest.fn().mockReturnValue(noop),
+      },
+      tag: {
+        getAll: mockTagGetAll,
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+        onCreated: jest.fn().mockReturnValue(noop),
+        onUpdated: jest.fn().mockReturnValue(noop),
+        onDeleted: jest.fn().mockReturnValue(noop),
+      },
+      project: {
+        list: mockProjectList,
+        onCreated: jest.fn().mockReturnValue(noop),
+        onUpdated: jest.fn().mockReturnValue(noop),
+        onDeleted: jest.fn().mockReturnValue(noop),
+      },
+    },
+    writable: true,
+  });
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockFolderList.mockResolvedValue([]);
+  mockTagGetAll.mockResolvedValue([]);
+  mockProjectList.mockResolvedValue([]);
+});
 
 const defaultFilter: FilterConfig = {
   version: 1,
@@ -69,7 +113,6 @@ describe('FilterBuilder', () => {
 
     fireEvent.click(screen.getByLabelText('Notes'));
 
-    // Should NOT have called onChange since it would leave itemTypes empty
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -130,5 +173,242 @@ describe('FilterBuilder', () => {
     fireEvent.click(screen.getByLabelText('Any condition (OR)'));
 
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ combineMode: 'or' }));
+  });
+
+  // --- Date Filters Section ---
+
+  it('renders date filter inputs', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.getByLabelText('Created after')).toBeInTheDocument();
+    expect(screen.getByLabelText('Created before')).toBeInTheDocument();
+    expect(screen.getByLabelText('Modified after')).toBeInTheDocument();
+    expect(screen.getByLabelText('Modified before')).toBeInTheDocument();
+  });
+
+  it('pre-fills date values from value prop', () => {
+    // 2024-01-15 as timestamp
+    const ts = new Date('2024-01-15').getTime();
+    const filter: FilterConfig = { ...defaultFilter, createdAfter: ts };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    const input: HTMLInputElement = screen.getByLabelText('Created after');
+    expect(input.value).toBe('2024-01-15');
+  });
+
+  it('calls onChange when date filter changes', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.change(screen.getByLabelText('Created after'), {
+      target: { value: '2024-06-01' },
+    });
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        createdAfter: new Date('2024-06-01').getTime(),
+      })
+    );
+  });
+
+  it('sets date to null when cleared', () => {
+    const ts = new Date('2024-01-15').getTime();
+    const filter: FilterConfig = { ...defaultFilter, createdAfter: ts };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.change(screen.getByLabelText('Created after'), {
+      target: { value: '' },
+    });
+
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ createdAfter: null }));
+  });
+
+  // --- Folder Scope Section ---
+
+  it('renders folder scope radio buttons', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.getByLabelText('All folders')).toBeInTheDocument();
+    expect(screen.getByLabelText('Specific folders')).toBeInTheDocument();
+  });
+
+  it('shows folder select when specific folders is chosen', async () => {
+    mockFolderList.mockResolvedValue([
+      { id: 'f-1', name: 'Folder A', parentId: null, sdId: 'sd-1', deleted: false },
+    ]);
+    const filter: FilterConfig = { ...defaultFilter, folderIds: ['f-1'] };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Specific folders')).toBeChecked();
+    });
+  });
+
+  it('renders include subfolders checkbox', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.getByLabelText('Include subfolders')).toBeInTheDocument();
+  });
+
+  it('calls onChange when toggling include subfolders', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.click(screen.getByLabelText('Include subfolders'));
+
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ includeSubfolders: false }));
+  });
+
+  // --- Task Filters Section ---
+
+  it('shows task filters section when Tasks is checked', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.getByText('Task Filters')).toBeInTheDocument();
+  });
+
+  it('hides task filters section when only Notes is checked', () => {
+    const filter: FilterConfig = { ...defaultFilter, itemTypes: ['note'] };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.queryByText('Task Filters')).not.toBeInTheDocument();
+  });
+
+  it('renders terminal state radio buttons in task filters', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.getByLabelText('All tasks')).toBeInTheDocument();
+    expect(screen.getByLabelText('Active only')).toBeInTheDocument();
+    expect(screen.getByLabelText('Completed only')).toBeInTheDocument();
+  });
+
+  it('renders priority range selects', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.getByLabelText('Min priority')).toBeInTheDocument();
+    expect(screen.getByLabelText('Max priority')).toBeInTheDocument();
+  });
+
+  it('calls onChange when terminal state changes', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.click(screen.getByLabelText('Active only'));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ isTerminal: false }),
+      })
+    );
+  });
+
+  it('calls onChange when min priority changes', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    const select = screen.getByLabelText('Min priority');
+    fireEvent.change(select, { target: { value: '3' } });
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ minPriority: 3 }),
+      })
+    );
+  });
+
+  // --- Tag Filter Section ---
+
+  it('renders tag chips when tags are loaded', async () => {
+    mockTagGetAll.mockResolvedValue([
+      { id: 'tag-1', name: 'work', count: 5 },
+      { id: 'tag-2', name: 'personal', count: 3 },
+    ]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/#work/)).toBeInTheDocument();
+      expect(screen.getByText(/#personal/)).toBeInTheDocument();
+    });
+  });
+
+  it('renders Tags section header', async () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.getByText('Tags')).toBeInTheDocument();
+  });
+
+  it('highlights included tags from value prop', async () => {
+    mockTagGetAll.mockResolvedValue([{ id: 'tag-1', name: 'work', count: 5 }]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      tagFilter: { includeTagIds: ['tag-1'], excludeTagIds: null },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      const chip = screen.getByText(/#work/).closest('.MuiChip-root');
+      expect(chip).toHaveClass('MuiChip-colorPrimary');
+    });
+  });
+
+  it('highlights excluded tags from value prop', async () => {
+    mockTagGetAll.mockResolvedValue([{ id: 'tag-1', name: 'work', count: 5 }]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      tagFilter: { includeTagIds: null, excludeTagIds: ['tag-1'] },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      const chip = screen.getByText(/#work/).closest('.MuiChip-root');
+      expect(chip).toHaveClass('MuiChip-colorError');
+    });
+  });
+
+  it('calls onChange with includeTagIds when clicking a neutral tag', async () => {
+    mockTagGetAll.mockResolvedValue([{ id: 'tag-1', name: 'work', count: 5 }]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/#work/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText(/#work/).closest('.MuiChip-root')!);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tagFilter: { includeTagIds: ['tag-1'], excludeTagIds: null },
+      })
+    );
+  });
+
+  it('calls onChange with excludeTagIds when clicking an included tag', async () => {
+    mockTagGetAll.mockResolvedValue([{ id: 'tag-1', name: 'work', count: 5 }]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      tagFilter: { includeTagIds: ['tag-1'], excludeTagIds: null },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/#work/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText(/#work/).closest('.MuiChip-root')!);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tagFilter: { includeTagIds: null, excludeTagIds: ['tag-1'] },
+      })
+    );
+  });
+
+  it('calls onChange with null tagFilter when clicking an excluded tag', async () => {
+    mockTagGetAll.mockResolvedValue([{ id: 'tag-1', name: 'work', count: 5 }]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      tagFilter: { includeTagIds: null, excludeTagIds: ['tag-1'] },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/#work/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText(/#work/).closest('.MuiChip-root')!);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tagFilter: null,
+      })
+    );
   });
 });

@@ -167,10 +167,17 @@ function buildNotesOnlyQuery(
   parts.push(`SELECT ${NOTE_COLUMNS}`);
 
   // FROM + JOINs
-  parts.push('FROM notes n');
-  parts.push('LEFT JOIN tasks t ON t.note_id = n.id');
-  if (filter.joins) {
-    parts.push(filter.joins);
+  // FTS5 MATCH requires the FTS virtual table to be the primary FROM table
+  if (filter.ftsRequired) {
+    parts.push('FROM notes_fts');
+    parts.push('INNER JOIN notes n ON notes_fts.note_id = n.id');
+    parts.push('LEFT JOIN tasks t ON t.note_id = n.id');
+  } else {
+    parts.push('FROM notes n');
+    parts.push('LEFT JOIN tasks t ON t.note_id = n.id');
+    if (filter.joins) {
+      parts.push(filter.joins);
+    }
   }
   if (sort.joins) {
     parts.push(sort.joins);
@@ -210,10 +217,17 @@ function buildTasksOnlyQuery(
   parts.push(`SELECT ${TASK_COLUMNS}`);
 
   // FROM + JOINs
-  parts.push('FROM tasks t');
-  parts.push('INNER JOIN notes n ON t.note_id = n.id');
-  if (filter.joins) {
-    parts.push(filter.joins);
+  // FTS5 MATCH requires the FTS virtual table to be the primary FROM table
+  if (filter.ftsRequired) {
+    parts.push('FROM notes_fts');
+    parts.push('INNER JOIN notes n ON notes_fts.note_id = n.id');
+    parts.push('INNER JOIN tasks t ON t.note_id = n.id');
+  } else {
+    parts.push('FROM tasks t');
+    parts.push('INNER JOIN notes n ON t.note_id = n.id');
+    if (filter.joins) {
+      parts.push(filter.joins);
+    }
   }
   if (sort.joins) {
     parts.push(sort.joins);
@@ -250,16 +264,28 @@ function buildUnionQuery(
     params.push(...getCteParams(noteFilter));
   }
 
+  // For UNION queries, the outer ORDER BY can only reference columns in the
+  // inner SELECT. If the sort uses JOINed columns not in the standard column
+  // lists (e.g., sfip.position for manual sort), add them as extra columns.
+  const extraSortColumn = sort.joins ? ', sfip.position AS _sort_position' : '';
+
   // Wrap UNION in a subquery so ORDER BY applies to the combined result
   parts.push('SELECT * FROM (');
 
   // Notes half
   const notesParts: string[] = [];
-  notesParts.push(`SELECT ${NOTE_COLUMNS}`);
-  notesParts.push('FROM notes n');
-  notesParts.push('LEFT JOIN tasks t ON t.note_id = n.id');
-  if (noteFilter.joins) {
-    notesParts.push(noteFilter.joins);
+  notesParts.push(`SELECT ${NOTE_COLUMNS}${extraSortColumn}`);
+  // FTS5 MATCH requires the FTS virtual table to be the primary FROM table
+  if (noteFilter.ftsRequired) {
+    notesParts.push('FROM notes_fts');
+    notesParts.push('INNER JOIN notes n ON notes_fts.note_id = n.id');
+    notesParts.push('LEFT JOIN tasks t ON t.note_id = n.id');
+  } else {
+    notesParts.push('FROM notes n');
+    notesParts.push('LEFT JOIN tasks t ON t.note_id = n.id');
+    if (noteFilter.joins) {
+      notesParts.push(noteFilter.joins);
+    }
   }
   // For notes in UNION, include sort JOINs so sort columns are available
   if (sort.joins) {
@@ -277,10 +303,17 @@ function buildUnionQuery(
 
   // Tasks half
   const tasksParts: string[] = [];
-  tasksParts.push(`SELECT ${TASK_COLUMNS}`);
-  tasksParts.push('FROM tasks t');
-  tasksParts.push('INNER JOIN notes n ON t.note_id = n.id');
-  if (taskFilter.joins) {
+  tasksParts.push(`SELECT ${TASK_COLUMNS}${extraSortColumn}`);
+  // FTS5 MATCH requires the FTS virtual table to be the primary FROM table
+  if (taskFilter.ftsRequired) {
+    tasksParts.push('FROM notes_fts');
+    tasksParts.push('INNER JOIN notes n ON notes_fts.note_id = n.id');
+    tasksParts.push('INNER JOIN tasks t ON t.note_id = n.id');
+  } else {
+    tasksParts.push('FROM tasks t');
+    tasksParts.push('INNER JOIN notes n ON t.note_id = n.id');
+  }
+  if (!taskFilter.ftsRequired && taskFilter.joins) {
     tasksParts.push(taskFilter.joins);
   }
   if (sort.joins) {
@@ -295,8 +328,12 @@ function buildUnionQuery(
   // Close subquery
   parts.push(')');
 
-  // ORDER BY on the combined result
-  parts.push(`ORDER BY ${sort.orderBy}`);
+  // ORDER BY on the combined result - strip table qualifiers (n., t., sfip.)
+  // because the outer SELECT * FROM (...) only sees unqualified column names.
+  // Also remap sfip.position -> _sort_position (the alias we added above).
+  let outerOrderBy = sort.orderBy.replace(/\b(n|t)\./g, '');
+  outerOrderBy = outerOrderBy.replace(/\bsfip\.position\b/g, '_sort_position');
+  parts.push(`ORDER BY ${outerOrderBy}`);
 
   // LIMIT / OFFSET
   appendPagination(parts, params, pagination);

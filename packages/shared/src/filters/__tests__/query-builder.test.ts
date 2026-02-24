@@ -158,6 +158,35 @@ describe('Unified Query Builder', () => {
         expect(orderIdx).toBeGreaterThan(unionIdx);
       });
 
+      it('should use unqualified column names in outer ORDER BY (no table aliases)', () => {
+        const result = buildSmartFolderQuery(
+          'sf-123',
+          createFilter({ itemTypes: ['note', 'task'] }),
+          createSort({ field: 'modified', direction: 'desc' })
+        );
+        // The outer ORDER BY wraps the UNION subquery - table aliases like n. and t.
+        // are not valid in the outer scope, only the column names are accessible
+        const outerOrderBy = result.sql.slice(result.sql.lastIndexOf('ORDER BY'));
+        expect(outerOrderBy).toContain('pinned DESC');
+        expect(outerOrderBy).toContain('modified DESC');
+        expect(outerOrderBy).not.toMatch(/\bn\.\w+/); // no n.xxx references
+        expect(outerOrderBy).not.toMatch(/\bt\.\w+/); // no t.xxx references
+      });
+
+      it('should include sort position column in UNION SELECT for manual sort', () => {
+        const result = buildSmartFolderQuery(
+          'sf-123',
+          createFilter({ itemTypes: ['note', 'task'] }),
+          createSort({ field: 'manual', direction: 'asc' })
+        );
+        // Manual sort JOINs smart_folder_item_positions - the position column
+        // must be included in both UNION halves so the outer ORDER BY can reference it
+        expect(result.sql).toContain('_sort_position');
+        const outerOrderBy = result.sql.slice(result.sql.lastIndexOf('ORDER BY'));
+        expect(outerOrderBy).toContain('_sort_position');
+        expect(outerOrderBy).not.toContain('sfip.');
+      });
+
       it('should duplicate filter params for both halves of the UNION', () => {
         const result = buildSmartFolderQuery(
           'sf-123',
@@ -211,6 +240,54 @@ describe('Unified Query Builder', () => {
         );
         expect(result.sql).toContain('notes_fts');
         expect(result.params).toContain('hello world');
+      });
+    });
+
+    describe('FTS FROM clause restructuring', () => {
+      it('should use notes_fts as primary FROM table for notes-only FTS query', () => {
+        const result = buildSmartFolderQuery(
+          'sf-123',
+          createFilter({ itemTypes: ['note'], textSearch: 'hello' }),
+          createSort()
+        );
+        // FTS table must be primary in FROM for MATCH to work
+        const fromIdx = result.sql.indexOf('FROM notes_fts');
+        expect(fromIdx).toBeGreaterThan(-1);
+        // notes should be JOINed, not in FROM
+        expect(result.sql).toContain('INNER JOIN notes n ON notes_fts.note_id = n.id');
+      });
+
+      it('should use notes_fts as primary FROM table for tasks-only FTS query', () => {
+        const result = buildSmartFolderQuery(
+          'sf-123',
+          createFilter({ itemTypes: ['task'], textSearch: 'hello' }),
+          createSort()
+        );
+        const fromIdx = result.sql.indexOf('FROM notes_fts');
+        expect(fromIdx).toBeGreaterThan(-1);
+        expect(result.sql).toContain('INNER JOIN notes n ON notes_fts.note_id = n.id');
+        expect(result.sql).toContain('INNER JOIN tasks t ON t.note_id = n.id');
+      });
+
+      it('should use notes_fts as primary FROM table in both UNION halves', () => {
+        const result = buildSmartFolderQuery(
+          'sf-123',
+          createFilter({ itemTypes: ['note', 'task'], textSearch: 'hello' }),
+          createSort()
+        );
+        // Both halves of UNION should use notes_fts as primary
+        const matches = result.sql.match(/FROM notes_fts/g);
+        expect(matches).toHaveLength(2);
+      });
+
+      it('should NOT use notes_fts as primary when no text search', () => {
+        const result = buildSmartFolderQuery(
+          'sf-123',
+          createFilter({ itemTypes: ['note'], textSearch: null }),
+          createSort()
+        );
+        expect(result.sql).not.toContain('FROM notes_fts');
+        expect(result.sql).toContain('FROM notes n');
       });
     });
 
@@ -345,6 +422,17 @@ describe('Unified Query Builder', () => {
       const result = buildFolderViewQuery('folder-abc', createSort(), undefined, { limit: 100 });
       expect(result.sql).toContain('LIMIT ?');
       expect(result.params).toContain(100);
+    });
+
+    it('should use unqualified column names in outer ORDER BY for UNION queries', () => {
+      const result = buildFolderViewQuery(
+        'folder-abc',
+        createSort({ field: 'title', direction: 'asc' })
+      );
+      // UNION query wraps in subquery, outer ORDER BY must use unqualified names
+      const outerOrderBy = result.sql.slice(result.sql.lastIndexOf('ORDER BY'));
+      expect(outerOrderBy).not.toMatch(/\bn\.\w+/);
+      expect(outerOrderBy).not.toMatch(/\bt\.\w+/);
     });
   });
 });

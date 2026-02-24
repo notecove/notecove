@@ -88,6 +88,11 @@ export function useEditorImages(
       const dataTransfer = event.dataTransfer;
       if (!dataTransfer) return;
 
+      // Only handle file drops (images). Skip non-file drags (e.g. react-dnd
+      // internal reorder operations) so they aren't intercepted.
+      const hasFiles = dataTransfer.types.includes('Files');
+      if (!hasFiles) return;
+
       // Check if the drop target is within the drop zone (editor container)
       const target = event.target as HTMLElement;
       const isInDropZone = dropZone?.contains(target);

@@ -6,12 +6,13 @@
  */
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { Box, Typography, Chip, IconButton, TextField, InputAdornment } from '@mui/material';
+import { Box, Typography, IconButton, TextField, InputAdornment, Chip } from '@mui/material';
 import {
   LocalOffer as TagIcon,
   Clear as ClearIcon,
   Search as SearchIcon,
 } from '@mui/icons-material';
+import { TagChips } from './TagChips';
 
 export interface TagPanelProps {
   tagFilters: Record<string, 'include' | 'exclude'>;
@@ -218,52 +219,7 @@ export const TagPanel: React.FC<TagPanelProps> = ({ tagFilters, onTagSelect, onC
             No tags match your filter
           </Typography>
         )}
-        {filteredTags.map((tag) => {
-          const filterState = tagFilters[tag.id]; // undefined | 'include' | 'exclude'
-          const isInclude = filterState === 'include';
-          const isExclude = filterState === 'exclude';
-
-          return (
-            <Chip
-              key={tag.id}
-              label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  #{tag.name}
-                  <Box
-                    component="span"
-                    sx={{
-                      backgroundColor: 'action.hover',
-                      color: 'text.secondary',
-                      fontSize: '0.75rem',
-                      borderRadius: '10px',
-                      px: 0.75,
-                      minWidth: 20,
-                      textAlign: 'center',
-                    }}
-                  >
-                    {tag.count}
-                  </Box>
-                </Box>
-              }
-              onClick={() => {
-                onTagSelect(tag.id);
-              }}
-              color={isInclude ? 'primary' : isExclude ? 'error' : 'default'}
-              variant={isInclude || isExclude ? 'filled' : 'outlined'}
-              sx={{
-                cursor: 'pointer',
-                fontWeight: isInclude || isExclude ? 600 : 400,
-                '&:hover': {
-                  backgroundColor: isInclude
-                    ? 'primary.dark'
-                    : isExclude
-                      ? 'error.dark'
-                      : 'action.hover',
-                },
-              }}
-            />
-          );
-        })}
+        <TagChips tags={filteredTags} tagFilters={tagFilters} onTagSelect={onTagSelect} />
       </Box>
     </Box>
   );

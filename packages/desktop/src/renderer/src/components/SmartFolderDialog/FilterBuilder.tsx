@@ -2,23 +2,27 @@
  * FilterBuilder Component
  *
  * UI for configuring smart folder filter settings.
- * Basic sections: item types, text search, combine mode.
- * Additional sections (dates, folders, tags, tasks) added incrementally in Step 6.
+ * Sections: item types, text search, combine mode, date filters,
+ * folder scope, and task-specific filters.
  */
 
-import React from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Checkbox,
+  FormControl,
   FormControlLabel,
   FormGroup,
   FormLabel,
+  InputLabel,
   Radio,
   RadioGroup,
+  Select,
   TextField,
   Typography,
 } from '@mui/material';
-import type { FilterConfig } from '@notecove/shared';
+import type { FilterConfig, TaskFilterConfig } from '@notecove/shared';
+import { TagChips, type TagChipData } from '../TagPanel/TagChips';
 
 interface FilterBuilderProps {
   value: FilterConfig;
@@ -26,11 +30,49 @@ interface FilterBuilderProps {
   sdId: string;
 }
 
-export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange }) => {
+interface FolderOption {
+  id: string;
+  name: string;
+  parentId: string | null;
+}
+
+export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, sdId }) => {
+  const [folders, setFolders] = useState<FolderOption[]>([]);
+  const [tags, setTags] = useState<TagChipData[]>([]);
+
+  // Load folders for folder scope section
+  useEffect(() => {
+    const loadFolders = async () => {
+      try {
+        const list = await window.electronAPI.folder.list(sdId);
+        setFolders(
+          list
+            .filter((f: FolderOption & { deleted?: boolean }) => !f.deleted)
+            .map((f: FolderOption) => ({ id: f.id, name: f.name, parentId: f.parentId }))
+        );
+      } catch {
+        // Silently fail - folder scope will just show empty list
+      }
+    };
+    void loadFolders();
+  }, [sdId]);
+
+  // Load tags for tag filter section
+  useEffect(() => {
+    const loadTags = async () => {
+      try {
+        const allTags = await window.electronAPI.tag.getAll();
+        setTags(allTags);
+      } catch {
+        // Silently fail
+      }
+    };
+    void loadTags();
+  }, []);
+
   const handleItemTypeToggle = (type: 'note' | 'task') => {
     const current = value.itemTypes;
     if (current.includes(type)) {
-      // Don't allow unchecking the last type
       if (current.length <= 1) return;
       onChange({ ...value, itemTypes: current.filter((t) => t !== type) });
     } else {
@@ -45,6 +87,120 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange })
   const handleCombineModeChange = (mode: 'and' | 'or') => {
     onChange({ ...value, combineMode: mode });
   };
+
+  // --- Date helpers ---
+  const timestampToDateStr = (ts: number | null): string => {
+    if (ts === null) return '';
+    return new Date(ts).toISOString().split('T')[0] ?? '';
+  };
+
+  const dateStrToTimestamp = (str: string): number | null => {
+    if (!str) return null;
+    return new Date(str).getTime();
+  };
+
+  const handleDateChange = (field: keyof FilterConfig, dateStr: string) => {
+    onChange({ ...value, [field]: dateStrToTimestamp(dateStr) });
+  };
+
+  // --- Folder scope helpers ---
+  const folderScopeMode = value.folderIds === null ? 'all' : 'specific';
+
+  const handleFolderScopeModeChange = (mode: string) => {
+    if (mode === 'all') {
+      onChange({ ...value, folderIds: null });
+    } else {
+      onChange({ ...value, folderIds: [] });
+    }
+  };
+
+  const handleFolderIdsChange = (ids: string[]) => {
+    onChange({ ...value, folderIds: ids.length > 0 ? ids : [] });
+  };
+
+  // --- Task filter helpers ---
+  const showTaskFilters = value.itemTypes.includes('task');
+  const taskConfig: TaskFilterConfig = value.task ?? {
+    projectIds: null,
+    stateIds: null,
+    isTerminal: null,
+    typeIds: null,
+    minPriority: null,
+    maxPriority: null,
+    hasParent: null,
+    hasChildren: null,
+    hasBlockers: null,
+    hasUncompletedBlockers: null,
+    colors: null,
+  };
+
+  const updateTaskFilter = (updates: Partial<TaskFilterConfig>) => {
+    onChange({ ...value, task: { ...taskConfig, ...updates } });
+  };
+
+  const getTerminalStateValue = (): string => {
+    if (taskConfig.isTerminal === null) return 'all';
+    return taskConfig.isTerminal ? 'completed' : 'active';
+  };
+
+  const handleTerminalStateChange = (val: string) => {
+    if (val === 'all') {
+      updateTaskFilter({ isTerminal: null });
+    } else {
+      updateTaskFilter({ isTerminal: val === 'completed' });
+    }
+  };
+
+  // --- Tag filter helpers ---
+  // Convert FilterConfig.tagFilter → Record<string, 'include' | 'exclude'> for TagChips
+  const tagFiltersRecord = useMemo(() => {
+    const record: Record<string, 'include' | 'exclude'> = {};
+    if (value.tagFilter) {
+      for (const id of value.tagFilter.includeTagIds ?? []) {
+        record[id] = 'include';
+      }
+      for (const id of value.tagFilter.excludeTagIds ?? []) {
+        record[id] = 'exclude';
+      }
+    }
+    return record;
+  }, [value.tagFilter]);
+
+  // Tri-state cycle: neutral → include → exclude → neutral
+  const handleTagSelect = useCallback(
+    (tagId: string) => {
+      const current = tagFiltersRecord[tagId];
+      const next: Record<string, 'include' | 'exclude'> = { ...tagFiltersRecord };
+
+      if (!current) {
+        next[tagId] = 'include';
+      } else if (current === 'include') {
+        delete next[tagId];
+        next[tagId] = 'exclude';
+      } else {
+        delete next[tagId];
+      }
+
+      // Convert back to FilterConfig format
+      const includeIds = Object.entries(next)
+        .filter(([, v]) => v === 'include')
+        .map(([k]) => k);
+      const excludeIds = Object.entries(next)
+        .filter(([, v]) => v === 'exclude')
+        .map(([k]) => k);
+
+      const tagFilter =
+        includeIds.length === 0 && excludeIds.length === 0
+          ? null
+          : {
+              includeTagIds: includeIds.length > 0 ? includeIds : null,
+              excludeTagIds: excludeIds.length > 0 ? excludeIds : null,
+            };
+
+      onChange({ ...value, tagFilter });
+    },
+    [value, onChange, tagFiltersRecord]
+  );
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -85,6 +241,115 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange })
         placeholder="Search in title and content..."
       />
 
+      {/* Date Filters */}
+      <Box>
+        <FormLabel component="legend">
+          <Typography variant="subtitle2">Date Filters</Typography>
+        </FormLabel>
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mt: 1 }}>
+          <TextField
+            label="Created after"
+            type="date"
+            size="small"
+            value={timestampToDateStr(value.createdAfter)}
+            onChange={(e) => handleDateChange('createdAfter', e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          />
+          <TextField
+            label="Created before"
+            type="date"
+            size="small"
+            value={timestampToDateStr(value.createdBefore)}
+            onChange={(e) => handleDateChange('createdBefore', e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          />
+          <TextField
+            label="Modified after"
+            type="date"
+            size="small"
+            value={timestampToDateStr(value.modifiedAfter)}
+            onChange={(e) => handleDateChange('modifiedAfter', e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          />
+          <TextField
+            label="Modified before"
+            type="date"
+            size="small"
+            value={timestampToDateStr(value.modifiedBefore)}
+            onChange={(e) => handleDateChange('modifiedBefore', e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          />
+        </Box>
+      </Box>
+
+      {/* Folder Scope */}
+      <Box>
+        <FormLabel component="legend">
+          <Typography variant="subtitle2">Folder Scope</Typography>
+        </FormLabel>
+        <RadioGroup
+          value={folderScopeMode}
+          onChange={(e) => handleFolderScopeModeChange(e.target.value)}
+        >
+          <FormControlLabel value="all" control={<Radio />} label="All folders" />
+          <FormControlLabel value="specific" control={<Radio />} label="Specific folders" />
+        </RadioGroup>
+        {folderScopeMode === 'specific' && folders.length > 0 && (
+          <FormControl size="small" fullWidth sx={{ mt: 1 }}>
+            <InputLabel id="folder-scope-label">Folders</InputLabel>
+            <Select
+              labelId="folder-scope-label"
+              label="Folders"
+              multiple
+              native
+              value={value.folderIds ?? []}
+              onChange={(e) => {
+                const options = (e.target as unknown as HTMLSelectElement).options;
+                const selected: string[] = [];
+                for (let i = 0; i < options.length; i++) {
+                  if (options[i]?.selected) {
+                    selected.push(options[i]!.value);
+                  }
+                }
+                handleFolderIdsChange(selected);
+              }}
+            >
+              {folders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </Select>
+          </FormControl>
+        )}
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={value.includeSubfolders}
+              onChange={(e) => onChange({ ...value, includeSubfolders: e.target.checked })}
+            />
+          }
+          label="Include subfolders"
+          sx={{ mt: 0.5 }}
+        />
+      </Box>
+
+      {/* Tags */}
+      <Box>
+        <FormLabel component="legend">
+          <Typography variant="subtitle2">Tags</Typography>
+        </FormLabel>
+        {tags.length > 0 ? (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+            <TagChips tags={tags} tagFilters={tagFiltersRecord} onTagSelect={handleTagSelect} />
+          </Box>
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            No tags available
+          </Typography>
+        )}
+      </Box>
+
       {/* Combine Mode */}
       <Box>
         <FormLabel component="legend">
@@ -98,6 +363,55 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange })
           <FormControlLabel value="or" control={<Radio />} label="Any condition (OR)" />
         </RadioGroup>
       </Box>
+
+      {/* Task Filters - only visible when Tasks is selected */}
+      {showTaskFilters && (
+        <Box>
+          <FormLabel component="legend">
+            <Typography variant="subtitle2">Task Filters</Typography>
+          </FormLabel>
+
+          {/* Terminal State */}
+          <Box sx={{ mt: 1 }}>
+            <RadioGroup
+              value={getTerminalStateValue()}
+              onChange={(e) => handleTerminalStateChange(e.target.value)}
+            >
+              <FormControlLabel value="all" control={<Radio />} label="All tasks" />
+              <FormControlLabel value="active" control={<Radio />} label="Active only" />
+              <FormControlLabel value="completed" control={<Radio />} label="Completed only" />
+            </RadioGroup>
+          </Box>
+
+          {/* Priority Range */}
+          <Box sx={{ display: 'flex', gap: 2, mt: 1.5 }}>
+            <TextField
+              label="Min priority"
+              type="number"
+              size="small"
+              value={taskConfig.minPriority ?? ''}
+              onChange={(e) => {
+                const val = e.target.value ? parseInt(e.target.value, 10) : null;
+                updateTaskFilter({ minPriority: val });
+              }}
+              inputProps={{ min: 1, max: 5 }}
+              sx={{ flex: 1 }}
+            />
+            <TextField
+              label="Max priority"
+              type="number"
+              size="small"
+              value={taskConfig.maxPriority ?? ''}
+              onChange={(e) => {
+                const val = e.target.value ? parseInt(e.target.value, 10) : null;
+                updateTaskFilter({ maxPriority: val });
+              }}
+              inputProps={{ min: 1, max: 5 }}
+              sx={{ flex: 1 }}
+            />
+          </Box>
+        </Box>
+      )}
     </Box>
   );
 };

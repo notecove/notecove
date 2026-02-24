@@ -101,7 +101,9 @@ function handleCreateSmartFolder(ctx: HandlerContext) {
       sdId,
     });
 
-    // SmartFolderManager's update listener handles persistence + cache sync
+    // SmartFolderManager's update listener handles persistence + cache sync.
+    // Ensure cache is synced before broadcasting so renderer reads fresh data.
+    await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
     ctx.broadcastToAll('smart-folder:updated', {
       sdId,
@@ -132,7 +134,9 @@ function handleUpdateSmartFolder(ctx: HandlerContext) {
       }
     );
 
-    // SmartFolderManager's update listener handles persistence + cache sync
+    // SmartFolderManager's update listener handles persistence + cache sync.
+    // Ensure cache is synced before broadcasting so renderer reads fresh data.
+    await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
     ctx.broadcastToAll('smart-folder:updated', {
       sdId,
@@ -147,7 +151,9 @@ function handleDeleteSmartFolder(ctx: HandlerContext) {
     const sfDoc = await getSmartFolderDoc(ctx, sdId);
     sfDoc.deleteFolder(id);
 
-    // SmartFolderManager's update listener handles persistence + cache sync
+    // SmartFolderManager's update listener handles persistence + cache sync.
+    // Ensure cache is synced before broadcasting so renderer reads fresh data.
+    await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
     // Clean up position cache
     const repo = getSmartFolderRepo(ctx);
@@ -246,7 +252,9 @@ function handleDuplicateSmartFolder(ctx: HandlerContext) {
       sdId,
     });
 
-    // SmartFolderManager's update listener handles persistence + cache sync
+    // SmartFolderManager's update listener handles persistence + cache sync.
+    // Ensure cache is synced before broadcasting so renderer reads fresh data.
+    await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
     ctx.broadcastToAll('smart-folder:updated', {
       sdId,
