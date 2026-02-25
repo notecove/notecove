@@ -1,6 +1,6 @@
 # Smart Folders - Finalized Implementation Plan
 
-**Overall Progress:** `38%`
+**Overall Progress:** `63%`
 
 **Original Prompt:** See plans/virtual-folders/PROMPT.md
 
@@ -33,16 +33,16 @@
 
 ## Phase Overview
 
-| Phase | Name                                 | Status      | Description                                                                                 |
-| ----- | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------- |
-| 1     | Foundation                           | 🟩 Complete | Types, CRDT doc (with position maps), schema v25, storage manager, ADR updates              |
-| 2     | Query Engine                         | 🟩 Complete | SQL filter + sort builder, manual ordering positions, debug tool                            |
-| 3     | Repository + IPC                     | 🟩 Complete | CRUD, query execution, IPC handlers, activity logging, sync, navigation routing             |
-| 4     | Desktop UI - Smart Folders           | 🟥 To Do    | Sidebar section, navigation routing, create/edit dialog, filter/sort builders, results view |
-| 5     | Desktop UI - Folder View Sort/Filter | 🟥 To Do    | Inline controls, manual drag-reorder, preference persistence                                |
-| 6     | CLI Commands                         | 🟥 To Do    | smart-folder list/show/create/query/delete                                                  |
-| 7     | iOS Support (later sub-phase)        | 🟥 To Do    | Bridge, Swift models, views                                                                 |
-| 8     | Website Documentation                | 🟥 To Do    | Feature page, feature list updates                                                          |
+| Phase | Name                                 | Status         | Description                                                                                 |
+| ----- | ------------------------------------ | -------------- | ------------------------------------------------------------------------------------------- |
+| 1     | Foundation                           | 🟩 Complete    | Types, CRDT doc (with position maps), schema v25, storage manager, ADR updates              |
+| 2     | Query Engine                         | 🟩 Complete    | SQL filter + sort builder, manual ordering positions, debug tool                            |
+| 3     | Repository + IPC                     | 🟩 Complete    | CRUD, query execution, IPC handlers, activity logging, sync, navigation routing             |
+| 4     | Desktop UI - Smart Folders           | 🟩 Complete    | Sidebar section, navigation routing, create/edit dialog, filter/sort builders, results view |
+| 5     | Desktop UI - Folder View Sort/Filter | 🟨 In Progress | Inline controls, manual drag-reorder, preference persistence                                |
+| 6     | CLI Commands                         | 🟥 To Do       | smart-folder list/show/create/query/delete                                                  |
+| 7     | iOS Support (later sub-phase)        | 🟥 To Do       | Bridge, Swift models, views                                                                 |
+| 8     | Website Documentation                | 🟥 To Do       | Feature page, feature list updates                                                          |
 
 ---
 
@@ -575,10 +575,16 @@ Collapsible section below folder tree in LeftSidebar:
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write component tests (render, select, context menu) → verify FAIL
-- [ ] 🟥 Implement SmartFolderPanel → verify tests PASS
-- [ ] 🟥 Integrate into LeftSidebar
-- [ ] 🟥 Update plan
+- [x] 🟩 Write component tests (render, select, context menu) → verify FAIL
+- [x] 🟩 Implement SmartFolderPanel → verify tests PASS
+- [x] 🟩 Integrate into LeftSidebar
+- [x] 🟩 Update plan
+
+**Implementation notes (4.1):**
+
+- SmartFolderPanel at `packages/desktop/src/renderer/src/components/SmartFolderPanel/SmartFolderPanel.tsx`
+- Collapsible section in LeftSidebar with create button, context menu (edit, duplicate, delete)
+- Uses `smart-folder:{id}` navigation pattern
 
 ### 4.2: useSmartFolders Hook
 
@@ -591,9 +597,9 @@ File: `packages/desktop/src/renderer/src/hooks/useSmartFolders.ts`
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write hook tests → verify FAIL
-- [ ] 🟥 Implement hook → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write hook tests → verify FAIL
+- [x] 🟩 Implement hook → verify tests PASS
+- [x] 🟩 Update plan
 
 ### 4.3: Smart Folder Create/Edit Dialog
 
@@ -609,9 +615,9 @@ File: `packages/desktop/src/renderer/src/components/SmartFolderDialog/SmartFolde
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write component tests (create mode, edit mode, validation) → verify FAIL
-- [ ] 🟥 Implement dialog → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write component tests (create mode, edit mode, validation) → verify FAIL
+- [x] 🟩 Implement dialog → verify tests PASS
+- [x] 🟩 Update plan
 
 ### 4.4: FilterBuilder Component
 
@@ -621,7 +627,7 @@ UI sections:
 
 - **Item types**: Checkboxes for Notes / Tasks
 - **Folder scope**: "All folders" or specific folder picker with subfolder toggle
-- **Tags**: Include/exclude tag picker (reuse existing TagPanel patterns)
+- **Tags**: Include/exclude tag picker (reuse existing TagPanel patterns with tri-state chips)
 - **Text search**: Free text input
 - **Date filters**: Created after/before, Modified after/before (date pickers)
 - **Task filters** (shown when Tasks is checked):
@@ -636,9 +642,15 @@ UI sections:
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write component tests for each filter section → verify FAIL
-- [ ] 🟥 Implement FilterBuilder → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write component tests for each filter section → verify FAIL
+- [x] 🟩 Implement FilterBuilder → verify tests PASS
+- [x] 🟩 Update plan
+
+**Implementation notes (4.4):**
+
+- Tag filter section uses extracted TagChips component (tri-state: neutral → include → exclude → neutral)
+- Converts between `Record<string, 'include'|'exclude'>` UI state and `FilterConfig.tagFilter` format
+- Tags loaded via `window.electronAPI.tag.getAll()`
 
 ### 4.5: SortBuilder Component
 
@@ -650,9 +662,9 @@ File: `packages/desktop/src/renderer/src/components/SmartFolderDialog/SortBuilde
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write component tests → verify FAIL
-- [ ] 🟥 Implement SortBuilder → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write component tests → verify FAIL
+- [x] 🟩 Implement SortBuilder → verify tests PASS
+- [x] 🟩 Update plan
 
 ### 4.6: Smart Folder Results Integration
 
@@ -669,23 +681,39 @@ Extend NotesListPanel to handle smart folder results:
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write integration tests for results display → verify FAIL
-- [ ] 🟥 Write tests for manual reorder in smart folder → verify FAIL
-- [ ] 🟥 Write tests for empty state → verify FAIL
-- [ ] 🟥 Implement results integration → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write integration tests for results display → verify FAIL
+- [x] 🟩 Write tests for manual reorder in smart folder → verify FAIL
+- [x] 🟩 Write tests for empty state → verify FAIL
+- [x] 🟩 Implement results integration → verify tests PASS
+- [x] 🟩 Update plan
+
+**Implementation notes (4.6):**
+
+- Smart folder results displayed in NotesListPanel with DraggableSmartFolderItem components
+- Custom SmartFolderItemDragLayer for clean drag preview (uses getEmptyImage() pattern)
+- FTS text search fixed: query-builder restructures FROM clause to put notes_fts first when ftsRequired
+- Tag filtering works with parameterized include/exclude tag IDs
+- Optimistic reorder state with reorderInProgress ref to prevent premature reset
 
 ### 4.7: E2E Tests
 
 File: `packages/desktop/e2e/smart-folders.spec.ts`
 
-- [ ] 🟥 E2E: Create a smart folder → verify appears in sidebar
-- [ ] 🟥 E2E: Smart folder shows filtered results
-- [ ] 🟥 E2E: Edit a smart folder filter → results update
-- [ ] 🟥 E2E: Delete a smart folder → removed from sidebar
-- [ ] 🟥 E2E: Duplicate a smart folder
-- [ ] 🟥 E2E: Manual reorder in smart folder results
-- [ ] 🟥 Update plan
+- [x] 🟩 E2E: Create a smart folder → verify appears in sidebar
+- [x] 🟩 E2E: Smart folder shows filtered results
+- [x] 🟩 E2E: Edit a smart folder filter → results update
+- [x] 🟩 E2E: Delete a smart folder → removed from sidebar
+- [x] 🟩 E2E: Duplicate a smart folder
+- [x] 🟩 E2E: Manual reorder in smart folder results
+- [x] 🟩 E2E: Text search filter returns matching results (notes-only and mixed)
+- [x] 🟩 E2E: Tag filter includes matching notes
+- [x] 🟩 Update plan
+
+**Implementation notes (4.7):**
+
+- 8 E2E tests all passing
+- Includes API-level verification via smartFolder.query() for text search tests
+- Tag filter test creates tag via editor (#e2etesttag), then creates smart folder with tag filter
 
 ---
 
@@ -717,9 +745,21 @@ Controls appear in the folder view header, replacing or augmenting current filte
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write component tests for sort/filter controls → verify FAIL
-- [ ] 🟥 Implement controls → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write component tests for sort dropdown in header (6 tests) → verify FAIL
+- [x] 🟩 Add SortOption type and SORT_OPTION_LABELS to NotesListPanelUtils.ts
+- [x] 🟩 Add sort dropdown to NotesListPanelHeader
+- [x] 🟩 Add sort state and sorting logic to useNotesListFiltering hook
+- [x] 🟩 Remove hardcoded sort from useNotesData.ts
+- [x] 🟩 Write hook-level sort tests (7 tests) and integration tests (3 tests) → verify PASS
+- [x] 🟩 Update plan
+
+**Implementation notes (5.1):**
+
+- Sort dropdown placed next to date filter in a flex row
+- 7 sort options: modified-desc (default), modified-asc, created-desc, created-asc, title-asc, title-desc, manual
+- Sorting always applies pinned-first, then by selected field
+- Title sort uses locale-aware `localeCompare` with case-insensitive comparison
+- Manual sort uses `listPosition` (fractional index strings) for ordering
 
 ### 5.2: Manual Drag-Reorder in Folder Views
 
@@ -728,40 +768,61 @@ When sort is "Manual":
 - Enable drag-and-drop reordering of items in the list
 - Use react-dnd (already used for Kanban)
 - Persist position:
-  - Notes: update `listPosition` in NoteDoc metadata via IPC
-  - Tasks: update `listPosition` in NoteDoc metadata via existing IPC
+  - Notes: update `listPosition` in NoteDoc metadata via `note:updateListPosition` IPC
+  - Tasks: update `listPosition` in NoteDoc metadata via existing `task:update` IPC
 - New items appear at top (position generated before current first item)
 - Visual drag handle indicator
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write drag-reorder tests → verify FAIL
-- [ ] 🟥 Implement drag-reorder → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Add `note:updateListPosition` IPC handler to note-edit-handlers.ts
+- [x] 🟩 Add `updateListPosition` to preload API, type definitions, browser-stub, web-client
+- [x] 🟩 Add `listPosition` field to renderer Note type
+- [x] 🟩 Implement sort-by-listPosition in useNotesListFiltering for 'manual' sort option
+- [x] 🟩 Add drag-drop reorder to DraggableNoteItem (bidirectional drag + drop zone)
+- [x] 🟩 Add drag-drop reorder to DraggableTaskCard (bidirectional drag + drop zone)
+- [x] 🟩 Wire reorder handler in NotesListPanel (compute fractional index, call IPC)
+- [x] 🟩 Write drag-reorder tests (10 DraggableNoteItem + 5 DraggableTaskCard) → verify PASS
+- [x] 🟩 Update plan
+
+**Implementation notes (5.2 drag-drop UI):**
+
+- DraggableNoteItem: dual drag sources — `NOTE_REORDER` (handle-only, manual sort) and `NOTE` (whole item, folder-move)
+- DraggableTaskCard: same pattern with `TASK_REORDER` and `TASK` types
+- Drag handle (DragIndicatorIcon) only visible when `isManualSort` is true
+- Drop indicator: blue 2px border-top on hover target
+- Optimistic reorder state in NotesListPanel (reorderedNotes/reorderedTasks) with 500ms lock to prevent reset during IPC round-trip
+- Notes persist via `note.updateListPosition(id, position)`, tasks via `task.update(id, { listPosition })`
+- `task.update` mock added to test-utils.tsx
 
 ### 5.3: Per-Folder Preference Persistence
 
-Store sort/filter preference per folder in local storage:
+Store sort/filter preference per folder via appState:
 
 - Key: `folder-prefs:{folderId}`
-- Value: `{ sortField, sortDirection, viewFilter }`
+- Value: `{ sortOption, viewFilter, dateFilter }`
 - Load on folder selection, apply to controls
-- Default: modified desc, all items
-- Smart folder preferences stored in smart folder config itself (not local storage)
+- Default: modified-desc, all items, any time
+- Smart folder preferences stored in smart folder config itself (not appState)
 
 **TDD (RED then GREEN):**
 
-- [ ] 🟥 Write preference persistence tests → verify FAIL
-- [ ] 🟥 Implement persistence → verify tests PASS
-- [ ] 🟥 Update plan
+- [x] 🟩 Write preference persistence tests (3 tests) → verify FAIL
+- [x] 🟩 Implement persistence in useNotesListFiltering → verify tests PASS
+- [x] 🟩 Wrapped setters save to appState on change
+- [x] 🟩 Load preferences when selectedFolderId changes
+- [x] 🟩 Reset to defaults when no saved prefs for folder
+- [x] 🟩 Update plan
 
 ### 5.4: E2E Tests
 
-- [ ] 🟥 E2E: Change sort in folder view → items reorder
-- [ ] 🟥 E2E: Filter to notes only → tasks hidden
-- [ ] 🟥 E2E: Manual drag-reorder → position persists
-- [ ] 🟥 E2E: Preference persists across folder navigation
-- [ ] 🟥 Update plan
+- [x] 🟩 E2E: Change sort in folder view → items reorder (title sort test)
+- [x] 🟩 E2E: Filter to notes only → tasks hidden (view filter test)
+- [x] 🟩 E2E: Preference persists across folder navigation
+- [x] 🟩 Added data-testid attributes to sort and date filter selects
+- [x] 🟩 Update plan
+
+**Note:** Manual drag-reorder E2E deferred — Playwright + react-dnd HTML5Backend drag simulation is unreliable in headless mode. The unit tests in DraggableNoteItem.test.tsx and DraggableTaskCard.test.tsx cover the component behavior.
 
 ---
 

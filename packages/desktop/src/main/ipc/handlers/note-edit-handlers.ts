@@ -30,6 +30,7 @@ export function registerNoteEditHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:togglePin', handleTogglePinNote(ctx));
   ipcMain.handle('note:move', handleMoveNote(ctx));
   ipcMain.handle('note:updateTitle', handleUpdateTitle(ctx));
+  ipcMain.handle('note:updateListPosition', handleUpdateListPosition(ctx));
 }
 
 /**
@@ -40,6 +41,7 @@ export function unregisterNoteEditHandlers(): void {
   ipcMain.removeHandler('note:togglePin');
   ipcMain.removeHandler('note:move');
   ipcMain.removeHandler('note:updateTitle');
+  ipcMain.removeHandler('note:updateListPosition');
 }
 
 // =============================================================================
@@ -522,6 +524,39 @@ function rewriteSdIdAttributes(content: Y.XmlFragment, targetSdId: string): void
   }
 
   traverse(content);
+}
+
+function handleUpdateListPosition(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    position: string | null
+  ): Promise<void> => {
+    const { crdtManager, database } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      throw new Error(`Note ${noteId} not found`);
+    }
+
+    // Update CRDT metadata
+    const noteDoc = crdtManager.getNoteDoc(noteId);
+    if (noteDoc) {
+      noteDoc.updateMetadata({ listPosition: position });
+    } else {
+      await crdtManager.loadNote(noteId, note.sdId);
+      const loadedNoteDoc = crdtManager.getNoteDoc(noteId);
+      if (loadedNoteDoc) {
+        loadedNoteDoc.updateMetadata({ listPosition: position });
+      }
+    }
+
+    // Update database cache
+    await database.upsertNote({
+      ...note,
+      listPosition: position,
+    });
+  };
 }
 
 function handleUpdateTitle(ctx: HandlerContext) {

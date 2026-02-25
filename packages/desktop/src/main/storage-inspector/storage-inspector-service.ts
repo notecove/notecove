@@ -142,6 +142,7 @@ export class StorageInspectorService {
         'tasks',
         'folders',
         'projects',
+        'virtual-folders',
         'activity',
         'profiles',
         'media',

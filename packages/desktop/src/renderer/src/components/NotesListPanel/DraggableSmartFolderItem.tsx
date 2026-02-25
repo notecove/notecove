@@ -3,6 +3,10 @@
  *
  * Renders an item in a smart folder's result list with optional drag-reorder
  * support when the sort mode is "manual".
+ *
+ * Drag items are IMMUTABLE — reorder position is calculated from DOM bounding
+ * rects + mouse position (following the KanbanBoard pattern), never by mutating
+ * the drag item's index field.
  */
 
 import React, { useRef, useEffect } from 'react';
@@ -26,7 +30,6 @@ export interface SmartFolderItemData {
 }
 
 interface DragItem {
-  index: number;
   id: string;
   itemType: string;
   title?: string;
@@ -34,52 +37,74 @@ interface DragItem {
 
 interface DraggableSmartFolderItemProps {
   item: SmartFolderItemData;
-  index: number;
   isManualSort: boolean;
   isSelected: boolean;
   onClick: () => void;
-  onReorder: (dragIndex: number, hoverIndex: number) => void;
+  onContextMenu?: (event: React.MouseEvent) => void;
+  /** Called on hover to update visual order (optimistic, no persist) */
+  onReorder: (dragId: string, hoverId: string) => void;
+  /** Called on drop to persist the final position */
+  onReorderEnd?: (itemId: string) => void;
 }
 
 export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> = ({
   item,
-  index,
   isManualSort,
   isSelected,
   onClick,
+  onContextMenu,
   onReorder,
+  onReorderEnd,
 }) => {
   const ref = useRef<HTMLLIElement>(null);
 
+  // Refs for values that change during drag — prevents hook recreation
+  const onReorderEndRef = useRef(onReorderEnd);
+  onReorderEndRef.current = onReorderEnd;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
+  const isManualSortRef = useRef(isManualSort);
+  isManualSortRef.current = isManualSort;
+
+  // Item is IMMUTABLE after creation — no index/originalIndex fields.
   const [{ isDragging }, drag, preview] = useDrag(
     () => ({
       type: SMART_FOLDER_ITEM_TYPE,
-      item: (): DragItem => ({ index, id: item.id, itemType: item.itemType, title: item.title }),
+      item: (): DragItem => ({
+        id: item.id,
+        itemType: item.itemType,
+        title: item.title,
+      }),
+      end: (dragItem: DragItem | null) => {
+        if (dragItem) {
+          onReorderEndRef.current?.(dragItem.id);
+        }
+      },
       collect: (monitor) => ({
         isDragging: monitor.isDragging(),
       }),
-      canDrag: isManualSort,
+      canDrag: () => isManualSortRef.current,
     }),
-    [index, item.id, item.itemType, isManualSort]
+    [item.id, item.itemType, item.title]
   );
 
+  // Reorder drop zone — moves drag item to this item's position
   const [{ isOver }, drop] = useDrop(
     () => ({
       accept: SMART_FOLDER_ITEM_TYPE,
       hover: (dragItem: DragItem) => {
-        if (dragItem.index === index) return;
-        onReorder(dragItem.index, index);
-        dragItem.index = index;
+        if (dragItem.id === item.id) return;
+        onReorderRef.current(dragItem.id, item.id);
       },
       collect: (monitor) => ({
         isOver: monitor.isOver(),
       }),
     }),
-    [index, onReorder]
+    [item.id]
   );
 
-  // Attach drop connector to the list item ref
-  drop(ref);
+  // Attach both drag and drop connectors to the ListItem for stability.
+  drag(drop(ref));
 
   // Use empty image as drag preview — our custom SmartFolderItemDragLayer
   // renders the preview instead, avoiding huge/flickery browser default ghosts.
@@ -113,6 +138,7 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
       <ListItemButton
         selected={isSelected}
         onClick={onClick}
+        onContextMenu={onContextMenu}
         data-testid="smart-folder-item"
         sx={{
           paddingY: 1.5,
@@ -123,7 +149,6 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
       >
         {isManualSort && (
           <Box
-            ref={drag}
             data-testid="drag-handle"
             sx={{
               display: 'flex',

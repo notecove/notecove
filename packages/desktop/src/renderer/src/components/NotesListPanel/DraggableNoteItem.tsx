@@ -1,20 +1,31 @@
 /**
  * Draggable Note Item Component
  *
- * Wraps a note list item with drag functionality for drag-and-drop to folders.
- * Phase 2.5.7.3: Drag & Drop
+ * Wraps a note list item with drag functionality.
+ * - Always uses type NOTE so both folder-move drops AND reorder drops work
+ * - When manual sort: hovering over other notes triggers reorder; handle shown as visual cue
+ * - Dropping on a folder node moves the note (works in any sort mode)
+ *
+ * Drag items are IMMUTABLE — reorder position is calculated from DOM bounding
+ * rects + mouse position (following the KanbanBoard pattern), never by mutating
+ * the drag item's index field.
  */
 
-import React, { useEffect } from 'react';
-import { useDrag } from 'react-dnd';
+import React, { useRef, useEffect } from 'react';
+import { useDrag, useDrop } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
 import { ListItem, ListItemButton, ListItemText, Typography, Box } from '@mui/material';
-import { PushPin as PushPinIcon, Folder as FolderIcon } from '@mui/icons-material';
+import {
+  PushPin as PushPinIcon,
+  Folder as FolderIcon,
+  DragIndicator as DragIndicatorIcon,
+} from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
 
 // Drag types for react-dnd
 export const ItemTypes = {
   NOTE: 'note',
+  NOTE_REORDER: 'note_reorder',
 };
 
 interface Note {
@@ -32,7 +43,6 @@ interface Note {
 
 interface DraggableNoteItemProps {
   note: Note;
-  index: number; // Kept for future use (e.g., keyboard navigation)
   isMultiSelected: boolean;
   isSingleSelected: boolean;
   selectedNoteIds: Set<string>;
@@ -40,12 +50,15 @@ interface DraggableNoteItemProps {
   onContextMenu: (event: React.MouseEvent) => void;
   truncatePreview: (text: string) => string;
   formatDate: (timestamp: number) => string;
-  folderPath: string | null; // Folder path for display (null for root notes)
+  folderPath: string | null;
+  isManualSort?: boolean;
+  onReorder?: (dragId: string, hoverId: string) => void;
+  /** Called when drag ends. Pass null to signal cancellation (e.g. folder move). */
+  onReorderEnd?: (itemId: string | null) => void;
 }
 
 export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
   note,
-  // index is kept for future use
   isMultiSelected,
   isSingleSelected,
   selectedNoteIds,
@@ -54,44 +67,91 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
   truncatePreview,
   formatDate,
   folderPath,
+  isManualSort = false,
+  onReorder,
+  onReorderEnd,
 }) => {
-  // Set up drag with preview connector
+  const ref = useRef<HTMLLIElement>(null);
+
+  // Refs for values that change during drag — prevents hook recreation
+  const onReorderEndRef = useRef(onReorderEnd);
+  onReorderEndRef.current = onReorderEnd;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
+  const isManualSortRef = useRef(isManualSort);
+  isManualSortRef.current = isManualSort;
+
+  // Always type NOTE so folder drops work. Item is IMMUTABLE after creation.
   const [{ isDragging }, drag, preview] = useDrag(
     () => ({
       type: ItemTypes.NOTE,
       item: () => {
-        // If multi-select is active and this note is selected, drag all selected notes
-        if (selectedNoteIds.size > 0 && selectedNoteIds.has(note.id)) {
-          return {
-            noteIds: Array.from(selectedNoteIds),
-            count: selectedNoteIds.size,
-            sdId: note.sdId, // Include SD ID for cross-SD detection
-            noteTitle: note.title || 'Untitled Note',
-          };
-        }
-        // Otherwise, drag just this note
+        const ids =
+          selectedNoteIds.size > 0 && selectedNoteIds.has(note.id)
+            ? Array.from(selectedNoteIds)
+            : [note.id];
         return {
-          noteIds: [note.id],
-          count: 1,
-          sdId: note.sdId, // Include SD ID for cross-SD detection
+          id: note.id,
+          // Folder-move data (used by DroppableFolderNode)
+          noteIds: ids,
+          sdId: note.sdId,
           noteTitle: note.title || 'Untitled Note',
+          count: ids.length,
         };
+      },
+      end: (dragItem, monitor) => {
+        if (!dragItem) return;
+        if (isManualSortRef.current) {
+          const result = monitor.getDropResult<{ reorder?: boolean }>();
+          // If dropped on a folder (didDrop but no reorder marker), signal
+          // cancel so parent resets optimistic state without persisting.
+          const wasFolderDrop = monitor.didDrop() && !result?.reorder;
+          onReorderEndRef.current?.(wasFolderDrop ? null : dragItem.id);
+        }
       },
       collect: (monitor) => ({
         isDragging: monitor.isDragging(),
       }),
     }),
-    [note.id, selectedNoteIds, note.sdId, note.title]
+    [note.id, note.sdId, note.title, selectedNoteIds]
   );
 
-  // Use empty image as drag preview to prevent browser's default preview
-  // Our custom NoteDragLayer will render the preview instead
+  // Reorder drop zone — accepts NOTE, moves drag item to this item's position
+  const [{ isOver }, drop] = useDrop(
+    () => ({
+      accept: ItemTypes.NOTE,
+      hover: (dragItem: { id: string }) => {
+        if (!isManualSortRef.current) return;
+        if (dragItem.id === note.id) return;
+        onReorderRef.current?.(dragItem.id, note.id);
+      },
+      // Return marker so end() can distinguish reorder drops from folder drops
+      drop: () => ({ reorder: true }),
+      collect: (monitor) => ({
+        isOver: monitor.isOver(),
+      }),
+    }),
+    [note.id]
+  );
+
+  // Attach both drag and drop connectors to the ListItem
+  drag(drop(ref));
+
+  // Use empty image as drag preview
   useEffect(() => {
     preview(getEmptyImage(), { captureDraggingState: true });
   }, [preview]);
 
   return (
-    <ListItem ref={drag} key={note.id} disablePadding sx={{ opacity: isDragging ? 0.5 : 1 }}>
+    <ListItem
+      ref={ref}
+      disablePadding
+      sx={{
+        opacity: isDragging ? 0.4 : 1,
+        borderTop: isOver && isManualSort ? '2px solid' : undefined,
+        borderTopColor: isOver && isManualSort ? 'primary.main' : undefined,
+      }}
+    >
       <ListItemButton
         selected={isSingleSelected}
         onClick={onClick}
@@ -103,7 +163,6 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
           paddingX: 2,
           borderBottom: 1,
           borderColor: 'divider',
-          // Highlight multi-selected notes with a different background
           backgroundColor: isMultiSelected
             ? 'rgba(33, 150, 243, 0.12)'
             : isSingleSelected
@@ -115,6 +174,21 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
           cursor: 'move',
         }}
       >
+        {isManualSort && (
+          <Box
+            data-testid="note-drag-handle"
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              mr: 1,
+              cursor: 'grab',
+              color: 'text.secondary',
+              '&:hover': { color: 'text.primary' },
+            }}
+          >
+            <DragIndicatorIcon fontSize="small" />
+          </Box>
+        )}
         <ListItemText
           primary={
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>

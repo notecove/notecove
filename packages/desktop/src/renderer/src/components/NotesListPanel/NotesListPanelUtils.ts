@@ -19,6 +19,7 @@ export interface Note {
   pinned: boolean;
   contentPreview: string;
   contentText: string;
+  listPosition?: string | null;
 }
 
 /** View filter for showing notes, tasks, or both */
@@ -147,3 +148,31 @@ export function isSpecialFolder(folderId: string | null): boolean {
 
 /** Default empty object for tagFilters - defined outside component for referential equality */
 export const DEFAULT_TAG_FILTERS: Record<string, 'include' | 'exclude'> = {};
+
+// ============================================================================
+// Sort Types
+// ============================================================================
+
+/** Sort option for folder view items */
+export type SortOption =
+  | 'modified-desc'
+  | 'modified-asc'
+  | 'created-desc'
+  | 'created-asc'
+  | 'title-asc'
+  | 'title-desc'
+  | 'manual';
+
+/** Default sort option */
+export const DEFAULT_SORT_OPTION: SortOption = 'modified-desc';
+
+/** Display labels for sort options */
+export const SORT_OPTION_LABELS: Record<SortOption, string> = {
+  'modified-desc': 'Modified (newest)',
+  'modified-asc': 'Modified (oldest)',
+  'created-desc': 'Created (newest)',
+  'created-asc': 'Created (oldest)',
+  'title-asc': 'Title (A-Z)',
+  'title-desc': 'Title (Z-A)',
+  manual: 'Manual',
+};

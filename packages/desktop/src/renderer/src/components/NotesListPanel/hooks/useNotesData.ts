@@ -186,14 +186,7 @@ export function useNotesData({
           notesList = await window.electronAPI.note.list(activeSdId, folderId, tagFilter);
         }
 
-        // Sort by pinned status first, then by modified date (newest first)
-        notesList.sort((a, b) => {
-          if (a.pinned !== b.pinned) {
-            return a.pinned ? -1 : 1; // Pinned notes come first
-          }
-          return b.modified - a.modified; // Within each group, sort by modified date
-        });
-
+        // Sorting is handled by useNotesListFiltering based on the selected sort option
         setNotes(notesList);
       } catch (err) {
         console.error('Failed to fetch notes:', err);

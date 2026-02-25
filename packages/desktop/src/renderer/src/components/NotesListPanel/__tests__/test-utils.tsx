@@ -82,6 +82,7 @@ export const mockElectronAPI = {
     permanentDelete: jest.fn().mockResolvedValue(undefined),
     duplicate: jest.fn().mockResolvedValue('new-note-id'),
     togglePin: jest.fn().mockResolvedValue(undefined),
+    updateListPosition: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onRestored: jest.fn().mockReturnValue(noop),
@@ -159,6 +160,7 @@ export const mockElectronAPI = {
   task: {
     list: jest.fn().mockResolvedValue([]),
     create: jest.fn(),
+    update: jest.fn().mockResolvedValue({}),
     togglePin: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
@@ -229,6 +231,7 @@ export function setupMocks(): void {
   mockElectronAPI.note.permanentDelete.mockResolvedValue(undefined);
   mockElectronAPI.note.duplicate.mockResolvedValue('new-note-id');
   mockElectronAPI.note.togglePin.mockResolvedValue(undefined);
+  mockElectronAPI.note.updateListPosition.mockResolvedValue(undefined);
   mockElectronAPI.note.onCreated.mockReturnValue(noop);
   mockElectronAPI.note.onDeleted.mockReturnValue(noop);
   mockElectronAPI.note.onRestored.mockReturnValue(noop);
@@ -277,6 +280,7 @@ export function setupMocks(): void {
   mockElectronAPI.tag.getNotesWithTags.mockResolvedValue([]);
   mockElectronAPI.appState.set.mockResolvedValue(undefined);
   mockElectronAPI.task.list.mockResolvedValue([]);
+  mockElectronAPI.task.update.mockResolvedValue({});
   mockElectronAPI.task.onCreated.mockReturnValue(noop);
   mockElectronAPI.task.onUpdated.mockReturnValue(noop);
   mockElectronAPI.task.onDeleted.mockReturnValue(noop);

@@ -124,6 +124,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Local state for optimistic reorder of smart folder items
   const [reorderedItems, setReorderedItems] = useState<SmartFolderItemData[] | null>(null);
   const reorderInProgressRef = useRef(false);
+  const reorderedItemsRef = useRef(reorderedItems);
+  reorderedItemsRef.current = reorderedItems;
 
   // Convert raw smart folder items to SmartFolderItemData
   const smartFolderItemData: SmartFolderItemData[] = useMemo(() => {
@@ -139,54 +141,105 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }));
   }, [smartFolderItems]);
 
-  // Reset reordered items when the underlying data changes, but not during
-  // an active reorder (the broadcast from updatePosition triggers a re-fetch
-  // which would otherwise reset the optimistic state before new data arrives).
+  const smartFolderItemDataRef = useRef(smartFolderItemData);
+  smartFolderItemDataRef.current = smartFolderItemData;
+
+  // Reset reordered items when the underlying data changes. If a reorder is
+  // in progress, wait until the refreshed data includes our persisted position
+  // before clearing the optimistic state.
   useEffect(() => {
-    if (!reorderInProgressRef.current) {
+    if (pendingSmartFolderPositionRef.current) {
+      const { itemId, position } = pendingSmartFolderPositionRef.current;
+      const item = smartFolderItemData.find((i) => i.id === itemId);
+      if (item?.listPosition === position) {
+        // Data refresh includes our update — safe to reset
+        pendingSmartFolderPositionRef.current = null;
+        reorderInProgressRef.current = false;
+        setReorderedItems(null);
+      }
+      // else: still waiting for refresh, keep optimistic state
+    } else if (!reorderInProgressRef.current) {
       setReorderedItems(null);
     }
   }, [smartFolderItemData]);
 
+  // Hard reset on folder change
+  useEffect(() => {
+    setReorderedItems(null);
+    reorderInProgressRef.current = false;
+    pendingSmartFolderPositionRef.current = null;
+  }, [selectedFolderId]);
+
   const displayedSmartFolderItems = reorderedItems ?? smartFolderItemData;
 
-  // Handle reorder via drag-and-drop
+  // Pending position for smart folder — used to safely reset reorderInProgressRef
+  // once the data refresh includes our persisted position.
+  const pendingSmartFolderPositionRef = useRef<{ itemId: string; position: string } | null>(null);
+
+  // Handle reorder hover (visual only — no IPC persist).
+  // Uses ID-based lookup instead of index mutation.
   const handleSmartFolderReorder = useCallback(
-    (dragIndex: number, hoverIndex: number) => {
-      const items = [...(reorderedItems ?? smartFolderItemData)];
-      const [draggedItem] = items.splice(dragIndex, 1);
-      if (!draggedItem) return;
-      items.splice(hoverIndex, 0, draggedItem);
+    (dragId: string, hoverId: string) => {
+      const items = [...(reorderedItemsRef.current ?? smartFolderItemDataRef.current)];
+      const dragIdx = items.findIndex((i) => i.id === dragId);
+      if (dragIdx === -1) return;
+      const [dragged] = items.splice(dragIdx, 1);
+      if (!dragged) return;
+      const hoverIdx = items.findIndex((i) => i.id === hoverId);
+      if (hoverIdx === -1) return;
+      items.splice(hoverIdx, 0, dragged);
       setReorderedItems(items);
       reorderInProgressRef.current = true;
+    },
+    [] // Stable — reads from refs
+  );
 
-      // Calculate fractional index position
-      const before = hoverIndex > 0 ? (items[hoverIndex - 1]?.listPosition ?? null) : null;
-      const after =
-        hoverIndex < items.length - 1 ? (items[hoverIndex + 1]?.listPosition ?? null) : null;
-      const newPosition = generateKeyBetween(before, after);
+  // Handle reorder drop (persist the final position via IPC).
+  // Looks up item position from current optimistic state.
+  const handleSmartFolderReorderEnd = useCallback(
+    (itemId: string) => {
+      // No reorder happened (item dropped in place) — nothing to persist
+      if (!reorderInProgressRef.current) return;
 
-      // Persist the position, then clear the reorder lock after a delay
-      // to allow the re-fetched data (with updated position) to arrive.
-      if (smartFolderIdForHook && draggedItem.sdId) {
+      const items = reorderedItemsRef.current ?? smartFolderItemDataRef.current;
+      const idx = items.findIndex((i) => i.id === itemId);
+      if (idx === -1) {
+        reorderInProgressRef.current = false;
+        return;
+      }
+
+      const before = idx > 0 ? (items[idx - 1]?.listPosition ?? null) : null;
+      const after = idx < items.length - 1 ? (items[idx + 1]?.listPosition ?? null) : null;
+
+      // Guard: generateKeyBetween throws if before >= after (e.g. duplicate positions)
+      let newPosition: string;
+      try {
+        newPosition = generateKeyBetween(before, after);
+      } catch {
+        // Fallback: generate after the last known position
+        newPosition = generateKeyBetween(before, null);
+      }
+
+      const targetItem = items[idx]!;
+      if (smartFolderIdForHook && targetItem.sdId) {
+        pendingSmartFolderPositionRef.current = { itemId, position: newPosition };
         void window.electronAPI.smartFolder
           .updatePosition(
             smartFolderIdForHook,
-            draggedItem.sdId,
-            draggedItem.id,
-            draggedItem.itemType,
+            targetItem.sdId,
+            targetItem.id,
+            targetItem.itemType,
             newPosition
           )
-          .finally(() => {
-            setTimeout(() => {
-              reorderInProgressRef.current = false;
-            }, 500);
+          .catch(() => {
+            pendingSmartFolderPositionRef.current = null;
+            reorderInProgressRef.current = false;
           });
       } else {
         reorderInProgressRef.current = false;
       }
     },
-    [reorderedItems, smartFolderItemData, smartFolderIdForHook]
+    [smartFolderIdForHook]
   );
 
   // Build tag filter for task hooks from tagFilters Record
@@ -241,6 +294,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     setViewFilter,
     dateFilter,
     setDateFilter,
+    sortOption,
+    setSortOption,
     searchQuery,
     setSearchQuery,
     isSearching,
@@ -254,7 +309,194 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     filteredTasks,
     saveSearchQuery,
     loadSearchQuery,
-  } = useNotesListFiltering({ notes, tasks });
+  } = useNotesListFiltering({ notes, tasks, selectedFolderId });
+
+  // Folder-view manual sort: detect manual mode from sortOption
+  const isFolderManualSort = !isSmartFolderView && sortOption === 'manual';
+
+  // Optimistic reorder state for folder-view notes and tasks
+  const [reorderedNotes, setReorderedNotes] = useState<Note[] | null>(null);
+  const [reorderedTasks, setReorderedTasks] = useState<TaskCache[] | null>(null);
+  const noteReorderInProgressRef = useRef(false);
+  const taskReorderInProgressRef = useRef(false);
+
+  // Pending positions for notes/tasks — used to safely reset reorderInProgressRef
+  // once the data refresh includes our persisted position.
+  const pendingNotePositionRef = useRef<{ itemId: string; position: string } | null>(null);
+  const pendingTaskPositionRef = useRef<{ itemId: string; position: string } | null>(null);
+
+  // Refs so drop handlers always read latest arrays (React batches setState,
+  // so the closure captured by useCallback can be one render behind)
+  const reorderedNotesRef = useRef(reorderedNotes);
+  reorderedNotesRef.current = reorderedNotes;
+  const reorderedTasksRef = useRef(reorderedTasks);
+  reorderedTasksRef.current = reorderedTasks;
+  const filteredNotesRef = useRef(filteredNotes);
+  filteredNotesRef.current = filteredNotes;
+  const filteredTasksRef = useRef(filteredTasks);
+  filteredTasksRef.current = filteredTasks;
+
+  // Hard reset optimistic reorder on folder change — prevents stale state from
+  // blocking folder navigation
+  useEffect(() => {
+    setReorderedNotes(null);
+    setReorderedTasks(null);
+    noteReorderInProgressRef.current = false;
+    taskReorderInProgressRef.current = false;
+    pendingNotePositionRef.current = null;
+    pendingTaskPositionRef.current = null;
+  }, [selectedFolderId]);
+
+  // Reset optimistic reorder when underlying data changes. If a reorder is
+  // in progress, wait until the refreshed data includes our persisted position.
+  useEffect(() => {
+    if (pendingNotePositionRef.current) {
+      const { itemId, position } = pendingNotePositionRef.current;
+      const item = filteredNotes.find((n) => n.id === itemId);
+      if (item?.listPosition === position) {
+        pendingNotePositionRef.current = null;
+        noteReorderInProgressRef.current = false;
+        setReorderedNotes(null);
+      }
+    } else if (!noteReorderInProgressRef.current) {
+      setReorderedNotes(null);
+    }
+  }, [filteredNotes]);
+  useEffect(() => {
+    if (pendingTaskPositionRef.current) {
+      const { itemId, position } = pendingTaskPositionRef.current;
+      const item = filteredTasks.find((t) => t.id === itemId);
+      if (item?.listPosition === position) {
+        pendingTaskPositionRef.current = null;
+        taskReorderInProgressRef.current = false;
+        setReorderedTasks(null);
+      }
+    } else if (!taskReorderInProgressRef.current) {
+      setReorderedTasks(null);
+    }
+  }, [filteredTasks]);
+
+  const displayedNotes = reorderedNotes ?? filteredNotes;
+  const displayedTasks = reorderedTasks ?? filteredTasks;
+
+  // Reorder hover handler for folder-view notes (visual only — no IPC).
+  // Uses ID-based lookup instead of index mutation.
+  const handleNoteReorder = useCallback(
+    (dragId: string, hoverId: string) => {
+      const items = [...(reorderedNotesRef.current ?? filteredNotesRef.current)];
+      const dragIdx = items.findIndex((n) => n.id === dragId);
+      if (dragIdx === -1) return;
+      const [dragged] = items.splice(dragIdx, 1);
+      if (!dragged) return;
+      const hoverIdx = items.findIndex((n) => n.id === hoverId);
+      if (hoverIdx === -1) return;
+      items.splice(hoverIdx, 0, dragged);
+      setReorderedNotes(items);
+      noteReorderInProgressRef.current = true;
+    },
+    [] // Stable — reads from refs
+  );
+
+  // Reorder drop handler for folder-view notes (persist via IPC).
+  // Looks up item position from current optimistic state.
+  const handleNoteReorderEnd = useCallback(
+    (itemId: string | null) => {
+      // null = drag was handled by another drop target (e.g. folder move).
+      // Reset optimistic state so the list refreshes.
+      if (!itemId) {
+        noteReorderInProgressRef.current = false;
+        setReorderedNotes(null);
+        return;
+      }
+
+      // No reorder happened (item dropped in place) — nothing to persist
+      if (!noteReorderInProgressRef.current) return;
+
+      const items = reorderedNotesRef.current ?? filteredNotesRef.current;
+      const idx = items.findIndex((n) => n.id === itemId);
+      if (idx === -1) {
+        noteReorderInProgressRef.current = false;
+        setReorderedNotes(null);
+        return;
+      }
+
+      const before = idx > 0 ? (items[idx - 1]?.listPosition ?? null) : null;
+      const after = idx < items.length - 1 ? (items[idx + 1]?.listPosition ?? null) : null;
+
+      let newPosition: string;
+      try {
+        newPosition = generateKeyBetween(before, after);
+      } catch {
+        newPosition = generateKeyBetween(before, null);
+      }
+
+      pendingNotePositionRef.current = { itemId, position: newPosition };
+      void window.electronAPI.note.updateListPosition(itemId, newPosition).catch(() => {
+        pendingNotePositionRef.current = null;
+        noteReorderInProgressRef.current = false;
+      });
+    },
+    [] // Stable — reads from refs
+  );
+
+  // Reorder hover handler for folder-view tasks (visual only — no IPC).
+  // Uses ID-based lookup instead of index mutation.
+  const handleTaskReorder = useCallback(
+    (dragId: string, hoverId: string) => {
+      const items = [...(reorderedTasksRef.current ?? filteredTasksRef.current)];
+      const dragIdx = items.findIndex((t) => t.id === dragId);
+      if (dragIdx === -1) return;
+      const [dragged] = items.splice(dragIdx, 1);
+      if (!dragged) return;
+      const hoverIdx = items.findIndex((t) => t.id === hoverId);
+      if (hoverIdx === -1) return;
+      items.splice(hoverIdx, 0, dragged);
+      setReorderedTasks(items);
+      taskReorderInProgressRef.current = true;
+    },
+    [] // Stable — reads from refs
+  );
+
+  // Reorder drop handler for folder-view tasks (persist via IPC).
+  // Looks up item position from current optimistic state.
+  const handleTaskReorderEnd = useCallback(
+    (itemId: string | null) => {
+      // null = drag was handled by another drop target (e.g. folder move).
+      if (!itemId) {
+        taskReorderInProgressRef.current = false;
+        setReorderedTasks(null);
+        return;
+      }
+
+      // No reorder happened (item dropped in place) — nothing to persist
+      if (!taskReorderInProgressRef.current) return;
+
+      const items = reorderedTasksRef.current ?? filteredTasksRef.current;
+      const idx = items.findIndex((t) => t.id === itemId);
+      if (idx === -1) {
+        taskReorderInProgressRef.current = false;
+        setReorderedTasks(null);
+        return;
+      }
+
+      const before = idx > 0 ? (items[idx - 1]?.listPosition ?? null) : null;
+      const after = idx < items.length - 1 ? (items[idx + 1]?.listPosition ?? null) : null;
+
+      let newPosition: string;
+      try {
+        newPosition = generateKeyBetween(before, after);
+      } catch {
+        newPosition = generateKeyBetween(before, null);
+      }
+
+      pendingTaskPositionRef.current = { itemId, position: newPosition };
+      void window.electronAPI.task.update(itemId, { listPosition: newPosition }).catch(() => {
+        pendingTaskPositionRef.current = null;
+        taskReorderInProgressRef.current = false;
+      });
+    },
+    [] // Stable — reads from refs
+  );
 
   // Use notes data hook for fetching and searching
   const {
@@ -648,11 +890,13 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           isSpecialFolder={isSpecial}
           viewFilter={viewFilter}
           dateFilter={dateFilter}
+          sortOption={sortOption}
           searchQuery={searchQuery}
           creating={creating}
           searchInputRef={searchInputRef}
           onViewFilterChange={setViewFilter}
           onDateFilterChange={setDateFilter}
+          onSortOptionChange={setSortOption}
           onSearchChange={handleSearchChange}
           onClearSearch={handleClearSearch}
           onCreateNote={() => void handleCreateNote()}
@@ -753,11 +997,10 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             </Box>
           ) : (
             <List disablePadding>
-              {displayedSmartFolderItems.map((item, idx) => (
+              {displayedSmartFolderItems.map((item) => (
                 <DraggableSmartFolderItem
                   key={`${item.itemType}-${item.id}`}
                   item={item}
-                  index={idx}
                   isManualSort={isManualSort}
                   isSelected={
                     (item.itemType === 'note' && selectedNoteId === item.id) ||
@@ -770,7 +1013,15 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                       onTaskSelect(item.id);
                     }
                   }}
+                  onContextMenu={(e) => {
+                    if (item.itemType === 'note') {
+                      handleContextMenu(e, item.id);
+                    } else {
+                      handleTaskContextMenu(e, item.id);
+                    }
+                  }}
                   onReorder={handleSmartFolderReorder}
+                  onReorderEnd={handleSmartFolderReorderEnd}
                 />
               ))}
             </List>
@@ -795,7 +1046,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             {(viewFilter === 'all' || viewFilter === 'notes') && (
               <>
                 {/* For special folders, always show "No notes" when empty since tasks aren't available */}
-                {filteredNotes.length === 0 && (isSpecial || viewFilter === 'notes') ? (
+                {displayedNotes.length === 0 && (isSpecial || viewFilter === 'notes') ? (
                   <Box sx={{ padding: 2 }}>
                     <Typography variant="body2" color="text.secondary">
                       {isSearching
@@ -805,16 +1056,15 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           : 'No notes in this folder'}
                     </Typography>
                   </Box>
-                ) : filteredNotes.length > 0 ? (
+                ) : displayedNotes.length > 0 ? (
                   <List disablePadding>
-                    {filteredNotes.map((note, index) => {
+                    {displayedNotes.map((note, index) => {
                       const isMultiSelected = selectedNoteIds.has(note.id);
                       const isSingleSelected = selectedNoteId === note.id;
                       return (
                         <DraggableNoteItem
                           key={note.id}
                           note={note}
-                          index={index}
                           isMultiSelected={isMultiSelected}
                           isSingleSelected={isSingleSelected}
                           selectedNoteIds={selectedNoteIds}
@@ -827,6 +1077,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
                           folderPath={getNoteFolderPath(note.folderId, note.sdId)}
+                          isManualSort={isFolderManualSort}
+                          onReorder={handleNoteReorder}
+                          onReorderEnd={handleNoteReorderEnd}
                         />
                       );
                     })}
@@ -839,14 +1092,14 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             {!isSpecial && (viewFilter === 'all' || viewFilter === 'tasks') && (
               <>
                 {/* Divider between notes and tasks when showing all */}
-                {viewFilter === 'all' && filteredNotes.length > 0 && filteredTasks.length > 0 && (
+                {viewFilter === 'all' && displayedNotes.length > 0 && displayedTasks.length > 0 && (
                   <Divider sx={{ my: 1 }}>
                     <Typography variant="caption" color="text.secondary">
                       Tasks
                     </Typography>
                   </Divider>
                 )}
-                {filteredTasks.length === 0 && viewFilter === 'tasks' ? (
+                {displayedTasks.length === 0 && viewFilter === 'tasks' ? (
                   <Box sx={{ padding: 2 }}>
                     <Typography variant="body2" color="text.secondary">
                       {dateFilter !== 'any'
@@ -854,9 +1107,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                         : 'No tasks in this folder'}
                     </Typography>
                   </Box>
-                ) : filteredTasks.length > 0 ? (
+                ) : displayedTasks.length > 0 ? (
                   <Box sx={{ px: 1, py: 0.5 }}>
-                    {filteredTasks.map((task, index) => (
+                    {displayedTasks.map((task, index) => (
                       <Box key={task.id} sx={{ mb: 1 }}>
                         <DraggableTaskCard
                           task={{
@@ -874,6 +1127,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           onContextMenu={(e) => {
                             handleTaskContextMenu(e, task.id);
                           }}
+                          isManualSort={isFolderManualSort}
+                          onReorder={handleTaskReorder}
+                          onReorderEnd={handleTaskReorderEnd}
                         />
                       </Box>
                     ))}
@@ -885,8 +1141,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             {/* Show empty message when both are empty in 'all' filter (regular folders only) */}
             {!isSpecial &&
               viewFilter === 'all' &&
-              filteredNotes.length === 0 &&
-              filteredTasks.length === 0 && (
+              displayedNotes.length === 0 &&
+              displayedTasks.length === 0 && (
                 <Box sx={{ padding: 2 }}>
                   <Typography variant="body2" color="text.secondary">
                     {isSearching

@@ -27,7 +27,8 @@ import {
   Description as NoteIcon,
   CheckBox as TaskIcon,
 } from '@mui/icons-material';
-import type { ViewFilter, DateFilter } from './NotesListPanelUtils';
+import type { ViewFilter, DateFilter, SortOption } from './NotesListPanelUtils';
+import { SORT_OPTION_LABELS } from './NotesListPanelUtils';
 
 // ============================================================================
 // Types
@@ -41,6 +42,7 @@ export interface NotesListPanelHeaderProps {
   isSpecialFolder: boolean;
   viewFilter: ViewFilter;
   dateFilter: DateFilter;
+  sortOption: SortOption;
   searchQuery: string;
   creating: boolean;
   // Refs
@@ -48,6 +50,7 @@ export interface NotesListPanelHeaderProps {
   // Callbacks
   onViewFilterChange: (value: ViewFilter) => void;
   onDateFilterChange: (value: DateFilter) => void;
+  onSortOptionChange: (value: SortOption) => void;
   onSearchChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onClearSearch: () => void;
   onCreateNote: () => void;
@@ -64,11 +67,13 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
   isSpecialFolder,
   viewFilter,
   dateFilter,
+  sortOption,
   searchQuery,
   creating,
   searchInputRef,
   onViewFilterChange,
   onDateFilterChange,
+  onSortOptionChange,
   onSearchChange,
   onClearSearch,
   onCreateNote,
@@ -159,26 +164,54 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
         </Box>
       )}
 
-      {/* Date Filter Dropdown */}
-      <FormControl size="small" fullWidth sx={{ mb: 1.5 }}>
-        <InputLabel id="date-filter-label">Modified</InputLabel>
-        <Select
-          labelId="date-filter-label"
-          id="date-filter"
-          value={dateFilter}
-          label="Modified"
-          onChange={(e: SelectChangeEvent) => {
-            onDateFilterChange(e.target.value as DateFilter);
-          }}
-          aria-label="filter by date"
-        >
-          <MenuItem value="any">Any time</MenuItem>
-          <MenuItem value="today">Today</MenuItem>
-          <MenuItem value="week">Last 7 days</MenuItem>
-          <MenuItem value="month">Last 30 days</MenuItem>
-          <MenuItem value="quarter">Last 90 days</MenuItem>
-        </Select>
-      </FormControl>
+      {/* Sort and Date Filter Row */}
+      <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
+        {/* Sort Dropdown */}
+        <FormControl size="small" sx={{ flex: 1 }}>
+          <InputLabel id="sort-option-label">Sort</InputLabel>
+          <Select
+            labelId="sort-option-label"
+            id="sort-option"
+            value={sortOption}
+            label="Sort"
+            onChange={(e: SelectChangeEvent) => {
+              onSortOptionChange(e.target.value as SortOption);
+            }}
+            aria-label="sort by"
+            data-testid="sort-select"
+          >
+            {(Object.entries(SORT_OPTION_LABELS) as [SortOption, string][]).map(
+              ([value, label]) => (
+                <MenuItem key={value} value={value}>
+                  {label}
+                </MenuItem>
+              )
+            )}
+          </Select>
+        </FormControl>
+
+        {/* Date Filter Dropdown */}
+        <FormControl size="small" sx={{ flex: 1 }}>
+          <InputLabel id="date-filter-label">Modified</InputLabel>
+          <Select
+            labelId="date-filter-label"
+            id="date-filter"
+            value={dateFilter}
+            label="Modified"
+            onChange={(e: SelectChangeEvent) => {
+              onDateFilterChange(e.target.value as DateFilter);
+            }}
+            aria-label="filter by date"
+            data-testid="date-filter-select"
+          >
+            <MenuItem value="any">Any time</MenuItem>
+            <MenuItem value="today">Today</MenuItem>
+            <MenuItem value="week">Last 7 days</MenuItem>
+            <MenuItem value="month">Last 30 days</MenuItem>
+            <MenuItem value="quarter">Last 90 days</MenuItem>
+          </Select>
+        </FormControl>
+      </Box>
 
       {/* Search Box */}
       <TextField

@@ -1,20 +1,28 @@
 /**
  * Draggable Task Card Component
  *
- * Wraps TaskCard with drag functionality for drag-and-drop to folders.
- * Supports multi-select visual feedback and multi-drag.
+ * Wraps TaskCard with drag functionality.
+ * - Always uses type TASK so both folder-move drops AND reorder drops work
+ * - When manual sort: hovering over other tasks triggers reorder; handle shown as visual cue
+ * - Dropping on a folder node moves the task (works in any sort mode)
+ *
+ * Drag items are IMMUTABLE — reorder position is calculated from DOM bounding
+ * rects + mouse position (following the KanbanBoard pattern), never by mutating
+ * the drag item's index field.
  */
 
-import React, { useEffect } from 'react';
-import { useDrag } from 'react-dnd';
+import React, { useRef, useEffect } from 'react';
+import { useDrag, useDrop } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
 import { Box } from '@mui/material';
+import { DragIndicator as DragIndicatorIcon } from '@mui/icons-material';
 import { TaskCard, type TaskCardData } from '../TaskCard/TaskCard';
 
 // Drag types for react-dnd
 export const ItemTypes = {
   NOTE: 'note',
   TASK: 'task',
+  TASK_REORDER: 'task_reorder',
 };
 
 interface DraggableTaskCardProps {
@@ -24,6 +32,10 @@ interface DraggableTaskCardProps {
   selectedTaskIds?: Set<string>;
   onClick?: (event: React.MouseEvent) => void;
   onContextMenu?: (event: React.MouseEvent) => void;
+  isManualSort?: boolean;
+  onReorder?: (dragId: string, hoverId: string) => void;
+  /** Called when drag ends. Pass null to signal cancellation (e.g. folder move). */
+  onReorderEnd?: (itemId: string | null) => void;
 }
 
 export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
@@ -33,30 +45,46 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
   selectedTaskIds,
   onClick,
   onContextMenu,
+  isManualSort = false,
+  onReorder,
+  onReorderEnd,
 }) => {
-  // Set up drag with preview connector
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Refs for values that change during drag — prevents hook recreation
+  const onReorderEndRef = useRef(onReorderEnd);
+  onReorderEndRef.current = onReorderEnd;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
+  const isManualSortRef = useRef(isManualSort);
+  isManualSortRef.current = isManualSort;
+
+  // Always type TASK so folder drops work. Item is IMMUTABLE after creation.
   const [{ isDragging }, drag, preview] = useDrag(
     () => ({
       type: ItemTypes.TASK,
       item: () => {
-        // Multi-drag: if this task is part of a multi-selection, drag all selected tasks
-        if (selectedTaskIds && selectedTaskIds.size > 0 && selectedTaskIds.has(task.id)) {
-          return {
-            taskIds: Array.from(selectedTaskIds),
-            taskId: task.id,
-            sdId: task.sdId,
-            taskTitle: task.title || 'Untitled Task',
-            count: selectedTaskIds.size,
-          };
-        }
-        // Single drag
+        const ids =
+          selectedTaskIds && selectedTaskIds.size > 0 && selectedTaskIds.has(task.id)
+            ? Array.from(selectedTaskIds)
+            : [task.id];
         return {
-          taskIds: [task.id],
+          id: task.id,
+          // Folder-move data (used by DroppableFolderNode)
+          taskIds: ids,
           taskId: task.id,
           sdId: task.sdId,
           taskTitle: task.title || 'Untitled Task',
-          count: 1,
+          count: ids.length,
         };
+      },
+      end: (dragItem, monitor) => {
+        if (!dragItem) return;
+        if (isManualSortRef.current) {
+          const result = monitor.getDropResult<{ reorder?: boolean }>();
+          const wasFolderDrop = monitor.didDrop() && !result?.reorder;
+          onReorderEndRef.current?.(wasFolderDrop ? null : dragItem.id);
+        }
       },
       collect: (monitor) => ({
         isDragging: monitor.isDragging(),
@@ -65,31 +93,71 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
     [task.id, task.sdId, task.title, selectedTaskIds]
   );
 
-  // Use empty image as drag preview to prevent browser's default preview
-  // Our custom TaskDragLayer will render the preview instead
+  // Reorder drop zone — accepts TASK, moves drag item to this item's position
+  const [{ isOver }, drop] = useDrop(
+    () => ({
+      accept: ItemTypes.TASK,
+      hover: (dragItem: { id: string }) => {
+        if (!isManualSortRef.current) return;
+        if (dragItem.id === task.id) return;
+        onReorderRef.current?.(dragItem.id, task.id);
+      },
+      drop: () => ({ reorder: true }),
+      collect: (monitor) => ({
+        isOver: monitor.isOver(),
+      }),
+    }),
+    [task.id]
+  );
+
+  // Attach both drag and drop connectors to the container
+  drag(drop(ref));
+
+  // Use empty image as drag preview
   useEffect(() => {
     preview(getEmptyImage(), { captureDraggingState: true });
   }, [preview]);
 
   return (
     <Box
-      ref={drag}
+      ref={ref}
       sx={{
-        opacity: isDragging ? 0.5 : 1,
+        opacity: isDragging ? 0.4 : 1,
         cursor: 'move',
         backgroundColor: isMultiSelected ? 'rgba(33, 150, 243, 0.12)' : 'transparent',
         borderRadius: 1,
+        borderTop: isOver && isManualSort ? '2px solid' : undefined,
+        borderTopColor: isOver && isManualSort ? 'primary.main' : undefined,
         '&:hover': {
           backgroundColor: isMultiSelected ? 'rgba(33, 150, 243, 0.2)' : undefined,
         },
+        display: 'flex',
+        alignItems: 'stretch',
       }}
     >
-      <TaskCard
-        task={task}
-        selected={selected ?? false}
-        {...(onClick && { onClick })}
-        {...(onContextMenu && { onContextMenu })}
-      />
+      {isManualSort && (
+        <Box
+          data-testid="task-drag-handle"
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            px: 0.5,
+            cursor: 'grab',
+            color: 'text.secondary',
+            '&:hover': { color: 'text.primary' },
+          }}
+        >
+          <DragIndicatorIcon fontSize="small" />
+        </Box>
+      )}
+      <Box sx={{ flex: 1 }}>
+        <TaskCard
+          task={task}
+          selected={selected ?? false}
+          {...(onClick && { onClick })}
+          {...(onContextMenu && { onContextMenu })}
+        />
+      </Box>
     </Box>
   );
 };

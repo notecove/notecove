@@ -33,7 +33,6 @@ describe('DraggableSmartFolderItem', () => {
     renderWithDnd(
       <DraggableSmartFolderItem
         item={baseItem}
-        index={0}
         isManualSort={false}
         isSelected={false}
         onClick={noop}
@@ -47,7 +46,6 @@ describe('DraggableSmartFolderItem', () => {
     renderWithDnd(
       <DraggableSmartFolderItem
         item={baseItem}
-        index={0}
         isManualSort={true}
         isSelected={false}
         onClick={noop}
@@ -61,7 +59,6 @@ describe('DraggableSmartFolderItem', () => {
     renderWithDnd(
       <DraggableSmartFolderItem
         item={baseItem}
-        index={0}
         isManualSort={false}
         isSelected={false}
         onClick={noop}
@@ -81,7 +78,6 @@ describe('DraggableSmartFolderItem', () => {
     renderWithDnd(
       <DraggableSmartFolderItem
         item={taskItem}
-        index={0}
         isManualSort={false}
         isSelected={false}
         onClick={noop}
@@ -95,7 +91,6 @@ describe('DraggableSmartFolderItem', () => {
     renderWithDnd(
       <DraggableSmartFolderItem
         item={baseItem}
-        index={0}
         isManualSort={false}
         isSelected={false}
         onClick={noop}
@@ -109,7 +104,6 @@ describe('DraggableSmartFolderItem', () => {
     renderWithDnd(
       <DraggableSmartFolderItem
         item={baseItem}
-        index={0}
         isManualSort={false}
         isSelected={true}
         onClick={noop}
@@ -125,7 +119,6 @@ describe('DraggableSmartFolderItem', () => {
     renderWithDnd(
       <DraggableSmartFolderItem
         item={baseItem}
-        index={0}
         isManualSort={false}
         isSelected={false}
         onClick={handleClick}
@@ -140,7 +133,6 @@ describe('DraggableSmartFolderItem', () => {
     renderWithDnd(
       <DraggableSmartFolderItem
         item={baseItem}
-        index={0}
         isManualSort={false}
         isSelected={false}
         onClick={noop}

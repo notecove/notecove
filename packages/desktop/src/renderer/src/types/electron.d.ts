@@ -226,6 +226,7 @@ declare global {
         move: (noteId: string, newFolderId: string | null) => Promise<void>;
         getMetadata: (noteId: string) => Promise<NoteMetadata>;
         updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
+        updateListPosition: (noteId: string, position: string | null) => Promise<void>;
         list: (
           sdId: string,
           folderId?: string | null,
