@@ -45,7 +45,19 @@ export interface EntireNoteSuggestionItem {
   noteTitle: string;
 }
 
-export type SuggestionItem = NoteSuggestionItem | HeadingSuggestionItem | EntireNoteSuggestionItem;
+export interface TaskSuggestionItem {
+  type: 'task';
+  id: string;
+  title: string;
+  slug: string; // e.g., "DEV-42"
+  projectName?: string;
+}
+
+export type SuggestionItem =
+  | NoteSuggestionItem
+  | HeadingSuggestionItem
+  | EntireNoteSuggestionItem
+  | TaskSuggestionItem;
 
 // State for autocomplete
 let suggestionPopup: HTMLElement | null = null;
@@ -54,6 +66,10 @@ let selectedIndex = 0;
 let currentQuery = '';
 let pendingNoteSelection: { noteId: string; noteTitle: string } | null = null;
 let suggestionProps: SuggestionProps<SuggestionItem> | null = null;
+// Guard: when true, onExit won't destroy the popup (a tap on the popup is in progress)
+let popupTapInProgress = false;
+// Set during touchmove when finger moves >8px — indicates scroll, not tap
+let popupTouchWasScroll = false;
 
 // Marker for heading mode (shows note title instead of ID)
 const HEADING_MODE_MARKER = '→';
@@ -79,6 +95,20 @@ export type HeadingInfo = { id: string; text: string; level: number };
 async function searchNotesForAutocomplete(query: string): Promise<NoteSuggestionItem[]> {
   try {
     const result = await swiftRequest<NoteSuggestionItem[]>('searchNotesForAutocomplete', {
+      query,
+    });
+    return result ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Search tasks for autocomplete (calls Swift, returns promise)
+ */
+async function searchTasksForAutocomplete(query: string): Promise<TaskSuggestionItem[]> {
+  try {
+    const result = await swiftRequest<TaskSuggestionItem[]>('searchTasksForAutocomplete', {
       query,
     });
     return result ?? [];
@@ -150,14 +180,19 @@ function findDoubleBracketMatch(config: { $position: ResolvedPos }): {
 }
 
 /**
- * Parse query to determine mode (note search vs heading search)
+ * Parse query to determine mode (note search, heading search, or task search)
  */
 function parseAutocompleteQuery(query: string): {
-  mode: 'note' | 'heading' | 'sameNoteHeading' | 'pendingHeading';
+  mode: 'note' | 'heading' | 'sameNoteHeading' | 'pendingHeading' | 'task';
   noteId?: string;
   noteTitle?: string;
   headingQuery: string;
 } {
+  // Check for task link prefix: [[T: or [[t:
+  if (/^[Tt]:/.test(query)) {
+    return { mode: 'task', headingQuery: query.substring(2) };
+  }
+
   // Check for pending heading mode (user selected note, now picking heading)
   const markerIndex = query.lastIndexOf(HEADING_MODE_MARKER);
   if (markerIndex !== -1 && pendingNoteSelection) {
@@ -216,7 +251,37 @@ function createPopup(): HTMLElement {
     overflow-y: auto;
     min-width: 250px;
     max-width: 350px;
+    -webkit-user-select: none;
+    user-select: none;
   `;
+  // Prevent taps on the popup from blurring the editor.
+  popup.addEventListener('mousedown', (e) => e.preventDefault());
+  // In WKWebView, tapping the popup causes editor blur → Suggestion onExit
+  // fires BEFORE the click/touchend handler. We set a flag on touchstart so
+  // onExit defers popup destruction, giving touchend a chance to fire.
+  // We also track touch position to distinguish taps from scrolls.
+  let touchStartY = 0;
+  popup.addEventListener('touchstart', (e) => {
+    popupTapInProgress = true;
+    touchStartY = e.touches[0]?.clientY ?? 0;
+    popupTouchWasScroll = false;
+  });
+  popup.addEventListener('touchmove', (e) => {
+    const dy = Math.abs((e.touches[0]?.clientY ?? 0) - touchStartY);
+    if (dy > 8) {
+      popupTouchWasScroll = true;
+    }
+  });
+  popup.addEventListener('touchend', () => {
+    // Clear the flag after a short delay to let item handlers fire first
+    setTimeout(() => {
+      popupTapInProgress = false;
+    }, 100);
+  });
+  popup.addEventListener('touchcancel', () => {
+    popupTapInProgress = false;
+    popupTouchWasScroll = false;
+  });
   document.body.appendChild(popup);
   suggestionPopup = popup;
   return popup;
@@ -252,9 +317,17 @@ function renderItems() {
   if (!suggestionPopup) return;
 
   if (suggestionItems.length === 0) {
+    const isTaskMode = /^[Tt]:/.test(currentQuery);
+    const emptyText = currentQuery
+      ? isTaskMode
+        ? 'No matching tasks'
+        : 'No matching notes'
+      : isTaskMode
+        ? 'Type to search tasks...'
+        : 'Type to search notes...';
     suggestionPopup.innerHTML = `
       <div style="padding: 12px 16px; color: var(--placeholder-color, #999); font-size: 14px;">
-        ${currentQuery ? 'No matching notes' : 'Type to search notes...'}
+        ${emptyText}
       </div>
     `;
     return;
@@ -292,6 +365,21 @@ function renderItems() {
             </div>
           </div>
         `;
+      } else if (item.type === 'task') {
+        return `
+          <div class="suggestion-item" data-index="${index}" style="
+            padding: 10px 16px;
+            cursor: pointer;
+            background: ${bgColor};
+            border-bottom: 1px solid var(--border-color, #e0e0e0);
+          ">
+            <div style="font-weight: 500; font-size: 15px; color: var(--text-color);">
+              <span style="font-family: monospace; font-size: 12px; color: var(--placeholder-color, #999); margin-right: 6px;">${escapeHtml(item.slug)}</span>
+              ${escapeHtml(item.title)}
+            </div>
+            ${item.projectName ? `<div style="font-size: 12px; color: var(--placeholder-color, #999); margin-top: 2px;">${escapeHtml(item.projectName)}</div>` : ''}
+          </div>
+        `;
       } else if (item.type === 'entireNote') {
         return `
           <div class="suggestion-item" data-index="${index}" style="
@@ -310,9 +398,26 @@ function renderItems() {
     })
     .join('');
 
-  // Add click handlers
+  // Add tap/click handlers.
+  // We use both touchend (for iOS, since preventDefault on touchstart suppresses click)
+  // and click (for desktop/fallback).
   suggestionPopup.querySelectorAll('.suggestion-item').forEach((el) => {
+    let touchHandled = false;
+    el.addEventListener('touchend', (e) => {
+      if (popupTouchWasScroll) {
+        // Finger moved — this was a scroll, not a tap
+        return;
+      }
+      e.preventDefault();
+      touchHandled = true;
+      const index = parseInt((e.currentTarget as HTMLElement).dataset.index || '0', 10);
+      selectItem(index);
+    });
     el.addEventListener('click', (e) => {
+      if (touchHandled) {
+        touchHandled = false;
+        return;
+      }
       const index = parseInt((e.currentTarget as HTMLElement).dataset.index || '0', 10);
       selectItem(index);
     });
@@ -345,8 +450,10 @@ function handleItemSelect(
             .deleteRange({ from: range.from, to: range.to })
             .insertContent(`[[${item.id}|${item.title}]]`)
             .run();
+          hidePopup();
         } else {
           // Multiple headings - enter heading mode with title displayed
+          // Don't hide popup — it will update to show headings
           pendingNoteSelection = { noteId: item.id, noteTitle: item.title };
           // Cache the title for later use
           cacheNoteTitle(item.id, item.title);
@@ -367,6 +474,7 @@ function handleItemSelect(
           .deleteRange({ from: range.from, to: range.to })
           .insertContent(`[[${item.id}|${item.title}]]`)
           .run();
+        hidePopup();
       }
     })();
   } else if (item.type === 'heading') {
@@ -401,6 +509,17 @@ function handleItemSelect(
         .insertContent(`[[${noteId}#${item.id}|${noteTitle}]]`)
         .run();
     }
+    hidePopup();
+  } else if (item.type === 'task') {
+    // Task selected: insert [[T:taskId|title]]
+    pendingNoteSelection = null;
+    editor
+      .chain()
+      .focus()
+      .deleteRange({ from: range.from, to: range.to })
+      .insertContent(`[[T:${item.id}|${item.title}]]`)
+      .run();
+    hidePopup();
   } else {
     // "Link to entire note" selected
     // Get the note ID and title from pending selection or from the item
@@ -414,6 +533,7 @@ function handleItemSelect(
       .deleteRange({ from: range.from, to: range.to })
       .insertContent(`[[${noteId}|${noteTitle}]]`)
       .run();
+    hidePopup();
   }
 }
 
@@ -534,6 +654,10 @@ function createLinkSuggestion(): Partial<SuggestionOptions<SuggestionItem>> {
           }
 
           return result;
+        } else if (parsed.mode === 'task') {
+          // Task mode: search for tasks
+          const tasks = await searchTasksForAutocomplete(parsed.headingQuery);
+          return tasks.slice(0, 10);
         } else {
           // Note mode: search for notes
           const notes = await searchNotesForAutocomplete(parsed.headingQuery);
@@ -598,6 +722,12 @@ function createLinkSuggestion(): Partial<SuggestionOptions<SuggestionItem>> {
         },
 
         onExit: () => {
+          // In WKWebView, tapping the popup causes editor blur → onExit fires
+          // BEFORE the touchend/click handler. If a tap is in progress, defer
+          // the cleanup so the tap handler can still fire and select an item.
+          if (popupTapInProgress) {
+            return;
+          }
           hidePopup();
         },
       };

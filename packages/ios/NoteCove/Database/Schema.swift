@@ -5,7 +5,7 @@ import GRDB
 
 /// Database schema version
 /// Matches desktop schema for compatibility
-let schemaVersion = 13
+let schemaVersion = 14
 
 // MARK: - Note Record
 
@@ -22,6 +22,7 @@ struct NoteRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var pinned: Bool
     var contentPreview: String
     var contentText: String
+    var headingsJson: String?
 
     static let databaseTableName = "notes"
 
@@ -32,12 +33,14 @@ struct NoteRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case created, modified, deleted, pinned
         case contentPreview = "content_preview"
         case contentText = "content_text"
+        case headingsJson = "headings_json"
     }
 
     enum Columns: String, ColumnExpression {
         case id, title, sdId = "sd_id", folderId = "folder_id"
         case created, modified, deleted, pinned
         case contentPreview = "content_preview", contentText = "content_text"
+        case headingsJson = "headings_json"
     }
 }
 
@@ -573,26 +576,105 @@ struct ProjectsSyncStateRecord: Codable, FetchableRecord, PersistableRecord {
     }
 }
 
-// MARK: - Comment Record (Stub)
+// MARK: - Comment Thread Record
 
-/// Comment record (stub - comments not yet fully implemented in iOS)
-struct CommentRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+/// Comment thread cache entry (matches desktop schema)
+struct CommentThreadRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var id: String
-    var authorProfileId: String
+    var noteId: String
+    var anchorStart: Data
+    var anchorEnd: Data
+    var originalText: String
+    var authorId: String
+    var authorName: String
+    var authorHandle: String
     var content: String
     var created: Int64
+    var modified: Int64
+    var resolved: Bool
+    var resolvedBy: String?
+    var resolvedAt: Int64?
 
     static let databaseTableName = "comment_threads"
 
     enum CodingKeys: String, CodingKey {
         case id
-        case authorProfileId = "author_profile_id"
-        case content
+        case noteId = "note_id"
+        case anchorStart = "anchor_start"
+        case anchorEnd = "anchor_end"
+        case originalText = "original_text"
+        case authorId = "author_id"
+        case authorName = "author_name"
+        case authorHandle = "author_handle"
+        case content, created, modified, resolved
+        case resolvedBy = "resolved_by"
+        case resolvedAt = "resolved_at"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, noteId = "note_id"
+        case anchorStart = "anchor_start", anchorEnd = "anchor_end"
+        case originalText = "original_text"
+        case authorId = "author_id", authorName = "author_name", authorHandle = "author_handle"
+        case content, created, modified, resolved
+        case resolvedBy = "resolved_by", resolvedAt = "resolved_at"
+    }
+}
+
+// MARK: - Comment Reply Record
+
+/// Comment reply cache entry (matches desktop schema)
+struct CommentReplyRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String
+    var threadId: String
+    var authorId: String
+    var authorName: String
+    var authorHandle: String
+    var content: String
+    var created: Int64
+    var modified: Int64
+
+    static let databaseTableName = "comment_replies"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case threadId = "thread_id"
+        case authorId = "author_id"
+        case authorName = "author_name"
+        case authorHandle = "author_handle"
+        case content, created, modified
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, threadId = "thread_id"
+        case authorId = "author_id", authorName = "author_name", authorHandle = "author_handle"
+        case content, created, modified
+    }
+}
+
+// MARK: - Task Relationship Record
+
+/// Task relationship cache entry (matches desktop schema)
+struct TaskRelationshipRecord: Codable, FetchableRecord, PersistableRecord {
+    var taskId: String
+    var relatedTaskId: String
+    var relationshipType: String
+    var created: Int64
+
+    static let databaseTableName = "task_relationships"
+
+    enum CodingKeys: String, CodingKey {
+        case taskId = "task_id"
+        case relatedTaskId = "related_task_id"
+        case relationshipType = "relationship_type"
         case created
     }
 
     enum Columns: String, ColumnExpression {
-        case id, authorProfileId = "author_profile_id", content, created
+        case taskId = "task_id"
+        case relatedTaskId = "related_task_id"
+        case relationshipType = "relationship_type"
+        case created
     }
 }
 

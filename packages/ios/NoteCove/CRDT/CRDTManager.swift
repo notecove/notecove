@@ -94,6 +94,7 @@ struct NoteInfo: Identifiable {
     let modifiedAt: Date
     let deleted: Bool
     let pinned: Bool
+    let headingsJson: String?
 }
 
 /// Heading information for link autocomplete

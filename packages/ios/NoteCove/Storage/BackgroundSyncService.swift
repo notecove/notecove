@@ -561,7 +561,8 @@ final class BackgroundSyncService: ObservableObject {
             deleted: noteInfo.deleted,
             pinned: noteInfo.pinned,
             contentPreview: noteInfo.preview,
-            contentText: noteInfo.preview  // For now, just use preview as full text
+            contentText: noteInfo.preview,  // For now, just use preview as full text
+            headingsJson: noteInfo.headingsJson
         )
 
         // Upsert to database

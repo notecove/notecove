@@ -282,6 +282,9 @@ extension CRDTManager {
             print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to save sync state for \(noteId): \(error)")
         }
 
+        // Extract headings while the doc is still open
+        let headingsJson = extractHeadingsJson(noteId: noteId)
+
         // Update note metadata
         let noteRecord = NoteRecord(
             id: noteId,
@@ -293,7 +296,8 @@ extension CRDTManager {
             deleted: deleted,
             pinned: pinned,
             contentPreview: preview,
-            contentText: preview
+            contentText: preview,
+            headingsJson: headingsJson
         )
 
         do {
@@ -379,7 +383,8 @@ extension CRDTManager {
             deleted: deleted,
             pinned: pinned,
             contentPreview: preview,
-            contentText: preview
+            contentText: preview,
+            headingsJson: nil  // Tasks don't use heading autocomplete
         )
 
         do {
@@ -537,6 +542,9 @@ extension CRDTManager {
         let folderId = dict["folderId"] as? String
         print("[CRDTManager] loadNoteInfo(\(noteId)): metadata extracted, title='\(title)'")
 
+        // Extract headings while the doc is open (no additional CRDT replay cost)
+        let headingsJson = extractHeadingsJson(noteId: noteId)
+
         // Save snapshot before closing if requested (and note is not open in editor)
         if saveSnapshot && NoteEditorBridge.shared.currentNoteId != noteId {
             print("[CRDTManager] loadNoteInfo(\(noteId)): saving snapshot...")
@@ -557,7 +565,8 @@ extension CRDTManager {
             createdAt: Date(timeIntervalSince1970: created / 1000),
             modifiedAt: Date(timeIntervalSince1970: modified / 1000),
             deleted: deleted,
-            pinned: pinned
+            pinned: pinned,
+            headingsJson: headingsJson
         )
     }
 
@@ -746,7 +755,7 @@ extension CRDTManager {
             bridge.invokeMethod("closeNote", withArguments: [noteId])
         }
 
-        // Update database
+        // Update database (preserve existing headings)
         try dbManager.upsertNote(NoteRecord(
             id: note.id,
             title: note.title,
@@ -757,7 +766,8 @@ extension CRDTManager {
             deleted: note.deleted,
             pinned: newPinned,
             contentPreview: note.contentPreview,
-            contentText: note.contentText
+            contentText: note.contentText,
+            headingsJson: note.headingsJson
         ))
 
         // Post notification for UI update

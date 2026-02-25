@@ -410,7 +410,8 @@ extension CRDTManager {
                 deleted: noteInfo.deleted,
                 pinned: noteInfo.pinned,
                 contentPreview: noteInfo.preview,
-                contentText: noteInfo.preview
+                contentText: noteInfo.preview,
+                headingsJson: noteInfo.headingsJson
             )
             try DatabaseManager.shared.upsertNote(record)
             print("[CRDTManager] Created new note and synced to database: \(noteId)")
@@ -670,8 +671,49 @@ extension CRDTManager {
         print("[CRDTManager] Moved note \(noteId) to folder: \(folderId ?? "All Notes")")
     }
 
+    /// Extract headings JSON from an already-open note in the bridge
+    /// Does NOT load/close the note — caller must ensure it's already open
+    /// Returns nil if extraction fails (non-fatal)
+    func extractHeadingsJson(noteId: String) -> String? {
+        guard let bridge = bridge else { return nil }
+
+        guard let result = bridge.invokeMethod("extractHeadings", withArguments: [noteId]) else {
+            return nil
+        }
+
+        if let exception = jsContext?.exception {
+            jsContext?.exception = nil
+            print("[CRDTManager] extractHeadingsJson: JS exception: \(exception)")
+            return nil
+        }
+
+        guard result.isArray, let array = result.toArray() else {
+            return nil
+        }
+
+        // Serialize to JSON string
+        var headings: [[String: Any]] = []
+        for item in array {
+            guard let dict = item as? [String: Any],
+                  let headingId = dict["id"] as? String,
+                  let text = dict["text"] as? String,
+                  let level = dict["level"] as? Int else {
+                continue
+            }
+            headings.append(["id": headingId, "text": text, "level": level])
+        }
+
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: headings),
+              let jsonString = String(data: jsonData, encoding: .utf8) else {
+            return nil
+        }
+
+        return jsonString
+    }
+
     /// Extract headings from a note for link autocomplete
     /// Note: Loads and closes the note if not already open
+    /// Internal: used during sync paths only, not from Views (see ADR/architecture/data-flow.md)
     /// - Parameter noteId: The note ID
     /// - Returns: Array of HeadingInfo objects
     func extractHeadings(noteId: String) throws -> [HeadingInfo] {

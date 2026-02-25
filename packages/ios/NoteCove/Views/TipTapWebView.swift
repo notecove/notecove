@@ -349,6 +349,14 @@ struct TipTapWebView: UIViewRepresentable {
                 let query = body["query"] as? String ?? ""
                 handleSearchNotesForAutocomplete(query: query, requestId: requestId)
 
+            case "searchTasksForAutocomplete":
+                guard let requestId = body["requestId"] as? String else {
+                    print("[TipTapWebView] searchTasksForAutocomplete: missing requestId")
+                    return
+                }
+                let query = body["query"] as? String ?? ""
+                handleSearchTasksForAutocomplete(query: query, requestId: requestId)
+
             case "getHeadingsForNote":
                 guard let noteId = body["noteId"] as? String,
                       let requestId = body["requestId"] as? String else {
@@ -695,58 +703,65 @@ struct TipTapWebView: UIViewRepresentable {
             }
         }
 
-        /// Handle request for heading text (for displaying in links)
-        private func handleHeadingTextRequest(noteId: String, headingId: String) {
-            do {
-                // Get headings from CRDT document
-                let headings = try CRDTManager.shared.extractHeadings(noteId: noteId)
+        /// Get headings for a note, trying DB first, falling back to CRDT extraction.
+        /// When CRDT fallback is used, the result is cached to DB for future fast access.
+        /// This handles the case where existing notes don't yet have headings_json populated.
+        ///
+        /// Distinguishes between NULL (never populated → needs CRDT fallback) and "[]"
+        /// (populated, genuinely no headings → no fallback needed).
+        private func getHeadingsWithFallback(noteId: String) -> [HeadingInfo] {
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else { return [] }
 
-                // Find the specific heading
-                if let heading = headings.first(where: { $0.id == headingId }) {
-                    // Escape the text for JavaScript
-                    let escapedText = heading.text
-                        .replacingOccurrences(of: "\\", with: "\\\\")
-                        .replacingOccurrences(of: "'", with: "\\'")
-                        .replacingOccurrences(of: "\n", with: "\\n")
-                    callJS("NoteCoveEditor.setHeadingText('\(noteId)', '\(headingId)', '\(escapedText)')")
-                } else {
-                    // Heading not found - send null
-                    callJS("NoteCoveEditor.setHeadingText('\(noteId)', '\(headingId)', null)")
-                }
-            } catch {
-                print("[TipTapWebView] Error looking up heading text: \(error)")
-                // Send null on error
+            // If headings_json is populated (non-NULL), trust the DB value — even if empty
+            if let hasJson = try? dbManager.hasHeadingsJson(noteId: noteId), hasJson {
+                return (try? dbManager.getHeadingsForNote(id: noteId)) ?? []
+            }
+
+            // headings_json is NULL — fall back to full CRDT extraction (loads from disk).
+            // This is slow (O(edit history)) but only happens once per note; the result
+            // is cached to DB so subsequent calls are instant.
+            let headings = (try? CRDTManager.shared.extractHeadings(noteId: noteId)) ?? []
+
+            // Cache to DB (even if empty — "[]" means "no headings", distinct from NULL)
+            let headingsJSON: [[String: Any]] = headings.map { h in
+                ["id": h.id, "text": h.text, "level": h.level]
+            }
+            if let jsonData = try? JSONSerialization.data(withJSONObject: headingsJSON),
+               let jsonString = String(data: jsonData, encoding: .utf8) {
+                try? dbManager.upsertNoteHeadings(noteId: noteId, headingsJson: jsonString)
+            }
+
+            return headings
+        }
+
+        /// Handle request for heading text (for displaying in links)
+        /// Reads from DB cache (ADR/architecture/data-flow.md)
+        private func handleHeadingTextRequest(noteId: String, headingId: String) {
+            let headings = getHeadingsWithFallback(noteId: noteId)
+            if let heading = headings.first(where: { $0.id == headingId }) {
+                let escapedText = heading.text
+                    .replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "'", with: "\\'")
+                    .replacingOccurrences(of: "\n", with: "\\n")
+                callJS("NoteCoveEditor.setHeadingText('\(noteId)', '\(headingId)', '\(escapedText)')")
+            } else {
                 callJS("NoteCoveEditor.setHeadingText('\(noteId)', '\(headingId)', null)")
             }
         }
 
         /// Handle request to get headings for link selection (to enter heading mode or insert directly)
+        /// Reads from DB cache (ADR/architecture/data-flow.md)
         private func handleGetHeadingsForLinkSelection(noteId: String) {
-            do {
-                // Get headings from CRDT document
-                let headings = try CRDTManager.shared.extractHeadings(noteId: noteId)
+            let headings = getHeadingsWithFallback(noteId: noteId)
+            let headingsJSON: [[String: Any]] = headings.map { heading in
+                ["id": heading.id, "text": heading.text, "level": heading.level]
+            }
 
-                // Convert to JS array format
-                var headingsJSON: [[String: Any]] = []
-                for heading in headings {
-                    headingsJSON.append([
-                        "id": heading.id,
-                        "text": heading.text,
-                        "level": heading.level
-                    ])
-                }
-
-                // Serialize and send to JS
-                if let jsonData = try? JSONSerialization.data(withJSONObject: headingsJSON),
-                   let jsonString = String(data: jsonData, encoding: .utf8) {
-                    callJS("NoteCoveEditor.setHeadingSuggestions(\(jsonString))")
-                } else {
-                    // On serialization error, send empty array (will insert note link directly)
-                    callJS("NoteCoveEditor.setHeadingSuggestions([])")
-                }
-            } catch {
-                print("[TipTapWebView] Error getting headings for link selection: \(error)")
-                // On error, send empty array (will insert note link directly)
+            if let jsonData = try? JSONSerialization.data(withJSONObject: headingsJSON),
+               let jsonString = String(data: jsonData, encoding: .utf8) {
+                callJS("NoteCoveEditor.setHeadingSuggestions(\(jsonString))")
+            } else {
                 callJS("NoteCoveEditor.setHeadingSuggestions([])")
             }
         }
@@ -812,31 +827,77 @@ struct TipTapWebView: UIViewRepresentable {
             }
         }
 
-        /// Handle promise-based heading fetch for autocomplete
-        private func handleGetHeadingsForNote(noteId: String, requestId: String) {
-            do {
-                // Get headings from CRDT document
-                let headings = try CRDTManager.shared.extractHeadings(noteId: noteId)
+        /// Handle task search for autocomplete ([[T: trigger)
+        private func handleSearchTasksForAutocomplete(query: String, requestId: String) {
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+                return
+            }
 
-                // Convert to JS array format
-                var headingsJSON: [[String: Any]] = []
-                for heading in headings {
-                    headingsJSON.append([
-                        "id": heading.id,
-                        "text": heading.text,
-                        "level": heading.level
-                    ])
+            do {
+                let allTasks = try dbManager.getAllTasks()
+                let lowerQuery = query.lowercased()
+
+                let filtered: [TaskRecord]
+                if query.isEmpty {
+                    filtered = Array(allTasks.prefix(10))
+                } else {
+                    filtered = allTasks.filter { task in
+                        task.title.lowercased().contains(lowerQuery) ||
+                        task.slugShort.lowercased().contains(lowerQuery)
+                    }
                 }
 
-                // Resolve the promise with results
-                if let jsonData = try? JSONSerialization.data(withJSONObject: headingsJSON),
+                // Look up project names for display
+                let projectNames: [String: String] = {
+                    var names: [String: String] = [:]
+                    let projectIds = Set(filtered.map { $0.projectId })
+                    for pid in projectIds {
+                        if let proj = try? dbManager.getProject(id: pid) {
+                            names[pid] = proj.name
+                        }
+                    }
+                    return names
+                }()
+
+                let results = filtered.prefix(10).map { task -> [String: Any] in
+                    var result: [String: Any] = [
+                        "type": "task",
+                        "id": task.id,
+                        "title": task.title,
+                        "slug": task.slugShort
+                    ]
+                    if let name = projectNames[task.projectId] {
+                        result["projectName"] = name
+                    }
+                    return result
+                }
+
+                if let jsonData = try? JSONSerialization.data(withJSONObject: results),
                    let jsonString = String(data: jsonData, encoding: .utf8) {
                     callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(jsonString))")
                 } else {
                     callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
                 }
             } catch {
-                print("[TipTapWebView] Error getting headings for note: \(error)")
+                print("[TipTapWebView] Error searching tasks: \(error)")
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+            }
+        }
+
+        /// Handle promise-based heading fetch for autocomplete
+        /// Reads from DB cache (ADR/architecture/data-flow.md)
+        private func handleGetHeadingsForNote(noteId: String, requestId: String) {
+            let headings = getHeadingsWithFallback(noteId: noteId)
+            let headingsJSON: [[String: Any]] = headings.map { heading in
+                ["id": heading.id, "text": heading.text, "level": heading.level]
+            }
+
+            if let jsonData = try? JSONSerialization.data(withJSONObject: headingsJSON),
+               let jsonString = String(data: jsonData, encoding: .utf8) {
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(jsonString))")
+            } else {
                 callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
             }
         }
@@ -988,77 +1049,44 @@ struct TipTapWebView: UIViewRepresentable {
             }
         }
 
+        /// Reads from DB cache (ADR/architecture/data-flow.md)
         private func handleSearchHeadingsForLink(noteId: String, sameNote: Bool) {
-            // Extract headings from the note's Yjs document
-            // For now, we'll use a simple approach: parse the note's content for headings
+            let headings = getHeadingsWithFallback(noteId: noteId)
 
-            do {
-                // Get headings from CRDT document
-                let headings = try CRDTManager.shared.extractHeadings(noteId: noteId)
-
-                // Get note title if needed
-                var noteTitle = ""
-                if !sameNote {
-                    let dbManager = DatabaseManager.shared
-                    if dbManager.isInitialized,
-                       let noteRecord = try dbManager.fetchNote(id: noteId) {
-                        noteTitle = noteRecord.title
-                    }
+            var noteTitle = ""
+            if !sameNote {
+                let dbManager = DatabaseManager.shared
+                if let noteRecord = try? dbManager.fetchNote(id: noteId) {
+                    noteTitle = noteRecord.title
                 }
+            }
 
-                // Convert to JS format
-                var results: [[String: Any]] = []
+            var results: [[String: Any]] = []
 
-                // If not same note, add "Entire Note" option first
-                if !sameNote {
-                    results.append([
-                        "type": "entireNote",
-                        "id": noteId,
-                        "noteTitle": noteTitle
-                    ])
-                }
+            if !sameNote {
+                results.append([
+                    "type": "entireNote",
+                    "id": noteId,
+                    "noteTitle": noteTitle
+                ])
+            }
 
-                // Add headings
-                for heading in headings {
-                    results.append([
-                        "type": "heading",
-                        "id": heading.id,
-                        "text": heading.text,
-                        "level": heading.level,
-                        "noteId": noteId,
-                        "noteTitle": noteTitle
-                    ])
-                }
+            for heading in headings {
+                results.append([
+                    "type": "heading",
+                    "id": heading.id,
+                    "text": heading.text,
+                    "level": heading.level,
+                    "noteId": noteId,
+                    "noteTitle": noteTitle
+                ])
+            }
 
-                // Send results to JS
-                if let jsonData = try? JSONSerialization.data(withJSONObject: results),
-                   let jsonString = String(data: jsonData, encoding: .utf8) {
-                    callJS("NoteCoveEditor.setHeadingSuggestions(\(jsonString))")
-                } else {
-                    callJS("NoteCoveEditor.setHeadingSuggestions([])")
-                }
-            } catch {
-                print("[TipTapWebView] Error extracting headings: \(error)")
-                // If we can't get headings, at least return the entire note option
-                if !sameNote {
-                    let dbManager = DatabaseManager.shared
-                    var noteTitle = ""
-                    if dbManager.isInitialized,
-                       let noteRecord = try? dbManager.fetchNote(id: noteId) {
-                        noteTitle = noteRecord.title
-                    }
-                    let result = [[
-                        "type": "entireNote",
-                        "id": noteId,
-                        "noteTitle": noteTitle
-                    ]]
-                    if let jsonData = try? JSONSerialization.data(withJSONObject: result),
-                       let jsonString = String(data: jsonData, encoding: .utf8) {
-                        callJS("NoteCoveEditor.setHeadingSuggestions(\(jsonString))")
-                    }
-                } else {
-                    callJS("NoteCoveEditor.setHeadingSuggestions([])")
-                }
+            if let jsonData = try? JSONSerialization.data(withJSONObject: results),
+               let jsonString = String(data: jsonData, encoding: .utf8) {
+                callJS("NoteCoveEditor.setHeadingSuggestions(\(jsonString))")
+            } else {
+                callJS("NoteCoveEditor.setHeadingSuggestions([])")
             }
         }
 

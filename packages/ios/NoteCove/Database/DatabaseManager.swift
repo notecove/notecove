@@ -16,7 +16,7 @@ enum DatabaseError: Error, LocalizedError {
 /// Database manager for NoteCove
 /// Wraps GRDB database operations and provides typed access to records
 @MainActor
-final class DatabaseManager: ObservableObject {
+final class DatabaseManager: ObservableObject { // swiftlint:disable:this type_body_length
     /// Shared instance for the app
     static let shared = DatabaseManager()
 
@@ -127,6 +127,18 @@ final class DatabaseManager: ObservableObject {
         // Migration 11: Add purged column to projects table
         migrator.registerMigration("v11_project_purged") { db in
             try self.addProjectPurgedColumn(in: db)
+        }
+
+        // Migration 12: Add description column to projects (missing from some v4 DBs)
+        migrator.registerMigration("v12_project_description") { db in
+            let cols = try db.columns(in: "projects")
+            guard !cols.contains(where: { $0.name == "description" }) else { return }
+            try db.execute(sql: "ALTER TABLE projects ADD COLUMN description TEXT")
+        }
+
+        // Migration 13: Data flow ADR compliance — cache headings, comments, and task relationships in DB
+        migrator.registerMigration("v13_data_flow_caching") { db in
+            try self.createDataFlowCacheTables(in: db)
         }
 
         try migrator.migrate(dbPool)
@@ -608,6 +620,73 @@ final class DatabaseManager: ObservableObject {
             ALTER TABLE projects ADD COLUMN purged INTEGER NOT NULL DEFAULT 0
         """)
         NSLog("🔄 [DatabaseManager] Migration v11: Added purged column to projects table")
+    }
+
+    /// Migration v13: Data flow ADR compliance
+    /// Adds headings_json to notes, full comment tables, and task_relationships table
+    /// See ADR/architecture/data-flow.md
+    nonisolated private func createDataFlowCacheTables(in db: Database) throws {
+        // 1. Add headings_json column to notes
+        try db.execute(sql: "ALTER TABLE notes ADD COLUMN headings_json TEXT")
+
+        // 2. Drop stub comment_threads table and recreate with full schema matching desktop
+        try db.execute(sql: "DROP TABLE IF EXISTS comment_threads")
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS comment_threads (
+                id TEXT PRIMARY KEY,
+                note_id TEXT NOT NULL,
+                anchor_start BLOB NOT NULL,
+                anchor_end BLOB NOT NULL,
+                original_text TEXT NOT NULL,
+                author_id TEXT NOT NULL,
+                author_name TEXT NOT NULL,
+                author_handle TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created INTEGER NOT NULL,
+                modified INTEGER NOT NULL,
+                resolved INTEGER NOT NULL DEFAULT 0,
+                resolved_by TEXT,
+                resolved_at INTEGER,
+                FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_comment_threads_note_id ON comment_threads(note_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_comment_threads_resolved ON comment_threads(resolved)")
+
+        // 3. Create comment_replies table matching desktop
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS comment_replies (
+                id TEXT PRIMARY KEY,
+                thread_id TEXT NOT NULL,
+                author_id TEXT NOT NULL,
+                author_name TEXT NOT NULL,
+                author_handle TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created INTEGER NOT NULL,
+                modified INTEGER NOT NULL,
+                FOREIGN KEY (thread_id) REFERENCES comment_threads(id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_comment_replies_thread_id ON comment_replies(thread_id)")
+
+        // 4. Create task_relationships table matching desktop
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS task_relationships (
+                task_id TEXT NOT NULL,
+                related_task_id TEXT NOT NULL,
+                relationship_type TEXT NOT NULL CHECK (relationship_type IN ('blocks', 'discovered_from')),
+                created INTEGER NOT NULL,
+                PRIMARY KEY (task_id, related_task_id, relationship_type)
+            )
+        """)
+        try db.execute(sql: """
+            CREATE INDEX IF NOT EXISTS idx_task_relationships_related_task_id ON task_relationships(related_task_id)
+        """)
+        try db.execute(sql: """
+            CREATE INDEX IF NOT EXISTS idx_task_relationships_type ON task_relationships(relationship_type)
+        """)
+
+        NSLog("🔄 [DatabaseManager] Migration v13: Added headings_json, comment tables, task_relationships")
     }
 
     // MARK: - Note Operations
@@ -1883,30 +1962,163 @@ final class DatabaseManager: ObservableObject {
         }
     }
 
-    /// Get blocker tasks (requires relationship data from CRDT)
-    /// Currently returns empty - relationship details need to be fetched from CRDT
-    func getBlockerTasks(taskId: String) throws -> [TaskRecord] {
-        // TODO: Fetch relationship details from CRDT
-        // For now, return empty array
-        return []
+    /// Get blocker task IDs from task_relationships table
+    func getBlockerTaskIds(taskId: String) throws -> [String] {
+        try pool.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT related_task_id FROM task_relationships
+                WHERE task_id = ? AND relationship_type = 'blocks'
+            """, arguments: [taskId])
+        }
     }
 
-    /// Get discovered-from tasks (requires relationship data from CRDT)
-    /// Currently returns empty - relationship details need to be fetched from CRDT
-    func getDiscoveredFromTasks(taskId: String) throws -> [TaskRecord] {
-        // TODO: Fetch relationship details from CRDT
-        // For now, return empty array
-        return []
+    /// Get discovered-from task IDs from task_relationships table
+    func getDiscoveredFromTaskIds(taskId: String) throws -> [String] {
+        try pool.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT related_task_id FROM task_relationships
+                WHERE task_id = ? AND relationship_type = 'discovered_from'
+            """, arguments: [taskId])
+        }
+    }
+
+    /// Get both blocker and discovered-from task IDs
+    func getTaskRelationships(taskId: String) throws -> (blockerIds: [String], discoveredFromIds: [String]) {
+        let blockers = try getBlockerTaskIds(taskId: taskId)
+        let discoveredFrom = try getDiscoveredFromTaskIds(taskId: taskId)
+        return (blockerIds: blockers, discoveredFromIds: discoveredFrom)
+    }
+
+    /// Sync task relationships from CRDT — clear and reinsert
+    func syncTaskRelationships(taskId: String, blockerIds: [String], discoveredFromIds: [String]) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM task_relationships WHERE task_id = ?", arguments: [taskId])
+            for blockerId in blockerIds {
+                try db.execute(sql: """
+                    INSERT OR IGNORE INTO task_relationships (task_id, related_task_id, relationship_type, created)
+                    VALUES (?, ?, 'blocks', ?)
+                """, arguments: [taskId, blockerId, now])
+            }
+            for discoveredId in discoveredFromIds {
+                try db.execute(sql: """
+                    INSERT OR IGNORE INTO task_relationships (task_id, related_task_id, relationship_type, created)
+                    VALUES (?, ?, 'discovered_from', ?)
+                """, arguments: [taskId, discoveredId, now])
+            }
+        }
     }
 
     // MARK: - Comments
 
-    /// Get comments for a note/task (requires comment implementation)
-    /// Currently returns empty - comments not yet implemented in iOS
-    func getComments(noteId: String) throws -> [CommentRecord] {
-        // TODO: Implement comments in iOS database
-        // For now, return empty array
-        return []
+    /// Get comment threads for a note/task
+    func getCommentThreads(noteId: String) throws -> [CommentThreadRecord] {
+        try pool.read { db in
+            try CommentThreadRecord
+                .filter(CommentThreadRecord.Columns.noteId == noteId)
+                .order(CommentThreadRecord.Columns.created.asc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Get replies for a comment thread
+    func getCommentReplies(threadId: String) throws -> [CommentReplyRecord] {
+        try pool.read { db in
+            try CommentReplyRecord
+                .filter(CommentReplyRecord.Columns.threadId == threadId)
+                .order(CommentReplyRecord.Columns.created.asc)
+                .fetchAll(db)
+        }
+    }
+
+    /// Get comment count for a note/task
+    func getCommentCount(noteId: String) throws -> Int {
+        try pool.read { db in
+            try Int.fetchOne(db, sql: """
+                SELECT COUNT(*) FROM comment_threads WHERE note_id = ?
+            """, arguments: [noteId]) ?? 0
+        }
+    }
+
+    /// Upsert a comment thread
+    func upsertCommentThread(_ record: CommentThreadRecord) throws {
+        try pool.write { db in
+            try record.save(db)
+        }
+    }
+
+    /// Delete a comment thread by ID (cascades to replies)
+    func deleteCommentThread(id: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM comment_threads WHERE id = ?", arguments: [id])
+        }
+    }
+
+    /// Delete all comment threads for a note (for sync refresh)
+    func deleteCommentThreadsForNote(noteId: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM comment_threads WHERE note_id = ?", arguments: [noteId])
+        }
+    }
+
+    /// Upsert a comment reply
+    func upsertCommentReply(_ record: CommentReplyRecord) throws {
+        try pool.write { db in
+            try record.save(db)
+        }
+    }
+
+    /// Delete all replies for a thread
+    func deleteCommentRepliesForThread(threadId: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM comment_replies WHERE thread_id = ?", arguments: [threadId])
+        }
+    }
+
+    // MARK: - Note Headings Cache
+
+    /// Get headings for a note from the cached headings_json column
+    func getHeadingsForNote(id: String) throws -> [HeadingInfo] {
+        try pool.read { db in
+            guard let jsonString = try String.fetchOne(db, sql: """
+                SELECT headings_json FROM notes WHERE id = ?
+            """, arguments: [id]) else {
+                return []
+            }
+            guard let data = jsonString.data(using: .utf8),
+                  let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                return []
+            }
+            return array.compactMap { dict in
+                guard let headingId = dict["id"] as? String,
+                      let text = dict["text"] as? String,
+                      let level = dict["level"] as? Int else {
+                    return nil
+                }
+                return HeadingInfo(id: headingId, text: text, level: level)
+            }
+        }
+    }
+
+    /// Check whether headings_json has been populated (non-NULL) for a note.
+    /// Returns true if the column has any value (including "[]"), false if NULL or note not found.
+    func hasHeadingsJson(noteId: String) throws -> Bool {
+        try pool.read { db in
+            let count = try Int.fetchOne(db, sql: """
+                SELECT COUNT(*) FROM notes WHERE id = ? AND headings_json IS NOT NULL
+            """, arguments: [noteId]) ?? 0
+            return count > 0
+        }
+    }
+
+    /// Update just the headings_json for a note (lightweight, no full upsert needed)
+    func upsertNoteHeadings(noteId: String, headingsJson: String?) throws {
+        try pool.write { db in
+            try db.execute(
+                sql: "UPDATE notes SET headings_json = ? WHERE id = ?",
+                arguments: [headingsJson, noteId]
+            )
+        }
     }
 
     // MARK: - Projects Sync State
