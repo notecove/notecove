@@ -1,6 +1,6 @@
 # iOS Data Flow ADR Fixes
 
-**Overall Progress:** `95%` (remaining: manual testing)
+**Overall Progress:** `100%` — COMPLETE
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -84,7 +84,7 @@ Organized by data type for faster feedback loops — each type is fully implemen
 - [x] 🟩 **Step 13: Switch relationship reads to DB**
   - [x] 🟩 `TaskDetailView.loadRelationshipsFromCRDT()` → renamed to `loadRelationships()`, reads from `DatabaseManager.getBlockerTaskIds/getDiscoveredFromTaskIds`
 
-### Part D: Cleanup & Final Verification — COMPLETE (code), PENDING (manual testing)
+### Part D: Cleanup & Final Verification — COMPLETE
 
 - [x] 🟩 **Step 14: Verify no CRDT reads from Views**
   - [x] 🟩 `CRDTManager.extractHeadings` — only in `getHeadingsWithFallback` (intentional fallback for pre-migration notes, self-healing)
@@ -92,13 +92,13 @@ Organized by data type for faster feedback loops — each type is fully implemen
   - [x] 🟩 `CRDTManager.getTaskRelationships` — only in sync paths (syncTaskRelationshipsToDatabase)
   - [x] 🟩 Internal sync methods already have comments referencing ADR
 - [x] 🟩 **Step 15: iOS build passes** (`xcodebuild` clean build)
-- [ ] 🟥 **Step 15 (cont): Manual testing**
-  - [ ] 🟥 Manual: autocomplete on long-history note is fast
-  - [ ] 🟥 Manual: comments display correctly in CommentPanelView
-  - [ ] 🟥 Manual: add/resolve/delete comments works
-  - [ ] 🟥 Manual: task relationships display correctly in TaskDetailView
-  - [ ] 🟥 Manual: add/remove blockers works
-  - [ ] 🟥 Manual: comment count badge on TaskDetailView correct
+- [x] 🟩 **Step 15 (cont): Manual testing**
+  - [x] 🟩 Manual: autocomplete on long-history note is fast
+  - [x] 🟩 Manual: comments display correctly in CommentPanelView
+  - [x] 🟩 Manual: add/resolve/delete comments works
+  - [x] 🟩 Manual: task relationships display correctly in TaskDetailView
+  - [x] 🟩 Manual: add/remove blockers works
+  - [x] 🟩 Manual: comment count badge on TaskDetailView correct
 
 ## Design Compliance
 
