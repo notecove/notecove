@@ -181,11 +181,7 @@ export function TaskDetailHeader({
           {/* Move to project button */}
           {onMoveToProject && (
             <Tooltip title="Move to project">
-              <IconButton
-                size="small"
-                onClick={onMoveToProject}
-                aria-label="Move to project"
-              >
+              <IconButton size="small" onClick={onMoveToProject} aria-label="Move to project">
                 <DriveFileMoveIcon fontSize="small" />
               </IconButton>
             </Tooltip>

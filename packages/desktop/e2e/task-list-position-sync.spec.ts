@@ -22,9 +22,10 @@ test.describe.serial('task list position sync across instances', () => {
   let sharedStorageDir: string;
   let userDataDir1: string;
   let userDataDir2: string;
+  let testId: string;
 
   test.beforeEach(async () => {
-    const testId = Date.now().toString();
+    testId = Date.now().toString();
 
     sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-listpos-${testId}-`));
     userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-userdata1-${testId}-`));
@@ -42,7 +43,7 @@ test.describe.serial('task list position sync across instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'listpos-instance-01',
+        INSTANCE_ID: `listpos-${testId}-01`,
       },
       timeout: 120000,
     });
@@ -57,7 +58,7 @@ test.describe.serial('task list position sync across instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'listpos-instance-02',
+        INSTANCE_ID: `listpos-${testId}-02`,
       },
       timeout: 120000,
     });

@@ -40,6 +40,12 @@ struct DebugUtilitiesView: View {
                         Label("App State", systemImage: "gearshape.2")
                     }
                     .tag(3)
+
+                DebugPathRegistration()
+                    .tabItem {
+                        Label("Path Reg", systemImage: "externaldrive")
+                    }
+                    .tag(4)
             }
             .navigationTitle("Debug Utilities")
             .navigationBarTitleDisplayMode(.inline)
@@ -448,6 +454,116 @@ struct AppStateDebugger: View {
         LegalAcceptanceManager.shared.resetAcceptance()
         print("[AppStateDebugger] Legal acceptance reset")
         loadState()
+    }
+}
+
+// MARK: - Debug Path Registration
+
+/// Register a storage directory by raw filesystem path (simulator only).
+/// The simulator runs natively on macOS, so host paths are directly accessible.
+struct DebugPathRegistration: View {
+    @State private var pathInput = ""
+    @State private var statusMessage = ""
+    @State private var isError = false
+
+    var body: some View {
+        List {
+            Section {
+                Text("Enter a host Mac filesystem path to register as a storage directory. " +
+                     "The folder must contain an SD_ID file.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            Section("Path") {
+                TextField("/path/to/storage-directory", text: $pathInput)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .font(.system(.body, design: .monospaced))
+
+                Button("Register Path") {
+                    registerPath()
+                }
+                .disabled(pathInput.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+
+            if !statusMessage.isEmpty {
+                Section("Status") {
+                    Text(statusMessage)
+                        .foregroundColor(isError ? .red : .green)
+                        .font(.caption)
+                }
+            }
+
+            Section("Registered Directories") {
+                let dirs = StorageDirectoryManager.shared.registeredDirectories
+                if dirs.isEmpty {
+                    Text("None")
+                        .foregroundColor(.secondary)
+                        .italic()
+                } else {
+                    ForEach(dirs) { dir in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(dir.name).font(.body)
+                            Text(dir.id).font(.caption2).foregroundColor(.secondary)
+                            if let url = dir.url {
+                                Text(url.path).font(.caption2).foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func registerPath() {
+        let path = pathInput.trimmingCharacters(in: .whitespaces)
+        let url = URL(fileURLWithPath: path)
+        let fm = FileManager.default
+
+        // Check directory exists
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else {
+            statusMessage = "Directory not found: \(path)"
+            isError = true
+            return
+        }
+
+        // Read SD_ID
+        let sdIdURL = url.appendingPathComponent("SD_ID")
+        guard fm.fileExists(atPath: sdIdURL.path) else {
+            statusMessage = "No SD_ID file found in \(path)"
+            isError = true
+            return
+        }
+
+        guard let sdId = try? String(contentsOf: sdIdURL, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !sdId.isEmpty
+        else {
+            statusMessage = "SD_ID file is empty or unreadable"
+            isError = true
+            return
+        }
+
+        // Read SD-TYPE (optional)
+        let sdTypeURL = url.appendingPathComponent("SD-TYPE")
+        let sdType = (try? String(contentsOf: sdTypeURL, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)) ?? "local"
+
+        let name = url.lastPathComponent
+
+        // Register using the test helper (bypasses security scoping)
+        StorageDirectoryManager.shared.registerTestDirectory(at: url, id: sdId, name: name)
+
+        // Trigger a full sync so notes/tasks are loaded
+        _Concurrency.Task {
+            try? await BackgroundSyncService.shared.fullSync()
+        }
+
+        statusMessage = "Registered '\(name)' (id: \(sdId), type: \(sdType))"
+        isError = false
+        NSLog("[DebugPathRegistration] Registered path: %@ with SD_ID: %@", path, sdId)
     }
 }
 

@@ -285,6 +285,9 @@ extension CRDTManager {
         // Extract headings while the doc is still open
         let headingsJson = extractHeadingsJson(noteId: noteId)
 
+        // Extract comments while the doc is still open and cache to DB
+        syncCommentsToDatabase(noteId: noteId, dbManager: dbManager)
+
         // Update note metadata
         let noteRecord = NoteRecord(
             id: noteId,
@@ -371,6 +374,12 @@ extension CRDTManager {
         } catch {
             print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to save sync state for \(taskId): \(error)")
         }
+
+        // Extract comments while the doc is still open and cache to DB
+        syncCommentsToDatabase(noteId: taskId, dbManager: dbManager)
+
+        // Extract task relationships while the doc is open and cache to DB
+        syncTaskRelationshipsToDatabase(taskId: taskId, dbManager: dbManager)
 
         // Update note record (tasks are notes — the note record stores content preview)
         let noteRecord = NoteRecord(
@@ -492,7 +501,7 @@ extension CRDTManager {
         print("[CRDTManager] loadNoteInfo(\(noteId)): preparedLogs count=\(preparedLogs.count)")
         if !preparedLogs.isEmpty {
             for log in preparedLogs {
-                print("[CRDTManager] loadNoteInfo(\(noteId)):   log file: \(log["filename"] ?? "?") (\(log["base64Data"]?.count ?? 0) base64 chars)")
+                print("[CRDTManager] loadNoteInfo(\(noteId)):   log file: \(log["path"] ?? "?") (\(log["base64"]?.count ?? 0) base64 chars)")
             }
             bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, preparedLogs, true])
 
@@ -544,6 +553,11 @@ extension CRDTManager {
 
         // Extract headings while the doc is open (no additional CRDT replay cost)
         let headingsJson = extractHeadingsJson(noteId: noteId)
+
+        // Extract comments while the doc is open and cache to DB
+        if dbManager.isInitialized {
+            syncCommentsToDatabase(noteId: noteId, dbManager: dbManager)
+        }
 
         // Save snapshot before closing if requested (and note is not open in editor)
         if saveSnapshot && NoteEditorBridge.shared.currentNoteId != noteId {

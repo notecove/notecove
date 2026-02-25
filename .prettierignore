@@ -16,3 +16,5 @@ packages/ios/NoteCove/Editor/Resources/ios-editor-bundle.js
 packages/ios/Sources/Resources/tiptap-bundle.js
 # Test fixture bundles
 packages/shared/src/__tests__/ios-editor-bundle.js
+# iOS editor HTML — hand-crafted CSS that Prettier mangles
+packages/ios/NoteCove/Editor/Resources/ios-editor.html

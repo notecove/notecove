@@ -26,6 +26,7 @@ export {
   type NoteSuggestionItem,
   type HeadingSuggestionItem,
   type EntireNoteSuggestionItem,
+  type TaskSuggestionItem,
   type SuggestionItem,
   type HeadingInfo,
 } from './link-autocomplete.js';

@@ -29,9 +29,10 @@ test.describe.serial('task field updates sync across instances', () => {
   let sharedStorageDir: string;
   let userDataDir1: string;
   let userDataDir2: string;
+  let testId: string;
 
   test.beforeEach(async () => {
-    const testId = Date.now().toString();
+    testId = Date.now().toString();
 
     sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-task-updates-${testId}-`));
     userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-userdata1-${testId}-`));
@@ -49,7 +50,7 @@ test.describe.serial('task field updates sync across instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'task-updates-instance-01',
+        INSTANCE_ID: `task-updates-${testId}-01`,
       },
       timeout: 120000,
     });
@@ -64,7 +65,7 @@ test.describe.serial('task field updates sync across instances', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'task-updates-instance-02',
+        INSTANCE_ID: `task-updates-${testId}-02`,
       },
       timeout: 120000,
     });

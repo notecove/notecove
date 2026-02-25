@@ -599,9 +599,16 @@ function handleUpdateTitle(ctx: HandlerContext) {
             continue;
           }
 
-          // Re-extract snippet from contentText and resolve links with updated title
-          const backlinkPreview = extractSnippet(backlinkNote.contentText, 200);
-          const resolvedBacklinkPreview = await resolveLinks(backlinkPreview, linkResolver);
+          // Re-extract snippet from contentText with updated link titles.
+          // We must resolve links BEFORE extractSnippet so that the current DB title
+          // is used, not the old embedded title from the raw content.
+          // resolveLinks transforms [[uuid|oldTitle]] → [[newTitle]]
+          // Then we strip the [[...]] wrappers to get plain text.
+          const resolvedContentText = await resolveLinks(backlinkNote.contentText, linkResolver);
+          // Strip [[title]] display format (output of resolveLinks) → title
+          const strippedContentText = resolvedContentText.replace(/\[\[([^\]]+)\]\]/g, '$1');
+          const backlinkPreview = extractSnippet(strippedContentText, 200);
+          const resolvedBacklinkPreview = backlinkPreview; // already resolved above
 
           // Also resolve title if it contains links
           const resolvedBacklinkTitle = await resolveLinks(backlinkNote.title, linkResolver);

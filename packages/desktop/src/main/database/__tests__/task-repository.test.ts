@@ -869,9 +869,7 @@ describe('TaskRepository', () => {
     });
 
     it('should clear parentTaskId when parent is in original project', async () => {
-      const parent = await repository.createTask(
-        createTestTaskInput({ title: 'Parent task' })
-      );
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent task' }));
       const child = await repository.createTask(
         createTestTaskInput({ title: 'Child task', parentTaskId: parent.id })
       );
@@ -938,17 +936,12 @@ describe('TaskRepository', () => {
     });
 
     it('should not move subtasks (they stay in original project)', async () => {
-      const parent = await repository.createTask(
-        createTestTaskInput({ title: 'Parent to move' })
-      );
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent to move' }));
       const child = await repository.createTask(
         createTestTaskInput({ title: 'Child stays', parentTaskId: parent.id })
       );
 
-      const { affectedChildIds } = await repository.moveTaskToProject(
-        parent.id,
-        targetProjectId
-      );
+      const { affectedChildIds } = await repository.moveTaskToProject(parent.id, targetProjectId);
 
       // Should report affected child IDs
       expect(affectedChildIds).toContain(child.id);

@@ -621,10 +621,18 @@ export function useBlockingTasks(taskId: string | null) {
       }
     });
 
+    // Refresh on task:updated (e.g. sync from another instance updated relationships)
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (data.task.id === taskId && isActive) {
+        void loadBlockers();
+      }
+    });
+
     return () => {
       isActive = false;
       cleanupBlockerAdded();
       cleanupBlockerRemoved();
+      cleanupUpdated();
     };
   }, [taskId, loadBlockers]);
 
@@ -697,10 +705,18 @@ export function useBlockedByTasks(taskId: string | null) {
       }
     });
 
+    // Refresh on task:updated (e.g. sync from another instance updated relationships)
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (data.task.id === taskId && isActive) {
+        void loadBlockedTasks();
+      }
+    });
+
     return () => {
       isActive = false;
       cleanupBlockerAdded();
       cleanupBlockerRemoved();
+      cleanupUpdated();
     };
   }, [taskId, loadBlockedTasks]);
 
@@ -794,10 +810,21 @@ export function useDiscoveredFromTasks(taskId: string | null) {
       return;
     }
 
+    let isActive = true;
+
     void loadDiscoveredFrom();
 
-    // Note: No real-time events for discovered-from changes yet
-    // Would need to add onDiscoveredFromAdded/Removed events
+    // Refresh on task:updated (e.g. sync from another instance updated relationships)
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (data.task.id === taskId && isActive) {
+        void loadDiscoveredFrom();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupUpdated();
+    };
   }, [taskId, loadDiscoveredFrom]);
 
   const addDiscoveredFrom = useCallback(

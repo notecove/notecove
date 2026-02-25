@@ -252,6 +252,18 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
           }
           span.setAttribute('role', isNoteBroken ? 'text' : 'link');
           span.textContent = `[[${displayText}]]`;
+
+          // Direct click handler for iOS — ProseMirror's handleClick doesn't
+          // reliably fire on widget decorations in WKWebView
+          if (!isNoteBroken) {
+            span.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const nId = capturedIsSameNoteLink ? null : capturedNoteId;
+              postToSwift('noteLink', { noteId: nId, headingId: capturedHeadingId });
+            });
+          }
+
           return span;
         },
         { side: -1 }

@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// Wraps task + project for task link navigation (avoids Swift `Task` name conflict)
+struct TaskLinkDestination: Identifiable {
+    let id: String
+    let task: Task
+    let project: Project
+}
+
 /// Main content view with three-column navigation
 struct ContentView: View {
     @EnvironmentObject var appState: AppState
@@ -18,6 +25,7 @@ struct ContentView: View {
     @State private var pendingHeadingId: String?  // Heading to scroll to after navigation
     @State private var tagFilters: [String: TagFilterState] = [:]  // Tag filtering state
     @State private var isEditorMaximized = false  // Maximize editor state (not persisted)
+    @State private var taskLinkDestination: TaskLinkDestination?  // Task to show when a task link is tapped
 
     var body: some View {
         Group {
@@ -168,6 +176,9 @@ struct ContentView: View {
                     isMaximized: $isEditorMaximized,
                     onNoteLinkClicked: { linkedNoteId, headingId in
                         navigateToNote(id: linkedNoteId, headingId: headingId)
+                    },
+                    onTaskLinkClicked: { taskId in
+                        navigateToTask(id: taskId)
                     }
                 )
                 .id(note.id)  // Force SwiftUI to reset @State when note changes
@@ -206,6 +217,18 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingDebug) {
             DebugView()
+        }
+        .sheet(item: $taskLinkDestination) { destination in
+            NavigationStack {
+                TaskDetailView(task: destination.task, project: destination.project)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") {
+                                taskLinkDestination = nil
+                            }
+                        }
+                    }
+            }
         }
     }
 
@@ -324,6 +347,35 @@ struct ContentView: View {
             }
         } catch {
             print("[ContentView] Error navigating to note: \(error)")
+        }
+    }
+
+    /// Navigate to a task by its ID (opens TaskDetailView as a sheet)
+    private func navigateToTask(id: String) {
+        print("[ContentView] Navigating to task: \(id)")
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else {
+            print("[ContentView] Database not initialized, cannot navigate to task")
+            return
+        }
+
+        do {
+            guard let taskRecord = try dbManager.getTask(id: id) else {
+                print("[ContentView] Task not found: \(id)")
+                return
+            }
+            guard let projectRecord = try dbManager.getProject(id: taskRecord.projectId) else {
+                print("[ContentView] Project not found for task: \(taskRecord.projectId)")
+                return
+            }
+
+            let task = Task(from: taskRecord)
+            let project = Project(from: projectRecord)
+            taskLinkDestination = TaskLinkDestination(id: task.id, task: task, project: project)
+            print("[ContentView] Successfully opening task: \(taskRecord.title)")
+        } catch {
+            print("[ContentView] Error navigating to task: \(error)")
         }
     }
 

@@ -59,6 +59,7 @@ struct CommentPanelView: View {
         }
     }
 
+    /// Load comments from DB cache (ADR/architecture/data-flow.md)
     @MainActor
     private func loadComments() async {
         isLoading = true
@@ -66,21 +67,12 @@ struct CommentPanelView: View {
 
         print("[CommentPanelView] Loading comments for \(itemType): \(noteId)")
         do {
-            // Ensure the note/task is open in the bridge
-            let crdtManager = CRDTManager.shared
-            if !crdtManager.isNoteOpen(noteId: noteId) {
-                print("[CommentPanelView] \(itemType) not open, loading it first")
-                if itemType == "task" {
-                    _ = try await crdtManager.loadTaskStateForEditor(taskId: noteId, sdId: sdId)
-                } else {
-                    _ = try await crdtManager.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
-                }
-            }
-
-            threads = try crdtManager.getCommentThreads(noteId: noteId)
+            let dbManager = DatabaseManager.shared
+            let records = try dbManager.getCommentThreads(noteId: noteId)
+            threads = records.map { CRDTManager.recordToThread($0) }
             // Sort by created date, newest first
             threads.sort { $0.created > $1.created }
-            print("[CommentPanelView] Loaded \(threads.count) comment threads")
+            print("[CommentPanelView] Loaded \(threads.count) comment threads from DB")
         } catch {
             print("[CommentPanelView] Error loading comments: \(error)")
             errorMessage = error.localizedDescription
@@ -104,7 +96,17 @@ struct CommentPanelView: View {
                 updates: updates,
                 itemType: itemType
             )
-            // Refresh the list
+
+            // Write-through: construct updated record directly (no CRDT re-read)
+            let now = Date()
+            var updatedRecord = CRDTManager.threadToRecord(thread)
+            updatedRecord.resolved = !thread.resolved
+            updatedRecord.resolvedBy = thread.resolved ? nil : ProfileID.shared.id
+            updatedRecord.resolvedAt = thread.resolved ? nil : Int64(now.timeIntervalSince1970 * 1000)
+            updatedRecord.modified = Int64(now.timeIntervalSince1970 * 1000)
+            try? DatabaseManager.shared.upsertCommentThread(updatedRecord)
+
+            // Refresh the list from DB
             _Concurrency.Task { await loadComments() }
         } catch {
             errorMessage = error.localizedDescription
@@ -115,6 +117,11 @@ struct CommentPanelView: View {
     private func deleteThread(_ thread: CommentThread) {
         do {
             try CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
+
+            // Write-through: remove from DB
+            try? DatabaseManager.shared.deleteCommentRepliesForThread(threadId: thread.id)
+            try? DatabaseManager.shared.deleteCommentThread(id: thread.id)
+
             // Remove from local list
             threads.removeAll { $0.id == thread.id }
         } catch {
@@ -279,12 +286,14 @@ struct CommentThreadRow: View {
         }
     }
 
+    /// Load replies from DB cache (ADR/architecture/data-flow.md)
     private func loadReplies() {
         isLoadingReplies = true
 
         _Concurrency.Task { @MainActor in
             do {
-                replies = try CRDTManager.shared.getCommentReplies(noteId: noteId, threadId: thread.id)
+                let records = try DatabaseManager.shared.getCommentReplies(threadId: thread.id)
+                replies = records.map { CRDTManager.recordToReply($0) }
                 replies.sort { $0.created < $1.created }
             } catch {
                 print("[CommentThreadRow] Failed to load replies: \(error)")
@@ -306,12 +315,27 @@ struct CommentThreadRow: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                _ = try CRDTManager.shared.addCommentReply(
+                let replyId = try CRDTManager.shared.addCommentReply(
                     noteId: noteId,
                     threadId: thread.id,
                     reply: input,
                     itemType: itemType
                 )
+
+                // Write-through: insert reply into DB
+                let now = Date()
+                let record = CommentReplyRecord(
+                    id: replyId,
+                    threadId: thread.id,
+                    authorId: input.authorId,
+                    authorName: input.authorName,
+                    authorHandle: input.authorHandle,
+                    content: input.content,
+                    created: Int64(now.timeIntervalSince1970 * 1000),
+                    modified: Int64(now.timeIntervalSince1970 * 1000)
+                )
+                try? DatabaseManager.shared.upsertCommentReply(record)
+
                 replyText = ""
                 showReplyInput = false
                 loadReplies()

@@ -336,6 +336,23 @@ Task link chips update automatically when:
 - **Enter/Space**: Open preview popup on focused chip
 - **Escape**: Close preview popup
 
+## Move Task Between Projects
+
+Reassign a task to a different project when priorities shift or you realize it belongs elsewhere.
+
+### How to Move
+
+- **Desktop**: Right-click a task and select "Move to Project...", or use the move button in the task detail header
+- **iOS**: Long-press a task card and select "Move to Project..."
+
+### What Happens When You Move
+
+- **State mapping**: NoteCove maps the task's current state to the destination project's workflow by name. If no matching state name exists, you'll be prompted to choose one.
+- **Type mapping**: Same name-based mapping for task types, with a prompt if no match.
+- **Subtasks stay**: Child tasks move with the parent automatically.
+- **Slug changes**: The task gets a new slug in the destination project (e.g., `OLD-abc` becomes `NEW-def`).
+- **Links update**: Existing task links continue to work since they reference the task by ID, not slug.
+
 ## Pinning Tasks
 
 Pin important tasks to keep them at the top of any list. Pinning works across all task views: folder sidebar, project list, and Kanban boards.
@@ -484,9 +501,11 @@ iOS includes full task management support:
 - **Photo Attachments**: Add photos to tasks directly from the camera roll, stored as co-located attachments
 - **Comments & Discussion**: Full comment thread support — add comments, reply, resolve, and delete threads on tasks
 - **Task Creation**: Create tasks within projects from the task list
+- **Task Links in Notes**: Type `[[T:` in notes to autocomplete task references — renders as clickable chips showing slug, state, and title. Tap a task link to open the task detail view.
+- **Move Tasks**: Move tasks between projects with state/type mapping
 - **Board Configuration**: Edit board settings, add/remove columns, custom filter-based columns
 - **Context Menu**: Long-press task cards to move between states
-- **Live Updates**: GRDB observation ensures the board updates in real-time as changes sync
+- **Live Updates**: GRDB observation ensures the board updates in real-time as changes sync. Task link chips update automatically when task state or title changes.
 - **Cross-Platform Sync**: Changes made on iOS replicate to desktop and vice versa via the activity log
 
 ## Performance

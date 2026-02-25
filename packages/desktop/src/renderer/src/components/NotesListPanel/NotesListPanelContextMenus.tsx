@@ -133,9 +133,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
       <MenuItem onClick={onMoveTo}>
         {selectedCount > 0 ? `Move ${selectedCount} tasks to...` : 'Move to folder...'}
       </MenuItem>
-      {selectedCount === 0 && (
-        <MenuItem onClick={onMoveToProject}>Move to project...</MenuItem>
-      )}
+      {selectedCount === 0 && <MenuItem onClick={onMoveToProject}>Move to project...</MenuItem>}
       <MenuItem onClick={onDelete}>
         {selectedCount > 0 ? `Delete ${selectedCount} tasks` : 'Delete'}
       </MenuItem>

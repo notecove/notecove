@@ -758,6 +758,9 @@ export class TaskRepository {
         taskUpdates.push('color = ?');
         taskParams.push(input.color);
       }
+      // parentTaskId: null is a valid value (no parent), so always update it
+      taskUpdates.push('parent_task_id = ?');
+      taskParams.push(input.parentTaskId);
       if (input.listPosition !== null) {
         taskUpdates.push('list_position = ?');
         taskParams.push(input.listPosition);

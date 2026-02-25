@@ -105,9 +105,7 @@ async function getProjectStates(
 }
 
 // Helper: get project types
-async function getProjectTypes(
-  projectId: string
-): Promise<{ id: string; name: string }[]> {
+async function getProjectTypes(projectId: string): Promise<{ id: string; name: string }[]> {
   return page.evaluate(async (pid) => {
     return (
       window as unknown as {
@@ -196,9 +194,7 @@ async function createTask(
 }
 
 // Helper: get task
-async function getTask(
-  taskId: string
-): Promise<{
+async function getTask(taskId: string): Promise<{
   id: string;
   projectId: string;
   projectSlugPrefix: string;
@@ -257,9 +253,7 @@ async function moveTaskToProject(
 }
 
 // Helper: list tasks in project
-async function listTasks(
-  projectId: string
-): Promise<{ id: string; title: string }[]> {
+async function listTasks(projectId: string): Promise<{ id: string; title: string }[]> {
   return page.evaluate(async (pid) => {
     return (
       window as unknown as {
@@ -274,20 +268,14 @@ async function listTasks(
 }
 
 // Helper: set task parent
-async function setTaskParent(
-  taskId: string,
-  parentTaskId: string | null
-): Promise<void> {
+async function setTaskParent(taskId: string, parentTaskId: string | null): Promise<void> {
   await page.evaluate(
     async ({ taskId, parentTaskId }) => {
       return (
         window as unknown as {
           electronAPI: {
             task: {
-              update: (
-                id: string,
-                updates: { parentTaskId: string | null }
-              ) => Promise<unknown>;
+              update: (id: string, updates: { parentTaskId: string | null }) => Promise<unknown>;
             };
           };
         }
@@ -529,10 +517,7 @@ test.describe('Move Task to Project', () => {
                       };
                     }) => void
                   ) => () => void;
-                  moveToProject: (
-                    taskId: string,
-                    targetProjectId: string
-                  ) => Promise<unknown>;
+                  moveToProject: (taskId: string, targetProjectId: string) => Promise<unknown>;
                 };
               };
             }

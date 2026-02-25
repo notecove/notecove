@@ -87,7 +87,12 @@ export const taskApi = {
     targetProjectId: UUID,
     overrides?: { stateId?: string; typeId?: string | null }
   ): Promise<TaskCache> =>
-    ipcRenderer.invoke('task:moveToProject', taskId, targetProjectId, overrides) as Promise<TaskCache>,
+    ipcRenderer.invoke(
+      'task:moveToProject',
+      taskId,
+      targetProjectId,
+      overrides
+    ) as Promise<TaskCache>,
 
   permanentDelete: (taskId: UUID): Promise<void> =>
     ipcRenderer.invoke('task:permanentDelete', taskId) as Promise<void>,

@@ -99,7 +99,7 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
 
-    await page.keyboard.type(`Link to note: [[${targetNoteId}]]`);
+    await page.keyboard.type(`Link to note: [[${targetNoteId}|Target Note for Rendering Test]]`);
     await page.waitForTimeout(2000); // Wait for decoration to apply and title to load
 
     // Check that link has the 'inter-note-link' class (not broken)
@@ -148,7 +148,9 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
 
-    await page.keyboard.type(`Links: [[${note1Id}]] and [[${note2Id}]]`);
+    await page.keyboard.type(
+      `Links: [[${note1Id}|Target Note 1]] and [[${note2Id}|Target Note 2]]`
+    );
     await page.waitForTimeout(2000);
 
     // Check all links are rendered (not broken)
@@ -295,9 +297,10 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     await page.keyboard.press('Enter');
     await page.waitForTimeout(500);
 
-    // The link should be inserted
+    // The link should be inserted (in [[id|title]] format)
     const content = await editor.textContent();
-    expect(content).toContain(`[[${targetNoteId}]]`);
+    // The editor displays the title text for the link node
+    expect(content).toContain('Insert Me Note');
 
     // And it should be styled as a link
     const linkElement = page.locator('.ProseMirror .inter-note-link');
@@ -372,7 +375,7 @@ test.describe('Inter-Note Links - Navigation', () => {
 
     editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Click this link: [[${targetNoteId}]]`);
+    await page.keyboard.type(`Click this link: [[${targetNoteId}|Navigation Target Note]]`);
     await page.waitForTimeout(2000); // Wait for decoration to apply and title to load
 
     // Click the link
@@ -427,7 +430,9 @@ test.describe('Inter-Note Links - Database Indexing', () => {
 
     editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Links: [[${target1Id}]] and [[${target2Id}]]`);
+    await page.keyboard.type(
+      `Links: [[${target1Id}|Index Target 1]] and [[${target2Id}|Index Target 2]]`
+    );
     await page.waitForTimeout(2500); // Wait for auto-save and indexing
 
     // Get the note ID via the API
@@ -462,7 +467,7 @@ test.describe('Inter-Note Links - Broken Links', () => {
 
     // Use a UUID that definitely doesn't exist
     const fakeNoteId = '00000000-0000-0000-0000-000000000000';
-    await page.keyboard.type(`Broken link: [[${fakeNoteId}]]`);
+    await page.keyboard.type(`Broken link: [[${fakeNoteId}|Missing Note]]`);
     await page.waitForTimeout(2000); // Wait for decoration to apply and title check
 
     // Check that link has the 'inter-note-link-broken' class
@@ -503,7 +508,7 @@ test.describe('Inter-Note Links - Persistence', () => {
 
     editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Persistent link: [[${targetNoteId}]]`);
+    await page.keyboard.type(`Persistent link: [[${targetNoteId}|Persistent Target]]`);
     await page.waitForTimeout(2500); // Wait for auto-save
 
     // Close and reopen app

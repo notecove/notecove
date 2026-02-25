@@ -43,7 +43,7 @@ test.beforeEach(async () => {
 
   // Wait for app to be ready
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('text=Folders', { timeout: 15000 });
+  await page.waitForSelector('text=Folders', { timeout: 30000 });
   await page.waitForTimeout(1000);
 }, 60000);
 

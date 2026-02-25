@@ -84,7 +84,7 @@ test.describe('Note List Display - Link Resolution', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     // Type a title that includes a link to the target note
-    await page.keyboard.type(`Note linking to [[${targetNoteId}]]`);
+    await page.keyboard.type(`Note linking to [[${targetNoteId}|My Target Note]]`);
     await page.waitForTimeout(2500); // Wait for auto-save and database update
 
     // Step 3: Verify the notes list shows the linked note's title, not the UUID
@@ -138,7 +138,9 @@ test.describe('Note List Display - Link Resolution', () => {
     await page.keyboard.type('Note with Link in Body');
     // Press Enter to create a new paragraph (this will be the snippet)
     await page.keyboard.press('Enter');
-    await page.keyboard.type(`Check out this note: [[${targetNoteId}]] for more info`);
+    await page.keyboard.type(
+      `Check out this note: [[${targetNoteId}|Snippet Target Note]] for more info`
+    );
     await page.waitForTimeout(3500); // Wait for auto-save and database update
 
     // Step 3: Verify the notes list snippet shows the linked note's title, not the UUID
@@ -149,15 +151,19 @@ test.describe('Note List Display - Link Resolution', () => {
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
-    // The snippet should contain the resolved link title
-    const snippetWithResolvedLink = notesList.getByText('[[Snippet Target Note]]', {
-      exact: false,
+    // The snippet should contain the resolved link title (without UUID or brackets)
+    // The UI renders [[uuid|title]] links as just the title in the snippet
+    // Find the note item containing our link note
+    const noteItem = notesList.locator('[data-testid="note-list-item"]', {
+      has: page.locator('[data-testid="note-title"]', { hasText: 'Note with Link in Body' }),
     });
-    await expect(snippetWithResolvedLink).toBeVisible({ timeout: 5000 });
+    await expect(noteItem).toBeVisible({ timeout: 5000 });
 
-    // Verify the UUID is NOT visible in the notes list snippet
-    const snippetWithUuid = notesList.getByText(targetNoteId);
-    await expect(snippetWithUuid).not.toBeVisible();
+    // The note item text should include the linked note's title
+    await expect(noteItem).toContainText('Snippet Target Note', { timeout: 5000 });
+
+    // Verify the UUID is NOT visible in the note item
+    await expect(noteItem).not.toContainText(targetNoteId);
   });
 
   test('should display "deleted note" for broken links in notes list', async () => {
@@ -169,7 +175,7 @@ test.describe('Note List Display - Link Resolution', () => {
     await editor.click();
     // Use a fake UUID that doesn't exist
     const fakeNoteId = 'deadbeef-dead-beef-dead-beefdeadbeef';
-    await page.keyboard.type(`Title with broken link [[${fakeNoteId}]]`);
+    await page.keyboard.type(`Title with broken link [[${fakeNoteId}|Some Note]]`);
     await page.waitForTimeout(2500); // Wait for auto-save and database update
 
     // Verify the notes list shows "deleted note" for the broken link
@@ -180,8 +186,8 @@ test.describe('Note List Display - Link Resolution', () => {
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
-    // The title should show "[[deleted note]]" for the broken link
-    const noteWithBrokenLink = notesList.getByText('[[deleted note]]', { exact: false });
+    // The title should show "[[Some Note]]" for the broken link (uses embedded title as fallback)
+    const noteWithBrokenLink = notesList.getByText('[[Some Note]]', { exact: false });
     await expect(noteWithBrokenLink).toBeVisible({ timeout: 5000 });
 
     // Verify the fake UUID is NOT visible
@@ -350,7 +356,9 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await editor.click();
     await page.keyboard.type('Searchable Note with Link');
     await page.keyboard.press('Enter');
-    await page.keyboard.type(`This note references [[${targetNoteId}]] for details.`);
+    await page.keyboard.type(
+      `This note references [[${targetNoteId}|Search Target Note]] for details.`
+    );
     await page.waitForTimeout(3500); // Wait for auto-save and FTS indexing
 
     // Step 3: Search for the note
@@ -403,7 +411,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
 
     editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.keyboard.type(`Meeting about [[${targetNoteId}]]`);
+    await page.keyboard.type(`Meeting about [[${targetNoteId}|Title Target Note]]`);
     await page.keyboard.press('Enter');
     await page.keyboard.type('Some body content here');
     await page.waitForTimeout(3500);
@@ -439,7 +447,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await page.keyboard.type('Note with Broken Link');
     await page.keyboard.press('Enter');
     await page.keyboard.type(
-      'This references [[00000000-0000-0000-0000-000000000000]] which does not exist.'
+      'This references [[00000000-0000-0000-0000-000000000000|Deleted Note]] which does not exist.'
     );
     await page.waitForTimeout(3500);
 
@@ -453,7 +461,8 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
-    const snippetWithDeletedNote = notesList.getByText('[[deleted note]]', { exact: false });
+    // With new link format [[uuid|title]], deleted notes show the embedded title as fallback
+    const snippetWithDeletedNote = notesList.getByText('[[Deleted Note]]', { exact: false });
     await expect(snippetWithDeletedNote).toBeVisible({ timeout: 5000 });
 
     // Verify raw UUID is NOT visible
@@ -497,7 +506,9 @@ test.describe('Note List Display - Searchable Link Titles', () => {
     await editor.click();
     await page.keyboard.type('Meeting Notes');
     await page.keyboard.press('Enter');
-    await page.keyboard.type(`Discussed [[${targetNoteId}]] in today's standup.`);
+    await page.keyboard.type(
+      `Discussed [[${targetNoteId}|Project Alpha Documentation]] in today's standup.`
+    );
     await page.waitForTimeout(10000); // Wait for note to be saved, file watcher, and FTS to update
 
     console.log('[Test] Created linking note, waiting for FTS indexing...');
@@ -566,7 +577,7 @@ test.describe('Note List Display - Title Change Propagation', () => {
     await editor.click();
     await page.keyboard.type('Linking Note');
     await page.keyboard.press('Enter');
-    await page.keyboard.type(`See [[${targetNoteId}]] for details.`);
+    await page.keyboard.type(`See [[${targetNoteId}|Original Title]] for details.`);
     await page.waitForTimeout(5000); // Wait longer for note to be saved, links extracted, and cache updated
 
     // Go to "All Notes" view to see the list
@@ -582,7 +593,8 @@ test.describe('Note List Display - Title Change Propagation', () => {
     const notesListContent = await notesList.textContent();
     console.log('[Test] Notes list content:', notesListContent);
 
-    let linkingNoteCard = notesList.getByText('See [[Original Title]] for details', {
+    // The snippet renders [[uuid|title]] links as just the title (no brackets)
+    let linkingNoteCard = notesList.getByText('See Original Title for details', {
       exact: false,
     });
     await expect(linkingNoteCard).toBeVisible({ timeout: 5000 });
@@ -613,14 +625,14 @@ test.describe('Note List Display - Title Change Propagation', () => {
     await page.getByText('All Notes').first().click();
     await page.waitForTimeout(1000);
 
-    // Verify the linking note now shows updated title
-    linkingNoteCard = notesList.getByText('See [[Updated Title]] for details', { exact: false });
+    // Verify the linking note now shows updated title (no brackets)
+    linkingNoteCard = notesList.getByText('See Updated Title for details', { exact: false });
     await expect(linkingNoteCard).toBeVisible({ timeout: 5000 });
 
     console.log('[Test] Verified link updated to "Updated Title"');
 
-    // Verify old title is NOT visible
-    const oldTitleLink = notesList.getByText('[[Original Title]]', { exact: false });
+    // Verify old title is NOT visible in the linking note snippet
+    const oldTitleLink = notesList.getByText('Original Title for details', { exact: false });
     await expect(oldTitleLink).not.toBeVisible();
   });
 });

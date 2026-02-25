@@ -859,19 +859,21 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       />
 
       {/* Move to Project Dialog */}
-      {taskMoveToProjectDialogOpen && taskToMoveToProject && (() => {
-        const moveTask = tasks.find((t) => t.id === taskToMoveToProject);
-        if (!moveTask) return null;
-        return (
-          <MoveToProjectDialog
-            open={taskMoveToProjectDialogOpen}
-            task={moveTask}
-            currentProject={null}
-            onClose={handleCloseMoveToProjectDialog}
-            onMoved={handleCloseMoveToProjectDialog}
-          />
-        );
-      })()}
+      {taskMoveToProjectDialogOpen &&
+        taskToMoveToProject &&
+        (() => {
+          const moveTask = tasks.find((t) => t.id === taskToMoveToProject);
+          if (!moveTask) return null;
+          return (
+            <MoveToProjectDialog
+              open={taskMoveToProjectDialogOpen}
+              task={moveTask}
+              currentProject={null}
+              onClose={handleCloseMoveToProjectDialog}
+              onMoved={handleCloseMoveToProjectDialog}
+            />
+          );
+        })()}
 
       {/* Create Task Dialog */}
       <CreateTaskDialog

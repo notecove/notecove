@@ -233,7 +233,7 @@ extension CRDTManager {
                     data = try ZstdCompression.decompress(data)
                 }
                 let base64 = data.base64EncodedString()
-                result.append(["base64Data": base64, "filename": filename])
+                result.append(["path": filename, "base64": base64])
             }
 
             return result
@@ -255,7 +255,9 @@ extension CRDTManager {
                 }
             }
 
-            guard let state = bridge.invokeMethod("getEditorState", withArguments: [taskId])?.toString() else {
+            guard let state = bridge.invokeMethod("getDocumentState", withArguments: [taskId])?.toString(),
+                  !state.isEmpty,
+                  state != "undefined" else {
                 bridge.invokeMethod("closeNote", withArguments: [taskId])
                 throw CRDTError.javaScriptError("Failed to get task editor state")
             }
@@ -289,6 +291,9 @@ extension CRDTManager {
         /// Vector clock mapping instanceId → {sequence, offset, file}
         /// Used to verify that expected sequences from activity entries have been applied
         let vectorClock: [String: [String: Any]]
+        /// Relationship IDs extracted from CRDT (blocker task IDs and discovered-from task IDs)
+        let blockerIds: [String]
+        let discoveredFromIds: [String]
     }
 
     /// Load a task and extract its metadata (including task-specific fields)
@@ -390,6 +395,15 @@ extension CRDTManager {
             vectorClock = parsed
         }
 
+        // Extract relationship IDs BEFORE closing the note
+        var blockerIds: [String] = []
+        var discoveredFromIds: [String] = []
+        if let relResult = bridge.invokeMethod("getTaskRelationships", withArguments: [taskId]),
+           let relDict = relResult.toDictionary() as? [String: Any] {
+            blockerIds = relDict["blockerIds"] as? [String] ?? []
+            discoveredFromIds = relDict["discoveredFromIds"] as? [String] ?? []
+        }
+
         // Parse the JSON result
         guard let dict = result.toDictionary() as? [String: Any] else {
             bridge.invokeMethod("closeNote", withArguments: [taskId])
@@ -404,7 +418,7 @@ extension CRDTManager {
             let jsonData = try JSONSerialization.data(withJSONObject: dict)
             let decoder = JSONDecoder()
             let taskInfo = try decoder.decode(TaskInfo.self, from: jsonData)
-            return TaskInfoResult(taskInfo: taskInfo, vectorClock: vectorClock)
+            return TaskInfoResult(taskInfo: taskInfo, vectorClock: vectorClock, blockerIds: blockerIds, discoveredFromIds: discoveredFromIds)
         } catch {
             throw CRDTError.javaScriptError("Failed to decode task metadata: \(error)")
         }
@@ -1225,6 +1239,36 @@ extension CRDTManager {
         }
 
         return (blockerIds, discoveredFromIds)
+    }
+
+    // MARK: - Task Relationship DB Sync
+
+    /// Extract task relationships from an open CRDT doc and write-through to DB.
+    /// Called during sync/snapshot paths while the doc is already loaded.
+    /// Internal: used during sync only, not from Views (see ADR/architecture/data-flow.md)
+    func syncTaskRelationshipsToDatabase(taskId: String, dbManager: DatabaseManager) {
+        guard isInitialized, let bridge = bridge else { return }
+
+        // Get relationships from already-open doc (no load needed)
+        guard let result = bridge.invokeMethod("getTaskRelationships", withArguments: [taskId]),
+              let dict = result.toDictionary() as? [String: Any] else {
+            return
+        }
+
+        if let exception = jsContext?.exception {
+            jsContext?.exception = nil
+            print("[CRDTManager] syncTaskRelationshipsToDatabase: JS exception: \(exception)")
+            return
+        }
+
+        let blockerIds = dict["blockerIds"] as? [String] ?? []
+        let discoveredFromIds = dict["discoveredFromIds"] as? [String] ?? []
+
+        do {
+            try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: blockerIds, discoveredFromIds: discoveredFromIds)
+        } catch {
+            print("[CRDTManager] syncTaskRelationshipsToDatabase: failed for \(taskId): \(error)")
+        }
     }
 
     // MARK: - Board Position Operations

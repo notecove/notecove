@@ -396,3 +396,113 @@ export async function listTasks(
     return api.electronAPI.task.listByProject(projectId);
   }, projectId);
 }
+
+/**
+ * Get a task by ID
+ */
+export async function getTask(
+  window: Page,
+  taskId: string
+): Promise<{ id: string; title: string; parentTaskId: string | null } | null> {
+  return window.evaluate(async (taskId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.task.get(taskId);
+  }, taskId);
+}
+
+/**
+ * Add a blocker relationship
+ */
+export async function addBlocker(
+  window: Page,
+  taskId: string,
+  blockerTaskId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ taskId, blockerTaskId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.addBlocker(taskId, blockerTaskId);
+    },
+    { taskId, blockerTaskId }
+  );
+}
+
+/**
+ * Get blocker tasks for a task
+ */
+export async function getBlockers(
+  window: Page,
+  taskId: string
+): Promise<{ id: string; title: string }[]> {
+  return window.evaluate(async (taskId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.task.getBlockers(taskId);
+  }, taskId);
+}
+
+/**
+ * Add a discovered-from relationship
+ */
+export async function addDiscoveredFrom(
+  window: Page,
+  taskId: string,
+  sourceTaskId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ taskId, sourceTaskId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.addDiscoveredFrom(taskId, sourceTaskId);
+    },
+    { taskId, sourceTaskId }
+  );
+}
+
+/**
+ * Get discovered-from tasks for a task
+ */
+export async function getDiscoveredFrom(
+  window: Page,
+  taskId: string
+): Promise<{ id: string; title: string }[]> {
+  return window.evaluate(async (taskId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.task.getDiscoveredFrom(taskId);
+  }, taskId);
+}
+
+/**
+ * Update a task (for setting parent, etc.)
+ */
+export async function updateTask(
+  window: Page,
+  taskId: string,
+  updates: { parentTaskId?: string | null }
+): Promise<{ id: string; title: string; parentTaskId: string | null }> {
+  return window.evaluate(
+    async ({ taskId, updates }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.update(taskId, updates);
+    },
+    { taskId, updates }
+  );
+}
+
+/**
+ * Get parent task
+ */
+export async function getParentTask(
+  window: Page,
+  taskId: string
+): Promise<{ id: string; title: string } | null> {
+  return window.evaluate(async (taskId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.task.getParent(taskId);
+  }, taskId);
+}

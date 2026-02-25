@@ -1,6 +1,6 @@
 # Feature Implementation Plan: Links Related Tasks (NOTE-ag0)
 
-**Overall Progress:** `66%` (Phase 1 complete, Phase 2 complete)
+**Overall Progress:** `100%` (All phases complete)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -71,23 +71,31 @@ Detailed plan: [PLAN-PHASE-2.md](./PLAN-PHASE-2.md)
 - iOS bridge uses atomic CRDT transaction (updates 8 fields in one `transact()`)
 - Bug fix added: SQL wasn't clearing position/list_position; child task updates weren't broadcast
 
-## Phase 3: NOTE-tcs — iOS Task Link Support
+## Phase 3: NOTE-tcs — iOS Task Link Support ✅
 
 Detailed plan: [PLAN-PHASE-3.md](./PLAN-PHASE-3.md)
 
-- [ ] 🟥 **Step 3.1: Add TaskLink extension to iOS editor bundle**
-- [ ] 🟥 **Step 3.2: iOS bridge — task lookup by ID (TDD)**
-- [ ] 🟥 **Step 3.3: iOS bridge — task search for autocomplete (TDD)**
-- [ ] 🟥 **Step 3.4: iOS Swift side — handle bridge calls**
-- [ ] 🟥 **Step 3.5: iOS live task state updates (push pattern)**
-- [ ] 🟥 **Step 3.6: iOS XCTest for task link bridge**
-- [ ] 🟥 **Step 3.7: Update plan docs**
+- [x] 🟩 **Step 3.1: Add TaskLink extension to iOS editor bundle** — decoration plugin, chip rendering, keyboard shortcuts
+- [x] 🟩 **Step 3.2: iOS bridge — task data lookup** — merged into 3.1/3.4 via `swiftRequest('getTaskLinkData')`
+- [x] 🟩 **Step 3.3: iOS `[[T:` task autocomplete** — extend link-autocomplete.ts + Swift search handler
+- [x] 🟩 **Step 3.4: iOS Swift side — handle bridge calls** — getTaskLinkData, taskLink click, refreshDecorations
+- [x] 🟩 **Step 3.5: iOS live task state updates (push pattern)** — NoteEditorBridge notifications + pushTaskLinkUpdate
+- [x] 🟩 **Step 3.6: iOS XCTest for task link bridge** — 5 DB-level tests in TaskLinkBridgeTests.swift
+- [x] 🟩 **Step 3.7: Update plan docs**
 
-## Phase 4: Documentation & Cleanup
+### Phase 3 Deviations from Plan
 
-- [ ] 🟥 **Step 4.1: Update website documentation**
-- [ ] 🟥 **Step 4.2: Final CI run and code review**
-- [ ] 🟥 **Step 4.3: Update plan docs with final status**
+- Task link CSS injected at runtime from JS (Prettier strips it from `ios-editor.html`)
+- Direct DOM click handlers needed on widget spans (ProseMirror `handleClick` unreliable on WKWebView widgets)
+- Task link click navigation wired through NoteEditorView → ContentView, opens TaskDetailView as sheet
+- v12 DB migration added for missing `description` column on projects table
+- Debug "Path Reg" tab added in DebugUtilitiesView for simulator testing
+
+## Phase 4: Documentation & Cleanup ✅
+
+- [x] 🟩 **Step 4.1: Update website documentation** — tasks-projects.md: added "Move Task Between Projects" section, updated iOS support with task links
+- [x] 🟩 **Step 4.2: Final CI run and code review** — format/lint/typecheck/tests/iOS build all pass; code review clean
+- [x] 🟩 **Step 4.3: Update plan docs with final status**
 
 ## Design Compliance
 

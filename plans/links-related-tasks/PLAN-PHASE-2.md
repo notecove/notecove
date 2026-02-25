@@ -24,6 +24,7 @@ Two features:
 - [x] 🟩 All 68 task-repository tests pass (GREEN)
 
 **Deviations from plan:**
+
 - Implemented in task-repository.ts (desktop-only) rather than shared package — move logic is tightly coupled to SQL queries
 - API is simpler: `moveTaskToProject(taskId, targetProjectId, overrides?)` with overrides for state/type. Client-side handles user prompts for mapping.
 

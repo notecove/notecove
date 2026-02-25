@@ -775,7 +775,7 @@ describe('inter-note link helpers', () => {
       resolveImportLinkMarkers(doc, pathToNoteId);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toBe('See [[uuid-123-456]] for details.');
+      expect(text).toBe('See [[uuid-123-456|Other Note]] for details.');
     });
 
     it('should resolve markers with leading ./', () => {
@@ -799,7 +799,7 @@ describe('inter-note link helpers', () => {
       resolveImportLinkMarkers(doc, pathToNoteId);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toBe('See [[uuid-789]] here.');
+      expect(text).toBe('See [[uuid-789|Note]] here.');
     });
 
     it('should convert unresolved markers to plain text', () => {
@@ -850,7 +850,7 @@ describe('inter-note link helpers', () => {
       resolveImportLinkMarkers(doc, pathToNoteId);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toBe('See [[uuid-a]] and [[uuid-b]].');
+      expect(text).toBe('See [[uuid-a|Note A]] and [[uuid-b|Note B]].');
     });
   });
 });

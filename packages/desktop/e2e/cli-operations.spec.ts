@@ -153,12 +153,16 @@ async function initCLI() {
     throw new Error(`Failed to find instance with PID ${electronPid} in registry`);
   }
 
-  // Create .notecove file pointing to our specific instance
+  // Create .notecove file pointing to our specific instance (v2 format)
   writeFileSync(
     join(testCwd, '.notecove'),
     JSON.stringify({
+      version: 2,
       profileId: profileId,
-      projectSlugPrefix: 'TEST',
+      scope: {
+        projects: { mode: 'all', allowedSlugs: [] },
+        storage: { mode: 'all' },
+      },
       sharedSecret: 'test-secret',
     })
   );

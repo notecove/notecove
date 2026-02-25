@@ -44,7 +44,7 @@ test.describe.serial('task CRDT metadata persistence', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'crdt-meta-instance-01',
+        INSTANCE_ID: `crdt-meta-${testId}-01`,
       },
       timeout: 120000,
     });
@@ -59,7 +59,7 @@ test.describe.serial('task CRDT metadata persistence', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'crdt-meta-instance-02',
+        INSTANCE_ID: `crdt-meta-${testId}-02`,
       },
       timeout: 120000,
     });

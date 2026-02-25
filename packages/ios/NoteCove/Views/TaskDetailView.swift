@@ -14,6 +14,7 @@ struct TaskDetailView: View {
     @State private var blockerTasks: [Task] = []
     @State private var discoveredFromTasks: [Task] = []
     @State private var commentCount: Int = 0
+    @State private var commentThreads: [CommentThread] = []
     @State private var isLoading = true
 
     // Editor state
@@ -33,6 +34,7 @@ struct TaskDetailView: View {
     @State private var newCommentText = ""
 
     // Editable metadata state
+    @State private var editableTitle: String
     @State private var editableStateId: String
     @State private var editablePriority: TaskPriority?
     @State private var editableTypeId: String?
@@ -57,6 +59,7 @@ struct TaskDetailView: View {
     init(task: Task, project: Project) {
         self.task = task
         self.project = project
+        _editableTitle = State(initialValue: task.title)
         _editableStateId = State(initialValue: task.stateId)
         _editablePriority = State(initialValue: task.priority)
         _editableTypeId = State(initialValue: task.typeId)
@@ -141,12 +144,21 @@ struct TaskDetailView: View {
             loadTaskDetails()
         }
         .onDisappear {
-            // Flush pending changes and close task when view disappears
+            // Commit title if user was still editing
+            if isEditing {
+                commitTitleChange()
+            }
+
+            // Trigger flush (fire-and-forget). The JS auto-save handler will
+            // write a log file if there are pending changes. We can't await here
+            // because the Coordinator (message handler) is about to be deallocated.
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
             }
 
-            // Save snapshot AND extract metadata while task is still open in JS
+            // Save snapshot from current JSContext state (may be slightly stale
+            // if the flush above hasn't completed, but auto-save log files written
+            // during editing fill the gap on next load).
             if !sdId.isEmpty {
                 CRDTManager.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
             }
@@ -208,10 +220,23 @@ struct TaskDetailView: View {
                 }
             }
 
-            // Title
-            Text(task.title.isEmpty ? "Untitled Task" : task.title)
-                .font(.title2)
-                .fontWeight(.semibold)
+            // Title — editable when in edit mode
+            if isEditing {
+                TextField("Task title", text: $editableTitle)
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .textFieldStyle(.plain)
+                    .onSubmit {
+                        commitTitleChange()
+                    }
+                    .onChange(of: editableTitle) { _, _ in
+                        // Debounce handled on commit / edit-mode exit
+                    }
+            } else {
+                Text(editableTitle.isEmpty ? "Untitled Task" : editableTitle)
+                    .font(.title2)
+                    .fontWeight(.semibold)
+            }
         }
     }
 
@@ -613,15 +638,6 @@ struct TaskDetailView: View {
                 }
 
                 Spacer()
-
-                if commentCount > 0 {
-                    Button {
-                        showCommentPanel = true
-                    } label: {
-                        Label("View All", systemImage: "bubble.left.and.text.bubble.right")
-                            .font(.subheadline)
-                    }
-                }
             }
 
             // Add comment input
@@ -638,11 +654,25 @@ struct TaskDetailView: View {
                 .disabled(newCommentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
 
-            if commentCount == 0 {
+            if commentThreads.isEmpty {
                 Text("No comments yet")
                     .font(.subheadline)
                     .foregroundStyle(.tertiary)
                     .padding(.vertical, 4)
+            } else {
+                // Show all comment threads inline
+                ForEach(commentThreads) { thread in
+                    CommentThreadRow(
+                        thread: thread,
+                        noteId: task.id,
+                        itemType: "task",
+                        onResolveToggle: { resolveCommentThread(thread) },
+                        onDelete: { deleteCommentThread(thread) }
+                    )
+                    if thread.id != commentThreads.last?.id {
+                        Divider()
+                    }
+                }
             }
         }
     }
@@ -668,7 +698,7 @@ struct TaskDetailView: View {
         }
 
         // Load blocker and discovered-from tasks from CRDT
-        loadRelationshipsFromCRDT()
+        loadRelationships()
 
         // Load task content for TipTap editor
         loadTaskForEditor()
@@ -704,14 +734,18 @@ struct TaskDetailView: View {
         }
     }
 
+    /// Load comments from DB cache (ADR/architecture/data-flow.md)
     private func loadCommentCount() {
         do {
-            let threads = try CRDTManager.shared.getCommentThreads(noteId: task.id)
-            commentCount = threads.count
-            NSLog("[TaskDetailView] Loaded \(threads.count) comment threads")
+            let records = try DatabaseManager.shared.getCommentThreads(noteId: task.id)
+            commentThreads = records.map { CRDTManager.recordToThread($0) }
+            commentThreads.sort { $0.created > $1.created }
+            commentCount = commentThreads.count
+            NSLog("[TaskDetailView] Loaded \(commentCount) comment threads from DB")
         } catch {
-            NSLog("[TaskDetailView] Error loading comment count: \(error)")
+            NSLog("[TaskDetailView] Error loading comments: \(error)")
             commentCount = 0
+            commentThreads = []
         }
     }
 
@@ -731,7 +765,28 @@ struct TaskDetailView: View {
         )
 
         do {
-            _ = try CRDTManager.shared.addCommentThread(noteId: task.id, thread: input, itemType: "task")
+            let threadId = try CRDTManager.shared.addCommentThread(noteId: task.id, thread: input, itemType: "task")
+
+            // Write-through: insert into DB cache
+            let now = Date()
+            let record = CommentThreadRecord(
+                id: threadId,
+                noteId: task.id,
+                anchorStart: Data(),
+                anchorEnd: Data(),
+                originalText: "",
+                authorId: ProfileID.shared.id,
+                authorName: "You",
+                authorHandle: "@me",
+                content: content,
+                created: Int64(now.timeIntervalSince1970 * 1000),
+                modified: Int64(now.timeIntervalSince1970 * 1000),
+                resolved: false,
+                resolvedBy: nil,
+                resolvedAt: nil
+            )
+            try? DatabaseManager.shared.upsertCommentThread(record)
+
             newCommentText = ""
             loadCommentCount()
             notifyAndSync()
@@ -742,41 +797,82 @@ struct TaskDetailView: View {
         }
     }
 
-    private func loadRelationshipsFromCRDT() {
-        _Concurrency.Task { @MainActor in
-            do {
-                let crdtManager = CRDTManager.shared
+    @MainActor
+    private func resolveCommentThread(_ thread: CommentThread) {
+        let updates = CommentThreadUpdate(
+            resolved: !thread.resolved,
+            resolvedBy: thread.resolved ? nil : ProfileID.shared.id,
+            resolvedAt: thread.resolved ? nil : Date()
+        )
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+        do {
+            try CRDTManager.shared.updateCommentThread(
+                noteId: task.id,
+                threadId: thread.id,
+                updates: updates,
+                itemType: "task"
+            )
+
+            let now = Date()
+            var updatedRecord = CRDTManager.threadToRecord(thread)
+            updatedRecord.resolved = !thread.resolved
+            updatedRecord.resolvedBy = thread.resolved ? nil : ProfileID.shared.id
+            updatedRecord.resolvedAt = thread.resolved ? nil : Int64(now.timeIntervalSince1970 * 1000)
+            updatedRecord.modified = Int64(now.timeIntervalSince1970 * 1000)
+            try? DatabaseManager.shared.upsertCommentThread(updatedRecord)
+
+            loadCommentCount()
+        } catch {
+            NSLog("[TaskDetailView] Error resolving comment: \(error)")
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func deleteCommentThread(_ thread: CommentThread) {
+        do {
+            try CRDTManager.shared.deleteCommentThread(noteId: task.id, threadId: thread.id, itemType: "task")
+
+            try? DatabaseManager.shared.deleteCommentRepliesForThread(threadId: thread.id)
+            try? DatabaseManager.shared.deleteCommentThread(id: thread.id)
+
+            commentThreads.removeAll { $0.id == thread.id }
+            commentCount = commentThreads.count
+        } catch {
+            NSLog("[TaskDetailView] Error deleting comment: \(error)")
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Load relationships from DB cache (ADR/architecture/data-flow.md)
+    private func loadRelationships() {
+        do {
+            let dbManager = DatabaseManager.shared
+            let blockerIds = try dbManager.getBlockerTaskIds(taskId: task.id)
+            let discoveredFromIds = try dbManager.getDiscoveredFromTaskIds(taskId: task.id)
+
+            // Load blocker tasks from database
+            var loadedBlockers: [Task] = []
+            for blockerId in blockerIds {
+                if let record = try? dbManager.getTask(id: blockerId) {
+                    loadedBlockers.append(Task(from: record))
                 }
-
-                // Get relationship IDs from CRDT
-                let (blockerIds, discoveredFromIds) = try crdtManager.getTaskRelationships(taskId: task.id)
-
-                // Load blocker tasks from database
-                var loadedBlockers: [Task] = []
-                for blockerId in blockerIds {
-                    if let record = try? DatabaseManager.shared.getTask(id: blockerId) {
-                        loadedBlockers.append(Task(from: record))
-                    }
-                }
-                blockerTasks = loadedBlockers
-
-                // Load discovered-from tasks from database
-                var loadedDiscoveredFrom: [Task] = []
-                for sourceId in discoveredFromIds {
-                    if let record = try? DatabaseManager.shared.getTask(id: sourceId) {
-                        loadedDiscoveredFrom.append(Task(from: record))
-                    }
-                }
-                discoveredFromTasks = loadedDiscoveredFrom
-
-                NSLog("[TaskDetailView] Loaded relationships: \(blockerIds.count) blockers, \(discoveredFromIds.count) discovered-from")
-            } catch {
-                NSLog("[TaskDetailView] Error loading relationships from CRDT: \(error)")
-                // Relationships will just be empty, which is fine
             }
+            blockerTasks = loadedBlockers
+
+            // Load discovered-from tasks from database
+            var loadedDiscoveredFrom: [Task] = []
+            for sourceId in discoveredFromIds {
+                if let record = try? dbManager.getTask(id: sourceId) {
+                    loadedDiscoveredFrom.append(Task(from: record))
+                }
+            }
+            discoveredFromTasks = loadedDiscoveredFrom
+
+            NSLog("[TaskDetailView] Loaded relationships from DB: \(blockerIds.count) blockers, \(discoveredFromIds.count) discovered-from")
+        } catch {
+            NSLog("[TaskDetailView] Error loading relationships: \(error)")
+            // Relationships will just be empty, which is fine
         }
     }
 
@@ -785,6 +881,17 @@ struct TaskDetailView: View {
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         return formatter.string(from: date)
+    }
+
+    /// Write-through: sync current local relationship state to DB
+    private func syncRelationshipsToDb() {
+        let blockerIds = blockerTasks.map { $0.id }
+        let discoveredFromIds = discoveredFromTasks.map { $0.id }
+        try? DatabaseManager.shared.syncTaskRelationships(
+            taskId: task.id,
+            blockerIds: blockerIds,
+            discoveredFromIds: discoveredFromIds
+        )
     }
 
     private func colorFromHex(_ hex: String) -> Color {
@@ -826,8 +933,28 @@ struct TaskDetailView: View {
         }
     }
 
+    /// Persist the title if the user changed it
+    private func commitTitleChange() {
+        let newTitle = editableTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard newTitle != task.title else { return }
+
+        _Concurrency.Task { @MainActor in
+            do {
+                try CRDTManager.shared.updateTaskTitle(taskId: task.id, title: newTitle)
+                NSLog("[TaskDetailView] Updated title to: \(newTitle)")
+                notifyAndSync()
+            } catch {
+                NSLog("[TaskDetailView] Error updating title: \(error)")
+                errorMessage = "Failed to update title"
+            }
+        }
+    }
+
     private func toggleEditMode() {
         if isEditing {
+            // Commit title change if modified
+            commitTitleChange()
+
             // Exiting edit mode - save and switch to read-only
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in
@@ -1159,6 +1286,9 @@ struct TaskDetailView: View {
                 // Update local state
                 blockerTasks.append(selectedTask)
 
+                // Write-through: sync relationships to DB
+                syncRelationshipsToDb()
+
                 // Trigger database refresh and sync
                 notifyAndSync()
 
@@ -1188,6 +1318,9 @@ struct TaskDetailView: View {
 
                 // Update local state
                 blockerTasks.removeAll { $0.id == blocker.id }
+
+                // Write-through: sync relationships to DB
+                syncRelationshipsToDb()
 
                 // Trigger database refresh and sync
                 notifyAndSync()
@@ -1224,6 +1357,9 @@ struct TaskDetailView: View {
                 // Update local state
                 discoveredFromTasks.append(selectedTask)
 
+                // Write-through: sync relationships to DB
+                syncRelationshipsToDb()
+
                 // Trigger database refresh and sync
                 notifyAndSync()
 
@@ -1253,6 +1389,9 @@ struct TaskDetailView: View {
 
                 // Update local state
                 discoveredFromTasks.removeAll { $0.id == source.id }
+
+                // Write-through: sync relationships to DB
+                syncRelationshipsToDb()
 
                 // Trigger database refresh and sync
                 notifyAndSync()

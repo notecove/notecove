@@ -9,6 +9,7 @@ struct NoteEditorView: View {
     let pendingHeadingId: String?  // Heading to scroll to after loading
     @Binding var isMaximized: Bool  // Editor maximize state
     let onNoteLinkClicked: ((String, String?) -> Void)?  // Called when an inter-note link is clicked (noteId, headingId?)
+    let onTaskLinkClicked: ((String) -> Void)?  // Called when a task link is clicked (taskId)
     @State private var yjsStateBase64: String?
     @State private var isLoading = true
     @State private var isEditing = false
@@ -47,13 +48,15 @@ struct NoteEditorView: View {
         startInEditMode: Bool = false,
         pendingHeadingId: String? = nil,
         isMaximized: Binding<Bool> = .constant(false),
-        onNoteLinkClicked: ((String, String?) -> Void)? = nil
+        onNoteLinkClicked: ((String, String?) -> Void)? = nil,
+        onTaskLinkClicked: ((String) -> Void)? = nil
     ) {
         self.note = note
         self.startInEditMode = startInEditMode
         self.pendingHeadingId = pendingHeadingId
         self._isMaximized = isMaximized
         self.onNoteLinkClicked = onNoteLinkClicked
+        self.onTaskLinkClicked = onTaskLinkClicked
         self._displayTitle = State(initialValue: note.title)
         self._displayIsPinned = State(initialValue: note.isPinned)
         self._isNewNoteMode = State(initialValue: startInEditMode)
@@ -205,13 +208,16 @@ struct NoteEditorView: View {
             loadNote(flushFirst: needsFlush, previousNoteId: oldNoteId, previousSdId: oldSdId)
         }
         .onDisappear {
-            // Flush pending changes and close note when view disappears
+            // Trigger flush (fire-and-forget). The JS auto-save handler will
+            // write a log file if there are pending changes. We can't await here
+            // because the Coordinator (message handler) is about to be deallocated.
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
             }
 
-            // Save snapshot AND extract metadata while note is still open in JS
-            // This avoids the expensive reload that syncChangedNotes would require
+            // Save snapshot from current JSContext state (may be slightly stale
+            // if the flush above hasn't completed, but auto-save log files written
+            // during editing fill the gap on next load).
             CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
 
             CRDTManager.shared.closeNote(noteId: note.id)
@@ -300,6 +306,7 @@ struct NoteEditorView: View {
             onCommentClicked: handleCommentClickedLocal,
             onShowDatePicker: handleShowDatePickerLocal,
             onShowMentionPopover: handleShowMentionPopoverLocal,
+            onTaskLinkClicked: handleTaskLinkClickedLocal,
             pendingHeadingId: pendingHeadingId
         )
     }
@@ -330,6 +337,11 @@ struct NoteEditorView: View {
     private func handleNoteLinkClickedLocal(_ linkedNoteId: String, _ headingId: String?) {
         print("[NoteEditorView] Inter-note link clicked: \(linkedNoteId), heading: \(headingId ?? "nil")")
         onNoteLinkClicked?(linkedNoteId, headingId)
+    }
+
+    private func handleTaskLinkClickedLocal(_ taskId: String) {
+        print("[NoteEditorView] Task link clicked: \(taskId)")
+        onTaskLinkClicked?(taskId)
     }
 
     private func handleCommentClickedLocal(_ threadId: String) {
@@ -802,13 +814,20 @@ struct NoteEditorView: View {
     }
 
     private func submitComment() {
-        guard let selection = pendingCommentSelection,
-              let webView = editorWebView else {
+        guard let selection = pendingCommentSelection else {
+            NSLog("[NoteEditorView] submitComment: pendingCommentSelection is nil — aborting")
+            return
+        }
+        guard let webView = editorWebView else {
+            NSLog("[NoteEditorView] submitComment: editorWebView is nil — aborting")
             return
         }
 
         let content = commentInputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else { return }
+        guard !content.isEmpty else {
+            NSLog("[NoteEditorView] submitComment: commentInputText is empty after trim — aborting")
+            return
+        }
 
         let crdtManager = CRDTManager.shared
         let profileId = ProfileID.shared.id
@@ -833,6 +852,26 @@ struct NoteEditorView: View {
         do {
             let threadId = try crdtManager.addCommentThread(noteId: note.id, thread: threadInput)
             print("[NoteEditorView] submitComment: created thread \(threadId)")
+
+            // Write-through: insert into DB cache
+            let now = Date()
+            let record = CommentThreadRecord(
+                id: threadId,
+                noteId: note.id,
+                anchorStart: anchorStartData,
+                anchorEnd: anchorEndData,
+                originalText: selection.text,
+                authorId: profileId,
+                authorName: "You",
+                authorHandle: "@me",
+                content: content,
+                created: Int64(now.timeIntervalSince1970 * 1000),
+                modified: Int64(now.timeIntervalSince1970 * 1000),
+                resolved: false,
+                resolvedBy: nil,
+                resolvedAt: nil
+            )
+            try? DatabaseManager.shared.upsertCommentThread(record)
 
             // Apply the comment mark to the selection
             let applyJs = "NoteCoveEditor.applyCommentMark('\(threadId)', \(selection.from), \(selection.to))"

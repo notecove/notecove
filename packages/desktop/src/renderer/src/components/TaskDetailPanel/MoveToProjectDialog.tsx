@@ -171,7 +171,16 @@ export function MoveToProjectDialog({
       setError(err instanceof Error ? err.message : 'Failed to move task');
       setMoving(false);
     }
-  }, [selectedProjectId, stateNeedsOverride, stateOverride, typeNeedsOverride, typeOverride, task.id, onMoved, onClose]);
+  }, [
+    selectedProjectId,
+    stateNeedsOverride,
+    stateOverride,
+    typeNeedsOverride,
+    typeOverride,
+    task.id,
+    onMoved,
+    onClose,
+  ]);
 
   const canMove = selectedProjectId && (!stateNeedsOverride || stateOverride) && !moving;
 

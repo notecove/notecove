@@ -195,7 +195,7 @@ Paragraph with [[Another Link]].
       resolveWikilinkMarkers(doc, titleToNoteId);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toBe('See [[note-abc123]] for details.');
+      expect(text).toBe('See [[note-abc123|My Note]] for details.');
     });
 
     it('should be case-insensitive when matching titles', () => {
@@ -219,7 +219,7 @@ Paragraph with [[Another Link]].
       resolveWikilinkMarkers(doc, titleToNoteId);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toBe('See [[note-123]] for details.');
+      expect(text).toBe('See [[note-123|MY NOTE]] for details.');
     });
 
     it('should resolve heading markers to note and heading IDs', () => {
@@ -255,7 +255,7 @@ Paragraph with [[Another Link]].
       resolveWikilinkMarkers(doc, titleToNoteId, getNoteContent);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toBe('See [[note-456#h_intro123]] for details.');
+      expect(text).toBe('See [[note-456#h_intro123|My Note]] for details.');
     });
 
     it('should handle missing heading by linking to note only', () => {
@@ -292,7 +292,7 @@ Paragraph with [[Another Link]].
 
       const text = doc.content![0].content![0].text;
       // Should resolve to note only, dropping the heading reference
-      expect(text).toBe('See [[note-789]] for details.');
+      expect(text).toBe('See [[note-789|My Note]] for details.');
     });
 
     it('should create unresolved placeholder for missing note', () => {
@@ -367,9 +367,9 @@ Paragraph with [[Another Link]].
       resolveWikilinkMarkers(doc, titleToNoteId);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toContain('[[note-111]]');
+      expect(text).toContain('[[note-111|Note A]]');
       expect(text).toContain('[[__unresolved__:Missing]]');
-      expect(text).toContain('[[note-222]]');
+      expect(text).toContain('[[note-222|Note B]]');
     });
   });
 
@@ -542,12 +542,12 @@ See [[Requirements Doc]] and [[Design Doc#Architecture]] for context.
 
       resolveWikilinkMarkers(doc, titleToNoteId, getNoteContent);
 
-      // Verify wikilinks resolved
+      // Verify wikilinks resolved (new format: [[noteId|title]] or [[noteId#headingId|title]])
       const resolvedText = JSON.stringify(doc);
-      expect(resolvedText).toContain('[[note-req-001]]');
-      expect(resolvedText).toContain('[[note-design-002#h_arch789]]');
-      expect(resolvedText).toContain('[[note-ref-003]]');
-      expect(resolvedText).toContain('[[note-ref-004#h_details456]]');
+      expect(resolvedText).toContain('[[note-req-001|Requirements Doc]]');
+      expect(resolvedText).toContain('[[note-design-002#h_arch789|Design Doc]]');
+      expect(resolvedText).toContain('[[note-ref-003|Reference 1]]');
+      expect(resolvedText).toContain('[[note-ref-004#h_details456|Reference 2]]');
 
       // Step 4: Extract tags from content
       // In actual import, this would be from contentText
@@ -571,7 +571,7 @@ See [[Requirements Doc]] and [[Design Doc#Architecture]] for context.
       resolveWikilinkMarkers(doc, titleToNoteId);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toContain('[[note-001]]');
+      expect(text).toContain('[[note-001|Existing Note]]');
       expect(text).toContain('[[__unresolved__:Missing Note]]');
     });
   });
@@ -646,7 +646,7 @@ pinned: true
       resolveWikilinkMarkers(doc, titleToNoteId);
 
       const text = doc.content![0].content![0].text;
-      expect(text).toContain('[[note-123]]');
+      expect(text).toContain('[[note-123|');
     });
 
     it('should handle circular wikilink references', () => {
@@ -669,8 +669,8 @@ pinned: true
       resolveWikilinkMarkers(docA, titleToNoteId);
       resolveWikilinkMarkers(docB, titleToNoteId);
 
-      expect(docA.content![0].content![0].text).toContain('[[note-bbb]]');
-      expect(docB.content![0].content![0].text).toContain('[[note-aaa]]');
+      expect(docA.content![0].content![0].text).toContain('[[note-bbb|Note B]]');
+      expect(docB.content![0].content![0].text).toContain('[[note-aaa|Note A]]');
     });
 
     it('should handle duplicate wikilinks in same note', () => {
@@ -683,8 +683,8 @@ pinned: true
       resolveWikilinkMarkers(doc, titleToNoteId);
 
       const text = doc.content![0].content![0].text;
-      // All three should resolve to the same note ID
-      const matches = text.match(/\[\[note-123\]\]/g);
+      // All three should resolve to the same note ID (with embedded title)
+      const matches = text.match(/\[\[note-123\|Note A\]\]/g);
       expect(matches).toHaveLength(3);
     });
 

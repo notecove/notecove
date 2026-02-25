@@ -410,6 +410,127 @@ extension CRDTManager {
         }
     }
 
+    // MARK: - Comment DB Sync
+
+    /// Extract all comment threads and replies from an open CRDT doc and write-through to DB.
+    /// Called during sync/snapshot paths while the doc is already loaded (no extra replay cost).
+    /// Internal: used during sync only, not from Views (see ADR/architecture/data-flow.md)
+    func syncCommentsToDatabase(noteId: String, dbManager: DatabaseManager) {
+        do {
+            let threads = try getCommentThreads(noteId: noteId)
+
+            // Clear existing and re-insert (full sync approach)
+            try dbManager.deleteCommentThreadsForNote(noteId: noteId)
+
+            for thread in threads {
+                let record = CommentThreadRecord(
+                    id: thread.id,
+                    noteId: thread.noteId,
+                    anchorStart: Data(base64Encoded: thread.anchorStartBase64) ?? Data(),
+                    anchorEnd: Data(base64Encoded: thread.anchorEndBase64) ?? Data(),
+                    originalText: thread.originalText,
+                    authorId: thread.authorId,
+                    authorName: thread.authorName,
+                    authorHandle: thread.authorHandle,
+                    content: thread.content,
+                    created: Int64(thread.created.timeIntervalSince1970 * 1000),
+                    modified: Int64(thread.modified.timeIntervalSince1970 * 1000),
+                    resolved: thread.resolved,
+                    resolvedBy: thread.resolvedBy,
+                    resolvedAt: thread.resolvedAt.map { Int64($0.timeIntervalSince1970 * 1000) }
+                )
+                try dbManager.upsertCommentThread(record)
+
+                // Also sync replies for this thread
+                let replies = try getCommentReplies(noteId: noteId, threadId: thread.id)
+                try dbManager.deleteCommentRepliesForThread(threadId: thread.id)
+                for reply in replies {
+                    let replyRecord = CommentReplyRecord(
+                        id: reply.id,
+                        threadId: reply.threadId,
+                        authorId: reply.authorId,
+                        authorName: reply.authorName,
+                        authorHandle: reply.authorHandle,
+                        content: reply.content,
+                        created: Int64(reply.created.timeIntervalSince1970 * 1000),
+                        modified: Int64(reply.modified.timeIntervalSince1970 * 1000)
+                    )
+                    try dbManager.upsertCommentReply(replyRecord)
+                }
+            }
+        } catch {
+            print("[CRDTManager] syncCommentsToDatabase: failed for \(noteId): \(error)")
+        }
+    }
+
+    /// Convert a CommentThread (CRDT type) to a CommentThreadRecord (DB type)
+    static func threadToRecord(_ thread: CommentThread) -> CommentThreadRecord {
+        CommentThreadRecord(
+            id: thread.id,
+            noteId: thread.noteId,
+            anchorStart: Data(base64Encoded: thread.anchorStartBase64) ?? Data(),
+            anchorEnd: Data(base64Encoded: thread.anchorEndBase64) ?? Data(),
+            originalText: thread.originalText,
+            authorId: thread.authorId,
+            authorName: thread.authorName,
+            authorHandle: thread.authorHandle,
+            content: thread.content,
+            created: Int64(thread.created.timeIntervalSince1970 * 1000),
+            modified: Int64(thread.modified.timeIntervalSince1970 * 1000),
+            resolved: thread.resolved,
+            resolvedBy: thread.resolvedBy,
+            resolvedAt: thread.resolvedAt.map { Int64($0.timeIntervalSince1970 * 1000) }
+        )
+    }
+
+    /// Convert a CommentReply (CRDT type) to a CommentReplyRecord (DB type)
+    static func replyToRecord(_ reply: CommentReply) -> CommentReplyRecord {
+        CommentReplyRecord(
+            id: reply.id,
+            threadId: reply.threadId,
+            authorId: reply.authorId,
+            authorName: reply.authorName,
+            authorHandle: reply.authorHandle,
+            content: reply.content,
+            created: Int64(reply.created.timeIntervalSince1970 * 1000),
+            modified: Int64(reply.modified.timeIntervalSince1970 * 1000)
+        )
+    }
+
+    /// Convert a CommentThreadRecord (DB type) to a CommentThread (CRDT/view type)
+    static func recordToThread(_ record: CommentThreadRecord) -> CommentThread {
+        CommentThread(
+            id: record.id,
+            noteId: record.noteId,
+            anchorStartBase64: record.anchorStart.base64EncodedString(),
+            anchorEndBase64: record.anchorEnd.base64EncodedString(),
+            originalText: record.originalText,
+            authorId: record.authorId,
+            authorName: record.authorName,
+            authorHandle: record.authorHandle,
+            content: record.content,
+            created: Date(timeIntervalSince1970: Double(record.created) / 1000),
+            modified: Date(timeIntervalSince1970: Double(record.modified) / 1000),
+            resolved: record.resolved,
+            resolvedBy: record.resolvedBy,
+            resolvedAt: record.resolvedAt.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+        )
+    }
+
+    /// Convert a CommentReplyRecord (DB type) to a CommentReply (CRDT/view type)
+    static func recordToReply(_ record: CommentReplyRecord) -> CommentReply {
+        CommentReply(
+            id: record.id,
+            threadId: record.threadId,
+            authorId: record.authorId,
+            authorName: record.authorName,
+            authorHandle: record.authorHandle,
+            content: record.content,
+            created: Date(timeIntervalSince1970: Double(record.created) / 1000),
+            modified: Date(timeIntervalSince1970: Double(record.modified) / 1000)
+        )
+    }
+
     // MARK: - Comment Parsing Helpers
 
     /// Parse a JavaScript object into a CommentThread

@@ -1141,8 +1141,8 @@ export function resolveImportLinkMarkers(
         const noteId = pathToNoteId.get(normalizedPath) ?? pathToNoteId.get(path);
 
         if (noteId) {
-          // Found the note - create inter-note link
-          return `[[${noteId}]]`;
+          // Found the note - create inter-note link with embedded title for fallback
+          return `[[${noteId}|${text}]]`;
         } else {
           // Note not found - keep as regular text with link indicator
           return `[${text}]`;
@@ -1202,15 +1202,15 @@ export function resolveWikilinkMarkers(
               // Find heading in target note
               const headingId = findHeadingIdByText(targetContent, heading.trim());
               if (headingId) {
-                return `[[${noteId}#${headingId}]]`;
+                return `[[${noteId}#${headingId}|${title.trim()}]]`;
               }
             }
-            // Heading not found - link to note only
-            return `[[${noteId}]]`;
+            // Heading not found - link to note only (with embedded title as fallback)
+            return `[[${noteId}|${title.trim()}]]`;
           }
 
-          // Simple link without heading
-          return `[[${noteId}]]`;
+          // Simple link without heading (with embedded title as fallback)
+          return `[[${noteId}|${title.trim()}]]`;
         }
       );
     }

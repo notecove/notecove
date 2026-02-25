@@ -743,7 +743,9 @@ export function createActivitySyncCallbacks(
                 priority: crdtMetadata?.priority ?? existingTask.priority,
                 typeId: crdtMetadata?.typeId ?? existingTask.typeId,
                 color: crdtMetadata?.color ?? existingTask.color,
-                parentTaskId: crdtMetadata?.parentTaskId ?? existingTask.parentTaskId,
+                parentTaskId: crdtMetadata
+                  ? crdtMetadata.parentTaskId
+                  : existingTask.parentTaskId,
                 listPosition: crdtMetadata?.listPosition ?? existingTask.listPosition,
                 boardPositions: crdtMetadata?.boardPositions ?? null,
               });

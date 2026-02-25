@@ -38,9 +38,10 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
   let sharedStorageDir: string;
   let userDataDir1: string;
   let userDataDir2: string;
+  let testId: string;
 
   test.beforeEach(async () => {
-    const testId = Date.now().toString();
+    testId = Date.now().toString();
 
     sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-task-full-sync-${testId}-`));
     userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-userdata1-${testId}-`));
@@ -62,7 +63,7 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'task-full-sync-instance-01',
+        INSTANCE_ID: `task-sync-${testId}-01`,
       },
       timeout: 120000,
     });
@@ -77,7 +78,7 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'task-full-sync-instance-02',
+        INSTANCE_ID: `task-sync-${testId}-02`,
       },
       timeout: 120000,
     });
@@ -442,7 +443,7 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'task-full-sync-instance-02',
+        INSTANCE_ID: `task-sync-${testId}-02`,
       },
       timeout: 120000,
     });

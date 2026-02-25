@@ -90,12 +90,14 @@ async function selectProject(
   // Click on the project in the sidebar Projects section
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });
-  await projectItem.click();
-  await page.waitForTimeout(1000);
 
-  // Get the newly opened project window
-  const windows = electronApp.windows();
-  const projectWindow = windows[windows.length - 1];
+  // Set up the window event listener BEFORE clicking, so we don't miss it
+  const windowPromise = electronApp.waitForEvent('window', { timeout: 15000 });
+
+  await projectItem.click();
+
+  // Wait for the new project window to open
+  const projectWindow = await windowPromise;
   await projectWindow.waitForLoadState('domcontentloaded');
 
   return projectWindow;

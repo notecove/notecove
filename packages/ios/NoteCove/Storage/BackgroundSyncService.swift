@@ -676,6 +676,9 @@ final class BackgroundSyncService: ObservableObject {
         // Save to database
         try dbManager.saveTask(task)
 
+        // Sync relationships (blockers, discovered-from) to task_relationships table
+        try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: result.blockerIds, discoveredFromIds: result.discoveredFromIds)
+
         print("[BackgroundSyncService] Synced task \(taskId): \(result.taskInfo.title)")
         return TaskSyncResult(synced: true, vectorClock: result.vectorClock)
     }
@@ -1710,6 +1713,9 @@ final class BackgroundSyncService: ObservableObject {
 
                 // Save to tasks table
                 try dbManager.saveTask(task)
+
+                // Sync relationships (blockers, discovered-from) to task_relationships table
+                try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: result.blockerIds, discoveredFromIds: result.discoveredFromIds)
 
                 syncedCount += 1
                 if syncedCount % 10 == 0 {
