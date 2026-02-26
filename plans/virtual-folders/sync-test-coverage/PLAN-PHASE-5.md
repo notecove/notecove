@@ -3,6 +3,7 @@
 **Status:** 🟩 Done
 
 **Files:**
+
 - Extend: `packages/desktop/e2e/task-sync.spec.ts`
 - Extend: `packages/desktop/e2e/task-relationship-sync.spec.ts`
 - Extend: `packages/desktop/e2e/ios-desktop-task-sync.spec.ts`
@@ -11,10 +12,12 @@
 ## Existing Coverage (DO NOT DUPLICATE)
 
 `task-sync.spec.ts` already tests:
+
 - ✅ Task creation writes CRDT files to shared SD
 - ✅ Task creation writes activity log entry
 
 `task-relationship-sync.spec.ts` already tests:
+
 - ✅ Blocker added in instance 1 syncs to instance 2
 - ✅ Discovered-from added in instance 1 syncs to instance 2
 - ✅ Parent task set in instance 1 syncs to instance 2
@@ -22,6 +25,7 @@
 - ✅ Clearing parent task syncs to instance 2
 
 `ios-desktop-task-sync.spec.ts` already tests:
+
 - ✅ iOS task state change (kanban DnD) syncs to desktop
 - ✅ iOS creates task with all fields → desktop shows
 - ✅ iOS field updates sync to desktop

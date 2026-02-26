@@ -2,19 +2,19 @@
 
 ## Automated Testing
 
-| Strategy | Tests | Status |
-|----------|-------|--------|
-| SwiftSyntax lint tool | Test cases: known-bad View files flagged, known-good files pass | 🟥 To Do |
-| ESLint boundary rules | Run `pnpm lint` — desktop passes with new rules | 🟥 To Do |
-| Unit test (extractHeadings) | Headings read from DB not CRDT in UI path | 🟥 To Do |
-| iOS build | `xcodebuild build` passes with new bridges | 🟥 To Do |
-| Full CI | format, lint, typecheck, test, iOS build all pass | 🟥 To Do |
+| Strategy                    | Tests                                                           | Status   |
+| --------------------------- | --------------------------------------------------------------- | -------- |
+| SwiftSyntax lint tool       | Test cases: known-bad View files flagged, known-good files pass | 🟥 To Do |
+| ESLint boundary rules       | Run `pnpm lint` — desktop passes with new rules                 | 🟥 To Do |
+| Unit test (extractHeadings) | Headings read from DB not CRDT in UI path                       | 🟥 To Do |
+| iOS build                   | `xcodebuild build` passes with new bridges                      | 🟥 To Do |
+| Full CI                     | format, lint, typecheck, test, iOS build all pass               | 🟥 To Do |
 
 ## Manual Verification
 
-| Check | Why Manual? | Status |
-|-------|-------------|--------|
-| (none) | All checks are automated | — |
+| Check  | Why Manual?              | Status |
+| ------ | ------------------------ | ------ |
+| (none) | All checks are automated | —      |
 
 ## Verification Checklist
 

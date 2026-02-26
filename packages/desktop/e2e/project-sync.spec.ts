@@ -474,7 +474,11 @@ test.describe.serial('project type cross-instance sync', () => {
       expect(projects.find((p) => p.id === project.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    await addProjectType(window1, project.id, { id: 'epic-' + Date.now().toString(36), name: 'Epic', icon: '🏔️' });
+    await addProjectType(window1, project.id, {
+      id: 'epic-' + Date.now().toString(36),
+      name: 'Epic',
+      icon: '🏔️',
+    });
 
     await expect(async () => {
       const types = await getProjectTypes(window2, project.id);
@@ -518,7 +522,11 @@ test.describe.serial('project type cross-instance sync', () => {
       expect(projects.find((p) => p.id === project.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    await addProjectType(window1, project.id, { id: 'temp-type-' + Date.now().toString(36), name: 'Temp Type', icon: '🔥' });
+    await addProjectType(window1, project.id, {
+      id: 'temp-type-' + Date.now().toString(36),
+      name: 'Temp Type',
+      icon: '🔥',
+    });
 
     await expect(async () => {
       const types = await getProjectTypes(window2, project.id);
@@ -612,7 +620,11 @@ test.describe.serial('project restart persistence', () => {
       color: '#9933FF',
       isTerminal: false,
     });
-    await addProjectType(win, project.id, { id: 'story-' + Date.now().toString(36), name: 'Story', icon: '📖' });
+    await addProjectType(win, project.id, {
+      id: 'story-' + Date.now().toString(36),
+      name: 'Story',
+      icon: '📖',
+    });
     await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());

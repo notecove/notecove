@@ -355,7 +355,9 @@ test.describe.serial('task cross-instance field sync', () => {
           inst.close(),
           new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
         ]);
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     };
     await closeWithTimeout(instance1);
     await closeWithTimeout(instance2);
@@ -612,7 +614,9 @@ test.describe.serial('task deletion cross-instance sync', () => {
           inst.close(),
           new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
         ]);
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     };
     await closeWithTimeout(instance1);
     await closeWithTimeout(instance2);
@@ -740,7 +744,9 @@ test.describe.serial('task restart persistence', () => {
         app.close(),
         new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
       ]);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     await rm(sharedStorageDir, { recursive: true, force: true }).catch(() => {});
     await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   });

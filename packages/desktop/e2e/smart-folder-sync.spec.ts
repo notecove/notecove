@@ -104,7 +104,14 @@ test.describe.serial('smart folder cross-instance sync', () => {
 
   test('name: create smart folder on A → appears on B', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Test SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Test SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     // Wait for it to appear on B
     await expect(async () => {
@@ -119,7 +126,14 @@ test.describe.serial('smart folder cross-instance sync', () => {
 
   test('name: rename on A → B sees new name', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Old SF Name', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Old SF Name',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await expect(async () => {
       const list = await listSmartFolders(window2, sdId);
@@ -142,7 +156,14 @@ test.describe.serial('smart folder cross-instance sync', () => {
 
   test('icon: change icon on A → B sees new icon', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Icon SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Icon SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await expect(async () => {
       const list = await listSmartFolders(window2, sdId);
@@ -164,7 +185,14 @@ test.describe.serial('smart folder cross-instance sync', () => {
 
   test('filter: update filter on A → B query config changes', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Filter SF', 'star', { tags: ['work'] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Filter SF',
+      'star',
+      { tags: ['work'] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await expect(async () => {
       const list = await listSmartFolders(window2, sdId);
@@ -187,7 +215,14 @@ test.describe.serial('smart folder cross-instance sync', () => {
 
   test('sort: update sort on A → B sort config changes', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Sort SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Sort SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await expect(async () => {
       const list = await listSmartFolders(window2, sdId);
@@ -211,7 +246,14 @@ test.describe.serial('smart folder cross-instance sync', () => {
 
   test('deleted: delete on A → disappears from B', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Delete SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Delete SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await expect(async () => {
       const list = await listSmartFolders(window2, sdId);
@@ -281,7 +323,14 @@ test.describe.serial('smart folder restart persistence', () => {
 
   test('create smart folder → restart → still in list', async () => {
     const sdId = await getFirstSdId(win);
-    const sf = await createSmartFolder(win, sdId, 'Persist SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      win,
+      sdId,
+      'Persist SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
     await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
@@ -296,7 +345,14 @@ test.describe.serial('smart folder restart persistence', () => {
 
   test('create + update filter → restart → filter still applied', async () => {
     const sdId = await getFirstSdId(win);
-    const sf = await createSmartFolder(win, sdId, 'Filter Persist', 'star', { tags: ['important'] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      win,
+      sdId,
+      'Filter Persist',
+      'star',
+      { tags: ['important'] },
+      { field: 'modified', direction: 'desc' }
+    );
     await win.waitForTimeout(1000);
 
     await updateSmartFolder(win, sf.id, sdId, { filter: { tags: ['urgent'] } });
@@ -316,7 +372,14 @@ test.describe.serial('smart folder restart persistence', () => {
 
   test('delete smart folder → restart → not in list', async () => {
     const sdId = await getFirstSdId(win);
-    const sf = await createSmartFolder(win, sdId, 'Delete Persist SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      win,
+      sdId,
+      'Delete Persist SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
     await win.waitForTimeout(1000);
 
     await deleteSmartFolder(win, sf.id, sdId);
@@ -410,7 +473,14 @@ test.describe.serial('smart folder UI live updates', () => {
 
   test('create on A → B sidebar shows new smart folder WITHOUT reload', async () => {
     const sdId = await getFirstSdId(window1);
-    await createSmartFolder(window1, sdId, 'UI Create SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    await createSmartFolder(
+      window1,
+      sdId,
+      'UI Create SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     // B sidebar should update live
     await waitForSmartFolderInSidebar(window2, 'UI Create SF', { timeout: 30000 });
@@ -420,7 +490,14 @@ test.describe.serial('smart folder UI live updates', () => {
 
   test('rename on A → B sidebar label changes WITHOUT reload', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Rename Me SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Rename Me SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await waitForSmartFolderInSidebar(window2, 'Rename Me SF', { timeout: 30000 });
 
@@ -435,7 +512,14 @@ test.describe.serial('smart folder UI live updates', () => {
 
   test('delete on A → B sidebar removes it WITHOUT reload', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Delete UI SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Delete UI SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await waitForSmartFolderInSidebar(window2, 'Delete UI SF', { timeout: 30000 });
 

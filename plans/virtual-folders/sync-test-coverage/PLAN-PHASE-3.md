@@ -3,6 +3,7 @@
 **Status:** 🟩 Done
 
 **Files:**
+
 - Extend: `packages/desktop/e2e/note-sync.spec.ts`
 - Extend: `packages/desktop/e2e/ios-desktop-note-sync.spec.ts`
 - Infrastructure: `packages/desktop/e2e/utils/ios-simulator.ts` (added `simulateIOSSoftDeleteNote`, `simulateIOSMoveNote`, `loadExistingNoteDoc`)
@@ -10,11 +11,13 @@
 ## Existing Coverage (DO NOT DUPLICATE)
 
 `note-sync.spec.ts` already tests:
+
 - ✅ Sync note edits across two windows (multi-window, same instance)
 - ✅ Record note activity when editing (single instance)
 - ✅ Sync multiple consecutive edits between separate instances
 
 `ios-desktop-note-sync.spec.ts` already tests:
+
 - ✅ iOS creates note → desktop shows
 - ✅ iOS edits note → desktop content updates
 - ✅ Desktop creates note → CRDT files exist

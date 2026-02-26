@@ -2,13 +2,13 @@
 
 ## Answers Captured from Q1
 
-| Question | Answer |
-|----------|--------|
-| Q1: iOS write scope | **B** — Lint reads + writes. Introduce service layer, refactor 40+ call sites. |
-| Q2: Desktop rules | **B** — Use `eslint-plugin-boundaries` |
-| Q3: Yjs in renderer | User asked: "Which is hardest to inadvertently defeat?" (answered below) |
-| Q4: SwiftLint regex | "Something more robust" than regex |
-| Q5: Fix existing violations | **A** — Fix `extractHeadings` in this branch |
+| Question                    | Answer                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------ |
+| Q1: iOS write scope         | **B** — Lint reads + writes. Introduce service layer, refactor 40+ call sites. |
+| Q2: Desktop rules           | **B** — Use `eslint-plugin-boundaries`                                         |
+| Q3: Yjs in renderer         | User asked: "Which is hardest to inadvertently defeat?" (answered below)       |
+| Q4: SwiftLint regex         | "Something more robust" than regex                                             |
+| Q5: Fix existing violations | **A** — Fix `extractHeadings` in this branch                                   |
 
 ## Answering Q3: Which Yjs approach is hardest to defeat?
 
@@ -26,7 +26,6 @@ This catches the real violation (reaching into main process code) without flaggi
 
 **If you still want to restrict Yjs in the renderer**, option A (allowlist) works well with boundaries — we'd add a secondary rule that only specific editor files can import `yjs`. This prevents someone from grabbing Yjs to "just quickly decode a CRDT" in a random component.
 
-
 Let's go with C
 
 ## New Questions
@@ -40,6 +39,7 @@ Since you chose B (lint reads + writes), we need a service layer that Views call
 - **C) Extend existing bridges** — We already have `NoteEditorBridge` and `SharedUtilitiesBridge`. Extend these or create new bridges for task/folder/project ops.
 
 A sounds tempting, but it'll turn into a god class and be huge. How about C
+
 ### Q7: iOS lint tool — what technology?
 
 You want something more robust than regex. Options:
@@ -56,10 +56,12 @@ what do you recommend?
 ### Q8: Scope of refactoring in this feature branch?
 
 This feature could be split into:
+
 1. **Lint tooling only** — Build the lint rules, see what they catch, but don't fix violations (except the Q5 extractHeadings fix)
 2. **Lint + service layer + full refactor** — Build everything, refactor all 40+ call sites, pass lint clean
 
 Option 2 is substantially more work. Should this all be one feature branch, or should we:
+
 - Branch 1: Lint rules + extractHeadings fix
 - Branch 2: iOS service layer + refactor to pass lint
 

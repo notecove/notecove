@@ -6,6 +6,7 @@ Enforces [ADR/architecture/data-flow.md](../../ADR/architecture/data-flow.md) by
 ## Rule
 
 **Views must not access CRDTManager directly.** Views should:
+
 - Read from `DatabaseManager` (the DB is the read layer)
 - Write through `*DataBridge` services (which handle CRDT + DB updates)
 

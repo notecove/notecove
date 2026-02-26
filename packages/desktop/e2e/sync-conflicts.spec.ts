@@ -554,7 +554,14 @@ test.describe.serial('smart folder concurrent conflicts', () => {
 
   test('simultaneous rename: both rename → converge to same name', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Original SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Original SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await expect(async () => {
       const list = await listSmartFolders(window2, sdId);
@@ -578,7 +585,14 @@ test.describe.serial('smart folder concurrent conflicts', () => {
 
   test('update vs delete: A updates, B deletes → converge', async () => {
     const sdId = await getFirstSdId(window1);
-    const sf = await createSmartFolder(window1, sdId, 'Delete SF', 'star', { tags: [] }, { field: 'modified', direction: 'desc' });
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Delete SF',
+      'star',
+      { tags: [] },
+      { field: 'modified', direction: 'desc' }
+    );
 
     await expect(async () => {
       const list = await listSmartFolders(window2, sdId);

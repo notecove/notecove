@@ -23,10 +23,7 @@ import {
   togglePinNote,
 } from './cross-machine-sync-helpers';
 import { restartApp } from './utils/multi-instance-helpers';
-import {
-  waitForNoteInList,
-  waitForNoteGoneFromList,
-} from './utils/ui-verification-helpers';
+import { waitForNoteInList, waitForNoteGoneFromList } from './utils/ui-verification-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -328,7 +325,9 @@ test.describe.serial('note cross-instance field sync', () => {
           inst.close(),
           new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
         ]);
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     };
     await closeWithTimeout(instance1);
     await closeWithTimeout(instance2);
@@ -502,7 +501,9 @@ test.describe.serial('note restart persistence', () => {
         app.close(),
         new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
       ]);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     await rm(sharedStorageDir, { recursive: true, force: true }).catch(() => {});
     await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   });
@@ -620,7 +621,9 @@ test.describe.serial('note UI live updates', () => {
           inst.close(),
           new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
         ]);
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     };
     await closeWithTimeout(instance1);
     await closeWithTimeout(instance2);

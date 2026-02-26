@@ -3,6 +3,7 @@
 **Status:** 🟩 Done
 
 **Files:**
+
 - NEW: `packages/desktop/e2e/smart-folder-sync.spec.ts`
 - NEW: `packages/desktop/e2e/ios-desktop-smart-folder-sync.spec.ts`
 
@@ -32,12 +33,14 @@ No existing smart folder sync tests existed — all tests are new.
 ### 4.3 iOS↔Desktop Sync (`ios-desktop-smart-folder-sync.spec.ts`) ✅
 
 iOS → Desktop:
+
 - iOS creates smart folder → desktop shows it
 - iOS renames smart folder → desktop updates
 - iOS updates smart folder filter → desktop query config changes
 - iOS deletes smart folder → desktop removes it
 
 Desktop → iOS (CRDT inspection):
+
 - desktop creates smart folder → CRDT files at virtual-folders/logs/
 - desktop updates smart folder → CRDT contains updated fields (name, icon, filter)
 - desktop deletes smart folder → CRDT contains deleted=true

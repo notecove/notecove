@@ -18,6 +18,7 @@
 - `ADR/storage/format-design.md` — iOS simulator follows storage format spec
 
 **Audit (Phase 3 critique):**
+
 - All cross-instance tests use `test.describe.serial` per ADR/testing/multi-instance.md ✓
 - Each instance gets unique `INSTANCE_ID` env var ✓
 - Cleanup uses `rm` with `{ recursive: true, force: true }` on all temp dirs ✓
@@ -37,28 +38,35 @@
 ## Plan Critique (Phase 3)
 
 ### File Naming Fix
+
 Original plan used `-comprehensive` suffixes (e.g., `folder-sync-comprehensive.spec.ts`). This doesn't match codebase conventions. Corrected approach:
+
 - **Extend existing files** where they already have partial coverage: `folder-sync.spec.ts`, `note-sync.spec.ts`, `task-sync.spec.ts`
 - **Extend existing iOS files**: `ios-desktop-folder-sync.spec.ts`, `ios-desktop-note-sync.spec.ts`, `ios-desktop-task-sync.spec.ts`, `ios-desktop-project-sync.spec.ts`
 - **New files only where none exist**: `smart-folder-sync.spec.ts` (cross-instance), `ios-desktop-smart-folder-sync.spec.ts` (iOS), `project-sync.spec.ts` (cross-instance desktop), `sync-conflicts.spec.ts` (concurrent conflicts)
 
 ### Existing Test Overlap
+
 `folder-sync.spec.ts` already has cross-instance tests for: name, rename, reparent, delete, nested hierarchy, concurrent convergence, CRDT files. Phase 2 should only ADD missing tests: restart persistence, order field, cross-instance restart, UI live updates.
 
 Similarly, `ios-desktop-*-sync.spec.ts` files have partial coverage. Phases should only add missing tests to those files.
 
 ### Existing Helper Coverage
+
 `cross-machine-sync-helpers.ts` already has: `getFirstSdId`, `createNote`, `listNotes`, `deleteNote`, `createFolder`, `listFolders`, `createProject`, `createTask`, `listTasks`, `getTask`, `addBlocker`, `getBlockers`, `addDiscoveredFrom`, `getDiscoveredFrom`, `updateTask`, `getParentTask`.
 
 Phase 1 needs to add only MISSING helpers, not duplicate existing ones.
 
 ### TDD Note
+
 Since these are pure test files (tests ARE the deliverable), TDD means:
+
 1. Write Phase 1 infrastructure helpers
 2. Verify helpers work via simple smoke tests or unit tests in `utils/__tests__/`
 3. Then use helpers in E2E tests
 
 ### Ordering Verification
+
 - Phase 1 (infrastructure) must complete before Phases 2-7 ✓
 - Phases 2-6 are independent of each other (different entity types) — could theoretically parallelize
 - Phase 7 (conflicts) depends on at least some entity types being testable ✓

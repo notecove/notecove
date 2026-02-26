@@ -228,7 +228,9 @@ export async function waitForNotePinned(
   // Pin icon is typically a PushPin icon within the note item
   await expect(noteItem.first()).toBeVisible({ timeout });
   // The pinned state is indicated by a pin icon within the note row
-  const pinIcon = noteItem.first().locator('[data-testid="pin-indicator"], svg[data-testid="PushPinIcon"]');
+  const pinIcon = noteItem
+    .first()
+    .locator('[data-testid="pin-indicator"], svg[data-testid="PushPinIcon"]');
   await expect(pinIcon).toBeVisible({ timeout });
 }
 

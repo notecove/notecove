@@ -8,25 +8,25 @@
 
 ## Summary of Decisions
 
-| Decision | Choice |
-|----------|--------|
-| iOS scope | Lint reads + writes (ban all CRDTManager from Views) |
-| Desktop | `eslint-plugin-boundaries` + `@typescript-eslint/no-restricted-imports` |
-| Yjs in renderer | Ban except via eslint-disable |
-| iOS lint tool | SwiftSyntax-based CLI tool |
-| iOS service layer | Extend bridge pattern (domain-specific bridges) |
-| Fix extractHeadings | Yes, in this branch |
-| DatabaseManager in Views | Keep (reads from DB are correct per ADR) |
-| DebugUtilitiesView | Allowlisted — debug tooling may inspect CRDT state |
-| Scope | All in one branch |
+| Decision                 | Choice                                                                  |
+| ------------------------ | ----------------------------------------------------------------------- |
+| iOS scope                | Lint reads + writes (ban all CRDTManager from Views)                    |
+| Desktop                  | `eslint-plugin-boundaries` + `@typescript-eslint/no-restricted-imports` |
+| Yjs in renderer          | Ban except via eslint-disable                                           |
+| iOS lint tool            | SwiftSyntax-based CLI tool                                              |
+| iOS service layer        | Extend bridge pattern (domain-specific bridges)                         |
+| Fix extractHeadings      | Yes, in this branch                                                     |
+| DatabaseManager in Views | Keep (reads from DB are correct per ADR)                                |
+| DebugUtilitiesView       | Allowlisted — debug tooling may inspect CRDT state                      |
+| Scope                    | All in one branch                                                       |
 
 ## Risks
 
-| Risk | Mitigation |
-|------|------------|
-| SwiftSyntax version must match Xcode toolchain | Pin version in Package.swift, document which Xcode version it targets |
+| Risk                                                | Mitigation                                                                                                                             |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| SwiftSyntax version must match Xcode toolchain      | Pin version in Package.swift, document which Xcode version it targets                                                                  |
 | `eslint-plugin-boundaries` lacks `allowTypeImports` | Verified: renderer types are in `src/renderer/src/types/`, not imported from main. If issues arise, move shared types to `src/common/` |
-| 74 call site refactor is large | Interleave bridge creation with refactoring (one domain at a time), verify iOS build after each batch |
+| 74 call site refactor is large                      | Interleave bridge creation with refactoring (one domain at a time), verify iOS build after each batch                                  |
 
 ## Tasks
 
@@ -94,10 +94,10 @@
 
 ## Design Compliance
 
-| Document | Checked | Findings |
-|----------|---------|----------|
-| `ADR/architecture/data-flow.md` | ✅ | Plan enforces all 5 rules. UI reads from DB only (Rule 1, 3, 4). Writes go through middle layer/bridges (Rule 2). CRDT remains authoritative (Rule 5). extractHeadings violation fixed. |
-| `ADR/Storage_Implementation_Tenets.md` | ✅ | Tenets #5 (cache CRDT in DB), #8 (UI reads from DB), #9 (sync updates DB + signals UI) all satisfied. |
+| Document                               | Checked | Findings                                                                                                                                                                                |
+| -------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADR/architecture/data-flow.md`        | ✅      | Plan enforces all 5 rules. UI reads from DB only (Rule 1, 3, 4). Writes go through middle layer/bridges (Rule 2). CRDT remains authoritative (Rule 5). extractHeadings violation fixed. |
+| `ADR/Storage_Implementation_Tenets.md` | ✅      | Tenets #5 (cache CRDT in DB), #8 (UI reads from DB), #9 (sync updates DB + signals UI) all satisfied.                                                                                   |
 
 ## Deferred Items
 

@@ -32,6 +32,10 @@ const checks = [
     name: 'iOS Build',
     cmd: "cd packages/ios && xcodebuild build -project NoteCove.xcodeproj -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet",
   },
+  {
+    name: 'iOS Data Flow Lint',
+    cmd: 'bash tools/lint-ios-data-flow.sh',
+  },
   ...(fastMode ? [] : [{ name: 'Coverage', cmd: 'pnpm test:coverage' }]),
   {
     name: 'Rebuild for Electron',

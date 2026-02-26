@@ -3,6 +3,7 @@
 **Status:** 🟩 Done
 
 **Files:**
+
 - NEW: `packages/desktop/e2e/project-sync.spec.ts`
 - Extend: `packages/desktop/e2e/ios-desktop-project-sync.spec.ts`
 - Infrastructure: `packages/desktop/e2e/cross-machine-sync-helpers.ts` (widened `getProject` type to include `purged`, made `addProjectState`/`addProjectType` id optional)
@@ -10,6 +11,7 @@
 ## Existing Coverage (DO NOT DUPLICATE)
 
 `ios-desktop-project-sync.spec.ts` already tests:
+
 - ✅ iOS creates project → desktop shows
 - ✅ iOS creates project with custom states and types → desktop shows
 - ✅ Desktop creates project → CRDT files exist

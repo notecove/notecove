@@ -610,11 +610,7 @@ export async function reorderFolder(
 /**
  * Move a note to a folder
  */
-export async function moveNote(
-  window: Page,
-  noteId: string,
-  newFolderId: string
-): Promise<void> {
+export async function moveNote(window: Page, noteId: string, newFolderId: string): Promise<void> {
   return window.evaluate(
     async ({ noteId, newFolderId }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -661,11 +657,7 @@ export async function togglePinNote(window: Page, noteId: string): Promise<void>
 /**
  * Update a note's title (metadata)
  */
-export async function updateNoteTitle(
-  window: Page,
-  noteId: string,
-  title: string
-): Promise<void> {
+export async function updateNoteTitle(window: Page, noteId: string, title: string): Promise<void> {
   return window.evaluate(
     async ({ noteId, title }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -719,7 +711,13 @@ export async function listSmartFolders(
 export async function getSmartFolder(
   window: Page,
   id: string
-): Promise<{ id: string; name: string; icon: string; filterJson: string; sortJson: string } | null> {
+): Promise<{
+  id: string;
+  name: string;
+  icon: string;
+  filterJson: string;
+  sortJson: string;
+} | null> {
   return window.evaluate(async (id) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const api = window as any;
@@ -734,7 +732,12 @@ export async function updateSmartFolder(
   window: Page,
   id: string,
   sdId: string,
-  updates: { name?: string; icon?: string; filter?: Record<string, unknown>; sort?: Record<string, unknown> }
+  updates: {
+    name?: string;
+    icon?: string;
+    filter?: Record<string, unknown>;
+    sort?: Record<string, unknown>;
+  }
 ): Promise<void> {
   return window.evaluate(
     async ({ id, sdId, updates }) => {
@@ -749,11 +752,7 @@ export async function updateSmartFolder(
 /**
  * Delete a smart folder
  */
-export async function deleteSmartFolder(
-  window: Page,
-  id: string,
-  sdId: string
-): Promise<void> {
+export async function deleteSmartFolder(window: Page, id: string, sdId: string): Promise<void> {
   return window.evaluate(
     async ({ id, sdId }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -772,7 +771,14 @@ export async function deleteSmartFolder(
 export async function getProject(
   window: Page,
   projectId: string
-): Promise<{ id: string; name: string; description: string | null; defaultFolderId: string | null; deleted: boolean; purged: boolean } | null> {
+): Promise<{
+  id: string;
+  name: string;
+  description: string | null;
+  defaultFolderId: string | null;
+  deleted: boolean;
+  purged: boolean;
+} | null> {
   return window.evaluate(async (projectId) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const api = window as any;
@@ -1163,7 +1169,13 @@ export async function setTaskBoardPosition(
     async ({ taskId, projectId, boardId, columnId, position }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const api = window as any;
-      return api.electronAPI.task.setBoardPosition({ taskId, projectId, boardId, columnId, position });
+      return api.electronAPI.task.setBoardPosition({
+        taskId,
+        projectId,
+        boardId,
+        columnId,
+        position,
+      });
     },
     { taskId, projectId, boardId, columnId, position }
   );

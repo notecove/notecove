@@ -1027,9 +1027,7 @@ export async function simulateIOSUpdateSmartFolder(
   await writeSmartFolderCRDTLog(sdPath, doc, sequenceNumber);
   await writeActivityLogEntry(sdPath, 'virtual-folder', '0', sequenceNumber);
 
-  console.log(
-    `[iOS Simulator] Updated smart folder ${folderId} (seq=${sequenceNumber})`
-  );
+  console.log(`[iOS Simulator] Updated smart folder ${folderId} (seq=${sequenceNumber})`);
 }
 
 /**
@@ -1055,9 +1053,7 @@ export async function simulateIOSDeleteSmartFolder(
   await writeSmartFolderCRDTLog(sdPath, doc, sequenceNumber);
   await writeActivityLogEntry(sdPath, 'virtual-folder', '0', sequenceNumber);
 
-  console.log(
-    `[iOS Simulator] Deleted smart folder ${folderId} (seq=${sequenceNumber})`
-  );
+  console.log(`[iOS Simulator] Deleted smart folder ${folderId} (seq=${sequenceNumber})`);
 }
 
 /**

@@ -9,6 +9,7 @@ Add missing test utilities needed by subsequent phases. No production code chang
 ## Existing Helpers (DO NOT DUPLICATE)
 
 Already in `cross-machine-sync-helpers.ts`:
+
 - `getFirstSdId`, `createNote`, `listNotes`, `deleteNote`
 - `createFolder`, `listFolders`
 - `createProject`, `createTask`, `listTasks`, `getTask`
@@ -38,12 +39,14 @@ Pattern: Follow existing `simulateIOSCreateFolder` / `writeProjectsCRDTLog` patt
 Add to `packages/desktop/e2e/cross-machine-sync-helpers.ts`:
 
 **Folder helpers** (NEW — `createFolder` and `listFolders` already exist):
+
 - `renameFolder(window, folderId, newName)` — IPC rename
 - `moveFolder(window, folderId, newParentId)` — IPC move/reparent
 - `deleteFolder(window, folderId)` — IPC soft delete
 - `reorderFolders(window, sdId, folderIds)` — IPC reorder
 
 **Note helpers** (NEW — `createNote`, `listNotes`, `deleteNote` already exist):
+
 - `moveNote(window, noteId, folderId)` — IPC move note to folder
 - `restoreNote(window, noteId)` — IPC restore from Recently Deleted
 - `permanentDeleteNote(window, noteId)` — IPC permanent delete
@@ -51,6 +54,7 @@ Add to `packages/desktop/e2e/cross-machine-sync-helpers.ts`:
 - `updateNoteContent(window, noteId, content)` — IPC update content
 
 **Smart folder helpers** (ALL NEW):
+
 - `createSmartFolder(window, sdId, name, icon, filter, sort)` — IPC create
 - `listSmartFolders(window, sdId)` — IPC list
 - `getSmartFolder(window, id)` — IPC get
@@ -58,6 +62,7 @@ Add to `packages/desktop/e2e/cross-machine-sync-helpers.ts`:
 - `deleteSmartFolder(window, id, sdId)` — IPC delete
 
 **Project helpers** (NEW — `createProject` already exists):
+
 - `getProject(window, projectId)` — IPC get
 - `updateProject(window, projectId, updates)` — IPC update (name, description, defaultFolderId)
 - `deleteProject(window, projectId)` — IPC soft delete
@@ -73,6 +78,7 @@ Add to `packages/desktop/e2e/cross-machine-sync-helpers.ts`:
 - `reorderProjectTypes(window, projectId, typeIds)` — IPC reorder types
 
 **Task helpers** (EXTEND — `createTask`, `listTasks`, `getTask`, `updateTask`, `addBlocker`, `getBlockers`, `addDiscoveredFrom`, `getDiscoveredFrom`, `getParentTask` already exist):
+
 - Broaden `updateTask` signature to support all fields (title, stateId, priority, typeId, color, folderId, parentTaskId, listPosition)
 - `updateTaskState(window, taskId, stateId)` — IPC update state
 - `updateTaskPriority(window, taskId, priority)` — IPC update priority

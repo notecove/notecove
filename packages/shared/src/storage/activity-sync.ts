@@ -286,7 +286,15 @@ export function parseActivityLine(line: string): ParsedActivityLine | null {
   if (!firstPart) return null;
 
   // Detect format by checking if first part is a known itemType
-  const knownItemTypes = ['note', 'task', 'folder', 'project', 'virtual-folder', 'media-note', 'media-task'];
+  const knownItemTypes = [
+    'note',
+    'task',
+    'folder',
+    'project',
+    'virtual-folder',
+    'media-note',
+    'media-task',
+  ];
   const isNewestFormat = knownItemTypes.includes(firstPart);
 
   if (isNewestFormat) {

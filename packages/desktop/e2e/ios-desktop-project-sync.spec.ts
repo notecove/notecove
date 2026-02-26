@@ -300,7 +300,10 @@ test.describe('Desktop → iOS Project CRDT Updates', () => {
       const projectMap = value as Map<string, unknown>;
       if (typeof projectMap.get === 'function') {
         const statesArray = projectMap.get('states');
-        if (statesArray && typeof (statesArray as { toArray?: () => unknown[] }).toArray === 'function') {
+        if (
+          statesArray &&
+          typeof (statesArray as { toArray?: () => unknown[] }).toArray === 'function'
+        ) {
           const states = (statesArray as { toArray: () => Array<Map<string, unknown>> }).toArray();
           for (const state of states) {
             if (typeof state.get === 'function' && state.get('name') === 'Blocked') {

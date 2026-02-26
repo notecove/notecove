@@ -3,12 +3,14 @@
 **Status:** 🟩 Done
 
 **Files:**
+
 - Extend: `packages/desktop/e2e/folder-sync.spec.ts`
 - Extend: `packages/desktop/e2e/ios-desktop-folder-sync.spec.ts`
 
 ## Existing Coverage (DO NOT DUPLICATE)
 
 `folder-sync.spec.ts` already tests:
+
 - ✅ Create folder on A → appears on B with correct name
 - ✅ Rename folder on A → name updates on B
 - ✅ Move folder under parent on A → hierarchy updates on B
@@ -19,6 +21,7 @@
 - ✅ CRDT files stored in shared SD
 
 `ios-desktop-folder-sync.spec.ts` already tests:
+
 - ✅ iOS creates folder → desktop shows
 - ✅ iOS renames folder → desktop updates
 - ✅ iOS deletes folder → desktop removes
