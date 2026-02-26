@@ -29,6 +29,9 @@ import {
   createProject,
   createTask,
   listTasks,
+  getTask,
+  updateTask,
+  updateTaskPriority,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
 
@@ -325,5 +328,78 @@ test.describe('Desktop → iOS Task Sync', () => {
     expect(metadata.get('deleted')).toBe(true);
 
     console.log('[Test] Desktop task soft-delete readable by iOS');
+  });
+});
+
+test.describe('iOS → Desktop Task Priority Sync', () => {
+  test('task priority changed on iOS syncs to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Priority iOS Project', 'PIO');
+    await window.waitForTimeout(2000);
+
+    const taskId = 'ios-priority-task-' + Date.now().toString(36);
+
+    // Create task with low priority on iOS
+    const doc = createTaskDoc(taskId, {
+      title: 'Priority Task',
+      sdId,
+      projectId: project.id,
+      priority: 1,
+    });
+
+    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
+    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+
+    // Wait for sync
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      expect(tasks.find((t) => t.id === taskId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // iOS changes priority to high (4)
+    const metadata = doc.getMap('metadata');
+    metadata.set('priority', 4);
+    metadata.set('modified', Date.now());
+
+    await writeTaskCRDTLog(sdPath, taskId, doc, 2);
+    await writeActivityLogEntry(sdPath, 'task', taskId, 2);
+
+    // Verify desktop sees new priority
+    await expect(async () => {
+      const t = await getTask(window, taskId);
+      expect(t).toBeTruthy();
+      expect(t!.priority).toBe(4);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] iOS task priority change synced to desktop');
+  });
+});
+
+test.describe('Desktop → iOS Task Field Updates CRDT', () => {
+  test('desktop updates task fields → CRDT metadata updated', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Field CRDT Project', 'FCP');
+    await window.waitForTimeout(2000);
+
+    const task = await createTask(window, project.id, 'CRDT Field Task');
+
+    // Wait for CRDT files
+    const taskPath = getShardedTaskPath(sdPath, task.id);
+    await expect(async () => {
+      expect(existsSync(join(taskPath, 'logs'))).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // Update multiple fields on desktop
+    await updateTask(window, task.id, { title: 'Updated CRDT Title' });
+    await updateTaskPriority(window, task.id, 3);
+    await window.waitForTimeout(3000);
+
+    // Verify CRDT has updated fields for iOS to read
+    const doc = await loadExistingTaskDoc(sdPath, task.id);
+    const metadata = doc.getMap('metadata');
+    expect(metadata.get('title')).toBe('Updated CRDT Title');
+    expect(metadata.get('priority')).toBe(3);
+
+    console.log('[Test] Desktop task field updates readable by iOS via CRDT');
   });
 });

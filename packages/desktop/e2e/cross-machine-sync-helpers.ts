@@ -403,7 +403,19 @@ export async function listTasks(
 export async function getTask(
   window: Page,
   taskId: string
-): Promise<{ id: string; title: string; parentTaskId: string | null } | null> {
+): Promise<{
+  id: string;
+  title: string;
+  parentTaskId: string | null;
+  stateId: string;
+  priority: number;
+  typeId: string | null;
+  color: string | null;
+  folderId: string | null;
+  pinned: boolean;
+  deleted: boolean;
+  listPosition: string | null;
+} | null> {
   return window.evaluate(async (taskId) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const api = window as any;
@@ -481,7 +493,13 @@ export async function getDiscoveredFrom(
 export async function updateTask(
   window: Page,
   taskId: string,
-  updates: { parentTaskId?: string | null }
+  updates: {
+    parentTaskId?: string | null;
+    title?: string;
+    folderId?: string | null;
+    color?: string | null;
+    typeId?: string | null;
+  }
 ): Promise<{ id: string; title: string; parentTaskId: string | null }> {
   return window.evaluate(
     async ({ taskId, updates }) => {
@@ -752,7 +770,7 @@ export async function deleteSmartFolder(
 export async function getProject(
   window: Page,
   projectId: string
-): Promise<{ id: string; name: string; description: string | null; defaultFolderId: string | null; deleted: boolean } | null> {
+): Promise<{ id: string; name: string; description: string | null; defaultFolderId: string | null; deleted: boolean; purged: boolean } | null> {
   return window.evaluate(async (projectId) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const api = window as any;
@@ -820,7 +838,7 @@ export async function purgeProject(window: Page, projectId: string): Promise<num
 export async function addProjectState(
   window: Page,
   projectId: string,
-  state: { id: string; name: string; color: string; isTerminal: boolean }
+  state: { id?: string; name: string; color: string; isTerminal: boolean }
 ): Promise<{ id: string; name: string; color: string; isTerminal: boolean; order: number }> {
   return window.evaluate(
     async ({ projectId, state }) => {
@@ -893,7 +911,7 @@ export async function reorderProjectStates(
 export async function addProjectType(
   window: Page,
   projectId: string,
-  type: { id: string; name: string; icon?: string }
+  type: { id?: string; name: string; icon?: string }
 ): Promise<{ id: string; name: string; icon?: string; order: number }> {
   return window.evaluate(
     async ({ projectId, type }) => {

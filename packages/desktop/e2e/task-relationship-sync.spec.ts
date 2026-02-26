@@ -19,8 +19,10 @@ import {
   listTasks,
   addBlocker,
   getBlockers,
+  removeBlocker,
   addDiscoveredFrom,
   getDiscoveredFrom,
+  removeDiscoveredFrom,
   updateTask,
   getTask,
   getParentTask,
@@ -285,9 +287,7 @@ test.describe.serial('task relationship cross-instance sync', () => {
           const parent = await getParentTask(window2, taskCId);
           if (parent && !syncedAt) {
             syncedAt = Date.now();
-            console.log(
-              `[RelSync] Instance 2 received parent task after ${syncedAt - addStart}ms`
-            );
+            console.log(`[RelSync] Instance 2 received parent task after ${syncedAt - addStart}ms`);
           }
           return parent?.id ?? null;
         },
@@ -320,9 +320,7 @@ test.describe.serial('task relationship cross-instance sync', () => {
           const blockers = await getBlockers(window1, taskBId);
           if (blockers.length > 0 && !syncedAt) {
             syncedAt = Date.now();
-            console.log(
-              `[RelSync] Instance 1 received blocker after ${syncedAt - addStart}ms`
-            );
+            console.log(`[RelSync] Instance 1 received blocker after ${syncedAt - addStart}ms`);
           }
           return blockers.length;
         },
@@ -379,5 +377,87 @@ test.describe.serial('task relationship cross-instance sync', () => {
 
     const totalTime = (syncedAt ?? Date.now()) - clearStart;
     console.log(`[RelSync] CLEAR PARENT SYNC LATENCY: ${totalTime}ms`);
+  });
+
+  test('remove blocker on A → B blocker removed', async () => {
+    // taskB already blocks taskA from earlier test
+    const blockersBefore = await getBlockers(window1, taskAId);
+    expect(blockersBefore.length).toBeGreaterThan(0);
+    console.log(`[RelSync] Blockers before remove: ${blockersBefore.length}`);
+
+    const removeStart = Date.now();
+    await removeBlocker(window1, taskAId, taskBId);
+
+    // Verify instance 1 sees no blocker
+    const blockers1 = await getBlockers(window1, taskAId);
+    expect(blockers1.find((b) => b.id === taskBId)).toBeUndefined();
+
+    // Poll instance 2
+    let syncedAt: number | null = null;
+
+    await expect
+      .poll(
+        async () => {
+          const blockers = await getBlockers(window2, taskAId);
+          const found = blockers.find((b) => b.id === taskBId);
+          if (!found && !syncedAt) {
+            syncedAt = Date.now();
+            console.log(
+              `[RelSync] Instance 2 received blocker removal after ${syncedAt - removeStart}ms`
+            );
+          }
+          return found;
+        },
+        {
+          timeout: 15000,
+          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
+          message: 'Blocker removal should sync to instance 2',
+        }
+      )
+      .toBeUndefined();
+
+    const totalTime = (syncedAt ?? Date.now()) - removeStart;
+    console.log(`[RelSync] REMOVE BLOCKER SYNC LATENCY: ${totalTime}ms`);
+  });
+
+  test('remove discovered-from on A → B relationship removed', async () => {
+    // taskA has discovered-from taskC from earlier test
+    const dfBefore = await getDiscoveredFrom(window1, taskAId);
+    expect(dfBefore.length).toBeGreaterThan(0);
+    console.log(`[RelSync] DiscoveredFrom before remove: ${dfBefore.length}`);
+
+    const removeStart = Date.now();
+    await removeDiscoveredFrom(window1, taskAId, taskCId);
+
+    // Verify instance 1 sees no relationship
+    const df1 = await getDiscoveredFrom(window1, taskAId);
+    expect(df1.find((d) => d.id === taskCId)).toBeUndefined();
+
+    // Poll instance 2
+    let syncedAt: number | null = null;
+
+    await expect
+      .poll(
+        async () => {
+          const df = await getDiscoveredFrom(window2, taskAId);
+          const found = df.find((d) => d.id === taskCId);
+          if (!found && !syncedAt) {
+            syncedAt = Date.now();
+            console.log(
+              `[RelSync] Instance 2 received discovered-from removal after ${syncedAt - removeStart}ms`
+            );
+          }
+          return found;
+        },
+        {
+          timeout: 15000,
+          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
+          message: 'Discovered-from removal should sync to instance 2',
+        }
+      )
+      .toBeUndefined();
+
+    const totalTime = (syncedAt ?? Date.now()) - removeStart;
+    console.log(`[RelSync] REMOVE DISCOVERED-FROM SYNC LATENCY: ${totalTime}ms`);
   });
 });

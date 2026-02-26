@@ -23,7 +23,14 @@ import {
   writeProjectsCRDTLog,
   writeActivityLogEntry,
 } from './utils/ios-simulator';
-import { getFirstSdId, createProject, getFirstWindow } from './cross-machine-sync-helpers';
+import {
+  getFirstSdId,
+  createProject,
+  updateProject,
+  addProjectState,
+  getProjectStates,
+  getFirstWindow,
+} from './cross-machine-sync-helpers';
 
 test.setTimeout(120000);
 
@@ -201,6 +208,109 @@ test.describe('Desktop → iOS Project Sync', () => {
     expect(foundProject).toBe(true);
 
     console.log('[Test] Desktop project CRDT files readable by iOS');
+  });
+});
+
+test.describe('iOS → Desktop Project State Sync', () => {
+  test('iOS adds state to project → desktop reflects', async () => {
+    const sdId = await getFirstSdId(window);
+    const projectId = 'ios-state-project-' + Date.now().toString(36);
+
+    // iOS creates project with custom state
+    await simulateIOSCreateProject(sdPath, sdId, {
+      id: projectId,
+      name: 'State Test Project',
+      slugPrefix: 'STP',
+      states: [
+        { id: 'todo', name: 'To Do', color: '#9CA3AF', isTerminal: false, order: 0 },
+        { id: 'doing', name: 'Doing', color: '#3B82F6', isTerminal: false, order: 1 },
+        { id: 'review', name: 'In Review', color: '#F59E0B', isTerminal: false, order: 2 },
+        { id: 'done', name: 'Done', color: '#22C55E', isTerminal: true, order: 3 },
+      ],
+    });
+
+    // Verify project and states appear on desktop
+    await expect(async () => {
+      const states = await getProjectStates(window, projectId);
+      expect(states.length).toBeGreaterThanOrEqual(4);
+      expect(states.find((s) => s.name === 'In Review')).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] iOS project with custom states synced to desktop');
+  });
+});
+
+test.describe('Desktop → iOS Project CRDT Updates', () => {
+  test('desktop updates project → CRDT contains updated fields', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'CRDT Update Proj', 'CUP');
+
+    // Wait for CRDT
+    await expect(async () => {
+      expect(existsSync(getProjectLogsPath(sdPath))).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // Update project name on desktop
+    await updateProject(window, project.id, { name: 'Updated CRDT Proj' });
+    await window.waitForTimeout(2000);
+
+    // Verify CRDT has updated name
+    const doc = await loadExistingProjectsDoc(sdPath, sdId);
+    const projectsMap = doc.getMap('projects');
+    let foundUpdated = false;
+    projectsMap.forEach((value) => {
+      const projectMap = value as Map<string, unknown>;
+      if (typeof projectMap.get === 'function') {
+        const metadataMap = projectMap.get('metadata') as Map<string, unknown> | undefined;
+        if (metadataMap && typeof metadataMap.get === 'function') {
+          if (metadataMap.get('name') === 'Updated CRDT Proj') {
+            foundUpdated = true;
+          }
+        }
+      }
+    });
+    expect(foundUpdated).toBe(true);
+
+    console.log('[Test] Desktop project update readable by iOS via CRDT');
+  });
+
+  test('desktop adds state → CRDT contains new state', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'State CRDT Proj', 'SCP');
+
+    await expect(async () => {
+      expect(existsSync(getProjectLogsPath(sdPath))).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // Add a state
+    await addProjectState(window, project.id, {
+      name: 'Blocked',
+      color: '#EF4444',
+      isTerminal: false,
+    });
+    await window.waitForTimeout(2000);
+
+    // Verify CRDT has the new state
+    const doc = await loadExistingProjectsDoc(sdPath, sdId);
+    const projectsMap = doc.getMap('projects');
+    let foundBlockedState = false;
+    projectsMap.forEach((value) => {
+      const projectMap = value as Map<string, unknown>;
+      if (typeof projectMap.get === 'function') {
+        const statesArray = projectMap.get('states');
+        if (statesArray && typeof (statesArray as { toArray?: () => unknown[] }).toArray === 'function') {
+          const states = (statesArray as { toArray: () => Array<Map<string, unknown>> }).toArray();
+          for (const state of states) {
+            if (typeof state.get === 'function' && state.get('name') === 'Blocked') {
+              foundBlockedState = true;
+            }
+          }
+        }
+      }
+    });
+    expect(foundBlockedState).toBe(true);
+
+    console.log('[Test] Desktop project state addition readable by iOS via CRDT');
   });
 });
 

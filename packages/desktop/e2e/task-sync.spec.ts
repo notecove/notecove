@@ -21,7 +21,22 @@ import { ElectronApplication, Page } from 'playwright';
 import { resolve, join } from 'path';
 import { mkdtemp, rm, readdir } from 'fs/promises';
 import { tmpdir } from 'os';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import {
+  getFirstSdId,
+  getFirstWindow,
+  createProject,
+  createTask,
+  listTasks,
+  getTask,
+  updateTask,
+  updateTaskState,
+  updateTaskPriority,
+  deleteTask,
+  permanentDeleteTask,
+  togglePinTask,
+  createFolder,
+} from './cross-machine-sync-helpers';
+import { restartApp } from './utils/multi-instance-helpers';
 
 test.describe('task sync - CRDT infrastructure', () => {
   let instance1: ElectronApplication;
@@ -275,44 +290,484 @@ test.describe('task sync - CRDT infrastructure', () => {
   });
 });
 
-test.describe('task sync - cross-instance (requires Phase 4-bis)', () => {
-  /**
-   * These tests are skipped because they require project CRDT sync.
-   *
-   * Currently:
-   * - Projects are stored in per-instance SQLite databases
-   * - Tasks reference projectId in their CRDT metadata
-   * - When syncing a task, upsertTaskFromSync checks if project exists
-   * - If project doesn't exist (different instance), sync fails
-   *
-   * Phase 4-bis will:
-   * - Make ProjectsDoc a singleton CRDT per SD
-   * - Store project data in {SD}/folders/projects/logs/
-   * - Enable projects to sync between instances
-   * - After that, tasks will sync properly because project will exist
-   *
-   * @see plans/separate-task-storage/PLAN.md
-   * @see ~/.claude/plans/crystalline-percolating-kahan.md (Phase 4-bis plan)
-   */
+// ==================== Cross-Instance Per-Field Sync ====================
 
-  test.skip('task created in instance 1 syncs to instance 2 via activity log', async () => {
-    // This test will be enabled after Phase 4-bis
-    // 1. Create project (syncs via CRDT)
-    // 2. Create task in instance 1
-    // 3. Wait for activity log sync
-    // 4. Verify task appears in instance 2
+test.describe.serial('task cross-instance field sync', () => {
+  test.setTimeout(300000);
+
+  let instance1: ElectronApplication;
+  let instance2: ElectronApplication;
+  let window1: Page;
+  let window2: Page;
+  let sharedStorageDir: string;
+  let userDataDir1: string;
+  let userDataDir2: string;
+  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-task-field-${testId}-`));
+    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-tf-u1-${testId}-`));
+    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-tf-u2-${testId}-`));
+
+    instance1 = await electron.launch({
+      args: [mainPath, `--user-data-dir=${userDataDir1}`],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        TEST_STORAGE_DIR: sharedStorageDir,
+        INSTANCE_ID: 'task-field-01',
+      },
+      timeout: 120000,
+    });
+    instance1.on('console', (msg) => console.log('[I1]:', msg.text()));
+
+    instance2 = await electron.launch({
+      args: [mainPath, `--user-data-dir=${userDataDir2}`],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        TEST_STORAGE_DIR: sharedStorageDir,
+        INSTANCE_ID: 'task-field-02',
+      },
+      timeout: 120000,
+    });
+    instance2.on('console', (msg) => console.log('[I2]:', msg.text()));
+
+    window1 = await instance1.firstWindow({ timeout: 120000 });
+    window1.on('console', (msg) => console.log('[I1 R]:', msg.text()));
+    window2 = await instance2.firstWindow({ timeout: 120000 });
+    window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
+
+    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
+    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
+    await window1.waitForTimeout(3000);
+    await window2.waitForTimeout(3000);
   });
 
-  test.skip('task update in instance 1 syncs to instance 2', async () => {
-    // This test will be enabled after Phase 4-bis
-    // 1. Create project and task
-    // 2. Update task in instance 1
-    // 3. Verify update appears in instance 2
+  test.afterEach(async () => {
+    const closeWithTimeout = async (inst: ElectronApplication | undefined) => {
+      if (!inst) return;
+      try {
+        await Promise.race([
+          inst.close(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
+        ]);
+      } catch { /* ignore */ }
+    };
+    await closeWithTimeout(instance1);
+    await closeWithTimeout(instance2);
+    await rm(sharedStorageDir, { recursive: true, force: true }).catch(() => {});
+    await rm(userDataDir1, { recursive: true, force: true }).catch(() => {});
+    await rm(userDataDir2, { recursive: true, force: true }).catch(() => {});
   });
 
-  test.skip('task persists after instance 2 restart', async () => {
-    // This test will be enabled after Phase 4-bis
-    // 1. Create project and task
-    // 2. Verify task persists across instance restart
+  test('task created on A syncs to B', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Task Sync Test', 'TST');
+    await window2.waitForTimeout(5000); // Wait for project sync
+
+    const task = await createTask(window1, project.id, 'Cross Instance Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      const found = tasks.find((t) => t.id === task.id);
+      expect(found).toBeTruthy();
+      expect(found!.title).toBe('Cross Instance Task');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Field] task create synced');
+  });
+
+  test('title: update title on A → B sees new title', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Title Sync', 'TTL');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'Old Title');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await updateTask(window1, task.id, { title: 'New Title' });
+
+    await expect(async () => {
+      const t = await getTask(window2, task.id);
+      expect(t).toBeTruthy();
+      expect(t!.title).toBe('New Title');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Field] title sync verified');
+  });
+
+  test('stateId: change state on A → B sees new state', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'State Sync', 'STS');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'State Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await updateTaskState(window1, task.id, 'doing');
+
+    await expect(async () => {
+      const t = await getTask(window2, task.id);
+      expect(t).toBeTruthy();
+      expect(t!.stateId).toBe('doing');
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Field] stateId sync verified');
+  });
+
+  test('priority: set priority on A → B sees priority', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Priority Sync', 'PRI');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'Priority Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await updateTaskPriority(window1, task.id, 4);
+
+    await expect(async () => {
+      const t = await getTask(window2, task.id);
+      expect(t).toBeTruthy();
+      expect(t!.priority).toBe(4);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Field] priority sync verified');
+  });
+
+  test('pinned: pin task on A → B sees pin', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Pin Sync', 'PIN');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'Pin Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await togglePinTask(window1, task.id);
+
+    await expect(async () => {
+      const t = await getTask(window2, task.id);
+      expect(t).toBeTruthy();
+      expect(t!.pinned).toBe(true);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Field] pinned sync verified');
+  });
+
+  test('deleted: delete on A → B removes from list', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Delete Sync', 'DEL');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'Delete Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await deleteTask(window1, task.id);
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      const found = tasks.find((t) => t.id === task.id);
+      expect(!found || found.deleted).toBe(true);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Field] deleted sync verified');
+  });
+
+  test('folderId: move task to folder on A → B sees task in folder', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Folder Move', 'FMV');
+    const folder = await createFolder(window1, sdId, 'Task Folder');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'Folder Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await updateTask(window1, task.id, { folderId: folder.id });
+
+    await expect(async () => {
+      const t = await getTask(window2, task.id);
+      expect(t).toBeTruthy();
+      expect(t!.folderId).toBe(folder.id);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Field] folderId sync verified');
+  });
+
+  test('parentTaskId: set parent on A → B sees subtask', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Parent Sync', 'PTS');
+    await window2.waitForTimeout(5000);
+
+    const parent = await createTask(window1, project.id, 'Parent Task');
+    const child = await createTask(window1, project.id, 'Child Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === child.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await updateTask(window1, child.id, { parentTaskId: parent.id });
+
+    await expect(async () => {
+      const t = await getTask(window2, child.id);
+      expect(t).toBeTruthy();
+      expect(t!.parentTaskId).toBe(parent.id);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Field] parentTaskId sync verified');
+  });
+});
+
+// ==================== Deletion and Restoration ====================
+
+test.describe.serial('task deletion cross-instance sync', () => {
+  test.setTimeout(300000);
+
+  let instance1: ElectronApplication;
+  let instance2: ElectronApplication;
+  let window1: Page;
+  let window2: Page;
+  let sharedStorageDir: string;
+  let userDataDir1: string;
+  let userDataDir2: string;
+  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-task-del-${testId}-`));
+    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-td-u1-${testId}-`));
+    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-td-u2-${testId}-`));
+
+    instance1 = await electron.launch({
+      args: [mainPath, `--user-data-dir=${userDataDir1}`],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        TEST_STORAGE_DIR: sharedStorageDir,
+        INSTANCE_ID: 'task-del-01',
+      },
+      timeout: 120000,
+    });
+    instance1.on('console', (msg) => console.log('[I1]:', msg.text()));
+
+    instance2 = await electron.launch({
+      args: [mainPath, `--user-data-dir=${userDataDir2}`],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        TEST_STORAGE_DIR: sharedStorageDir,
+        INSTANCE_ID: 'task-del-02',
+      },
+      timeout: 120000,
+    });
+    instance2.on('console', (msg) => console.log('[I2]:', msg.text()));
+
+    window1 = await instance1.firstWindow({ timeout: 120000 });
+    window1.on('console', (msg) => console.log('[I1 R]:', msg.text()));
+    window2 = await instance2.firstWindow({ timeout: 120000 });
+    window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
+
+    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
+    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
+    await window1.waitForTimeout(3000);
+    await window2.waitForTimeout(3000);
+  });
+
+  test.afterEach(async () => {
+    const closeWithTimeout = async (inst: ElectronApplication | undefined) => {
+      if (!inst) return;
+      try {
+        await Promise.race([
+          inst.close(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
+        ]);
+      } catch { /* ignore */ }
+    };
+    await closeWithTimeout(instance1);
+    await closeWithTimeout(instance2);
+    await rm(sharedStorageDir, { recursive: true, force: true }).catch(() => {});
+    await rm(userDataDir1, { recursive: true, force: true }).catch(() => {});
+    await rm(userDataDir2, { recursive: true, force: true }).catch(() => {});
+  });
+
+  test('soft delete on A → disappears from B list', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Soft Del', 'SDL');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'Soft Delete Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await deleteTask(window1, task.id);
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      const found = tasks.find((t) => t.id === task.id);
+      expect(!found || found.deleted).toBe(true);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Del] soft delete synced');
+  });
+
+  test('restore on A → reappears on B', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Restore', 'RST');
+    const folder = await createFolder(window1, sdId, 'Restore Folder');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'Restore Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Delete then restore (restore = update folderId which auto-undeletes)
+    await deleteTask(window1, task.id);
+    await window1.waitForTimeout(3000);
+    await updateTask(window1, task.id, { folderId: folder.id });
+
+    await expect(async () => {
+      const t = await getTask(window2, task.id);
+      expect(t).toBeTruthy();
+      expect(t!.deleted).toBe(false);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Del] restore synced');
+  });
+
+  test('permanent delete on A → gone from B', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Perm Del', 'PDL');
+    await window2.waitForTimeout(5000);
+
+    const task = await createTask(window1, project.id, 'Perm Delete Task');
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    await deleteTask(window1, task.id);
+    await window1.waitForTimeout(3000);
+    await permanentDeleteTask(window1, task.id);
+
+    await expect(async () => {
+      const tasks = await listTasks(window2, project.id);
+      expect(tasks.find((t) => t.id === task.id)).toBeUndefined();
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Task Del] permanent delete synced');
+  });
+});
+
+// ==================== Restart Persistence ====================
+
+test.describe.serial('task restart persistence', () => {
+  test.setTimeout(300000);
+
+  let app: ElectronApplication;
+  let win: Page;
+  let sharedStorageDir: string;
+  let userDataDir: string;
+  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+
+  const launchEnv = () => ({
+    NODE_ENV: 'test',
+    TEST_STORAGE_DIR: sharedStorageDir,
+    INSTANCE_ID: 'task-restart-test',
+  });
+
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-task-restart-${testId}-`));
+    userDataDir = await mkdtemp(join(tmpdir(), `notecove-tr-user-${testId}-`));
+
+    app = await electron.launch({
+      args: [mainPath, `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, ...launchEnv() },
+      timeout: 120000,
+    });
+    app.on('console', (msg) => console.log('[App]:', msg.text()));
+    win = await app.firstWindow({ timeout: 120000 });
+    win.on('console', (msg) => console.log('[R]:', msg.text()));
+    await win.waitForSelector('.ProseMirror', { timeout: 30000 });
+    await win.waitForTimeout(2000);
+  });
+
+  test.afterEach(async () => {
+    try {
+      await Promise.race([
+        app.close(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
+      ]);
+    } catch { /* ignore */ }
+    await rm(sharedStorageDir, { recursive: true, force: true }).catch(() => {});
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  });
+
+  test('create task → restart → task in list', async () => {
+    const sdId = await getFirstSdId(win);
+    const project = await createProject(win, sdId, 'Persist Task', 'PRT');
+    const task = await createTask(win, project.id, 'Persistent Task');
+    await win.waitForTimeout(2000);
+
+    const restarted = await restartApp(app, userDataDir, launchEnv());
+    app = restarted.app;
+    win = restarted.window;
+
+    const tasks = await listTasks(win, project.id);
+    expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
+
+    console.log('[Task Restart] task persists after restart');
+  });
+
+  test('update task fields → restart → fields preserved', async () => {
+    const sdId = await getFirstSdId(win);
+    const project = await createProject(win, sdId, 'Field Persist', 'FPR');
+    const task = await createTask(win, project.id, 'Field Task');
+    await updateTaskPriority(win, task.id, 3);
+    await updateTaskState(win, task.id, 'doing');
+    await win.waitForTimeout(2000);
+
+    const restarted = await restartApp(app, userDataDir, launchEnv());
+    app = restarted.app;
+    win = restarted.window;
+
+    const t = await getTask(win, task.id);
+    expect(t).toBeTruthy();
+    expect(t!.priority).toBe(3);
+    expect(t!.stateId).toBe('doing');
+
+    console.log('[Task Restart] updated fields persist after restart');
   });
 });

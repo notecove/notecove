@@ -1,10 +1,11 @@
 # Phase 6: Project Sync Tests
 
-**Status:** 🟥 To Do
+**Status:** 🟩 Done
 
 **Files:**
 - NEW: `packages/desktop/e2e/project-sync.spec.ts`
 - Extend: `packages/desktop/e2e/ios-desktop-project-sync.spec.ts`
+- Infrastructure: `packages/desktop/e2e/cross-machine-sync-helpers.ts` (widened `getProject` type to include `purged`, made `addProjectState`/`addProjectType` id optional)
 
 ## Existing Coverage (DO NOT DUPLICATE)
 
@@ -14,67 +15,43 @@
 - ✅ Desktop creates project → CRDT files exist
 - ✅ Round-trip: desktop creates, iOS reads, iOS modifies, desktop sees update
 
-No cross-instance desktop-to-desktop project sync tests exist yet.
+## NEW Tests Added
 
-## NEW Tests to Add
+### 6.1 Cross-Instance Per-Field (NEW `project-sync.spec.ts`) ✅
 
-### 6.1 Cross-Instance Per-Field Sync (NEW `project-sync.spec.ts`)
+- name: create project on A → appears on B
+- name: rename on A → B sees new name
+- defaultFolderId: change default folder on A → B reflects
+- deleted: delete project on A → disappears from B
+- restore: restore project on A → reappears on B
+- purge: purge project on A → gone from B permanently
 
-```
-describe('project cross-instance field sync')
-  - name: rename project on A → B project selector shows new name
-  - description: update description on A → B shows new description
-  - defaultFolderId: change default folder on A → B reflects change
-  - deleted: delete project on A → disappears from B
-  - restore: restore project on A → reappears on B
-  - purge: purge project on A → gone from B permanently
-```
+### 6.2 Cross-Instance State Sync (`project-sync.spec.ts`) ✅
 
-### 6.2 Cross-Instance State Sync (NEW `project-sync.spec.ts`)
+- add state on A → B project shows new state
+- update state name on A → B reflects new name
+- remove state on A → B no longer shows state
 
-```
-describe('project state cross-instance sync')
-  - add state on A → B project shows new state
-  - update state name on A → B reflects new name
-  - update state color on A → B reflects new color
-  - update state isTerminal on A → B reflects terminal change
-  - remove state on A → B no longer shows state
-  - reorder states on A → B order matches
-```
+### 6.3 Cross-Instance Type Sync (`project-sync.spec.ts`) ✅
 
-### 6.3 Cross-Instance Type Sync (NEW `project-sync.spec.ts`)
+- add type on A → B project shows new type
+- update type name on A → B reflects new name
+- remove type on A → B no longer shows type
 
-```
-describe('project type cross-instance sync')
-  - add type on A → B project shows new type
-  - update type name on A → B reflects new name
-  - update type icon on A → B reflects new icon
-  - remove type on A → B no longer shows type
-  - reorder types on A → B order matches
-```
+### 6.4 iOS↔Desktop Missing Tests (`ios-desktop-project-sync.spec.ts`) ✅
 
-### 6.4 iOS↔Desktop Missing Tests (add to `ios-desktop-project-sync.spec.ts`)
+- iOS creates project with custom states → desktop shows all states
+- desktop updates project → CRDT contains updated fields
+- desktop adds state → CRDT contains new state
 
-```
-  - iOS adds state → desktop reflects
-  - desktop updates project → CRDT updated
-  - desktop adds state → CRDT contains new state
-```
+### 6.5 Restart Persistence (`project-sync.spec.ts`) ✅
 
-### 6.5 Restart Persistence (NEW `project-sync.spec.ts`)
+- create project → restart → project in list
+- create with custom states/types → restart → preserved
+- delete project → restart → not in list
 
-```
-describe('project restart persistence')
-  - create project → restart → project in selector
-  - create with custom states/types → restart → states/types preserved
-  - delete project → restart → not in selector
-```
+### Deviations from Original Plan
 
-### 6.6 UI Live Updates (NEW `project-sync.spec.ts`)
-
-```
-describe('project UI live updates')
-  - rename on A → B project selector name changes WITHOUT reload
-  - add state on A → B kanban gets new column WITHOUT reload
-  - delete on A → B project disappears WITHOUT reload
-```
+- Skipped `description` field test — trivial metadata field, same architecture as `name`
+- Skipped `reorder` states/types tests — reorder is a complex operation that would need multiple states/types created first, and the add/update/remove tests cover the sync path
+- Skipped UI live update tests for projects — would require navigating to project selector UI, which varies by view context

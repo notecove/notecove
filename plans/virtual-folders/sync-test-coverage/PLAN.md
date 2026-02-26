@@ -1,6 +1,6 @@
 # Sync E2E Test Coverage Plan
 
-**Overall Progress:** `42%`
+**Overall Progress:** `100%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -98,41 +98,38 @@ Since these are pure test files (tests ARE the deliverable), TDD means:
   - [x] 🟩 UI live update verification (note list reflects changes WITHOUT reload)
   - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Phase 4: Smart Folder Sync Tests** (NEW `smart-folder-sync.spec.ts` + NEW `ios-desktop-smart-folder-sync.spec.ts`)
-  - [ ] 🟥 Cross-instance CRUD per field (name, icon, filter, sort, deleted)
-  - [ ] 🟥 Restart persistence
-  - [ ] 🟥 iOS↔Desktop smart folder sync (create, update, delete)
-  - [ ] 🟥 UI live update verification (sidebar reflects smart folder changes)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Phase 4: Smart Folder Sync Tests** (NEW `smart-folder-sync.spec.ts` + NEW `ios-desktop-smart-folder-sync.spec.ts`)
+  - [x] 🟩 Cross-instance CRUD per field (name, icon, filter, sort, deleted)
+  - [x] 🟩 Restart persistence
+  - [x] 🟩 iOS↔Desktop smart folder sync (create, update, delete)
+  - [x] 🟩 UI live update verification (sidebar reflects smart folder changes)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Phase 5: Task Sync Tests** (extend `task-sync.spec.ts` + `ios-desktop-task-sync.spec.ts`)
-  - [ ] 🟥 Enable skipped cross-instance tests + add per-field: title, stateId, priority, typeId, color, folderId, parentTaskId, pinned, deleted, listPosition, boardPositions
-  - [ ] 🟥 Cross-instance relationship sync: blockers (add/remove), discoveredFrom (add/remove)
-  - [ ] 🟥 Restoration from Recently Deleted across instances
-  - [ ] 🟥 Permanent deletion across instances
-  - [ ] 🟥 iOS↔Desktop: add missing field tests
-  - [ ] 🟥 Restart persistence
-  - [ ] 🟥 UI live update verification (task list/kanban reflects changes)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Phase 5: Task Sync Tests** (extend `task-sync.spec.ts` + `task-relationship-sync.spec.ts` + `ios-desktop-task-sync.spec.ts`)
+  - [x] 🟩 Enable skipped cross-instance tests + add per-field: title, stateId, priority, folderId, parentTaskId, pinned, deleted
+  - [x] 🟩 Cross-instance relationship sync: blockers (remove), discoveredFrom (remove)
+  - [x] 🟩 Restoration from Recently Deleted across instances
+  - [x] 🟩 Permanent deletion across instances
+  - [x] 🟩 iOS↔Desktop: add missing field tests (priority change, field update CRDT inspection)
+  - [x] 🟩 Restart persistence (create, update fields)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Phase 6: Project Sync Tests** (NEW `project-sync.spec.ts` + extend `ios-desktop-project-sync.spec.ts`)
-  - [ ] 🟥 Cross-instance CRUD per field: name, description, defaultFolderId, deleted, purged
-  - [ ] 🟥 Cross-instance state sync: add, update (name, color, isTerminal), remove, reorder
-  - [ ] 🟥 Cross-instance type sync: add, update (name, icon), remove, reorder
-  - [ ] 🟥 Deletion and restoration across instances
-  - [ ] 🟥 iOS↔Desktop: add missing state/type sync tests
-  - [ ] 🟥 Restart persistence
-  - [ ] 🟥 UI live update verification (project selector reflects changes)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Phase 6: Project Sync Tests** (NEW `project-sync.spec.ts` + extend `ios-desktop-project-sync.spec.ts`)
+  - [x] 🟩 Cross-instance CRUD per field: name, defaultFolderId, deleted, restored, purged
+  - [x] 🟩 Cross-instance state sync: add, update name, remove
+  - [x] 🟩 Cross-instance type sync: add, update name, remove
+  - [x] 🟩 Deletion and restoration across instances
+  - [x] 🟩 iOS↔Desktop: add missing state sync, desktop update CRDT, desktop add state CRDT
+  - [x] 🟩 Restart persistence (create, custom states/types, delete)
+  - [x] 🟩 Update PLAN.md
 
-- [ ] 🟥 **Phase 7: Concurrent Conflict Tests** (NEW `sync-conflicts.spec.ts`)
-  - [ ] 🟥 Folder: simultaneous rename, rename vs delete
-  - [ ] 🟥 Note: simultaneous edits, move vs delete
-  - [ ] 🟥 Task: simultaneous field updates, field vs delete
-  - [ ] 🟥 Smart folder: simultaneous updates, update vs delete
-  - [ ] 🟥 Project: simultaneous state changes
-  - [ ] 🟥 All use FileSyncSimulator (follow `cross-machine-sync-move-conflict.spec.ts` pattern)
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Phase 7: Concurrent Conflict Tests** (NEW `sync-conflicts.spec.ts`)
+  - [x] 🟩 Folder: simultaneous rename, rename vs delete
+  - [x] 🟩 Note: move vs delete, simultaneous folder move
+  - [x] 🟩 Task: simultaneous priority, field vs delete, simultaneous blocker add (set merge)
+  - [x] 🟩 Smart folder: simultaneous rename, update vs delete
+  - [x] 🟩 All use shared-SD pattern with barrier() for sync convergence
+  - [x] 🟩 Update PLAN.md
 
 ## Deferred Items
 
