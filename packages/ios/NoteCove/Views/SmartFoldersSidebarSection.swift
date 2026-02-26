@@ -139,7 +139,7 @@ struct SmartFoldersSidebarSection: View {
     private func deleteSmartFolder(_ folder: SmartFolder) {
         _Concurrency.Task { @MainActor in
             do {
-                try CRDTManager.shared.deleteSmartFolder(sdId: sdId, folderId: folder.id)
+                try FolderDataBridge.shared.deleteSmartFolder(sdId: sdId, folderId: folder.id)
                 try DatabaseManager.shared.deleteSmartFolder(id: folder.id)
                 NotificationCenter.default.post(name: .smartFoldersDidChange, object: nil)
             } catch {

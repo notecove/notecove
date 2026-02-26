@@ -149,12 +149,12 @@ struct StateEditorView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let projectBridge = ProjectDataBridge.shared
                 let sdId = project.sdId
 
                 // Process deletions first
                 for state in states where state.isDeleted && !state.isNew {
-                    try crdtManager.removeProjectState(
+                    try projectBridge.removeProjectState(
                         sdId: sdId,
                         projectId: project.id,
                         stateId: state.id
@@ -163,7 +163,7 @@ struct StateEditorView: View {
 
                 // Process new states
                 for state in states where state.isNew && !state.isDeleted {
-                    try crdtManager.addProjectState(
+                    try projectBridge.addProjectState(
                         sdId: sdId,
                         projectId: project.id,
                         stateId: state.id,
@@ -183,7 +183,7 @@ struct StateEditorView: View {
                            state.color != original.color ||
                            state.isTerminal != original.isTerminal ||
                            state.order != original.order {
-                            try crdtManager.updateProjectState(
+                            try projectBridge.updateProjectState(
                                 sdId: sdId,
                                 projectId: project.id,
                                 stateId: state.id,

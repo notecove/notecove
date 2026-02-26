@@ -355,9 +355,9 @@ struct KanbanBoardView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                let boardBridge = BoardDataBridge.shared
+                if !boardBridge.isInitialized {
+                    try boardBridge.initialize()
                 }
 
                 let columns = project.states
@@ -381,7 +381,7 @@ struct KanbanBoardView: View {
                     columns: columns
                 )
 
-                try crdtManager.addBoard(
+                try boardBridge.addBoard(
                     sdId: project.sdId,
                     projectId: project.id,
                     board: board
@@ -417,11 +417,11 @@ struct KanbanBoardView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                let taskBridge = TaskDataBridge.shared
+                if !taskBridge.isInitialized {
+                    try taskBridge.initialize()
                 }
-                try crdtManager.updateTaskState(taskId: taskId, stateId: toStateId)
+                try taskBridge.updateTaskState(taskId: taskId, stateId: toStateId)
             } catch {
                 NSLog("[KanbanBoardView] Error updating task state: \(error)")
             }
@@ -455,11 +455,11 @@ struct KanbanBoardView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                let taskBridge = TaskDataBridge.shared
+                if !taskBridge.isInitialized {
+                    try taskBridge.initialize()
                 }
-                try crdtManager.updateTaskBoardPosition(
+                try taskBridge.updateTaskBoardPosition(
                     taskId: taskId,
                     boardId: boardId,
                     columnId: toColumnId,

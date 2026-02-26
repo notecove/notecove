@@ -500,20 +500,20 @@ struct FolderTreeView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Create the folder
-                _ = try crdtManager.createFolder(
+                _ = try folderBridge.createFolder(
                     sdId: sdId,
                     parentId: parentForNewFolder?.id,
                     name: name
                 )
 
                 // Close the folder tree
-                crdtManager.closeFolderTree(sdId: sdId)
+                folderBridge.closeFolderTree(sdId: sdId)
 
                 // If parent folder exists, expand it to show the new folder
                 if let parentId = parentForNewFolder?.id {
@@ -540,16 +540,16 @@ struct FolderTreeView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Rename the folder
-                try crdtManager.renameFolder(sdId: sdId, folderId: folder.id, newName: name)
+                try folderBridge.renameFolder(sdId: sdId, folderId: folder.id, newName: name)
 
                 // Close the folder tree
-                crdtManager.closeFolderTree(sdId: sdId)
+                folderBridge.closeFolderTree(sdId: sdId)
 
                 // Reload folders
                 loadAllFolders()
@@ -569,25 +569,25 @@ struct FolderTreeView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Delete the folder and get parent for note migration
-                let parentId = try crdtManager.deleteFolder(sdId: sdId, folderId: folder.id)
+                let parentId = try folderBridge.deleteFolder(sdId: sdId, folderId: folder.id)
 
                 // Migrate notes from deleted folder to its parent
                 let dbManager = DatabaseManager.shared
                 if dbManager.isInitialized {
                     let notesInFolder = try dbManager.fetchNotes(folderId: folder.id)
                     for note in notesInFolder {
-                        try crdtManager.moveNoteToFolder(noteId: note.id, folderId: parentId)
+                        try NoteDataBridge.shared.moveNoteToFolder(noteId: note.id, folderId: parentId)
                     }
                 }
 
                 // Close the folder tree
-                crdtManager.closeFolderTree(sdId: sdId)
+                folderBridge.closeFolderTree(sdId: sdId)
 
                 // If the deleted folder was selected, clear selection
                 if selectedFolder?.id == folder.id {
@@ -613,16 +613,16 @@ struct FolderTreeView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Move the folder
-                try crdtManager.moveFolder(sdId: sdId, folderId: folder.id, newParentId: newParentId)
+                try folderBridge.moveFolder(sdId: sdId, folderId: folder.id, newParentId: newParentId)
 
                 // Close the folder tree
-                crdtManager.closeFolderTree(sdId: sdId)
+                folderBridge.closeFolderTree(sdId: sdId)
 
                 // Expand the new parent to show the moved folder
                 if let parentId = newParentId {
@@ -653,16 +653,16 @@ struct FolderTreeView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Reorder the folder
-                try crdtManager.reorderFolder(sdId: sdId, folderId: folder.id, newIndex: newIndex)
+                try folderBridge.reorderFolder(sdId: sdId, folderId: folder.id, newIndex: newIndex)
 
                 // Close the folder tree
-                crdtManager.closeFolderTree(sdId: sdId)
+                folderBridge.closeFolderTree(sdId: sdId)
 
                 // Reload folders
                 loadAllFolders()

@@ -139,12 +139,12 @@ struct TypeEditorView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let projectBridge = ProjectDataBridge.shared
                 let sdId = project.sdId
 
                 // Process deletions first
                 for type in types where type.isDeleted && !type.isNew {
-                    try crdtManager.removeProjectType(
+                    try projectBridge.removeProjectType(
                         sdId: sdId,
                         projectId: project.id,
                         typeId: type.id
@@ -153,7 +153,7 @@ struct TypeEditorView: View {
 
                 // Process new types
                 for type in types where type.isNew && !type.isDeleted {
-                    try crdtManager.addProjectType(
+                    try projectBridge.addProjectType(
                         sdId: sdId,
                         projectId: project.id,
                         typeId: type.id,
@@ -171,7 +171,7 @@ struct TypeEditorView: View {
                         if type.name != original.name ||
                            type.icon != original.icon ||
                            type.order != original.order {
-                            try crdtManager.updateProjectType(
+                            try projectBridge.updateProjectType(
                                 sdId: sdId,
                                 projectId: project.id,
                                 typeId: type.id,

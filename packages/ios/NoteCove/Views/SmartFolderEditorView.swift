@@ -521,10 +521,10 @@ struct SmartFolderEditorView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let folderBridge = FolderDataBridge.shared
                 if let existing = existingFolder {
                     // Update existing
-                    try crdtManager.updateSmartFolder(
+                    try folderBridge.updateSmartFolder(
                         sdId: sdId,
                         folderId: existing.id,
                         name: trimmedName,
@@ -548,7 +548,7 @@ struct SmartFolderEditorView: View {
                     try DatabaseManager.shared.saveSmartFolder(record)
                 } else {
                     // Create new
-                    let folderId = try crdtManager.createSmartFolder(
+                    let folderId = try folderBridge.createSmartFolder(
                         sdId: sdId,
                         name: trimmedName,
                         icon: selectedIcon.rawValue,

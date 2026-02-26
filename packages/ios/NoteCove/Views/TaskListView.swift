@@ -314,14 +314,14 @@ struct TaskListView: View {
     private func deleteTask(_ task: Task) {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let taskBridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !taskBridge.isInitialized {
+                    try taskBridge.initialize()
                 }
 
                 // Soft delete the task
-                try await crdtManager.deleteTask(taskId: task.id, sdId: task.sdId)
+                try await taskBridge.deleteTask(taskId: task.id, sdId: task.sdId)
 
                 NSLog("[TaskListView] Deleted task \(task.id)")
 
@@ -359,14 +359,14 @@ struct TaskListView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let taskBridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !taskBridge.isInitialized {
+                    try taskBridge.initialize()
                 }
 
                 // Restore the task
-                try await crdtManager.restoreTask(taskId: taskId, sdId: project.sdId)
+                try await taskBridge.restoreTask(taskId: taskId, sdId: project.sdId)
 
                 NSLog("[TaskListView] Restored task \(taskId)")
 

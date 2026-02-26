@@ -205,15 +205,15 @@ struct BoardEditorView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                let boardBridge = BoardDataBridge.shared
+                if !boardBridge.isInitialized {
+                    try boardBridge.initialize()
                 }
 
                 if let existingBoard = board {
                     // Update existing board
                     if boardName != existingBoard.name || boardType != existingBoard.boardType {
-                        try crdtManager.updateBoard(
+                        try boardBridge.updateBoard(
                             sdId: project.sdId,
                             projectId: project.id,
                             boardId: existingBoard.id,
@@ -226,7 +226,7 @@ struct BoardEditorView: View {
                     let activeColumns = columns.filter { !$0.isDeleted }
 
                     for col in columns where col.isDeleted && !col.isNew {
-                        try crdtManager.removeBoardColumn(
+                        try boardBridge.removeBoardColumn(
                             sdId: project.sdId,
                             projectId: project.id,
                             boardId: existingBoard.id,
@@ -235,7 +235,7 @@ struct BoardEditorView: View {
                     }
 
                     for col in activeColumns where col.isNew {
-                        try crdtManager.addBoardColumn(
+                        try boardBridge.addBoardColumn(
                             sdId: project.sdId,
                             projectId: project.id,
                             boardId: existingBoard.id,
@@ -258,7 +258,7 @@ struct BoardEditorView: View {
                             || col.filter != original?.filter
                             || col.color != original?.color
                             || col.order != original?.order {
-                            try crdtManager.updateBoardColumn(
+                            try boardBridge.updateBoardColumn(
                                 sdId: project.sdId,
                                 projectId: project.id,
                                 boardId: existingBoard.id,
@@ -276,7 +276,7 @@ struct BoardEditorView: View {
                     let orderedIds = activeColumns.sorted(by: { $0.order < $1.order }).map(\.id)
                     let originalIds = existingBoard.columns.sorted(by: { $0.order < $1.order }).map(\.id)
                     if orderedIds != originalIds {
-                        try crdtManager.reorderBoardColumns(
+                        try boardBridge.reorderBoardColumns(
                             sdId: project.sdId,
                             projectId: project.id,
                             boardId: existingBoard.id,
@@ -303,7 +303,7 @@ struct BoardEditorView: View {
                         columns: boardColumns
                     )
 
-                    try crdtManager.addBoard(
+                    try boardBridge.addBoard(
                         sdId: project.sdId,
                         projectId: project.id,
                         board: newBoard
@@ -325,12 +325,12 @@ struct BoardEditorView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                let boardBridge = BoardDataBridge.shared
+                if !boardBridge.isInitialized {
+                    try boardBridge.initialize()
                 }
 
-                try crdtManager.removeBoard(
+                try boardBridge.removeBoard(
                     sdId: project.sdId,
                     projectId: project.id,
                     boardId: board.id

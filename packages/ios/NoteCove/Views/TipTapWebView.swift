@@ -922,10 +922,10 @@ struct TipTapWebView: UIViewRepresentable {
             _Concurrency.Task {
                 do {
                     if itemType == "task" {
-                        try CRDTManager.shared.saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+                        try TaskDataBridge.shared.saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
                         print("[TipTapWebView] Auto-save CRDT completed for task \(noteId)")
                     } else {
-                        try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+                        try NoteDataBridge.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
                         print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
                     }
                 } catch {

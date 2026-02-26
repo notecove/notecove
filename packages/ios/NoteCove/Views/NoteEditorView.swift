@@ -218,9 +218,9 @@ struct NoteEditorView: View {
             // Save snapshot from current JSContext state (may be slightly stale
             // if the flush above hasn't completed, but auto-save log files written
             // during editing fill the gap on next load).
-            CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
+            NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
 
-            CRDTManager.shared.closeNote(noteId: note.id)
+            NoteDataBridge.shared.closeNote(noteId: note.id)
             NoteEditorBridge.shared.unregisterEditor()
         }
         .onReceive(NotificationCenter.default.publisher(for: .noteDidSyncFromOtherInstance)) { notification in
@@ -529,7 +529,7 @@ struct NoteEditorView: View {
             isEditing = false
 
             // Update metadata now that user finished editing (note is still in JS memory, so this is fast)
-            CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
+            NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
         } else {
             // Entering edit mode
             isEditing = true
@@ -566,14 +566,14 @@ struct NoteEditorView: View {
     private func deleteNote() {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let noteBridge = NoteDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !noteBridge.isInitialized {
+                    try noteBridge.initialize()
                 }
 
                 // Soft delete the note
-                try await crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
+                try await noteBridge.deleteNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteEditorView] Deleted note \(note.id)")
 
@@ -630,18 +630,18 @@ struct NoteEditorView: View {
             // The flush may trigger auto-save which updates the JSContext doc.
             // We save the snapshot while the Y.Doc is still open, then close it.
             if let prevId = previousNoteId, let prevSdId = previousSdId {
-                CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: prevId, sdId: prevSdId)
-                CRDTManager.shared.closeNote(noteId: prevId)
+                NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: prevId, sdId: prevSdId)
+                NoteDataBridge.shared.closeNote(noteId: prevId)
             }
 
             do {
-                let crdtManager = CRDTManager.shared
+                let noteBridge = NoteDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !noteBridge.isInitialized {
+                    try noteBridge.initialize()
                 }
 
-                let state = try await crdtManager.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
+                let state = try await noteBridge.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
                 yjsStateBase64 = state
                 isLoading = false
 
@@ -722,7 +722,7 @@ struct NoteEditorView: View {
 
         _Concurrency.Task {
             do {
-                try await CRDTManager.shared.togglePinNote(noteId: note.id, sdId: note.sdId)
+                try await NoteDataBridge.shared.togglePinNote(noteId: note.id, sdId: note.sdId)
                 print("[NoteEditorView] Pin toggled for note \(note.id)")
             } catch {
                 // Revert optimistic update on failure
@@ -829,7 +829,7 @@ struct NoteEditorView: View {
             return
         }
 
-        let crdtManager = CRDTManager.shared
+        let noteBridge = NoteDataBridge.shared
         let profileId = ProfileID.shared.id
 
         // Encode positions as simple byte arrays (matching desktop)
@@ -850,7 +850,7 @@ struct NoteEditorView: View {
         )
 
         do {
-            let threadId = try crdtManager.addCommentThread(noteId: note.id, thread: threadInput)
+            let threadId = try noteBridge.addCommentThread(noteId: note.id, thread: threadInput)
             print("[NoteEditorView] submitComment: created thread \(threadId)")
 
             // Write-through: insert into DB cache

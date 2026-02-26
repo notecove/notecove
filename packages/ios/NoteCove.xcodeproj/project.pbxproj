@@ -3229,6 +3229,11 @@
 		DD347A4728F2D44AAD5B9C89 /* emoji_u1f481_1f9b3_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5EB92E2D6D6E8F78227A4B36 /* emoji_u1f481_1f9b3_200d_2642.svg */; };
 		DD4EC1BA389D9A395DB3D375 /* woman in tuxedo dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 2D8B84ACFA3D42FE52EF8CEE /* woman in tuxedo dark skin tone.svg */; };
 		DD582CD7FF958A3B0F0D1732 /* NoteEditorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB76ECBB68248729DBF63088 /* NoteEditorBridge.swift */; };
+		A1B2C3D4E5F60001AAAA0001 /* NoteDataBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60002AAAA0001 /* NoteDataBridge.swift */; };
+		A1B2C3D4E5F60001AAAA0002 /* TaskDataBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60002AAAA0002 /* TaskDataBridge.swift */; };
+		A1B2C3D4E5F60001AAAA0003 /* FolderDataBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60002AAAA0003 /* FolderDataBridge.swift */; };
+		A1B2C3D4E5F60001AAAA0004 /* ProjectDataBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60002AAAA0004 /* ProjectDataBridge.swift */; };
+		A1B2C3D4E5F60001AAAA0005 /* BoardDataBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60002AAAA0005 /* BoardDataBridge.swift */; };
 		DD5F8C7C40E5914F605989CA /* emoji_u1f995.svg in Resources */ = {isa = PBXBuildFile; fileRef = 452BB31463E0B82DAA3F92B4 /* emoji_u1f995.svg */; };
 		DD6AC6BE2265E21A84EA4060 /* pregnant man medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5C3E84688ACAC26931450745 /* pregnant man medium-dark skin tone.svg */; };
 		DD8630F0C0CDF44EAA754238 /* man golfing medium skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 737D35E83F07D05D3E8727B9 /* man golfing medium skin tone.svg */; };
@@ -6759,6 +6764,11 @@
 		CB2ABFFD799A68610A94C902 /* emoji_u1f21a.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = emoji_u1f21a.svg; sourceTree = "<group>"; };
 		CB4405547E6E9B6C00A930E6 /* emoji_u1f605.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f605.svg; sourceTree = "<group>"; };
 		CB76ECBB68248729DBF63088 /* NoteEditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditorBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60002AAAA0001 /* NoteDataBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteDataBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60002AAAA0002 /* TaskDataBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDataBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60002AAAA0003 /* FolderDataBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderDataBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60002AAAA0004 /* ProjectDataBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDataBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60002AAAA0005 /* BoardDataBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardDataBridge.swift; sourceTree = "<group>"; };
 		CB8D21233035FD61E95C7851 /* leftwards hand medium skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "leftwards hand medium skin tone.svg"; sourceTree = "<group>"; };
 		CB91A6A71CBDFF85C4EFDD5B /* man fairy light skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "man fairy light skin tone.svg"; sourceTree = "<group>"; };
 		CB94DB42F3CB6ED8435F373F /* person with white cane medium skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "person with white cane medium skin tone.svg"; sourceTree = "<group>"; };
@@ -11215,7 +11225,12 @@
 				A8BC2DBFBA819D95A6760920 /* ImageSchemeHandler.swift */,
 				CA73C9DA73F84661CDE4BC09 /* ImageStorage.swift */,
 				62D72260F84A547DB6BA8AAD /* MediaStorage.swift */,
+				A1B2C3D4E5F60002AAAA0005 /* BoardDataBridge.swift */,
+				A1B2C3D4E5F60002AAAA0003 /* FolderDataBridge.swift */,
+				A1B2C3D4E5F60002AAAA0001 /* NoteDataBridge.swift */,
 				CB76ECBB68248729DBF63088 /* NoteEditorBridge.swift */,
+				A1B2C3D4E5F60002AAAA0004 /* ProjectDataBridge.swift */,
+				A1B2C3D4E5F60002AAAA0002 /* TaskDataBridge.swift */,
 				842845B17CAA14162FB305E7 /* ProjectsSyncManager.swift */,
 				FF8C737CCCE92421BE82B2F9 /* SnapshotManager.swift */,
 				04DF904012BDCD4565160700 /* StorageDirectoryManager.swift */,
@@ -15221,6 +15236,11 @@
 				3151CEFB67EE6299D9CB351C /* Note.swift in Sources */,
 				35308C91F9FB5404E8B3DF76 /* NoteCoveApp.swift in Sources */,
 				DD582CD7FF958A3B0F0D1732 /* NoteEditorBridge.swift in Sources */,
+				A1B2C3D4E5F60001AAAA0001 /* NoteDataBridge.swift in Sources */,
+				A1B2C3D4E5F60001AAAA0002 /* TaskDataBridge.swift in Sources */,
+				A1B2C3D4E5F60001AAAA0003 /* FolderDataBridge.swift in Sources */,
+				A1B2C3D4E5F60001AAAA0004 /* ProjectDataBridge.swift in Sources */,
+				A1B2C3D4E5F60001AAAA0005 /* BoardDataBridge.swift in Sources */,
 				1A97E82FF6528FC19E13C802 /* NoteEditorHelperViews.swift in Sources */,
 				ECB9748285EA4B412A61ABE2 /* NoteEditorView.swift in Sources */,
 				0630BAB6DA4DDA4F37B4CE72 /* NoteInfoView.swift in Sources */,

@@ -276,7 +276,7 @@ struct ProjectDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                try CRDTManager.shared.updateProject(
+                try ProjectDataBridge.shared.updateProject(
                     sdId: project.sdId,
                     projectId: project.id,
                     name: projectName
@@ -305,7 +305,7 @@ struct ProjectDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                try CRDTManager.shared.updateProject(
+                try ProjectDataBridge.shared.updateProject(
                     sdId: project.sdId,
                     projectId: project.id,
                     description: newDesc.isEmpty ? "" : newDesc
@@ -327,7 +327,7 @@ struct ProjectDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                try CRDTManager.shared.archiveProject(
+                try ProjectDataBridge.shared.archiveProject(
                     sdId: project.sdId,
                     projectId: project.id
                 )

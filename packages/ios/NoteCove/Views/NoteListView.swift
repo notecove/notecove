@@ -763,15 +763,15 @@ struct NoteListView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let noteBridge = NoteDataBridge.shared
 
                 // Initialize if needed
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !noteBridge.isInitialized {
+                    try noteBridge.initialize()
                 }
 
                 // Create the new note with the current folder
-                let noteId = try await crdtManager.createNewNote(folderId: folder?.id)
+                let noteId = try await noteBridge.createNewNote(folderId: folder?.id)
 
                 // Create a Note object for the new note
                 // Use the specified sdId, or fall back to active directory
@@ -913,14 +913,12 @@ struct NoteListView: View {
     private func moveNote(_ note: Note, toFolder targetFolderId: String?) {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !NoteDataBridge.shared.isInitialized {
+                    try NoteDataBridge.shared.initialize()
                 }
 
                 // Move the note
-                try crdtManager.moveNoteToFolder(noteId: note.id, folderId: targetFolderId)
+                try NoteDataBridge.shared.moveNoteToFolder(noteId: note.id, folderId: targetFolderId)
 
                 print("[NoteListView] Moved note \(note.id) to folder: \(targetFolderId ?? "All Notes")")
 
@@ -938,13 +936,11 @@ struct NoteListView: View {
     private func togglePinNote(_ note: Note) {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !NoteDataBridge.shared.isInitialized {
+                    try NoteDataBridge.shared.initialize()
                 }
 
-                try await crdtManager.togglePinNote(noteId: note.id, sdId: note.sdId)
+                try await NoteDataBridge.shared.togglePinNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteListView] Toggled pin for note \(note.id)")
             } catch {
@@ -959,14 +955,12 @@ struct NoteListView: View {
     private func deleteNote(_ note: Note) {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !NoteDataBridge.shared.isInitialized {
+                    try NoteDataBridge.shared.initialize()
                 }
 
                 // Soft delete the note
-                try await crdtManager.deleteNote(noteId: note.id, sdId: note.sdId)
+                try await NoteDataBridge.shared.deleteNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteListView] Deleted note \(note.id)")
 
@@ -987,14 +981,12 @@ struct NoteListView: View {
     private func restoreNote(_ note: Note) {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !NoteDataBridge.shared.isInitialized {
+                    try NoteDataBridge.shared.initialize()
                 }
 
                 // Restore the note
-                try await crdtManager.restoreNote(noteId: note.id, sdId: note.sdId)
+                try await NoteDataBridge.shared.restoreNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteListView] Restored note \(note.id)")
 
@@ -1010,14 +1002,12 @@ struct NoteListView: View {
     private func permanentlyDeleteNote(_ note: Note) {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !NoteDataBridge.shared.isInitialized {
+                    try NoteDataBridge.shared.initialize()
                 }
 
                 // Permanently delete the note
-                try crdtManager.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+                try NoteDataBridge.shared.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteListView] Permanently deleted note \(note.id)")
 
@@ -1038,14 +1028,12 @@ struct NoteListView: View {
     private func restoreTask(_ task: Task) {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !TaskDataBridge.shared.isInitialized {
+                    try TaskDataBridge.shared.initialize()
                 }
 
                 // Restore the task
-                try await crdtManager.restoreTask(taskId: task.id, sdId: task.sdId)
+                try await TaskDataBridge.shared.restoreTask(taskId: task.id, sdId: task.sdId)
 
                 print("[NoteListView] Restored task \(task.id)")
 
@@ -1061,14 +1049,12 @@ struct NoteListView: View {
     private func permanentlyDeleteTask(_ task: Task) {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !TaskDataBridge.shared.isInitialized {
+                    try TaskDataBridge.shared.initialize()
                 }
 
                 // Permanently delete the task
-                try crdtManager.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
+                try TaskDataBridge.shared.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
 
                 print("[NoteListView] Permanently deleted task \(task.id)")
 
@@ -1084,10 +1070,11 @@ struct NoteListView: View {
     private func emptyTrash() {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
-
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !NoteDataBridge.shared.isInitialized {
+                    try NoteDataBridge.shared.initialize()
+                }
+                if !TaskDataBridge.shared.isInitialized {
+                    try TaskDataBridge.shared.initialize()
                 }
 
                 // Get all deleted items (notes and tasks)
@@ -1102,10 +1089,10 @@ struct NoteListView: View {
                 for item in itemsToDelete {
                     switch item {
                     case .note(let note):
-                        try crdtManager.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+                        try NoteDataBridge.shared.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
                         notesDeleted += 1
                     case .task(let task, _):
-                        try crdtManager.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
+                        try TaskDataBridge.shared.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
                         tasksDeleted += 1
                     }
                 }
@@ -1132,13 +1119,13 @@ struct NoteListView: View {
             let tTotal = CFAbsoluteTimeGetCurrent()
             #endif
             do {
-                let crdtManager = CRDTManager.shared
+                let folderBridge = FolderDataBridge.shared
 
                 #if DEBUG
                 let tInit = CFAbsoluteTimeGetCurrent()
                 #endif
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !folderBridge.isInitialized {
+                    try folderBridge.initialize()
                 }
                 #if DEBUG
                 let initMs = (CFAbsoluteTimeGetCurrent() - tInit) * 1000
@@ -1154,10 +1141,10 @@ struct NoteListView: View {
                 #endif
                 var allFolders: [FolderInfo] = []
                 for sd in storageDirs {
-                    _ = try crdtManager.loadFolderTreeState(sdId: sd.id)
-                    let folders = try crdtManager.getVisibleFolders(sdId: sd.id)
+                    _ = try folderBridge.loadFolderTreeState(sdId: sd.id)
+                    let folders = try folderBridge.getVisibleFolders(sdId: sd.id)
                     allFolders.append(contentsOf: folders)
-                    crdtManager.closeFolderTree(sdId: sd.id)
+                    folderBridge.closeFolderTree(sdId: sd.id)
                 }
                 #if DEBUG
                 let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000

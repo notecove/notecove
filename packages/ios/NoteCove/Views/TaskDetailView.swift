@@ -160,10 +160,10 @@ struct TaskDetailView: View {
             // if the flush above hasn't completed, but auto-save log files written
             // during editing fill the gap on next load).
             if !sdId.isEmpty {
-                CRDTManager.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
+                TaskDataBridge.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
             }
 
-            CRDTManager.shared.closeNote(noteId: task.id)
+            TaskDataBridge.shared.closeTask(taskId: task.id)
             NoteEditorBridge.shared.unregisterEditor()
         }
         .photosPicker(isPresented: $showingImagePicker, selection: $selectedPhoto, matching: .images)
@@ -707,10 +707,10 @@ struct TaskDetailView: View {
     private func loadTaskForEditor() {
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
                 guard !sdId.isEmpty else {
@@ -719,7 +719,7 @@ struct TaskDetailView: View {
                     return
                 }
 
-                let state = try await crdtManager.loadTaskStateForEditor(taskId: task.id, sdId: sdId)
+                let state = try await bridge.loadTaskStateForEditor(taskId: task.id, sdId: sdId)
                 yjsStateBase64 = state
 
                 // Load comment count while doc is open
@@ -738,7 +738,7 @@ struct TaskDetailView: View {
     private func loadCommentCount() {
         do {
             let records = try DatabaseManager.shared.getCommentThreads(noteId: task.id)
-            commentThreads = records.map { CRDTManager.recordToThread($0) }
+            commentThreads = records.map { TaskDataBridge.recordToThread($0) }
             commentThreads.sort { $0.created > $1.created }
             commentCount = commentThreads.count
             NSLog("[TaskDetailView] Loaded \(commentCount) comment threads from DB")
@@ -765,7 +765,7 @@ struct TaskDetailView: View {
         )
 
         do {
-            let threadId = try CRDTManager.shared.addCommentThread(noteId: task.id, thread: input, itemType: "task")
+            let threadId = try TaskDataBridge.shared.addCommentThread(noteId: task.id, thread: input, itemType: "task")
 
             // Write-through: insert into DB cache
             let now = Date()
@@ -806,7 +806,7 @@ struct TaskDetailView: View {
         )
 
         do {
-            try CRDTManager.shared.updateCommentThread(
+            try TaskDataBridge.shared.updateCommentThread(
                 noteId: task.id,
                 threadId: thread.id,
                 updates: updates,
@@ -814,7 +814,7 @@ struct TaskDetailView: View {
             )
 
             let now = Date()
-            var updatedRecord = CRDTManager.threadToRecord(thread)
+            var updatedRecord = TaskDataBridge.threadToRecord(thread)
             updatedRecord.resolved = !thread.resolved
             updatedRecord.resolvedBy = thread.resolved ? nil : ProfileID.shared.id
             updatedRecord.resolvedAt = thread.resolved ? nil : Int64(now.timeIntervalSince1970 * 1000)
@@ -831,7 +831,7 @@ struct TaskDetailView: View {
     @MainActor
     private func deleteCommentThread(_ thread: CommentThread) {
         do {
-            try CRDTManager.shared.deleteCommentThread(noteId: task.id, threadId: thread.id, itemType: "task")
+            try TaskDataBridge.shared.deleteCommentThread(noteId: task.id, threadId: thread.id, itemType: "task")
 
             try? DatabaseManager.shared.deleteCommentRepliesForThread(threadId: thread.id)
             try? DatabaseManager.shared.deleteCommentThread(id: thread.id)
@@ -940,7 +940,7 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                try CRDTManager.shared.updateTaskTitle(taskId: task.id, title: newTitle)
+                try TaskDataBridge.shared.updateTaskTitle(taskId: task.id, title: newTitle)
                 NSLog("[TaskDetailView] Updated title to: \(newTitle)")
                 notifyAndSync()
             } catch {
@@ -965,7 +965,7 @@ struct TaskDetailView: View {
 
             // Update metadata now that user finished editing
             if !sdId.isEmpty {
-                CRDTManager.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
+                TaskDataBridge.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
             }
         } else {
             // Entering edit mode
@@ -1043,13 +1043,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.updateTaskState(taskId: task.id, stateId: stateId)
+                try bridge.updateTaskState(taskId: task.id, stateId: stateId)
                 NSLog("[TaskDetailView] Updated task state to: \(stateId)")
 
                 // Trigger database refresh and sync
@@ -1072,13 +1072,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.updateTaskPriority(taskId: task.id, priority: priority)
+                try bridge.updateTaskPriority(taskId: task.id, priority: priority)
                 NSLog("[TaskDetailView] Updated task priority to: \(priority)")
 
                 // Trigger database refresh and sync
@@ -1101,13 +1101,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.updateTaskType(taskId: task.id, typeId: typeId)
+                try bridge.updateTaskType(taskId: task.id, typeId: typeId)
                 NSLog("[TaskDetailView] Updated task type to: \(typeId ?? "nil")")
 
                 // Trigger database refresh and sync
@@ -1130,13 +1130,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.updateTaskColor(taskId: task.id, color: color)
+                try bridge.updateTaskColor(taskId: task.id, color: color)
                 NSLog("[TaskDetailView] Updated task color to: \(color ?? "nil")")
 
                 // Trigger database refresh and sync
@@ -1176,13 +1176,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.moveTaskToProject(
+                try bridge.moveTaskToProject(
                     taskId: task.id,
                     projectId: targetProjectId,
                     stateId: stateId,
@@ -1209,13 +1209,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.setTaskParent(taskId: task.id, parentTaskId: selectedTask.id)
+                try bridge.setTaskParent(taskId: task.id, parentTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Set parent task to: \(selectedTask.id)")
 
                 // Update local state
@@ -1239,13 +1239,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.setTaskParent(taskId: task.id, parentTaskId: nil)
+                try bridge.setTaskParent(taskId: task.id, parentTaskId: nil)
                 NSLog("[TaskDetailView] Removed parent task")
 
                 // Update local state
@@ -1274,13 +1274,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.addBlockingTask(taskId: task.id, blockerTaskId: selectedTask.id)
+                try bridge.addBlockingTask(taskId: task.id, blockerTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Added blocker: \(selectedTask.id)")
 
                 // Update local state
@@ -1307,13 +1307,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.removeBlockingTask(taskId: task.id, blockerTaskId: blocker.id)
+                try bridge.removeBlockingTask(taskId: task.id, blockerTaskId: blocker.id)
                 NSLog("[TaskDetailView] Removed blocker: \(blocker.id)")
 
                 // Update local state
@@ -1345,13 +1345,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.addDiscoveredFromTask(taskId: task.id, sourceTaskId: selectedTask.id)
+                try bridge.addDiscoveredFromTask(taskId: task.id, sourceTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Added discovered-from: \(selectedTask.id)")
 
                 // Update local state
@@ -1378,13 +1378,13 @@ struct TaskDetailView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let bridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !bridge.isInitialized {
+                    try bridge.initialize()
                 }
 
-                try crdtManager.removeDiscoveredFromTask(taskId: task.id, sourceTaskId: source.id)
+                try bridge.removeDiscoveredFromTask(taskId: task.id, sourceTaskId: source.id)
                 NSLog("[TaskDetailView] Removed discovered-from: \(source.id)")
 
                 // Update local state

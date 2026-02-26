@@ -186,11 +186,11 @@ struct CreateTaskView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let taskBridge = TaskDataBridge.shared
 
-                if !crdtManager.isInitialized {
+                if !taskBridge.isInitialized {
                     NSLog("[CreateTaskView] Initializing CRDT manager")
-                    try crdtManager.initialize()
+                    try taskBridge.initialize()
                 }
 
                 guard let activeSD = StorageDirectoryManager.shared.activeDirectory else {
@@ -201,7 +201,7 @@ struct CreateTaskView: View {
                 NSLog("[CreateTaskView] Using active SD: \(activeSD.id)")
 
                 // Create the task with basic metadata
-                let taskId = try crdtManager.createNewTask(
+                let taskId = try taskBridge.createNewTask(
                     folderId: selectedFolderId,
                     projectId: project.id
                 )
@@ -209,38 +209,38 @@ struct CreateTaskView: View {
                 NSLog("[CreateTaskView] Created task: \(taskId)")
 
                 // Load the task to apply updates
-                _ = try crdtManager.loadTaskState(taskId: taskId, sdId: activeSD.id)
+                _ = try taskBridge.loadTaskState(taskId: taskId, sdId: activeSD.id)
 
                 // Set the task title
-                try crdtManager.updateTaskTitle(taskId: taskId, title: title)
+                try taskBridge.updateTaskTitle(taskId: taskId, title: title)
 
                 // Set priority if not default
                 if selectedPriority != .p3 {
-                    try crdtManager.updateTaskPriority(taskId: taskId, priority: selectedPriority.rawValue)
+                    try taskBridge.updateTaskPriority(taskId: taskId, priority: selectedPriority.rawValue)
                 }
 
                 // Set type if selected
                 if let typeId = selectedTypeId {
-                    try crdtManager.updateTaskType(taskId: taskId, typeId: typeId)
+                    try taskBridge.updateTaskType(taskId: taskId, typeId: typeId)
                 }
 
                 // Set color if selected
                 if let color = selectedColor {
-                    try crdtManager.updateTaskColor(taskId: taskId, color: color)
+                    try taskBridge.updateTaskColor(taskId: taskId, color: color)
                 }
 
                 // Set parent if selected
                 if let parentId = selectedParentTaskId {
-                    try crdtManager.setTaskParent(taskId: taskId, parentTaskId: parentId)
+                    try taskBridge.setTaskParent(taskId: taskId, parentTaskId: parentId)
                 }
 
                 // Set initial state to first non-terminal state
                 if let firstState = project.states.first(where: { !$0.isTerminal }) {
-                    try crdtManager.updateTaskState(taskId: taskId, stateId: firstState.id)
+                    try taskBridge.updateTaskState(taskId: taskId, stateId: firstState.id)
                 }
 
                 // Close the task
-                crdtManager.closeTask(taskId: taskId)
+                taskBridge.closeTask(taskId: taskId)
 
                 NSLog("[CreateTaskView] Task creation complete: \(taskId)")
 

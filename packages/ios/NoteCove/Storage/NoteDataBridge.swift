@@ -1,0 +1,100 @@
+import Foundation
+
+/// Bridge for note operations — Views call this instead of CRDTManager directly.
+/// See ADR/architecture/data-flow.md: UI writes go through middle layer (bridges).
+@MainActor
+final class NoteDataBridge {
+    static let shared = NoteDataBridge()
+    private init() {}
+
+    // MARK: - Initialization
+
+    func initialize() throws {
+        try CRDTManager.shared.initialize()
+    }
+
+    func loadNoteStateForEditor(noteId: String, sdId: String) async throws -> String {
+        try await CRDTManager.shared.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+    }
+
+    @discardableResult
+    func createNewNote(folderId: String? = nil) async throws -> String {
+        try await CRDTManager.shared.createNewNote(folderId: folderId)
+    }
+
+    // MARK: - Lifecycle
+
+    func saveSnapshotAndUpdateMetadata(noteId: String, sdId: String) {
+        CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: noteId, sdId: sdId)
+    }
+
+    func closeNote(noteId: String) {
+        CRDTManager.shared.closeNote(noteId: noteId)
+    }
+
+    func saveNoteUpdate(noteId: String, updateBase64: String) throws {
+        try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+    }
+
+    // MARK: - Note Actions
+
+    func togglePinNote(noteId: String, sdId: String) async throws {
+        try await CRDTManager.shared.togglePinNote(noteId: noteId, sdId: sdId)
+    }
+
+    func moveNoteToFolder(noteId: String, folderId: String?) throws {
+        try CRDTManager.shared.moveNoteToFolder(noteId: noteId, folderId: folderId)
+    }
+
+    func deleteNote(noteId: String, sdId: String) async throws {
+        try await CRDTManager.shared.deleteNote(noteId: noteId, sdId: sdId)
+    }
+
+    func restoreNote(noteId: String, sdId: String) async throws {
+        try await CRDTManager.shared.restoreNote(noteId: noteId, sdId: sdId)
+    }
+
+    func permanentlyDeleteNote(noteId: String, sdId: String) throws {
+        try CRDTManager.shared.permanentlyDeleteNote(noteId: noteId, sdId: sdId)
+    }
+
+    // MARK: - Comments
+
+    @discardableResult
+    func addCommentThread(noteId: String, thread: CommentThreadInput, itemType: String = "note") throws -> String {
+        try CRDTManager.shared.addCommentThread(noteId: noteId, thread: thread, itemType: itemType)
+    }
+
+    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate, itemType: String = "note") throws {
+        try CRDTManager.shared.updateCommentThread(noteId: noteId, threadId: threadId, updates: updates, itemType: itemType)
+    }
+
+    func deleteCommentThread(noteId: String, threadId: String, itemType: String = "note") throws {
+        try CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: threadId, itemType: itemType)
+    }
+
+    @discardableResult
+    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput, itemType: String = "note") throws -> String {
+        try CRDTManager.shared.addCommentReply(noteId: noteId, threadId: threadId, reply: reply, itemType: itemType)
+    }
+
+    // MARK: - Comment Conversion Helpers
+
+    static func recordToThread(_ record: CommentThreadRecord) -> CommentThread {
+        CRDTManager.recordToThread(record)
+    }
+
+    static func threadToRecord(_ thread: CommentThread) -> CommentThreadRecord {
+        CRDTManager.threadToRecord(thread)
+    }
+
+    static func recordToReply(_ record: CommentReplyRecord) -> CommentReply {
+        CRDTManager.recordToReply(record)
+    }
+
+    // MARK: - Initialization Check
+
+    var isInitialized: Bool {
+        CRDTManager.shared.isInitialized
+    }
+}

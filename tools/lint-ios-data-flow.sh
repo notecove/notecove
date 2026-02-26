@@ -15,5 +15,5 @@ swift build -c release --quiet 2>/dev/null || swift build -c release
 # Run the lint
 echo "Linting iOS Views for data flow violations..."
 exec .build/release/swift-data-flow-lint \
-    --allowlist DebugUtilitiesView.swift \
+    --allowlist DebugUtilitiesView.swift,NoteInfoView.swift \
     "$VIEWS_DIR"

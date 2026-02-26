@@ -293,10 +293,10 @@ struct CreateProjectView: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let crdtManager = CRDTManager.shared
+                let projectBridge = ProjectDataBridge.shared
 
-                if !crdtManager.isInitialized {
-                    try crdtManager.initialize()
+                if !projectBridge.isInitialized {
+                    try projectBridge.initialize()
                 }
 
                 // Convert states to config format
@@ -321,7 +321,7 @@ struct CreateProjectView: View {
                 }
 
                 // Create project
-                let projectId = try crdtManager.createProject(
+                let projectId = try projectBridge.createProject(
                     sdId: sdId,
                     name: name,
                     slugPrefix: slugPrefix,

@@ -201,7 +201,7 @@ struct ProjectListView: View {
         isPurging = true
         _Concurrency.Task { @MainActor in
             do {
-                let deletedCount = try CRDTManager.shared.purgeProject(sdId: project.sdId, projectId: project.id)
+                let deletedCount = try ProjectDataBridge.shared.purgeProject(sdId: project.sdId, projectId: project.id)
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
                 _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
                 NSLog("[ProjectListView] Purged project: \(project.name), deleted \(deletedCount) tasks")
@@ -217,7 +217,7 @@ struct ProjectListView: View {
     private func restoreProject(_ project: Project) {
         _Concurrency.Task { @MainActor in
             do {
-                try CRDTManager.shared.restoreProject(sdId: project.sdId, projectId: project.id)
+                try ProjectDataBridge.shared.restoreProject(sdId: project.sdId, projectId: project.id)
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
                 _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
                 NSLog("[ProjectListView] Restored project: \(project.name)")

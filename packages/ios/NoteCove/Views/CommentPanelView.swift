@@ -69,7 +69,7 @@ struct CommentPanelView: View {
         do {
             let dbManager = DatabaseManager.shared
             let records = try dbManager.getCommentThreads(noteId: noteId)
-            threads = records.map { CRDTManager.recordToThread($0) }
+            threads = records.map { NoteDataBridge.recordToThread($0) }
             // Sort by created date, newest first
             threads.sort { $0.created > $1.created }
             print("[CommentPanelView] Loaded \(threads.count) comment threads from DB")
@@ -90,16 +90,25 @@ struct CommentPanelView: View {
         )
 
         do {
-            try CRDTManager.shared.updateCommentThread(
-                noteId: noteId,
-                threadId: thread.id,
-                updates: updates,
-                itemType: itemType
-            )
+            if itemType == "task" {
+                try TaskDataBridge.shared.updateCommentThread(
+                    noteId: noteId,
+                    threadId: thread.id,
+                    updates: updates,
+                    itemType: itemType
+                )
+            } else {
+                try NoteDataBridge.shared.updateCommentThread(
+                    noteId: noteId,
+                    threadId: thread.id,
+                    updates: updates,
+                    itemType: itemType
+                )
+            }
 
             // Write-through: construct updated record directly (no CRDT re-read)
             let now = Date()
-            var updatedRecord = CRDTManager.threadToRecord(thread)
+            var updatedRecord = NoteDataBridge.threadToRecord(thread)
             updatedRecord.resolved = !thread.resolved
             updatedRecord.resolvedBy = thread.resolved ? nil : ProfileID.shared.id
             updatedRecord.resolvedAt = thread.resolved ? nil : Int64(now.timeIntervalSince1970 * 1000)
@@ -116,7 +125,11 @@ struct CommentPanelView: View {
     @MainActor
     private func deleteThread(_ thread: CommentThread) {
         do {
-            try CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
+            if itemType == "task" {
+                try TaskDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
+            } else {
+                try NoteDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
+            }
 
             // Write-through: remove from DB
             try? DatabaseManager.shared.deleteCommentRepliesForThread(threadId: thread.id)
@@ -293,7 +306,7 @@ struct CommentThreadRow: View {
         _Concurrency.Task { @MainActor in
             do {
                 let records = try DatabaseManager.shared.getCommentReplies(threadId: thread.id)
-                replies = records.map { CRDTManager.recordToReply($0) }
+                replies = records.map { NoteDataBridge.recordToReply($0) }
                 replies.sort { $0.created < $1.created }
             } catch {
                 print("[CommentThreadRow] Failed to load replies: \(error)")
@@ -315,12 +328,22 @@ struct CommentThreadRow: View {
 
         _Concurrency.Task { @MainActor in
             do {
-                let replyId = try CRDTManager.shared.addCommentReply(
-                    noteId: noteId,
-                    threadId: thread.id,
-                    reply: input,
-                    itemType: itemType
-                )
+                let replyId: String
+                if itemType == "task" {
+                    replyId = try TaskDataBridge.shared.addCommentReply(
+                        noteId: noteId,
+                        threadId: thread.id,
+                        reply: input,
+                        itemType: itemType
+                    )
+                } else {
+                    replyId = try NoteDataBridge.shared.addCommentReply(
+                        noteId: noteId,
+                        threadId: thread.id,
+                        reply: input,
+                        itemType: itemType
+                    )
+                }
 
                 // Write-through: insert reply into DB
                 let now = Date()
