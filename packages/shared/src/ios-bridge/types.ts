@@ -138,6 +138,19 @@ export interface SerializedCommentReaction {
   created: number;
 }
 
+// Types for smart folder metadata exposed to Swift
+export interface SmartFolderInfo {
+  id: string;
+  name: string;
+  icon: string;
+  filterJson: string; // JSON-encoded FilterConfig
+  sortJson: string; // JSON-encoded SortConfig
+  sdId: string;
+  created: number; // Unix timestamp in ms
+  modified: number; // Unix timestamp in ms
+  deleted: boolean;
+}
+
 // Vector clock tracking for incremental note loading
 // Same format as desktop: {instanceId: {sequence, offset, file}}
 export interface VectorClockEntry {

@@ -16,10 +16,12 @@ import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { existsSync } from 'fs';
+import * as Y from 'yjs';
 import {
   simulateIOSCreateFolder,
   simulateIOSRenameFolder,
   simulateIOSSoftDeleteFolder,
+  createFolderTreeDoc,
   getFolderLogsPath,
   loadExistingFolderDoc,
   writeFolderCRDTLog,
@@ -29,6 +31,7 @@ import {
   getFirstSdId,
   createFolder,
   listFolders,
+  deleteFolder as deleteFolderIPC,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
 
@@ -265,6 +268,84 @@ test.describe('Desktop → iOS Folder Sync', () => {
 
     expect(foundRenamed).toBe(true);
     console.log('[Test] Desktop folder rename readable by iOS');
+  });
+});
+
+test.describe('iOS → Desktop Folder Reparent', () => {
+  test('folder reparented on iOS syncs hierarchy to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    const parentId = 'ios-parent-' + Date.now().toString(36);
+    const childId = 'ios-child-' + Date.now().toString(36);
+
+    // iOS creates both parent and child (both at root initially)
+    const doc = createFolderTreeDoc(sdId, [
+      { id: parentId, name: 'iOS Parent', parentId: null, order: 0 },
+      { id: childId, name: 'iOS Child', parentId: null, order: 1 },
+    ]);
+    await writeFolderCRDTLog(sdPath, doc, 1);
+    await writeActivityLogEntry(sdPath, 'folder', parentId, 1);
+
+    // Wait for initial sync
+    await expect(async () => {
+      const folders = await listFolders(window, sdId);
+      expect(folders.find((f) => f.id === parentId)).toBeTruthy();
+      expect(folders.find((f) => f.id === childId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Now iOS reparents child under parent
+    const foldersMap = doc.getMap('folders');
+    const childFolder = foldersMap.get(childId) as Y.Map<unknown>;
+    doc.transact(() => {
+      childFolder.set('parentId', parentId);
+    });
+    await writeFolderCRDTLog(sdPath, doc, 2);
+    await writeActivityLogEntry(sdPath, 'folder', childId, 2);
+
+    // Verify desktop sees the hierarchy
+    await expect(async () => {
+      const folders = await listFolders(window, sdId);
+      const child = folders.find((f) => f.id === childId);
+      expect(child).toBeTruthy();
+      expect(child!.parentId).toBe(parentId);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] iOS folder reparent synced to desktop');
+  });
+});
+
+test.describe('Desktop → iOS Folder Delete CRDT', () => {
+  test('folder deleted on desktop → CRDT contains deleted=true', async () => {
+    const sdId = await getFirstSdId(window);
+
+    // Create folder on desktop
+    const folder = await createFolder(window, sdId, 'Delete CRDT Check');
+    console.log(`[Test] Created folder: ${folder.id}`);
+
+    // Wait for CRDT files
+    await expect(async () => {
+      const logsDir = getFolderLogsPath(sdPath);
+      expect(existsSync(logsDir)).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // Delete the folder
+    await deleteFolderIPC(window, sdId, folder.id);
+    await window.waitForTimeout(2000);
+
+    // Verify CRDT shows deleted=true for iOS to read
+    const doc = await loadExistingFolderDoc(sdPath, sdId);
+    const foldersMap = doc.getMap('folders');
+    let foundDeleted = false;
+    foldersMap.forEach((value) => {
+      const folderMap = value as Map<string, unknown>;
+      if (typeof folderMap.get === 'function' && folderMap.get('id') === folder.id) {
+        if (folderMap.get('deleted') === true) {
+          foundDeleted = true;
+        }
+      }
+    });
+
+    expect(foundDeleted).toBe(true);
+    console.log('[Test] Desktop folder delete CRDT readable by iOS');
   });
 });
 

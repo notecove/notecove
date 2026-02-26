@@ -11,6 +11,7 @@ export type {
   NoteInfo,
   TaskInfo,
   ProjectsInfo,
+  SmartFolderInfo,
   ImageReference,
   VectorClock,
   SerializedCommentThread,
@@ -30,12 +31,14 @@ import * as utilityOperations from './utility-operations.js';
 import * as zstdOperations from './zstd-operations.js';
 import * as pollingOperations from './polling-operations.js';
 import * as logFormatOperations from './log-format-operations.js';
+import * as smartFolderOperations from './smart-folder-operations.js';
 
 // Import state for internal access
 import {
   openNotes,
   openFolderTrees,
   openProjectsDocs,
+  openSmartFolderDocs,
   noteVectorClocks,
   activityWatermarks,
 } from './state.js';
@@ -184,6 +187,20 @@ const bridge = {
   decompressZstd: zstdOperations.decompressZstd,
   isZstdCompressed: zstdOperations.isZstdCompressed,
 
+  // ==================== Smart Folder Operations ====================
+  createSmartFoldersDoc: smartFolderOperations.createSmartFoldersDoc,
+  loadSmartFoldersDoc: smartFolderOperations.loadSmartFoldersDoc,
+  applySmartFoldersLogFile: smartFolderOperations.applySmartFoldersLogFile,
+  applySmartFoldersUpdate: smartFolderOperations.applySmartFoldersUpdate,
+  getSmartFoldersState: smartFolderOperations.getSmartFoldersState,
+  extractSmartFolders: smartFolderOperations.extractSmartFolders,
+  closeSmartFoldersDoc: smartFolderOperations.closeSmartFoldersDoc,
+  getSmartFoldersVectorClock: smartFolderOperations.getSmartFoldersVectorClock,
+  getSmartFoldersStateBase64: smartFolderOperations.getSmartFoldersStateBase64,
+  createSmartFolder: smartFolderOperations.createSmartFolder,
+  updateSmartFolder: smartFolderOperations.updateSmartFolder,
+  deleteSmartFolder: smartFolderOperations.deleteSmartFolder,
+
   // ==================== Polling Operations ====================
   pollingGroupAdd: pollingOperations.pollingGroupAdd,
   pollingGroupRemove: pollingOperations.pollingGroupRemove,
@@ -200,6 +217,7 @@ const bridge = {
   _openNotes: openNotes,
   _openFolderTrees: openFolderTrees,
   _openProjectsDocs: openProjectsDocs,
+  _openSmartFolderDocs: openSmartFolderDocs,
   _activityWatermarks: activityWatermarks,
   _noteVectorClocks: noteVectorClocks,
 };

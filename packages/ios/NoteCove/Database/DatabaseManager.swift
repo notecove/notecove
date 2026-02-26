@@ -141,6 +141,11 @@ final class DatabaseManager: ObservableObject { // swiftlint:disable:this type_b
             try self.createDataFlowCacheTables(in: db)
         }
 
+        // Migration 14: Add smart folder tables
+        migrator.registerMigration("v14_smart_folders") { db in
+            try self.createSmartFolderTables(in: db)
+        }
+
         try migrator.migrate(dbPool)
     }
 
@@ -687,6 +692,32 @@ final class DatabaseManager: ObservableObject { // swiftlint:disable:this type_b
         """)
 
         NSLog("🔄 [DatabaseManager] Migration v13: Added headings_json, comment tables, task_relationships")
+    }
+
+    nonisolated private func createSmartFolderTables(in db: Database) throws {
+        // Smart folders table
+        try db.create(table: "smart_folders", ifNotExists: true) { t in
+            t.column("id", .text).primaryKey()
+            t.column("sd_id", .text).notNull()
+            t.column("name", .text).notNull()
+            t.column("icon", .text).notNull()
+            t.column("filter_json", .text).notNull()
+            t.column("sort_json", .text).notNull()
+            t.column("created", .integer).notNull()
+            t.column("modified", .integer).notNull()
+            t.column("deleted", .integer).notNull().defaults(to: 0)
+        }
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_smart_folders_sd_id ON smart_folders(sd_id)")
+
+        // Smart folder sync state table
+        try db.create(table: "smart_folder_sync_state", ifNotExists: true) { t in
+            t.column("sd_id", .text).primaryKey()
+            t.column("vector_clock", .text).notNull()
+            t.column("document_state", .blob).notNull()
+            t.column("updated_at", .integer).notNull()
+        }
+
+        NSLog("🔄 [DatabaseManager] Migration v14: Created smart folder tables")
     }
 
     // MARK: - Note Operations
@@ -2167,6 +2198,7 @@ final class DatabaseManager: ObservableObject { // swiftlint:disable:this type_b
                 .fetchAll(db)
         }
     }
+
 }
 
 // MARK: - Database Stats

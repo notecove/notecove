@@ -22,6 +22,7 @@ enum ActivityItemType: String {
     case project = "project"
     case mediaNote = "media-note"
     case mediaTask = "media-task"
+    case virtualFolder = "virtual-folder"
 }
 
 @MainActor

@@ -395,4 +395,7 @@ extension Notification.Name {
     /// Posted when a task's metadata is updated locally (state, type, priority, etc.)
     /// userInfo contains: ["taskId": String]
     static let taskDidUpdate = Notification.Name("NoteCove.taskDidUpdate")
+
+    /// Posted when smart folders have changed in the database
+    static let smartFoldersDidChange = Notification.Name("NoteCove.smartFoldersDidChange")
 }

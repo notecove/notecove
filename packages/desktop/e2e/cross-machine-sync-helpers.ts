@@ -506,3 +506,626 @@ export async function getParentTask(
     return api.electronAPI.task.getParent(taskId);
   }, taskId);
 }
+
+// ==================== Folder Helpers ====================
+
+/**
+ * Rename a folder
+ */
+export async function renameFolder(
+  window: Page,
+  sdId: string,
+  folderId: string,
+  newName: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ sdId, folderId, newName }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.folder.rename(sdId, folderId, newName);
+    },
+    { sdId, folderId, newName }
+  );
+}
+
+/**
+ * Move/reparent a folder
+ */
+export async function moveFolder(
+  window: Page,
+  sdId: string,
+  folderId: string,
+  newParentId: string | null
+): Promise<void> {
+  return window.evaluate(
+    async ({ sdId, folderId, newParentId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.folder.move(sdId, folderId, newParentId);
+    },
+    { sdId, folderId, newParentId }
+  );
+}
+
+/**
+ * Delete a folder
+ */
+export async function deleteFolder(
+  window: Page,
+  sdId: string,
+  folderId: string,
+  mode: 'simple' | 'cascade' | 'reparent' = 'simple'
+): Promise<void> {
+  return window.evaluate(
+    async ({ sdId, folderId, mode }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.folder.delete(sdId, folderId, mode);
+    },
+    { sdId, folderId, mode }
+  );
+}
+
+/**
+ * Reorder a folder to a new index
+ */
+export async function reorderFolder(
+  window: Page,
+  sdId: string,
+  folderId: string,
+  newIndex: number
+): Promise<void> {
+  return window.evaluate(
+    async ({ sdId, folderId, newIndex }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.folder.reorder(sdId, folderId, newIndex);
+    },
+    { sdId, folderId, newIndex }
+  );
+}
+
+// ==================== Note Helpers ====================
+
+/**
+ * Move a note to a folder
+ */
+export async function moveNote(
+  window: Page,
+  noteId: string,
+  newFolderId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ noteId, newFolderId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.note.move(noteId, newFolderId);
+    },
+    { noteId, newFolderId }
+  );
+}
+
+/**
+ * Restore a note from Recently Deleted
+ */
+export async function restoreNote(window: Page, noteId: string): Promise<void> {
+  return window.evaluate(async (noteId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.note.restore(noteId);
+  }, noteId);
+}
+
+/**
+ * Permanently delete a note
+ */
+export async function permanentDeleteNote(window: Page, noteId: string): Promise<void> {
+  return window.evaluate(async (noteId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.note.permanentDelete(noteId);
+  }, noteId);
+}
+
+/**
+ * Toggle pin on a note
+ */
+export async function togglePinNote(window: Page, noteId: string): Promise<void> {
+  return window.evaluate(async (noteId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.note.togglePin(noteId);
+  }, noteId);
+}
+
+/**
+ * Update a note's title (metadata)
+ */
+export async function updateNoteTitle(
+  window: Page,
+  noteId: string,
+  title: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ noteId, title }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.note.updateTitle(noteId, title);
+    },
+    { noteId, title }
+  );
+}
+
+// ==================== Smart Folder Helpers ====================
+
+/**
+ * Create a smart folder
+ */
+export async function createSmartFolder(
+  window: Page,
+  sdId: string,
+  name: string,
+  icon: string,
+  filter: Record<string, unknown>,
+  sort: Record<string, unknown>
+): Promise<{ id: string; name: string }> {
+  return window.evaluate(
+    async ({ sdId, name, icon, filter, sort }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.smartFolder.create(sdId, name, icon, filter, sort);
+    },
+    { sdId, name, icon, filter, sort }
+  );
+}
+
+/**
+ * List smart folders for an SD
+ */
+export async function listSmartFolders(
+  window: Page,
+  sdId: string
+): Promise<Array<{ id: string; name: string; icon: string; deleted: boolean }>> {
+  return window.evaluate(async (sdId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.smartFolder.list(sdId);
+  }, sdId);
+}
+
+/**
+ * Get a smart folder by ID
+ */
+export async function getSmartFolder(
+  window: Page,
+  id: string
+): Promise<{ id: string; name: string; icon: string; filterJson: string; sortJson: string } | null> {
+  return window.evaluate(async (id) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.smartFolder.get(id);
+  }, id);
+}
+
+/**
+ * Update a smart folder
+ */
+export async function updateSmartFolder(
+  window: Page,
+  id: string,
+  sdId: string,
+  updates: { name?: string; icon?: string; filter?: Record<string, unknown>; sort?: Record<string, unknown> }
+): Promise<void> {
+  return window.evaluate(
+    async ({ id, sdId, updates }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.smartFolder.update(id, sdId, updates);
+    },
+    { id, sdId, updates }
+  );
+}
+
+/**
+ * Delete a smart folder
+ */
+export async function deleteSmartFolder(
+  window: Page,
+  id: string,
+  sdId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ id, sdId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.smartFolder.delete(id, sdId);
+    },
+    { id, sdId }
+  );
+}
+
+// ==================== Project Helpers ====================
+
+/**
+ * Get a project by ID
+ */
+export async function getProject(
+  window: Page,
+  projectId: string
+): Promise<{ id: string; name: string; description: string | null; defaultFolderId: string | null; deleted: boolean } | null> {
+  return window.evaluate(async (projectId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.project.get(projectId);
+  }, projectId);
+}
+
+/**
+ * Update a project
+ */
+export async function updateProject(
+  window: Page,
+  projectId: string,
+  updates: { name?: string; description?: string | null; defaultFolderId?: string | null }
+): Promise<{ id: string; name: string }> {
+  return window.evaluate(
+    async ({ projectId, updates }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.update(projectId, updates);
+    },
+    { projectId, updates }
+  );
+}
+
+/**
+ * Delete a project (soft delete)
+ */
+export async function deleteProject(window: Page, projectId: string): Promise<void> {
+  return window.evaluate(async (projectId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.project.delete(projectId);
+  }, projectId);
+}
+
+/**
+ * Restore a deleted project
+ */
+export async function restoreProject(
+  window: Page,
+  projectId: string
+): Promise<{ id: string; name: string }> {
+  return window.evaluate(async (projectId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.project.restore(projectId);
+  }, projectId);
+}
+
+/**
+ * Purge a project (permanent delete including all tasks)
+ */
+export async function purgeProject(window: Page, projectId: string): Promise<number> {
+  return window.evaluate(async (projectId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.project.purge(projectId);
+  }, projectId);
+}
+
+/**
+ * Add a state to a project
+ */
+export async function addProjectState(
+  window: Page,
+  projectId: string,
+  state: { id: string; name: string; color: string; isTerminal: boolean }
+): Promise<{ id: string; name: string; color: string; isTerminal: boolean; order: number }> {
+  return window.evaluate(
+    async ({ projectId, state }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.addState(projectId, state);
+    },
+    { projectId, state }
+  );
+}
+
+/**
+ * Update a project state
+ */
+export async function updateProjectState(
+  window: Page,
+  projectId: string,
+  stateId: string,
+  updates: { name?: string; color?: string; isTerminal?: boolean }
+): Promise<{ id: string; name: string; color: string; isTerminal: boolean; order: number }> {
+  return window.evaluate(
+    async ({ projectId, stateId, updates }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.updateState(projectId, stateId, updates);
+    },
+    { projectId, stateId, updates }
+  );
+}
+
+/**
+ * Remove a state from a project
+ */
+export async function removeProjectState(
+  window: Page,
+  projectId: string,
+  stateId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ projectId, stateId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.removeState(projectId, stateId);
+    },
+    { projectId, stateId }
+  );
+}
+
+/**
+ * Reorder project states
+ */
+export async function reorderProjectStates(
+  window: Page,
+  projectId: string,
+  stateIds: string[]
+): Promise<void> {
+  return window.evaluate(
+    async ({ projectId, stateIds }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.reorderStates(projectId, stateIds);
+    },
+    { projectId, stateIds }
+  );
+}
+
+/**
+ * Add a type to a project
+ */
+export async function addProjectType(
+  window: Page,
+  projectId: string,
+  type: { id: string; name: string; icon?: string }
+): Promise<{ id: string; name: string; icon?: string; order: number }> {
+  return window.evaluate(
+    async ({ projectId, type }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.addType(projectId, type);
+    },
+    { projectId, type }
+  );
+}
+
+/**
+ * Update a project type
+ */
+export async function updateProjectType(
+  window: Page,
+  projectId: string,
+  typeId: string,
+  updates: { name?: string; icon?: string }
+): Promise<{ id: string; name: string; icon?: string; order: number }> {
+  return window.evaluate(
+    async ({ projectId, typeId, updates }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.updateType(projectId, typeId, updates);
+    },
+    { projectId, typeId, updates }
+  );
+}
+
+/**
+ * Remove a type from a project
+ */
+export async function removeProjectType(
+  window: Page,
+  projectId: string,
+  typeId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ projectId, typeId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.removeType(projectId, typeId);
+    },
+    { projectId, typeId }
+  );
+}
+
+/**
+ * Reorder project types
+ */
+export async function reorderProjectTypes(
+  window: Page,
+  projectId: string,
+  typeIds: string[]
+): Promise<void> {
+  return window.evaluate(
+    async ({ projectId, typeIds }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.project.reorderTypes(projectId, typeIds);
+    },
+    { projectId, typeIds }
+  );
+}
+
+/**
+ * List projects for an SD
+ */
+export async function listProjects(
+  window: Page,
+  sdId: string
+): Promise<Array<{ id: string; name: string; deleted: boolean }>> {
+  return window.evaluate(async (sdId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.project.list(sdId);
+  }, sdId);
+}
+
+/**
+ * Get project states
+ */
+export async function getProjectStates(
+  window: Page,
+  projectId: string
+): Promise<Array<{ id: string; name: string; color: string; isTerminal: boolean; order: number }>> {
+  return window.evaluate(async (projectId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.project.getStates(projectId);
+  }, projectId);
+}
+
+/**
+ * Get project types
+ */
+export async function getProjectTypes(
+  window: Page,
+  projectId: string
+): Promise<Array<{ id: string; name: string; icon?: string; order: number }>> {
+  return window.evaluate(async (projectId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.project.getTypes(projectId);
+  }, projectId);
+}
+
+// ==================== Extended Task Helpers ====================
+
+/**
+ * Update task state
+ */
+export async function updateTaskState(
+  window: Page,
+  taskId: string,
+  stateId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ taskId, stateId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.updateState(taskId, stateId);
+    },
+    { taskId, stateId }
+  );
+}
+
+/**
+ * Update task priority
+ */
+export async function updateTaskPriority(
+  window: Page,
+  taskId: string,
+  priority: number
+): Promise<void> {
+  return window.evaluate(
+    async ({ taskId, priority }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.updatePriority(taskId, priority);
+    },
+    { taskId, priority }
+  );
+}
+
+/**
+ * Delete a task (soft delete)
+ */
+export async function deleteTask(window: Page, taskId: string): Promise<void> {
+  return window.evaluate(async (taskId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.task.delete(taskId);
+  }, taskId);
+}
+
+/**
+ * Permanently delete a task
+ */
+export async function permanentDeleteTask(window: Page, taskId: string): Promise<void> {
+  return window.evaluate(async (taskId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.task.permanentDelete(taskId);
+  }, taskId);
+}
+
+/**
+ * Remove a blocker relationship
+ */
+export async function removeBlocker(
+  window: Page,
+  taskId: string,
+  blockerTaskId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ taskId, blockerTaskId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.removeBlocker(taskId, blockerTaskId);
+    },
+    { taskId, blockerTaskId }
+  );
+}
+
+/**
+ * Remove a discovered-from relationship
+ */
+export async function removeDiscoveredFrom(
+  window: Page,
+  taskId: string,
+  sourceTaskId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ taskId, sourceTaskId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.removeDiscoveredFrom(taskId, sourceTaskId);
+    },
+    { taskId, sourceTaskId }
+  );
+}
+
+/**
+ * Toggle pin on a task
+ */
+export async function togglePinTask(window: Page, taskId: string): Promise<void> {
+  return window.evaluate(async (taskId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.task.togglePin(taskId);
+  }, taskId);
+}
+
+/**
+ * Set task board position (kanban)
+ */
+export async function setTaskBoardPosition(
+  window: Page,
+  taskId: string,
+  projectId: string,
+  boardId: string,
+  columnId: string,
+  position: number
+): Promise<void> {
+  return window.evaluate(
+    async ({ taskId, projectId, boardId, columnId, position }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.setBoardPosition({ taskId, projectId, boardId, columnId, position });
+    },
+    { taskId, projectId, boardId, columnId, position }
+  );
+}

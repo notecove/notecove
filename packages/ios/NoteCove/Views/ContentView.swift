@@ -279,7 +279,8 @@ struct ContentView: View {
             // Check if this is the Recently Deleted folder
             let bridge = SharedUtilitiesBridge.shared
             let isRecentlyDeleted = bridge.isRecentlyDeletedFolder(folderId: folder.id)
-            print("[ContentView] selectedFolder exists: id=\(folder.id), name=\(folder.name), isRecentlyDeleted=\(isRecentlyDeleted)")
+            let isSmartFolder = folder.id.hasPrefix("smart-folder:")
+            print("[ContentView] selectedFolder exists: id=\(folder.id), name=\(folder.name), isRecentlyDeleted=\(isRecentlyDeleted), isSmartFolder=\(isSmartFolder)")
 
             if isRecentlyDeleted {
                 return "Recently Deleted"

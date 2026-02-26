@@ -271,7 +271,8 @@ struct FolderTreeView: View {
             // Check if this is the Recently Deleted folder (synthetic folder)
             let bridge = SharedUtilitiesBridge.shared
             let isRecentlyDeleted = bridge.isRecentlyDeletedFolder(folderId: folderId)
-            print("[FolderTreeView] Folder selected: \(folderId), isRecentlyDeleted: \(isRecentlyDeleted)")
+            let isSmartFolder = folderId.hasPrefix("smart-folder:")
+            print("[FolderTreeView] Folder selected: \(folderId), isRecentlyDeleted: \(isRecentlyDeleted), isSmartFolder: \(isSmartFolder)")
 
             if isRecentlyDeleted {
                 // Create a synthetic folder for Recently Deleted
@@ -284,6 +285,25 @@ struct FolderTreeView: View {
                 )
                 selectedFolder = folder
                 print("[FolderTreeView] Created synthetic Recently Deleted folder: \(folder)")
+            } else if isSmartFolder {
+                // Create a synthetic folder for the smart folder
+                let smartFolderId = String(folderId.dropFirst("smart-folder:".count))
+                let dbManager = DatabaseManager.shared
+                var smartFolderName = "Smart Folder"
+                if dbManager.isInitialized,
+                   let records = try? dbManager.fetchSmartFolders(sdId: sel.sdId ?? ""),
+                   let record = records.first(where: { $0.id == smartFolderId }) {
+                    smartFolderName = record.name
+                }
+                let folder = Folder(
+                    id: folderId,
+                    sdId: sel.sdId ?? "",
+                    name: smartFolderName,
+                    parentId: nil,
+                    order: 0
+                )
+                selectedFolder = folder
+                print("[FolderTreeView] Created synthetic smart folder: \(smartFolderName)")
             } else {
                 // Regular folder from database
                 selectedFolder = folders.first { $0.id == folderId }
@@ -361,6 +381,9 @@ struct FolderTreeView: View {
             ForEach(visibleFolders(for: sdFolders), id: \.folder.id) { item in
                 folderRow(item, in: sd)
             }
+
+            // Smart folders for this SD
+            SmartFoldersSidebarSection(sdId: sd.id)
 
             // Recently Deleted for this SD (always last)
             recentlyDeletedRow(for: sd)

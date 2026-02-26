@@ -727,6 +727,64 @@ struct ThumbnailCacheRecord: Codable, FetchableRecord, PersistableRecord {
     }
 }
 
+// MARK: - Smart Folder Record
+
+/// Smart folder cache entry
+struct SmartFolderRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
+    var id: String
+    var sdId: String
+    var name: String
+    var icon: String
+    var filterJson: String
+    var sortJson: String
+    var created: Int64
+    var modified: Int64
+    var deleted: Bool
+
+    static let databaseTableName = "smart_folders"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case sdId = "sd_id"
+        case name, icon
+        case filterJson = "filter_json"
+        case sortJson = "sort_json"
+        case created, modified, deleted
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id, sdId = "sd_id", name, icon
+        case filterJson = "filter_json", sortJson = "sort_json"
+        case created, modified, deleted
+    }
+}
+
+// MARK: - Smart Folder Sync State
+
+/// Smart folder sync state for CRDT documents
+struct SmartFolderSyncStateRecord: Codable, FetchableRecord, PersistableRecord {
+    var sdId: String
+    var vectorClock: String
+    var documentState: Data
+    var updatedAt: Int64
+
+    static let databaseTableName = "smart_folder_sync_state"
+
+    enum CodingKeys: String, CodingKey {
+        case sdId = "sd_id"
+        case vectorClock = "vector_clock"
+        case documentState = "document_state"
+        case updatedAt = "updated_at"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case sdId = "sd_id"
+        case vectorClock = "vector_clock"
+        case documentState = "document_state"
+        case updatedAt = "updated_at"
+    }
+}
+
 /// OEmbed fetch cache entry - stores raw oEmbed/OpenGraph JSON responses
 /// Used for session-level deduplication and offline access
 struct OEmbedFetchCacheRecord: Codable, FetchableRecord, PersistableRecord {

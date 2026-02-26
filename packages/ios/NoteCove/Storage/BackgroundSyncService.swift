@@ -59,6 +59,7 @@ final class BackgroundSyncService: ObservableObject {
     private let dbManager = DatabaseManager.shared
     private let storageManager = StorageDirectoryManager.shared
     private let projectsSyncManager = ProjectsSyncManager.shared
+    private let smartFoldersSyncManager = SmartFoldersSyncManager.shared
 
     /// Whether fullSync is currently running (prevents concurrent syncChangedNotes)
     private var isFullSyncRunning = false
@@ -165,6 +166,13 @@ final class BackgroundSyncService: ObservableObject {
         #if DEBUG
         let projectsMs = (CFAbsoluteTimeGetCurrent() - tProjects) * 1000
         #endif
+
+        // Sync smart folders
+        do {
+            try await smartFoldersSyncManager.syncSmartFolders(sdId: sdId)
+        } catch {
+            NSLog("⚠️ [BackgroundSyncService] Error syncing smart folders: %@", error.localizedDescription)
+        }
 
         // Get list of all note IDs
         let noteIds = try listNoteIds(in: sdURL)
@@ -316,6 +324,13 @@ final class BackgroundSyncService: ObservableObject {
         #if DEBUG
         let projectsMs = (CFAbsoluteTimeGetCurrent() - tProjects) * 1000
         #endif
+
+        // Sync smart folders
+        do {
+            try await smartFoldersSyncManager.syncSmartFolders(sdId: sdId)
+        } catch {
+            NSLog("⚠️ [BackgroundSyncService] Error syncing smart folders: %@", error.localizedDescription)
+        }
 
         // Process activity logs since last watermark
         #if DEBUG
@@ -1118,6 +1133,12 @@ final class BackgroundSyncService: ObservableObject {
                     syncedFolders = true
                 } catch {
                     print("[BackgroundSyncService] Error syncing folders from activity: \(error)")
+                }
+            } else if entry.itemType == "virtual-folder" {
+                do {
+                    try await smartFoldersSyncManager.syncSmartFolders(sdId: sdId)
+                } catch {
+                    print("[BackgroundSyncService] Error syncing smart folders from activity: \(error)")
                 }
             }
         }

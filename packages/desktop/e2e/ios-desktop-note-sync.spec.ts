@@ -18,8 +18,9 @@ import { existsSync } from 'fs';
 import {
   simulateIOSCreateNote,
   simulateIOSEditNote,
+  simulateIOSSoftDeleteNote,
   getShardedNotePath,
-  loadExistingTaskDoc,
+  loadExistingNoteDoc,
   writeNoteCRDTLog,
   writeActivityLogEntry,
   createNoteDoc,
@@ -29,6 +30,8 @@ import {
   createNote,
   listNotes,
   createFolder,
+  moveNote,
+  deleteNote as deleteNoteIPC,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
 
@@ -262,5 +265,89 @@ test.describe('Note Folder Sync', () => {
     }).toPass({ timeout: 30000 });
 
     console.log('[Test] Note folder move synced to desktop');
+  });
+});
+
+test.describe('iOS → Desktop Note Delete', () => {
+  test('note deleted on iOS syncs deletion to desktop', async () => {
+    const sdId = await getFirstSdId(window);
+    const noteId = 'ios-delete-note-' + Date.now().toString(36);
+
+    // iOS creates note
+    const doc = await simulateIOSCreateNote(sdPath, noteId, {
+      title: 'iOS Delete Note',
+      sdId,
+    });
+
+    // Wait for initial sync
+    await expect(async () => {
+      const notes = await listNotes(window, sdId);
+      expect(notes.find((n) => n.id === noteId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // iOS soft-deletes note
+    await simulateIOSSoftDeleteNote(sdPath, noteId, doc, 2);
+
+    // Wait for deletion to sync — note should disappear from active list
+    await expect(async () => {
+      const notes = await listNotes(window, sdId);
+      const found = notes.find((n) => n.id === noteId);
+      expect(!found || found.deleted).toBe(true);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] iOS note deletion synced to desktop successfully');
+  });
+});
+
+test.describe('Desktop → iOS Note CRDT Inspection', () => {
+  test('desktop moves note → CRDT metadata.folderId updated', async () => {
+    const sdId = await getFirstSdId(window);
+
+    // Create folder and note on desktop
+    const folder = await createFolder(window, sdId, 'CRDT Move Target');
+    const note = await createNote(window, sdId, null, 'CRDT Move Note');
+    console.log(`[Test] Created note: ${note.id}`);
+
+    // Wait for CRDT files to exist
+    const notePath = getShardedNotePath(sdPath, note.id);
+    await expect(async () => {
+      expect(existsSync(join(notePath, 'logs'))).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // Move note to folder via IPC
+    await moveNote(window, note.id, folder.id);
+    await window.waitForTimeout(2000);
+
+    // Verify CRDT metadata shows the new folderId
+    const doc = await loadExistingNoteDoc(sdPath, note.id);
+    const metadata = doc.getMap('metadata');
+    expect(metadata.get('folderId')).toBe(folder.id);
+
+    console.log('[Test] Desktop note move readable by iOS via CRDT');
+  });
+
+  test('desktop deletes note → CRDT metadata.deleted=true', async () => {
+    const sdId = await getFirstSdId(window);
+
+    // Create note on desktop
+    const note = await createNote(window, sdId, null, 'CRDT Delete Note');
+    console.log(`[Test] Created note: ${note.id}`);
+
+    // Wait for CRDT files
+    const notePath = getShardedNotePath(sdPath, note.id);
+    await expect(async () => {
+      expect(existsSync(join(notePath, 'logs'))).toBe(true);
+    }).toPass({ timeout: 10000 });
+
+    // Delete the note
+    await deleteNoteIPC(window, note.id);
+    await window.waitForTimeout(2000);
+
+    // Verify CRDT shows deleted=true for iOS to read
+    const doc = await loadExistingNoteDoc(sdPath, note.id);
+    const metadata = doc.getMap('metadata');
+    expect(metadata.get('deleted')).toBe(true);
+
+    console.log('[Test] Desktop note delete CRDT readable by iOS');
   });
 });

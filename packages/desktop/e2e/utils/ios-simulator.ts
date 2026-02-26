@@ -43,7 +43,7 @@ export function getShardedNotePath(sdPath: string, noteId: string): string {
  */
 export async function writeActivityLogEntry(
   sdPath: string,
-  itemType: 'note' | 'task' | 'folder' | 'project',
+  itemType: 'note' | 'task' | 'folder' | 'project' | 'virtual-folder',
   itemId: string,
   sequenceNumber: number
 ): Promise<void> {
@@ -504,6 +504,72 @@ export async function simulateIOSEditNote(
 }
 
 /**
+ * Simulate iOS soft-deleting a note (sets deleted=true in CRDT metadata)
+ */
+export async function simulateIOSSoftDeleteNote(
+  sdPath: string,
+  noteId: string,
+  doc: Y.Doc,
+  sequenceNumber: number
+): Promise<void> {
+  const metadata = doc.getMap('metadata');
+  metadata.set('deleted', true);
+  metadata.set('modified', Date.now());
+
+  await writeNoteCRDTLog(sdPath, noteId, doc, sequenceNumber);
+  await writeActivityLogEntry(sdPath, 'note', noteId, sequenceNumber);
+
+  console.log(`[iOS Simulator] Soft-deleted note ${noteId} (seq=${sequenceNumber})`);
+}
+
+/**
+ * Simulate iOS moving a note to a different folder
+ */
+export async function simulateIOSMoveNote(
+  sdPath: string,
+  noteId: string,
+  doc: Y.Doc,
+  newFolderId: string | null,
+  sequenceNumber: number
+): Promise<void> {
+  const metadata = doc.getMap('metadata');
+  metadata.set('folderId', newFolderId);
+  metadata.set('modified', Date.now());
+
+  await writeNoteCRDTLog(sdPath, noteId, doc, sequenceNumber);
+  await writeActivityLogEntry(sdPath, 'note', noteId, sequenceNumber);
+
+  console.log(
+    `[iOS Simulator] Moved note ${noteId} to folder ${newFolderId} (seq=${sequenceNumber})`
+  );
+}
+
+/**
+ * Load an existing note CRDT document from disk (for inspection)
+ */
+export async function loadExistingNoteDoc(sdPath: string, noteId: string): Promise<Y.Doc> {
+  const notePath = getShardedNotePath(sdPath, noteId);
+  const logsDir = join(notePath, 'logs');
+  const doc = new Y.Doc();
+
+  try {
+    const files = await (await import('fs/promises')).readdir(logsDir);
+    for (const file of files) {
+      if (file.endsWith('.crdtlog')) {
+        const filePath = join(logsDir, file);
+        const data = await readFile(filePath);
+        applyLogFileToDoc(doc, data);
+      }
+    }
+  } catch {
+    // Directory might not exist
+  }
+
+  console.log(`[iOS Simulator] Loaded existing CRDT state for note ${noteId}`);
+  return doc;
+}
+
+/**
  * Remove a note's files from the SD
  */
 export async function removeNoteFiles(sdPath: string, noteId: string): Promise<void> {
@@ -831,6 +897,191 @@ export async function loadExistingProjectsDoc(sdPath: string, sdId: string): Pro
   }
 
   console.log(`[iOS Simulator] Loaded existing CRDT state for projects`);
+  return doc;
+}
+
+// ==================== Smart Folders ====================
+
+/**
+ * Get the smart folder logs path (non-sharded, SD-level)
+ * Format: {sdPath}/virtual-folders/logs/
+ */
+export function getSmartFolderLogsPath(sdPath: string): string {
+  return join(sdPath, 'virtual-folders', 'logs');
+}
+
+/**
+ * Create a smart folder CRDT document with folders
+ * Matches the SmartFolderDoc structure from @notecove/shared
+ */
+export function createSmartFolderDoc(
+  sdId: string,
+  folders: Array<{
+    id: string;
+    name: string;
+    icon: string;
+    filter: Record<string, unknown>;
+    sort: Record<string, unknown>;
+    deleted?: boolean;
+  }>
+): Y.Doc {
+  const doc = new Y.Doc();
+  const smartFoldersMap = doc.getMap('smartFolders');
+  const now = Date.now();
+
+  doc.transact(() => {
+    for (const folder of folders) {
+      const folderMap = new Y.Map<unknown>();
+      folderMap.set('id', folder.id);
+      folderMap.set('name', folder.name);
+      folderMap.set('icon', folder.icon);
+      folderMap.set('filter', JSON.stringify(folder.filter));
+      folderMap.set('sort', JSON.stringify(folder.sort));
+      folderMap.set('sdId', sdId);
+      folderMap.set('created', now);
+      folderMap.set('modified', now);
+      folderMap.set('deleted', folder.deleted ?? false);
+      folderMap.set('itemPositions', new Y.Map<string>());
+      smartFoldersMap.set(folder.id, folderMap);
+    }
+  });
+
+  return doc;
+}
+
+/**
+ * Write a CRDT log file for smart folders (SD-level, non-sharded)
+ */
+export async function writeSmartFolderCRDTLog(
+  sdPath: string,
+  doc: Y.Doc,
+  sequenceNumber: number
+): Promise<void> {
+  const logsDir = getSmartFolderLogsPath(sdPath);
+  await mkdir(logsDir, { recursive: true });
+
+  const timestamp = Date.now();
+  const filename = `${IOS_PROFILE_ID}.${IOS_INSTANCE_ID}.${timestamp}.crdtlog`;
+  const filePath = join(logsDir, filename);
+
+  const update = Y.encodeStateAsUpdate(doc);
+  const fileContent = buildCRDTLogFile(update, timestamp, sequenceNumber);
+
+  await writeFile(filePath, fileContent);
+  console.log(
+    `[iOS Simulator] Wrote smart folder CRDT log: ${filename} (${fileContent.length} bytes)`
+  );
+}
+
+/**
+ * Simulate iOS creating a smart folder (writes CRDT log + activity entry)
+ */
+export async function simulateIOSCreateSmartFolder(
+  sdPath: string,
+  sdId: string,
+  folder: {
+    id: string;
+    name: string;
+    icon: string;
+    filter: Record<string, unknown>;
+    sort: Record<string, unknown>;
+  }
+): Promise<Y.Doc> {
+  const doc = createSmartFolderDoc(sdId, [folder]);
+
+  await writeSmartFolderCRDTLog(sdPath, doc, 1);
+  await writeActivityLogEntry(sdPath, 'virtual-folder', '0', 1);
+
+  return doc;
+}
+
+/**
+ * Simulate iOS updating a smart folder (name, icon, filter, or sort)
+ */
+export async function simulateIOSUpdateSmartFolder(
+  sdPath: string,
+  doc: Y.Doc,
+  folderId: string,
+  updates: {
+    name?: string;
+    icon?: string;
+    filter?: Record<string, unknown>;
+    sort?: Record<string, unknown>;
+  },
+  sequenceNumber: number
+): Promise<void> {
+  const smartFoldersMap = doc.getMap('smartFolders');
+  const folderMap = smartFoldersMap.get(folderId) as Y.Map<unknown> | undefined;
+  if (!folderMap) {
+    throw new Error(`Smart folder ${folderId} not found in doc`);
+  }
+
+  doc.transact(() => {
+    if (updates.name !== undefined) folderMap.set('name', updates.name);
+    if (updates.icon !== undefined) folderMap.set('icon', updates.icon);
+    if (updates.filter !== undefined) folderMap.set('filter', JSON.stringify(updates.filter));
+    if (updates.sort !== undefined) folderMap.set('sort', JSON.stringify(updates.sort));
+    folderMap.set('modified', Date.now());
+  });
+
+  await writeSmartFolderCRDTLog(sdPath, doc, sequenceNumber);
+  await writeActivityLogEntry(sdPath, 'virtual-folder', '0', sequenceNumber);
+
+  console.log(
+    `[iOS Simulator] Updated smart folder ${folderId} (seq=${sequenceNumber})`
+  );
+}
+
+/**
+ * Simulate iOS deleting a smart folder
+ */
+export async function simulateIOSDeleteSmartFolder(
+  sdPath: string,
+  doc: Y.Doc,
+  folderId: string,
+  sequenceNumber: number
+): Promise<void> {
+  const smartFoldersMap = doc.getMap('smartFolders');
+  const folderMap = smartFoldersMap.get(folderId) as Y.Map<unknown> | undefined;
+  if (!folderMap) {
+    throw new Error(`Smart folder ${folderId} not found in doc`);
+  }
+
+  doc.transact(() => {
+    folderMap.set('deleted', true);
+    folderMap.set('modified', Date.now());
+  });
+
+  await writeSmartFolderCRDTLog(sdPath, doc, sequenceNumber);
+  await writeActivityLogEntry(sdPath, 'virtual-folder', '0', sequenceNumber);
+
+  console.log(
+    `[iOS Simulator] Deleted smart folder ${folderId} (seq=${sequenceNumber})`
+  );
+}
+
+/**
+ * Load existing smart folder CRDT logs from disk
+ */
+export async function loadExistingSmartFolderDoc(sdPath: string): Promise<Y.Doc> {
+  const logsDir = getSmartFolderLogsPath(sdPath);
+  const doc = new Y.Doc();
+  doc.getMap('smartFolders'); // Ensure shared type exists
+
+  try {
+    const files = await (await import('fs/promises')).readdir(logsDir);
+    for (const file of files) {
+      if (file.endsWith('.crdtlog')) {
+        const filePath = join(logsDir, file);
+        const data = await readFile(filePath);
+        applyLogFileToDoc(doc, data);
+      }
+    }
+  } catch {
+    // Directory might not exist
+  }
+
+  console.log(`[iOS Simulator] Loaded existing CRDT state for smart folders`);
   return doc;
 }
 

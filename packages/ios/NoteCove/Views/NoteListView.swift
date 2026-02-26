@@ -67,6 +67,20 @@ struct NoteListView: View {
         return SharedUtilitiesBridge.shared.isRecentlyDeletedFolder(folderId: folder.id)
     }
 
+    /// Whether we're viewing a smart folder
+    private var isViewingSmartFolder: Bool {
+        guard let folder = folder else {
+            return false
+        }
+        return folder.id.hasPrefix("smart-folder:")
+    }
+
+    /// Extract the smart folder ID from the prefixed folder ID
+    private var smartFolderId: String? {
+        guard isViewingSmartFolder, let folder = folder else { return nil }
+        return String(folder.id.dropFirst("smart-folder:".count))
+    }
+
     init(
         folder: Folder?,
         sdId: String? = nil,
@@ -419,8 +433,8 @@ struct NoteListView: View {
                         .disabled(displayedDeletedItems.isEmpty)
                     }
 
-                    // New Note button (hidden in Recently Deleted)
-                    if !isViewingRecentlyDeleted {
+                    // New Note button (hidden in Recently Deleted and Smart Folders)
+                    if !isViewingRecentlyDeleted && !isViewingSmartFolder {
                         Button(action: createNewNote) {
                             Label("New Note", systemImage: "square.and.pencil")
                         }
@@ -450,13 +464,14 @@ struct NoteListView: View {
             print("[NoteListView] displayedNotes: starting with \(result.count) notes")
 
             // Filter by SD if selected (nil = All Notes from all SDs)
-            if let sdId = sdId, !sdId.isEmpty {
+            // Skip for smart folders — query already scopes by SD
+            if let sdId = sdId, !sdId.isEmpty, !isViewingSmartFolder {
                 result = result.filter { $0.sdId == sdId }
                 print("[NoteListView] displayedNotes: after SD filter (\(sdId)): \(result.count) notes")
             }
 
-            // Filter by folder if selected (but not for Recently Deleted - already filtered by DB query)
-            if let folder = folder, !isViewingRecentlyDeleted {
+            // Filter by folder if selected (but not for Recently Deleted or Smart Folders - already filtered by DB query)
+            if let folder = folder, !isViewingRecentlyDeleted && !isViewingSmartFolder {
                 result = result.filter { $0.folderId == folder.id }
                 print("[NoteListView] displayedNotes: after folder filter (\(folder.id)): \(result.count) notes")
             }
@@ -470,6 +485,11 @@ struct NoteListView: View {
             }
 
             // Sort: pinned first, then by modified date
+            // Skip for smart folders — query already handles sort order
+            if isViewingSmartFolder {
+                print("[NoteListView] displayedNotes returning \(result.count) notes (smart folder, pre-sorted)")
+                return result
+            }
             let sorted = result.sorted { lhs, rhs in
                 if lhs.isPinned != rhs.isPinned {
                     return lhs.isPinned
@@ -593,6 +613,7 @@ struct NoteListView: View {
 
         // Create observation for notes matching desktop logic:
         // - Recently Deleted folder → deleted notes only
+        // - Smart folder → execute smart folder query
         // - Folder selected → filter by folderId only (non-deleted)
         // - SD selected (no folder) → filter by sdId only (non-deleted)
         // - Neither (All Notes) → all notes (non-deleted)
@@ -601,6 +622,10 @@ struct NoteListView: View {
             // Recently Deleted folder: get all deleted notes
             print("[NoteListView] Observing deleted notes (Recently Deleted)")
             observation = dbManager.observeDeletedNotes()
+        } else if let sfId = smartFolderId {
+            // Smart folder: execute smart folder query
+            print("[NoteListView] Observing smart folder results: \(sfId)")
+            observation = dbManager.observeSmartFolderResults(smartFolderId: sfId)
         } else if let folderId = folder?.id {
             // Folder selected: get notes in that folder (non-deleted)
             print("[NoteListView] Observing notes by folder: \(folderId)")
@@ -819,11 +844,14 @@ struct NoteListView: View {
 
         do {
             // Match desktop query logic:
+            // - Smart folder → execute smart folder query
             // - Folder selected → filter by folderId only
             // - SD selected (no folder) → filter by sdId only
             // - Neither (All Notes) → all notes
             let noteRecords: [NoteRecord]
-            if let folderId = folder?.id {
+            if let sfId = smartFolderId {
+                noteRecords = try dbManager.executeSmartFolderQuery(smartFolderId: sfId)
+            } else if let folderId = folder?.id {
                 noteRecords = try dbManager.getNotesByFolder(folderId: folderId)
             } else if let sdId = sdId {
                 noteRecords = try dbManager.getNotesBySd(sdId: sdId)

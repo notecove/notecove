@@ -10644,6 +10644,196 @@ ${err2.toString()}`);
     }
   };
 
+  // src/types/smart-folder-types.ts
+  var DEFAULT_FILTER_CONFIG = {
+    version: 1,
+    itemTypes: ["note", "task"],
+    folderIds: null,
+    includeSubfolders: true,
+    tagFilter: null,
+    textSearch: null,
+    createdAfter: null,
+    createdBefore: null,
+    modifiedAfter: null,
+    modifiedBefore: null,
+    combineMode: "and"
+  };
+  var DEFAULT_SORT_CONFIG = {
+    field: "modified",
+    direction: "desc"
+  };
+
+  // src/crdt/smart-folder-doc.ts
+  var SmartFolderDoc = class _SmartFolderDoc {
+    constructor(_sdId, existingDoc) {
+      __publicField(this, "doc");
+      __publicField(this, "smartFolders");
+      this.doc = existingDoc ?? new Doc();
+      this.smartFolders = this.doc.getMap("smartFolders");
+    }
+    static create(sdId) {
+      return new _SmartFolderDoc(sdId);
+    }
+    static fromUpdate(sdId, update) {
+      const doc2 = new _SmartFolderDoc(sdId);
+      doc2.applyUpdate(update);
+      return doc2;
+    }
+    hasFolders() {
+      return this.smartFolders.size > 0;
+    }
+    // ============================================================================
+    // SMART FOLDER CRUD
+    // ============================================================================
+    createFolder(input) {
+      const folderId = generateBase32Id();
+      const now = Date.now();
+      const filter = input.filter ?? DEFAULT_FILTER_CONFIG;
+      const sort = input.sort ?? DEFAULT_SORT_CONFIG;
+      this.doc.transact(() => {
+        const folderMap = new YMap();
+        folderMap.set("id", folderId);
+        folderMap.set("name", input.name);
+        folderMap.set("icon", input.icon);
+        folderMap.set("filter", JSON.stringify(filter));
+        folderMap.set("sort", JSON.stringify(sort));
+        folderMap.set("sdId", input.sdId);
+        folderMap.set("created", now);
+        folderMap.set("modified", now);
+        folderMap.set("deleted", false);
+        folderMap.set("itemPositions", new YMap());
+        this.smartFolders.set(folderId, folderMap);
+      });
+      return this.getFolder(folderId);
+    }
+    updateFolder(folderId, updates) {
+      const folderMap = this.smartFolders.get(folderId);
+      if (!folderMap) {
+        throw new Error(`Smart folder not found: ${folderId}`);
+      }
+      this.doc.transact(() => {
+        if (updates.name !== void 0) {
+          folderMap.set("name", updates.name);
+        }
+        if (updates.icon !== void 0) {
+          folderMap.set("icon", updates.icon);
+        }
+        if (updates.filter !== void 0) {
+          folderMap.set("filter", JSON.stringify(updates.filter));
+        }
+        if (updates.sort !== void 0) {
+          folderMap.set("sort", JSON.stringify(updates.sort));
+        }
+        folderMap.set("modified", Date.now());
+      });
+    }
+    deleteFolder(folderId) {
+      const folderMap = this.smartFolders.get(folderId);
+      if (!folderMap) {
+        throw new Error(`Smart folder not found: ${folderId}`);
+      }
+      this.doc.transact(() => {
+        folderMap.set("deleted", true);
+        folderMap.set("modified", Date.now());
+      });
+    }
+    getFolder(folderId) {
+      const folderMap = this.smartFolders.get(folderId);
+      if (!folderMap) {
+        return null;
+      }
+      return this.extractFolder(folderMap);
+    }
+    getAllFolders() {
+      const folders = [];
+      for (const [, folderMap] of this.smartFolders) {
+        const folder = this.extractFolder(folderMap);
+        if (folder) {
+          folders.push(folder);
+        }
+      }
+      return folders;
+    }
+    // ============================================================================
+    // ITEM POSITIONS
+    // ============================================================================
+    updateItemPosition(folderId, itemId, position) {
+      const folderMap = this.smartFolders.get(folderId);
+      if (!folderMap) {
+        throw new Error(`Smart folder not found: ${folderId}`);
+      }
+      this.doc.transact(() => {
+        const positionsMap = folderMap.get("itemPositions");
+        positionsMap.set(itemId, position);
+      });
+    }
+    removeItemPosition(folderId, itemId) {
+      const folderMap = this.smartFolders.get(folderId);
+      if (!folderMap) {
+        throw new Error(`Smart folder not found: ${folderId}`);
+      }
+      this.doc.transact(() => {
+        const positionsMap = folderMap.get("itemPositions");
+        positionsMap.delete(itemId);
+      });
+    }
+    getItemPositions(folderId) {
+      const folderMap = this.smartFolders.get(folderId);
+      if (!folderMap) {
+        throw new Error(`Smart folder not found: ${folderId}`);
+      }
+      const positionsMap = folderMap.get("itemPositions");
+      const result = {};
+      for (const [key, value] of positionsMap) {
+        result[key] = value;
+      }
+      return result;
+    }
+    // ============================================================================
+    // CHANGE LISTENER
+    // ============================================================================
+    onChange(listener) {
+      const handler = () => listener();
+      this.smartFolders.observeDeep(handler);
+      return () => this.smartFolders.unobserveDeep(handler);
+    }
+    // ============================================================================
+    // SERIALIZATION
+    // ============================================================================
+    encodeStateAsUpdate() {
+      return encodeStateAsUpdate(this.doc);
+    }
+    applyUpdate(update, origin = "remote") {
+      applyUpdate(this.doc, update, origin);
+    }
+    destroy() {
+      this.doc.destroy();
+    }
+    // ============================================================================
+    // PRIVATE HELPERS
+    // ============================================================================
+    extractFolder(folderMap) {
+      const id2 = folderMap.get("id");
+      if (!id2) {
+        return null;
+      }
+      const now = Date.now();
+      const filterJson = folderMap.get("filter");
+      const sortJson = folderMap.get("sort");
+      return {
+        id: id2,
+        name: folderMap.get("name") ?? "",
+        icon: folderMap.get("icon") ?? "folder",
+        filter: filterJson ? JSON.parse(filterJson) : DEFAULT_FILTER_CONFIG,
+        sort: sortJson ? JSON.parse(sortJson) : DEFAULT_SORT_CONFIG,
+        sdId: folderMap.get("sdId") ?? "",
+        created: folderMap.get("created") ?? now,
+        modified: folderMap.get("modified") ?? now,
+        deleted: folderMap.get("deleted") ?? false
+      };
+    }
+  };
+
   // src/crdt/gc-config.ts
   var DEFAULT_GC_CONFIG = {
     snapshotRetentionCount: 3,
@@ -11684,6 +11874,8 @@ ${err2.toString()}`);
   var noteVectorClocks = /* @__PURE__ */ new Map();
   var folderVectorClocks = /* @__PURE__ */ new Map();
   var projectsVectorClocks = /* @__PURE__ */ new Map();
+  var openSmartFolderDocs = /* @__PURE__ */ new Map();
+  var smartFolderVectorClocks = /* @__PURE__ */ new Map();
   var pollingGroup = new PollingGroup(
     mergePollingSettings({
       pollRatePerMinute: 40,
@@ -14708,6 +14900,192 @@ ${err2.toString()}`);
     }
   }
 
+  // src/ios-bridge/smart-folder-operations.ts
+  function createSmartFoldersDoc(sdId) {
+    if (openSmartFolderDocs.has(sdId)) {
+      return;
+    }
+    const doc2 = SmartFolderDoc.create(sdId);
+    openSmartFolderDocs.set(sdId, doc2);
+  }
+  function loadSmartFoldersDoc(sdId, stateBase64) {
+    if (openSmartFolderDocs.has(sdId)) {
+      throw new Error(`SmartFolderDoc for SD ${sdId} is already open`);
+    }
+    const stateBytes = base64ToUint8Array(stateBase64);
+    const doc2 = SmartFolderDoc.fromUpdate(sdId, stateBytes);
+    openSmartFolderDocs.set(sdId, doc2);
+  }
+  function applySmartFoldersLogFile(sdId, logFileBase64, filename) {
+    let doc2 = openSmartFolderDocs.get(sdId);
+    if (!doc2) {
+      doc2 = SmartFolderDoc.create(sdId);
+      openSmartFolderDocs.set(sdId, doc2);
+    }
+    const logFileBytes = base64ToUint8Array(logFileBase64);
+    let appliedCount = 0;
+    let offset = 0;
+    while (offset < logFileBytes.length) {
+      const result = decodeVarintAt(logFileBytes, offset);
+      if (!result) break;
+      const recordLen = result.value;
+      offset = result.offset;
+      if (offset + recordLen > logFileBytes.length) break;
+      const recordBytes = logFileBytes.slice(offset, offset + recordLen);
+      offset += recordLen;
+      try {
+        applyUpdate(doc2.doc, recordBytes, "remote");
+        appliedCount++;
+      } catch {
+      }
+    }
+    if (filename) {
+      const parsed = parseLogFilenameHelper(filename);
+      if (parsed) {
+        const vc = smartFolderVectorClocks.get(sdId) ?? {};
+        const instanceId = parsed.instanceId;
+        const existing = vc[instanceId];
+        if (!existing || parsed.sequence > existing.sequence) {
+          vc[instanceId] = {
+            sequence: parsed.sequence,
+            offset: 0,
+            file: filename
+          };
+        }
+        smartFolderVectorClocks.set(sdId, vc);
+      }
+    }
+    return appliedCount;
+  }
+  function applySmartFoldersUpdate(sdId, updateBase64) {
+    const doc2 = openSmartFolderDocs.get(sdId);
+    if (!doc2) {
+      throw new Error(`SmartFolderDoc for SD ${sdId} is not open`);
+    }
+    const updateBytes = base64ToUint8Array(updateBase64);
+    applyUpdate(doc2.doc, updateBytes, "remote");
+  }
+  function getSmartFoldersState(sdId) {
+    const doc2 = openSmartFolderDocs.get(sdId);
+    if (!doc2) {
+      throw new Error(`SmartFolderDoc for SD ${sdId} is not open`);
+    }
+    const state = encodeStateAsUpdate(doc2.doc);
+    return uint8ArrayToBase64(state);
+  }
+  function extractSmartFolders(sdId) {
+    const doc2 = openSmartFolderDocs.get(sdId);
+    if (!doc2) {
+      throw new Error(`SmartFolderDoc for SD ${sdId} is not open`);
+    }
+    const folders = doc2.getAllFolders();
+    return folders.map((f) => ({
+      id: f.id,
+      name: f.name,
+      icon: f.icon,
+      filterJson: JSON.stringify(f.filter),
+      sortJson: JSON.stringify(f.sort),
+      sdId: f.sdId,
+      created: f.created,
+      modified: f.modified,
+      deleted: f.deleted
+    }));
+  }
+  function closeSmartFoldersDoc(sdId) {
+    const doc2 = openSmartFolderDocs.get(sdId);
+    if (doc2) {
+      doc2.destroy();
+      openSmartFolderDocs.delete(sdId);
+      smartFolderVectorClocks.delete(sdId);
+    }
+  }
+  function getSmartFoldersVectorClock(sdId) {
+    const vc = smartFolderVectorClocks.get(sdId);
+    if (!vc || Object.keys(vc).length === 0) return null;
+    return JSON.stringify(vc);
+  }
+  function getSmartFoldersStateBase64(sdId) {
+    const doc2 = openSmartFolderDocs.get(sdId);
+    if (!doc2) return null;
+    const state = encodeStateAsUpdate(doc2.doc);
+    return uint8ArrayToBase64(state);
+  }
+  function createSmartFolder(sdId, name, icon, filterJson, sortJson) {
+    const doc2 = openSmartFolderDocs.get(sdId);
+    if (!doc2) {
+      throw new Error(`SmartFolderDoc for SD ${sdId} is not open`);
+    }
+    let updateBytes = null;
+    const updateHandler = (update) => {
+      updateBytes = update;
+    };
+    doc2.doc.on("update", updateHandler);
+    try {
+      const folder = doc2.createFolder({
+        name,
+        icon,
+        sdId,
+        filter: JSON.parse(filterJson),
+        sort: JSON.parse(sortJson)
+      });
+      if (!updateBytes) {
+        throw new Error("No update captured from createFolder");
+      }
+      return {
+        folderId: folder.id,
+        updateBase64: uint8ArrayToBase64(updateBytes)
+      };
+    } finally {
+      doc2.doc.off("update", updateHandler);
+    }
+  }
+  function updateSmartFolder(sdId, folderId, name, icon, filterJson, sortJson) {
+    const doc2 = openSmartFolderDocs.get(sdId);
+    if (!doc2) {
+      throw new Error(`SmartFolderDoc for SD ${sdId} is not open`);
+    }
+    let updateBytes = null;
+    const updateHandler = (update) => {
+      updateBytes = update;
+    };
+    doc2.doc.on("update", updateHandler);
+    try {
+      const updates = {};
+      if (name !== null) updates.name = name;
+      if (icon !== null)
+        updates.icon = icon;
+      if (filterJson !== null) updates.filter = JSON.parse(filterJson);
+      if (sortJson !== null) updates.sort = JSON.parse(sortJson);
+      doc2.updateFolder(folderId, updates);
+      if (!updateBytes) {
+        throw new Error("No update captured from updateFolder");
+      }
+      return uint8ArrayToBase64(updateBytes);
+    } finally {
+      doc2.doc.off("update", updateHandler);
+    }
+  }
+  function deleteSmartFolder(sdId, folderId) {
+    const doc2 = openSmartFolderDocs.get(sdId);
+    if (!doc2) {
+      throw new Error(`SmartFolderDoc for SD ${sdId} is not open`);
+    }
+    let updateBytes = null;
+    const updateHandler = (update) => {
+      updateBytes = update;
+    };
+    doc2.doc.on("update", updateHandler);
+    try {
+      doc2.deleteFolder(folderId);
+      if (!updateBytes) {
+        throw new Error("No update captured from deleteFolder");
+      }
+      return uint8ArrayToBase64(updateBytes);
+    } finally {
+      doc2.doc.off("update", updateHandler);
+    }
+  }
+
   // src/ios-bridge/index.ts
   var bridge = {
     // ==================== Note Operations ====================
@@ -14840,6 +15218,19 @@ ${err2.toString()}`);
     // ==================== Zstd Operations ====================
     decompressZstd,
     isZstdCompressed,
+    // ==================== Smart Folder Operations ====================
+    createSmartFoldersDoc,
+    loadSmartFoldersDoc,
+    applySmartFoldersLogFile,
+    applySmartFoldersUpdate,
+    getSmartFoldersState,
+    extractSmartFolders,
+    closeSmartFoldersDoc,
+    getSmartFoldersVectorClock,
+    getSmartFoldersStateBase64,
+    createSmartFolder,
+    updateSmartFolder,
+    deleteSmartFolder,
     // ==================== Polling Operations ====================
     pollingGroupAdd,
     pollingGroupRemove,
@@ -14855,6 +15246,7 @@ ${err2.toString()}`);
     _openNotes: openNotes,
     _openFolderTrees: openFolderTrees,
     _openProjectsDocs: openProjectsDocs,
+    _openSmartFolderDocs: openSmartFolderDocs,
     _activityWatermarks: activityWatermarks,
     _noteVectorClocks: noteVectorClocks
   };

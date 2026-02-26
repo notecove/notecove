@@ -483,6 +483,11 @@ final class StorageDirectoryManager: ObservableObject {
                     } catch {
                         NSLog("[StorageDirectoryManager] Project sync check failed for SD %@: %@", info.id, error.localizedDescription)
                     }
+                    do {
+                        try await SmartFoldersSyncManager.shared.syncIfNeeded(sdId: info.id)
+                    } catch {
+                        NSLog("[StorageDirectoryManager] Smart folder sync check failed for SD %@: %@", info.id, error.localizedDescription)
+                    }
                 }
             }
         }
@@ -590,6 +595,11 @@ final class StorageDirectoryManager: ObservableObject {
                         try await ProjectsSyncManager.shared.syncIfNeeded(sdId: info.id)
                     } catch {
                         NSLog("[StorageDirectoryManager] Project sync check failed on resume for SD %@: %@", info.id, error.localizedDescription)
+                    }
+                    do {
+                        try await SmartFoldersSyncManager.shared.syncIfNeeded(sdId: info.id)
+                    } catch {
+                        NSLog("[StorageDirectoryManager] Smart folder sync check failed on resume for SD %@: %@", info.id, error.localizedDescription)
                     }
                 }
             }

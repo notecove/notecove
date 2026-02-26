@@ -31,7 +31,7 @@ function_body_length:
   error: 200  # Raised from 100 to avoid errors
 type_body_length:
   warning: 500
-  error: 1500  # Raised from 500 to avoid errors (CRDTManager is large)
+  error: 1600  # Raised from 1500 to accommodate DatabaseManager growth with migrations
 file_length:
   warning: 800
   error: 2600  # Raised from 2500 to accommodate NoteEditorView growth

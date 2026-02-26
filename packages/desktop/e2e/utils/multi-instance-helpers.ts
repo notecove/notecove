@@ -11,6 +11,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { existsSync } from 'fs';
 import { getFirstWindow } from '../cross-machine-sync-helpers';
+import { clearMacOSSavedState } from '../fixtures';
 
 export interface DesktopInstance {
   id: string;
@@ -357,4 +358,55 @@ export function getShardedTaskPath(sdPath: string, taskId: string): string {
 export function taskFilesExist(sdPath: string, taskId: string): boolean {
   const taskPath = getShardedTaskPath(sdPath, taskId);
   return existsSync(join(taskPath, 'logs'));
+}
+
+/**
+ * Restart an Electron app instance, preserving user data dir.
+ *
+ * Closes the existing app (with race vs 5s timeout), relaunches with
+ * the same user data dir and env, waits for .ProseMirror readiness.
+ *
+ * Returns the new { app, window } pair.
+ */
+export async function restartApp(
+  existingApp: ElectronApplication,
+  userDataDir: string,
+  env: Record<string, string | undefined>
+): Promise<{ app: ElectronApplication; window: Page }> {
+  // Close existing app with timeout
+  try {
+    await Promise.race([
+      existingApp.close(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Close timeout during restart')), 5000)
+      ),
+    ]);
+  } catch (err) {
+    console.log(`[Restart] Close warning: ${err}`);
+  }
+
+  // Small delay to let OS release resources
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  // Clear macOS saved state to prevent "unexpectedly quit" dialog
+  clearMacOSSavedState();
+
+  const mainPath = join(__dirname, '..', '..', 'dist-electron', 'main', 'index.js');
+
+  const app = await electron.launch({
+    args: [mainPath, `--user-data-dir=${userDataDir}`],
+    env: {
+      ...process.env,
+      ...env,
+    },
+    timeout: 60000,
+  });
+
+  const window = await getFirstWindow(app);
+  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
+  await window.waitForTimeout(1000);
+
+  console.log(`[Restart] App restarted successfully`);
+
+  return { app, window };
 }

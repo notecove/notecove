@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C22E99E1E3AD907F299A8F8E /* DatabaseManager+SmartFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EB7E5B9C8D7CF7BC8860549 /* DatabaseManager+SmartFolders.swift */; };
+		57567479157176867C6351EF /* SmartFolderQueryBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA6A4760A3856D9459D19676 /* SmartFolderQueryBuilder.swift */; };
+		462500523976EED0E0A148CA /* SmartFoldersSidebarSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451E270ABFE199AD89E9A199 /* SmartFoldersSidebarSection.swift */; };
+		982135456430713525851048 /* SmartFolderEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031427737544008825300264 /* SmartFolderEditorView.swift */; };
+		1D3DC7D4BAB6E1A120BEED93 /* SmartFoldersSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9145A53D82F0A3484860B791 /* SmartFoldersSyncManager.swift */; };
+		80ABDB65AAD99C34D8AA157A /* CRDTManager+SmartFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F4E01629D8452D196F11E8F /* CRDTManager+SmartFolders.swift */; };
+		994121B0E06FB805D66904F0 /* SmartFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2845D9ECA9FD59BAE259AAA /* SmartFolder.swift */; };
 		001A34C5A7868C20AEF002D9 /* emoji_u1f913.svg in Resources */ = {isa = PBXBuildFile; fileRef = 6A0F2E956DA363B9D6403D3E /* emoji_u1f913.svg */; };
 		001BE223A0D8B3B93101D074 /* emoji_u1f924_200d_2063.svg in Resources */ = {isa = PBXBuildFile; fileRef = 649C3F9E98D383F091AA2B66 /* emoji_u1f924_200d_2063.svg */; };
 		00423FD4E719CF6FB5311AB1 /* person tipping hand.svg in Resources */ = {isa = PBXBuildFile; fileRef = 8CEEF5AF700BE4F472FF067C /* person tipping hand.svg */; };
@@ -3753,6 +3760,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		6EB7E5B9C8D7CF7BC8860549 /* DatabaseManager+SmartFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseManager+SmartFolders.swift"; sourceTree = "<group>"; };
+		CA6A4760A3856D9459D19676 /* SmartFolderQueryBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SmartFolderQueryBuilder.swift"; sourceTree = "<group>"; };
+		451E270ABFE199AD89E9A199 /* SmartFoldersSidebarSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SmartFoldersSidebarSection.swift"; sourceTree = "<group>"; };
+		031427737544008825300264 /* SmartFolderEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SmartFolderEditorView.swift"; sourceTree = "<group>"; };
+		9145A53D82F0A3484860B791 /* SmartFoldersSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SmartFoldersSyncManager.swift"; sourceTree = "<group>"; };
+		5F4E01629D8452D196F11E8F /* CRDTManager+SmartFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+SmartFolders.swift"; sourceTree = "<group>"; };
+		A2845D9ECA9FD59BAE259AAA /* SmartFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SmartFolder.swift"; sourceTree = "<group>"; };
 		0003952398C9B294D42DE666 /* emoji_u1f575_1f3fe_200d_2640.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f575_1f3fe_200d_2640.svg; sourceTree = "<group>"; };
 		00098C71ED64811746F9CD6A /* rightwards hand medium skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "rightwards hand medium skin tone.svg"; sourceTree = "<group>"; };
 		002958B2D44FC1F8A9FEF61E /* emoji_u1f918_1f3fe.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f918_1f3fe.svg; sourceTree = "<group>"; };
@@ -7546,7 +7560,8 @@
 				909E31ACCCF5C1C0BA94EBE2 /* CRDTManager+Notes.swift */,
 				713878229E31DD75B38BC26A /* CRDTManager+Snapshots.swift */,
 				461CE4129B0FD80DE1B4868D /* CRDTManager+Tasks.swift */,
-				C50C86C6390D87F4AA9EF6C9 /* ios-bridge-bundle.js */,
+				C50C86C6390D87F4AA9EF6C9 /* ios-bridge-bundle.js */,				5F4E01629D8452D196F11E8F /* CRDTManager+SmartFolders.swift */,
+
 			);
 			path = CRDT;
 			sourceTree = "<group>";
@@ -11204,7 +11219,8 @@
 				842845B17CAA14162FB305E7 /* ProjectsSyncManager.swift */,
 				FF8C737CCCE92421BE82B2F9 /* SnapshotManager.swift */,
 				04DF904012BDCD4565160700 /* StorageDirectoryManager.swift */,
-				1EA06251314C23D9B3EB65A2 /* SyncMonitor.swift */,
+				1EA06251314C23D9B3EB65A2 /* SyncMonitor.swift */,				9145A53D82F0A3484860B791 /* SmartFoldersSyncManager.swift */,
+
 			);
 			path = Storage;
 			sourceTree = "<group>";
@@ -11239,7 +11255,8 @@
 				0F46D76FB0A0E9237D3AB824 /* ProfilePresence.swift */,
 				D5CCD7E36764DAAA14CDB989 /* Project.swift */,
 				26ADFF95122C4217035DF32A /* StorageDirectory.swift */,
-				00757D80DC358E7C7FEE06FC /* Task.swift */,
+				00757D80DC358E7C7FEE06FC /* Task.swift */,				A2845D9ECA9FD59BAE259AAA /* SmartFolder.swift */,
+
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -11335,7 +11352,9 @@
 				A1B2C3D4E5F6A7B8C9D0E1F2 /* BoardEditorView.swift */,
 				C3D4E5F6A7B8C9D0E1F2A3B4 /* ColumnEditorView.swift */,
 				43EC3A6D6738D52C3B05B2A4 /* TipTapWebView.swift */,
-				76F0B9228B747312676426E5 /* TipTapWebView+EditorCommands.swift */,
+				76F0B9228B747312676426E5 /* TipTapWebView+EditorCommands.swift */,				451E270ABFE199AD89E9A199 /* SmartFoldersSidebarSection.swift */,
+				031427737544008825300264 /* SmartFolderEditorView.swift */,
+
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -11363,7 +11382,9 @@
 			isa = PBXGroup;
 			children = (
 				753B754BA2E1B24FA88ACF63 /* DatabaseManager.swift */,
-				8A3CD2E8DAA5A6716F8A9CB9 /* Schema.swift */,
+				8A3CD2E8DAA5A6716F8A9CB9 /* Schema.swift */,				CA6A4760A3856D9459D19676 /* SmartFolderQueryBuilder.swift */,
+				6EB7E5B9C8D7CF7BC8860549 /* DatabaseManager+SmartFolders.swift */,
+
 			);
 			path = Database;
 			sourceTree = "<group>";
@@ -15244,7 +15265,14 @@
 				D44473E08F872B71CB0B716A /* TipTapWebView+EditorCommands.swift in Sources */,
 				880D2BF4394CB7709127F500 /* TipTapWebView.swift in Sources */,
 				4ED741DDF02DA65F35E7EB15 /* ZstdCompression.swift in Sources */,
-				62771C108E96AB1F90306FC7 /* iCloudFileHelper.swift in Sources */,
+				62771C108E96AB1F90306FC7 /* iCloudFileHelper.swift in Sources */,				994121B0E06FB805D66904F0 /* SmartFolder.swift in Sources */,
+				80ABDB65AAD99C34D8AA157A /* CRDTManager+SmartFolders.swift in Sources */,
+				1D3DC7D4BAB6E1A120BEED93 /* SmartFoldersSyncManager.swift in Sources */,
+				462500523976EED0E0A148CA /* SmartFoldersSidebarSection.swift in Sources */,
+				982135456430713525851048 /* SmartFolderEditorView.swift in Sources */,
+				57567479157176867C6351EF /* SmartFolderQueryBuilder.swift in Sources */,
+				C22E99E1E3AD907F299A8F8E /* DatabaseManager+SmartFolders.swift in Sources */,
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

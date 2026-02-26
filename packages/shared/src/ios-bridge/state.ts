@@ -5,7 +5,7 @@
  * This allows operation modules to access open documents without circular imports.
  */
 
-import { FolderTreeDoc, NoteDoc, ProjectsDoc } from '../crdt/index.js';
+import { FolderTreeDoc, NoteDoc, ProjectsDoc, SmartFolderDoc } from '../crdt/index.js';
 import { PollingGroup, mergePollingSettings } from '../storage/polling-group.js';
 import type { VectorClock } from './types.js';
 
@@ -30,6 +30,13 @@ export const folderVectorClocks = new Map<string, VectorClock>();
 // Vector clock tracking for projects documents (singleton per SD)
 // Maps sdId -> VectorClock
 export const projectsVectorClocks = new Map<string, VectorClock>();
+
+// Storage for open smart folder documents (singleton per SD)
+export const openSmartFolderDocs = new Map<string, SmartFolderDoc>();
+
+// Vector clock tracking for smart folder documents (singleton per SD)
+// Maps sdId -> VectorClock
+export const smartFolderVectorClocks = new Map<string, VectorClock>();
 
 // Polling group instance with iOS-tuned settings
 // - Lower poll rate (iOS has 3s tick vs desktop 500ms)
