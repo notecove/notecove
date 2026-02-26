@@ -703,42 +703,20 @@ struct TipTapWebView: UIViewRepresentable {
             }
         }
 
-        /// Get headings for a note, trying DB first, falling back to CRDT extraction.
-        /// When CRDT fallback is used, the result is cached to DB for future fast access.
-        /// This handles the case where existing notes don't yet have headings_json populated.
-        ///
-        /// Distinguishes between NULL (never populated → needs CRDT fallback) and "[]"
-        /// (populated, genuinely no headings → no fallback needed).
-        private func getHeadingsWithFallback(noteId: String) -> [HeadingInfo] {
+        /// Get headings for a note from the DB cache.
+        /// Per ADR/architecture/data-flow.md: UI always reads from DB, never CRDT.
+        /// Headings are populated during the sync/save paths (CRDTManager+Snapshots).
+        /// Notes not yet synced since migration v13 will return empty until their next sync.
+        private func getHeadingsFromDB(noteId: String) -> [HeadingInfo] {
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else { return [] }
-
-            // If headings_json is populated (non-NULL), trust the DB value — even if empty
-            if let hasJson = try? dbManager.hasHeadingsJson(noteId: noteId), hasJson {
-                return (try? dbManager.getHeadingsForNote(id: noteId)) ?? []
-            }
-
-            // headings_json is NULL — fall back to full CRDT extraction (loads from disk).
-            // This is slow (O(edit history)) but only happens once per note; the result
-            // is cached to DB so subsequent calls are instant.
-            let headings = (try? CRDTManager.shared.extractHeadings(noteId: noteId)) ?? []
-
-            // Cache to DB (even if empty — "[]" means "no headings", distinct from NULL)
-            let headingsJSON: [[String: Any]] = headings.map { h in
-                ["id": h.id, "text": h.text, "level": h.level]
-            }
-            if let jsonData = try? JSONSerialization.data(withJSONObject: headingsJSON),
-               let jsonString = String(data: jsonData, encoding: .utf8) {
-                try? dbManager.upsertNoteHeadings(noteId: noteId, headingsJson: jsonString)
-            }
-
-            return headings
+            return (try? dbManager.getHeadingsForNote(id: noteId)) ?? []
         }
 
         /// Handle request for heading text (for displaying in links)
         /// Reads from DB cache (ADR/architecture/data-flow.md)
         private func handleHeadingTextRequest(noteId: String, headingId: String) {
-            let headings = getHeadingsWithFallback(noteId: noteId)
+            let headings = getHeadingsFromDB(noteId: noteId)
             if let heading = headings.first(where: { $0.id == headingId }) {
                 let escapedText = heading.text
                     .replacingOccurrences(of: "\\", with: "\\\\")
@@ -753,7 +731,7 @@ struct TipTapWebView: UIViewRepresentable {
         /// Handle request to get headings for link selection (to enter heading mode or insert directly)
         /// Reads from DB cache (ADR/architecture/data-flow.md)
         private func handleGetHeadingsForLinkSelection(noteId: String) {
-            let headings = getHeadingsWithFallback(noteId: noteId)
+            let headings = getHeadingsFromDB(noteId: noteId)
             let headingsJSON: [[String: Any]] = headings.map { heading in
                 ["id": heading.id, "text": heading.text, "level": heading.level]
             }
@@ -889,7 +867,7 @@ struct TipTapWebView: UIViewRepresentable {
         /// Handle promise-based heading fetch for autocomplete
         /// Reads from DB cache (ADR/architecture/data-flow.md)
         private func handleGetHeadingsForNote(noteId: String, requestId: String) {
-            let headings = getHeadingsWithFallback(noteId: noteId)
+            let headings = getHeadingsFromDB(noteId: noteId)
             let headingsJSON: [[String: Any]] = headings.map { heading in
                 ["id": heading.id, "text": heading.text, "level": heading.level]
             }
@@ -1051,7 +1029,7 @@ struct TipTapWebView: UIViewRepresentable {
 
         /// Reads from DB cache (ADR/architecture/data-flow.md)
         private func handleSearchHeadingsForLink(noteId: String, sameNote: Bool) {
-            let headings = getHeadingsWithFallback(noteId: noteId)
+            let headings = getHeadingsFromDB(noteId: noteId)
 
             var noteTitle = ""
             if !sameNote {

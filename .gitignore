@@ -100,6 +100,10 @@ temp/
 *.tmp
 *.temp
 
+# Swift Package Manager
+.build/
+.swiftpm/
+
 # App data (for development)
 app-data/
 test-data/

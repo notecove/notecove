@@ -9,6 +9,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { BulletList, OrderedList } from '@tiptap/extension-list';
 import Collaboration from '@tiptap/extension-collaboration';
 import { SearchAndReplace } from './extensions/SearchAndReplace';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Editor extensions require Yjs types
 import * as Y from 'yjs';
 import { Hashtag } from './extensions/Hashtag';
 import { AtMention } from './extensions/AtMention';

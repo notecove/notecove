@@ -25,6 +25,7 @@ import {
   ClickAwayListener,
 } from '@mui/material';
 import SyncIcon from '@mui/icons-material/Sync';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Editor requires local Yjs doc
 import * as Y from 'yjs';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 // DOMSerializer is used by useEditorContextMenu

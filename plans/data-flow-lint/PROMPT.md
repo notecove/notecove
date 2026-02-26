@@ -1,0 +1,1 @@
+I want to have a lint that ensures ADR/architecture/data-flow.md holds but by examining source code, and without using an LLM to do the lint. It's possible that reorganizing source code made be required to fit whatever we come up with.

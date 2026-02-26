@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import RestoreIcon from '@mui/icons-material/Restore';
 import { format } from 'date-fns';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- History panel decodes Yjs updates for display
 import * as Y from 'yjs';
 
 interface ActivitySession {

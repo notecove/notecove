@@ -2,6 +2,7 @@ import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactPlugin from 'eslint-plugin-react';
 import reactHooksPlugin from 'eslint-plugin-react-hooks';
+import boundaries from 'eslint-plugin-boundaries';
 import globals from 'globals';
 
 export default tseslint.config(
@@ -12,6 +13,7 @@ export default tseslint.config(
     plugins: {
       react: reactPlugin,
       'react-hooks': reactHooksPlugin,
+      boundaries,
     },
     languageOptions: {
       ecmaVersion: 'latest',
@@ -33,6 +35,13 @@ export default tseslint.config(
       react: {
         version: 'detect',
       },
+      // Define architectural zones for eslint-plugin-boundaries
+      // See ADR/architecture/data-flow.md
+      'boundaries/elements': [
+        { type: 'renderer', pattern: ['src/renderer/**'], mode: 'full' },
+        { type: 'main', pattern: ['src/main/**'], mode: 'full' },
+        { type: 'preload', pattern: ['src/preload/**'], mode: 'full' },
+      ],
     },
     rules: {
       ...reactPlugin.configs.recommended.rules,
@@ -45,6 +54,41 @@ export default tseslint.config(
       '@typescript-eslint/use-unknown-in-catch-callback-variable': 'off',
       'react/react-in-jsx-scope': 'off',
       'react/prop-types': 'off',
+      // Architectural boundary enforcement (ADR/architecture/data-flow.md)
+      // Renderer must not import from main process code
+      'boundaries/element-types': [
+        'error',
+        {
+          default: 'allow',
+          rules: [
+            {
+              from: ['renderer'],
+              disallow: ['main'],
+              message:
+                'Renderer cannot import from main. Use IPC via window.electronAPI instead. See ADR/architecture/data-flow.md',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Ban yjs in renderer files — editor files must use eslint-disable
+    // See ADR/architecture/data-flow.md: UI must not access CRDT directly
+    files: ['src/renderer/**/*.ts', 'src/renderer/**/*.tsx'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'yjs',
+              message:
+                'yjs is banned in renderer to prevent direct CRDT access. If this is a legitimate editor file, add an eslint-disable comment. See ADR/architecture/data-flow.md',
+            },
+          ],
+        },
+      ],
     },
   },
   {
@@ -58,6 +102,8 @@ export default tseslint.config(
       '@typescript-eslint/no-non-null-assertion': 'off',
       '@typescript-eslint/require-await': 'off',
       '@typescript-eslint/unbound-method': 'off',
+      // Tests may need yjs for testing editor code
+      '@typescript-eslint/no-restricted-imports': 'off',
     },
   },
   {

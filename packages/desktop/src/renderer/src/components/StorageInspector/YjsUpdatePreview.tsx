@@ -12,6 +12,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import TextFieldsIcon from '@mui/icons-material/TextFields';
 import DataObjectIcon from '@mui/icons-material/DataObject';
 import CommentIcon from '@mui/icons-material/Comment';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Debug tool for inspecting Yjs updates
 import * as Y from 'yjs';
 
 export interface YjsUpdatePreviewProps {

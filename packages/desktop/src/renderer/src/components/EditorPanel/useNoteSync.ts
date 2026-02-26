@@ -7,6 +7,7 @@
 
 import { useEffect, useState, type MutableRefObject } from 'react';
 import type { Editor } from '@tiptap/react';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Editor sync requires local Yjs doc
 import * as Y from 'yjs';
 import { clearNoteTitleCache, prefetchNoteTitles } from './extensions/InterNoteLink';
 
