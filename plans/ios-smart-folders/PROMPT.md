@@ -1,0 +1,1 @@
+Implement Phase 7 (iOS Support) of the smart folders plan. Add smart folder support to the iOS app: bridge extensions, Swift models, smart folder list view, smart folder editor/create view, and results view. Stay on the virtual-folders branch. Reference plans/virtual-folders/plan-final.md Phase 7 for the outline.
