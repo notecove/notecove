@@ -396,9 +396,9 @@ test.describe.serial('task concurrent conflicts', () => {
       expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    // Both set different priorities
-    await updateTaskPriority(window1, task.id, 4);
-    await updateTaskPriority(window2, task.id, 1);
+    // Both set different priorities (use generic updateTask for CRDT sync)
+    await updateTask(window1, task.id, { priority: 4 });
+    await updateTask(window2, task.id, { priority: 1 });
 
     await barrier(window1, window2);
 

@@ -85,7 +85,7 @@ export async function verifyFolderHierarchy(
 
 /**
  * Wait for a smart folder to appear in the sidebar.
- * Smart folders are rendered with data-testid="smart-folder-item" and the name as text.
+ * Smart folders are rendered with data-testid="smart-folder-sidebar-item" and the name as text.
  */
 export async function waitForSmartFolderInSidebar(
   page: Page,
@@ -93,8 +93,8 @@ export async function waitForSmartFolderInSidebar(
   options: WaitOptions = {}
 ): Promise<void> {
   const { timeout = 30000 } = options;
-  // Smart folder items have their name as text content
-  const sfItem = page.locator('[data-testid="smart-folder-item"]', {
+  // Smart folder sidebar items have their name as text content
+  const sfItem = page.locator('[data-testid="smart-folder-sidebar-item"]', {
     hasText: sfName,
   });
   await expect(sfItem.first()).toBeVisible({ timeout });
@@ -109,7 +109,7 @@ export async function waitForSmartFolderGoneFromSidebar(
   options: WaitOptions = {}
 ): Promise<void> {
   const { timeout = 30000 } = options;
-  const sfItem = page.locator('[data-testid="smart-folder-item"]', {
+  const sfItem = page.locator('[data-testid="smart-folder-sidebar-item"]', {
     hasText: sfName,
   });
   await expect(sfItem).toHaveCount(0, { timeout });

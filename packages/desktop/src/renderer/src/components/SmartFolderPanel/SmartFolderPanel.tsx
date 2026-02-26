@@ -219,6 +219,7 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
               return (
                 <ListItemButton
                   key={sf.id}
+                  data-testid="smart-folder-sidebar-item"
                   selected={isSelected}
                   onClick={() => onFolderSelect(`smart-folder:${sf.id}`)}
                   sx={{

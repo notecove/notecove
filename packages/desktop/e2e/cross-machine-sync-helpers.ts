@@ -499,6 +499,8 @@ export async function updateTask(
     folderId?: string | null;
     color?: string | null;
     typeId?: string | null;
+    stateId?: string;
+    priority?: number;
   }
 ): Promise<{ id: string; title: string; parentTaskId: string | null }> {
   return window.evaluate(
@@ -1055,6 +1057,25 @@ export async function updateTaskPriority(
       return api.electronAPI.task.updatePriority(taskId, priority);
     },
     { taskId, priority }
+  );
+}
+
+/**
+ * Move a task to a folder (also restores if deleted)
+ * Uses task:move IPC which writes to CRDT and auto-undeletes
+ */
+export async function moveTask(
+  window: Page,
+  taskId: string,
+  newFolderId: string | null
+): Promise<void> {
+  return window.evaluate(
+    async ({ taskId, newFolderId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.task.move(taskId, newFolderId);
+    },
+    { taskId, newFolderId }
   );
 }
 

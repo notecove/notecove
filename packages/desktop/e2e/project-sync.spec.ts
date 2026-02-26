@@ -313,6 +313,7 @@ test.describe.serial('project state cross-instance sync', () => {
     }).toPass({ timeout: 30000 });
 
     await addProjectState(window1, project.id, {
+      id: 'testing-' + Date.now().toString(36),
       name: 'Testing',
       color: '#FF5733',
       isTerminal: false,
@@ -363,6 +364,7 @@ test.describe.serial('project state cross-instance sync', () => {
 
     // Add a state, wait for sync, then remove it
     const addResult = await addProjectState(window1, project.id, {
+      id: 'temporary-' + Date.now().toString(36),
       name: 'Temporary',
       color: '#333333',
       isTerminal: false,
@@ -472,7 +474,7 @@ test.describe.serial('project type cross-instance sync', () => {
       expect(projects.find((p) => p.id === project.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    await addProjectType(window1, project.id, { name: 'Epic', icon: '🏔️' });
+    await addProjectType(window1, project.id, { id: 'epic-' + Date.now().toString(36), name: 'Epic', icon: '🏔️' });
 
     await expect(async () => {
       const types = await getProjectTypes(window2, project.id);
@@ -516,7 +518,7 @@ test.describe.serial('project type cross-instance sync', () => {
       expect(projects.find((p) => p.id === project.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    await addProjectType(window1, project.id, { name: 'Temp Type', icon: '🔥' });
+    await addProjectType(window1, project.id, { id: 'temp-type-' + Date.now().toString(36), name: 'Temp Type', icon: '🔥' });
 
     await expect(async () => {
       const types = await getProjectTypes(window2, project.id);
@@ -605,11 +607,12 @@ test.describe.serial('project restart persistence', () => {
     const project = await createProject(win, sdId, 'Custom Persist', 'CPR');
 
     await addProjectState(win, project.id, {
+      id: 'qa-' + Date.now().toString(36),
       name: 'QA',
       color: '#9933FF',
       isTerminal: false,
     });
-    await addProjectType(win, project.id, { name: 'Story', icon: '📖' });
+    await addProjectType(win, project.id, { id: 'story-' + Date.now().toString(36), name: 'Story', icon: '📖' });
     await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());

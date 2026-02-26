@@ -282,8 +282,10 @@ test.describe('Desktop → iOS Project CRDT Updates', () => {
       expect(existsSync(getProjectLogsPath(sdPath))).toBe(true);
     }).toPass({ timeout: 10000 });
 
-    // Add a state
+    // Add a state (must provide id — CRDT doesn't auto-generate)
+    const stateId = 'blocked-' + Date.now().toString(36);
     await addProjectState(window, project.id, {
+      id: stateId,
       name: 'Blocked',
       color: '#EF4444',
       isTerminal: false,

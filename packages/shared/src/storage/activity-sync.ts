@@ -286,7 +286,7 @@ export function parseActivityLine(line: string): ParsedActivityLine | null {
   if (!firstPart) return null;
 
   // Detect format by checking if first part is a known itemType
-  const knownItemTypes = ['note', 'task', 'folder', 'project', 'media-note', 'media-task'];
+  const knownItemTypes = ['note', 'task', 'folder', 'project', 'virtual-folder', 'media-note', 'media-task'];
   const isNewestFormat = knownItemTypes.includes(firstPart);
 
   if (isNewestFormat) {
@@ -516,8 +516,12 @@ export class ActivitySync {
               if (!this.pendingSyncs.has(itemId)) {
                 this.startSyncChain(itemId, itemType);
               }
-            } else if (itemType === 'folder' || itemType === 'project') {
-              // Folders and projects are singleton CRDTs
+            } else if (
+              itemType === 'folder' ||
+              itemType === 'project' ||
+              itemType === 'virtual-folder'
+            ) {
+              // Folders, projects, and virtual-folders (smart folders) are singleton CRDTs
               // In cross-machine sync scenarios, the CRDT log file may not have synced yet
               // even though the activity log has. Poll for the CRDT log like we do for notes.
 
@@ -1111,11 +1115,12 @@ export interface StaleItem {
 
 /**
  * Get the vector clock lookup key for an item.
- * Notes and tasks use their itemId. Folders and projects are singletons.
+ * Notes and tasks use their itemId. Folders, projects, and virtual-folders are singletons.
  */
 function getVectorClockKey(itemType: ActivityItemType, _itemId: string): string {
   if (itemType === 'folder') return 'folders';
   if (itemType === 'project') return 'projects';
+  if (itemType === 'virtual-folder') return 'virtual-folders';
   return _itemId; // notes, tasks, media-note, media-task use itemId
 }
 

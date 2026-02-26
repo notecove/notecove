@@ -1,5 +1,5 @@
 /**
- * Migration v24 → v25 Tests
+ * Migration v25 → v26 Tests
  *
  * Tests for smart folders schema migration:
  * - smart_folders table
@@ -11,7 +11,7 @@
 import { createTestDatabase, cleanupTestDatabase, type TestDatabaseContext } from './test-utils';
 import { SCHEMA_VERSION, type DatabaseAdapter } from '@notecove/shared';
 
-describe('Migration v24 → v25', () => {
+describe('Migration v25 → v26', () => {
   let ctx: TestDatabaseContext;
   let adapter: DatabaseAdapter;
 
@@ -24,13 +24,13 @@ describe('Migration v24 → v25', () => {
     await cleanupTestDatabase(ctx);
   });
 
-  it('should have schema version 25', async () => {
+  it('should have schema version 26', async () => {
     const version = await ctx.db.getCurrentVersion();
-    expect(version).toBe(25);
+    expect(version).toBe(26);
   });
 
-  it('should have SCHEMA_VERSION constant set to 25', () => {
-    expect(SCHEMA_VERSION).toBe(25);
+  it('should have SCHEMA_VERSION constant set to 26', () => {
+    expect(SCHEMA_VERSION).toBe(26);
   });
 
   describe('smart_folders table', () => {

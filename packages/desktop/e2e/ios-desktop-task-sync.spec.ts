@@ -389,9 +389,9 @@ test.describe('Desktop → iOS Task Field Updates CRDT', () => {
       expect(existsSync(join(taskPath, 'logs'))).toBe(true);
     }).toPass({ timeout: 10000 });
 
-    // Update multiple fields on desktop
-    await updateTask(window, task.id, { title: 'Updated CRDT Title' });
-    await updateTaskPriority(window, task.id, 3);
+    // Update multiple fields on desktop (use generic updateTask for CRDT sync;
+    // task:updatePriority is a SQLite-only shortcut that doesn't write to CRDT)
+    await updateTask(window, task.id, { title: 'Updated CRDT Title', priority: 3 });
     await window.waitForTimeout(3000);
 
     // Verify CRDT has updated fields for iOS to read

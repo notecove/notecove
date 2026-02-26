@@ -360,7 +360,7 @@ test.describe.serial('smart folder UI live updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'sf-ui-01',
+        INSTANCE_ID: 'sf-ui-inst-01',
       },
       timeout: 120000,
     });
@@ -372,7 +372,7 @@ test.describe.serial('smart folder UI live updates', () => {
         ...process.env,
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'sf-ui-02',
+        INSTANCE_ID: 'sf-ui-inst-02',
       },
       timeout: 120000,
     });
