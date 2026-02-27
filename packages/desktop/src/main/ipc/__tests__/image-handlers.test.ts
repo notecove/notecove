@@ -216,6 +216,7 @@ interface MockDatabase {
   upsertFolder: jest.Mock;
   upsertNote: jest.Mock;
   getNote: jest.Mock;
+  getNotes: jest.Mock;
   getNotesBySd: jest.Mock;
   getNotesByFolder: jest.Mock;
   getDeletedNotes: jest.Mock;
@@ -315,6 +316,7 @@ describe('IPCHandlers - Image Operations', () => {
       upsertFolder: jest.fn(),
       upsertNote: jest.fn(),
       getNote: jest.fn(),
+      getNotes: jest.fn().mockResolvedValue([]),
       getNotesBySd: jest.fn(),
       getNotesByFolder: jest.fn(),
       getDeletedNotes: jest.fn(),

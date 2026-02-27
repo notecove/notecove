@@ -39,6 +39,8 @@ export function getShardedPath(baseDir: string, itemId: string): string {
     throw new Error(`Item ID must be at least 2 characters, got: "${itemId}"`);
   }
 
+  validateItemId(itemId);
+
   const firstChar = itemId.charAt(0).toLowerCase();
   const secondChar = itemId.charAt(1).toLowerCase();
 
@@ -64,10 +66,27 @@ export function getShardedDir(baseDir: string, itemId: string): string {
     throw new Error(`Item ID must be at least 2 characters, got: "${itemId}"`);
   }
 
+  validateItemId(itemId);
+
   const firstChar = itemId.charAt(0).toLowerCase();
   const secondChar = itemId.charAt(1).toLowerCase();
 
   return `${baseDir}/${firstChar}/${secondChar}/`;
+}
+
+/**
+ * Validates that an item ID does not contain path traversal characters.
+ * Rejects IDs containing: `/`, `\`, `..`, null bytes.
+ */
+function validateItemId(itemId: string): void {
+  if (
+    itemId.includes('/') ||
+    itemId.includes('\\') ||
+    itemId.includes('..') ||
+    itemId.includes('\0')
+  ) {
+    throw new Error(`Item ID contains path traversal characters: "${itemId}"`);
+  }
 }
 
 /**

@@ -46,6 +46,7 @@ describe('BackupManager', () => {
       getStorageDirByUuid: jest.fn(() => Promise.resolve(null)), // No conflicts by default
       createStorageDir: jest.fn(),
       getNote: jest.fn(() => Promise.resolve(null)), // No conflicts by default
+      getNotes: jest.fn(() => Promise.resolve([])),
       getFolder: jest.fn(() => Promise.resolve(null)), // No conflicts by default
     } as any;
 

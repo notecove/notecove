@@ -23,11 +23,13 @@ export async function reindexTagsForNotes(
 
   console.log(`[TagSync] Reindexing indexes for ${noteIds.size} notes after external sync`);
 
+  // Batch fetch all notes to verify existence
+  const notes = await database.getNotes([...noteIds]);
+  const existingNotes = new Map(notes.filter((n) => !n.deleted).map((n) => [n.id, n]));
+
   for (const noteId of noteIds) {
     try {
-      // Get the note from database to verify it exists
-      const note = await database.getNote(noteId);
-      if (!note || note.deleted) {
+      if (!existingNotes.has(noteId)) {
         console.log(`[TagSync] Skipping deleted or non-existent note: ${noteId}`);
         continue;
       }

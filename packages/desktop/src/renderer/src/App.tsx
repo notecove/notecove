@@ -421,13 +421,16 @@ function App(): React.ReactElement {
       return;
     }
 
+    let isStale = false;
     const fetchNoteMetadata = async (): Promise<void> => {
       try {
         const metadata = await window.electronAPI.note.getMetadata(selectedNoteId);
+        if (isStale) return;
         setSelectedNoteTitle(metadata.title || 'Untitled');
         setSelectedNoteFolderId(metadata.folderId);
         setSelectedNoteSdId(metadata.sdId);
       } catch (error: unknown) {
+        if (isStale) return;
         console.error('[App] Failed to fetch note metadata:', error);
         setSelectedNoteTitle(null);
         setSelectedNoteFolderId(null);
@@ -435,6 +438,9 @@ function App(): React.ReactElement {
       }
     };
     void fetchNoteMetadata();
+    return () => {
+      isStale = true;
+    };
   }, [selectedNoteId, setSelectedNoteTitle, setSelectedNoteFolderId, setSelectedNoteSdId]);
 
   // Listen for note title updates to keep titlebar in sync
@@ -920,6 +926,29 @@ function App(): React.ReactElement {
     return cleanup;
   }, []);
 
+  // Refs to track current values for event handlers (avoids stale closure issues)
+  const selectedNoteIdRef = useRef(selectedNoteId);
+  const selectedFolderIdRef = useRef(selectedFolderId);
+  const activeSdIdRef = useRef(activeSdId);
+  const minimalModeRef = useRef(minimalMode);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    selectedNoteIdRef.current = selectedNoteId;
+  }, [selectedNoteId]);
+
+  useEffect(() => {
+    selectedFolderIdRef.current = selectedFolderId;
+  }, [selectedFolderId]);
+
+  useEffect(() => {
+    activeSdIdRef.current = activeSdId;
+  }, [activeSdId]);
+
+  useEffect(() => {
+    minimalModeRef.current = minimalMode;
+  }, [minimalMode]);
+
   // Handle SD deletion - clear selected note if it belongs to deleted SD, switch active SD
   useEffect(() => {
     const cleanup = window.electronAPI.sd.onUpdated((data) => {
@@ -932,12 +961,12 @@ function App(): React.ReactElement {
         console.log('[App] SD deleted:', deletedSdId);
 
         // Check if currently selected note belongs to deleted SD
-        if (selectedNoteId) {
+        if (selectedNoteIdRef.current) {
           try {
-            const metadata = await window.electronAPI.note.getMetadata(selectedNoteId);
+            const metadata = await window.electronAPI.note.getMetadata(selectedNoteIdRef.current);
             if (metadata.sdId === deletedSdId) {
               // In minimal mode, close the window since the note no longer exists
-              if (minimalMode) {
+              if (minimalModeRef.current) {
                 console.log('[App] Closing minimal window - note belongs to deleted SD');
                 window.close();
                 return;
@@ -947,7 +976,7 @@ function App(): React.ReactElement {
             }
           } catch {
             // Note not found (already deleted from DB)
-            if (minimalMode) {
+            if (minimalModeRef.current) {
               console.log('[App] Closing minimal window - note no longer exists');
               window.close();
               return;
@@ -958,7 +987,7 @@ function App(): React.ReactElement {
         }
 
         // Check if active SD was deleted - switch to another SD (not applicable in minimal mode)
-        if (!minimalMode && activeSdId === deletedSdId) {
+        if (!minimalModeRef.current && activeSdIdRef.current === deletedSdId) {
           console.log('[App] Active SD was deleted, switching to another SD');
           try {
             const remainingSds = await window.electronAPI.sd.list();
@@ -990,30 +1019,10 @@ function App(): React.ReactElement {
     });
 
     return cleanup;
+    // Re-register when values change. Refs are used inside the handler to avoid
+    // stale closures in async operations, but deps ensure proper cleanup/re-registration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNoteId, activeSdId, minimalMode]);
-
-  // Use refs to track current values for deletion handler (avoids closure issues)
-  const selectedNoteIdRef = useRef(selectedNoteId);
-  const selectedFolderIdRef = useRef(selectedFolderId);
-  const activeSdIdRef = useRef(activeSdId);
-  const minimalModeRef = useRef(minimalMode);
-
-  // Keep refs in sync with state
-  useEffect(() => {
-    selectedNoteIdRef.current = selectedNoteId;
-  }, [selectedNoteId]);
-
-  useEffect(() => {
-    selectedFolderIdRef.current = selectedFolderId;
-  }, [selectedFolderId]);
-
-  useEffect(() => {
-    activeSdIdRef.current = activeSdId;
-  }, [activeSdId]);
-
-  useEffect(() => {
-    minimalModeRef.current = minimalMode;
-  }, [minimalMode]);
 
   // Handle note deletion - auto-select next note when selected note is deleted
   useEffect(() => {

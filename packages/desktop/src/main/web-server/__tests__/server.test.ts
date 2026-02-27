@@ -88,6 +88,82 @@ describe('WebServer', () => {
     });
   });
 
+  describe('CORS', () => {
+    it('should allow requests from localhost origins', async () => {
+      server = new WebServer({ port: 0 });
+      await server.start();
+
+      const http = await import('http');
+      const port = server.getPort();
+
+      const response = await new Promise<{ headers: Record<string, string | undefined> }>(
+        (resolve, reject) => {
+          const req = http.request(
+            `http://127.0.0.1:${port}/health`,
+            {
+              method: 'OPTIONS',
+              headers: {
+                Origin: 'http://localhost:3000',
+                'Access-Control-Request-Method': 'GET',
+              },
+            },
+            (res) => {
+              res.resume();
+              res.on('end', () => {
+                resolve({
+                  headers: {
+                    'access-control-allow-origin': res.headers['access-control-allow-origin'],
+                  },
+                });
+              });
+            }
+          );
+          req.on('error', reject);
+          req.end();
+        }
+      );
+
+      expect(response.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    });
+
+    it('should reject requests from non-localhost origins', async () => {
+      server = new WebServer({ port: 0 });
+      await server.start();
+
+      const http = await import('http');
+      const port = server.getPort();
+
+      const response = await new Promise<{ headers: Record<string, string | undefined> }>(
+        (resolve, reject) => {
+          const req = http.request(
+            `http://127.0.0.1:${port}/health`,
+            {
+              method: 'OPTIONS',
+              headers: {
+                Origin: 'http://evil.example.com',
+                'Access-Control-Request-Method': 'GET',
+              },
+            },
+            (res) => {
+              res.resume();
+              res.on('end', () => {
+                resolve({
+                  headers: {
+                    'access-control-allow-origin': res.headers['access-control-allow-origin'],
+                  },
+                });
+              });
+            }
+          );
+          req.on('error', reject);
+          req.end();
+        }
+      );
+
+      expect(response.headers['access-control-allow-origin']).toBeUndefined();
+    });
+  });
+
   describe('HTTP Responses', () => {
     it('should respond to health check endpoint', async () => {
       server = new WebServer({ port: 0 });

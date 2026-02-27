@@ -271,9 +271,13 @@ export function createActivitySyncCallbacks(
               const backlinkIds = await database.getLinksToNote(noteId);
               console.log(`[ActivitySync] Found ${backlinkIds.length} backlinks to re-index`);
 
+              // Batch fetch all backlink notes
+              const backlinkNotes = await database.getNotes(backlinkIds);
+              const backlinkNoteMap = new Map(backlinkNotes.map((n) => [n.id, n]));
+
               for (const backlinkId of backlinkIds) {
                 try {
-                  const backlinkNote = await database.getNote(backlinkId);
+                  const backlinkNote = backlinkNoteMap.get(backlinkId);
                   if (!backlinkNote) {
                     console.warn(`[ActivitySync] Backlink note ${backlinkId} not found, skipping`);
                     continue;

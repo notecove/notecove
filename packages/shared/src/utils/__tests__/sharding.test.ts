@@ -51,6 +51,14 @@ describe('Sharding Utilities', () => {
       expect(result).toBe('notes/a/_/a_b-123/');
     });
 
+    it('should reject item IDs containing path traversal sequences', () => {
+      expect(() => getShardedPath('notes', '../../../etc/passwd')).toThrow('path traversal');
+      expect(() => getShardedPath('notes', 'ab/../../../etc')).toThrow('path traversal');
+      expect(() => getShardedPath('notes', 'ab/cd')).toThrow('path traversal');
+      expect(() => getShardedPath('notes', 'ab\\cd')).toThrow('path traversal');
+      expect(() => getShardedPath('notes', 'ab\0cd')).toThrow('path traversal');
+    });
+
     it('should always include trailing slash', () => {
       const result = getShardedPath('notes', 'abc123');
       expect(result.endsWith('/')).toBe(true);

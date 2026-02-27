@@ -363,6 +363,27 @@ describe('CRDT Storage Engine', () => {
       expect(result.doc.getText('content').toString()).toBe('cached new');
       expect(result.vectorClock[instanceId]!.sequence).toBe(2);
     });
+
+    it('should fallback to empty vector clock when JSON is malformed', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'test');
+      const cachedState = Y.encodeStateAsUpdate(doc);
+
+      const result = await loadFromCache({
+        cachedDocumentState: cachedState,
+        cachedVectorClockJson: 'NOT VALID JSON{{{',
+        logsDir,
+        fs,
+        logTag: 'Test',
+      });
+
+      // Should load the doc successfully with empty vector clock
+      expect(result.doc.getText('content').toString()).toBe('test');
+      expect(result.vectorClock).toEqual({});
+    });
   });
 
   describe('createLogWriter', () => {

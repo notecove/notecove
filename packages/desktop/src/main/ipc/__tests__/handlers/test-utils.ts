@@ -70,6 +70,7 @@ export interface MockDatabase {
   upsertFolder: jest.Mock;
   upsertNote: jest.Mock;
   getNote: jest.Mock;
+  getNotes: jest.Mock;
   getTask: jest.Mock;
   getTaskRepository: jest.Mock;
   getNotesBySd: jest.Mock;
@@ -311,6 +312,7 @@ export function createMockDatabase(): MockDatabase {
     upsertFolder: jest.fn().mockResolvedValue(undefined),
     upsertNote: jest.fn().mockResolvedValue(undefined),
     getNote: jest.fn(),
+    getNotes: jest.fn().mockResolvedValue([]),
     getTask: jest.fn().mockResolvedValue(null),
     getTaskRepository: jest.fn().mockReturnValue({
       getTask: jest.fn().mockResolvedValue(null),

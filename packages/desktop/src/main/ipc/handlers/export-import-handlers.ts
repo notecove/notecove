@@ -139,9 +139,13 @@ function handleGetNotesForExport(ctx: HandlerContext) {
       modified: number;
     }[] = [];
 
+    // Batch fetch all notes
+    const notes = await database.getNotes(noteIds);
+    const noteMap = new Map(notes.map((n) => [n.id, n]));
+
     for (const noteId of noteIds) {
       try {
-        const note = await database.getNote(noteId);
+        const note = noteMap.get(noteId);
         if (!note) continue;
 
         // Load the note if not already loaded

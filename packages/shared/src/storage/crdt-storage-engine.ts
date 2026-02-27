@@ -218,7 +218,13 @@ export async function loadFromCache(params: {
   const { cachedDocumentState, cachedVectorClockJson, logsDir, fs, compressionOptions, logTag } =
     params;
   const doc = new Y.Doc();
-  const vectorClock: VectorClock = JSON.parse(cachedVectorClockJson) as VectorClock;
+  let vectorClock: VectorClock;
+  try {
+    vectorClock = JSON.parse(cachedVectorClockJson) as VectorClock;
+  } catch {
+    console.warn(`[${logTag}] Failed to parse cached vector clock, starting fresh`);
+    vectorClock = {};
+  }
 
   Y.applyUpdate(doc, cachedDocumentState);
 

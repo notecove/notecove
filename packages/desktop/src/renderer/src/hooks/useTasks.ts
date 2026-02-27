@@ -12,7 +12,7 @@ import type {
   TypeConfig,
   ProjectCache,
 } from '../types/electron';
-import { generateBase32Id } from '../utils/id-generation';
+import { generateBase32Id } from '@shared/utils/id-generation';
 
 /**
  * Hook to fetch a single task by ID

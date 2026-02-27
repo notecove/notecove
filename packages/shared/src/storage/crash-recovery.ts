@@ -263,7 +263,12 @@ export class CrashRecovery {
       if (lastSequence > startSequence) {
         vectorClock[logFile.instanceId] = {
           sequence: lastSequence,
-          offset: 0, // We don't track exact offset during recovery
+          // Offset 0 forces a full file re-scan on next normal load, but
+          // applyLogRecords skips records with sequence <= our known sequence,
+          // so this is safe. Crash recovery is rare enough that the one-time
+          // cost of re-scanning is acceptable vs the complexity of tracking
+          // byte offsets through LogReader.readRecords.
+          offset: 0,
           file: logFile.filename,
         };
       }

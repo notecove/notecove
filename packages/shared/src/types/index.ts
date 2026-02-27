@@ -16,3 +16,6 @@ export * from './smart-folder-types.js';
 
 // Entity registry
 export * from './entity-registry.js';
+
+// Attachment types
+export * from './attachment.js';

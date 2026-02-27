@@ -153,30 +153,26 @@ export class FolderTreeDoc {
    * Check if a folder has any deleted ancestor
    * Used to filter out orphaned folders whose parent was deleted
    */
-  hasDeletedAncestor(folderId: UUID): boolean {
+  hasDeletedAncestor(folderId: UUID, folderMap?: Map<UUID, FolderData>): boolean {
+    const map = folderMap ?? new Map(this.getAllFolders().map((f) => [f.id, f]));
     let currentId: UUID | null = folderId;
-    const allFolders = this.getAllFolders();
 
     while (currentId !== null) {
-      const folder = allFolders.find((f) => f.id === currentId);
+      const folder = map.get(currentId);
       if (!folder) {
-        // Folder not found - treat as orphaned
         return true;
       }
 
       if (folder.parentId === null) {
-        // Reached root without finding deleted ancestor
         return false;
       }
 
-      const parent = allFolders.find((f) => f.id === folder.parentId);
+      const parent = map.get(folder.parentId);
       if (!parent) {
-        // Parent not found - orphaned
         return true;
       }
 
       if (parent.deleted) {
-        // Found a deleted ancestor
         return true;
       }
 
@@ -191,8 +187,10 @@ export class FolderTreeDoc {
    * This filters out both directly deleted folders and orphaned children
    */
   getVisibleFolders(): FolderData[] {
-    return this.getAllFolders()
-      .filter((f) => !f.deleted && !this.hasDeletedAncestor(f.id))
+    const allFolders = this.getAllFolders();
+    const folderMap = new Map(allFolders.map((f) => [f.id, f]));
+    return allFolders
+      .filter((f) => !f.deleted && !this.hasDeletedAncestor(f.id, folderMap))
       .sort((a, b) => {
         // Primary sort by order
         if (a.order !== b.order) {

@@ -38,6 +38,7 @@ describe('DiagnosticsManager', () => {
     mockDatabase = {
       getAdapter: jest.fn(() => mockAdapter),
       getNote: jest.fn(),
+      getNotes: jest.fn().mockResolvedValue([]),
       getStorageDir: jest.fn(),
       getTagsForNote: jest.fn(),
       createTag: jest.fn(),

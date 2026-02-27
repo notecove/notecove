@@ -110,6 +110,30 @@ export class NoteRepository {
   }
 
   /**
+   * Batch fetch multiple notes by ID in a single query.
+   * Returns only notes that exist (non-existent IDs are silently skipped).
+   */
+  async getNotes(noteIds: UUID[]): Promise<NoteCache[]> {
+    if (noteIds.length === 0) return [];
+
+    const placeholders = noteIds.map(() => '?').join(',');
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      sd_id: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      deleted: number;
+      pinned: number;
+      content_preview: string;
+      content_text: string;
+    }>(`SELECT * FROM notes WHERE id IN (${placeholders})`, noteIds);
+
+    return rows.map((row) => this.mapNoteRow(row));
+  }
+
+  /**
    * Batch fetch note titles for multiple note IDs.
    * Used for efficient link resolution in search results.
    *

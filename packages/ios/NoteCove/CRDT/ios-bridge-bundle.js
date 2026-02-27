@@ -9711,18 +9711,18 @@ ${err2.toString()}`);
      * Check if a folder has any deleted ancestor
      * Used to filter out orphaned folders whose parent was deleted
      */
-    hasDeletedAncestor(folderId) {
+    hasDeletedAncestor(folderId, folderMap) {
+      const map2 = folderMap ?? new Map(this.getAllFolders().map((f) => [f.id, f]));
       let currentId = folderId;
-      const allFolders = this.getAllFolders();
       while (currentId !== null) {
-        const folder = allFolders.find((f) => f.id === currentId);
+        const folder = map2.get(currentId);
         if (!folder) {
           return true;
         }
         if (folder.parentId === null) {
           return false;
         }
-        const parent = allFolders.find((f) => f.id === folder.parentId);
+        const parent = map2.get(folder.parentId);
         if (!parent) {
           return true;
         }
@@ -9738,7 +9738,9 @@ ${err2.toString()}`);
      * This filters out both directly deleted folders and orphaned children
      */
     getVisibleFolders() {
-      return this.getAllFolders().filter((f) => !f.deleted && !this.hasDeletedAncestor(f.id)).sort((a, b) => {
+      const allFolders = this.getAllFolders();
+      const folderMap = new Map(allFolders.map((f) => [f.id, f]));
+      return allFolders.filter((f) => !f.deleted && !this.hasDeletedAncestor(f.id, folderMap)).sort((a, b) => {
         if (a.order !== b.order) {
           return a.order - b.order;
         }

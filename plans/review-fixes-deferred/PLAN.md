@@ -1,0 +1,135 @@
+# Review Fixes — Deferred Items Plan
+
+**Overall Progress:** `14%` (Phase 1 complete, 6 phases remaining)
+
+**Original Prompt:** [PROMPT.md](./PROMPT.md)
+**Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
+**Verification:** [VERIFICATION.md](./VERIFICATION.md)
+
+## Dropped Items
+
+| Item   | Reason                                                          |
+| ------ | --------------------------------------------------------------- |
+| MED-7  | ADR violation no longer exists — data comes from DB observables |
+| MED-15 | `restoreTask` doesn't exist in codebase                         |
+| LOW-9  | Skipped CRDT race test not found                                |
+| LOW-10 | Test copying private function not found                         |
+| LOW-11 | Only `date-fns` is used; `dayjs` not in any package.json        |
+| LOW-12 | All `sdURL` bindings are actively used                          |
+| LOW-15 | Test mock boilerplate already centralized in `test-utils.ts`    |
+
+## Phase 1a — Safety Fixes
+
+**Progress:** `100%` ✅ | **Details:** [PLAN-PHASE-1.md](./PLAN-PHASE-1.md)
+
+Security and correctness fixes. Commit checkpoint after this sub-phase.
+
+- [x] 🟩 **MED-12**: CORS `origin: true` → localhost callback validation
+- [x] 🟩 **LOW-4**: Path traversal validation on note/task IDs in sharding.ts
+- [x] 🟩 **LOW-2**: Vector clock JSON.parse error handling with fallback to `{}`
+- [x] 🟩 **LOW-1**: `hasDeletedAncestor` O(n²d) → O(nd) with Map
+- [x] 🟩 **LOW-3**: Crash recovery offset documented as acceptable (ADR-compliant)
+
+## Phase 1b — Quality Quick Wins
+
+**Progress:** `100%` ✅ | **Details:** [PLAN-PHASE-1.md](./PLAN-PHASE-1.md)
+
+Low-risk quality improvements. Commit checkpoint after this sub-phase.
+
+- [x] 🟩 **MED-5**: Created shared `tsconfig.base.json`, aligned strict flags
+- [x] 🟩 **LOW-14**: Re-exported `attachment.ts` from `types/index.ts`
+- [x] 🟩 **MED-14**: Deduplicated `generateBase32Id` (consolidated to shared import)
+- [x] 🟩 **MED-8**: Stale closure in App.tsx SD deletion handler → uses refs + deps for cleanup
+- [x] 🟩 **MED-9**: `fetchNoteMetadata` cancellation with stale flag
+- [x] 🟩 **LOW-5**: Batch DB lookups — added `getNotes`, `getTasks`, `taskIdsExist`; refactored N+1 queries to JOINs
+
+## Phase 2 — Desktop Quality Refactors
+
+**Progress:** `0%` | **Details:** [PLAN-PHASE-2.md](./PLAN-PHASE-2.md)
+
+Medium-risk refactors in desktop renderer and main process. Commit after this phase.
+
+- [ ] 🟥 **ARCH-8**: Deduplicate `reloadItem`/`reloadNote` in sd-watcher-callbacks.ts
+- [ ] 🟥 **MED-2**: Refactor `IPCHandlers` constructor (18 params → options object)
+- [ ] 🟥 **LOW-6**: Extract `useAsyncData` hook, reduce `useTasks.ts` 16 hooks
+- [ ] 🟥 **LOW-7**: Deduplicate text extraction in TipTapEditor.tsx
+- [ ] 🟥 **LOW-8**: Extract `arrayMove` utility for reorder patterns
+- [ ] 🟥 Update PLAN.md
+
+## Phase 3 — God File: `index.ts` (ARCH-2)
+
+**Progress:** `0%` | **Details:** [PLAN-PHASE-3.md](./PLAN-PHASE-3.md)
+
+Decompose 1,683-line Electron main process. Write tests first, then refactor. Separate commit.
+
+- [ ] 🟥 Write/augment integration tests for app lifecycle
+- [ ] 🟥 Extract `app-state.ts` (global state container)
+- [ ] 🟥 Extract `profile-initialization.ts`
+- [ ] 🟥 Extract `database-initialization.ts`
+- [ ] 🟥 Extract `services-initialization.ts`
+- [ ] 🟥 Extract `window-initialization.ts`
+- [ ] 🟥 Extract `app-lifecycle-handlers.ts`
+- [ ] 🟥 Verify all existing tests pass
+- [ ] 🟥 Update PLAN.md
+
+## Phase 4 — God File: `App.tsx` (ARCH-3)
+
+**Progress:** `0%` | **Details:** [PLAN-PHASE-4.md](./PLAN-PHASE-4.md)
+
+Decompose 1,818-line React component. Write tests first, then extract hooks. Separate commit.
+
+- [ ] 🟥 Write/augment component tests for App.tsx behavior
+- [ ] 🟥 Extract `useWindowMode` hook
+- [ ] 🟥 Extract `usePanelLayout` hook
+- [ ] 🟥 Extract `useDialogState` hook
+- [ ] 🟥 Extract `useNoteTaskSelection` hook
+- [ ] 🟥 Extract `useAppMetadata` hook
+- [ ] 🟥 Extract `useSyncStateListeners` hook
+- [ ] 🟥 Verify all existing tests + E2E pass
+- [ ] 🟥 Update PLAN.md
+
+## Phase 5 — iOS Consolidation
+
+**Progress:** `0%` | **Details:** [PLAN-PHASE-5.md](./PLAN-PHASE-5.md)
+
+iOS-specific cleanup. LOW-13 first (unblocks cleaner Swift code), then decomposition. Separate commit.
+
+- [ ] 🟥 **LOW-13**: Rename `Task` model → `NCTask` (120+ `_Concurrency.Task` → `Task`)
+- [ ] 🟥 **ARCH-4**: Decompose `DatabaseManager.swift` into extensions per entity
+- [ ] 🟥 **MED-10**: Reduce `CRDTManager+Tasks.swift` boilerplate (generics/protocol)
+- [ ] 🟥 **MED-11**: Consolidate bridge passthrough classes
+- [ ] 🟥 Verify iOS build + XCTests pass
+- [ ] 🟥 Update PLAN.md
+
+## Phase 6 — Tooling & Infrastructure
+
+**Progress:** `0%` | **Details:** [PLAN-PHASE-6.md](./PLAN-PHASE-6.md)
+
+Cross-cutting improvements. Commit after this phase.
+
+- [ ] 🟥 **MED-4**: Upgrade `@tiptap/suggestion` in shared to v3
+- [ ] 🟥 **MED-6**: Adopt `AppError`/`ConsoleLogger` in storage managers + IPC handlers (scoped, not codebase-wide)
+- [ ] 🟥 **MED-3**: End-to-end IPC type safety (typed channels — must encode Promise returns, Uint8Array transfers, ref counting, `on<EventName>` patterns per ADR)
+- [ ] 🟥 Update PLAN.md
+
+## Phase 7 — Cross-Platform Alignment
+
+**Progress:** `0%` | **Details:** [PLAN-PHASE-7.md](./PLAN-PHASE-7.md)
+
+Biggest design work — done last after codebase is cleaner. Separate commits per item.
+
+- [ ] 🟥 **ARCH-6**: Field propagation codegen (reduce 30+ touch points per field to ~5)
+- [ ] 🟥 **ARCH-5**: Unify iOS/desktop schemas (iOS v14 → v26, shared SQL generation)
+- [ ] 🟥 Update PLAN.md
+
+## Design Compliance Audit
+
+| Document                              | Items        | Status                   | Notes                                                                                                                                  |
+| ------------------------------------- | ------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADR/storage/format-design.md`        | LOW-2, LOW-3 | ✅ Compliant             | LOW-2: fallback to `{}` on parse error is safe. LOW-3: plan evaluates offset=0 against ADR "after last record" rule.                   |
+| `ADR/architecture/data-flow.md`       | MED-7        | ✅ N/A                   | Dropped — already compliant                                                                                                            |
+| `ADR/integration/ipc-protocol.md`     | MED-3, MED-2 | ✅ Plan addresses        | MED-3 must encode Promise returns, Uint8Array transfers, ref counting, `on<EventName>` pattern. MED-2 preserves existing IPC contract. |
+| `ADR/testing/sync-test-guardrails.md` | ARCH-6       | ✅ Plan extends          | ARCH-6 will extend entity registry with field metadata + update guardrails checklist.                                                  |
+| Sharding convention (single chars)    | ARCH-5       | ✅ Plan notes constraint | iOS migrations must respect single-char sharding.                                                                                      |
+
+No violations found in the plan. Compliance will be re-audited during each phase's implementation.

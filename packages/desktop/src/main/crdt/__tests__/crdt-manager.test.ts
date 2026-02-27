@@ -139,6 +139,7 @@ function createMockStorageManager(): jest.Mocked<AppendLogManager> {
 function createMockDatabase(): jest.Mocked<SqliteDatabase> {
   return {
     getNote: jest.fn().mockResolvedValue({ sdId: 'default' }),
+    getNotes: jest.fn().mockResolvedValue([]),
     getTaskRepository: jest.fn().mockReturnValue({
       getTask: jest.fn().mockResolvedValue(null),
     }),
@@ -1156,6 +1157,7 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
         title: 'Test Note',
         modified: 1000,
       }),
+      getNotes: jest.fn().mockResolvedValue([]),
       upsertNote: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<SqliteDatabase>;
 
@@ -1340,6 +1342,7 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
         title: 'Test Note',
         modified: 1000, // Old timestamp
       }),
+      getNotes: jest.fn().mockResolvedValue([]),
       upsertNote: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<SqliteDatabase>;
 

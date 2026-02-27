@@ -142,6 +142,12 @@ export interface NoteCacheOperations {
   getNote(noteId: UUID): Promise<NoteCache | null>;
 
   /**
+   * Batch fetch multiple notes by ID in a single query.
+   * Returns only notes that exist (non-existent IDs are silently skipped).
+   */
+  getNotes(noteIds: UUID[]): Promise<NoteCache[]>;
+
+  /**
    * Get all notes in a folder
    */
   getNotesByFolder(folderId: UUID | null, tagFilter?: TagFilter): Promise<NoteCache[]>;

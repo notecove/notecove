@@ -89,6 +89,37 @@ describe('NoteRepository', () => {
     }
   });
 
+  describe('getNotes batch', () => {
+    it('should fetch multiple notes in a single call', async () => {
+      const notes = await repository.getNotes([testNote1Id, testNote2Id, testNote3Id]);
+      expect(notes).toHaveLength(3);
+      expect(notes.map((n) => n.id).sort()).toEqual([testNote1Id, testNote2Id, testNote3Id].sort());
+    });
+
+    it('should skip non-existent note IDs', async () => {
+      const notes = await repository.getNotes([testNote1Id, 'non-existent-id']);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]!.id).toBe(testNote1Id);
+    });
+
+    it('should return empty array for empty input', async () => {
+      const notes = await repository.getNotes([]);
+      expect(notes).toHaveLength(0);
+    });
+
+    it('should return full NoteCache objects', async () => {
+      const notes = await repository.getNotes([testNote1Id]);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatchObject({
+        id: testNote1Id,
+        title: 'First Note',
+        sdId: testSdId,
+        deleted: false,
+        pinned: false,
+      });
+    });
+  });
+
   describe('searchNotes', () => {
     describe('note slug search', () => {
       it('should find a note by full compact ID slug', async () => {

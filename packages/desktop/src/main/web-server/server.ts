@@ -136,9 +136,25 @@ export class WebServer {
       });
     }
 
-    // Register CORS for browser requests
+    // Register CORS - restrict to localhost origins only
     await this.fastify.register(cors, {
-      origin: true, // Allow all origins for local network access
+      origin: (origin, cb) => {
+        // Allow requests with no origin (e.g., same-origin, curl, non-browser)
+        if (!origin) {
+          cb(null, true);
+          return;
+        }
+        try {
+          const url = new URL(origin);
+          if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+            cb(null, true);
+          } else {
+            cb(null, false);
+          }
+        } catch {
+          cb(null, false);
+        }
+      },
       credentials: true,
     });
 

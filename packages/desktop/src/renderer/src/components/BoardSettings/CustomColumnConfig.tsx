@@ -7,7 +7,7 @@
  */
 
 import { useCallback } from 'react';
-import { generateBase32Id } from '../../utils/id-generation';
+import { generateBase32Id } from '@shared/utils/id-generation';
 import {
   Box,
   Button,

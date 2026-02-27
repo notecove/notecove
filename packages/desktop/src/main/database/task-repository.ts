@@ -319,6 +319,36 @@ export class TaskRepository {
   }
 
   /**
+   * Batch fetch multiple tasks by ID in a single query.
+   * Returns only tasks that exist (non-existent IDs are silently skipped).
+   */
+  async getTasks(taskIds: UUID[]): Promise<TaskCache[]> {
+    if (taskIds.length === 0) return [];
+
+    const placeholders = taskIds.map(() => '?').join(',');
+    const rows = await this.adapter.all<TaskRow>(
+      this.buildTaskQuery(`WHERE t.note_id IN (${placeholders})`),
+      taskIds
+    );
+    return rows.map((row) => this.mapTaskRow(row));
+  }
+
+  /**
+   * Lightweight batch existence check for task IDs.
+   * Returns a Set of IDs that exist in the tasks table.
+   */
+  async taskIdsExist(taskIds: UUID[]): Promise<Set<string>> {
+    if (taskIds.length === 0) return new Set();
+
+    const placeholders = taskIds.map(() => '?').join(',');
+    const rows = await this.adapter.all<{ note_id: string }>(
+      `SELECT note_id FROM tasks WHERE note_id IN (${placeholders})`,
+      taskIds
+    );
+    return new Set(rows.map((r) => r.note_id));
+  }
+
+  /**
    * Update a task
    */
   async updateTask(taskId: UUID, input: UpdateTaskInput): Promise<TaskCache> {
@@ -1489,36 +1519,28 @@ export class TaskRepository {
    * Get tasks that block the given task
    */
   async getBlockingTasks(taskId: UUID): Promise<TaskCache[]> {
-    const rows = await this.adapter.all<{ related_task_id: string }>(
-      `SELECT related_task_id FROM task_relationships
-       WHERE task_id = ? AND relationship_type = 'blocks'`,
+    const rows = await this.adapter.all<TaskRow>(
+      this.buildTaskQuery(
+        `INNER JOIN task_relationships tr ON tr.related_task_id = t.note_id
+         WHERE tr.task_id = ? AND tr.relationship_type = 'blocks'`
+      ),
       [taskId]
     );
-
-    const tasks: TaskCache[] = [];
-    for (const row of rows) {
-      const task = await this.getTask(row.related_task_id);
-      if (task) tasks.push(task);
-    }
-    return tasks;
+    return rows.map((row) => this.mapTaskRow(row));
   }
 
   /**
    * Get tasks that this task blocks (reverse lookup)
    */
   async getBlockedByTasks(taskId: UUID): Promise<TaskCache[]> {
-    const rows = await this.adapter.all<{ task_id: string }>(
-      `SELECT task_id FROM task_relationships
-       WHERE related_task_id = ? AND relationship_type = 'blocks'`,
+    const rows = await this.adapter.all<TaskRow>(
+      this.buildTaskQuery(
+        `INNER JOIN task_relationships tr ON tr.task_id = t.note_id
+         WHERE tr.related_task_id = ? AND tr.relationship_type = 'blocks'`
+      ),
       [taskId]
     );
-
-    const tasks: TaskCache[] = [];
-    for (const row of rows) {
-      const task = await this.getTask(row.task_id);
-      if (task) tasks.push(task);
-    }
-    return tasks;
+    return rows.map((row) => this.mapTaskRow(row));
   }
 
   /**
@@ -1613,18 +1635,14 @@ export class TaskRepository {
    * Get tasks that this task was discovered from
    */
   async getDiscoveredFromTasks(taskId: UUID): Promise<TaskCache[]> {
-    const rows = await this.adapter.all<{ related_task_id: string }>(
-      `SELECT related_task_id FROM task_relationships
-       WHERE task_id = ? AND relationship_type = 'discovered_from'`,
+    const rows = await this.adapter.all<TaskRow>(
+      this.buildTaskQuery(
+        `INNER JOIN task_relationships tr ON tr.related_task_id = t.note_id
+         WHERE tr.task_id = ? AND tr.relationship_type = 'discovered_from'`
+      ),
       [taskId]
     );
-
-    const tasks: TaskCache[] = [];
-    for (const row of rows) {
-      const task = await this.getTask(row.related_task_id);
-      if (task) tasks.push(task);
-    }
-    return tasks;
+    return rows.map((row) => this.mapTaskRow(row));
   }
 
   /**
@@ -1644,11 +1662,13 @@ export class TaskRepository {
 
     const now = Date.now();
 
+    // Batch-check existence of all referenced task IDs
+    const allRelatedIds = [...new Set([...blockers, ...discoveredFrom])];
+    const existingIds = await this.taskIdsExist(allRelatedIds);
+
     // Insert blockers
     for (const blockerId of blockers) {
-      // Verify blocker task exists
-      const blockerTask = await this.getTask(blockerId);
-      if (blockerTask) {
+      if (existingIds.has(blockerId)) {
         await this.adapter.exec(
           `INSERT OR IGNORE INTO task_relationships (task_id, related_task_id, relationship_type, created)
            VALUES (?, ?, 'blocks', ?)`,
@@ -1663,9 +1683,7 @@ export class TaskRepository {
 
     // Insert discoveredFrom
     for (const sourceId of discoveredFrom) {
-      // Verify source task exists
-      const sourceTask = await this.getTask(sourceId);
-      if (sourceTask) {
+      if (existingIds.has(sourceId)) {
         await this.adapter.exec(
           `INSERT OR IGNORE INTO task_relationships (task_id, related_task_id, relationship_type, created)
            VALUES (?, ?, 'discovered_from', ?)`,

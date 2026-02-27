@@ -141,6 +141,10 @@ export class SqliteDatabase implements Database {
     return this.noteRepo.getNote(noteId);
   }
 
+  async getNotes(noteIds: UUID[]): Promise<NoteCache[]> {
+    return this.noteRepo.getNotes(noteIds);
+  }
+
   async getNotesByFolder(folderId: UUID | null, tagFilter?: TagFilter): Promise<NoteCache[]> {
     return this.noteRepo.getNotesByFolder(folderId, tagFilter);
   }

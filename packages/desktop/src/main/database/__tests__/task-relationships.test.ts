@@ -315,6 +315,64 @@ describe('Task Relationships', () => {
     });
   });
 
+  describe('Batch getTasks', () => {
+    it('should fetch multiple tasks in a single call', async () => {
+      const task1 = await createTestTask('Task 1');
+      const task2 = await createTestTask('Task 2');
+      const task3 = await createTestTask('Task 3');
+
+      const tasks = await repository.getTasks([task1.id, task2.id, task3.id]);
+      expect(tasks).toHaveLength(3);
+      expect(tasks.map((t) => t.id).sort()).toEqual([task1.id, task2.id, task3.id].sort());
+    });
+
+    it('should skip non-existent task IDs', async () => {
+      const task1 = await createTestTask('Task 1');
+
+      const tasks = await repository.getTasks([task1.id, 'non-existent' as UUID]);
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]!.id).toBe(task1.id);
+    });
+
+    it('should return empty array for empty input', async () => {
+      const tasks = await repository.getTasks([]);
+      expect(tasks).toHaveLength(0);
+    });
+
+    it('should return full TaskCache objects with all fields', async () => {
+      const task = await createTestTask('Full Task');
+      const tasks = await repository.getTasks([task.id]);
+
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]).toMatchObject({
+        id: task.id,
+        title: 'Full Task',
+        projectId: testProjectId,
+        stateName: expect.any(String),
+        stateColor: expect.any(String),
+        childCount: 0,
+      });
+    });
+  });
+
+  describe('Batch taskIdsExist', () => {
+    it('should return existing task IDs', async () => {
+      const task1 = await createTestTask('Task 1');
+      const task2 = await createTestTask('Task 2');
+
+      const existing = await repository.taskIdsExist([task1.id, task2.id, 'non-existent' as UUID]);
+      expect(existing.size).toBe(2);
+      expect(existing.has(task1.id)).toBe(true);
+      expect(existing.has(task2.id)).toBe(true);
+      expect(existing.has('non-existent')).toBe(false);
+    });
+
+    it('should return empty set for empty input', async () => {
+      const existing = await repository.taskIdsExist([]);
+      expect(existing.size).toBe(0);
+    });
+  });
+
   describe('Ready Tasks Query', () => {
     it('should return tasks without blockers', async () => {
       const task1 = await createTestTask('Task 1');

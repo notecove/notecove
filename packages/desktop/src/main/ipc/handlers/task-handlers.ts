@@ -580,11 +580,9 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
     broadcastToAll('task:updated', { task: movedTask });
 
     // Broadcast updates for child tasks whose parentTaskId was cleared
-    for (const childId of affectedChildIds) {
-      const childTask = await taskRepo.getTask(childId);
-      if (childTask) {
-        broadcastToAll('task:updated', { task: childTask });
-      }
+    const childTasks = await taskRepo.getTasks(affectedChildIds);
+    for (const childTask of childTasks) {
+      broadcastToAll('task:updated', { task: childTask });
     }
 
     return movedTask;
