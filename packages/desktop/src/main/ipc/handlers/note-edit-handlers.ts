@@ -9,17 +9,14 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { safeBroadcast } from '../../safe-broadcast';
 import * as Y from 'yjs';
 import type { HandlerContext } from './types';
-import type { UUID } from '@notecove/shared';
 import {
-  extractTags,
-  extractLinks,
-  extractTaskLinks,
   extractSnippet,
   resolveLinks,
   MediaStorage,
   generateBase32Id,
   SyncDirectoryStructure,
 } from '@notecove/shared';
+import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { parseMediaRef, createMediaRef } from './media-handlers';
 
@@ -676,78 +673,7 @@ function handleUpdateTitle(ctx: HandlerContext) {
     // Extract and update tags if content was provided
     if (contentText !== undefined) {
       try {
-        const tags = extractTags(contentText);
-        console.log(`[IPC] Extracted ${tags.length} tags from note ${noteId}:`, tags);
-
-        const existingTags = await database.getTagsForNote(noteId);
-        const existingTagsMap = new Map(existingTags.map((t) => [t.name.toLowerCase(), t]));
-        const newTagNames = new Set(tags);
-
-        const tagsToRemove = existingTags.filter((tag) => !newTagNames.has(tag.name.toLowerCase()));
-        const tagsToAdd = tags.filter((tagName) => !existingTagsMap.has(tagName));
-
-        for (const tag of tagsToRemove) {
-          console.log(`[IPC] Removing tag ${tag.name} from note ${noteId}`);
-          await database.removeTagFromNote(noteId, tag.id);
-        }
-
-        for (const tagName of tagsToAdd) {
-          let tag = await database.getTagByName(tagName);
-          if (!tag) {
-            console.log(`[IPC] Creating new tag: ${tagName}`);
-            tag = await database.createTag(tagName);
-          }
-          console.log(`[IPC] Adding tag ${tag.name} to note ${noteId}`);
-          await database.addTagToNote(noteId, tag.id);
-        }
-
-        console.log(`[IPC] Tags updated successfully for note ${noteId}`);
-
-        // Extract and update inter-note links
-        const links = extractLinks(contentText);
-        console.log(`[IPC] Extracted ${links.length} inter-note links from note ${noteId}`);
-
-        const existingLinks: UUID[] = await database.getLinksFromNote(noteId);
-        const existingLinksSet = new Set<UUID>(existingLinks);
-        const newLinksSet = new Set<UUID>(links);
-
-        const linksToRemove: UUID[] = existingLinks.filter((linkId) => !newLinksSet.has(linkId));
-        const linksToAdd: UUID[] = links.filter((linkId) => !existingLinksSet.has(linkId));
-
-        for (const linkId of linksToRemove) {
-          console.log(`[IPC] Removing link ${noteId} -> ${linkId}`);
-          await database.removeLink(noteId, linkId);
-        }
-
-        for (const linkId of linksToAdd) {
-          console.log(`[IPC] Adding link ${noteId} -> ${linkId}`);
-          await database.addLink(noteId, linkId);
-        }
-
-        console.log(`[IPC] Links updated successfully for note ${noteId}`);
-
-        // Verify links were stored
-        const verifyLinks = await database.getLinksFromNote(noteId);
-        console.log(
-          `[IPC] Verification: Note ${noteId} now has ${verifyLinks.length} outgoing links:`,
-          verifyLinks
-        );
-
-        // Extract and update task links
-        const taskLinks = extractTaskLinks(contentText);
-        const existingTaskLinks: UUID[] = await database.getTaskLinksFromNote(noteId);
-        const existingTaskLinksSet = new Set<UUID>(existingTaskLinks);
-        const newTaskLinksSet = new Set<UUID>(taskLinks);
-
-        const taskLinksToRemove = existingTaskLinks.filter((id) => !newTaskLinksSet.has(id));
-        const taskLinksToAdd = taskLinks.filter((id) => !existingTaskLinksSet.has(id));
-
-        for (const taskId of taskLinksToRemove) {
-          await database.removeTaskLink(noteId, taskId);
-        }
-        for (const taskId of taskLinksToAdd) {
-          await database.addTaskLink(noteId, taskId);
-        }
+        await syncNoteIndexes(database, noteId, contentText);
       } catch (err) {
         console.error(`[IPC] Failed to update tags/links for note ${noteId}:`, err);
       }

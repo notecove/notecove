@@ -1,6 +1,6 @@
 # Review Fixes — Implementation Plan
 
-**Overall Progress:** `67%`
+**Overall Progress:** `100%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -45,11 +45,12 @@
 
 ## Phase 3 — Tag/Link Extraction Consolidation
 
-**Progress:** `0%` | **Details:** [PLAN-PHASE-3.md](./PLAN-PHASE-3.md)
+**Progress:** `100%` | **Details:** [PLAN-PHASE-3.md](./PLAN-PHASE-3.md)
 
-- [ ] 🟥 Extract `syncNoteIndexes` utility function
-- [ ] 🟥 Write tests for `syncNoteIndexes`
-- [ ] 🟥 Refactor note-handlers.ts to use `syncNoteIndexes`
-- [ ] 🟥 Refactor note-edit-handlers.ts to use `syncNoteIndexes`
-- [ ] 🟥 Refactor sd-watcher-callbacks.ts (both new + update paths) to use `syncNoteIndexes`
-- [ ] 🟥 Fix missing tag extraction in sd-watcher-callbacks sites
+- [x] 🟩 Extract `syncNoteIndexes` utility function
+- [x] 🟩 Write tests for `syncNoteIndexes` (11 tests)
+- [x] 🟩 Refactor note-handlers.ts to use `syncNoteIndexes`
+- [x] 🟩 Refactor note-edit-handlers.ts to use `syncNoteIndexes`
+- [x] 🟩 Refactor sd-watcher-callbacks.ts (both new + update paths) to use `syncNoteIndexes`
+- [x] 🟩 Fix missing tag extraction in sd-watcher-callbacks sites
+- [x] 🟩 Refactor sd-watcher-helpers.ts to use `syncNoteIndexes`

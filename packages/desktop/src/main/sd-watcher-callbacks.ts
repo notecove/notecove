@@ -17,15 +17,13 @@ import {
   extractTitleFromDoc,
   extractTextAndSnippet,
   extractSnippet,
-  extractLinks,
-  extractTaskLinks,
   resolveLinks,
   getShardedPath,
   type ActivitySyncCallbacks,
   type ActivityItemType,
   type DeletionSyncCallbacks,
-  type UUID,
 } from '@notecove/shared';
+import { syncNoteIndexes } from './sync-note-indexes.js';
 import type { CRDTManager } from './crdt';
 import { getSyncMetrics } from './telemetry/sync-metrics';
 
@@ -161,27 +159,11 @@ export function createActivitySyncCallbacks(
             contentText,
           });
 
-          // Extract and store inter-note links from content
+          // Sync tags, links, and task links to DB (also fixes missing tag extraction)
           try {
-            const links = extractLinks(contentText);
-            console.log(
-              `[ActivitySync] Extracted ${links.length} inter-note links from new note ${noteId}`
-            );
-
-            for (const linkId of links) {
-              console.log(`[ActivitySync] Adding link ${noteId} -> ${linkId}`);
-              await database.addLink(noteId, linkId);
-            }
-
-            console.log(`[ActivitySync] Links stored successfully for new note ${noteId}`);
-
-            // Store task links
-            const taskLinks = extractTaskLinks(contentText);
-            for (const taskId of taskLinks) {
-              await database.addTaskLink(noteId, taskId);
-            }
+            await syncNoteIndexes(database, noteId, contentText);
           } catch (err) {
-            console.error(`[ActivitySync] Failed to store links for new note ${noteId}:`, err);
+            console.error(`[ActivitySync] Failed to sync indexes for new note ${noteId}:`, err);
           }
 
           // Broadcast to all windows
@@ -331,51 +313,11 @@ export function createActivitySyncCallbacks(
               console.log(`[ActivitySync] Backlink re-indexing complete for note ${noteId}`);
             }
 
-            // Extract and update inter-note links from content
+            // Sync tags, links, and task links to DB (also fixes missing tag extraction)
             try {
-              const links = extractLinks(contentText);
-              console.log(
-                `[ActivitySync] Extracted ${links.length} inter-note links from note ${noteId}`
-              );
-
-              const existingLinks: UUID[] = await database.getLinksFromNote(noteId);
-              const existingLinksSet = new Set<UUID>(existingLinks);
-              const newLinksSet = new Set<UUID>(links);
-
-              const linksToRemove: UUID[] = existingLinks.filter(
-                (linkId) => !newLinksSet.has(linkId)
-              );
-              const linksToAdd: UUID[] = links.filter((linkId) => !existingLinksSet.has(linkId));
-
-              for (const linkId of linksToRemove) {
-                console.log(`[ActivitySync] Removing link ${noteId} -> ${linkId}`);
-                await database.removeLink(noteId, linkId);
-              }
-
-              for (const linkId of linksToAdd) {
-                console.log(`[ActivitySync] Adding link ${noteId} -> ${linkId}`);
-                await database.addLink(noteId, linkId);
-              }
-
-              console.log(`[ActivitySync] Links updated successfully for note ${noteId}`);
-
-              // Extract and update task links
-              const taskLinks = extractTaskLinks(contentText);
-              const existingTaskLinks: UUID[] = await database.getTaskLinksFromNote(noteId);
-              const existingTaskLinksSet = new Set<UUID>(existingTaskLinks);
-              const newTaskLinksSet = new Set<UUID>(taskLinks);
-
-              const taskLinksToRemove = existingTaskLinks.filter((id) => !newTaskLinksSet.has(id));
-              const taskLinksToAdd = taskLinks.filter((id) => !existingTaskLinksSet.has(id));
-
-              for (const taskId of taskLinksToRemove) {
-                await database.removeTaskLink(noteId, taskId);
-              }
-              for (const taskId of taskLinksToAdd) {
-                await database.addTaskLink(noteId, taskId);
-              }
+              await syncNoteIndexes(database, noteId, contentText);
             } catch (err) {
-              console.error(`[ActivitySync] Failed to update links for note ${noteId}:`, err);
+              console.error(`[ActivitySync] Failed to sync indexes for note ${noteId}:`, err);
             }
 
             // Broadcast title update to all windows (include modified for list reordering)
