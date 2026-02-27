@@ -183,7 +183,13 @@ export class TaskStorageManager {
    * Finalize all log writers (write termination sentinels).
    * Call this when shutting down or switching tasks.
    */
+  async drainWriteQueues(): Promise<void> {
+    await Promise.allSettled(this.writeQueues.values());
+  }
+
   async finalize(): Promise<void> {
+    await this.drainWriteQueues();
+    this.writeQueues.clear();
     await finalizeWriters(this.logWriters);
   }
 }

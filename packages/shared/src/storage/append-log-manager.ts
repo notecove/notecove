@@ -729,6 +729,31 @@ export class AppendLogManager {
   }
 
   /**
+   * Drain all pending write queues across all storage managers without finalizing.
+   * Useful for test cleanup where you need writes to settle but don't want to
+   * prevent future writes (which finalize/shutdown does).
+   */
+  async drainWriteQueues(): Promise<void> {
+    const drains: Promise<void>[] = [];
+    for (const manager of this.noteManagers.values()) {
+      drains.push(manager.drainWriteQueues());
+    }
+    for (const manager of this.taskManagers.values()) {
+      drains.push(manager.drainWriteQueues());
+    }
+    for (const manager of this.folderManagers.values()) {
+      drains.push(manager.drainWriteQueues());
+    }
+    for (const manager of this.projectsManagers.values()) {
+      drains.push(manager.drainWriteQueues());
+    }
+    for (const manager of this.smartFolderManagers.values()) {
+      drains.push(manager.drainWriteQueues());
+    }
+    await Promise.allSettled(drains);
+  }
+
+  /**
    * Shutdown the manager, finalizing all log writers.
    */
   async shutdown(): Promise<void> {

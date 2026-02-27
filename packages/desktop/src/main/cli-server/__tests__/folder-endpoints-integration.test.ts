@@ -76,10 +76,13 @@ describe('Folder Endpoints Integration (Phase 9.3)', () => {
 
   afterEach(async () => {
     try {
-      // Allow fire-and-forget CRDT update handlers to settle before cleanup.
-      // The folder-operations.ts doc.on('update') handler is async fire-and-forget,
-      // so we need a brief drain to avoid EINVAL/ENOENT when the temp dir is removed.
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Destroy CRDT manager first — this calls Y.Doc.destroy() on loaded folder trees,
+      // which removes update event listeners and prevents new fire-and-forget writes.
+      crdtManager.destroy();
+      // Wait for any in-flight write queue promises to settle before removing temp dirs.
+      // We intentionally do NOT call storageManager.shutdown() (which finalizes writers)
+      // because fire-and-forget handlers may still reference the writers after drain.
+      await storageManager.drainWriteQueues();
       await database.close();
       await rm(testDir, { recursive: true, force: true });
     } catch {

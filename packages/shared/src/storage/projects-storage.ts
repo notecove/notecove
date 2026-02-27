@@ -180,7 +180,13 @@ export class ProjectsStorage {
   /**
    * Finalize all log writers.
    */
+  async drainWriteQueues(): Promise<void> {
+    await Promise.allSettled(this.writeQueues.values());
+  }
+
   async finalize(): Promise<void> {
+    await this.drainWriteQueues();
+    this.writeQueues.clear();
     await finalizeWriters(this.logWriters);
   }
 }

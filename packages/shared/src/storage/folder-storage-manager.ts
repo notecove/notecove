@@ -168,9 +168,20 @@ export class FolderStorageManager {
   }
 
   /**
-   * Finalize all log writers.
+   * Drain pending write queues without finalizing writers.
+   * Useful for test cleanup where you need writes to settle but don't want to
+   * prevent future writes (which finalize does).
+   */
+  async drainWriteQueues(): Promise<void> {
+    await Promise.allSettled(this.writeQueues.values());
+  }
+
+  /**
+   * Finalize: drain pending write queues, then finalize all log writers.
    */
   async finalize(): Promise<void> {
+    await this.drainWriteQueues();
+    this.writeQueues.clear();
     await finalizeWriters(this.logWriters);
   }
 }

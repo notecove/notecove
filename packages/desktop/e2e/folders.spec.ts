@@ -459,7 +459,7 @@ test.describe('Folder Drag & Drop UI', () => {
     await expect(page.locator('text=All Notes/Tasks').first()).toBeVisible();
     await expect(page.locator('text=Recently Deleted').first()).toBeVisible();
 
-    // Verify folder panel header is visible
+    // Verify folder panel header is visible (exact match to avoid matching "Smart Folders")
     const folderPanelHeader = page.locator('#left-panel h6:text-is("Folders")');
     await expect(folderPanelHeader).toBeVisible();
   });
