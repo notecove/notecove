@@ -186,7 +186,7 @@ export function applyMultipleLogFiles(
         totalApplied += applied;
       } else {
         // Apply without tracking
-        const applied = applyLogFile(noteId, logFile.base64);
+        const applied = applyLogFile(noteId, logFile.base64); // adr-lint-ignore: use-tracking-log-apply
         totalApplied += applied;
       }
     } catch (error) {

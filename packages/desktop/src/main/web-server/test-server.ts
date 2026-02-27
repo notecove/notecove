@@ -17,7 +17,7 @@ import { setRouteContext, ServiceHandlers } from './routes/context';
  */
 function createMockYjsState(content: string): Uint8Array {
   const doc = new Y.Doc();
-  const xmlFragment = doc.getXmlFragment('default');
+  const xmlFragment = doc.getXmlFragment('content');
   const paragraph = new Y.XmlElement('paragraph');
   paragraph.insert(0, [new Y.XmlText(content)]);
   xmlFragment.insert(0, [paragraph]);
@@ -115,7 +115,7 @@ const mockServices: ServiceHandlers = {
     }
     // Return empty doc state for unknown notes
     const emptyDoc = new Y.Doc();
-    emptyDoc.getXmlFragment('default'); // Initialize the fragment
+    emptyDoc.getXmlFragment('content'); // Initialize the fragment
     return Y.encodeStateAsUpdate(emptyDoc);
   },
   noteApplyUpdate: async () => {

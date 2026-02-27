@@ -21,6 +21,7 @@ const checks = [
   },
   { name: 'Format Check', cmd: 'pnpm format' },
   { name: 'Lint', cmd: 'pnpm lint' },
+  { name: 'ADR Rules Lint', cmd: 'node tools/lint-adr-rules.js' },
   { name: 'Type Check', cmd: 'pnpm typecheck' },
   { name: 'Build', cmd: 'pnpm build' },
   {
