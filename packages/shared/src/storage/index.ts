@@ -70,13 +70,17 @@ export {
   type SnapshotRetentionPolicy,
 } from './snapshot-cleanup.js';
 export {
+  type VectorClock as StorageVectorClock,
+  type SaveUpdateResult,
+  type LogCompressionOptions,
+  type CRDTLogPaths,
+} from './storage-types.js';
+export {
   NoteStorageManager,
   type VectorClock as NoteVectorClock,
   type NoteLogPaths,
   type LoadNoteResult,
-  type SaveUpdateResult,
   type NoteSyncStateDb,
-  type LogCompressionOptions,
 } from './note-storage-manager.js';
 export {
   FolderStorageManager,

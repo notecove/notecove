@@ -7,20 +7,21 @@
  * @see STORAGE-FORMAT-DESIGN.md for specification
  */
 
-import * as Y from 'yjs';
-import { LogWriter } from './log-writer.js';
-import { LogReader } from './log-reader.js';
-import { SnapshotReader } from './snapshot-reader.js';
+import type { LogWriter } from './log-writer.js';
 import type { FileSystemAdapter } from './types.js';
 import type { NoteSyncState } from '../database/schema.js';
+import type { LogCompressionOptions, VectorClock, SaveUpdateResult } from './storage-types.js';
+import {
+  loadFromDisk,
+  loadFromCache,
+  createLogWriter,
+  initializeSequence,
+  saveUpdateQueued,
+  finalizeWriters,
+} from './crdt-storage-engine.js';
 
-/** Options for log compression/decompression */
-export interface LogCompressionOptions {
-  /** Compress data using zstd. Used to compress old log files on rotation. */
-  compress?: (data: Uint8Array) => Promise<Uint8Array>;
-  /** Decompress data using zstd. Used to read compressed .crdtlog.zst files. */
-  decompress?: (data: Uint8Array) => Promise<Uint8Array>;
-}
+// Re-export shared types for backward compatibility
+export type { LogCompressionOptions, VectorClock, SaveUpdateResult } from './storage-types.js';
 
 /** Paths needed for note storage operations */
 export interface NoteLogPaths {
@@ -28,26 +29,10 @@ export interface NoteLogPaths {
   snapshots: string;
 }
 
-/** Vector clock format stored in DB */
-export interface VectorClock {
-  [instanceId: string]: {
-    sequence: number;
-    offset: number;
-    file: string;
-  };
-}
-
 /** Result of loading a note */
 export interface LoadNoteResult {
-  doc: Y.Doc;
+  doc: import('yjs').Doc;
   vectorClock: VectorClock;
-}
-
-/** Result of saving an update */
-export interface SaveUpdateResult {
-  sequence: number;
-  offset: number;
-  file: string;
 }
 
 /** Database operations needed by NoteStorageManager */
@@ -64,7 +49,6 @@ export class NoteStorageManager {
   private readonly compressionOptions: LogCompressionOptions | undefined;
   private readonly logWriters: Map<string, LogWriter> = new Map();
   private readonly sequences: Map<string, number> = new Map();
-  // Write queues to serialize writes per note and prevent out-of-order records
   private readonly writeQueues: Map<string, Promise<SaveUpdateResult>> = new Map();
 
   constructor(
@@ -84,46 +68,19 @@ export class NoteStorageManager {
   /**
    * Load a note from storage (snapshots + logs).
    * This is the full load path - reads all files.
-   *
-   * Algorithm:
-   * 1. Find best snapshot (most recent complete)
-   * 2. Load snapshot state and vector clock
-   * 3. Find all log files
-   * 4. Apply log records not covered by snapshot vector clock
-   * 5. Initialize our sequence counter from vector clock
-   * 6. Return merged doc and updated vector clock
    */
   async loadNote(sdId: string, noteId: string, paths: NoteLogPaths): Promise<LoadNoteResult> {
-    const doc = new Y.Doc();
-    const vectorClock: VectorClock = {};
+    const result = await loadFromDisk({
+      snapshotsDir: paths.snapshots,
+      logsDir: paths.logs,
+      fs: this.fs,
+      compressionOptions: this.compressionOptions,
+      logTag: 'NoteStorageManager',
+    });
 
-    // Step 1: Try to load from snapshot
-    const bestSnapshot = await SnapshotReader.findBestSnapshot(paths.snapshots, this.fs);
+    initializeSequence(this.instanceId, `${sdId}:${noteId}`, result.vectorClock, this.sequences);
 
-    if (bestSnapshot) {
-      const snapshot = await SnapshotReader.readSnapshot(bestSnapshot.path, this.fs);
-
-      // Apply snapshot state to doc
-      Y.applyUpdate(doc, snapshot.documentState);
-
-      // Build vector clock from snapshot
-      for (const entry of snapshot.vectorClock) {
-        vectorClock[entry.instanceId] = {
-          sequence: entry.sequence,
-          offset: entry.offset,
-          file: entry.filename,
-        };
-      }
-    }
-
-    // Step 2: Apply log records not covered by snapshot
-    await this.applyLogRecords(doc, vectorClock, paths.logs);
-
-    // Step 3: Initialize our sequence counter from the vector clock
-    // This ensures we continue from where we left off after app restart
-    this.initializeSequenceFromVectorClock(sdId, noteId, vectorClock);
-
-    return { doc, vectorClock };
+    return result;
   }
 
   /**
@@ -137,27 +94,24 @@ export class NoteStorageManager {
     noteId: string,
     paths: NoteLogPaths
   ): Promise<LoadNoteResult | null> {
-    // Try to get cached state from DB
     const cached = await this.db.getNoteSyncState(noteId, sdId);
 
     if (!cached) {
       return null;
     }
 
-    const doc = new Y.Doc();
-    const vectorClock: VectorClock = JSON.parse(cached.vectorClock) as VectorClock;
+    const result = await loadFromCache({
+      cachedDocumentState: cached.documentState,
+      cachedVectorClockJson: cached.vectorClock,
+      logsDir: paths.logs,
+      fs: this.fs,
+      compressionOptions: this.compressionOptions,
+      logTag: 'NoteStorageManager',
+    });
 
-    // Apply cached state
-    Y.applyUpdate(doc, cached.documentState);
+    initializeSequence(this.instanceId, `${sdId}:${noteId}`, result.vectorClock, this.sequences);
 
-    // Apply any new log records since cache
-    await this.applyLogRecords(doc, vectorClock, paths.logs);
-
-    // Initialize our sequence counter from the vector clock
-    // This ensures we continue from where we left off after app restart
-    this.initializeSequenceFromVectorClock(sdId, noteId, vectorClock);
-
-    return { doc, vectorClock };
+    return result;
   }
 
   /**
@@ -173,40 +127,17 @@ export class NoteStorageManager {
     paths: NoteLogPaths,
     update: Uint8Array
   ): Promise<SaveUpdateResult> {
-    const queueKey = `${sdId}:${noteId}`;
+    const key = `${sdId}:${noteId}`;
+    const writer = this.getLogWriter(noteId, paths);
 
-    // Chain this write after any pending writes for this note
-    const previousWrite = this.writeQueues.get(queueKey) ?? Promise.resolve({} as SaveUpdateResult);
-
-    const writePromise = previousWrite.then(async () => {
-      const writer = this.getLogWriter(noteId, paths);
-
-      // Get next sequence number
-      const seqKey = `${sdId}:${noteId}`;
-      const sequence = (this.sequences.get(seqKey) || 0) + 1;
-      this.sequences.set(seqKey, sequence);
-
-      const timestamp = Date.now();
-      const result = await writer.appendRecord(timestamp, sequence, update);
-
-      return {
-        sequence,
-        offset: result.offset,
-        file: result.file,
-      };
+    return saveUpdateQueued({
+      queueKey: key,
+      seqKey: key,
+      writer,
+      update,
+      sequences: this.sequences,
+      writeQueues: this.writeQueues,
     });
-
-    // Store this write as the new tail of the queue
-    this.writeQueues.set(queueKey, writePromise);
-
-    // Clean up the queue entry after completion to prevent memory leak
-    void writePromise.finally(() => {
-      if (this.writeQueues.get(queueKey) === writePromise) {
-        this.writeQueues.delete(queueKey);
-      }
-    });
-
-    return writePromise;
   }
 
   /**
@@ -236,33 +167,14 @@ export class NoteStorageManager {
       return existing;
     }
 
-    const compress = this.compressionOptions?.compress;
-    const writer = new LogWriter(
-      paths.logs,
-      this.profileId,
-      this.instanceId,
-      this.fs,
-      compress
-        ? {
-            onRotate: async (oldFilePath) => {
-              if (oldFilePath) {
-                try {
-                  const data = await this.fs.readFile(oldFilePath);
-                  const compressed = await compress(data);
-                  const compressedPath = oldFilePath + '.zst';
-                  await this.fs.writeFile(compressedPath, compressed);
-                  await this.fs.deleteFile(oldFilePath);
-                  console.log(
-                    `[NoteStorageManager] Compressed ${oldFilePath} -> ${compressedPath}`
-                  );
-                } catch (error) {
-                  console.warn(`[NoteStorageManager] Failed to compress ${oldFilePath}:`, error);
-                }
-              }
-            },
-          }
-        : undefined
-    );
+    const writer = createLogWriter({
+      logsDir: paths.logs,
+      profileId: this.profileId,
+      instanceId: this.instanceId,
+      fs: this.fs,
+      compressionOptions: this.compressionOptions,
+      logTag: 'NoteStorageManager',
+    });
     this.logWriters.set(noteId, writer);
     return writer;
   }
@@ -272,113 +184,6 @@ export class NoteStorageManager {
    * Call this when shutting down or switching notes.
    */
   async finalize(): Promise<void> {
-    const writers = Array.from(this.logWriters.values());
-    await Promise.all(writers.map((w) => w.finalize()));
-    this.logWriters.clear();
-  }
-
-  /**
-   * Initialize the sequence counter for a note from its vector clock.
-   *
-   * When this instance restarts and loads an existing note, the vector clock
-   * shows the last sequence number we wrote. We must continue from there,
-   * not start from 1, to avoid sequence violations in the CRDT system.
-   *
-   * This is critical when using stable instanceIds (like profile IDs) that
-   * persist across app restarts.
-   */
-  private initializeSequenceFromVectorClock(
-    sdId: string,
-    noteId: string,
-    vectorClock: VectorClock
-  ): void {
-    const ourEntry = vectorClock[this.instanceId];
-    if (ourEntry) {
-      const seqKey = `${sdId}:${noteId}`;
-      const currentSeq = this.sequences.get(seqKey) || 0;
-      // Only update if the loaded sequence is higher
-      if (ourEntry.sequence > currentSeq) {
-        this.sequences.set(seqKey, ourEntry.sequence);
-      }
-    }
-  }
-
-  /**
-   * Apply log records not covered by the vector clock to the document.
-   * Updates vectorClock in place.
-   */
-  private async applyLogRecords(
-    doc: Y.Doc,
-    vectorClock: VectorClock,
-    logsDir: string
-  ): Promise<void> {
-    const logFiles = await LogReader.listLogFiles(logsDir, this.fs);
-
-    for (const logFile of logFiles) {
-      const existingEntry = vectorClock[logFile.instanceId];
-
-      let startOffset: number | undefined;
-      let startSequence = 0;
-
-      if (existingEntry && existingEntry.file === logFile.filename) {
-        startOffset = existingEntry.offset;
-        startSequence = existingEntry.sequence;
-      } else if (existingEntry) {
-        if (logFile.filename <= existingEntry.file) {
-          continue;
-        }
-        startOffset = undefined;
-        startSequence = 0;
-      }
-
-      let maxSequence = startSequence;
-      let lastOffset = startOffset || 0;
-
-      try {
-        const decompressOpt = this.compressionOptions?.decompress;
-        for await (const record of LogReader.readRecords(
-          logFile.path,
-          this.fs,
-          startOffset,
-          decompressOpt ? { decompress: decompressOpt } : undefined
-        )) {
-          if (record.sequence <= startSequence) {
-            continue;
-          }
-
-          Y.applyUpdate(doc, record.data);
-
-          if (record.sequence > maxSequence) {
-            maxSequence = record.sequence;
-          }
-          lastOffset = record.offset + record.bytesRead;
-        }
-      } catch (error) {
-        // Log file may be truncated (e.g., cloud sync in progress)
-        // Throw the error so ActivitySync can retry with exponential backoff
-        const errorMessage = (error as Error).message || '';
-        if (
-          errorMessage.includes('Truncated record') ||
-          errorMessage.includes('Truncated header')
-        ) {
-          console.warn(
-            `[NoteStorageManager] Truncated log file ${logFile.filename} (cloud sync in progress), will retry:`,
-            errorMessage
-          );
-          throw error; // Throw to trigger retry in ActivitySync
-        }
-        // For other errors, log and continue with what we got
-        console.warn(`[NoteStorageManager] Error reading log file ${logFile.filename}:`, error);
-      }
-
-      // Update vector clock if we read any new records
-      if (maxSequence > startSequence) {
-        vectorClock[logFile.instanceId] = {
-          sequence: maxSequence,
-          offset: lastOffset,
-          file: logFile.filename,
-        };
-      }
-    }
+    await finalizeWriters(this.logWriters);
   }
 }

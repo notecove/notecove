@@ -283,6 +283,9 @@ export class LogWriter {
    * (Uses . as delimiter since profileId/instanceId can contain underscores in base64url)
    */
   private async createNewFile(): Promise<void> {
+    // Ensure log directory exists (may not yet for first write after SD registration)
+    await this.fs.mkdir(this.logDir);
+
     const timestamp = await this.getUniqueTimestamp();
     const filename = `${this.profileId}.${this.instanceId}.${timestamp}.crdtlog`;
     this.currentFile = this.fs.joinPath(this.logDir, filename);

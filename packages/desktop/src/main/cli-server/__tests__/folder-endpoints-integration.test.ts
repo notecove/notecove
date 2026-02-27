@@ -76,6 +76,10 @@ describe('Folder Endpoints Integration (Phase 9.3)', () => {
 
   afterEach(async () => {
     try {
+      // Allow fire-and-forget CRDT update handlers to settle before cleanup.
+      // The folder-operations.ts doc.on('update') handler is async fire-and-forget,
+      // so we need a brief drain to avoid EINVAL/ENOENT when the temp dir is removed.
+      await new Promise((resolve) => setTimeout(resolve, 100));
       await database.close();
       await rm(testDir, { recursive: true, force: true });
     } catch {

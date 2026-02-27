@@ -8,29 +8,21 @@
  */
 
 import * as Y from 'yjs';
-import { LogWriter } from './log-writer.js';
-import { LogReader } from './log-reader.js';
-import { SnapshotReader } from './snapshot-reader.js';
-// VectorClockEntry used for snapshot format
+import type { LogWriter } from './log-writer.js';
 import type { FileSystemAdapter } from './types.js';
 import type { FolderSyncState } from '../database/schema.js';
+import type { LogCompressionOptions, VectorClock, SaveUpdateResult } from './storage-types.js';
+import {
+  loadFromDisk,
+  loadFromCache,
+  createLogWriter,
+  initializeSequence,
+  saveUpdateQueued,
+  finalizeWriters,
+} from './crdt-storage-engine.js';
 
-/** Options for log compression/decompression */
-export interface LogCompressionOptions {
-  /** Compress data using zstd. Used to compress old log files on rotation. */
-  compress?: (data: Uint8Array) => Promise<Uint8Array>;
-  /** Decompress data using zstd. Used to read compressed .crdtlog.zst files. */
-  decompress?: (data: Uint8Array) => Promise<Uint8Array>;
-}
-
-/** Vector clock format stored in DB */
-export interface VectorClock {
-  [instanceId: string]: {
-    sequence: number;
-    offset: number;
-    file: string;
-  };
-}
+// Re-export shared types for backward compatibility
+export type { LogCompressionOptions, VectorClock, SaveUpdateResult } from './storage-types.js';
 
 /** Folder tree paths */
 export interface FolderPaths {
@@ -42,13 +34,6 @@ export interface FolderPaths {
 export interface LoadFolderTreeResult {
   doc: Y.Doc;
   vectorClock: VectorClock;
-}
-
-/** Result of saving an update */
-export interface SaveUpdateResult {
-  sequence: number;
-  offset: number;
-  file: string;
 }
 
 /** Database operations needed by FolderStorageManager */
@@ -65,6 +50,7 @@ export class FolderStorageManager {
   private readonly compressionOptions: LogCompressionOptions | undefined;
   private readonly logWriters: Map<string, LogWriter> = new Map();
   private readonly sequences: Map<string, number> = new Map();
+  private readonly writeQueues: Map<string, Promise<SaveUpdateResult>> = new Map();
 
   constructor(
     fs: FileSystemAdapter,
@@ -85,35 +71,17 @@ export class FolderStorageManager {
    * This is the full load path - reads all files.
    */
   async loadFolderTree(sdId: string, paths: FolderPaths): Promise<LoadFolderTreeResult> {
-    const doc = new Y.Doc();
-    const vectorClock: VectorClock = {};
+    const result = await loadFromDisk({
+      snapshotsDir: paths.snapshots,
+      logsDir: paths.logs,
+      fs: this.fs,
+      compressionOptions: this.compressionOptions,
+      logTag: 'FolderStorageManager',
+    });
 
-    // Try to load from snapshot
-    const bestSnapshot = await SnapshotReader.findBestSnapshot(paths.snapshots, this.fs);
+    initializeSequence(this.instanceId, sdId, result.vectorClock, this.sequences);
 
-    if (bestSnapshot) {
-      const snapshot = await SnapshotReader.readSnapshot(bestSnapshot.path, this.fs);
-
-      // Apply snapshot state
-      Y.applyUpdate(doc, snapshot.documentState);
-
-      // Build vector clock from snapshot
-      for (const entry of snapshot.vectorClock) {
-        vectorClock[entry.instanceId] = {
-          sequence: entry.sequence,
-          offset: entry.offset,
-          file: entry.filename,
-        };
-      }
-    }
-
-    // Apply log records not covered by snapshot
-    await this.applyLogRecords(doc, vectorClock, paths.logs);
-
-    // Initialize our sequence counter from the vector clock
-    this.initializeSequenceFromVectorClock(sdId, vectorClock);
-
-    return { doc, vectorClock };
+    return result;
   }
 
   /**
@@ -130,19 +98,18 @@ export class FolderStorageManager {
       return null;
     }
 
-    const doc = new Y.Doc();
-    const vectorClock: VectorClock = JSON.parse(cached.vectorClock) as VectorClock;
+    const result = await loadFromCache({
+      cachedDocumentState: cached.documentState,
+      cachedVectorClockJson: cached.vectorClock,
+      logsDir: paths.logs,
+      fs: this.fs,
+      compressionOptions: this.compressionOptions,
+      logTag: 'FolderStorageManager',
+    });
 
-    // Apply cached state
-    Y.applyUpdate(doc, cached.documentState);
+    initializeSequence(this.instanceId, sdId, result.vectorClock, this.sequences);
 
-    // Apply any new log records since cache
-    await this.applyLogRecords(doc, vectorClock, paths.logs);
-
-    // Initialize our sequence counter from the vector clock
-    this.initializeSequenceFromVectorClock(sdId, vectorClock);
-
-    return { doc, vectorClock };
+    return result;
   }
 
   /**
@@ -155,18 +122,14 @@ export class FolderStorageManager {
   ): Promise<SaveUpdateResult> {
     const writer = this.getLogWriter(sdId, paths);
 
-    // Get next sequence number
-    const sequence = (this.sequences.get(sdId) || 0) + 1;
-    this.sequences.set(sdId, sequence);
-
-    const timestamp = Date.now();
-    const result = await writer.appendRecord(timestamp, sequence, update);
-
-    return {
-      sequence,
-      offset: result.offset,
-      file: result.file,
-    };
+    return saveUpdateQueued({
+      queueKey: sdId,
+      seqKey: sdId,
+      writer,
+      update,
+      sequences: this.sequences,
+      writeQueues: this.writeQueues,
+    });
   }
 
   /**
@@ -192,33 +155,14 @@ export class FolderStorageManager {
       return existing;
     }
 
-    const compress = this.compressionOptions?.compress;
-    const writer = new LogWriter(
-      paths.logs,
-      this.profileId,
-      this.instanceId,
-      this.fs,
-      compress
-        ? {
-            onRotate: async (oldFilePath) => {
-              if (oldFilePath) {
-                try {
-                  const data = await this.fs.readFile(oldFilePath);
-                  const compressed = await compress(data);
-                  const compressedPath = oldFilePath + '.zst';
-                  await this.fs.writeFile(compressedPath, compressed);
-                  await this.fs.deleteFile(oldFilePath);
-                  console.log(
-                    `[FolderStorageManager] Compressed ${oldFilePath} -> ${compressedPath}`
-                  );
-                } catch (error) {
-                  console.warn(`[FolderStorageManager] Failed to compress ${oldFilePath}:`, error);
-                }
-              }
-            },
-          }
-        : undefined
-    );
+    const writer = createLogWriter({
+      logsDir: paths.logs,
+      profileId: this.profileId,
+      instanceId: this.instanceId,
+      fs: this.fs,
+      compressionOptions: this.compressionOptions,
+      logTag: 'FolderStorageManager',
+    });
     this.logWriters.set(sdId, writer);
     return writer;
   }
@@ -227,103 +171,6 @@ export class FolderStorageManager {
    * Finalize all log writers.
    */
   async finalize(): Promise<void> {
-    const writers = Array.from(this.logWriters.values());
-    await Promise.all(writers.map((w) => w.finalize()));
-    this.logWriters.clear();
-  }
-
-  /**
-   * Initialize the sequence counter for a folder tree from its vector clock.
-   *
-   * When this instance restarts and loads an existing folder tree, the vector clock
-   * shows the last sequence number we wrote. We must continue from there,
-   * not start from 1, to avoid sequence violations in the CRDT system.
-   */
-  private initializeSequenceFromVectorClock(sdId: string, vectorClock: VectorClock): void {
-    const ourEntry = vectorClock[this.instanceId];
-    if (ourEntry) {
-      const currentSeq = this.sequences.get(sdId) || 0;
-      // Only update if the loaded sequence is higher
-      if (ourEntry.sequence > currentSeq) {
-        this.sequences.set(sdId, ourEntry.sequence);
-        console.log(
-          `[FolderStorageManager] Initialized sequence for ${sdId} to ${ourEntry.sequence} (from vector clock)`
-        );
-      }
-    }
-  }
-
-  /**
-   * Apply log records not covered by the vector clock to the document.
-   */
-  private async applyLogRecords(
-    doc: Y.Doc,
-    vectorClock: VectorClock,
-    logsDir: string
-  ): Promise<void> {
-    const logFiles = await LogReader.listLogFiles(logsDir, this.fs);
-
-    for (const logFile of logFiles) {
-      const existingEntry = vectorClock[logFile.instanceId];
-
-      let startOffset: number | undefined;
-      let startSequence = 0;
-
-      if (existingEntry && existingEntry.file === logFile.filename) {
-        startOffset = existingEntry.offset;
-        startSequence = existingEntry.sequence;
-      } else if (existingEntry) {
-        if (logFile.filename <= existingEntry.file) {
-          continue;
-        }
-        startOffset = undefined;
-        startSequence = 0;
-      }
-
-      let lastSequence = startSequence;
-      let lastOffset = startOffset || 0;
-
-      try {
-        const decompressOpt = this.compressionOptions?.decompress;
-        for await (const record of LogReader.readRecords(
-          logFile.path,
-          this.fs,
-          startOffset,
-          decompressOpt ? { decompress: decompressOpt } : undefined
-        )) {
-          if (record.sequence <= startSequence) {
-            continue;
-          }
-
-          Y.applyUpdate(doc, record.data);
-
-          lastSequence = record.sequence;
-          lastOffset = record.offset + record.bytesRead;
-        }
-      } catch (error) {
-        // Rethrow truncation errors so ActivitySync can retry with exponential backoff
-        const errorMessage = (error as Error).message || '';
-        if (
-          errorMessage.includes('Truncated record') ||
-          errorMessage.includes('Truncated header')
-        ) {
-          console.warn(
-            `[FolderStorageManager] Truncated log file ${logFile.filename} (cloud sync in progress), will retry:`,
-            errorMessage
-          );
-          throw error;
-        }
-        // For other errors, log and continue with what we got
-        console.warn(`[FolderStorageManager] Error reading log file ${logFile.filename}:`, error);
-      }
-
-      if (lastSequence > startSequence) {
-        vectorClock[logFile.instanceId] = {
-          sequence: lastSequence,
-          offset: lastOffset,
-          file: logFile.filename,
-        };
-      }
-    }
+    await finalizeWriters(this.logWriters);
   }
 }

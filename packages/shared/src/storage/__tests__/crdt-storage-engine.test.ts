@@ -1,0 +1,441 @@
+/**
+ * CRDT Storage Engine Tests
+ *
+ * Tests the shared utility functions that all 6 storage managers delegate to.
+ */
+
+import * as Y from 'yjs';
+import type { FileSystemAdapter, FileStats } from '../types.js';
+import type { VectorClock, SaveUpdateResult } from '../storage-types.js';
+import {
+  applyLogRecords,
+  createLogWriter,
+  initializeSequence,
+  loadFromDisk,
+  loadFromCache,
+  saveUpdateQueued,
+  saveUpdateDirect,
+  finalizeWriters,
+} from '../crdt-storage-engine.js';
+import { LogWriter } from '../log-writer.js';
+
+// Mock FileSystemAdapter for testing
+function createMockFs(): FileSystemAdapter & {
+  files: Map<string, Uint8Array>;
+  directories: Set<string>;
+} {
+  const files = new Map<string, Uint8Array>();
+  const directories = new Set<string>();
+
+  return {
+    files,
+    directories,
+
+    async exists(path: string): Promise<boolean> {
+      return files.has(path) || directories.has(path);
+    },
+
+    async mkdir(path: string): Promise<void> {
+      directories.add(path);
+    },
+
+    async readFile(path: string): Promise<Uint8Array> {
+      const data = files.get(path);
+      if (!data) throw new Error(`ENOENT: ${path}`);
+      return data;
+    },
+
+    async writeFile(path: string, data: Uint8Array): Promise<void> {
+      files.set(path, data);
+    },
+
+    async appendFile(path: string, data: Uint8Array): Promise<void> {
+      const existing = files.get(path) || new Uint8Array(0);
+      const newData = new Uint8Array(existing.length + data.length);
+      newData.set(existing, 0);
+      newData.set(data, existing.length);
+      files.set(path, newData);
+    },
+
+    async deleteFile(path: string): Promise<void> {
+      files.delete(path);
+    },
+
+    async listFiles(path: string): Promise<string[]> {
+      const result: string[] = [];
+      for (const filePath of files.keys()) {
+        if (filePath.startsWith(path + '/')) {
+          const relative = filePath.substring(path.length + 1);
+          if (!relative.includes('/')) {
+            result.push(relative);
+          }
+        }
+      }
+      return result.sort();
+    },
+
+    async stat(path: string): Promise<FileStats> {
+      const data = files.get(path);
+      if (!data) throw new Error(`ENOENT: ${path}`);
+      return { size: data.length, modifiedTime: Date.now() };
+    },
+
+    joinPath(...parts: string[]): string {
+      return parts.join('/');
+    },
+
+    basename(path: string): string {
+      return path.split('/').pop() || '';
+    },
+  };
+}
+
+const profileId = 'test-profile';
+const instanceId = 'test-instance';
+const logsDir = '/sd/logs';
+const snapshotsDir = '/sd/snapshots';
+
+describe('CRDT Storage Engine', () => {
+  describe('initializeSequence', () => {
+    it('should set sequence from vector clock entry for our instance', () => {
+      const sequences = new Map<string, number>();
+      const vectorClock: VectorClock = {
+        [instanceId]: { sequence: 5, offset: 100, file: 'test.crdtlog' },
+      };
+
+      initializeSequence(instanceId, 'sd1:note1', vectorClock, sequences);
+
+      expect(sequences.get('sd1:note1')).toBe(5);
+    });
+
+    it('should not overwrite higher existing sequence', () => {
+      const sequences = new Map<string, number>();
+      sequences.set('sd1:note1', 10);
+      const vectorClock: VectorClock = {
+        [instanceId]: { sequence: 5, offset: 100, file: 'test.crdtlog' },
+      };
+
+      initializeSequence(instanceId, 'sd1:note1', vectorClock, sequences);
+
+      expect(sequences.get('sd1:note1')).toBe(10);
+    });
+
+    it('should do nothing if our instance not in vector clock', () => {
+      const sequences = new Map<string, number>();
+      const vectorClock: VectorClock = {
+        'other-instance': { sequence: 5, offset: 100, file: 'test.crdtlog' },
+      };
+
+      initializeSequence(instanceId, 'sd1:note1', vectorClock, sequences);
+
+      expect(sequences.has('sd1:note1')).toBe(false);
+    });
+  });
+
+  describe('saveUpdateDirect', () => {
+    it('should write a record and increment sequence', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'hello');
+      const update = Y.encodeStateAsUpdate(doc);
+
+      const result = await saveUpdateDirect({
+        seqKey: 'sd1',
+        writer,
+        update,
+        sequences,
+      });
+
+      expect(result.sequence).toBe(1);
+      expect(sequences.get('sd1')).toBe(1);
+
+      // Second write increments
+      const update2 = Y.encodeStateAsUpdate(doc);
+      const result2 = await saveUpdateDirect({
+        seqKey: 'sd1',
+        writer,
+        update: update2,
+        sequences,
+      });
+
+      expect(result2.sequence).toBe(2);
+      expect(sequences.get('sd1')).toBe(2);
+    });
+  });
+
+  describe('saveUpdateQueued', () => {
+    it('should serialize concurrent writes', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+      const writeQueues = new Map<string, Promise<SaveUpdateResult>>();
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'hello');
+      const update = Y.encodeStateAsUpdate(doc);
+
+      // Fire two writes concurrently
+      const [r1, r2] = await Promise.all([
+        saveUpdateQueued({
+          queueKey: 'sd1:note1',
+          seqKey: 'sd1:note1',
+          writer,
+          update,
+          sequences,
+          writeQueues,
+        }),
+        saveUpdateQueued({
+          queueKey: 'sd1:note1',
+          seqKey: 'sd1:note1',
+          writer,
+          update,
+          sequences,
+          writeQueues,
+        }),
+      ]);
+
+      // Sequences should be 1 and 2 (serialized)
+      expect(r1.sequence).toBe(1);
+      expect(r2.sequence).toBe(2);
+    });
+  });
+
+  describe('saveUpdateQueued - singleton manager pattern', () => {
+    it('should serialize many concurrent writes to the same sdId', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+      const writeQueues = new Map<string, Promise<SaveUpdateResult>>();
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'hello');
+
+      // Fire 5 concurrent writes to same queue key (simulating singleton manager pattern)
+      const promises: Promise<SaveUpdateResult>[] = [];
+      for (let i = 0; i < 5; i++) {
+        const sv = Y.encodeStateVector(doc);
+        doc.getText('content').insert(doc.getText('content').length, `${i}`);
+        const update = Y.encodeStateAsUpdate(doc, sv);
+        promises.push(
+          saveUpdateQueued({
+            queueKey: 'sd1',
+            seqKey: 'sd1',
+            writer,
+            update,
+            sequences,
+            writeQueues,
+          })
+        );
+      }
+
+      const results = await Promise.all(promises);
+
+      // All 5 should get unique, monotonically increasing sequences
+      for (let i = 0; i < results.length; i++) {
+        expect(results[i]!.sequence).toBe(i + 1);
+      }
+      expect(sequences.get('sd1')).toBe(5);
+    });
+
+    it('should allow parallel writes to different queue keys', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+      const writeQueues = new Map<string, Promise<SaveUpdateResult>>();
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'hello');
+      const update = Y.encodeStateAsUpdate(doc);
+
+      // Writes to different keys should not block each other
+      const [r1, r2] = await Promise.all([
+        saveUpdateQueued({
+          queueKey: 'sd1',
+          seqKey: 'sd1',
+          writer,
+          update,
+          sequences,
+          writeQueues,
+        }),
+        saveUpdateQueued({
+          queueKey: 'sd2',
+          seqKey: 'sd2',
+          writer,
+          update,
+          sequences,
+          writeQueues,
+        }),
+      ]);
+
+      // Both should get sequence 1 (independent queues)
+      expect(r1.sequence).toBe(1);
+      expect(r2.sequence).toBe(1);
+      expect(sequences.get('sd1')).toBe(1);
+      expect(sequences.get('sd2')).toBe(1);
+    });
+  });
+
+  describe('loadFromDisk + applyLogRecords round trip', () => {
+    it('should write records and load them back', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      // Write some data
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+
+      const doc = new Y.Doc();
+      const text = doc.getText('content');
+
+      for (let i = 0; i < 3; i++) {
+        const sv = Y.encodeStateVector(doc);
+        text.insert(text.length, `line${i} `);
+        const update = Y.encodeStateAsUpdate(doc, sv);
+        await saveUpdateDirect({ seqKey: 'sd1', writer, update, sequences });
+      }
+      await writer.finalize();
+
+      // Load from disk
+      const result = await loadFromDisk({
+        snapshotsDir,
+        logsDir,
+        fs,
+        logTag: 'Test',
+      });
+
+      expect(result.doc.getText('content').toString()).toBe('line0 line1 line2 ');
+      expect(result.vectorClock[instanceId]).toBeDefined();
+      expect(result.vectorClock[instanceId]!.sequence).toBe(3);
+    });
+  });
+
+  describe('loadFromCache', () => {
+    it('should apply cached state and new log records', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      // Write initial records
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+
+      const doc = new Y.Doc();
+      const text = doc.getText('content');
+      const sv = Y.encodeStateVector(doc);
+      text.insert(0, 'cached ');
+      const update = Y.encodeStateAsUpdate(doc, sv);
+      await saveUpdateDirect({ seqKey: 'sd1', writer, update, sequences });
+
+      // Simulate cached state at this point
+      const cachedState = Y.encodeStateAsUpdate(doc);
+      const loadResult1 = await loadFromDisk({ snapshotsDir, logsDir, fs, logTag: 'Test' });
+      const cachedVectorClock = JSON.stringify(loadResult1.vectorClock);
+
+      // Write more records after cache
+      const sv2 = Y.encodeStateVector(doc);
+      text.insert(text.length, 'new');
+      const update2 = Y.encodeStateAsUpdate(doc, sv2);
+      await saveUpdateDirect({ seqKey: 'sd1', writer, update: update2, sequences });
+      await writer.finalize();
+
+      // Load from cache — should get both cached and new content
+      const result = await loadFromCache({
+        cachedDocumentState: cachedState,
+        cachedVectorClockJson: cachedVectorClock,
+        logsDir,
+        fs,
+        logTag: 'Test',
+      });
+
+      expect(result.doc.getText('content').toString()).toBe('cached new');
+      expect(result.vectorClock[instanceId]!.sequence).toBe(2);
+    });
+  });
+
+  describe('createLogWriter', () => {
+    it('should create a writer', () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const writer = createLogWriter({
+        logsDir,
+        profileId,
+        instanceId,
+        fs,
+        logTag: 'Test',
+      });
+
+      expect(writer).toBeInstanceOf(LogWriter);
+    });
+  });
+
+  describe('finalizeWriters', () => {
+    it('should finalize all writers and clear the map', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const writers = new Map<string, LogWriter>();
+      const w1 = new LogWriter(logsDir, profileId, instanceId, fs);
+      const w2 = new LogWriter(logsDir, profileId, 'other-instance', fs);
+      writers.set('key1', w1);
+      writers.set('key2', w2);
+
+      await finalizeWriters(writers);
+
+      expect(writers.size).toBe(0);
+    });
+  });
+
+  describe('applyLogRecords truncation handling', () => {
+    it('should rethrow truncation errors', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      // Write a record
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'test');
+      const update = Y.encodeStateAsUpdate(doc);
+      await saveUpdateDirect({ seqKey: 'sd1', writer, update, sequences });
+      await writer.finalize();
+
+      // Truncate the log file
+      const logFiles = await fs.listFiles(logsDir);
+      expect(logFiles.length).toBe(1);
+      const logPath = fs.joinPath(logsDir, logFiles[0]!);
+      const fullData = await fs.readFile(logPath);
+      const truncated = fullData.slice(0, Math.floor(fullData.length * 0.6));
+      await fs.writeFile(logPath, truncated);
+
+      // Should throw on truncation
+      const newDoc = new Y.Doc();
+      const vectorClock: VectorClock = {};
+
+      await expect(
+        applyLogRecords({
+          doc: newDoc,
+          vectorClock,
+          logsDir,
+          fs,
+          logTag: 'Test',
+        })
+      ).rejects.toThrow();
+    });
+  });
+});

@@ -12225,9 +12225,13 @@ ${err2.toString()}`);
   }
   function loadNoteFromCache(noteId, cachedStateBase64, vectorClockJson) {
     try {
-      if (!openNotes.has(noteId)) {
+      if (openNotes.has(noteId)) {
+        const count = noteRefCounts.get(noteId) ?? 1;
+        noteRefCounts.set(noteId, count + 1);
+      } else {
         const noteDoc2 = new NoteDoc(noteId);
         openNotes.set(noteId, noteDoc2);
+        noteRefCounts.set(noteId, 1);
       }
       const noteDoc = openNotes.get(noteId);
       const stateBytes = base64ToUint8Array(cachedStateBase64);
