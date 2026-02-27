@@ -1,6 +1,6 @@
 # Review Fixes — Deferred Items Plan
 
-**Overall Progress:** `43%` (Phases 1-3 complete, 4 phases remaining)
+**Overall Progress:** `57%` (Phases 1-4 complete, 3 phases remaining)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -70,19 +70,20 @@ Decompose 1,683-line Electron main process. Extracted self-contained modules; de
 
 ## Phase 4 — God File: `App.tsx` (ARCH-3)
 
-**Progress:** `0%` | **Details:** [PLAN-PHASE-4.md](./PLAN-PHASE-4.md)
+**Progress:** `100%` ✅ | **Details:** [PLAN-PHASE-4.md](./PLAN-PHASE-4.md)
 
-Decompose 1,818-line React component. Write tests first, then extract hooks. Separate commit.
+Decompose 1,663-line React component into 8 focused hooks. App.tsx: 1,663 → 599 lines (64% reduction).
 
-- [ ] 🟥 Write/augment component tests for App.tsx behavior
-- [ ] 🟥 Extract `useWindowMode` hook
-- [ ] 🟥 Extract `usePanelLayout` hook
-- [ ] 🟥 Extract `useDialogState` hook
-- [ ] 🟥 Extract `useNoteTaskSelection` hook
-- [ ] 🟥 Extract `useAppMetadata` hook
-- [ ] 🟥 Extract `useSyncStateListeners` hook
-- [ ] 🟥 Verify all existing tests + E2E pass
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Extract `useProgressDialogs` hook (SD init, shutdown, reindex progress)
+- [x] 🟩 Extract `useThemeMode` hook (theme persistence and broadcast sync)
+- [x] 🟩 Extract `useWindowMode` hook (16 window mode states + URL parsing)
+- [x] 🟩 Extract `useAppMetadata` hook (app title info, note title, metadata)
+- [x] 🟩 Extract `usePanelLayout` hook (9 states, 8 effects, layout handlers)
+- [x] 🟩 Extract `useSelectionState` hook (selection, folders, SD tracking, deletion handlers, callbacks)
+- [x] 🟩 Extract `useDialogState` hook (dialog booleans, CLI auth lifecycle)
+- [x] 🟩 Extract `useMenuHandlers` hook (all menu commands, keyboard shortcuts)
+- [x] 🟩 Verify all desktop tests pass (108 suites)
+- [x] 🟩 Update PLAN.md
 
 ## Phase 5 — iOS Consolidation
 

@@ -1,0 +1,230 @@
+/**
+ * Hook for window mode detection.
+ *
+ * Parses URL parameters on mount to determine the window type
+ * (minimal, sync status, note info, storage inspector, SD picker,
+ * about, print preview, project) and exposes the mode flags plus
+ * associated data (target note IDs, SD details, etc.).
+ */
+
+import { useState, useEffect } from 'react';
+
+/**
+ * Parse a URL parameter from both search and hash (for file:// protocol).
+ */
+function getUrlParam(name: string): string | null {
+  const searchParams = new URLSearchParams(window.location.search);
+  const value = searchParams.get(name);
+  if (value) return value;
+  if (window.location.hash) {
+    const hashParams = new URLSearchParams(window.location.hash.substring(1));
+    return hashParams.get(name);
+  }
+  return null;
+}
+
+/**
+ * Module-level constants computed at load time to avoid race conditions.
+ */
+const INITIAL_PROJECT_WINDOW_ID = getUrlParam('projectWindow');
+export const IS_PROJECT_WINDOW = !!INITIAL_PROJECT_WINDOW_ID;
+export const IS_MINIMAL_WINDOW = getUrlParam('minimal') === 'true';
+
+export interface WindowModeState {
+  // Minimal mode (linked note windows)
+  minimalMode: boolean;
+  setMinimalMode: (v: boolean) => void;
+  // Sync status standalone window
+  syncStatusMode: boolean;
+  // Note info standalone window
+  noteInfoMode: boolean;
+  noteInfoTargetNoteId: string | null;
+  // Storage inspector standalone window
+  storageInspectorMode: boolean;
+  storageInspectorSdId: string | null;
+  storageInspectorSdPath: string | null;
+  storageInspectorSdName: string | null;
+  // SD picker standalone window
+  sdPickerMode: boolean;
+  // About standalone window
+  aboutMode: boolean;
+  // Print preview standalone window
+  printPreviewMode: boolean;
+  printPreviewNoteId: string | null;
+  // Project standalone window
+  projectWindowMode: boolean;
+  projectWindowId: string | null;
+  // URL-parsed initial values for main window
+  initialNoteId: string | null;
+  initialHeadingId: string | null;
+  initialFolderId: string | null;
+}
+
+export function useWindowMode(): WindowModeState {
+  const [minimalMode, setMinimalMode] = useState(false);
+  const [syncStatusMode, setSyncStatusMode] = useState(false);
+  const [noteInfoMode, setNoteInfoMode] = useState(false);
+  const [noteInfoTargetNoteId, setNoteInfoTargetNoteId] = useState<string | null>(null);
+  const [storageInspectorMode, setStorageInspectorMode] = useState(false);
+  const [storageInspectorSdId, setStorageInspectorSdId] = useState<string | null>(null);
+  const [storageInspectorSdPath, setStorageInspectorSdPath] = useState<string | null>(null);
+  const [storageInspectorSdName, setStorageInspectorSdName] = useState<string | null>(null);
+  const [sdPickerMode, setSdPickerMode] = useState(false);
+  const [aboutMode, setAboutMode] = useState(false);
+  const [printPreviewMode, setPrintPreviewMode] = useState(false);
+  const [printPreviewNoteId, setPrintPreviewNoteId] = useState<string | null>(null);
+  const [projectWindowMode, setProjectWindowMode] = useState(IS_PROJECT_WINDOW);
+  const [projectWindowId, setProjectWindowId] = useState<string | null>(INITIAL_PROJECT_WINDOW_ID);
+
+  // Values parsed from URL for the main window to consume
+  const [initialNoteId, setInitialNoteId] = useState<string | null>(null);
+  const [initialHeadingId, setInitialHeadingId] = useState<string | null>(null);
+  const [initialFolderId, setInitialFolderId] = useState<string | null>(null);
+
+  // Parse URL parameters on mount
+  useEffect(() => {
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      let noteIdParam = searchParams.get('noteId');
+      let headingIdParam = searchParams.get('headingId');
+      let folderIdParam = searchParams.get('folderId');
+      let minimalParam = searchParams.get('minimal');
+      let syncStatusParam = searchParams.get('syncStatus');
+      let noteInfoParam = searchParams.get('noteInfo');
+      let targetNoteIdParam = searchParams.get('targetNoteId');
+      let storageInspectorParam = searchParams.get('storageInspector');
+      let sdIdParam = searchParams.get('sdId');
+      let sdPathParam = searchParams.get('sdPath');
+      let sdNameParam = searchParams.get('sdName');
+
+      let sdPickerParam = searchParams.get('sdPicker');
+      let aboutParam = searchParams.get('about');
+      let printPreviewParam = searchParams.get('printPreview');
+      let projectWindowParam = searchParams.get('projectWindow');
+
+      // If not in search, try hash (for file:// protocol)
+      if (
+        !noteIdParam &&
+        !minimalParam &&
+        !syncStatusParam &&
+        !noteInfoParam &&
+        !storageInspectorParam &&
+        !sdPickerParam &&
+        !aboutParam &&
+        !printPreviewParam &&
+        !projectWindowParam &&
+        window.location.hash
+      ) {
+        const hashParams = new URLSearchParams(window.location.hash.substring(1));
+        noteIdParam = hashParams.get('noteId');
+        headingIdParam = hashParams.get('headingId');
+        folderIdParam = hashParams.get('folderId');
+        minimalParam = hashParams.get('minimal');
+        syncStatusParam = hashParams.get('syncStatus');
+        noteInfoParam = hashParams.get('noteInfo');
+        targetNoteIdParam = hashParams.get('targetNoteId');
+        storageInspectorParam = hashParams.get('storageInspector');
+        sdIdParam = hashParams.get('sdId');
+        sdPathParam = hashParams.get('sdPath');
+        sdNameParam = hashParams.get('sdName');
+        sdPickerParam = hashParams.get('sdPicker');
+        aboutParam = hashParams.get('about');
+        printPreviewParam = hashParams.get('printPreview');
+        projectWindowParam = hashParams.get('projectWindow');
+      }
+
+      if (noteIdParam) {
+        console.log(
+          '[App] Opening note from URL parameter:',
+          noteIdParam,
+          'heading:',
+          headingIdParam
+        );
+        setInitialNoteId(noteIdParam);
+        if (headingIdParam) {
+          setInitialHeadingId(headingIdParam);
+        }
+      }
+
+      if (folderIdParam) {
+        console.log('[App] Navigating to folder from URL parameter:', folderIdParam);
+        setInitialFolderId(folderIdParam);
+      }
+
+      if (minimalParam === 'true') {
+        console.log('[App] Enabling minimal mode from URL parameter');
+        setMinimalMode(true);
+      }
+
+      if (syncStatusParam === 'true') {
+        console.log('[App] Enabling sync status mode from URL parameter');
+        setSyncStatusMode(true);
+      }
+
+      if (noteInfoParam === 'true' && targetNoteIdParam) {
+        console.log('[App] Enabling note info mode from URL parameter, noteId:', targetNoteIdParam);
+        setNoteInfoMode(true);
+        setNoteInfoTargetNoteId(targetNoteIdParam);
+      }
+
+      if (storageInspectorParam === 'true' && sdIdParam && sdPathParam && sdNameParam) {
+        console.log('[App] Enabling storage inspector mode from URL parameter, sdId:', sdIdParam);
+        setStorageInspectorMode(true);
+        setStorageInspectorSdId(sdIdParam);
+        setStorageInspectorSdPath(sdPathParam);
+        setStorageInspectorSdName(sdNameParam);
+      }
+
+      if (sdPickerParam === 'true') {
+        console.log('[App] Enabling SD picker mode from URL parameter');
+        setSdPickerMode(true);
+      }
+
+      if (aboutParam === 'true') {
+        console.log('[App] Enabling about mode from URL parameter');
+        setAboutMode(true);
+      }
+
+      if (printPreviewParam === 'true' && noteIdParam) {
+        console.log('[App] Enabling print preview mode from URL parameter, noteId:', noteIdParam);
+        setPrintPreviewMode(true);
+        setPrintPreviewNoteId(noteIdParam);
+      }
+
+      if (projectWindowParam) {
+        console.log(
+          '[App] Enabling project window mode from URL parameter, projectId:',
+          projectWindowParam
+        );
+        setProjectWindowMode(true);
+        setProjectWindowId(projectWindowParam);
+      }
+    } catch (error: unknown) {
+      console.error(
+        '[App] Error parsing URL parameters:',
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+  }, []);
+
+  return {
+    minimalMode,
+    setMinimalMode,
+    syncStatusMode,
+    noteInfoMode,
+    noteInfoTargetNoteId,
+    storageInspectorMode,
+    storageInspectorSdId,
+    storageInspectorSdPath,
+    storageInspectorSdName,
+    sdPickerMode,
+    aboutMode,
+    printPreviewMode,
+    printPreviewNoteId,
+    projectWindowMode,
+    projectWindowId,
+    initialNoteId,
+    initialHeadingId,
+    initialFolderId,
+  };
+}

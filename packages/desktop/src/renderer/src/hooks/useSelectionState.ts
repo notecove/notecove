@@ -1,0 +1,446 @@
+/**
+ * Hook for note/task selection state, folder persistence, and deletion handlers.
+ *
+ * Manages selectedNoteId, selectedTaskId, pendingHeadingId, folder selection,
+ * active SD tracking, and auto-selection logic when notes/SDs are deleted.
+ */
+
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { AppStateKey } from '@notecove/shared';
+import { IS_PROJECT_WINDOW, IS_MINIMAL_WINDOW } from './useWindowMode';
+import { pickNextNote } from '../utils/pickNextNote';
+
+export interface SelectionStateResult {
+  selectedNoteId: string | null;
+  setSelectedNoteId: React.Dispatch<React.SetStateAction<string | null>>;
+  selectedTaskId: string | null;
+  setSelectedTaskId: React.Dispatch<React.SetStateAction<string | null>>;
+  pendingHeadingId: string | undefined;
+  setPendingHeadingId: React.Dispatch<React.SetStateAction<string | undefined>>;
+  selectedFolderId: string | null;
+  setSelectedFolderId: React.Dispatch<React.SetStateAction<string | null>>;
+  activeSdId: string | undefined;
+  setActiveSdId: React.Dispatch<React.SetStateAction<string | undefined>>;
+  activeSdName: string | undefined;
+  newlyCreatedNoteId: string | null;
+  setNewlyCreatedNoteId: React.Dispatch<React.SetStateAction<string | null>>;
+  tagFilters: Record<string, 'include' | 'exclude'>;
+  setTagFilters: React.Dispatch<React.SetStateAction<Record<string, 'include' | 'exclude'>>>;
+  searchPanelOpen: boolean;
+  setSearchPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  historyPanelOpen: boolean;
+  setHistoryPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  commentPanelOpen: boolean;
+  setCommentPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  exportTrigger: 'selected' | 'all' | null;
+  setExportTrigger: React.Dispatch<React.SetStateAction<'selected' | 'all' | null>>;
+  importDialogOpen: boolean;
+  setImportDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  handleNoteSelect: (noteId: string | null) => void;
+  handleTaskSelect: (taskId: string | null) => void;
+  handleNavigateToNote: (noteId: string, headingId?: string) => void;
+  handleNoteLoaded: () => void;
+  handleTagSelect: (tagId: string) => void;
+  handleClearTagFilters: () => void;
+}
+
+export interface SelectionStateConfig {
+  minimalMode: boolean;
+  projectWindowMode: boolean;
+  initialNoteId: string | null;
+  initialHeadingId: string | null;
+  initialFolderId: string | null;
+}
+
+export function useSelectionState(config: SelectionStateConfig): SelectionStateResult {
+  const { minimalMode, projectWindowMode, initialNoteId, initialHeadingId, initialFolderId } =
+    config;
+
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(undefined);
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [selectedFolderLoaded, setSelectedFolderLoaded] = useState(false);
+  const folderFromUrlParam = useRef(false);
+  const [activeSdId, setActiveSdId] = useState<string | undefined>(undefined);
+  const [activeSdName, setActiveSdName] = useState<string | undefined>(undefined);
+  const [newlyCreatedNoteId, setNewlyCreatedNoteId] = useState<string | null>(null);
+  const [tagFilters, setTagFilters] = useState<Record<string, 'include' | 'exclude'>>({});
+  const [searchPanelOpen, setSearchPanelOpen] = useState(false);
+  const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
+  const [commentPanelOpen, setCommentPanelOpen] = useState(false);
+  const [exportTrigger, setExportTrigger] = useState<'selected' | 'all' | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+
+  // Expose setSearchPanelOpen for E2E tests
+  useEffect(() => {
+    (
+      window as unknown as { __test_setSearchPanelOpen: typeof setSearchPanelOpen }
+    ).__test_setSearchPanelOpen = setSearchPanelOpen;
+  }, []);
+
+  // Apply initial values from URL parameters (parsed by useWindowMode)
+  useEffect(() => {
+    if (initialNoteId) {
+      setSelectedNoteId(initialNoteId);
+      if (initialHeadingId) {
+        setPendingHeadingId(initialHeadingId);
+      }
+    }
+    if (initialFolderId) {
+      folderFromUrlParam.current = true;
+      setSelectedFolderId(initialFolderId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Debug: Log when activeSdId changes
+  useEffect(() => {
+    console.log('[App] activeSdId changed to:', activeSdId);
+  }, [activeSdId]);
+
+  // Fetch SD name when activeSdId changes
+  useEffect(() => {
+    if (!activeSdId) {
+      setActiveSdName(undefined);
+      return;
+    }
+
+    void (async () => {
+      try {
+        const allSds = await window.electronAPI.sd.list();
+        const sd = allSds.find((s) => s.id === activeSdId);
+        setActiveSdName(sd?.name);
+      } catch (err) {
+        console.error('[App] Failed to fetch SD name:', err);
+        setActiveSdName(undefined);
+      }
+    })();
+  }, [activeSdId]);
+
+  // Close search panel when note or task changes
+  useEffect(() => {
+    setSearchPanelOpen(false);
+  }, [selectedNoteId, selectedTaskId]);
+
+  // Load selected folder from appState on mount (for window isolation)
+  useEffect(() => {
+    const loadSelectedFolder = async (): Promise<void> => {
+      try {
+        if (folderFromUrlParam.current) {
+          setSelectedFolderLoaded(true);
+          return;
+        }
+        const saved = await window.electronAPI.appState.get(AppStateKey.SelectedFolderId);
+        if (saved) {
+          setSelectedFolderId(saved);
+        } else {
+          setSelectedFolderId('all-notes');
+        }
+      } catch (error: unknown) {
+        console.error(
+          'Failed to load selected folder:',
+          error instanceof Error ? error.message : String(error)
+        );
+        setSelectedFolderId('all-notes');
+      } finally {
+        setSelectedFolderLoaded(true);
+      }
+    };
+
+    void loadSelectedFolder();
+  }, []);
+
+  // Save selected folder to appState when it changes (after initial load)
+  useEffect(() => {
+    if (!selectedFolderLoaded || selectedFolderId === null) return;
+
+    const saveSelectedFolder = async (): Promise<void> => {
+      try {
+        await window.electronAPI.appState.set(AppStateKey.SelectedFolderId, selectedFolderId);
+      } catch (error: unknown) {
+        console.error(
+          'Failed to save selected folder:',
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+    };
+
+    void saveSelectedFolder();
+  }, [selectedFolderId, selectedFolderLoaded]);
+
+  // Auto-select saved note on first load (not in project/minimal window mode)
+  useEffect(() => {
+    if (IS_PROJECT_WINDOW || projectWindowMode || IS_MINIMAL_WINDOW) return;
+
+    let cancelled = false;
+    const loadSavedNote = async (): Promise<void> => {
+      try {
+        const savedNoteId = await window.electronAPI.appState.get('selectedNoteId');
+        if (cancelled) return;
+        if (savedNoteId) {
+          const noteInfo = await window.electronAPI.note.getInfo(savedNoteId);
+          if (cancelled) return;
+          if (noteInfo) {
+            setSelectedNoteId(savedNoteId);
+          }
+        }
+      } catch (error: unknown) {
+        console.error(
+          'Failed to load saved note:',
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+    };
+
+    void loadSavedNote();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectWindowMode]);
+
+  // Refs to track current values for event handlers (avoids stale closure issues)
+  const selectedNoteIdRef = useRef(selectedNoteId);
+  const selectedFolderIdRef = useRef(selectedFolderId);
+  const activeSdIdRef = useRef(activeSdId);
+  const minimalModeRef = useRef(minimalMode);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    selectedNoteIdRef.current = selectedNoteId;
+  }, [selectedNoteId]);
+
+  useEffect(() => {
+    selectedFolderIdRef.current = selectedFolderId;
+  }, [selectedFolderId]);
+
+  useEffect(() => {
+    activeSdIdRef.current = activeSdId;
+  }, [activeSdId]);
+
+  useEffect(() => {
+    minimalModeRef.current = minimalMode;
+  }, [minimalMode]);
+
+  // Handle SD deletion - clear selected note if it belongs to deleted SD, switch active SD
+  useEffect(() => {
+    const cleanup = window.electronAPI.sd.onUpdated((data) => {
+      void (async () => {
+        if (data.operation !== 'delete') {
+          return;
+        }
+
+        const deletedSdId = data.sdId;
+        console.log('[App] SD deleted:', deletedSdId);
+
+        // Check if currently selected note belongs to deleted SD
+        if (selectedNoteIdRef.current) {
+          try {
+            const metadata = await window.electronAPI.note.getMetadata(selectedNoteIdRef.current);
+            if (metadata.sdId === deletedSdId) {
+              if (minimalModeRef.current) {
+                console.log('[App] Closing minimal window - note belongs to deleted SD');
+                window.close();
+                return;
+              }
+              console.log('[App] Clearing selectedNoteId - note belongs to deleted SD');
+              setSelectedNoteId(null);
+            }
+          } catch {
+            if (minimalModeRef.current) {
+              console.log('[App] Closing minimal window - note no longer exists');
+              window.close();
+              return;
+            }
+            console.log('[App] Clearing selectedNoteId - note no longer exists');
+            setSelectedNoteId(null);
+          }
+        }
+
+        // Check if active SD was deleted - switch to another SD
+        if (!minimalModeRef.current && activeSdIdRef.current === deletedSdId) {
+          console.log('[App] Active SD was deleted, switching to another SD');
+          try {
+            const remainingSds = await window.electronAPI.sd.list();
+            if (remainingSds.length > 0 && remainingSds[0]) {
+              const newSdId = remainingSds[0].id;
+              setActiveSdId(newSdId);
+
+              const notesInNewSd = await window.electronAPI.note.list('all-notes');
+              const nextNoteId = pickNextNote(notesInNewSd);
+              if (nextNoteId) {
+                console.log('[App] Auto-selected note from new SD:', nextNoteId);
+                setSelectedNoteId(nextNoteId);
+              } else {
+                console.log('[App] No notes in new SD, clearing selection');
+                setSelectedNoteId(null);
+              }
+            } else {
+              setActiveSdId(undefined);
+              setSelectedNoteId(null);
+            }
+          } catch (error) {
+            console.error('[App] Failed to fetch remaining SDs:', error);
+            setActiveSdId(undefined);
+            setSelectedNoteId(null);
+          }
+        }
+      })();
+    });
+
+    return cleanup;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNoteId, activeSdId, minimalMode]);
+
+  // Handle note deletion - auto-select next note when selected note is deleted
+  useEffect(() => {
+    const selectNextNote = async (deletedNoteId: string): Promise<void> => {
+      const currentSelection = selectedNoteIdRef.current;
+      if (currentSelection && currentSelection !== deletedNoteId) {
+        return;
+      }
+
+      if (minimalModeRef.current) {
+        window.close();
+        return;
+      }
+
+      try {
+        const sdId = activeSdIdRef.current;
+        if (!sdId) {
+          setSelectedNoteId(null);
+          return;
+        }
+
+        const folderId = selectedFolderIdRef.current;
+        const notesInFolder = await window.electronAPI.note.list(sdId, folderId);
+        const nextNoteId = pickNextNote(notesInFolder, [deletedNoteId]);
+
+        if (nextNoteId) {
+          setSelectedNoteId(nextNoteId);
+          return;
+        }
+
+        const allNotes = await window.electronAPI.note.list(sdId, undefined);
+        const fallbackNoteId = pickNextNote(allNotes, [deletedNoteId]);
+
+        if (fallbackNoteId) {
+          setSelectedNoteId(fallbackNoteId);
+          return;
+        }
+
+        setSelectedNoteId(null);
+      } catch (error) {
+        console.error('[App] Error auto-selecting next note:', error);
+        setSelectedNoteId(null);
+      }
+    };
+
+    const cleanupDeleted = window.electronAPI.note.onDeleted((noteId) => {
+      void selectNextNote(noteId);
+    });
+
+    const cleanupPermanentDeleted = window.electronAPI.note.onPermanentDeleted((noteId) => {
+      if (selectedNoteIdRef.current === noteId) {
+        if (minimalModeRef.current) {
+          window.close();
+        } else {
+          setSelectedNoteId(null);
+        }
+      }
+    });
+
+    return () => {
+      cleanupDeleted();
+      cleanupPermanentDeleted();
+    };
+  }, []); // Empty deps - the handler uses refs for current values
+
+  // Callbacks
+  const handleNoteLoaded = useCallback(() => {
+    setNewlyCreatedNoteId((currentNewlyCreatedId) => {
+      if (currentNewlyCreatedId === selectedNoteId) {
+        return null;
+      }
+      return currentNewlyCreatedId;
+    });
+  }, [selectedNoteId]);
+
+  const handleNavigateToNote = useCallback((noteId: string, headingId?: string) => {
+    setSelectedNoteId(noteId);
+    setSelectedTaskId(null);
+    setPendingHeadingId(headingId);
+  }, []);
+
+  const handleNoteSelect = useCallback((noteId: string | null) => {
+    setSelectedNoteId(noteId);
+    if (noteId) {
+      setSelectedTaskId(null);
+    }
+  }, []);
+
+  const handleTaskSelect = useCallback((taskId: string | null) => {
+    setSelectedTaskId(taskId);
+    if (taskId) {
+      setSelectedNoteId(null);
+    }
+  }, []);
+
+  const handleTagSelect = useCallback((tagId: string) => {
+    setTagFilters((prev) => {
+      const current = prev[tagId];
+      const newFilters = { ...prev };
+
+      if (!current) {
+        newFilters[tagId] = 'include';
+      } else if (current === 'include') {
+        newFilters[tagId] = 'exclude';
+      } else {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { [tagId]: _, ...rest } = newFilters;
+        return rest;
+      }
+
+      return newFilters;
+    });
+  }, []);
+
+  const handleClearTagFilters = useCallback(() => {
+    setTagFilters({});
+  }, []);
+
+  return {
+    selectedNoteId,
+    setSelectedNoteId,
+    selectedTaskId,
+    setSelectedTaskId,
+    pendingHeadingId,
+    setPendingHeadingId,
+    selectedFolderId,
+    setSelectedFolderId,
+    activeSdId,
+    setActiveSdId,
+    activeSdName,
+    newlyCreatedNoteId,
+    setNewlyCreatedNoteId,
+    tagFilters,
+    setTagFilters,
+    searchPanelOpen,
+    setSearchPanelOpen,
+    historyPanelOpen,
+    setHistoryPanelOpen,
+    commentPanelOpen,
+    setCommentPanelOpen,
+    exportTrigger,
+    setExportTrigger,
+    importDialogOpen,
+    setImportDialogOpen,
+    handleNoteSelect,
+    handleTaskSelect,
+    handleNavigateToNote,
+    handleNoteLoaded,
+    handleTagSelect,
+    handleClearTagFilters,
+  };
+}

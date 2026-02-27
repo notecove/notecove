@@ -1,0 +1,346 @@
+/**
+ * Hook for menu command and keyboard shortcut handlers.
+ *
+ * Registers listeners for all Electron menu commands (New Note, New Folder,
+ * Find, Toggle panels, Snapshot, Export, Import, Print, etc.) and keyboard
+ * shortcuts (Cmd+,  Cmd+F, Cmd+Option+H, Shift+Cmd+F).
+ */
+
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
+import type { PaletteMode } from '@mui/material';
+
+export interface MenuHandlerDeps {
+  selectedNoteId: string | null;
+  selectedTaskId: string | null;
+  setSettingsOpen: Dispatch<SetStateAction<boolean>>;
+  setFeatureFlagsOpen: Dispatch<SetStateAction<boolean>>;
+  setCliDialogOpen: Dispatch<SetStateAction<boolean>>;
+  setCliDialogMode: Dispatch<SetStateAction<'install' | 'uninstall' | 'status'>>;
+  setHistoryPanelOpen: Dispatch<SetStateAction<boolean>>;
+  setSearchPanelOpen: Dispatch<SetStateAction<boolean>>;
+  setThemeMode: Dispatch<SetStateAction<PaletteMode>>;
+  setShowFolderPanel: Dispatch<SetStateAction<boolean>>;
+  setShowTagPanel: Dispatch<SetStateAction<boolean>>;
+  setShowNotesListPanel: Dispatch<SetStateAction<boolean>>;
+  setLastVisibleLeftPanels: Dispatch<SetStateAction<{ folder: boolean; tags: boolean }>>;
+  setExportTrigger: Dispatch<SetStateAction<'selected' | 'all' | null>>;
+  setImportDialogOpen: Dispatch<SetStateAction<boolean>>;
+  setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
+}
+
+export function useMenuHandlers(deps: MenuHandlerDeps): void {
+  const {
+    selectedNoteId,
+    selectedTaskId,
+    setSettingsOpen,
+    setFeatureFlagsOpen,
+    setCliDialogOpen,
+    setCliDialogMode,
+    setHistoryPanelOpen,
+    setSearchPanelOpen,
+    setThemeMode,
+    setShowFolderPanel,
+    setShowTagPanel,
+    setShowNotesListPanel,
+    setLastVisibleLeftPanels,
+    setExportTrigger,
+    setImportDialogOpen,
+    setSelectedNoteId,
+  } = deps;
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      // Check for Cmd+, (macOS) or Ctrl+, (Windows/Linux)
+      if (event.key === ',' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        setSettingsOpen(true);
+      }
+      // Check for Cmd+Option+H (macOS) or Ctrl+Alt+H (Windows/Linux) to toggle History
+      // Note: Cmd+Y is reserved for redo in the editor
+      if (event.key === 'h' && event.altKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        // Check feature flag before toggling
+        void (async () => {
+          const enabled = await window.electronAPI.featureFlags.get('viewHistory');
+          if (!enabled) {
+            console.log('[Keyboard] View History feature is disabled');
+            return;
+          }
+          if (selectedNoteId) {
+            setHistoryPanelOpen((prev) => !prev);
+          }
+        })();
+      }
+      // Check for Shift+Cmd+F (macOS) or Shift+Ctrl+F (Windows/Linux) to focus notes search
+      if (event.key.toLowerCase() === 'f' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
+      }
+      // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-editor search
+      if (event.key.toLowerCase() === 'f' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        if (selectedNoteId || selectedTaskId) {
+          setSearchPanelOpen(true);
+        }
+      }
+    };
+
+    // Use capture phase to intercept events before they reach the editor
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    };
+  }, [selectedNoteId, selectedTaskId, setSettingsOpen, setHistoryPanelOpen, setSearchPanelOpen]);
+
+  // Listen for menu command to open Settings
+  useEffect(() => {
+    const cleanup = window.electronAPI.sd.onOpenSettings(() => {
+      setSettingsOpen(true);
+    });
+
+    return cleanup;
+  }, [setSettingsOpen]);
+
+  // Listen for menu commands
+  useEffect(() => {
+    // New Note
+    const cleanupNewNote = window.electronAPI.menu.onNewNote(() => {
+      const createButton = document.querySelector<HTMLButtonElement>('button[title="Create note"]');
+      createButton?.click();
+    });
+
+    // New Folder
+    const cleanupNewFolder = window.electronAPI.menu.onNewFolder(() => {
+      const createButton = document.querySelector<HTMLButtonElement>(
+        'button[title="Create folder"]'
+      );
+      createButton?.click();
+    });
+
+    // Find (clear search and focus search box)
+    const cleanupFind = window.electronAPI.menu.onFind(() => {
+      window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
+    });
+
+    // Find in Editor (notes and tasks)
+    const cleanupFindInNote = window.electronAPI.menu.onFindInNote(() => {
+      if (selectedNoteId || selectedTaskId) {
+        setSearchPanelOpen(true);
+      }
+    });
+
+    // Toggle Dark Mode
+    const cleanupToggleDarkMode = window.electronAPI.menu.onToggleDarkMode(() => {
+      setThemeMode((prev) => (prev === 'light' ? 'dark' : 'light'));
+    });
+
+    // Toggle Folder Panel - track visible state before hiding
+    const cleanupToggleFolderPanel = window.electronAPI.menu.onToggleFolderPanel(() => {
+      setShowFolderPanel((prev) => {
+        if (prev) {
+          setLastVisibleLeftPanels((last) => ({ ...last, folder: true }));
+        }
+        return !prev;
+      });
+    });
+
+    // Toggle Tags Panel - track visible state before hiding
+    const cleanupToggleTagsPanel = window.electronAPI.menu.onToggleTagsPanel(() => {
+      setShowTagPanel((prev) => {
+        if (prev) {
+          setLastVisibleLeftPanels((last) => ({ ...last, tags: true }));
+        }
+        return !prev;
+      });
+    });
+
+    // Toggle Notes List Panel
+    const cleanupToggleNotesListPanel = window.electronAPI.menu.onToggleNotesListPanel(() => {
+      setShowNotesListPanel((prev) => !prev);
+    });
+
+    // Create Snapshot
+    const cleanupCreateSnapshot = window.electronAPI.menu.onCreateSnapshot(() => {
+      if (selectedNoteId) {
+        window.electronAPI.note
+          .createSnapshot(selectedNoteId)
+          .then((result) => {
+            if (result.success) {
+              console.log(`[Menu] Snapshot created: ${result.filename}`);
+            } else {
+              console.error(`[Menu] Failed to create snapshot: ${result.error}`);
+            }
+          })
+          .catch((error: unknown) => {
+            console.error(
+              '[Menu] Error creating snapshot:',
+              error instanceof Error ? error.message : String(error)
+            );
+          });
+      } else {
+        console.log('[Menu] No note selected for snapshot creation');
+      }
+    });
+
+    // Item Info - opens a new window instead of a dialog
+    const cleanupItemInfo = window.electronAPI.menu.onItemInfo(() => {
+      const targetId = selectedNoteId ?? selectedTaskId;
+      if (targetId) {
+        void window.electronAPI.window.openNoteInfo(targetId).then((result) => {
+          if (!result.success) {
+            console.error('[Menu] Failed to open Item Info window:', result.error);
+          }
+        });
+      } else {
+        console.log('[Menu] No note or task selected for Item Info');
+      }
+    });
+
+    // View History (respects feature flag)
+    const cleanupViewHistory = window.electronAPI.menu.onViewHistory(() => {
+      void (async () => {
+        const enabled = await window.electronAPI.featureFlags.get('viewHistory');
+        if (!enabled) {
+          console.log('[Menu] View History feature is disabled');
+          return;
+        }
+        if (selectedNoteId) {
+          setHistoryPanelOpen(true);
+        } else {
+          console.log('[Menu] No note selected for View History');
+        }
+      })();
+    });
+
+    // Export Selected Notes
+    const cleanupExportSelected = window.electronAPI.menu.onExportSelectedNotes(() => {
+      setExportTrigger('selected');
+    });
+
+    // Export All Notes
+    const cleanupExportAll = window.electronAPI.menu.onExportAllNotes(() => {
+      setExportTrigger('all');
+    });
+
+    // Import Markdown
+    const cleanupImportMarkdown = window.electronAPI.menu.onImportMarkdown(() => {
+      setImportDialogOpen(true);
+    });
+
+    // Reload from CRDT Logs (Advanced)
+    const cleanupReloadFromCRDTLogs = window.electronAPI.menu.onReloadFromCRDTLogs(() => {
+      if (selectedNoteId) {
+        console.log('[Menu] Reloading note from CRDT logs:', selectedNoteId);
+        void (async () => {
+          try {
+            const result = await window.electronAPI.note.reloadFromCRDTLogs(selectedNoteId);
+            if (result.success) {
+              console.log('[Menu] Successfully reloaded note from CRDT logs');
+              setSelectedNoteId(null);
+              setTimeout(() => {
+                setSelectedNoteId(selectedNoteId);
+              }, 10);
+            } else {
+              console.error('[Menu] Failed to reload from CRDT logs:', result.error);
+            }
+          } catch (error: unknown) {
+            console.error(
+              '[Menu] Error reloading from CRDT logs:',
+              error instanceof Error ? error.message : String(error)
+            );
+          }
+        })();
+      } else {
+        console.log('[Menu] No note selected for Reload from CRDT Logs');
+      }
+    });
+
+    // Reindex Notes
+    const cleanupReindexNotes = window.electronAPI.menu.onReindexNotes(() => {
+      console.log('[Menu] Reindexing notes');
+      void window.electronAPI.tools.reindexNotes();
+    });
+
+    // Feature Flags
+    const cleanupFeatureFlags = window.electronAPI.menu.onFeatureFlags(() => {
+      setFeatureFlagsOpen(true);
+    });
+
+    // CLI Integration
+    const cleanupCliInstall = window.electronAPI.menu.onCliInstall(() => {
+      setCliDialogMode('install');
+      setCliDialogOpen(true);
+    });
+    const cleanupCliUninstall = window.electronAPI.menu.onCliUninstall(() => {
+      setCliDialogMode('uninstall');
+      setCliDialogOpen(true);
+    });
+    const cleanupCliStatus = window.electronAPI.menu.onCliStatus(() => {
+      setCliDialogMode('status');
+      setCliDialogOpen(true);
+    });
+
+    // Print
+    const cleanupPrint = window.electronAPI.menu.onPrint(() => {
+      if (selectedNoteId) {
+        void window.electronAPI.window.openPrintPreview(selectedNoteId).then((result) => {
+          if (!result.success) {
+            console.error('[Menu] Failed to open print preview:', result.error);
+          }
+        });
+      } else {
+        console.log('[Menu] Print: No note selected');
+      }
+    });
+
+    // Subscribe to feature flag changes - close history panel if viewHistory is disabled
+    const cleanupFlagChanges = window.electronAPI.featureFlags.onChange(({ flag, enabled }) => {
+      if (flag === 'viewHistory' && !enabled) {
+        console.log('[FeatureFlags] viewHistory disabled, closing history panel');
+        setHistoryPanelOpen(false);
+      }
+    });
+
+    return () => {
+      cleanupNewNote();
+      cleanupNewFolder();
+      cleanupFind();
+      cleanupFindInNote();
+      cleanupToggleDarkMode();
+      cleanupToggleFolderPanel();
+      cleanupToggleTagsPanel();
+      cleanupToggleNotesListPanel();
+      cleanupCreateSnapshot();
+      cleanupItemInfo();
+      cleanupViewHistory();
+      cleanupExportSelected();
+      cleanupExportAll();
+      cleanupImportMarkdown();
+      cleanupReloadFromCRDTLogs();
+      cleanupReindexNotes();
+      cleanupFeatureFlags();
+      cleanupCliInstall();
+      cleanupCliUninstall();
+      cleanupCliStatus();
+      cleanupPrint();
+      cleanupFlagChanges();
+    };
+  }, [
+    selectedNoteId,
+    selectedTaskId,
+    setSearchPanelOpen,
+    setThemeMode,
+    setShowFolderPanel,
+    setShowTagPanel,
+    setShowNotesListPanel,
+    setLastVisibleLeftPanels,
+    setHistoryPanelOpen,
+    setExportTrigger,
+    setImportDialogOpen,
+    setSelectedNoteId,
+    setFeatureFlagsOpen,
+    setCliDialogOpen,
+    setCliDialogMode,
+  ]);
+}
