@@ -7,6 +7,7 @@
 
 import { BrowserWindow } from 'electron';
 import { join } from 'path';
+import { safeBroadcast } from './safe-broadcast';
 import { existsSync } from 'fs';
 import { rm } from 'fs/promises';
 import * as Y from 'yjs';
@@ -60,14 +61,12 @@ export function createActivitySyncCallbacks(
   return {
     reloadNote: async (noteId: string, sdIdFromSync: string) => {
       // Debug: broadcast that we're attempting to reload
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send('test:activity-watcher-debug', {
-          sdId,
-          filename: 'reloadNote',
-          reason: 'reload-attempt',
-          noteId,
-        });
-      }
+      safeBroadcast('test:activity-watcher-debug', {
+        sdId,
+        filename: 'reloadNote',
+        reason: 'reload-attempt',
+        noteId,
+      });
 
       try {
         const existingNote = await database.getNote(noteId);
@@ -75,14 +74,12 @@ export function createActivitySyncCallbacks(
         if (!existingNote) {
           // Note created in another instance
           // Debug: broadcast that note doesn't exist
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('test:activity-watcher-debug', {
-              sdId,
-              filename: 'reloadNote',
-              reason: 'note-not-exists',
-              noteId,
-            });
-          }
+          safeBroadcast('test:activity-watcher-debug', {
+            sdId,
+            filename: 'reloadNote',
+            reason: 'note-not-exists',
+            noteId,
+          });
 
           await crdtManager.loadNote(noteId, sdIdFromSync);
 
@@ -92,14 +89,12 @@ export function createActivitySyncCallbacks(
           if (!doc) {
             console.error(`[ActivitySync] Failed to get document for note ${noteId}`);
             // Debug: broadcast load failure
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('test:activity-watcher-debug', {
-                sdId,
-                filename: 'reloadNote',
-                reason: 'doc-load-failed',
-                noteId,
-              });
-            }
+            safeBroadcast('test:activity-watcher-debug', {
+              sdId,
+              filename: 'reloadNote',
+              reason: 'doc-load-failed',
+              noteId,
+            });
             return;
           }
 
@@ -110,15 +105,13 @@ export function createActivitySyncCallbacks(
           const content = doc.getXmlFragment('content');
 
           // Debug: broadcast content length
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('test:activity-watcher-debug', {
-              sdId,
-              filename: 'reloadNote',
-              reason: 'content-length',
-              noteId,
-              contentLength: content.length,
-            });
-          }
+          safeBroadcast('test:activity-watcher-debug', {
+            sdId,
+            filename: 'reloadNote',
+            reason: 'content-length',
+            noteId,
+            contentLength: content.length,
+          });
 
           // Skip empty notes to prevent importing blank/incomplete notes
           // This prevents spurious blank notes appearing on startup
@@ -130,14 +123,12 @@ export function createActivitySyncCallbacks(
               `[ActivitySync] Note ${noteId} has no content - file may be incomplete, will retry`
             );
             // Debug: broadcast empty note
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('test:activity-watcher-debug', {
-                sdId,
-                filename: 'reloadNote',
-                reason: 'empty-note-retrying',
-                noteId,
-              });
-            }
+            safeBroadcast('test:activity-watcher-debug', {
+              sdId,
+              filename: 'reloadNote',
+              reason: 'empty-note-retrying',
+              noteId,
+            });
             // Unload the note since we're not importing it
             await crdtManager.unloadNote(noteId);
             throw new Error('Note is incomplete - content is empty');
@@ -194,20 +185,16 @@ export function createActivitySyncCallbacks(
           }
 
           // Broadcast to all windows
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('note:created', { sdId: sdIdFromSync, noteId, folderId });
-          }
+          safeBroadcast('note:created', { sdId: sdIdFromSync, noteId, folderId });
 
           // Debug: broadcast successful import
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('test:activity-watcher-debug', {
-              sdId,
-              filename: 'reloadNote',
-              reason: 'note-imported',
-              noteId,
-              title: newNoteTitle,
-            });
-          }
+          safeBroadcast('test:activity-watcher-debug', {
+            sdId,
+            filename: 'reloadNote',
+            reason: 'note-imported',
+            noteId,
+            title: newNoteTitle,
+          });
         } else {
           // Note exists, reload and update metadata
           // First check if the note is currently loaded in memory
@@ -249,9 +236,7 @@ export function createActivitySyncCallbacks(
             console.log(
               `[ActivitySync] Broadcasting note:updated for ${noteId} (${stateUpdate.length} bytes), content: "${debugContentText.substring(0, 50)}..."`
             );
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('note:updated', noteId, stateUpdate);
-            }
+            safeBroadcast('note:updated', noteId, stateUpdate);
 
             const crdtMetadata = noteDoc?.getMetadata();
             // Extract title and strip any HTML/XML tags
@@ -330,14 +315,12 @@ export function createActivitySyncCallbacks(
                   });
 
                   // Notify UI that this backlink's preview has changed
-                  for (const window of BrowserWindow.getAllWindows()) {
-                    window.webContents.send('note:title-updated', {
-                      noteId: backlinkId,
-                      title: resolvedBacklinkTitle,
-                      modified: backlinkNote.modified,
-                      contentPreview: resolvedBacklinkPreview,
-                    });
-                  }
+                  safeBroadcast('note:title-updated', {
+                    noteId: backlinkId,
+                    title: resolvedBacklinkTitle,
+                    modified: backlinkNote.modified,
+                    contentPreview: resolvedBacklinkPreview,
+                  });
 
                   console.log(`[ActivitySync] Re-indexed backlink ${backlinkId}`);
                 } catch (err) {
@@ -397,23 +380,19 @@ export function createActivitySyncCallbacks(
 
             // Broadcast title update to all windows (include modified for list reordering)
             const syncedModified = crdtMetadata?.modified ?? Date.now();
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('note:title-updated', {
-                noteId,
-                title: resolvedTitle,
-                modified: syncedModified,
-                contentPreview: resolvedPreview,
-              });
-            }
+            safeBroadcast('note:title-updated', {
+              noteId,
+              title: resolvedTitle,
+              modified: syncedModified,
+              contentPreview: resolvedPreview,
+            });
 
             // Broadcast folder change if folderId changed (synced from another instance)
             if (folderChanged) {
               console.log(
                 `[ActivitySync] Note ${noteId} folder changed: ${oldFolderId} -> ${newFolderId}`
               );
-              for (const window of BrowserWindow.getAllWindows()) {
-                window.webContents.send('note:moved', { noteId, oldFolderId, newFolderId });
-              }
+              safeBroadcast('note:moved', { noteId, oldFolderId, newFolderId });
             }
 
             // If note wasn't originally loaded, unload it to free memory
@@ -426,15 +405,13 @@ export function createActivitySyncCallbacks(
       } catch (error) {
         console.error(`[ActivitySync] Error in reloadNote callback:`, error);
         // Debug: broadcast error
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('test:activity-watcher-debug', {
-            sdId,
-            filename: 'reloadNote',
-            reason: 'reload-error',
-            noteId,
-            error: String(error),
-          });
-        }
+        safeBroadcast('test:activity-watcher-debug', {
+          sdId,
+          filename: 'reloadNote',
+          reason: 'reload-error',
+          noteId,
+          error: String(error),
+        });
         // Re-throw the error so pollAndReload can handle it
         throw error;
       }
@@ -484,23 +461,19 @@ export function createActivitySyncCallbacks(
             contentPreview: resolvedPreview,
             contentText,
           });
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('note:created', {
-              sdId: sdIdFromSync,
-              noteId: itemId,
-              folderId,
-            });
-          }
+          safeBroadcast('note:created', {
+            sdId: sdIdFromSync,
+            noteId: itemId,
+            folderId,
+          });
           // If note was created already deleted, also broadcast deleted event
           // so the Recently Deleted view can show it
           if (isDeleted) {
             console.log(`[ActivitySync] New note ${itemId} synced as already deleted`);
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('note:deleted', {
-                noteId: itemId,
-                folderId,
-              });
-            }
+            safeBroadcast('note:deleted', {
+              noteId: itemId,
+              folderId,
+            });
           }
         } else {
           // Note exists - reload and update
@@ -516,9 +489,7 @@ export function createActivitySyncCallbacks(
           const doc = crdtManager.getDocument(itemId);
           if (doc) {
             const stateUpdate = Y.encodeStateAsUpdate(doc);
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('note:updated', itemId, stateUpdate);
-            }
+            safeBroadcast('note:updated', itemId, stateUpdate);
             const crdtMetadata = noteDoc?.getMetadata();
             let newTitle = extractTitleFromDoc(doc, 'content');
             newTitle = newTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
@@ -551,29 +522,23 @@ export function createActivitySyncCallbacks(
             if (!wasDeletedBefore && isDeletedNow) {
               // Note was just soft-deleted by another instance
               console.log(`[ActivitySync] Note ${itemId} was soft-deleted by another instance`);
-              for (const window of BrowserWindow.getAllWindows()) {
-                window.webContents.send('note:deleted', {
-                  noteId: itemId,
-                  folderId: existingNote.folderId,
-                });
-              }
+              safeBroadcast('note:deleted', {
+                noteId: itemId,
+                folderId: existingNote.folderId,
+              });
             } else {
               // Normal title/content update
               const syncedModified = crdtMetadata?.modified ?? Date.now();
-              for (const window of BrowserWindow.getAllWindows()) {
-                window.webContents.send('note:title-updated', {
-                  noteId: itemId,
-                  title: resolvedTitle,
-                  modified: syncedModified,
-                  contentPreview: resolvedPreview,
-                });
-              }
+              safeBroadcast('note:title-updated', {
+                noteId: itemId,
+                title: resolvedTitle,
+                modified: syncedModified,
+                contentPreview: resolvedPreview,
+              });
             }
 
             if (folderChanged) {
-              for (const window of BrowserWindow.getAllWindows()) {
-                window.webContents.send('note:moved', { noteId: itemId, oldFolderId, newFolderId });
-              }
+              safeBroadcast('note:moved', { noteId: itemId, oldFolderId, newFolderId });
             }
             if (!wasLoaded) {
               await crdtManager.unloadNote(itemId);
@@ -661,25 +626,21 @@ export function createActivitySyncCallbacks(
 
             if (syncedTask) {
               // Broadcast task:created event
-              for (const window of BrowserWindow.getAllWindows()) {
-                window.webContents.send('task:created', {
-                  sdId: sdIdFromSync,
-                  taskId: itemId,
-                  projectId: crdtMetadata.projectId,
-                });
-              }
+              safeBroadcast('task:created', {
+                sdId: sdIdFromSync,
+                taskId: itemId,
+                projectId: crdtMetadata.projectId,
+              });
 
               // If task was created already deleted, also broadcast deleted event
               // so the Recently Deleted view can show it
               if (crdtMetadata.deleted) {
                 console.log(`[ActivitySync] New task ${itemId} synced as already deleted`);
-                for (const window of BrowserWindow.getAllWindows()) {
-                  window.webContents.send('task:deleted', {
-                    taskId: itemId,
-                    projectId: crdtMetadata.projectId,
-                    folderId: crdtMetadata.folderId,
-                  });
-                }
+                safeBroadcast('task:deleted', {
+                  taskId: itemId,
+                  projectId: crdtMetadata.projectId,
+                  folderId: crdtMetadata.folderId,
+                });
               }
             }
 
@@ -702,9 +663,7 @@ export function createActivitySyncCallbacks(
             if (doc) {
               // Send CRDT update for real-time sync (tasks are stored as notes)
               const stateUpdate = Y.encodeStateAsUpdate(doc);
-              for (const window of BrowserWindow.getAllWindows()) {
-                window.webContents.send('note:updated', itemId, stateUpdate);
-              }
+              safeBroadcast('note:updated', itemId, stateUpdate);
 
               const crdtMetadata = noteDoc?.getMetadata();
               console.log(
@@ -767,21 +726,17 @@ export function createActivitySyncCallbacks(
               if (!wasDeletedBefore && isDeletedNow) {
                 // Task was just soft-deleted by another instance
                 console.log(`[ActivitySync] Task ${itemId} was soft-deleted by another instance`);
-                for (const window of BrowserWindow.getAllWindows()) {
-                  window.webContents.send('task:deleted', {
-                    taskId: itemId,
-                    projectId: existingTask.projectId,
-                    folderId: existingTask.folderId,
-                  });
-                }
+                safeBroadcast('task:deleted', {
+                  taskId: itemId,
+                  projectId: existingTask.projectId,
+                  folderId: existingTask.folderId,
+                });
               } else if (syncedTask) {
                 // Normal update - send full task object
                 console.log(
                   `[sd-watcher-callbacks] Broadcasting task:updated for ${syncedTask.id.substring(0, 8)}... to ${BrowserWindow.getAllWindows().length} window(s)`
                 );
-                for (const window of BrowserWindow.getAllWindows()) {
-                  window.webContents.send('task:updated', { task: syncedTask });
-                }
+                safeBroadcast('task:updated', { task: syncedTask });
               }
 
               if (!wasLoaded) {
@@ -800,13 +755,11 @@ export function createActivitySyncCallbacks(
           // Reload folder tree from disk, merging with existing in-memory state
           await crdtManager.reloadFolderTree(sdIdFromSync);
           // Broadcast folder tree updated event
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('folder:updated', {
-              sdId: sdIdFromSync,
-              operation: 'sync',
-              folderId: '0',
-            });
-          }
+          safeBroadcast('folder:updated', {
+            sdId: sdIdFromSync,
+            operation: 'sync',
+            folderId: '0',
+          });
         } catch (error) {
           console.error(`[ActivitySync] Error reloading folder tree:`, error);
           throw error;
@@ -818,9 +771,7 @@ export function createActivitySyncCallbacks(
           // Reload projects from disk (reloadProjects handles both CRDT reload and DB sync)
           await crdtManager.reloadProjects(sdIdFromSync);
           // Broadcast project updated event
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('project:updated', { sdId: sdIdFromSync });
-          }
+          safeBroadcast('project:updated', { sdId: sdIdFromSync });
         } catch (error) {
           console.error(`[ActivitySync] Error reloading projects:`, error);
           // Don't rethrow - log and continue
@@ -830,13 +781,11 @@ export function createActivitySyncCallbacks(
         console.log(`[ActivitySync] Reloading smart folders from SD ${sdIdFromSync}`);
         try {
           await crdtManager.reloadSmartFolders(sdIdFromSync);
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('smart-folder:updated', {
-              sdId: sdIdFromSync,
-              operation: 'sync',
-              smartFolderId: '0',
-            });
-          }
+          safeBroadcast('smart-folder:updated', {
+            sdId: sdIdFromSync,
+            operation: 'sync',
+            smartFolderId: '0',
+          });
         } catch (error) {
           console.error(`[ActivitySync] Error reloading smart folders:`, error);
           // Don't rethrow - log and continue
@@ -845,9 +794,7 @@ export function createActivitySyncCallbacks(
         // Media files - signal that media may have been updated
         console.log(`[ActivitySync] Media update signaled for ${itemType} ${itemId}`);
         // Broadcast media updated event so UI can refresh if needed
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('media:updated', { itemType, itemId, sdId: sdIdFromSync });
-        }
+        safeBroadcast('media:updated', { itemType, itemId, sdId: sdIdFromSync });
       } else {
         // This should never happen, but log if it does
         // Cast to string to satisfy TypeScript (itemType is 'never' here due to exhaustive check)
@@ -942,9 +889,7 @@ export function createDeletionSyncCallbacks(
         }
 
         // Broadcast to all windows
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('note:permanentDeleted', { noteId: itemId, sdId });
-        }
+        safeBroadcast('note:permanentDeleted', { noteId: itemId, sdId });
 
         console.log(`[DeletionSync] Successfully processed remote deletion for note ${itemId}`);
         return true;
@@ -983,9 +928,7 @@ export function createDeletionSyncCallbacks(
         }
 
         // Broadcast to all windows
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('task:permanentDeleted', { taskId: itemId, sdId });
-        }
+        safeBroadcast('task:permanentDeleted', { taskId: itemId, sdId });
 
         console.log(
           `[DeletionSync] Successfully processed remote permanent deletion for task ${itemId}`
@@ -998,9 +941,7 @@ export function createDeletionSyncCallbacks(
         try {
           await crdtManager.loadFolderTree(sdId);
           // Broadcast folder tree updated event
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('folder:tree-updated', { sdId });
-          }
+          safeBroadcast('folder:tree-updated', { sdId });
           return true;
         } catch (error) {
           console.error(`[DeletionSync] Error reloading folder tree:`, error);
@@ -1012,9 +953,7 @@ export function createDeletionSyncCallbacks(
         try {
           await crdtManager.reloadProjects(sdId);
           // Broadcast project deleted event
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('project:deleted', { projectId: itemId, sdId });
-          }
+          safeBroadcast('project:deleted', { projectId: itemId, sdId });
           return true;
         } catch (error) {
           console.error(`[DeletionSync] Error reloading projects:`, error);

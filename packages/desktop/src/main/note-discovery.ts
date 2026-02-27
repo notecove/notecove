@@ -4,11 +4,11 @@
  */
 
 import { join } from 'path';
-import { BrowserWindow } from 'electron';
 import type { Database } from '@notecove/shared';
 import { extractTitleFromDoc } from '@notecove/shared';
 import { NoteDoc } from '@shared/crdt';
 import type { CRDTManager } from './crdt';
+import { safeBroadcast } from './safe-broadcast';
 import * as fs from 'fs/promises';
 import * as Y from 'yjs';
 
@@ -219,9 +219,7 @@ export async function discoverNewNotes(
           console.log(`[discoverNewNotes] Successfully imported note ${noteId}: "${title}"`);
 
           // Broadcast to all windows
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('note:created', { sdId, noteId, folderId });
-          }
+          safeBroadcast('note:created', { sdId, noteId, folderId });
         } finally {
           doc.destroy();
         }
@@ -254,9 +252,7 @@ export async function discoverNewNotes(
         }
 
         // Broadcast folder update
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('folder:updated', { sdId });
-        }
+        safeBroadcast('folder:updated', { sdId });
       } catch (error) {
         console.error(`[discoverNewNotes] Failed to reload folder tree for SD ${sdId}:`, error);
       }

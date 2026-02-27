@@ -684,7 +684,7 @@ describe('CRDTManagerImpl - Integration', () => {
   });
 
   describe('applyUpdate - double write bug', () => {
-    it('should only write to disk once when applyUpdate is called (not twice)', async () => {
+    it('should write to disk twice when applyUpdate is called (content + metadata)', async () => {
       // This test verifies the fix for the double-write bug where:
       // 1. applyUpdate() writes to disk
       // 2. applyUpdate() calls Y.applyUpdate() on the doc

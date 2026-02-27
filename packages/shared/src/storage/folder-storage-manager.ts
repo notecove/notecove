@@ -298,14 +298,23 @@ export class FolderStorageManager {
           Y.applyUpdate(doc, record.data);
 
           lastSequence = record.sequence;
-          lastOffset = record.offset + record.data.length + 20;
+          lastOffset = record.offset + record.bytesRead;
         }
       } catch (error) {
-        // Log file may be truncated (e.g., cloud sync in progress) - continue with what we got
-        console.warn(
-          `[FolderStorageManager] Error reading log file ${logFile.filename} (may be partially synced):`,
-          error
-        );
+        // Rethrow truncation errors so ActivitySync can retry with exponential backoff
+        const errorMessage = (error as Error).message || '';
+        if (
+          errorMessage.includes('Truncated record') ||
+          errorMessage.includes('Truncated header')
+        ) {
+          console.warn(
+            `[FolderStorageManager] Truncated log file ${logFile.filename} (cloud sync in progress), will retry:`,
+            errorMessage
+          );
+          throw error;
+        }
+        // For other errors, log and continue with what we got
+        console.warn(`[FolderStorageManager] Error reading log file ${logFile.filename}:`, error);
       }
 
       if (lastSequence > startSequence) {

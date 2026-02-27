@@ -542,10 +542,14 @@ export function loadNoteFromCache(
   vectorClockJson: string
 ): boolean {
   try {
-    // Create the note if not already open
-    if (!openNotes.has(noteId)) {
+    // Create the note if not already open, with ref counting
+    if (openNotes.has(noteId)) {
+      const count = noteRefCounts.get(noteId) ?? 1;
+      noteRefCounts.set(noteId, count + 1);
+    } else {
       const noteDoc = new NoteDoc(noteId);
       openNotes.set(noteId, noteDoc);
+      noteRefCounts.set(noteId, 1);
     }
 
     const noteDoc = openNotes.get(noteId)!;

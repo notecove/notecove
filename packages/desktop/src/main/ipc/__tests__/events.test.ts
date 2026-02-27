@@ -14,6 +14,7 @@ import { IPCEvents } from '../events';
 describe('IPCEvents', () => {
   const mockSend = jest.fn();
   const mockWindow = {
+    isDestroyed: () => false,
     webContents: {
       send: mockSend,
     },
@@ -33,7 +34,7 @@ describe('IPCEvents', () => {
     });
 
     it('should send to multiple windows', () => {
-      const mockWindow2 = { webContents: { send: jest.fn() } };
+      const mockWindow2 = { isDestroyed: () => false, webContents: { send: jest.fn() } };
       (BrowserWindow.getAllWindows as jest.Mock).mockReturnValue([mockWindow, mockWindow2]);
 
       const update = new Uint8Array([1, 2, 3]);

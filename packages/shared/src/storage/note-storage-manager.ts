@@ -218,11 +218,6 @@ export class NoteStorageManager {
     encodedState: Uint8Array,
     vectorClock: VectorClock
   ): Promise<void> {
-    console.log(
-      `[NoteStorageManager] saveDbSnapshot called for note ${noteId}, vector clock:`,
-      JSON.stringify(vectorClock)
-    );
-    console.trace('[NoteStorageManager] saveDbSnapshot stack trace');
     await this.db.upsertNoteSyncState({
       noteId,
       sdId,
@@ -304,9 +299,6 @@ export class NoteStorageManager {
       // Only update if the loaded sequence is higher
       if (ourEntry.sequence > currentSeq) {
         this.sequences.set(seqKey, ourEntry.sequence);
-        console.log(
-          `[NoteStorageManager] Initialized sequence for ${seqKey} to ${ourEntry.sequence} (from vector clock)`
-        );
       }
     }
   }
@@ -320,59 +312,28 @@ export class NoteStorageManager {
     vectorClock: VectorClock,
     logsDir: string
   ): Promise<void> {
-    // List all log files
     const logFiles = await LogReader.listLogFiles(logsDir, this.fs);
-    console.log(
-      `[NoteStorageManager] applyLogRecords: Found ${logFiles.length} log files in ${logsDir}`
-    );
-    for (const lf of logFiles) {
-      console.log(`  - ${lf.filename} (instance: ${lf.instanceId}, size: ${lf.size})`);
-    }
 
     for (const logFile of logFiles) {
       const existingEntry = vectorClock[logFile.instanceId];
 
-      // Determine where to start reading
       let startOffset: number | undefined;
       let startSequence = 0;
 
       if (existingEntry && existingEntry.file === logFile.filename) {
-        // Same file - start after last read position
         startOffset = existingEntry.offset;
         startSequence = existingEntry.sequence;
-        console.log(
-          `[NoteStorageManager] Reading continuation of ${logFile.filename} from offset ${startOffset}`
-        );
       } else if (existingEntry) {
-        // Different file - check if this file is newer
-        // (filename contains timestamp, so lexicographic comparison works)
         if (logFile.filename <= existingEntry.file) {
-          // This file is older or same, skip entirely
-          console.log(
-            `[NoteStorageManager] Skipping ${logFile.filename} (older than cached ${existingEntry.file})`
-          );
           continue;
         }
-        // Newer file, read from beginning
         startOffset = undefined;
         startSequence = 0;
-        console.log(
-          `[NoteStorageManager] Reading new file ${logFile.filename} (newer than cached ${existingEntry.file})`
-        );
-      } else {
-        console.log(
-          `[NoteStorageManager] Reading ${logFile.filename} (no existing entry for instance ${logFile.instanceId})`
-        );
       }
 
-      // Read and apply records
-      // Use try/catch to handle truncated files gracefully (e.g., during cloud sync)
-      // Track max sequence seen (not last read) since records may be out-of-order
-      // due to iCloud sync merging files from different instances
       let maxSequence = startSequence;
       let lastOffset = startOffset || 0;
 
-      let recordsApplied = 0;
       try {
         const decompressOpt = this.compressionOptions?.decompress;
         for await (const record of LogReader.readRecords(
@@ -381,27 +342,17 @@ export class NoteStorageManager {
           startOffset,
           decompressOpt ? { decompress: decompressOpt } : undefined
         )) {
-          // Skip records we've already seen (by sequence)
           if (record.sequence <= startSequence) {
-            console.log(
-              `[NoteStorageManager]   Skipping record seq=${record.sequence} (already seen, startSeq=${startSequence})`
-            );
             continue;
           }
 
-          // Apply update to doc
           Y.applyUpdate(doc, record.data);
-          recordsApplied++;
 
-          // Track the highest sequence seen and the furthest offset read
           if (record.sequence > maxSequence) {
             maxSequence = record.sequence;
           }
           lastOffset = record.offset + record.bytesRead;
         }
-        console.log(
-          `[NoteStorageManager] Applied ${recordsApplied} records from ${logFile.filename}`
-        );
       } catch (error) {
         // Log file may be truncated (e.g., cloud sync in progress)
         // Throw the error so ActivitySync can retry with exponential backoff

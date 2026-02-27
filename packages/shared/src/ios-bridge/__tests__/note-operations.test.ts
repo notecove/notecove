@@ -1,0 +1,84 @@
+/**
+ * Tests for ios-bridge note-operations.ts
+ *
+ * Focused on BUG-4: loadNoteFromCache ref counting
+ */
+
+import * as Y from 'yjs';
+import { createNote, closeNote, isNoteOpen, loadNoteFromCache } from '../note-operations.js';
+import { openNotes, noteRefCounts, noteVectorClocks } from '../state.js';
+
+// Clean up state between tests
+beforeEach(() => {
+  openNotes.clear();
+  noteRefCounts.clear();
+  noteVectorClocks.clear();
+});
+
+describe('BUG-4: loadNoteFromCache ref counting', () => {
+  function makeNoteState(): string {
+    const doc = new Y.Doc();
+    const content = doc.getXmlFragment('content');
+    const text = new Y.XmlText();
+    text.insert(0, 'test');
+    content.insert(0, [text]);
+    const state = Y.encodeStateAsUpdate(doc);
+    doc.destroy();
+    // Convert to base64
+    return Buffer.from(state).toString('base64');
+  }
+
+  it('should set ref count when loading note from cache', () => {
+    const noteId = 'test-note-1';
+    const state = makeNoteState();
+
+    loadNoteFromCache(noteId, state, '{}');
+
+    // Ref count should be set to 1
+    expect(noteRefCounts.get(noteId)).toBe(1);
+    expect(isNoteOpen(noteId)).toBe(true);
+  });
+
+  it('should increment ref count when createNote called on cache-loaded note', () => {
+    const noteId = 'test-note-2';
+    const state = makeNoteState();
+
+    // Load from cache first
+    loadNoteFromCache(noteId, state, '{}');
+    expect(noteRefCounts.get(noteId)).toBe(1);
+
+    // Then createNote (e.g., a second view opens the same note)
+    createNote(noteId);
+    expect(noteRefCounts.get(noteId)).toBe(2);
+
+    // First close should decrement, not destroy
+    closeNote(noteId);
+    expect(isNoteOpen(noteId)).toBe(true);
+    expect(noteRefCounts.get(noteId)).toBe(1);
+
+    // Second close should destroy
+    closeNote(noteId);
+    expect(isNoteOpen(noteId)).toBe(false);
+  });
+
+  it('should increment ref count when loadNoteFromCache called on already-open note', () => {
+    const noteId = 'test-note-3';
+    const state = makeNoteState();
+
+    // Create note first
+    createNote(noteId);
+    expect(noteRefCounts.get(noteId)).toBe(1);
+
+    // Then load from cache (e.g., sync applies cached state)
+    loadNoteFromCache(noteId, state, '{}');
+    expect(noteRefCounts.get(noteId)).toBe(2);
+
+    // First close
+    closeNote(noteId);
+    expect(isNoteOpen(noteId)).toBe(true);
+
+    // Second close
+    closeNote(noteId);
+    expect(isNoteOpen(noteId)).toBe(false);
+  });
+});

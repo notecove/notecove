@@ -66,6 +66,7 @@ import { ensureDefaultNote } from './note-init';
 import { discoverNewNotes } from './note-discovery';
 import { getSelectedProfileMode, setSelectedProfileMode } from './profile-state';
 import { registerProtocolHandlers, setupProtocolHandlers } from './protocol-handlers';
+import { safeBroadcast } from './safe-broadcast';
 
 // Set the app name early, before any Electron APIs that depend on it are called.
 // This ensures menus show "NoteCove" instead of the package.json name "@notecove/desktop".
@@ -717,9 +718,7 @@ void app.whenReady().then(async () => {
     // Set up callback to broadcast when active syncs change
     sdWatcherManager.setOnActiveSyncsChanged(() => {
       const activeSyncs = sdWatcherManager?.getActiveSyncs() ?? [];
-      BrowserWindow.getAllWindows().forEach((window) => {
-        window.webContents.send('sync:activeSyncsChanged', activeSyncs);
-      });
+      safeBroadcast('sync:activeSyncsChanged', activeSyncs);
     });
 
     // Initialize polling group for tier 2 persistent polling
@@ -747,9 +746,7 @@ void app.whenReady().then(async () => {
 
       // Helper to broadcast progress to all windows
       const sendProgress = (step: number, total: number, message: string) => {
-        BrowserWindow.getAllWindows().forEach((window) => {
-          window.webContents.send('sd:init-progress', { sdId, step, total, message });
-        });
+        safeBroadcast('sd:init-progress', { sdId, step, total, message });
       };
 
       try {
@@ -937,20 +934,16 @@ void app.whenReady().then(async () => {
         }
 
         // Send completion
-        BrowserWindow.getAllWindows().forEach((window) => {
-          window.webContents.send('sd:init-complete', { sdId });
-        });
+        safeBroadcast('sd:init-complete', { sdId });
 
         console.log(`[Init] ===== Successfully initialized new SD: ${sdId} =====`);
       } catch (error) {
         console.error(`[Init] ERROR initializing new SD ${sdId}:`, error);
 
         // Send error
-        BrowserWindow.getAllWindows().forEach((window) => {
-          window.webContents.send('sd:init-error', {
-            sdId,
-            error: error instanceof Error ? error.message : 'Unknown error',
-          });
+        safeBroadcast('sd:init-error', {
+          sdId,
+          error: error instanceof Error ? error.message : 'Unknown error',
         });
 
         throw error;
@@ -1389,9 +1382,7 @@ void app.whenReady().then(async () => {
       await ipcHandlers?.runImageCleanup(14);
 
       // Broadcast that all initial syncs are complete
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send('sync:all-initial-syncs-complete');
-      }
+      safeBroadcast('sync:all-initial-syncs-complete');
 
       // Start polling group for tier 2 persistent polling
       sdWatcherManager?.startPollingGroup();
@@ -1452,12 +1443,10 @@ powerMonitor.on('resume', () => {
         if (affectedNotes.size > 0) {
           const noteIds = Array.from(affectedNotes);
           /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('note:externalUpdate', {
-              operation: 'sync-resume',
-              noteIds,
-            });
-          }
+          safeBroadcast('note:externalUpdate', {
+            operation: 'sync-resume',
+            noteIds,
+          });
         }
       } catch (error) {
         console.error(`[PowerMonitor] Failed to sync activity for SD ${sdId}:`, error);

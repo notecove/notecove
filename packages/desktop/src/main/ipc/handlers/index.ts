@@ -5,7 +5,7 @@
  * It coordinates initialization, registration, and cleanup of all handler modules.
  */
 
-import { BrowserWindow } from 'electron';
+import { safeBroadcast } from '../../safe-broadcast';
 import type { Database, AppendLogManager } from '@notecove/shared';
 import type { CRDTManager } from '../../crdt';
 import type { ConfigManager } from '../../config/manager';
@@ -194,11 +194,7 @@ export class IPCHandlers {
    * Broadcast an event to all renderer windows and web clients
    */
   broadcastToAll(channel: string, ...args: unknown[]): void {
-    // Broadcast to Electron windows
-    const windows = BrowserWindow.getAllWindows();
-    for (const window of windows) {
-      window.webContents.send(channel, ...args);
-    }
+    safeBroadcast(channel, ...args);
 
     // Broadcast to WebSocket clients if callback is registered
     if (this.webBroadcastCallback) {

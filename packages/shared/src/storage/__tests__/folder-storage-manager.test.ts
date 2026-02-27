@@ -372,6 +372,119 @@ describe('FolderStorageManager', () => {
     });
   });
 
+  describe('BUG-1: offset calculation uses record.bytesRead', () => {
+    it('should produce consistent offsets across write-read-write-read cycles', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+      const paths = createFolderPaths(sdPath);
+
+      fs.directories.add(paths.logs);
+      fs.directories.add(paths.snapshots);
+
+      const manager = new FolderStorageManager(fs, db, profileId, instanceId);
+
+      // Write 3 records
+      const doc = new Y.Doc();
+      const folders = doc.getMap('folders');
+      for (let i = 1; i <= 3; i++) {
+        const sv = Y.encodeStateVector(doc);
+        folders.set(`folder-${i}`, `Folder ${i}`);
+        const update = Y.encodeStateAsUpdate(doc, sv);
+        await manager.saveUpdate(sdId, paths, update);
+      }
+
+      // Load from scratch — reads all 3 records, builds vector clock
+      const loadResult1 = await manager.loadFolderTree(sdId, paths);
+      expect(loadResult1.vectorClock[instanceId]!.sequence).toBe(3);
+
+      // Save the vector clock to DB
+      await manager.saveDbSnapshot(sdId, loadResult1.doc, loadResult1.vectorClock);
+
+      // Write a 4th record
+      const sv4 = Y.encodeStateVector(doc);
+      folders.set('folder-4', 'Folder 4');
+      const update4 = Y.encodeStateAsUpdate(doc, sv4);
+      await manager.saveUpdate(sdId, paths, update4);
+
+      // Load from cache — should correctly skip records 1-3 and only read record 4
+      // If the offset is wrong (old BUG: data.length + 20), the reader would either:
+      // - Start at a wrong position and fail to read, or
+      // - Re-read records already seen
+      const manager2 = new FolderStorageManager(fs, db, profileId, instanceId);
+      const loadResult2 = await manager2.loadFolderTreeFromCache(sdId, paths);
+      expect(loadResult2).not.toBeNull();
+
+      // Should have all 4 folders
+      const loadedFolders = loadResult2!.doc.getMap('folders');
+      expect(loadedFolders.get('folder-1')).toBe('Folder 1');
+      expect(loadedFolders.get('folder-4')).toBe('Folder 4');
+
+      // Sequence should now be 4
+      expect(loadResult2!.vectorClock[instanceId]!.sequence).toBe(4);
+    });
+
+    it('should produce offsets matching other storage managers (using bytesRead)', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+      const paths = createFolderPaths(sdPath);
+
+      fs.directories.add(paths.logs);
+      fs.directories.add(paths.snapshots);
+
+      const manager = new FolderStorageManager(fs, db, profileId, instanceId);
+
+      // Write a record with known data size
+      const doc = new Y.Doc();
+      const folders = doc.getMap('folders');
+      folders.set('test', 'value');
+      const update = Y.encodeStateAsUpdate(doc);
+      await manager.saveUpdate(sdId, paths, update);
+
+      // Load and check the offset
+      const loadResult = await manager.loadFolderTree(sdId, paths);
+      const offset = loadResult.vectorClock[instanceId]!.offset;
+
+      // The offset should NOT be data.length + 20 (the old buggy calculation)
+      // It should be calculated from the actual binary record size including varint headers
+      expect(offset).not.toBe(update.length + 20);
+      // It should be greater than just the data length (includes header + varints)
+      expect(offset).toBeGreaterThan(update.length);
+    });
+  });
+
+  describe('BUG-2: truncation errors are rethrown', () => {
+    it('should rethrow truncation errors for ActivitySync retry', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+      const paths = createFolderPaths(sdPath);
+
+      fs.directories.add(paths.logs);
+      fs.directories.add(paths.snapshots);
+
+      const manager = new FolderStorageManager(fs, db, profileId, instanceId);
+
+      // Write a valid record
+      const doc = new Y.Doc();
+      const folders = doc.getMap('folders');
+      folders.set('folder-1', 'Test');
+      const update = Y.encodeStateAsUpdate(doc);
+      await manager.saveUpdate(sdId, paths, update);
+
+      // Corrupt the log file by truncating it mid-record
+      const logFiles = await fs.listFiles(paths.logs);
+      expect(logFiles.length).toBe(1);
+      const logPath = fs.joinPath(paths.logs, logFiles[0]!);
+      const fullData = await fs.readFile(logPath);
+      // Truncate: keep header + partial record
+      const truncated = fullData.slice(0, Math.floor(fullData.length * 0.6));
+      await fs.writeFile(logPath, truncated);
+
+      // Loading should throw (not silently continue)
+      const manager2 = new FolderStorageManager(fs, db, profileId, instanceId);
+      await expect(manager2.loadFolderTree(sdId, paths)).rejects.toThrow();
+    });
+  });
+
   describe('finalize', () => {
     it('should finalize all log writers', async () => {
       const fs = createMockFs();

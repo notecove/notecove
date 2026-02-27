@@ -5,7 +5,8 @@
  * duplicate, togglePin, move, updateTitle
  */
 
-import { ipcMain, type IpcMainInvokeEvent, BrowserWindow } from 'electron';
+import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { safeBroadcast } from '../../safe-broadcast';
 import * as Y from 'yjs';
 import type { HandlerContext } from './types';
 import type { UUID } from '@notecove/shared';
@@ -656,14 +657,12 @@ function handleUpdateTitle(ctx: HandlerContext) {
           });
 
           // Notify UI that this backlink's preview has changed
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('note:title-updated', {
-              noteId: backlinkId,
-              title: resolvedBacklinkTitle,
-              modified: backlinkNote.modified,
-              contentPreview: resolvedBacklinkPreview,
-            });
-          }
+          safeBroadcast('note:title-updated', {
+            noteId: backlinkId,
+            title: resolvedBacklinkTitle,
+            modified: backlinkNote.modified,
+            contentPreview: resolvedBacklinkPreview,
+          });
 
           console.log(`[IPC] Re-indexed backlink ${backlinkId}`);
         } catch (err) {

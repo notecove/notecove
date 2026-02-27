@@ -8,6 +8,7 @@
 
 import { BrowserWindow } from 'electron';
 import { join } from 'path';
+import { safeBroadcast } from './safe-broadcast';
 import { existsSync } from 'fs';
 import * as fs from 'fs/promises';
 // Y import removed - no longer needed after removing folder/project CRDT watchers
@@ -930,14 +931,12 @@ export class SDWatcherManager {
       console.log(`[ActivityWatcher ${sdId}] Detected activity log change:`, event.filename);
 
       // Broadcast to renderer for test instrumentation
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send('test:file-watcher-event', {
-          sdId,
-          filename: event.filename,
-          type: 'activity',
-          gracePeriodActive: !startupComplete,
-        });
-      }
+      safeBroadcast('test:file-watcher-event', {
+        sdId,
+        filename: event.filename,
+        type: 'activity',
+        gracePeriodActive: !startupComplete,
+      });
 
       // Ignore events during startup to prevent duplicate imports
       // The initial sync (line 663) handles startup properly
@@ -947,13 +946,11 @@ export class SDWatcherManager {
           event.filename
         );
         // Broadcast for test debugging
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('test:activity-watcher-debug', {
-            sdId,
-            filename: event.filename,
-            reason: 'grace-period',
-          });
-        }
+        safeBroadcast('test:activity-watcher-debug', {
+          sdId,
+          filename: event.filename,
+          reason: 'grace-period',
+        });
         return;
       }
 
@@ -961,13 +958,11 @@ export class SDWatcherManager {
       if (!event.filename.endsWith('.log')) {
         console.log(`[ActivityWatcher ${sdId}] Ignoring non-.log file:`, event.filename);
         // Broadcast for test debugging
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('test:activity-watcher-debug', {
-            sdId,
-            filename: event.filename,
-            reason: 'not-log-file',
-          });
-        }
+        safeBroadcast('test:activity-watcher-debug', {
+          sdId,
+          filename: event.filename,
+          reason: 'not-log-file',
+        });
         return;
       }
 
@@ -996,17 +991,15 @@ export class SDWatcherManager {
             `(parsed: instanceId=${parsed.instanceId}, profileId=${parsed.profileId})`
           );
           // Broadcast for test debugging
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('test:activity-watcher-debug', {
-              sdId,
-              filename: event.filename,
-              reason: 'own-log',
-              instanceId,
-              profileId,
-              parsedInstanceId: parsed.instanceId,
-              parsedProfileId: parsed.profileId,
-            });
-          }
+          safeBroadcast('test:activity-watcher-debug', {
+            sdId,
+            filename: event.filename,
+            reason: 'own-log',
+            instanceId,
+            profileId,
+            parsedInstanceId: parsed.instanceId,
+            parsedProfileId: parsed.profileId,
+          });
           return;
         }
       }
@@ -1015,13 +1008,11 @@ export class SDWatcherManager {
       void (async () => {
         try {
           // Broadcast that we're starting sync
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('test:activity-watcher-debug', {
-              sdId,
-              filename: event.filename,
-              reason: 'starting-sync',
-            });
-          }
+          safeBroadcast('test:activity-watcher-debug', {
+            sdId,
+            filename: event.filename,
+            reason: 'starting-sync',
+          });
 
           console.log(`[ActivitySync ${sdId}] Starting sync from other instances...`);
           const affectedNotes = await activitySync.syncFromOtherInstances();
@@ -1051,44 +1042,36 @@ export class SDWatcherManager {
             console.log(
               `[ActivitySync ${sdId}] Broadcasting to ${BrowserWindow.getAllWindows().length} windows`
             );
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('note:external-update', {
-                operation: 'sync',
-                noteIds,
-              });
-            }
+            safeBroadcast('note:external-update', {
+              operation: 'sync',
+              noteIds,
+            });
 
             // Broadcast to test instrumentation
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('test:activity-sync-complete', {
-                sdId,
-                noteIds,
-              });
-            }
+            safeBroadcast('test:activity-sync-complete', {
+              sdId,
+              noteIds,
+            });
 
             // Active syncs will be cleared automatically after quiet period (debounced timer)
           } else {
             console.log(`[ActivitySync ${sdId}] No affected notes to broadcast`);
             // Broadcast that there were no affected notes
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('test:activity-watcher-debug', {
-                sdId,
-                filename: event.filename,
-                reason: 'no-affected-notes',
-              });
-            }
+            safeBroadcast('test:activity-watcher-debug', {
+              sdId,
+              filename: event.filename,
+              reason: 'no-affected-notes',
+            });
           }
         } catch (error) {
           console.error(`[ActivityWatcher ${sdId}] Failed to sync from other instances:`, error);
           // Broadcast the error for debugging
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('test:activity-watcher-debug', {
-              sdId,
-              filename: event.filename,
-              reason: 'sync-error',
-              error: String(error),
-            });
-          }
+          safeBroadcast('test:activity-watcher-debug', {
+            sdId,
+            filename: event.filename,
+            reason: 'sync-error',
+            error: String(error),
+          });
         }
       })();
     });
@@ -1149,13 +1132,11 @@ export class SDWatcherManager {
         }
 
         // Broadcast to all renderer windows
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('image:available', {
-            sdId,
-            imageId,
-            filename,
-          });
-        }
+        safeBroadcast('image:available', {
+          sdId,
+          imageId,
+          filename,
+        });
       });
       this.sdMediaWatchers.set(sdId, mediaWatcher);
       console.log(`[Init] Media watcher set up for SD: ${sdId}`);
@@ -1254,12 +1235,10 @@ export class SDWatcherManager {
           // Broadcast updates to all windows for affected notes
           if (affectedNotes.size > 0) {
             const noteIds = Array.from(affectedNotes);
-            for (const window of BrowserWindow.getAllWindows()) {
-              window.webContents.send('note:external-update', {
-                operation: 'sync',
-                noteIds,
-              });
-            }
+            safeBroadcast('note:external-update', {
+              operation: 'sync',
+              noteIds,
+            });
 
             // Active syncs will be cleared automatically after quiet period (debounced timer)
           }
@@ -1272,14 +1251,10 @@ export class SDWatcherManager {
           console.log(`[Init] Startup grace period ended for SD: ${sdId}`);
 
           // Broadcast to renderer for test instrumentation
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('test:grace-period-ended', { sdId });
-          }
+          safeBroadcast('test:grace-period-ended', { sdId });
 
           // Broadcast sync complete for UI status tracking
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('sync:initial-sync-complete', { sdId });
-          }
+          safeBroadcast('sync:initial-sync-complete', { sdId });
         }
 
         // Do an immediate sync to catch any changes that were ignored during the grace period
@@ -1339,12 +1314,10 @@ export class SDWatcherManager {
 
                 // Broadcast updates to all windows
                 const noteIds = Array.from(affectedNotes);
-                for (const window of BrowserWindow.getAllWindows()) {
-                  window.webContents.send('note:external-update', {
-                    operation: 'sync',
-                    noteIds,
-                  });
-                }
+                safeBroadcast('note:external-update', {
+                  operation: 'sync',
+                  noteIds,
+                });
 
                 // Active syncs will be cleared automatically after quiet period (debounced timer)
               }
