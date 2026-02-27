@@ -533,6 +533,26 @@ export function castMocksToReal(mocks: AllMocks): {
   };
 }
 
+/**
+ * Build a HandlerDependencies object from castMocksToReal output.
+ * Accepts optional overrides for callback fields (e.g. getDeletionLogger, onStorageDirDeleted).
+ */
+export function buildHandlerDeps(
+  realMocks: ReturnType<typeof castMocksToReal>,
+  overrides?: Record<string, unknown>
+): import('../../handlers/types').HandlerDependencies {
+  return {
+    crdtManager: realMocks.crdtManager,
+    database: realMocks.database,
+    configManager: realMocks.configManager,
+    storageManager: realMocks.appendLogManager,
+    diagnosticsManager: realMocks.diagnosticsManager,
+    backupManager: realMocks.backupManager,
+    profileId: 'test-profile-id',
+    ...overrides,
+  } as import('../../handlers/types').HandlerDependencies;
+}
+
 // =============================================================================
 // Test Event Helpers
 // =============================================================================

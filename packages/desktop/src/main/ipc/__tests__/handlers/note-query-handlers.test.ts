@@ -9,6 +9,7 @@
 import {
   createAllMocks,
   castMocksToReal,
+  buildHandlerDeps,
   resetUuidCounter,
   clearHandlerRegistry,
   invokeHandler,
@@ -84,15 +85,7 @@ describe('Note Query Handlers', () => {
     resetUuidCounter();
     mocks = createAllMocks();
     const realMocks = castMocksToReal(mocks);
-    handlers = new IPCHandlers(
-      realMocks.crdtManager,
-      realMocks.database,
-      realMocks.configManager,
-      realMocks.appendLogManager,
-      realMocks.diagnosticsManager,
-      realMocks.backupManager,
-      'test-profile-id'
-    );
+    handlers = new IPCHandlers(buildHandlerDeps(realMocks));
   });
 
   afterEach(() => {

@@ -976,18 +976,18 @@ void app.whenReady().then(async () => {
 
     // Initialize IPC handlers (pass createWindow for testing support and SD callback)
     // Note: configManager is guaranteed to be initialized earlier in this function
-    ipcHandlers = new IPCHandlers(
+    ipcHandlers = new IPCHandlers({
       crdtManager,
       database,
       configManager,
       storageManager,
       diagnosticsManager,
       backupManager,
-      selectedProfileId ?? instanceId, // profileId for @-mentions
-      createWindow,
-      handleNewStorageDir,
+      profileId: selectedProfileId ?? instanceId, // profileId for @-mentions
+      createWindowFn: createWindow,
+      onStorageDirCreated: handleNewStorageDir,
       // onStorageDirDeleted callback - clean up watchers, sync state, and cached data
-      async (sdId: string): Promise<void> => {
+      onStorageDirDeleted: async (sdId: string): Promise<void> => {
         console.log(`[SD Delete] Cleaning up SD: ${sdId}`);
 
         // Close any open project windows for projects in this SD
@@ -1017,9 +1017,9 @@ void app.whenReady().then(async () => {
 
         console.log(`[SD Delete] Cleanup complete for SD: ${sdId}`);
       },
-      (sdId: string) => sdWatcherManager?.getDeletionLogger(sdId),
+      getDeletionLogger: (sdId: string) => sdWatcherManager?.getDeletionLogger(sdId),
       // getSyncStatus callback - returns sync status for UI indicator
-      (): SyncStatus => {
+      getSyncStatus: (): SyncStatus => {
         const perSd: SyncStatus['perSd'] = [];
         let totalPending = 0;
 
@@ -1048,7 +1048,7 @@ void app.whenReady().then(async () => {
         };
       },
       // onUserSettingsChanged callback - update profile presence when user settings change
-      async (key: string, _value: string): Promise<void> => {
+      onUserSettingsChanged: async (key: string, _value: string): Promise<void> => {
         if (profilePresenceManager && database) {
           console.log(`[User Settings] ${key} changed, updating profile presence`);
           // Get all connected SD paths
@@ -1058,26 +1058,26 @@ void app.whenReady().then(async () => {
         }
       },
       // stopWebServer callback - stop web server when feature flag is disabled
-      async (): Promise<void> => {
+      stopWebServer: async (): Promise<void> => {
         if (webServerManager?.isRunning()) {
           await webServerManager.stop();
           console.log('[FeatureFlags] Web server stopped');
         }
       },
       // getPollingGroupStatus callback - returns polling group status for UI
-      (): import('@notecove/shared').PollingGroupStatus | null => {
+      getPollingGroupStatus: (): import('@notecove/shared').PollingGroupStatus | null => {
         return sdWatcherManager?.getPollingGroupStatus() ?? null;
       },
       // recordRecentEdit callback - add note to polling group as recently edited
-      (noteId: string, sdId: string): void => {
+      recordRecentEdit: (noteId: string, sdId: string): void => {
         sdWatcherManager?.recordRecentEdit(noteId, sdId);
       },
       // getActiveSyncs callback - returns notes with detected changes currently being synced
-      (): { sdId: string; noteId: string }[] => {
+      getActiveSyncs: (): { sdId: string; noteId: string }[] => {
         return sdWatcherManager?.getActiveSyncs() ?? [];
       },
-      projectWindowManager
-    );
+      projectWindowManager,
+    });
 
     // Set CLI server context now that ipcHandlers is initialized
     if (cliServer && ipcHandlers) {

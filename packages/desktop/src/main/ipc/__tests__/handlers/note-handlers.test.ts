@@ -7,6 +7,7 @@
 import {
   createAllMocks,
   castMocksToReal,
+  buildHandlerDeps,
   resetUuidCounter,
   clearHandlerRegistry,
   invokeHandler,
@@ -124,17 +125,7 @@ describe('Note Core Handlers', () => {
     // Create handlers
     const realMocks = castMocksToReal(mocks);
     handlers = new IPCHandlers(
-      realMocks.crdtManager,
-      realMocks.database,
-      realMocks.configManager,
-      realMocks.appendLogManager,
-      realMocks.diagnosticsManager,
-      realMocks.backupManager,
-      'test-profile-id',
-      undefined, // createWindowFn
-      undefined, // onStorageDirCreated
-      undefined, // onStorageDirDeleted
-      mocks.getDeletionLogger // Pass the getDeletionLogger mock
+      buildHandlerDeps(realMocks, { getDeletionLogger: mocks.getDeletionLogger })
     );
   });
 

@@ -10,6 +10,7 @@
 import {
   createAllMocks,
   castMocksToReal,
+  buildHandlerDeps,
   resetUuidCounter,
   clearHandlerRegistry,
   invokeHandler,
@@ -67,15 +68,7 @@ describe('Task Handlers (Phase 5)', () => {
     mocks = createAllMocks();
     realMocks = castMocksToReal(mocks);
 
-    handlers = new IPCHandlers(
-      realMocks.crdtManager,
-      realMocks.database,
-      realMocks.configManager,
-      realMocks.appendLogManager,
-      realMocks.diagnosticsManager,
-      realMocks.backupManager,
-      'test-profile-id'
-    );
+    handlers = new IPCHandlers(buildHandlerDeps(realMocks));
   });
 
   afterEach(() => {

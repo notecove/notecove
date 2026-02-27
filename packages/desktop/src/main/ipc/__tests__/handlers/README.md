@@ -45,7 +45,7 @@ describe('Handler Name', () => {
     resetUuidCounter();
     mocks = createAllMocks();
     const realMocks = castMocksToReal(mocks);
-    handlers = new IPCHandlers(/* ... pass realMocks */);
+    handlers = new IPCHandlers(buildHandlerDeps(realMocks));
   });
 
   afterEach(() => {

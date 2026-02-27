@@ -27,6 +27,7 @@ import {
   useSearchTasks,
 } from '../../hooks/useTasks';
 import type { TaskCache } from '../../types/electron';
+import { arrayMove } from '../../utils/array-move';
 
 type SortMode = 'manual' | 'created' | 'modified' | 'priority' | 'state' | 'type';
 
@@ -214,13 +215,8 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       if (sortMode !== 'manual') {
         setIsMaterializing(true);
         // Create new order: current visual order with dragged task moved to target
-        const newOrder = [...sortedTasks];
-        const [draggedTask] = newOrder.splice(dragIndex, 1);
-        if (!draggedTask) return;
-
-        // Adjust target index if needed
         const adjustedTarget = dragIndex < targetIndex ? targetIndex - 1 : targetIndex;
-        newOrder.splice(adjustedTarget, 0, draggedTask);
+        const newOrder = arrayMove(sortedTasks, dragIndex, adjustedTarget);
 
         // Generate listPositions for all tasks in this new order
         let prevPos: string | null = null;
@@ -285,10 +281,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       // If we're in a sorted mode, materialize the order first
       if (sortMode !== 'manual') {
         setIsMaterializing(true);
-        const newOrder = [...sortedTasks];
-        const [movedTask] = newOrder.splice(currentIndex, 1);
-        if (!movedTask) return;
-        newOrder.splice(currentIndex - 1, 0, movedTask);
+        const newOrder = arrayMove(sortedTasks, currentIndex, currentIndex - 1);
 
         let prevPos: string | null = null;
         const updates: Array<Promise<void>> = [];
@@ -355,10 +348,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       // If we're in a sorted mode, materialize the order first
       if (sortMode !== 'manual') {
         setIsMaterializing(true);
-        const newOrder = [...sortedTasks];
-        const [movedTask] = newOrder.splice(currentIndex, 1);
-        if (!movedTask) return;
-        newOrder.splice(currentIndex + 1, 0, movedTask);
+        const newOrder = arrayMove(sortedTasks, currentIndex, currentIndex + 1);
 
         let prevPos: string | null = null;
         const updates: Array<Promise<void>> = [];

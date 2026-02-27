@@ -6,24 +6,7 @@
  */
 
 import { safeBroadcast } from '../../safe-broadcast';
-import type { Database, AppendLogManager } from '@notecove/shared';
-import type { CRDTManager } from '../../crdt';
-import type { ConfigManager } from '../../config/manager';
-import type { DiagnosticsManager } from '../../diagnostics-manager';
-import type { BackupManager } from '../../backup-manager';
-import type { ProjectWindowManager } from '../../project-window-manager';
-import type {
-  HandlerContext,
-  WebBroadcastCallback,
-  CreateWindowOptions,
-  GetDeletionLoggerFn,
-  GetSyncStatusFn,
-  OnUserSettingsChangedFn,
-  StopWebServerFn,
-  GetPollingGroupStatusFn,
-  RecordRecentEditFn,
-  GetActiveSyncsFn,
-} from './types';
+import type { HandlerContext, HandlerDependencies, WebBroadcastCallback } from './types';
 import {
   isValidImageId,
   ImageStorage,
@@ -116,56 +99,20 @@ export class IPCHandlers {
   private webBroadcastCallback: WebBroadcastCallback | undefined;
   private ctx: HandlerContext;
 
-  constructor(
-    crdtManager: CRDTManager,
-    database: Database,
-    configManager: ConfigManager,
-    storageManager: AppendLogManager,
-    diagnosticsManager: DiagnosticsManager,
-    backupManager: BackupManager,
-    profileId: string,
-    createWindowFn?: (options?: CreateWindowOptions) => void,
-    onStorageDirCreated?: (sdId: string, sdPath: string) => Promise<void>,
-    onStorageDirDeleted?: (sdId: string) => Promise<void>,
-    getDeletionLogger?: GetDeletionLoggerFn,
-    getSyncStatus?: GetSyncStatusFn,
-    onUserSettingsChanged?: OnUserSettingsChangedFn,
-    stopWebServer?: StopWebServerFn,
-    getPollingGroupStatus?: GetPollingGroupStatusFn,
-    recordRecentEdit?: RecordRecentEditFn,
-    getActiveSyncs?: GetActiveSyncsFn,
-    projectWindowManager?: ProjectWindowManager
-  ) {
+  constructor(deps: HandlerDependencies) {
     // Initialize services that need setup
-    initializeImageServices(database);
+    initializeImageServices(deps.database);
     initializeMiscServices();
 
     // Initialize oEmbed service
-    const oembedRepository = new OEmbedRepository(database.getAdapter());
+    const oembedRepository = new OEmbedRepository(deps.database.getAdapter());
     const oembedService = new OEmbedService(oembedRepository);
 
     // Create the handler context with runtime services
     // Type assertion needed due to exactOptionalPropertyTypes handling of optional params
     this.ctx = {
-      crdtManager,
-      database,
-      configManager,
-      storageManager,
-      diagnosticsManager,
-      backupManager,
-      profileId,
-      createWindowFn,
-      createWindow: createWindowFn!, // Map createWindowFn to createWindow (required)
-      projectWindowManager,
-      onStorageDirCreated,
-      onStorageDirDeleted,
-      getDeletionLogger,
-      getSyncStatus,
-      onUserSettingsChanged,
-      stopWebServer,
-      getPollingGroupStatus,
-      recordRecentEdit,
-      getActiveSyncs,
+      ...deps,
+      createWindow: deps.createWindowFn!, // Map createWindowFn to createWindow (required)
       broadcastToAll: this.broadcastToAll.bind(this),
       discoverImageAcrossSDs: this.discoverImageAcrossSDs.bind(this),
       oembedService,

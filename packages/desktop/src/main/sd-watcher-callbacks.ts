@@ -56,274 +56,289 @@ export function createActivitySyncCallbacks(
 ): ActivitySyncCallbacks {
   const { sdId, sdPath, crdtManager, database, addToPollingGroup, fastPathMaxDelayMs } = context;
 
-  return {
-    reloadNote: async (noteId: string, sdIdFromSync: string) => {
-      // Debug: broadcast that we're attempting to reload
-      safeBroadcast('test:activity-watcher-debug', {
-        sdId,
-        filename: 'reloadNote',
-        reason: 'reload-attempt',
-        noteId,
-      });
+  // Shared note reload logic used by both reloadNote and reloadItem
+  const reloadNoteImpl = async (noteId: string, sdIdFromSync: string) => {
+    // Debug: broadcast that we're attempting to reload
+    safeBroadcast('test:activity-watcher-debug', {
+      sdId,
+      filename: 'reloadNote',
+      reason: 'reload-attempt',
+      noteId,
+    });
 
-      try {
-        const existingNote = await database.getNote(noteId);
+    try {
+      const existingNote = await database.getNote(noteId);
 
-        if (!existingNote) {
-          // Note created in another instance
-          // Debug: broadcast that note doesn't exist
+      if (!existingNote) {
+        // Note created in another instance
+        // Debug: broadcast that note doesn't exist
+        safeBroadcast('test:activity-watcher-debug', {
+          sdId,
+          filename: 'reloadNote',
+          reason: 'note-not-exists',
+          noteId,
+        });
+
+        await crdtManager.loadNote(noteId, sdIdFromSync);
+
+        // Extract metadata and insert into database
+        const noteDoc = crdtManager.getNoteDoc(noteId);
+        const doc = crdtManager.getDocument(noteId);
+        if (!doc) {
+          console.error(`[ActivitySync] Failed to get document for note ${noteId}`);
+          // Debug: broadcast load failure
           safeBroadcast('test:activity-watcher-debug', {
             sdId,
             filename: 'reloadNote',
-            reason: 'note-not-exists',
+            reason: 'doc-load-failed',
             noteId,
           });
+          return;
+        }
 
-          await crdtManager.loadNote(noteId, sdIdFromSync);
+        const crdtMetadata = noteDoc?.getMetadata();
+        const folderId = crdtMetadata?.folderId ?? null;
+        const isDeleted = crdtMetadata?.deleted ?? false;
 
-          // Extract metadata and insert into database
-          const noteDoc = crdtManager.getNoteDoc(noteId);
-          const doc = crdtManager.getDocument(noteId);
-          if (!doc) {
-            console.error(`[ActivitySync] Failed to get document for note ${noteId}`);
-            // Debug: broadcast load failure
-            safeBroadcast('test:activity-watcher-debug', {
-              sdId,
-              filename: 'reloadNote',
-              reason: 'doc-load-failed',
-              noteId,
-            });
-            return;
-          }
+        // Extract text content for caching
+        const content = doc.getXmlFragment('content');
+
+        // Debug: broadcast content length
+        safeBroadcast('test:activity-watcher-debug', {
+          sdId,
+          filename: 'reloadNote',
+          reason: 'content-length',
+          noteId,
+          contentLength: content.length,
+        });
+
+        // Skip empty notes to prevent importing blank/incomplete notes
+        // This prevents spurious blank notes appearing on startup
+        //
+        // IMPORTANT: Throw an error instead of returning, so pollAndReload
+        // can retry with exponential backoff
+        if (content.length === 0) {
+          console.log(
+            `[ActivitySync] Note ${noteId} has no content - file may be incomplete, will retry`
+          );
+          // Debug: broadcast empty note
+          safeBroadcast('test:activity-watcher-debug', {
+            sdId,
+            filename: 'reloadNote',
+            reason: 'empty-note-retrying',
+            noteId,
+          });
+          // Unload the note since we're not importing it
+          await crdtManager.unloadNote(noteId);
+          throw new Error('Note is incomplete - content is empty');
+        }
+
+        const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
+
+        // Extract title and strip any HTML/XML tags
+        let newNoteTitle = extractTitleFromDoc(doc, 'content');
+        newNoteTitle = newNoteTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
+
+        // Resolve [[uuid]] links to [[title]] in title and preview
+        const linkResolver = async (linkNoteId: string) => {
+          const linkedNote = await database.getNote(linkNoteId);
+          return linkedNote?.title ?? null;
+        };
+        const resolvedTitle = await resolveLinks(newNoteTitle, linkResolver);
+        const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
+
+        await database.upsertNote({
+          id: noteId,
+          title: resolvedTitle,
+          sdId: sdIdFromSync,
+          folderId,
+          created: crdtMetadata?.created ?? Date.now(),
+          modified: crdtMetadata?.modified ?? Date.now(),
+          deleted: isDeleted,
+          pinned: crdtMetadata?.pinned ?? false,
+          contentPreview: resolvedPreview,
+          contentText,
+        });
+
+        // Sync tags, links, and task links to DB (also fixes missing tag extraction)
+        try {
+          await syncNoteIndexes(database, noteId, contentText);
+        } catch (err) {
+          console.error(`[ActivitySync] Failed to sync indexes for new note ${noteId}:`, err);
+        }
+
+        // Broadcast to all windows
+        safeBroadcast('note:created', { sdId: sdIdFromSync, noteId, folderId });
+
+        // If note was created already deleted, also broadcast deleted event
+        // so the Recently Deleted view can show it
+        if (isDeleted) {
+          console.log(`[ActivitySync] New note ${noteId} synced as already deleted`);
+          safeBroadcast('note:deleted', { noteId, folderId });
+        }
+
+        // Debug: broadcast successful import
+        safeBroadcast('test:activity-watcher-debug', {
+          sdId,
+          filename: 'reloadNote',
+          reason: 'note-imported',
+          noteId,
+          title: newNoteTitle,
+        });
+      } else {
+        // Note exists, reload and update metadata
+        // First check if the note is currently loaded in memory
+        const wasLoaded = crdtManager.getNoteDoc(noteId) !== undefined;
+        const wasDeletedBefore = existingNote.deleted;
+
+        if (wasLoaded) {
+          // Note is open - sync incrementally from other instances
+          // This is much faster than reloadNote() because it doesn't destroy/recreate the doc
+          await crdtManager.syncFromOtherInstances(noteId, sdIdFromSync);
+        } else {
+          // Note is NOT open - temporarily load it to sync metadata
+          // This is critical for syncing title/folder/pin changes on unopened notes
+          await crdtManager.loadNote(noteId, existingNote.sdId);
+        }
+
+        // Extract updated title and metadata from the (now loaded) document
+        const noteDoc = crdtManager.getNoteDoc(noteId);
+        const doc = crdtManager.getDocument(noteId);
+        if (doc) {
+          // CRITICAL: Broadcast the updated CRDT state to all renderer windows
+          // This allows TipTap editors to update their Y.Doc with the new state
+          const stateUpdate = Y.encodeStateAsUpdate(doc);
+
+          // Log actual content for debugging
+          const contentFrag = doc.getXmlFragment('content');
+          let debugContentText = '';
+          contentFrag.forEach((item) => {
+            if (item instanceof Y.XmlText) {
+              debugContentText += String(item.toString());
+            } else if (item instanceof Y.XmlElement) {
+              item.forEach((child: unknown) => {
+                if (child instanceof Y.XmlText) {
+                  debugContentText += String(child.toString());
+                }
+              });
+            }
+          });
+
+          console.log(
+            `[ActivitySync] Broadcasting note:updated for ${noteId} (${stateUpdate.length} bytes), content: "${debugContentText.substring(0, 50)}..."`
+          );
+          safeBroadcast('note:updated', noteId, stateUpdate);
 
           const crdtMetadata = noteDoc?.getMetadata();
-          const folderId = crdtMetadata?.folderId ?? null;
-
-          // Extract text content for caching
-          const content = doc.getXmlFragment('content');
-
-          // Debug: broadcast content length
-          safeBroadcast('test:activity-watcher-debug', {
-            sdId,
-            filename: 'reloadNote',
-            reason: 'content-length',
-            noteId,
-            contentLength: content.length,
-          });
-
-          // Skip empty notes to prevent importing blank/incomplete notes
-          // This prevents spurious blank notes appearing on startup
-          //
-          // IMPORTANT: Throw an error instead of returning, so pollAndReload
-          // can retry with exponential backoff
-          if (content.length === 0) {
-            console.log(
-              `[ActivitySync] Note ${noteId} has no content - file may be incomplete, will retry`
-            );
-            // Debug: broadcast empty note
-            safeBroadcast('test:activity-watcher-debug', {
-              sdId,
-              filename: 'reloadNote',
-              reason: 'empty-note-retrying',
-              noteId,
-            });
-            // Unload the note since we're not importing it
-            await crdtManager.unloadNote(noteId);
-            throw new Error('Note is incomplete - content is empty');
-          }
-
-          const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
-
           // Extract title and strip any HTML/XML tags
-          let newNoteTitle = extractTitleFromDoc(doc, 'content');
-          newNoteTitle = newNoteTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
+          let newTitle = extractTitleFromDoc(doc, 'content');
+          newTitle = newTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
+
+          // Always re-extract content from CRDT to ensure proper formatting
+          // (cached contentText may have old format without proper newlines)
+          const content = doc.getXmlFragment('content');
+          const extracted = extractTextAndSnippet(content, 200);
+          const contentText = extracted.contentText;
+          const contentPreview = extracted.contentPreview;
 
           // Resolve [[uuid]] links to [[title]] in title and preview
           const linkResolver = async (linkNoteId: string) => {
             const linkedNote = await database.getNote(linkNoteId);
             return linkedNote?.title ?? null;
           };
-          const resolvedTitle = await resolveLinks(newNoteTitle, linkResolver);
+          const resolvedTitle = await resolveLinks(newTitle, linkResolver);
           const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
+
+          // Detect folder change (for note:moved event)
+          const oldFolderId = existingNote.folderId;
+          const newFolderId = crdtMetadata?.folderId ?? existingNote.folderId;
+          const folderChanged = oldFolderId !== newFolderId;
+
+          // Preserve deleted state from database if already deleted.
+          // This prevents the sync from "undeleting" notes when CRDT writes
+          // didn't complete before shutdown. Once a note is deleted locally,
+          // it should stay deleted unless explicitly restored.
+          const deletedState = existingNote.deleted ? true : (crdtMetadata?.deleted ?? false);
 
           await database.upsertNote({
             id: noteId,
             title: resolvedTitle,
-            sdId: sdIdFromSync,
-            folderId,
-            created: crdtMetadata?.created ?? Date.now(),
+            sdId: existingNote.sdId,
+            folderId: newFolderId,
+            created: existingNote.created,
             modified: crdtMetadata?.modified ?? Date.now(),
-            deleted: crdtMetadata?.deleted ?? false,
-            pinned: crdtMetadata?.pinned ?? false,
+            deleted: deletedState,
+            pinned: crdtMetadata?.pinned ?? existingNote.pinned,
             contentPreview: resolvedPreview,
             contentText,
           });
+
+          // If title changed, re-index all backlinks to update cached link titles
+          const titleChanged = existingNote.title !== resolvedTitle;
+          if (titleChanged) {
+            console.log(`[ActivitySync] Title changed for ${noteId}, re-indexing backlinks`);
+            const backlinkIds = await database.getLinksToNote(noteId);
+            console.log(`[ActivitySync] Found ${backlinkIds.length} backlinks to re-index`);
+
+            // Batch fetch all backlink notes
+            const backlinkNotes = await database.getNotes(backlinkIds);
+            const backlinkNoteMap = new Map(backlinkNotes.map((n) => [n.id, n]));
+
+            for (const backlinkId of backlinkIds) {
+              try {
+                const backlinkNote = backlinkNoteMap.get(backlinkId);
+                if (!backlinkNote) {
+                  console.warn(`[ActivitySync] Backlink note ${backlinkId} not found, skipping`);
+                  continue;
+                }
+
+                // Re-extract snippet from contentText and resolve links with updated title
+                const backlinkPreview = extractSnippet(backlinkNote.contentText, 200);
+                const resolvedBacklinkPreview = await resolveLinks(backlinkPreview, linkResolver);
+
+                // Also resolve title if it contains links
+                const resolvedBacklinkTitle = await resolveLinks(backlinkNote.title, linkResolver);
+
+                // Update backlink note with resolved preview and title
+                await database.upsertNote({
+                  ...backlinkNote,
+                  title: resolvedBacklinkTitle,
+                  contentPreview: resolvedBacklinkPreview,
+                });
+
+                // Notify UI that this backlink's preview has changed
+                safeBroadcast('note:title-updated', {
+                  noteId: backlinkId,
+                  title: resolvedBacklinkTitle,
+                  modified: backlinkNote.modified,
+                  contentPreview: resolvedBacklinkPreview,
+                });
+
+                console.log(`[ActivitySync] Re-indexed backlink ${backlinkId}`);
+              } catch (err) {
+                console.error(`[ActivitySync] Failed to re-index backlink ${backlinkId}:`, err);
+              }
+            }
+
+            console.log(`[ActivitySync] Backlink re-indexing complete for note ${noteId}`);
+          }
 
           // Sync tags, links, and task links to DB (also fixes missing tag extraction)
           try {
             await syncNoteIndexes(database, noteId, contentText);
           } catch (err) {
-            console.error(`[ActivitySync] Failed to sync indexes for new note ${noteId}:`, err);
+            console.error(`[ActivitySync] Failed to sync indexes for note ${noteId}:`, err);
           }
 
-          // Broadcast to all windows
-          safeBroadcast('note:created', { sdId: sdIdFromSync, noteId, folderId });
-
-          // Debug: broadcast successful import
-          safeBroadcast('test:activity-watcher-debug', {
-            sdId,
-            filename: 'reloadNote',
-            reason: 'note-imported',
-            noteId,
-            title: newNoteTitle,
-          });
-        } else {
-          // Note exists, reload and update metadata
-          // First check if the note is currently loaded in memory
-          const wasLoaded = crdtManager.getNoteDoc(noteId) !== undefined;
-
-          if (wasLoaded) {
-            // Note is open - sync incrementally from other instances
-            // This is much faster than reloadNote() because it doesn't destroy/recreate the doc
-            await crdtManager.syncFromOtherInstances(noteId, sdIdFromSync);
+          // Broadcast appropriate event based on deleted state change
+          if (!wasDeletedBefore && deletedState) {
+            // Note was just soft-deleted by another instance
+            console.log(`[ActivitySync] Note ${noteId} was soft-deleted by another instance`);
+            safeBroadcast('note:deleted', {
+              noteId,
+              folderId: existingNote.folderId,
+            });
           } else {
-            // Note is NOT open - temporarily load it to sync metadata
-            // This is critical for syncing title/folder/pin changes on unopened notes
-            await crdtManager.loadNote(noteId, existingNote.sdId);
-          }
-
-          // Extract updated title and metadata from the (now loaded) document
-          const noteDoc = crdtManager.getNoteDoc(noteId);
-          const doc = crdtManager.getDocument(noteId);
-          if (doc) {
-            // CRITICAL: Broadcast the updated CRDT state to all renderer windows
-            // This allows TipTap editors to update their Y.Doc with the new state
-            const stateUpdate = Y.encodeStateAsUpdate(doc);
-
-            // Log actual content for debugging
-            const contentFrag = doc.getXmlFragment('content');
-            let debugContentText = '';
-            contentFrag.forEach((item) => {
-              if (item instanceof Y.XmlText) {
-                debugContentText += String(item.toString());
-              } else if (item instanceof Y.XmlElement) {
-                item.forEach((child: unknown) => {
-                  if (child instanceof Y.XmlText) {
-                    debugContentText += String(child.toString());
-                  }
-                });
-              }
-            });
-
-            console.log(
-              `[ActivitySync] Broadcasting note:updated for ${noteId} (${stateUpdate.length} bytes), content: "${debugContentText.substring(0, 50)}..."`
-            );
-            safeBroadcast('note:updated', noteId, stateUpdate);
-
-            const crdtMetadata = noteDoc?.getMetadata();
-            // Extract title and strip any HTML/XML tags
-            let newTitle = extractTitleFromDoc(doc, 'content');
-            newTitle = newTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
-
-            // Always re-extract content from CRDT to ensure proper formatting
-            // (cached contentText may have old format without proper newlines)
-            const content = doc.getXmlFragment('content');
-            const extracted = extractTextAndSnippet(content, 200);
-            const contentText = extracted.contentText;
-            const contentPreview = extracted.contentPreview;
-
-            // Resolve [[uuid]] links to [[title]] in title and preview
-            const linkResolver = async (linkNoteId: string) => {
-              const linkedNote = await database.getNote(linkNoteId);
-              return linkedNote?.title ?? null;
-            };
-            const resolvedTitle = await resolveLinks(newTitle, linkResolver);
-            const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
-
-            // Detect folder change (for note:moved event)
-            const oldFolderId = existingNote.folderId;
-            const newFolderId = crdtMetadata?.folderId ?? existingNote.folderId;
-            const folderChanged = oldFolderId !== newFolderId;
-
-            // Preserve deleted state from database if already deleted.
-            // This prevents the sync from "undeleting" notes when CRDT writes
-            // didn't complete before shutdown. Once a note is deleted locally,
-            // it should stay deleted unless explicitly restored.
-            const deletedState = existingNote.deleted ? true : (crdtMetadata?.deleted ?? false);
-
-            await database.upsertNote({
-              id: noteId,
-              title: resolvedTitle,
-              sdId: existingNote.sdId,
-              folderId: newFolderId,
-              created: existingNote.created,
-              modified: crdtMetadata?.modified ?? Date.now(),
-              deleted: deletedState,
-              pinned: crdtMetadata?.pinned ?? existingNote.pinned,
-              contentPreview: resolvedPreview,
-              contentText,
-            });
-
-            // If title changed, re-index all backlinks to update cached link titles
-            const titleChanged = existingNote.title !== resolvedTitle;
-            if (titleChanged) {
-              console.log(`[ActivitySync] Title changed for ${noteId}, re-indexing backlinks`);
-              const backlinkIds = await database.getLinksToNote(noteId);
-              console.log(`[ActivitySync] Found ${backlinkIds.length} backlinks to re-index`);
-
-              // Batch fetch all backlink notes
-              const backlinkNotes = await database.getNotes(backlinkIds);
-              const backlinkNoteMap = new Map(backlinkNotes.map((n) => [n.id, n]));
-
-              for (const backlinkId of backlinkIds) {
-                try {
-                  const backlinkNote = backlinkNoteMap.get(backlinkId);
-                  if (!backlinkNote) {
-                    console.warn(`[ActivitySync] Backlink note ${backlinkId} not found, skipping`);
-                    continue;
-                  }
-
-                  // Re-extract snippet from contentText and resolve links with updated title
-                  const backlinkPreview = extractSnippet(backlinkNote.contentText, 200);
-                  const resolvedBacklinkPreview = await resolveLinks(backlinkPreview, linkResolver);
-
-                  // Also resolve title if it contains links
-                  const resolvedBacklinkTitle = await resolveLinks(
-                    backlinkNote.title,
-                    linkResolver
-                  );
-
-                  // Update backlink note with resolved preview and title
-                  await database.upsertNote({
-                    ...backlinkNote,
-                    title: resolvedBacklinkTitle,
-                    contentPreview: resolvedBacklinkPreview,
-                  });
-
-                  // Notify UI that this backlink's preview has changed
-                  safeBroadcast('note:title-updated', {
-                    noteId: backlinkId,
-                    title: resolvedBacklinkTitle,
-                    modified: backlinkNote.modified,
-                    contentPreview: resolvedBacklinkPreview,
-                  });
-
-                  console.log(`[ActivitySync] Re-indexed backlink ${backlinkId}`);
-                } catch (err) {
-                  console.error(`[ActivitySync] Failed to re-index backlink ${backlinkId}:`, err);
-                }
-              }
-
-              console.log(`[ActivitySync] Backlink re-indexing complete for note ${noteId}`);
-            }
-
-            // Sync tags, links, and task links to DB (also fixes missing tag extraction)
-            try {
-              await syncNoteIndexes(database, noteId, contentText);
-            } catch (err) {
-              console.error(`[ActivitySync] Failed to sync indexes for note ${noteId}:`, err);
-            }
-
             // Broadcast title update to all windows (include modified for list reordering)
             const syncedModified = crdtMetadata?.modified ?? Date.now();
             safeBroadcast('note:title-updated', {
@@ -332,165 +347,45 @@ export function createActivitySyncCallbacks(
               modified: syncedModified,
               contentPreview: resolvedPreview,
             });
+          }
 
-            // Broadcast folder change if folderId changed (synced from another instance)
-            if (folderChanged) {
-              console.log(
-                `[ActivitySync] Note ${noteId} folder changed: ${oldFolderId} -> ${newFolderId}`
-              );
-              safeBroadcast('note:moved', { noteId, oldFolderId, newFolderId });
-            }
+          // Broadcast folder change if folderId changed (synced from another instance)
+          if (folderChanged) {
+            console.log(
+              `[ActivitySync] Note ${noteId} folder changed: ${oldFolderId} -> ${newFolderId}`
+            );
+            safeBroadcast('note:moved', { noteId, oldFolderId, newFolderId });
+          }
 
-            // If note wasn't originally loaded, unload it to free memory
-            // Keep notes that were already open (user is editing them)
-            if (!wasLoaded) {
-              await crdtManager.unloadNote(noteId);
-            }
+          // If note wasn't originally loaded, unload it to free memory
+          // Keep notes that were already open (user is editing them)
+          if (!wasLoaded) {
+            await crdtManager.unloadNote(noteId);
           }
         }
-      } catch (error) {
-        console.error(`[ActivitySync] Error in reloadNote callback:`, error);
-        // Debug: broadcast error
-        safeBroadcast('test:activity-watcher-debug', {
-          sdId,
-          filename: 'reloadNote',
-          reason: 'reload-error',
-          noteId,
-          error: String(error),
-        });
-        // Re-throw the error so pollAndReload can handle it
-        throw error;
       }
-    },
+    } catch (error) {
+      console.error(`[ActivitySync] Error in reloadNote callback:`, error);
+      // Debug: broadcast error
+      safeBroadcast('test:activity-watcher-debug', {
+        sdId,
+        filename: 'reloadNote',
+        reason: 'reload-error',
+        noteId,
+        error: String(error),
+      });
+      // Re-throw the error so pollAndReload can handle it
+      throw error;
+    }
+  };
+
+  return {
+    reloadNote: reloadNoteImpl,
     reloadItem: async (itemType: ActivityItemType, itemId: string, sdIdFromSync: string) => {
       // Handle different item types
       if (itemType === 'note') {
-        // Delegate to reloadNote for backward compatibility
-        // This is done inline to avoid circular reference with the callback object
-        // The full reloadNote logic is above
-        const existingNote = await database.getNote(itemId);
-        if (!existingNote) {
-          // Note created in another instance - load and import
-          await crdtManager.loadNote(itemId, sdIdFromSync);
-          const noteDoc = crdtManager.getNoteDoc(itemId);
-          const doc = crdtManager.getDocument(itemId);
-          if (!doc) {
-            console.error(`[ActivitySync] Failed to get document for note ${itemId}`);
-            return;
-          }
-          const crdtMetadata = noteDoc?.getMetadata();
-          const folderId = crdtMetadata?.folderId ?? null;
-          const content = doc.getXmlFragment('content');
-          if (content.length === 0) {
-            await crdtManager.unloadNote(itemId);
-            throw new Error('Note is incomplete - content is empty');
-          }
-          const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
-          let newNoteTitle = extractTitleFromDoc(doc, 'content');
-          newNoteTitle = newNoteTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
-          const linkResolver = async (linkNoteId: string) => {
-            const linkedNote = await database.getNote(linkNoteId);
-            return linkedNote?.title ?? null;
-          };
-          const resolvedTitle = await resolveLinks(newNoteTitle, linkResolver);
-          const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
-          const isDeleted = crdtMetadata?.deleted ?? false;
-          await database.upsertNote({
-            id: itemId,
-            title: resolvedTitle,
-            sdId: sdIdFromSync,
-            folderId,
-            created: crdtMetadata?.created ?? Date.now(),
-            modified: crdtMetadata?.modified ?? Date.now(),
-            deleted: isDeleted,
-            pinned: crdtMetadata?.pinned ?? false,
-            contentPreview: resolvedPreview,
-            contentText,
-          });
-          safeBroadcast('note:created', {
-            sdId: sdIdFromSync,
-            noteId: itemId,
-            folderId,
-          });
-          // If note was created already deleted, also broadcast deleted event
-          // so the Recently Deleted view can show it
-          if (isDeleted) {
-            console.log(`[ActivitySync] New note ${itemId} synced as already deleted`);
-            safeBroadcast('note:deleted', {
-              noteId: itemId,
-              folderId,
-            });
-          }
-        } else {
-          // Note exists - reload and update
-          const wasLoaded = crdtManager.getNoteDoc(itemId) !== undefined;
-          const wasDeletedBefore = existingNote.deleted;
-          if (wasLoaded) {
-            // Sync incrementally from other instances
-            await crdtManager.syncFromOtherInstances(itemId);
-          } else {
-            await crdtManager.loadNote(itemId, existingNote.sdId);
-          }
-          const noteDoc = crdtManager.getNoteDoc(itemId);
-          const doc = crdtManager.getDocument(itemId);
-          if (doc) {
-            const stateUpdate = Y.encodeStateAsUpdate(doc);
-            safeBroadcast('note:updated', itemId, stateUpdate);
-            const crdtMetadata = noteDoc?.getMetadata();
-            let newTitle = extractTitleFromDoc(doc, 'content');
-            newTitle = newTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
-            const content = doc.getXmlFragment('content');
-            const extracted = extractTextAndSnippet(content, 200);
-            const linkResolver = async (linkNoteId: string) => {
-              const linkedNote = await database.getNote(linkNoteId);
-              return linkedNote?.title ?? null;
-            };
-            const resolvedTitle = await resolveLinks(newTitle, linkResolver);
-            const resolvedPreview = await resolveLinks(extracted.contentPreview, linkResolver);
-            const oldFolderId = existingNote.folderId;
-            const newFolderId = crdtMetadata?.folderId ?? existingNote.folderId;
-            const folderChanged = oldFolderId !== newFolderId;
-            const isDeletedNow = wasDeletedBefore ? true : (crdtMetadata?.deleted ?? false);
-            await database.upsertNote({
-              id: itemId,
-              title: resolvedTitle,
-              sdId: existingNote.sdId,
-              folderId: newFolderId,
-              created: existingNote.created,
-              modified: crdtMetadata?.modified ?? Date.now(),
-              deleted: isDeletedNow,
-              pinned: crdtMetadata?.pinned ?? existingNote.pinned,
-              contentPreview: resolvedPreview,
-              contentText: extracted.contentText,
-            });
-
-            // Broadcast appropriate event based on deleted state change
-            if (!wasDeletedBefore && isDeletedNow) {
-              // Note was just soft-deleted by another instance
-              console.log(`[ActivitySync] Note ${itemId} was soft-deleted by another instance`);
-              safeBroadcast('note:deleted', {
-                noteId: itemId,
-                folderId: existingNote.folderId,
-              });
-            } else {
-              // Normal title/content update
-              const syncedModified = crdtMetadata?.modified ?? Date.now();
-              safeBroadcast('note:title-updated', {
-                noteId: itemId,
-                title: resolvedTitle,
-                modified: syncedModified,
-                contentPreview: resolvedPreview,
-              });
-            }
-
-            if (folderChanged) {
-              safeBroadcast('note:moved', { noteId: itemId, oldFolderId, newFolderId });
-            }
-            if (!wasLoaded) {
-              await crdtManager.unloadNote(itemId);
-            }
-          }
-        }
+        // Delegate to the shared reloadNote implementation
+        await reloadNoteImpl(itemId, sdIdFromSync);
       } else if (itemType === 'task') {
         // Task reload - load task from CRDT storage and sync to database
         const taskRepo = (database as SqliteDatabase).getTaskRepository();

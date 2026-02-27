@@ -1,6 +1,6 @@
 # Review Fixes — Deferred Items Plan
 
-**Overall Progress:** `14%` (Phase 1 complete, 6 phases remaining)
+**Overall Progress:** `28%` (Phases 1-2 complete, 5 phases remaining)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -45,16 +45,16 @@ Low-risk quality improvements. Commit checkpoint after this sub-phase.
 
 ## Phase 2 — Desktop Quality Refactors
 
-**Progress:** `0%` | **Details:** [PLAN-PHASE-2.md](./PLAN-PHASE-2.md)
+**Progress:** `100%` ✅ | **Details:** [PLAN-PHASE-2.md](./PLAN-PHASE-2.md)
 
 Medium-risk refactors in desktop renderer and main process. Commit after this phase.
 
-- [ ] 🟥 **ARCH-8**: Deduplicate `reloadItem`/`reloadNote` in sd-watcher-callbacks.ts
-- [ ] 🟥 **MED-2**: Refactor `IPCHandlers` constructor (18 params → options object)
-- [ ] 🟥 **LOW-6**: Extract `useAsyncData` hook, reduce `useTasks.ts` 16 hooks
-- [ ] 🟥 **LOW-7**: Deduplicate text extraction in TipTapEditor.tsx
-- [ ] 🟥 **LOW-8**: Extract `arrayMove` utility for reorder patterns
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 **ARCH-8**: Deduplicated `reloadItem`/`reloadNote` — extracted `reloadNoteImpl`, fixed 3 bugs (missing sdIdFromSync, missing backlink re-indexing, missing syncNoteIndexes), added 2 features (deleted-state transitions, already-deleted broadcast)
+- [x] 🟩 **MED-2**: Refactored `IPCHandlers` constructor (18 params → `HandlerDependencies` object), added `buildHandlerDeps` test helper, updated 13 call sites
+- [x] 🟩 **LOW-6**: Analyzed — deferred (each hook has unique event subscription logic; generic hook adds complexity without meaningful reduction)
+- [x] 🟩 **LOW-7**: Analyzed — not an issue (function is defined once, called 4 times in same scope)
+- [x] 🟩 **LOW-8**: Created `arrayMove` utility with 8 tests, replaced 3 splice patterns in TaskListView.tsx
+- [x] 🟩 Update PLAN.md
 
 ## Phase 3 — God File: `index.ts` (ARCH-2)
 

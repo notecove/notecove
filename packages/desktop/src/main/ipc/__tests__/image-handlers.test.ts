@@ -408,15 +408,15 @@ describe('IPCHandlers - Image Operations', () => {
     });
 
     // Create handlers instance - instantiation triggers handler registration
-    new IPCHandlers(
-      mockCRDTManager as never,
-      mockDatabase as unknown as Database,
-      mockConfigManager as never,
-      mockAppendLogManager as never,
-      mockDiagnosticsManager as never,
-      mockBackupManager as never,
-      'test-profile-id' // profileId for mentions
-    );
+    new IPCHandlers({
+      crdtManager: mockCRDTManager as never,
+      database: mockDatabase as unknown as Database,
+      configManager: mockConfigManager as never,
+      storageManager: mockAppendLogManager as never,
+      diagnosticsManager: mockDiagnosticsManager as never,
+      backupManager: mockBackupManager as never,
+      profileId: 'test-profile-id',
+    });
   });
 
   describe('image:save', () => {
