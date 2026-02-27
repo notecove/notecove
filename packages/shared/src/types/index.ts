@@ -13,3 +13,6 @@ export * from './instance-types.js';
 
 // Smart folder types
 export * from './smart-folder-types.js';
+
+// Entity registry
+export * from './entity-registry.js';

@@ -47,7 +47,15 @@ export interface ActivityLoggerOptions {
 /**
  * Known item types for format detection during compaction
  */
-const KNOWN_ITEM_TYPES = new Set(['note', 'task', 'folder', 'project', 'media-note', 'media-task']);
+const KNOWN_ITEM_TYPES = new Set([
+  'note',
+  'task',
+  'folder',
+  'project',
+  'virtual-folder',
+  'media-note',
+  'media-task',
+]);
 
 /**
  * Compact activity log content using smart deduplication algorithm.

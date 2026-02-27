@@ -14,14 +14,15 @@ The goal is to minimize manual user verification by:
 
 ### Active Strategies
 
-| Document                                   | Description                                 | When to Use                        |
-| ------------------------------------------ | ------------------------------------------- | ---------------------------------- |
-| [unit-tests.md](./unit-tests.md)           | Jest unit tests with mocks                  | All code changes (TDD baseline)    |
-| [e2e-playwright.md](./e2e-playwright.md)   | Playwright E2E testing for Electron         | Desktop feature verification       |
-| [multi-instance.md](./multi-instance.md)   | Two Electron instances with shared storage  | Sync behavior, conflict resolution |
-| [sloppy-sync.md](./sloppy-sync.md)         | FileSyncSimulator for unreliable cloud sync | Cross-machine sync robustness      |
-| [crdt-inspection.md](./crdt-inspection.md) | Direct CRDT file inspection and validation  | Storage format, CRDT integrity     |
-| [ios-testing.md](./ios-testing.md)         | iOS XCTest unit and UI tests                | iOS-specific features              |
+| Document                                             | Description                                 | When to Use                        |
+| ---------------------------------------------------- | ------------------------------------------- | ---------------------------------- |
+| [unit-tests.md](./unit-tests.md)                     | Jest unit tests with mocks                  | All code changes (TDD baseline)    |
+| [e2e-playwright.md](./e2e-playwright.md)             | Playwright E2E testing for Electron         | Desktop feature verification       |
+| [multi-instance.md](./multi-instance.md)             | Two Electron instances with shared storage  | Sync behavior, conflict resolution |
+| [sloppy-sync.md](./sloppy-sync.md)                   | FileSyncSimulator for unreliable cloud sync | Cross-machine sync robustness      |
+| [crdt-inspection.md](./crdt-inspection.md)           | Direct CRDT file inspection and validation  | Storage format, CRDT integrity     |
+| [ios-testing.md](./ios-testing.md)                   | iOS XCTest unit and UI tests                | iOS-specific features              |
+| [sync-test-guardrails.md](./sync-test-guardrails.md) | Entity type sync test coverage enforcement  | Adding new entity types or fields  |
 
 ### Future Strategies
 
@@ -42,6 +43,7 @@ When planning verification for a feature, consider:
 | **Storage format changes**  | unit-tests, crdt-inspection             | multi-instance       |
 | **iOS features**            | ios-testing                             | -                    |
 | **Cross-platform features** | unit-tests, e2e-playwright, ios-testing | multi-instance       |
+| **New entity types/fields** | sync-test-guardrails                    | multi-instance       |
 
 ## Adding New Strategies
 

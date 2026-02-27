@@ -13746,7 +13746,15 @@ ${err2.toString()}`);
 
   // src/storage/activity-logger.ts
   var DEFAULT_COMPACTION_MAX_ENTRIES = 1e4;
-  var KNOWN_ITEM_TYPES = /* @__PURE__ */ new Set(["note", "task", "folder", "project", "media-note", "media-task"]);
+  var KNOWN_ITEM_TYPES = /* @__PURE__ */ new Set([
+    "note",
+    "task",
+    "folder",
+    "project",
+    "virtual-folder",
+    "media-note",
+    "media-task"
+  ]);
   function compactActivityLogContent(content, maxEntries = DEFAULT_COMPACTION_MAX_ENTRIES) {
     const lines = content.split("\n").filter((l) => l.length > 0);
     if (lines.length <= maxEntries) {

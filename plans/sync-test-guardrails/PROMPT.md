@@ -1,0 +1,1 @@
+given what we just did with all the testing, what can we do to ensure that when we add new types or attributes in the future that tests like these get written to make sure they replicate appropriately?

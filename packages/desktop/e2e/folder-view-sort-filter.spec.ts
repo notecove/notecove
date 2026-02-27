@@ -48,8 +48,8 @@ async function createFolder(
 ): Promise<string> {
   return page.evaluate(
     async ({ sdId, name }) => {
-      const folder = await window.electronAPI.folder.create(sdId, name);
-      return folder.id;
+      const folderId = await window.electronAPI.folder.create(sdId, null, name);
+      return folderId;
     },
     { sdId, name }
   );
@@ -118,12 +118,24 @@ test.describe('Folder View Sort/Filter', () => {
       { sdId, folderId }
     );
 
+    // Create a project (required for task creation)
+    const project = await page.evaluate(async (sdId) => {
+      return window.electronAPI.project.create({ sdId, name: 'Filter Project', slugPrefix: 'FLT' });
+    }, sdId);
+
+    // Wait for project to be available in cache
+    await page.waitForTimeout(500);
+
     // Create a task in the folder
     await page.evaluate(
-      async ({ sdId, folderId }) => {
-        await window.electronAPI.task.create({ sdId, folderId, title: 'Filter Test Task' });
+      async ({ projectId, folderId }) => {
+        await window.electronAPI.task.create({
+          projectId,
+          folderId,
+          title: 'Filter Test Task',
+        });
       },
-      { sdId, folderId }
+      { projectId: project.id, folderId }
     );
 
     await page.waitForTimeout(1000);

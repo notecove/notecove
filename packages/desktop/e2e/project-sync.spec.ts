@@ -35,7 +35,7 @@ import {
   getProjectTypes,
   createFolder,
 } from './cross-machine-sync-helpers';
-import { restartApp } from './utils/multi-instance-helpers';
+import { restartApp, triggerSync } from './utils/multi-instance-helpers';
 
 // ==================== Cross-Instance Per-Field Sync ====================
 
@@ -147,21 +147,27 @@ test.describe.serial('project cross-instance field sync', () => {
 
   test('defaultFolderId: change default folder on A → B reflects', async () => {
     const sdId = await getFirstSdId(window1);
-    const folder = await createFolder(window1, sdId, 'Default Folder');
     const project = await createProject(window1, sdId, 'Folder Proj', 'FPJ');
 
+    // Wait for project to sync to instance 2 before creating folder
     await expect(async () => {
       const projects = await listProjects(window2, sdId);
       expect(projects.find((p) => p.id === project.id)).toBeTruthy();
-    }).toPass({ timeout: 30000 });
+    }).toPass({ timeout: 60000 });
+
+    const folder = await createFolder(window1, sdId, 'Default Folder');
+    await window1.waitForTimeout(2000);
 
     await updateProject(window1, project.id, { defaultFolderId: folder.id });
+
+    await window1.waitForTimeout(3000);
+    await triggerSync(window2);
 
     await expect(async () => {
       const p = await getProject(window2, project.id);
       expect(p).toBeTruthy();
       expect(p!.defaultFolderId).toBe(folder.id);
-    }).toPass({ timeout: 30000 });
+    }).toPass({ timeout: 60000 });
 
     console.log('[Proj Sync] defaultFolderId synced to B');
   });

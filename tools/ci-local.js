@@ -25,6 +25,10 @@ const checks = [
   { name: 'Type Check', cmd: 'pnpm typecheck' },
   { name: 'Build', cmd: 'pnpm build' },
   {
+    name: 'Entity Sync Coverage',
+    cmd: 'node tools/check-entity-sync-coverage.js',
+  },
+  {
     name: 'Rebuild for Node.js',
     cmd: 'cd packages/desktop && pnpm rebuild better-sqlite3',
   },
