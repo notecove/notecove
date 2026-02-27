@@ -2,7 +2,7 @@
  * Electron Main Process
  */
 
-import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 
 // Enable explicit GC control for memory-intensive operations (e.g., note discovery)
 // This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
@@ -13,10 +13,6 @@ import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import {
   AppendLogManager,
   SyncDirectoryStructure,
-  extractTitleFromDoc,
-  extractTextAndSnippet,
-  extractTags,
-  resolveLinks,
   SDMarker,
   type SDType,
   ProfileLock,
@@ -67,6 +63,12 @@ import { discoverNewNotes } from './note-discovery';
 import { getSelectedProfileMode, setSelectedProfileMode } from './profile-state';
 import { registerProtocolHandlers, setupProtocolHandlers } from './protocol-handlers';
 import { safeBroadcast } from './safe-broadcast';
+import {
+  registerWindowAllClosedHandler,
+  registerLifecycleHandlers,
+  type AppManagers,
+} from './app-lifecycle';
+import { createSDInitHandler } from './sd-init-handler';
 
 // Set the app name early, before any Electron APIs that depend on it are called.
 // This ensures menus show "NoteCove" instead of the package.json name "@notecove/desktop".
@@ -74,6 +76,10 @@ app.setName('NoteCove');
 
 // Register custom protocols (must be done before app is ready)
 registerProtocolHandlers();
+
+// Register window-all-closed handler early (before app.whenReady)
+// so it's active during the profile picker → main window transition
+registerWindowAllClosedHandler();
 
 // Disable crash reporter dialogs in test mode to prevent blocking e2e tests
 if (process.env['NODE_ENV'] === 'test') {
@@ -727,228 +733,19 @@ void app.whenReady().then(async () => {
     // Wire deletion logger into CRDTManager for cross-instance purge discovery
     crdtManager.setDeletionLoggerCallback((sdId) => sdWatcherManager?.getDeletionLogger(sdId));
 
-    // Handler for when new SD is created (for IPC)
-    const handleNewStorageDir = async (sdId: string, sdPath: string): Promise<void> => {
-      if (!database) {
-        console.error('[Init] Database not initialized');
-        throw new Error('Database not initialized');
-      }
-
-      if (!storageManager) {
-        console.error('[Init] StorageManager not initialized');
-        throw new Error('StorageManager not initialized');
-      }
-
-      if (!crdtManager) {
-        console.error('[Init] CRDTManager not initialized');
-        throw new Error('CRDTManager not initialized');
-      }
-
-      // Helper to broadcast progress to all windows
-      const sendProgress = (step: number, total: number, message: string) => {
-        safeBroadcast('sd:init-progress', { sdId, step, total, message });
-      };
-
-      try {
-        console.log(`[Init] ===== Initializing new SD: ${sdId} at ${sdPath} =====`);
-
-        // 1. Create SD config and initialize structure
-        sendProgress(1, 6, 'Creating storage directory structure...');
-        console.log(`[Init] Step 1: Creating SD structure`);
-        const sdConfig = { id: sdId, path: sdPath, label: '' };
-        const newSdStructure = new SyncDirectoryStructure(fsAdapter, sdConfig);
-        await newSdStructure.initialize();
-        console.log(`[Init] Step 1: SD structure created successfully`);
-
-        // Write SD marker file for dev/prod safety (skip in test mode)
-        if (!process.env['TEST_STORAGE_DIR'] && sdMarker) {
-          await sdMarker.writeSDMarker(sdPath, currentSDType);
-          console.log(`[Init] Step 1.5: SD marker written (${currentSDType})`);
-        }
-
-        // 2. Ensure activity directory exists (required for watchers)
-        sendProgress(2, 6, 'Setting up activity tracking...');
-        const activityDir = join(sdPath, 'activity');
-        console.log(`[Init] Step 2: Creating activity directory at ${activityDir}`);
-        await fsAdapter.mkdir(activityDir);
-        console.log(`[Init] Step 2: Activity directory created successfully`);
-
-        // 3. Register with StorageManager
-        sendProgress(3, 6, 'Registering storage directory...');
-        console.log(`[Init] Step 3: Registering with StorageManager`);
-        storageManager.registerSD(sdId, sdPath);
-        console.log(`[Init] Step 3: Registered with StorageManager`);
-
-        // 4. Load folder tree for this SD
-        sendProgress(4, 6, 'Loading folder structure...');
-        console.log(`[Init] Step 4: Loading folder tree`);
-        await crdtManager.loadFolderTree(sdId);
-        console.log(`[Init] Step 4: Folder tree loaded`);
-
-        // 4.5. Load projects for this SD (Phase 4-bis)
-        // This ensures projects are immediately available after SD registration
-        console.log(`[Init] Step 4.5: Loading projects`);
-        try {
-          await crdtManager.loadProjectsDoc(sdId);
-          console.log(`[Init] Step 4.5: Projects loaded`);
-        } catch (error: unknown) {
-          console.error(`[Init] Step 4.5: Failed to load projects:`, error);
-          // Don't fail the entire SD registration if projects fail to load
-        }
-
-        // 4.6. Load smart folders for this SD
-        console.log(`[Init] Step 4.6: Loading smart folders`);
-        try {
-          await crdtManager.loadSmartFolderDoc(sdId);
-          console.log(`[Init] Step 4.6: Smart folders loaded`);
-        } catch (error: unknown) {
-          console.error(`[Init] Step 4.6: Failed to load smart folders:`, error);
-        }
-
-        // 5. Set up watchers for this SD
-        sendProgress(5, 6, 'Setting up file watchers...');
-        console.log(`[Init] Step 5: Setting up watchers`);
-        if (!sdWatcherManager) {
-          throw new Error('SD Watcher Manager not initialized');
-        }
-        const sdWatcherResult = await sdWatcherManager.setupSDWatchers(
-          sdId,
-          sdPath,
-          fsAdapter,
-          profileId,
-          instanceId,
-          storageManager,
-          crdtManager,
-          database
-        );
-        // For runtime SD addition, run initial sync in background (non-blocking)
-        // This allows the UI to respond immediately while sync happens asynchronously
-        void sdWatcherResult.runInitialSync().then(() => {
-          console.log(`[Init] Step 5: Initial sync complete for SD: ${sdId}`);
-        });
-        console.log(`[Init] Step 5: Watchers set up, initial sync running in background`);
-
-        // 5.5 Write profile presence to the new SD
-        if (profilePresenceManager) {
-          await profilePresenceManager.writePresence(sdPath);
-          console.log(`[Init] Step 5.5: Profile presence written`);
-        }
-
-        // 6. Scan for existing notes on disk and load them into database
-        console.log(`[Init] Step 6: Scanning for existing notes`);
-        try {
-          const notesDir = join(sdPath, 'notes');
-          const noteDirectories = await fsAdapter.listFiles(notesDir);
-          let loadedCount = 0;
-
-          // Filter to count only valid note IDs (same logic as loading loop)
-          const isValidNoteId = (id: string): boolean => {
-            return (
-              !id.startsWith('.') &&
-              id.length > 0 &&
-              id !== 'undefined' &&
-              id !== 'Icon' &&
-              !id.includes('\r') &&
-              id !== 'desktop.ini' &&
-              id !== 'Thumbs.db' &&
-              !/\s\(\d+\)$/.test(id) &&
-              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-            );
-          };
-
-          const totalNotes = noteDirectories.filter(isValidNoteId).length;
-
-          sendProgress(6, 6, `Loading ${totalNotes} notes and indexing tags...`);
-
-          for (const noteId of noteDirectories) {
-            // Skip invalid note IDs and system files
-            if (!isValidNoteId(noteId)) {
-              console.log(`[Init] Skipping invalid/system file: ${noteId}`);
-              continue;
-            }
-
-            // Check if note is already in database
-            const existingNote = await database.getNote(noteId);
-            if (existingNote) continue;
-
-            try {
-              // Load note from disk
-              await crdtManager.loadNote(noteId, sdId);
-
-              // Extract metadata and insert into database
-              const noteDoc = crdtManager.getNoteDoc(noteId);
-              const doc = crdtManager.getDocument(noteId);
-              if (doc) {
-                const crdtMetadata = noteDoc?.getMetadata();
-                const folderId = crdtMetadata?.folderId ?? null;
-                // Extract title and strip any HTML/XML tags that might be present
-                let title = extractTitleFromDoc(doc, 'content');
-                // Strip HTML/XML tags from title
-                title = title.replace(/<[^>]+>/g, '').trim() || 'Untitled';
-
-                // Extract text content for tag indexing and caching
-                const content = doc.getXmlFragment('content');
-                const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
-
-                // Resolve [[uuid]] links to [[title]] in title and preview
-                const linkResolver = async (linkNoteId: string) => {
-                  // database is guaranteed to be non-null at this point (checked above)
-                  if (!database) return null;
-                  const linkedNote = await database.getNote(linkNoteId);
-                  return linkedNote?.title ?? null;
-                };
-                const resolvedTitle = await resolveLinks(title, linkResolver);
-                const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
-
-                await database.upsertNote({
-                  id: noteId,
-                  title: resolvedTitle,
-                  sdId,
-                  folderId,
-                  created: crdtMetadata?.created ?? Date.now(),
-                  modified: crdtMetadata?.modified ?? Date.now(),
-                  deleted: crdtMetadata?.deleted ?? false,
-                  pinned: crdtMetadata?.pinned ?? false,
-                  contentPreview: resolvedPreview,
-                  contentText,
-                });
-
-                // Extract and index tags
-                const tags = extractTags(contentText);
-                for (const tagName of tags) {
-                  const tag =
-                    (await database.getTagByName(tagName)) ?? (await database.createTag(tagName));
-                  await database.addTagToNote(noteId, tag.id);
-                }
-
-                loadedCount++;
-              }
-            } catch (error) {
-              console.error(`[Init] Failed to load note ${noteId}:`, error);
-            }
-          }
-
-          console.log(`[Init] Step 6: Loaded ${loadedCount} existing notes from disk`);
-        } catch (error) {
-          console.error(`[Init] Failed to scan for existing notes:`, error);
-        }
-
-        // Send completion
-        safeBroadcast('sd:init-complete', { sdId });
-
-        console.log(`[Init] ===== Successfully initialized new SD: ${sdId} =====`);
-      } catch (error) {
-        console.error(`[Init] ERROR initializing new SD ${sdId}:`, error);
-
-        // Send error
-        safeBroadcast('sd:init-error', {
-          sdId,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
-
-        throw error;
-      }
-    };
+    // Handler for when new SD is created (for IPC and BackupManager)
+    const handleNewStorageDir = createSDInitHandler({
+      database,
+      storageManager,
+      crdtManager,
+      sdWatcherManager,
+      fsAdapter,
+      profileId,
+      instanceId,
+      currentSDType,
+      sdMarker,
+      profilePresenceManager,
+    });
 
     // Initialize DiagnosticsManager for advanced recovery diagnostics
     diagnosticsManager = new DiagnosticsManager(database);
@@ -1399,6 +1196,20 @@ void app.whenReady().then(async () => {
       console.log('[TEST MODE] Window created successfully');
     }
 
+    // Register lifecycle handlers (before-quit, will-quit, window-all-closed, power resume)
+    const appManagers: AppManagers = {
+      crdtManager,
+      database,
+      sdWatcherManager,
+      ipcHandlers,
+      windowStateManager,
+      webServerManager,
+      profileLock,
+      instanceRegistry,
+      cliServer,
+    };
+    registerLifecycleHandlers(appManagers);
+
     app.on('activate', () => {
       // On macOS re-create window when dock icon is clicked
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -1409,275 +1220,4 @@ void app.whenReady().then(async () => {
     console.error('Failed to initialize app:', error);
     app.quit();
   }
-});
-
-void app.on('window-all-closed', () => {
-  // On macOS, keep app running unless explicitly quit
-  // The isExplicitQuit flag ensures quit continues after before-quit
-  // saves window state and calls app.quit() again
-  if (process.platform !== 'darwin' || isExplicitQuit) {
-    app.quit();
-  }
-});
-
-// Handle system resume from sleep/suspend
-// This triggers a sync from other instances to catch up on changes made while sleeping
-powerMonitor.on('resume', () => {
-  console.log('[PowerMonitor] System resumed from sleep, triggering activity and deletion sync...');
-
-  // Sync all storage directories - activity sync
-  /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
-  for (const [sdId, activitySync] of (
-    sdWatcherManager?.getActivitySyncs() ?? new Map()
-  ).entries()) {
-    console.log(`[PowerMonitor] Syncing activity for SD ${sdId}...`);
-    void (async () => {
-      try {
-        const affectedNotes = await activitySync.syncFromOtherInstances();
-        console.log(
-          `[PowerMonitor] SD ${sdId} activity sync complete, affected notes:`,
-          Array.from(affectedNotes)
-        );
-
-        // Broadcast updates to all windows if there were changes
-        if (affectedNotes.size > 0) {
-          const noteIds = Array.from(affectedNotes);
-          /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
-          safeBroadcast('note:externalUpdate', {
-            operation: 'sync-resume',
-            noteIds,
-          });
-        }
-      } catch (error) {
-        console.error(`[PowerMonitor] Failed to sync activity for SD ${sdId}:`, error);
-      }
-    })();
-  }
-
-  // Sync all storage directories - deletion sync
-  /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
-  for (const [sdId, deletionSync] of (
-    sdWatcherManager?.getDeletionSyncs() ?? new Map()
-  ).entries()) {
-    console.log(`[PowerMonitor] Syncing deletions for SD ${sdId}...`);
-    void (async () => {
-      try {
-        const deletedNotes = await deletionSync.syncFromOtherInstances();
-        console.log(
-          `[PowerMonitor] SD ${sdId} deletion sync complete, deleted notes:`,
-          Array.from(deletedNotes)
-        );
-        /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
-      } catch (error) {
-        console.error(`[PowerMonitor] Failed to sync deletions for SD ${sdId}:`, error);
-      }
-    })();
-  }
-
-  // After a delay, scan for notes that exist on disk but not in the database
-  // This handles the case where activity sync timeout before CRDT files arrived
-  // The delay gives cloud storage time to finish syncing
-  setTimeout(() => {
-    console.log('[PowerMonitor] Starting note discovery scan...');
-
-    // Get all storage directories
-    void (async () => {
-      if (!database) {
-        console.error('[PowerMonitor] Database not initialized');
-        return;
-      }
-
-      try {
-        const storageDirs = await database.getAllStorageDirs();
-
-        for (const sd of storageDirs) {
-          console.log(`[PowerMonitor] Discovering notes for SD ${sd.id}...`);
-          try {
-            if (crdtManager) {
-              const discovered = await discoverNewNotes(sd.id, sd.path, database, crdtManager);
-              if (discovered.size > 0) {
-                console.log(
-                  `[PowerMonitor] Discovered ${discovered.size} new notes in SD ${sd.id}:`,
-                  Array.from(discovered)
-                );
-              } else {
-                console.log(`[PowerMonitor] No new notes discovered in SD ${sd.id}`);
-              }
-            }
-          } catch (error: unknown) {
-            console.error(`[PowerMonitor] Failed to discover notes for SD ${sd.id}:`, error);
-          }
-        }
-
-        console.log('[PowerMonitor] Note discovery scan complete');
-      } catch (error: unknown) {
-        console.error('[PowerMonitor] Failed to get storage directories:', error);
-      }
-    })();
-  }, 5000); // 5 second delay to let cloud storage catch up
-});
-
-// Clean up on app quit
-// Note: We use before-quit for window state (before windows close)
-// and will-quit for async cleanup (after windows close)
-let isQuitting = false;
-// Track explicit quit requests to ensure quit continues on macOS
-// (macOS normally keeps app running when windows close)
-let isExplicitQuit = false;
-
-// Save window state and CRDT snapshots BEFORE windows close
-// The before-quit event fires before any windows are destroyed
-let beforeQuitSaved = false;
-app.on('before-quit', (event) => {
-  // Mark that an explicit quit was requested (for window-all-closed on macOS)
-  isExplicitQuit = true;
-
-  if (isQuitting || beforeQuitSaved) return; // Already saved or in shutdown
-
-  // Save state - this must complete before windows close
-  // IMPORTANT: CRDT snapshots must be saved here because once windows close,
-  // notes are unloaded and editCount is reset, causing flushSnapshots to skip them
-  event.preventDefault();
-  beforeQuitSaved = true;
-
-  console.log('[App] Saving state (before-quit)...');
-
-  void (async () => {
-    try {
-      // 1. Save CRDT snapshots FIRST (while notes are still loaded)
-      if (crdtManager) {
-        console.log('[App] Flushing CRDT updates before quit...');
-        await crdtManager.flush();
-        const pendingCount = crdtManager.getPendingSnapshotCount();
-        if (pendingCount > 0) {
-          console.log(`[App] Creating pre-quit snapshots for ${pendingCount} notes...`);
-          await crdtManager.flushSnapshots();
-          console.log('[App] Pre-quit snapshots saved');
-        }
-      }
-
-      // 2. Save window state
-      if (windowStateManager) {
-        const states = windowStateManager.getCurrentState();
-        console.log(`[App] Captured ${states.length} window state(s)`);
-        await windowStateManager.saveState();
-        console.log('[App] Window state saved to database');
-      }
-    } catch (error) {
-      console.error('[App] Failed to save state before quit:', error);
-    }
-    // Continue with quit now that state is saved
-    app.quit();
-  })();
-});
-
-app.on('will-quit', (event) => {
-  if (isQuitting) {
-    // Already cleaned up, allow quit to proceed
-    return;
-  }
-
-  // Prevent quit until cleanup is done
-  event.preventDefault();
-  isQuitting = true;
-
-  console.log('[App] Starting graceful shutdown...');
-
-  // In test mode, add a timeout to force quit if cleanup hangs
-  // E2E_FAST_SHUTDOWN allows fast shutdown even when NODE_ENV !== 'test'
-  // (e.g., profile-picker tests that need to show the picker UI)
-  const isTestMode = process.env['NODE_ENV'] === 'test' || process.env['E2E_FAST_SHUTDOWN'] === '1';
-  if (isTestMode) {
-    setTimeout(() => {
-      console.warn('[App] Shutdown timeout reached in test mode, forcing quit');
-      app.exit(0); // Use 0 to avoid triggering crash detection
-    }, 4000); // 4 second timeout in test mode (tests wait 5 seconds)
-  }
-
-  // Perform async cleanup
-  void (async () => {
-    try {
-      // 0. Dispose window state manager (state already saved in before-quit)
-      if (windowStateManager) {
-        windowStateManager.dispose();
-        windowStateManager = null;
-      }
-
-      // 1. Final flush of any remaining CRDT updates
-      // Note: Snapshots were already saved in before-quit (while notes were still loaded)
-      const manager = crdtManager;
-      if (manager) {
-        console.log('[App] Final CRDT flush...');
-        await manager.flush();
-        console.log('[App] CRDT updates flushed');
-
-        // 2. Destroy CRDT manager
-        console.log('[App] Destroying CRDT manager...');
-        manager.destroy();
-      }
-
-      // 3. Stop web server if running
-      if (webServerManager?.isRunning()) {
-        console.log('[App] Stopping web server...');
-        await webServerManager.stop();
-        console.log('[App] Web server stopped');
-      }
-
-      // 4. Destroy IPC handlers
-      if (ipcHandlers) {
-        console.log('[App] Destroying IPC handlers...');
-        ipcHandlers.destroy();
-      }
-
-      // 5. Clean up all SD watchers and syncs
-      if (sdWatcherManager) {
-        // Stop polling group first
-        sdWatcherManager.stopPollingGroup();
-        // Wait for pending syncs with timeout (shorter in test mode)
-        const syncTimeout = isTestMode ? 1000 : 5000;
-        await sdWatcherManager.waitForPendingSyncs(syncTimeout);
-        // Clean up all watchers
-        await sdWatcherManager.cleanupAllWatchers();
-      }
-
-      // 6. Close database
-      if (database) {
-        console.log('[App] Closing database...');
-        await database.close();
-        console.log('[App] Database closed successfully');
-      }
-
-      // 7. Release profile lock
-      if (profileLock) {
-        console.log('[App] Releasing profile lock...');
-        await profileLock.release();
-        console.log('[App] Profile lock released');
-      }
-
-      // 8. Stop CLI server
-      if (cliServer) {
-        console.log('[App] Stopping CLI server...');
-        await cliServer.close();
-        console.log('[App] CLI server stopped');
-      }
-
-      // 9. Unregister instance from registry
-      if (instanceRegistry) {
-        console.log('[App] Unregistering instance from registry...');
-        await instanceRegistry.unregister();
-        console.log('[App] Instance unregistered');
-      }
-
-      console.log('[App] Graceful shutdown complete');
-
-      // Now allow the app to quit
-      // Use exit() instead of quit() because we already prevented will-quit
-      // Calling quit() again would re-trigger will-quit causing recursion
-      app.exit(0);
-    } catch (error: unknown) {
-      console.error('[App] Error during graceful shutdown:', error);
-      // Still quit even if cleanup fails
-      app.exit(1);
-    }
-  })();
 });

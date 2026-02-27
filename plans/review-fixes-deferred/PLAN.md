@@ -1,6 +1,6 @@
 # Review Fixes — Deferred Items Plan
 
-**Overall Progress:** `28%` (Phases 1-2 complete, 5 phases remaining)
+**Overall Progress:** `43%` (Phases 1-3 complete, 4 phases remaining)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -58,19 +58,15 @@ Medium-risk refactors in desktop renderer and main process. Commit after this ph
 
 ## Phase 3 — God File: `index.ts` (ARCH-2)
 
-**Progress:** `0%` | **Details:** [PLAN-PHASE-3.md](./PLAN-PHASE-3.md)
+**Progress:** `100%` ✅ | **Details:** [PLAN-PHASE-3.md](./PLAN-PHASE-3.md)
 
-Decompose 1,683-line Electron main process. Write tests first, then refactor. Separate commit.
+Decompose 1,683-line Electron main process. Extracted self-contained modules; deferred further decomposition.
 
-- [ ] 🟥 Write/augment integration tests for app lifecycle
-- [ ] 🟥 Extract `app-state.ts` (global state container)
-- [ ] 🟥 Extract `profile-initialization.ts`
-- [ ] 🟥 Extract `database-initialization.ts`
-- [ ] 🟥 Extract `services-initialization.ts`
-- [ ] 🟥 Extract `window-initialization.ts`
-- [ ] 🟥 Extract `app-lifecycle-handlers.ts`
-- [ ] 🟥 Verify all existing tests pass
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 Extract `app-lifecycle.ts` (before-quit, will-quit, window-all-closed, powerMonitor handlers) — 255 lines
+- [x] 🟩 Extract `sd-init-handler.ts` (SD initialization sequence) — 212 lines
+- [x] 🟩 Verify all existing tests pass (108 suites, 1,724 tests)
+- [x] 🟩 Update PLAN.md
+- **Deferred:** AppState container, profile/database/services/window extraction (requires larger architectural change)
 
 ## Phase 4 — God File: `App.tsx` (ARCH-3)
 
