@@ -63,7 +63,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     name: state.name,
                     color: state.color,
                     isTerminal: state.isTerminal,
-                    order: state.order
+                    sortOrder: state.sortOrder
                 )
                 try stateRecord.insert(db)
             }
@@ -76,14 +76,14 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     projectId: project.id,
                     name: type.name,
                     icon: type.icon,
-                    order: type.order
+                    sortOrder: type.sortOrder
                 )
                 try typeRecord.insert(db)
             }
 
             // Save boards (delete existing and re-insert)
-            try db.execute(sql: "DELETE FROM project_board_columns WHERE project_id = ?", arguments: [project.id])
-            try db.execute(sql: "DELETE FROM project_boards WHERE project_id = ?", arguments: [project.id])
+            try db.execute(sql: "DELETE FROM kanban_columns WHERE project_id = ?", arguments: [project.id])
+            try db.execute(sql: "DELETE FROM kanban_boards WHERE project_id = ?", arguments: [project.id])
             for (index, board) in project.boards.enumerated() {
                 let boardRecord = ProjectBoardRecord(
                     id: board.id,
@@ -100,7 +100,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                         boardId: board.id,
                         projectId: project.id,
                         name: column.name,
-                        sortOrder: column.order,
+                        sortOrder: column.sortOrder,
                         color: column.color,
                         stateId: column.stateId,
                         filterJson: column.filter
@@ -117,7 +117,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     func getTaskIdsForProject(projectId: String) throws -> [String] {
         try pool.read { db in
             try String.fetchAll(db, sql: """
-                SELECT t.id FROM tasks t WHERE t.project_id = ?
+                SELECT t.note_id FROM tasks t WHERE t.project_id = ?
             """, arguments: [projectId])
         }
     }
@@ -128,10 +128,12 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             // Delete board positions first (no CASCADE from projects)
             try db.execute(sql: """
                 DELETE FROM task_board_positions WHERE board_id IN (
-                    SELECT id FROM project_boards WHERE project_id = ?
+                    SELECT id FROM kanban_boards WHERE project_id = ?
                 )
             """, arguments: [id])
-            // CASCADE will handle: project_states, project_types, project_boards, project_board_columns, tasks
+            // Delete tasks explicitly (project_id FK has no CASCADE)
+            try db.execute(sql: "DELETE FROM tasks WHERE project_id = ?", arguments: [id])
+            // CASCADE will handle: project_states, project_types, kanban_boards, kanban_columns
             try db.execute(sql: "DELETE FROM projects WHERE id = ?", arguments: [id])
         }
     }
@@ -152,14 +154,14 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         try pool.read { db in
             let records = try ProjectStateRecord
                 .filter(ProjectStateRecord.Columns.projectId == projectId)
-                .order(ProjectStateRecord.Columns.order.asc)
+                .order(ProjectStateRecord.Columns.sortOrder.asc)
                 .fetchAll(db)
             return records.map { StateConfig(
                 id: $0.id,
                 name: $0.name,
                 color: $0.color,
                 isTerminal: $0.isTerminal,
-                order: $0.order
+                sortOrder: $0.sortOrder
             )}
         }
     }
@@ -169,13 +171,13 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         try pool.read { db in
             let records = try ProjectTypeRecord
                 .filter(ProjectTypeRecord.Columns.projectId == projectId)
-                .order(ProjectTypeRecord.Columns.order.asc)
+                .order(ProjectTypeRecord.Columns.sortOrder.asc)
                 .fetchAll(db)
             return records.map { TypeConfig(
                 id: $0.id,
                 name: $0.name,
                 icon: $0.icon,
-                order: $0.order
+                sortOrder: $0.sortOrder
             )}
         }
     }
@@ -206,7 +208,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                             stateId: col.stateId,
                             filter: col.filterJson,
                             color: col.color,
-                            order: col.sortOrder
+                            sortOrder: col.sortOrder
                         )
                     }
                 )

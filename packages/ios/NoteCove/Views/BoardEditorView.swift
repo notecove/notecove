@@ -7,7 +7,7 @@ struct EditableColumnItem: Identifiable {
     var stateId: String?
     var filter: String?
     var color: String?
-    var order: Int
+    var sortOrder: Int
     var isNew: Bool = false
     var isDeleted: Bool = false
 }
@@ -169,9 +169,9 @@ struct BoardEditorView: View {
                     stateId: col.stateId,
                     filter: col.filter,
                     color: col.color,
-                    order: col.order
+                    sortOrder: col.sortOrder
                 )
-            }.sorted(by: { $0.order < $1.order })
+            }.sorted(by: { $0.sortOrder < $1.sortOrder })
         } else {
             boardName = "New Board"
             boardType = "state-based"
@@ -181,21 +181,21 @@ struct BoardEditorView: View {
 
     private func addColumn() {
         let newId = String(UUID().uuidString.lowercased().prefix(8))
-        let newOrder = (columns.filter { !$0.isDeleted }.map(\.order).max() ?? -1) + 1
+        let newOrder = (columns.filter { !$0.isDeleted }.map(\.sortOrder).max() ?? -1) + 1
         columns.append(EditableColumnItem(
             id: newId,
             name: "",
             stateId: nil,
             filter: nil,
             color: availableColors[newOrder % availableColors.count],
-            order: newOrder,
+            sortOrder: newOrder,
             isNew: true
         ))
     }
 
     private func updateOrders() {
         for (index, _) in columns.enumerated() where !columns[index].isDeleted {
-            columns[index].order = index
+            columns[index].sortOrder = index
         }
     }
 
@@ -245,7 +245,7 @@ struct BoardEditorView: View {
                                 stateId: col.stateId,
                                 filter: col.filter,
                                 color: col.color,
-                                order: col.order
+                                sortOrder: col.sortOrder
                             )
                         )
                     }
@@ -257,7 +257,7 @@ struct BoardEditorView: View {
                             || col.stateId != original?.stateId
                             || col.filter != original?.filter
                             || col.color != original?.color
-                            || col.order != original?.order {
+                            || col.sortOrder != original?.sortOrder {
                             try boardBridge.updateBoardColumn(
                                 sdId: project.sdId,
                                 projectId: project.id,
@@ -267,14 +267,14 @@ struct BoardEditorView: View {
                                 stateId: col.stateId,
                                 filter: col.filter,
                                 color: col.color,
-                                order: col.order
+                                order: col.sortOrder
                             )
                         }
                     }
 
                     // Reorder if needed
-                    let orderedIds = activeColumns.sorted(by: { $0.order < $1.order }).map(\.id)
-                    let originalIds = existingBoard.columns.sorted(by: { $0.order < $1.order }).map(\.id)
+                    let orderedIds = activeColumns.sorted(by: { $0.sortOrder < $1.sortOrder }).map(\.id)
+                    let originalIds = existingBoard.columns.sorted(by: { $0.sortOrder < $1.sortOrder }).map(\.id)
                     if orderedIds != originalIds {
                         try boardBridge.reorderBoardColumns(
                             sdId: project.sdId,
@@ -292,7 +292,7 @@ struct BoardEditorView: View {
                             stateId: col.stateId,
                             filter: col.filter,
                             color: col.color,
-                            order: col.order
+                            sortOrder: col.sortOrder
                         )
                     }
 

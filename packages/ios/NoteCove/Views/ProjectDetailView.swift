@@ -111,7 +111,7 @@ struct ProjectDetailView: View {
 
             // Workflow States Section
             Section {
-                ForEach(project.states.sorted(by: { $0.order < $1.order })) { state in
+                ForEach(project.states.sorted(by: { $0.sortOrder < $1.sortOrder })) { state in
                     HStack {
                         Circle()
                             .fill(colorFromHex(state.color))
@@ -146,7 +146,7 @@ struct ProjectDetailView: View {
 
             // Task Types Section
             Section {
-                ForEach(project.types.sorted(by: { $0.order < $1.order })) { type in
+                ForEach(project.types.sorted(by: { $0.sortOrder < $1.sortOrder })) { type in
                     HStack {
                         Image(systemName: iconIdToSFSymbol(type.icon))
                             .foregroundStyle(.secondary)

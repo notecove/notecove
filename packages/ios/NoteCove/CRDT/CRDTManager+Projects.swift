@@ -6,7 +6,7 @@ struct ProjectStateConfig {
     let name: String
     let color: String
     let isTerminal: Bool
-    let order: Int
+    let sortOrder: Int
 }
 
 /// Type configuration for project creation
@@ -14,7 +14,7 @@ struct ProjectTypeConfig {
     let id: String
     let name: String
     let icon: String?
-    let order: Int
+    let sortOrder: Int
 }
 
 /**
@@ -78,16 +78,16 @@ extension CRDTManager {
 
         // Use provided states or defaults
         let statesList = states ?? [
-            ProjectStateConfig(id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, order: 0),
-            ProjectStateConfig(id: "in-progress", name: "In Progress", color: "#3B82F6", isTerminal: false, order: 1),
-            ProjectStateConfig(id: "done", name: "Done", color: "#10B981", isTerminal: true, order: 2)
+            ProjectStateConfig(id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, sortOrder: 0),
+            ProjectStateConfig(id: "in-progress", name: "In Progress", color: "#3B82F6", isTerminal: false, sortOrder: 1),
+            ProjectStateConfig(id: "done", name: "Done", color: "#10B981", isTerminal: true, sortOrder: 2)
         ]
 
         // Use provided types or defaults
         let typesList = types ?? [
-            ProjectTypeConfig(id: "feature", name: "Feature", icon: "feature", order: 0),
-            ProjectTypeConfig(id: "bug", name: "Bug", icon: "bug", order: 1),
-            ProjectTypeConfig(id: "chore", name: "Chore", icon: "chore", order: 2)
+            ProjectTypeConfig(id: "feature", name: "Feature", icon: "feature", sortOrder: 0),
+            ProjectTypeConfig(id: "bug", name: "Bug", icon: "bug", sortOrder: 1),
+            ProjectTypeConfig(id: "chore", name: "Chore", icon: "chore", sortOrder: 2)
         ]
 
         // Convert states to array of dictionaries for JavaScript
@@ -97,7 +97,7 @@ extension CRDTManager {
                 "name": state.name,
                 "color": state.color,
                 "isTerminal": state.isTerminal,
-                "order": state.order
+                "order": state.sortOrder
             ] as [String: Any]
         }
 
@@ -106,7 +106,7 @@ extension CRDTManager {
             var typeDict: [String: Any] = [
                 "id": type.id,
                 "name": type.name,
-                "order": type.order
+                "order": type.sortOrder
             ]
             if let icon = type.icon {
                 typeDict["icon"] = icon
@@ -210,26 +210,26 @@ extension CRDTManager {
 
         // Use provided states or defaults
         let statesList = states ?? [
-            ProjectStateConfig(id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, order: 0),
-            ProjectStateConfig(id: "in-progress", name: "In Progress", color: "#3B82F6", isTerminal: false, order: 1),
-            ProjectStateConfig(id: "done", name: "Done", color: "#10B981", isTerminal: true, order: 2)
+            ProjectStateConfig(id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, sortOrder: 0),
+            ProjectStateConfig(id: "in-progress", name: "In Progress", color: "#3B82F6", isTerminal: false, sortOrder: 1),
+            ProjectStateConfig(id: "done", name: "Done", color: "#10B981", isTerminal: true, sortOrder: 2)
         ]
 
         let typesList = types ?? [
-            ProjectTypeConfig(id: "feature", name: "Feature", icon: "feature", order: 0),
-            ProjectTypeConfig(id: "bug", name: "Bug", icon: "bug", order: 1),
-            ProjectTypeConfig(id: "chore", name: "Chore", icon: "chore", order: 2)
+            ProjectTypeConfig(id: "feature", name: "Feature", icon: "feature", sortOrder: 0),
+            ProjectTypeConfig(id: "bug", name: "Bug", icon: "bug", sortOrder: 1),
+            ProjectTypeConfig(id: "chore", name: "Chore", icon: "chore", sortOrder: 2)
         ]
 
         let statesArray = statesList.map { state in
             return [
                 "id": state.id, "name": state.name, "color": state.color,
-                "isTerminal": state.isTerminal, "order": state.order
+                "isTerminal": state.isTerminal, "order": state.sortOrder
             ] as [String: Any]
         }
 
         let typesArray = typesList.map { type in
-            var typeDict: [String: Any] = ["id": type.id, "name": type.name, "order": type.order]
+            var typeDict: [String: Any] = ["id": type.id, "name": type.name, "order": type.sortOrder]
             typeDict["icon"] = type.icon ?? NSNull()
             return typeDict
         }
@@ -245,12 +245,12 @@ extension CRDTManager {
                   let colId = colIdResult.toString(), !colId.isEmpty else {
                 return [
                     "id": UUID().uuidString, "name": state.name, "stateId": state.id,
-                    "filter": NSNull(), "color": state.color, "order": state.order
+                    "filter": NSNull(), "color": state.color, "order": state.sortOrder
                 ] as [String: Any]
             }
             return [
                 "id": colId, "name": state.name, "stateId": state.id,
-                "filter": NSNull(), "color": state.color, "order": state.order
+                "filter": NSNull(), "color": state.color, "order": state.sortOrder
             ] as [String: Any]
         }
 
@@ -374,7 +374,7 @@ extension CRDTManager {
                   let order = stateDict["order"] as? Int else {
                 return nil
             }
-            return StateConfig(id: stateId, name: stateName, color: color, isTerminal: isTerminal, order: order)
+            return StateConfig(id: stateId, name: stateName, color: color, isTerminal: isTerminal, sortOrder: order)
         }
 
         // Parse types
@@ -386,7 +386,7 @@ extension CRDTManager {
                 return nil
             }
             let icon = typeDict["icon"] as? String
-            return TypeConfig(id: typeId, name: typeName, icon: icon, order: order)
+            return TypeConfig(id: typeId, name: typeName, icon: icon, sortOrder: order)
         }
 
         // Parse boards
@@ -411,7 +411,7 @@ extension CRDTManager {
                     stateId: colDict["stateId"] as? String,
                     filter: colDict["filter"] as? String,
                     color: colDict["color"] as? String,
-                    order: colOrder
+                    sortOrder: colOrder
                 )
             }
 
@@ -669,7 +669,7 @@ extension CRDTManager {
                 var colDict: [String: Any] = [
                     "id": col.id,
                     "name": col.name,
-                    "order": col.order
+                    "order": col.sortOrder
                 ]
                 if let stateId = col.stateId { colDict["stateId"] = stateId }
                 if let filter = col.filter { colDict["filter"] = filter }
@@ -770,7 +770,7 @@ extension CRDTManager {
         var colDict: [String: Any] = [
             "id": column.id,
             "name": column.name,
-            "order": column.order
+            "order": column.sortOrder
         ]
         if let stateId = column.stateId { colDict["stateId"] = stateId }
         if let filter = column.filter { colDict["filter"] = filter }

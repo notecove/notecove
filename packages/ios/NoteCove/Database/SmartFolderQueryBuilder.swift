@@ -101,10 +101,10 @@ enum SmartFolderQueryBuilder {
 
         if hasNotes && !hasTasks {
             // Notes only: exclude notes that are tasks
-            conditions.append("NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = n.id)")
+            conditions.append("NOT EXISTS (SELECT 1 FROM tasks t WHERE t.note_id = n.id)")
         } else if hasTasks && !hasNotes {
             // Tasks only: only notes that are tasks
-            conditions.append("EXISTS (SELECT 1 FROM tasks t WHERE t.id = n.id)")
+            conditions.append("EXISTS (SELECT 1 FROM tasks t WHERE t.note_id = n.id)")
         }
         // If both, no additional filter needed
 
@@ -239,7 +239,7 @@ enum SmartFolderQueryBuilder {
                 let joined = taskConditions.joined(separator: " AND ")
                 conditions.append("""
                     EXISTS (
-                        SELECT 1 FROM tasks t2 WHERE t2.id = n.id AND \(joined)
+                        SELECT 1 FROM tasks t2 WHERE t2.note_id = n.id AND \(joined)
                     )
                     """)
             }

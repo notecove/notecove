@@ -306,7 +306,7 @@ struct CreateProjectView: View {
                         name: state.name,
                         color: state.color,
                         isTerminal: state.isTerminal,
-                        order: index
+                        sortOrder: index
                     )
                 }
 
@@ -316,7 +316,7 @@ struct CreateProjectView: View {
                         id: type.id,
                         name: type.name,
                         icon: type.icon,
-                        order: index
+                        sortOrder: index
                     )
                 }
 

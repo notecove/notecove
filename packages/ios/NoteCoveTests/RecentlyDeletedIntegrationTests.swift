@@ -292,13 +292,13 @@ final class RecentlyDeletedIntegrationTests: XCTestCase {
         // Now create the task records (tasks table)
         try dbManager.pool.write { db in
             try db.execute(sql: """
-                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count)
-                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0)
+                INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count, created, modified)
+                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0, datetime('now'), datetime('now'))
             """, arguments: ["active-task", "test-project", "todo", "TST-act", "TST-active-task"])
 
             try db.execute(sql: """
-                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count)
-                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0)
+                INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count, created, modified)
+                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0, datetime('now'), datetime('now'))
             """, arguments: ["deleted-task", "test-project", "todo", "TST-del", "TST-deleted-task"])
         }
 
@@ -370,8 +370,8 @@ final class RecentlyDeletedIntegrationTests: XCTestCase {
 
         try dbManager.pool.write { db in
             try db.execute(sql: """
-                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count)
-                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0)
+                INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count, created, modified)
+                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0, datetime('now'), datetime('now'))
             """, arguments: ["deleted-task-only", "test-project-2", "todo", "TST-dt", "TST-deleted-task-only"])
         }
 
@@ -442,8 +442,8 @@ final class RecentlyDeletedIntegrationTests: XCTestCase {
 
         try dbManager.pool.write { db in
             try db.execute(sql: """
-                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count)
-                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0)
+                INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id, slug_short, slug_full, child_count, blocker_count, discovered_from_count, created, modified)
+                VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 0, 0, 0, datetime('now'), datetime('now'))
             """, arguments: ["task-to-delete", "test-project-3", "todo", "TST-td", "TST-task-to-delete"])
         }
 
@@ -518,7 +518,7 @@ final class RecentlyDeletedIntegrationTests: XCTestCase {
             isPinned: false
         )
 
-        let task = Task(
+        let task = NCTask(
             id: "task-1",
             sdId: "sd-1",
             title: "Test Task",

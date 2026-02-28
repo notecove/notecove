@@ -45,7 +45,7 @@ final class TaskLinkBridgeTests: XCTestCase {
         slugShort: String,
         slugFull: String
     ) throws {
-        let task = Task(
+        let task = NCTask(
             id: id, sdId: sdId, title: title, folderId: nil,
             projectId: projectId, stateId: stateId, typeId: nil, priority: nil,
             color: nil, parentTaskId: nil, slugShort: slugShort, slugFull: slugFull,
@@ -60,9 +60,9 @@ final class TaskLinkBridgeTests: XCTestCase {
     func testGetTaskLinkData_returnsTaskWithStateInfo() throws {
         // Set up project with states
         let states = [
-            StateConfig(id: "state-todo", name: "To Do", color: "#3B82F6", isTerminal: false, order: 0),
-            StateConfig(id: "state-doing", name: "Doing", color: "#F59E0B", isTerminal: false, order: 1),
-            StateConfig(id: "state-done", name: "Done", color: "#10B981", isTerminal: true, order: 2)
+            StateConfig(id: "state-todo", name: "To Do", color: "#3B82F6", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "state-doing", name: "Doing", color: "#F59E0B", isTerminal: false, sortOrder: 1),
+            StateConfig(id: "state-done", name: "Done", color: "#10B981", isTerminal: true, sortOrder: 2)
         ]
         try createProjectWithStates(id: "proj-1", slugPrefix: "TST", states: states)
 
@@ -95,7 +95,7 @@ final class TaskLinkBridgeTests: XCTestCase {
 
     func testGetTaskLinkData_terminalState() throws {
         let states = [
-            StateConfig(id: "state-done", name: "Done", color: "#10B981", isTerminal: true, order: 0)
+            StateConfig(id: "state-done", name: "Done", color: "#10B981", isTerminal: true, sortOrder: 0)
         ]
         try createProjectWithStates(id: "proj-1", states: states)
 
@@ -127,7 +127,7 @@ final class TaskLinkBridgeTests: XCTestCase {
     func testGetTaskLinkData_stateNotFound() throws {
         // Create project with states, then task with a mismatched stateId
         let states = [
-            StateConfig(id: "state-a", name: "Open", color: "#000000", isTerminal: false, order: 0)
+            StateConfig(id: "state-a", name: "Open", color: "#000000", isTerminal: false, sortOrder: 0)
         ]
         try createProjectWithStates(id: "proj-1", states: states)
 
@@ -151,8 +151,8 @@ final class TaskLinkBridgeTests: XCTestCase {
 
     func testGetTaskLinkData_multipleTasksInProject() throws {
         let states = [
-            StateConfig(id: "s1", name: "To Do", color: "#3B82F6", isTerminal: false, order: 0),
-            StateConfig(id: "s2", name: "Done", color: "#10B981", isTerminal: true, order: 1)
+            StateConfig(id: "s1", name: "To Do", color: "#3B82F6", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "s2", name: "Done", color: "#10B981", isTerminal: true, sortOrder: 1)
         ]
         try createProjectWithStates(id: "proj-1", states: states)
 

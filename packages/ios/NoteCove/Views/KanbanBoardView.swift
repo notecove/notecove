@@ -210,7 +210,7 @@ struct KanbanBoardView: View {
     private var stateBoardContent: some View {
         ScrollView(.horizontal, showsIndicators: true) {
             HStack(alignment: .top, spacing: 12) {
-                ForEach(project.states.sorted(by: { $0.order < $1.order })) { state in
+                ForEach(project.states.sorted(by: { $0.sortOrder < $1.sortOrder })) { state in
                     let columnTasks = (tasksByState[state.id] ?? [])
                         .sorted(by: { $0.modifiedAt > $1.modifiedAt })
 
@@ -245,7 +245,7 @@ struct KanbanBoardView: View {
         return AnyView(
             ScrollView(.horizontal, showsIndicators: true) {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(board.columns.sorted(by: { $0.order < $1.order })) { column in
+                    ForEach(board.columns.sorted(by: { $0.sortOrder < $1.sortOrder })) { column in
                         let columnTasks = grouped[column.id] ?? []
 
                         KanbanColumnView(
@@ -361,7 +361,7 @@ struct KanbanBoardView: View {
                 }
 
                 let columns = project.states
-                    .sorted(by: { $0.order < $1.order })
+                    .sorted(by: { $0.sortOrder < $1.sortOrder })
                     .enumerated()
                     .map { index, state in
                         KanbanColumnConfig(
@@ -370,7 +370,7 @@ struct KanbanBoardView: View {
                             stateId: state.id,
                             filter: nil,
                             color: state.color,
-                            order: index
+                            sortOrder: index
                         )
                     }
 

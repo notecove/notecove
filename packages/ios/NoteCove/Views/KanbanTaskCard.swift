@@ -90,7 +90,7 @@ struct KanbanTaskCard: View {
         .contextMenu {
             if let onMove = onMoveToState {
                 let otherStates = project.states
-                    .sorted(by: { $0.order < $1.order })
+                    .sorted(by: { $0.sortOrder < $1.sortOrder })
                     .filter { $0.id != task.stateId }
                 if !otherStates.isEmpty {
                     Section("Move to") {

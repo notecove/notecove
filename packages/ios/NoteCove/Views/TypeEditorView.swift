@@ -5,7 +5,7 @@ struct EditableTypeItem: Identifiable {
     let id: String
     var name: String
     var icon: String
-    var order: Int
+    var sortOrder: Int
     var isNew: Bool = false
     var isDeleted: Bool = false
 }
@@ -109,9 +109,9 @@ struct TypeEditorView: View {
                 id: type.id,
                 name: type.name,
                 icon: type.icon ?? "tag",
-                order: type.order
+                sortOrder: type.sortOrder
             )
-        }.sorted(by: { $0.order < $1.order })
+        }.sorted(by: { $0.sortOrder < $1.sortOrder })
     }
 
     private func addType() {
@@ -121,7 +121,7 @@ struct TypeEditorView: View {
             id: String(newId),
             name: "New Type",
             icon: icon,
-            order: types.count,
+            sortOrder: types.count,
             isNew: true
         )
         types.append(newType)
@@ -129,7 +129,7 @@ struct TypeEditorView: View {
 
     private func updateOrders() {
         for (index, _) in types.enumerated() {
-            types[index].order = index
+            types[index].sortOrder = index
         }
     }
 
@@ -159,7 +159,7 @@ struct TypeEditorView: View {
                         typeId: type.id,
                         name: type.name,
                         icon: type.icon,
-                        order: type.order
+                        order: type.sortOrder
                     )
                 }
 
@@ -170,14 +170,14 @@ struct TypeEditorView: View {
                         // Only update if something changed
                         if type.name != original.name ||
                            type.icon != original.icon ||
-                           type.order != original.order {
+                           type.sortOrder != original.sortOrder {
                             try projectBridge.updateProjectType(
                                 sdId: sdId,
                                 projectId: project.id,
                                 typeId: type.id,
                                 name: type.name != original.name ? type.name : nil,
                                 icon: type.icon != original.icon ? type.icon : nil,
-                                order: type.order != original.order ? type.order : nil
+                                order: type.sortOrder != original.sortOrder ? type.sortOrder : nil
                             )
                         }
                     }

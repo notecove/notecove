@@ -10,8 +10,8 @@ final class KanbanFilterTests: XCTestCase {
         typeId: String? = nil,
         priority: TaskPriority? = .p3,
         blockerCount: Int = 0
-    ) -> NoteCove.Task {
-        NoteCove.Task(
+    ) -> NCTask {
+        NCTask(
             id: UUID().uuidString,
             sdId: "sd-1",
             title: "Test Task",
@@ -219,18 +219,18 @@ final class KanbanFilterTests: XCTestCase {
         let columns: [KanbanColumnConfig] = [
             KanbanColumnConfig(id: "col-1", name: "All Todo", stateId: nil, filter: """
             {"stateIds":["todo"]}
-            """, color: nil, order: 0),
+            """, color: nil, sortOrder: 0),
             KanbanColumnConfig(id: "col-2", name: "Todo Bugs", stateId: nil, filter: """
             {"stateIds":["todo"],"typeIds":["bug"]}
-            """, color: nil, order: 1),
+            """, color: nil, sortOrder: 1),
             KanbanColumnConfig(id: "col-3", name: "Done", stateId: nil, filter: """
             {"stateIds":["done"]}
-            """, color: nil, order: 2),
+            """, color: nil, sortOrder: 2),
         ]
 
         let states: [StateConfig] = [
-            StateConfig(id: "todo", name: "To Do", color: "#000", isTerminal: false, order: 0),
-            StateConfig(id: "done", name: "Done", color: "#000", isTerminal: true, order: 1),
+            StateConfig(id: "todo", name: "To Do", color: "#000", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "done", name: "Done", color: "#000", isTerminal: true, sortOrder: 1),
         ]
 
         // A "todo" bug should go to "Todo Bugs" (more specific) not "All Todo"
@@ -253,12 +253,12 @@ final class KanbanFilterTests: XCTestCase {
         let columns: [KanbanColumnConfig] = [
             KanbanColumnConfig(id: "col-1", name: "Done", stateId: nil, filter: """
             {"stateIds":["done"]}
-            """, color: nil, order: 0),
+            """, color: nil, sortOrder: 0),
         ]
 
         let states: [StateConfig] = [
-            StateConfig(id: "todo", name: "To Do", color: "#000", isTerminal: false, order: 0),
-            StateConfig(id: "done", name: "Done", color: "#000", isTerminal: true, order: 1),
+            StateConfig(id: "todo", name: "To Do", color: "#000", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "done", name: "Done", color: "#000", isTerminal: true, sortOrder: 1),
         ]
 
         let todoTask = makeTask(stateId: "todo")

@@ -151,7 +151,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
 extension NCTask {
     /// Initialize from database row (GRDB)
     init(row: [String: Any]) {
-        self.id = row["id"] as? String ?? ""
+        self.id = row["note_id"] as? String ?? ""
         self.sdId = row["sd_id"] as? String ?? ""
         self.title = row["title"] as? String ?? ""
         self.folderId = row["folder_id"] as? String

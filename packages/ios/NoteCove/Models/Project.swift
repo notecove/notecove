@@ -30,7 +30,7 @@ struct StateConfig: Identifiable, Codable, Hashable {
     let name: String
     let color: String
     let isTerminal: Bool
-    let order: Int
+    let sortOrder: Int
 }
 
 /// Task type configuration for a project
@@ -38,7 +38,7 @@ struct TypeConfig: Identifiable, Codable, Hashable {
     let id: String
     let name: String
     let icon: String?
-    let order: Int
+    let sortOrder: Int
 }
 
 /// Kanban board configuration
@@ -56,7 +56,7 @@ struct KanbanColumnConfig: Identifiable, Codable, Hashable {
     let stateId: String?
     let filter: String?
     let color: String?
-    let order: Int
+    let sortOrder: Int
 }
 
 // MARK: - Project Model

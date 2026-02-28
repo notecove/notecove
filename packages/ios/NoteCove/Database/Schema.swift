@@ -5,7 +5,7 @@ import GRDB
 
 /// Database schema version
 /// Matches desktop schema for compatibility
-let schemaVersion = 14
+let schemaVersion = 19
 
 // MARK: - Note Record
 
@@ -23,6 +23,7 @@ struct NoteRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var contentPreview: String
     var contentText: String
     var headingsJson: String?
+    var listPosition: String?
 
     static let databaseTableName = "notes"
 
@@ -34,6 +35,7 @@ struct NoteRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case contentPreview = "content_preview"
         case contentText = "content_text"
         case headingsJson = "headings_json"
+        case listPosition = "list_position"
     }
 
     enum Columns: String, ColumnExpression {
@@ -41,6 +43,7 @@ struct NoteRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case created, modified, deleted, pinned
         case contentPreview = "content_preview", contentText = "content_text"
         case headingsJson = "headings_json"
+        case listPosition = "list_position"
     }
 }
 
@@ -368,7 +371,7 @@ struct ProjectStateRecord: Codable, FetchableRecord, PersistableRecord, Identifi
     var name: String
     var color: String
     var isTerminal: Bool
-    var order: Int
+    var sortOrder: Int
 
     static let databaseTableName = "project_states"
 
@@ -377,12 +380,12 @@ struct ProjectStateRecord: Codable, FetchableRecord, PersistableRecord, Identifi
         case projectId = "project_id"
         case name, color
         case isTerminal = "is_terminal"
-        case order
+        case sortOrder = "sort_order"
     }
 
     enum Columns: String, ColumnExpression {
         case id, projectId = "project_id", name, color
-        case isTerminal = "is_terminal", order
+        case isTerminal = "is_terminal", sortOrder = "sort_order"
     }
 }
 
@@ -394,24 +397,26 @@ struct ProjectTypeRecord: Codable, FetchableRecord, PersistableRecord, Identifia
     var projectId: String
     var name: String
     var icon: String?
-    var order: Int
+    var sortOrder: Int
 
     static let databaseTableName = "project_types"
 
     enum CodingKeys: String, CodingKey {
         case id
         case projectId = "project_id"
-        case name, icon, order
+        case name, icon
+        case sortOrder = "sort_order"
     }
 
     enum Columns: String, ColumnExpression {
-        case id, projectId = "project_id", name, icon, order
+        case id, projectId = "project_id", name, icon
+        case sortOrder = "sort_order"
     }
 }
 
 // MARK: - Project Board Record
 
-/// Project Kanban board configuration cache
+/// Kanban board configuration cache
 struct ProjectBoardRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var id: String
     var projectId: String
@@ -419,7 +424,7 @@ struct ProjectBoardRecord: Codable, FetchableRecord, PersistableRecord, Identifi
     var boardType: String
     var sortOrder: Int
 
-    static let databaseTableName = "project_boards"
+    static let databaseTableName = "kanban_boards"
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -437,7 +442,7 @@ struct ProjectBoardRecord: Codable, FetchableRecord, PersistableRecord, Identifi
 
 // MARK: - Project Board Column Record
 
-/// Project Kanban board column configuration cache
+/// Kanban board column configuration cache
 struct ProjectBoardColumnRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var id: String
     var boardId: String
@@ -448,7 +453,7 @@ struct ProjectBoardColumnRecord: Codable, FetchableRecord, PersistableRecord, Id
     var stateId: String?
     var filterJson: String?
 
-    static let databaseTableName = "project_board_columns"
+    static let databaseTableName = "kanban_columns"
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -499,7 +504,7 @@ struct TaskBoardPositionRecord: Codable, FetchableRecord, PersistableRecord {
 
 /// Task cache entry (extends notes with task metadata)
 struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
-    var id: String  // References note_id
+    var id: String  // Maps to note_id column (PK referencing notes.id)
     var sdId: String  // From joined notes table
     var title: String  // From joined notes table
     var folderId: String?  // From joined notes table
@@ -509,18 +514,20 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var priority: Int?  // 1-5
     var color: String?  // TaskColor
     var parentTaskId: String?
-    var slugShort: String  // e.g., "TSK-abc"
-    var slugFull: String   // e.g., "TSK-abc:defghijk..."
-    var childCount: Int
-    var blockerCount: Int
-    var discoveredFromCount: Int
-    var created: Int64  // From joined notes table
-    var modified: Int64  // From joined notes table
+    var position: String?  // Fractional index for ordering within views
+    var listPosition: String?  // Fractional index for manual list ordering
+    var slugShort: String  // e.g., "TSK-abc" (iOS-specific cached field)
+    var slugFull: String   // e.g., "TSK-abc:defghijk..." (iOS-specific cached field)
+    var childCount: Int  // iOS-specific cached field
+    var blockerCount: Int  // iOS-specific cached field
+    var discoveredFromCount: Int  // iOS-specific cached field
+    var created: Int64
+    var modified: Int64
 
     static let databaseTableName = "tasks"
 
     enum CodingKeys: String, CodingKey {
-        case id
+        case id = "note_id"
         case sdId = "sd_id"
         case title
         case folderId = "folder_id"
@@ -530,6 +537,8 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case priority
         case color
         case parentTaskId = "parent_task_id"
+        case position
+        case listPosition = "list_position"
         case slugShort = "slug_short"
         case slugFull = "slug_full"
         case childCount = "child_count"
@@ -539,9 +548,10 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     }
 
     enum Columns: String, ColumnExpression {
-        case id, sdId = "sd_id", title, folderId = "folder_id"
+        case id = "note_id", sdId = "sd_id", title, folderId = "folder_id"
         case projectId = "project_id", stateId = "state_id", typeId = "type_id"
         case priority, color, parentTaskId = "parent_task_id"
+        case position, listPosition = "list_position"
         case slugShort = "slug_short", slugFull = "slug_full"
         case childCount = "child_count", blockerCount = "blocker_count"
         case discoveredFromCount = "discovered_from_count"

@@ -8,15 +8,16 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     func getAllTasks() throws -> [TaskRecord] {
         try pool.read { db in
             try TaskRecord.fetchAll(db, sql: """
-                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       n.created, n.modified, t.color
+                       t.created, t.modified, t.color
                 FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
+                INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0
-                ORDER BY n.modified DESC
+                ORDER BY t.modified DESC
             """)
         }
     }
@@ -24,26 +25,18 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     /// Fetch tasks for a project
     func getTasks(projectId: String) throws -> [TaskRecord] {
         try pool.read { db in
-            try db.execute(sql: """
-                SELECT t.*, n.sd_id, n.title, n.folder_id, n.created, n.modified
-                FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
-                WHERE t.project_id = ?
-                AND n.deleted = 0
-                ORDER BY n.modified DESC
-            """, arguments: [projectId])
-            // Need to fetch as TaskRecord
-            return try TaskRecord.fetchAll(db, sql: """
-                SELECT t.id, n.sd_id, n.title, n.folder_id,
+            try TaskRecord.fetchAll(db, sql: """
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       n.created, n.modified
+                       t.created, t.modified
                 FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
+                INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.project_id = ?
                 AND n.deleted = 0
-                ORDER BY n.modified DESC
+                ORDER BY t.modified DESC
             """, arguments: [projectId])
         }
     }
@@ -52,16 +45,17 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     func getTasks(projectId: String, stateId: String) throws -> [TaskRecord] {
         try pool.read { db in
             try TaskRecord.fetchAll(db, sql: """
-                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       n.created, n.modified
+                       t.created, t.modified
                 FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
+                INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.project_id = ? AND t.state_id = ?
                 AND n.deleted = 0
-                ORDER BY n.modified DESC
+                ORDER BY t.modified DESC
             """, arguments: [projectId, stateId])
         }
     }
@@ -70,20 +64,23 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     func getTask(id: String) throws -> TaskRecord? {
         try pool.read { db in
             try TaskRecord.fetchOne(db, sql: """
-                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       n.created, n.modified
+                       t.created, t.modified
                 FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
-                WHERE t.id = ?
+                INNER JOIN notes n ON t.note_id = n.id
+                WHERE t.note_id = ?
             """, arguments: [id])
         }
     }
 
     /// Save or update a task
     func saveTask(_ task: NCTask) throws {
+        let created = Int64(task.createdAt.timeIntervalSince1970 * 1000)
+        let modified = Int64(task.modifiedAt.timeIntervalSince1970 * 1000)
         try pool.write { db in
             // First ensure the note exists
             let noteExists = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM notes WHERE id = ?", arguments: [task.id]) ?? 0
@@ -97,8 +94,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     task.sdId,
                     task.title,
                     task.folderId,
-                    Int64(task.createdAt.timeIntervalSince1970 * 1000),
-                    Int64(task.modifiedAt.timeIntervalSince1970 * 1000),
+                    created,
+                    modified,
                     task.deleted ? 1 : 0
                 ])
             } else {
@@ -110,7 +107,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 """, arguments: [
                     task.title,
                     task.folderId,
-                    Int64(task.modifiedAt.timeIntervalSince1970 * 1000),
+                    modified,
                     task.deleted ? 1 : 0,
                     task.id
                 ])
@@ -118,15 +115,17 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
             // Upsert task record
             try db.execute(sql: """
-                INSERT INTO tasks (id, project_id, state_id, type_id, priority, parent_task_id,
+                INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id,
+                                   created, modified,
                                    slug_short, slug_full, child_count, blocker_count, discovered_from_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(note_id) DO UPDATE SET
                     project_id = excluded.project_id,
                     state_id = excluded.state_id,
                     type_id = excluded.type_id,
                     priority = excluded.priority,
                     parent_task_id = excluded.parent_task_id,
+                    modified = excluded.modified,
                     slug_short = excluded.slug_short,
                     slug_full = excluded.slug_full,
                     child_count = excluded.child_count,
@@ -139,6 +138,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 task.typeId,
                 task.priority?.rawValue,
                 task.parentTaskId,
+                created,
+                modified,
                 task.slugShort,
                 task.slugFull,
                 task.childCount,
@@ -151,98 +152,110 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     /// Update a task's state in the database cache
     /// Called after CRDT update to keep UI in sync
     func updateTaskState(id: String, stateId: String) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         try pool.write { db in
             try db.execute(sql: """
                 UPDATE tasks
-                SET state_id = ?
-                WHERE id = ?
-            """, arguments: [stateId, id])
+                SET state_id = ?, modified = ?
+                WHERE note_id = ?
+            """, arguments: [stateId, now, id])
 
             // Also update the modified timestamp on the note
             try db.execute(sql: """
                 UPDATE notes
                 SET modified = ?
                 WHERE id = ?
-            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+            """, arguments: [now, id])
         }
     }
 
     /// Update a task's priority in the database cache
     func updateTaskPriority(id: String, priority: Int?) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         try pool.write { db in
             try db.execute(sql: """
                 UPDATE tasks
-                SET priority = ?
-                WHERE id = ?
-            """, arguments: [priority, id])
+                SET priority = ?, modified = ?
+                WHERE note_id = ?
+            """, arguments: [priority, now, id])
 
             try db.execute(sql: """
                 UPDATE notes
                 SET modified = ?
                 WHERE id = ?
-            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+            """, arguments: [now, id])
         }
     }
 
     /// Update a task's type in the database cache
     func updateTaskType(id: String, typeId: String?) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         try pool.write { db in
             try db.execute(sql: """
                 UPDATE tasks
-                SET type_id = ?
-                WHERE id = ?
-            """, arguments: [typeId, id])
+                SET type_id = ?, modified = ?
+                WHERE note_id = ?
+            """, arguments: [typeId, now, id])
 
             try db.execute(sql: """
                 UPDATE notes
                 SET modified = ?
                 WHERE id = ?
-            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+            """, arguments: [now, id])
         }
     }
 
     /// Update a task's color in the database cache
     func updateTaskColor(id: String, color: String?) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         try pool.write { db in
             try db.execute(sql: """
                 UPDATE tasks
-                SET color = ?
-                WHERE id = ?
-            """, arguments: [color, id])
+                SET color = ?, modified = ?
+                WHERE note_id = ?
+            """, arguments: [color, now, id])
 
             try db.execute(sql: """
                 UPDATE notes
                 SET modified = ?
                 WHERE id = ?
-            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+            """, arguments: [now, id])
         }
     }
 
     /// Update a task's title in the database cache
     func updateTaskTitle(id: String, title: String) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         try pool.write { db in
             try db.execute(sql: """
                 UPDATE notes
                 SET title = ?, modified = ?
                 WHERE id = ?
-            """, arguments: [title, Int64(Date().timeIntervalSince1970 * 1000), id])
+            """, arguments: [title, now, id])
+
+            try db.execute(sql: """
+                UPDATE tasks
+                SET modified = ?
+                WHERE note_id = ?
+            """, arguments: [now, id])
         }
     }
 
     /// Update a task's parent in the database cache
     func updateTaskParent(id: String, parentTaskId: String?) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         try pool.write { db in
             try db.execute(sql: """
                 UPDATE tasks
-                SET parent_task_id = ?
-                WHERE id = ?
-            """, arguments: [parentTaskId, id])
+                SET parent_task_id = ?, modified = ?
+                WHERE note_id = ?
+            """, arguments: [parentTaskId, now, id])
 
             try db.execute(sql: """
                 UPDATE notes
                 SET modified = ?
                 WHERE id = ?
-            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), id])
+            """, arguments: [now, id])
         }
     }
 
@@ -252,9 +265,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         try pool.write { db in
             try db.execute(sql: """
                 UPDATE tasks
-                SET project_id = ?, state_id = ?, type_id = ?, parent_task_id = NULL
-                WHERE id = ?
-            """, arguments: [projectId, stateId, typeId, id])
+                SET project_id = ?, state_id = ?, type_id = ?, parent_task_id = NULL, modified = ?
+                WHERE note_id = ?
+            """, arguments: [projectId, stateId, typeId, now, id])
 
             try db.execute(sql: """
                 UPDATE notes
@@ -280,7 +293,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     func hardDeleteTask(id: String) throws {
         try pool.write { db in
             // Delete from tasks table first (foreign key constraint)
-            try db.execute(sql: "DELETE FROM tasks WHERE id = ?", arguments: [id])
+            try db.execute(sql: "DELETE FROM tasks WHERE note_id = ?", arguments: [id])
             // Delete from notes table
             try db.execute(sql: "DELETE FROM notes WHERE id = ?", arguments: [id])
             // Clean up note sync state
@@ -307,16 +320,17 @@ extension DatabaseManager {
     func observeTasks(projectId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
-                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       n.created, n.modified
+                       t.created, t.modified
                 FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
+                INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.project_id = ?
                 AND n.deleted = 0
-                ORDER BY n.modified DESC
+                ORDER BY t.modified DESC
             """, arguments: [projectId])
         }
     }
@@ -325,16 +339,17 @@ extension DatabaseManager {
     func observeTasksByState(projectId: String, stateId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
-                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       n.created, n.modified
+                       t.created, t.modified
                 FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
+                INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.project_id = ? AND t.state_id = ?
                 AND n.deleted = 0
-                ORDER BY n.modified DESC
+                ORDER BY t.modified DESC
             """, arguments: [projectId, stateId])
         }
     }
@@ -343,15 +358,16 @@ extension DatabaseManager {
     func observeDeletedTasks() -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
-                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       n.created, n.modified
+                       t.created, t.modified
                 FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
+                INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 1
-                ORDER BY n.modified DESC
+                ORDER BY t.modified DESC
             """)
         }
     }
@@ -364,15 +380,16 @@ extension DatabaseManager {
     func getChildTasks(parentId: String) throws -> [TaskRecord] {
         try pool.read { db in
             return try TaskRecord.fetchAll(db, sql: """
-                SELECT t.id, n.sd_id, n.title, n.folder_id,
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.slug_short, t.slug_full,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       n.created, n.modified
+                       t.created, t.modified
                 FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
+                INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.parent_task_id = ? AND n.deleted = 0
-                ORDER BY n.created ASC
+                ORDER BY t.created ASC
             """, arguments: [parentId])
         }
     }

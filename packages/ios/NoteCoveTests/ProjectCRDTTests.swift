@@ -441,7 +441,7 @@ final class ProjectCRDTTests: XCTestCase {
                     stateId: state.id,
                     filter: nil,
                     color: state.color,
-                    order: state.order
+                    sortOrder: state.sortOrder
                 )
             }
         )
@@ -518,7 +518,7 @@ final class ProjectCRDTTests: XCTestCase {
             stateId: nil,
             filter: nil,
             color: "#FF9800",
-            order: initialColCount
+            sortOrder: initialColCount
         )
 
         try crdtManager.addBoardColumn(sdId: sdId, projectId: projectId, boardId: board.id, column: newColumn)

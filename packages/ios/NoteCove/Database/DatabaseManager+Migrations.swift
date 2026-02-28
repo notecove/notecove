@@ -82,6 +82,31 @@ extension DatabaseManager {
             try self.createSmartFolderTables(in: db)
         }
 
+        // Migration 15: Add missing feature/sync tables to match desktop schema (v15-v22 equivalent)
+        migrator.registerMigration("v15_missing_tables") { db in
+            try self.createMissingFeatureTables(in: db)
+        }
+
+        // Migration 16: Rename project_boards → kanban_boards, project_board_columns → kanban_columns
+        migrator.registerMigration("v16_rename_kanban_tables") { db in
+            try self.renameKanbanTables(in: db)
+        }
+
+        // Migration 17: Rename "order" → sort_order in project_states and project_types
+        migrator.registerMigration("v17_rename_order_columns") { db in
+            try self.renameOrderColumns(in: db)
+        }
+
+        // Migration 18: Reconstruct tasks table (id → note_id, add position/list_position/created/modified)
+        migrator.registerMigration("v18_tasks_alignment") { db in
+            try self.reconstructTasksTable(in: db)
+        }
+
+        // Migration 19: Add UNIQUE(sd_id, slug_prefix) constraint to projects
+        migrator.registerMigration("v19_projects_unique_constraint") { db in
+            try self.addProjectsUniqueConstraint(in: db)
+        }
+
         try migrator.migrate(pool)
     }
 
@@ -628,6 +653,403 @@ extension DatabaseManager {
         """)
 
         NSLog("🔄 [DatabaseManager] Migration v13: Added headings_json, comment tables, task_relationships")
+    }
+
+    // MARK: - v15: Add missing feature tables
+
+    /// Migration v15: Add tables that exist on desktop but are missing from iOS
+    /// Creates: note_links, checkboxes, users, note_moves, sequence_state,
+    /// comment_reactions, task_sync_state, tasks_fts, attachments, smart_folder_item_positions
+    /// Also adds notes.list_position column
+    nonisolated private func createMissingFeatureTables(in db: Database) throws {
+        // note_links (inter-note links)
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS note_links (
+                source_note_id TEXT NOT NULL,
+                target_note_id TEXT NOT NULL,
+                PRIMARY KEY (source_note_id, target_note_id),
+                FOREIGN KEY (source_note_id) REFERENCES notes(id) ON DELETE CASCADE,
+                FOREIGN KEY (target_note_id) REFERENCES notes(id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_links_source ON note_links(source_note_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_links_target ON note_links(target_note_id)")
+
+        // checkboxes (tri-state checkbox tracking)
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS checkboxes (
+                id TEXT PRIMARY KEY,
+                note_id TEXT NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('unchecked', 'checked', 'nope')),
+                text TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                created INTEGER NOT NULL,
+                modified INTEGER NOT NULL,
+                FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_checkboxes_note_id ON checkboxes(note_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_checkboxes_state ON checkboxes(state)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_checkboxes_modified ON checkboxes(modified)")
+
+        // users
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                username TEXT NOT NULL,
+                last_seen INTEGER NOT NULL
+            )
+        """)
+
+        // note_moves (cross-SD move operations)
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS note_moves (
+                id TEXT PRIMARY KEY,
+                note_id TEXT NOT NULL,
+                source_sd_uuid TEXT NOT NULL,
+                target_sd_uuid TEXT NOT NULL,
+                target_folder_id TEXT,
+                state TEXT NOT NULL,
+                initiated_by TEXT NOT NULL,
+                initiated_at INTEGER NOT NULL,
+                last_modified INTEGER NOT NULL,
+                source_sd_path TEXT,
+                target_sd_path TEXT,
+                error TEXT
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_moves_state ON note_moves(state)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_moves_note_id ON note_moves(note_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_moves_last_modified ON note_moves(last_modified)")
+
+        // sequence_state (write position tracking)
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS sequence_state (
+                sd_id TEXT NOT NULL,
+                document_id TEXT NOT NULL,
+                current_sequence INTEGER NOT NULL,
+                current_file TEXT NOT NULL,
+                current_offset INTEGER NOT NULL,
+                PRIMARY KEY (sd_id, document_id)
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_sequence_state_sd_id ON sequence_state(sd_id)")
+
+        // comment_reactions
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS comment_reactions (
+                id TEXT PRIMARY KEY,
+                target_type TEXT NOT NULL CHECK(target_type IN ('thread', 'reply')),
+                target_id TEXT NOT NULL,
+                emoji TEXT NOT NULL,
+                author_id TEXT NOT NULL,
+                author_name TEXT NOT NULL,
+                created INTEGER NOT NULL
+            )
+        """)
+        try db.execute(sql: """
+            CREATE INDEX IF NOT EXISTS idx_comment_reactions_target ON comment_reactions(target_type, target_id)
+        """)
+
+        // task_sync_state (CRDT sync for tasks)
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS task_sync_state (
+                task_id TEXT NOT NULL,
+                sd_id TEXT NOT NULL,
+                vector_clock TEXT NOT NULL,
+                document_state BLOB NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (task_id, sd_id)
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_task_sync_state_sd_id ON task_sync_state(sd_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_task_sync_state_updated_at ON task_sync_state(updated_at)")
+
+        // tasks_fts (full-text search for tasks)
+        try db.execute(sql: """
+            CREATE VIRTUAL TABLE IF NOT EXISTS tasks_fts USING fts5(
+                note_id UNINDEXED,
+                title,
+                content
+            )
+        """)
+
+        // attachments (replaces images in v22+)
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS attachments (
+                id TEXT PRIMARY KEY,
+                sd_id TEXT NOT NULL,
+                filename TEXT NOT NULL,
+                mime_type TEXT NOT NULL,
+                type TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                created INTEGER NOT NULL,
+                deleted_at INTEGER,
+                width INTEGER,
+                height INTEGER,
+                page_count INTEGER,
+                pdf_title TEXT,
+                pdf_author TEXT,
+                duration REAL,
+                codec TEXT,
+                FOREIGN KEY (sd_id) REFERENCES storage_dirs(id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_attachments_sd_id ON attachments(sd_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_attachments_type ON attachments(type)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_attachments_mime_type ON attachments(mime_type)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_attachments_deleted_at ON attachments(deleted_at)")
+
+        // smart_folder_item_positions
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS smart_folder_item_positions (
+                smart_folder_id TEXT NOT NULL,
+                item_id TEXT NOT NULL,
+                item_type TEXT NOT NULL,
+                position TEXT NOT NULL,
+                PRIMARY KEY (smart_folder_id, item_id)
+            )
+        """)
+        try db.execute(sql: """
+            CREATE INDEX IF NOT EXISTS idx_smart_folder_item_positions_folder ON smart_folder_item_positions(smart_folder_id)
+        """)
+
+        // Add list_position column to notes
+        try db.execute(sql: "ALTER TABLE notes ADD COLUMN list_position TEXT")
+
+        NSLog("🔄 [DatabaseManager] Migration v15: Added 11 missing feature tables + notes.list_position")
+    }
+
+    // MARK: - v16: Rename kanban tables
+
+    /// Migration v16: Rename project_boards → kanban_boards, project_board_columns → kanban_columns
+    nonisolated private func renameKanbanTables(in db: Database) throws {
+        try db.execute(sql: "PRAGMA foreign_keys = OFF")
+
+        // Rename project_boards → kanban_boards
+        try db.execute(sql: """
+            CREATE TABLE kanban_boards (
+                id TEXT NOT NULL,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                board_type TEXT NOT NULL CHECK (board_type IN ('state-based', 'custom')),
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (project_id, id)
+            )
+        """)
+        try db.execute(sql: """
+            INSERT INTO kanban_boards (id, project_id, name, board_type, sort_order)
+            SELECT id, project_id, name, board_type, sort_order FROM project_boards
+        """)
+        try db.execute(sql: "DROP TABLE project_boards")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_kanban_boards_project_id ON kanban_boards(project_id)")
+
+        // Rename project_board_columns → kanban_columns
+        try db.execute(sql: """
+            CREATE TABLE kanban_columns (
+                id TEXT NOT NULL,
+                board_id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL,
+                color TEXT,
+                state_id TEXT,
+                filter_json TEXT,
+                PRIMARY KEY (project_id, board_id, id),
+                FOREIGN KEY (project_id, board_id) REFERENCES kanban_boards(project_id, id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: """
+            INSERT INTO kanban_columns (id, board_id, project_id, name, sort_order, color, state_id, filter_json)
+            SELECT id, board_id, project_id, name, sort_order, color, state_id, filter_json FROM project_board_columns
+        """)
+        try db.execute(sql: "DROP TABLE project_board_columns")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_kanban_columns_board_id ON kanban_columns(project_id, board_id)")
+
+        // Update task_board_positions FK references
+        try db.execute(sql: """
+            CREATE TABLE task_board_positions_new (
+                task_id TEXT NOT NULL,
+                board_id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                column_id TEXT,
+                position REAL NOT NULL,
+                PRIMARY KEY (task_id, board_id),
+                FOREIGN KEY (project_id, board_id) REFERENCES kanban_boards(project_id, id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: """
+            INSERT INTO task_board_positions_new (task_id, board_id, project_id, column_id, position)
+            SELECT task_id, board_id, project_id, column_id, position FROM task_board_positions
+        """)
+        try db.execute(sql: "DROP TABLE task_board_positions")
+        try db.execute(sql: "ALTER TABLE task_board_positions_new RENAME TO task_board_positions")
+        try db.execute(sql: """
+            CREATE INDEX IF NOT EXISTS idx_task_board_positions_board ON task_board_positions(project_id, board_id)
+        """)
+        try db.execute(sql: """
+            CREATE INDEX IF NOT EXISTS idx_task_board_positions_column ON task_board_positions(project_id, board_id, column_id)
+        """)
+
+        try db.execute(sql: "PRAGMA foreign_keys = ON")
+        NSLog("🔄 [DatabaseManager] Migration v16: Renamed kanban tables (project_boards → kanban_boards, project_board_columns → kanban_columns)")
+    }
+
+    // MARK: - v17: Rename order columns
+
+    /// Migration v17: Rename "order" → sort_order in project_states and project_types
+    nonisolated private func renameOrderColumns(in db: Database) throws {
+        try db.execute(sql: "PRAGMA foreign_keys = OFF")
+
+        // Reconstruct project_states with sort_order
+        try db.execute(sql: """
+            CREATE TABLE project_states_new (
+                id TEXT NOT NULL,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                color TEXT NOT NULL,
+                is_terminal INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL,
+                PRIMARY KEY (project_id, id)
+            )
+        """)
+        try db.execute(sql: """
+            INSERT INTO project_states_new (id, project_id, name, color, is_terminal, sort_order)
+            SELECT id, project_id, name, color, is_terminal, "order" FROM project_states
+        """)
+        try db.execute(sql: "DROP TABLE project_states")
+        try db.execute(sql: "ALTER TABLE project_states_new RENAME TO project_states")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_project_states_project_id ON project_states(project_id)")
+
+        // Reconstruct project_types with sort_order
+        try db.execute(sql: """
+            CREATE TABLE project_types_new (
+                id TEXT NOT NULL,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                icon TEXT,
+                sort_order INTEGER NOT NULL,
+                PRIMARY KEY (project_id, id)
+            )
+        """)
+        try db.execute(sql: """
+            INSERT INTO project_types_new (id, project_id, name, icon, sort_order)
+            SELECT id, project_id, name, icon, "order" FROM project_types
+        """)
+        try db.execute(sql: "DROP TABLE project_types")
+        try db.execute(sql: "ALTER TABLE project_types_new RENAME TO project_types")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_project_types_project_id ON project_types(project_id)")
+
+        try db.execute(sql: "PRAGMA foreign_keys = ON")
+        NSLog("🔄 [DatabaseManager] Migration v17: Renamed order → sort_order in project_states and project_types")
+    }
+
+    // MARK: - v18: Reconstruct tasks table
+
+    /// Migration v18: Reconstruct tasks table to match desktop schema
+    /// Changes: PK id → note_id, adds position/list_position/created/modified columns
+    /// Keeps iOS-specific columns: slug_short, slug_full, child_count, blocker_count, discovered_from_count
+    nonisolated private func reconstructTasksTable(in db: Database) throws {
+        try db.execute(sql: "PRAGMA foreign_keys = OFF")
+
+        try db.execute(sql: """
+            CREATE TABLE tasks_new (
+                note_id TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+                project_id TEXT NOT NULL REFERENCES projects(id),
+                state_id TEXT NOT NULL,
+                priority INTEGER,
+                type_id TEXT,
+                color TEXT,
+                parent_task_id TEXT,
+                position TEXT,
+                list_position TEXT,
+                created INTEGER NOT NULL,
+                modified INTEGER NOT NULL,
+                slug_short TEXT NOT NULL DEFAULT '',
+                slug_full TEXT NOT NULL DEFAULT '',
+                child_count INTEGER NOT NULL DEFAULT 0,
+                blocker_count INTEGER NOT NULL DEFAULT 0,
+                discovered_from_count INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+
+        // Copy data, populating created/modified from notes table
+        try db.execute(sql: """
+            INSERT INTO tasks_new (note_id, project_id, state_id, priority, type_id, color,
+                                   parent_task_id, created, modified,
+                                   slug_short, slug_full, child_count, blocker_count, discovered_from_count)
+            SELECT t.id, t.project_id, t.state_id, t.priority, t.type_id, t.color,
+                   t.parent_task_id,
+                   COALESCE(n.created, CAST(strftime('%s', 'now') * 1000 AS INTEGER)),
+                   COALESCE(n.modified, CAST(strftime('%s', 'now') * 1000 AS INTEGER)),
+                   t.slug_short, t.slug_full, t.child_count, t.blocker_count, t.discovered_from_count
+            FROM tasks t
+            LEFT JOIN notes n ON t.id = n.id
+        """)
+
+        try db.execute(sql: "DROP TABLE tasks")
+        try db.execute(sql: "ALTER TABLE tasks_new RENAME TO tasks")
+
+        // Recreate indexes
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_project_id ON tasks(project_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_state_id ON tasks(state_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_parent_task_id ON tasks(parent_task_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_priority ON tasks(priority)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_modified ON tasks(modified)")
+
+        // Create note_task_links table (depends on tasks.note_id PK)
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS note_task_links (
+                source_note_id TEXT NOT NULL,
+                target_task_id TEXT NOT NULL,
+                PRIMARY KEY (source_note_id, target_task_id),
+                FOREIGN KEY (source_note_id) REFERENCES notes(id) ON DELETE CASCADE,
+                FOREIGN KEY (target_task_id) REFERENCES tasks(note_id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_task_links_source ON note_task_links(source_note_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_task_links_target ON note_task_links(target_task_id)")
+
+        try db.execute(sql: "PRAGMA foreign_keys = ON")
+        NSLog("🔄 [DatabaseManager] Migration v18: Reconstructed tasks table (id → note_id, added position/list_position/created/modified)")
+    }
+
+    // MARK: - v19: Projects unique constraint
+
+    /// Migration v19: Add UNIQUE(sd_id, slug_prefix) constraint to projects
+    nonisolated private func addProjectsUniqueConstraint(in db: Database) throws {
+        try db.execute(sql: "PRAGMA foreign_keys = OFF")
+
+        try db.execute(sql: """
+            CREATE TABLE projects_new (
+                id TEXT PRIMARY KEY NOT NULL,
+                sd_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                slug_prefix TEXT NOT NULL,
+                description TEXT,
+                default_folder_id TEXT,
+                deleted INTEGER NOT NULL DEFAULT 0,
+                purged INTEGER NOT NULL DEFAULT 0,
+                created INTEGER NOT NULL,
+                modified INTEGER NOT NULL,
+                UNIQUE(sd_id, slug_prefix)
+            )
+        """)
+        try db.execute(sql: """
+            INSERT INTO projects_new (id, sd_id, name, slug_prefix, description, default_folder_id,
+                                      deleted, purged, created, modified)
+            SELECT id, sd_id, name, slug_prefix, description, default_folder_id,
+                   deleted, purged, created, modified
+            FROM projects
+        """)
+        try db.execute(sql: "DROP TABLE projects")
+        try db.execute(sql: "ALTER TABLE projects_new RENAME TO projects")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_projects_sd_id ON projects(sd_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_projects_slug_prefix ON projects(slug_prefix)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_projects_deleted ON projects(deleted)")
+
+        try db.execute(sql: "PRAGMA foreign_keys = ON")
+        NSLog("🔄 [DatabaseManager] Migration v19: Added UNIQUE(sd_id, slug_prefix) constraint to projects")
     }
 
     nonisolated private func createSmartFolderTables(in db: Database) throws {

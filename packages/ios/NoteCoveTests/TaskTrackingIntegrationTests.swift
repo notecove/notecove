@@ -106,14 +106,14 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     func testProjectStatesAndTypes() throws {
         // Create a project with states and types
         let states = [
-            StateConfig(id: "state-1", name: "To Do", color: "#FF0000", isTerminal: false, order: 0),
-            StateConfig(id: "state-2", name: "In Progress", color: "#FFA500", isTerminal: false, order: 1),
-            StateConfig(id: "state-3", name: "Done", color: "#00FF00", isTerminal: true, order: 2)
+            StateConfig(id: "state-1", name: "To Do", color: "#FF0000", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "state-2", name: "In Progress", color: "#FFA500", isTerminal: false, sortOrder: 1),
+            StateConfig(id: "state-3", name: "Done", color: "#00FF00", isTerminal: true, sortOrder: 2)
         ]
 
         let types = [
-            TypeConfig(id: "type-1", name: "Bug", icon: "🐛", order: 0),
-            TypeConfig(id: "type-2", name: "Feature", icon: "✨", order: 1)
+            TypeConfig(id: "type-1", name: "Bug", icon: "🐛", sortOrder: 0),
+            TypeConfig(id: "type-2", name: "Feature", icon: "✨", sortOrder: 1)
         ]
 
         let project = Project(
@@ -127,7 +127,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         // Fetch and verify states
         let fetchedStates = try dbManager.getProjectStates(projectId: "test-project")
         XCTAssertEqual(fetchedStates.count, 3)
-        XCTAssertTrue(fetchedStates.contains { $0.name == "To Do" && $0.order == 0 })
+        XCTAssertTrue(fetchedStates.contains { $0.name == "To Do" && $0.sortOrder == 0 })
         XCTAssertTrue(fetchedStates.contains { $0.isTerminal == true })
 
         // Fetch and verify types
@@ -163,8 +163,9 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
     /// Create a project in the database so that tasks referencing it satisfy the FK constraint.
     private func createProject(id: String, sdId: String = "test-sd") throws {
+        let slugPrefix = id.replacingOccurrences(of: "-", with: "").prefix(6).uppercased()
         let project = Project(
-            id: id, sdId: sdId, name: "Project \(id)", slugPrefix: "TST",
+            id: id, sdId: sdId, name: "Project \(id)", slugPrefix: String(slugPrefix),
             defaultFolderId: nil, createdAt: Date(), modifiedAt: Date(),
             states: [], types: [], boards: []
         )
@@ -192,7 +193,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         ))
 
         // Create task
-        let task = Task(
+        let task = NCTask(
             id: "test-task-1",
             sdId: "test-sd",
             title: "Implement feature X",
@@ -249,22 +250,22 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
         // Create tasks
         let tasks = [
-            Task(id: "task-1", sdId: "test-sd", title: "Task 1", folderId: nil,
+            NCTask(id: "task-1", sdId: "test-sd", title: "Task 1", folderId: nil,
                  projectId: "proj-a", stateId: "state-1", typeId: nil, priority: nil,
                  color: nil, parentTaskId: nil, slugShort: "PA-1", slugFull: "task/PA/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
-            Task(id: "task-2", sdId: "test-sd", title: "Task 2", folderId: nil,
+            NCTask(id: "task-2", sdId: "test-sd", title: "Task 2", folderId: nil,
                  projectId: "proj-a", stateId: "state-1", typeId: nil, priority: nil,
                  color: nil, parentTaskId: nil, slugShort: "PA-2", slugFull: "task/PA/2",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
-            Task(id: "task-3", sdId: "test-sd", title: "Task 3", folderId: nil,
+            NCTask(id: "task-3", sdId: "test-sd", title: "Task 3", folderId: nil,
                  projectId: "proj-a", stateId: "state-2", typeId: nil, priority: nil,
                  color: nil, parentTaskId: nil, slugShort: "PA-3", slugFull: "task/PA/3",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
-            Task(id: "task-4", sdId: "test-sd", title: "Task 4", folderId: nil,
+            NCTask(id: "task-4", sdId: "test-sd", title: "Task 4", folderId: nil,
                  projectId: "proj-b", stateId: "state-1", typeId: nil, priority: nil,
                  color: nil, parentTaskId: nil, slugShort: "PB-1", slugFull: "task/PB/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
@@ -300,22 +301,22 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
         // Create tasks with different states
         let tasks = [
-            Task(id: "task-1", sdId: "test-sd", title: "Task 1", folderId: nil,
+            NCTask(id: "task-1", sdId: "test-sd", title: "Task 1", folderId: nil,
                  projectId: "proj-a", stateId: "state-todo", typeId: nil, priority: nil,
                  color: nil, parentTaskId: nil, slugShort: "PA-1", slugFull: "task/PA/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
-            Task(id: "task-2", sdId: "test-sd", title: "Task 2", folderId: nil,
+            NCTask(id: "task-2", sdId: "test-sd", title: "Task 2", folderId: nil,
                  projectId: "proj-a", stateId: "state-todo", typeId: nil, priority: nil,
                  color: nil, parentTaskId: nil, slugShort: "PA-2", slugFull: "task/PA/2",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
-            Task(id: "task-3", sdId: "test-sd", title: "Task 3", folderId: nil,
+            NCTask(id: "task-3", sdId: "test-sd", title: "Task 3", folderId: nil,
                  projectId: "proj-a", stateId: "state-done", typeId: nil, priority: nil,
                  color: nil, parentTaskId: nil, slugShort: "PA-3", slugFull: "task/PA/3",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
-            Task(id: "task-4", sdId: "test-sd", title: "Task 4", folderId: nil,
+            NCTask(id: "task-4", sdId: "test-sd", title: "Task 4", folderId: nil,
                  projectId: "proj-a", stateId: "state-progress", typeId: nil, priority: nil,
                  color: nil, parentTaskId: nil, slugShort: "PA-4", slugFull: "task/PA/4",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
@@ -364,7 +365,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         try dbManager.upsertNote(note)
 
         // Create task with slug
-        let task = Task(
+        let task = NCTask(
             id: "test-task", sdId: "test-sd", title: "Test Task", folderId: nil,
             projectId: "test-project", stateId: "state-1",
             typeId: nil, priority: nil, color: nil, parentTaskId: nil,
@@ -393,7 +394,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         try dbManager.upsertNote(note)
 
         // Create task with relationship counts
-        let task = Task(
+        let task = NCTask(
             id: "test-task", sdId: "test-sd", title: "Test Task", folderId: nil,
             projectId: "test-project", stateId: "state-1",
             typeId: nil, priority: .p1, color: nil, parentTaskId: nil,
@@ -424,7 +425,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         try dbManager.upsertNote(note)
 
         // Create task
-        let task = Task(
+        let task = NCTask(
             id: "test-task", sdId: "test-sd", title: "Test Task", folderId: nil,
             projectId: "test-project", stateId: "state-1",
             typeId: nil, priority: nil, color: nil, parentTaskId: nil,
@@ -447,12 +448,12 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     func testGetFullProjectIncludesStatesTypesBoards() throws {
         // Create a project with states, types, and boards
         let states = [
-            StateConfig(id: "s1", name: "Open", color: "#FF0000", isTerminal: false, order: 0),
-            StateConfig(id: "s2", name: "Done", color: "#00FF00", isTerminal: true, order: 1)
+            StateConfig(id: "s1", name: "Open", color: "#FF0000", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "s2", name: "Done", color: "#00FF00", isTerminal: true, sortOrder: 1)
         ]
         let types = [
-            TypeConfig(id: "t1", name: "Bug", icon: "bug", order: 0),
-            TypeConfig(id: "t2", name: "Feature", icon: "feature", order: 1)
+            TypeConfig(id: "t1", name: "Bug", icon: "bug", sortOrder: 0),
+            TypeConfig(id: "t2", name: "Feature", icon: "feature", sortOrder: 1)
         ]
         let boards = [
             KanbanBoardConfig(
@@ -460,8 +461,8 @@ final class TaskTrackingIntegrationTests: XCTestCase {
                 name: "Main Board",
                 boardType: "state-based",
                 columns: [
-                    KanbanColumnConfig(id: "c1", name: "Open", stateId: "s1", filter: nil, color: "#FF0000", order: 0),
-                    KanbanColumnConfig(id: "c2", name: "Done", stateId: "s2", filter: nil, color: "#00FF00", order: 1)
+                    KanbanColumnConfig(id: "c1", name: "Open", stateId: "s1", filter: nil, color: "#FF0000", sortOrder: 0),
+                    KanbanColumnConfig(id: "c2", name: "Done", stateId: "s2", filter: nil, color: "#00FF00", sortOrder: 1)
                 ]
             )
         ]
@@ -538,7 +539,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         try dbManager.saveProject(project)
 
         for i in 1...3 {
-            let task = Task(
+            let task = NCTask(
                 id: "task-\(i)", sdId: sdId, title: "Task \(i)", folderId: nil,
                 projectId: projectId, stateId: "state-1",
                 typeId: nil, priority: nil, color: nil, parentTaskId: nil,
@@ -564,7 +565,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         )
         try dbManager.saveProject(project)
 
-        let task1 = Task(
+        let task1 = NCTask(
             id: "task-active", sdId: sdId, title: "Active Task", folderId: nil,
             projectId: projectId, stateId: "state-1",
             typeId: nil, priority: nil, color: nil, parentTaskId: nil,
@@ -573,7 +574,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         )
         try dbManager.saveTask(task1)
 
-        let task2 = Task(
+        let task2 = NCTask(
             id: "task-deleted", sdId: sdId, title: "Deleted Task", folderId: nil,
             projectId: projectId, stateId: "state-1",
             typeId: nil, priority: nil, color: nil, parentTaskId: nil,
@@ -595,11 +596,11 @@ final class TaskTrackingIntegrationTests: XCTestCase {
             id: projectId, sdId: sdId, name: "Hard Delete Test", slugPrefix: "HD",
             createdAt: Date(), modifiedAt: Date(),
             states: [
-                StateConfig(id: "s1", name: "Open", color: "#00ff00", isTerminal: false, order: 0),
-                StateConfig(id: "s2", name: "Done", color: "#ff0000", isTerminal: true, order: 1)
+                StateConfig(id: "s1", name: "Open", color: "#00ff00", isTerminal: false, sortOrder: 0),
+                StateConfig(id: "s2", name: "Done", color: "#ff0000", isTerminal: true, sortOrder: 1)
             ],
             types: [
-                TypeConfig(id: "t1", name: "Bug", icon: "bug", order: 0)
+                TypeConfig(id: "t1", name: "Bug", icon: "bug", sortOrder: 0)
             ]
         )
         try dbManager.saveProject(project)
@@ -622,7 +623,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         )
         try dbManager.saveProject(project)
 
-        let task = Task(
+        let task = NCTask(
             id: "hd-task-1", sdId: sdId, title: "A Task", folderId: nil,
             projectId: projectId, stateId: "state-1",
             typeId: nil, priority: nil, color: nil, parentTaskId: nil,

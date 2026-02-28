@@ -84,7 +84,7 @@ final class ReconciliationTests: XCTestCase {
         try DatabaseManager.shared.saveProject(project)
 
         // Insert two tasks (saveTask auto-creates note records)
-        let task1 = Task(
+        let task1 = NCTask(
             id: "task-1", sdId: "sd-1", title: "Active Task",
             folderId: nil, projectId: "proj-1", stateId: "state-1",
             typeId: nil, priority: nil, color: nil, parentTaskId: nil,
@@ -92,7 +92,7 @@ final class ReconciliationTests: XCTestCase {
             childCount: 0, blockerCount: 0, discoveredFromCount: 0,
             createdAt: now, modifiedAt: now
         )
-        let task2 = Task(
+        let task2 = NCTask(
             id: "task-2", sdId: "sd-1", title: "Another Task",
             folderId: nil, projectId: "proj-1", stateId: "state-1",
             typeId: nil, priority: nil, color: nil, parentTaskId: nil,

@@ -119,7 +119,7 @@ enum KanbanFilterMatcher {
         states: [StateConfig]
     ) -> KanbanColumnConfig? {
         let isTerminal = states.first(where: { $0.id == task.stateId })?.isTerminal ?? false
-        let sortedColumns = columns.sorted(by: { $0.order < $1.order })
+        let sortedColumns = columns.sorted(by: { $0.sortOrder < $1.sortOrder })
 
         var bestColumn: KanbanColumnConfig?
         var bestScore = -1

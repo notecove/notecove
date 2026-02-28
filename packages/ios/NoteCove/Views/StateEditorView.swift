@@ -6,7 +6,7 @@ struct EditableStateItem: Identifiable {
     var name: String
     var color: String
     var isTerminal: Bool
-    var order: Int
+    var sortOrder: Int
     var isNew: Bool = false
     var isDeleted: Bool = false
 }
@@ -118,9 +118,9 @@ struct StateEditorView: View {
                 name: state.name,
                 color: state.color,
                 isTerminal: state.isTerminal,
-                order: state.order
+                sortOrder: state.sortOrder
             )
-        }.sorted(by: { $0.order < $1.order })
+        }.sorted(by: { $0.sortOrder < $1.sortOrder })
     }
 
     private func addState() {
@@ -131,7 +131,7 @@ struct StateEditorView: View {
             name: "New State",
             color: color,
             isTerminal: false,
-            order: states.count,
+            sortOrder: states.count,
             isNew: true
         )
         states.append(newState)
@@ -139,7 +139,7 @@ struct StateEditorView: View {
 
     private func updateOrders() {
         for (index, _) in states.enumerated() {
-            states[index].order = index
+            states[index].sortOrder = index
         }
     }
 
@@ -170,7 +170,7 @@ struct StateEditorView: View {
                         name: state.name,
                         color: state.color,
                         isTerminal: state.isTerminal,
-                        order: state.order
+                        order: state.sortOrder
                     )
                 }
 
@@ -182,7 +182,7 @@ struct StateEditorView: View {
                         if state.name != original.name ||
                            state.color != original.color ||
                            state.isTerminal != original.isTerminal ||
-                           state.order != original.order {
+                           state.sortOrder != original.sortOrder {
                             try projectBridge.updateProjectState(
                                 sdId: sdId,
                                 projectId: project.id,
@@ -190,7 +190,7 @@ struct StateEditorView: View {
                                 name: state.name != original.name ? state.name : nil,
                                 color: state.color != original.color ? state.color : nil,
                                 isTerminal: state.isTerminal != original.isTerminal ? state.isTerminal : nil,
-                                order: state.order != original.order ? state.order : nil
+                                order: state.sortOrder != original.sortOrder ? state.sortOrder : nil
                             )
                         }
                     }

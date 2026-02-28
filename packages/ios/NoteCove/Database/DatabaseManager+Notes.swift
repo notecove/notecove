@@ -19,16 +19,16 @@ extension DatabaseManager {
             if let folderId {
                 return try NoteRecord.fetchAll(db, sql: """
                     SELECT n.* FROM notes n
-                    LEFT JOIN tasks t ON n.id = t.id
-                    WHERE n.deleted = 0 AND t.id IS NULL AND n.folder_id = ?
+                    LEFT JOIN tasks t ON n.id = t.note_id
+                    WHERE n.deleted = 0 AND t.note_id IS NULL AND n.folder_id = ?
                     ORDER BY n.pinned DESC, n.modified DESC
                 """, arguments: [folderId])
             } else {
                 // folderId is nil means root level notes (no folder)
                 return try NoteRecord.fetchAll(db, sql: """
                     SELECT n.* FROM notes n
-                    LEFT JOIN tasks t ON n.id = t.id
-                    WHERE n.deleted = 0 AND t.id IS NULL AND n.folder_id IS NULL
+                    LEFT JOIN tasks t ON n.id = t.note_id
+                    WHERE n.deleted = 0 AND t.note_id IS NULL AND n.folder_id IS NULL
                     ORDER BY n.pinned DESC, n.modified DESC
                 """)
             }
@@ -42,8 +42,8 @@ extension DatabaseManager {
         try pool.read { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
-                LEFT JOIN tasks t ON n.id = t.id
-                WHERE n.deleted = 0 AND t.id IS NULL AND n.sd_id = ?
+                LEFT JOIN tasks t ON n.id = t.note_id
+                WHERE n.deleted = 0 AND t.note_id IS NULL AND n.sd_id = ?
                 ORDER BY n.pinned DESC, n.modified DESC
             """, arguments: [sdId])
         }
@@ -55,8 +55,8 @@ extension DatabaseManager {
         try pool.read { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
-                LEFT JOIN tasks t ON n.id = t.id
-                WHERE n.deleted = 0 AND t.id IS NULL
+                LEFT JOIN tasks t ON n.id = t.note_id
+                WHERE n.deleted = 0 AND t.note_id IS NULL
                 ORDER BY n.pinned DESC, n.modified DESC
             """)
         }
@@ -76,8 +76,8 @@ extension DatabaseManager {
     func getTaskIds() throws -> Set<String> {
         try pool.read { db in
             let ids = try String.fetchAll(db, sql: """
-                SELECT t.id FROM tasks t
-                INNER JOIN notes n ON t.id = n.id
+                SELECT t.note_id FROM tasks t
+                INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0
             """)
             return Set(ids)
@@ -403,15 +403,15 @@ extension DatabaseManager {
             if let folderId {
                 return try NoteRecord.fetchAll(db, sql: """
                     SELECT n.* FROM notes n
-                    LEFT JOIN tasks t ON n.id = t.id
-                    WHERE n.deleted = 0 AND t.id IS NULL AND n.folder_id = ?
+                    LEFT JOIN tasks t ON n.id = t.note_id
+                    WHERE n.deleted = 0 AND t.note_id IS NULL AND n.folder_id = ?
                     ORDER BY n.pinned DESC, n.modified DESC
                 """, arguments: [folderId])
             } else {
                 return try NoteRecord.fetchAll(db, sql: """
                     SELECT n.* FROM notes n
-                    LEFT JOIN tasks t ON n.id = t.id
-                    WHERE n.deleted = 0 AND t.id IS NULL AND n.folder_id IS NULL
+                    LEFT JOIN tasks t ON n.id = t.note_id
+                    WHERE n.deleted = 0 AND t.note_id IS NULL AND n.folder_id IS NULL
                     ORDER BY n.pinned DESC, n.modified DESC
                 """)
             }
@@ -425,8 +425,8 @@ extension DatabaseManager {
         ValueObservation.tracking { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
-                LEFT JOIN tasks t ON n.id = t.id
-                WHERE n.deleted = 0 AND t.id IS NULL AND n.sd_id = ?
+                LEFT JOIN tasks t ON n.id = t.note_id
+                WHERE n.deleted = 0 AND t.note_id IS NULL AND n.sd_id = ?
                 ORDER BY n.pinned DESC, n.modified DESC
             """, arguments: [sdId])
         }
@@ -438,8 +438,8 @@ extension DatabaseManager {
         ValueObservation.tracking { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
-                LEFT JOIN tasks t ON n.id = t.id
-                WHERE n.deleted = 0 AND t.id IS NULL
+                LEFT JOIN tasks t ON n.id = t.note_id
+                WHERE n.deleted = 0 AND t.note_id IS NULL
                 ORDER BY n.pinned DESC, n.modified DESC
             """)
         }
@@ -453,8 +453,8 @@ extension DatabaseManager {
             // This prevents tasks from appearing in both the notes and tasks lists
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
-                LEFT JOIN tasks t ON n.id = t.id
-                WHERE n.deleted = 1 AND t.id IS NULL
+                LEFT JOIN tasks t ON n.id = t.note_id
+                WHERE n.deleted = 1 AND t.note_id IS NULL
                 ORDER BY n.modified DESC
             """)
         }
@@ -465,7 +465,7 @@ extension DatabaseManager {
     func observeNotes(folderId: String? = nil, sdId: String? = nil) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
             // Build SQL query to exclude notes that have a task record
-            var conditions = ["n.deleted = 0", "t.id IS NULL"]
+            var conditions = ["n.deleted = 0", "t.note_id IS NULL"]
             var arguments: [DatabaseValueConvertible] = []
 
             if let folderId {
@@ -480,7 +480,7 @@ extension DatabaseManager {
             let whereClause = conditions.joined(separator: " AND ")
             let sql = """
                 SELECT n.* FROM notes n
-                LEFT JOIN tasks t ON n.id = t.id
+                LEFT JOIN tasks t ON n.id = t.note_id
                 WHERE \(whereClause)
                 ORDER BY n.pinned DESC, n.modified DESC
             """

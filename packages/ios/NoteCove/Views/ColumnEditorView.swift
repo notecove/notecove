@@ -65,7 +65,7 @@ struct ColumnEditorView: View {
                 set: { column.stateId = $0.isEmpty ? nil : $0 }
             )) {
                 Text("None").tag("")
-                ForEach(project.states.sorted(by: { $0.order < $1.order })) { state in
+                ForEach(project.states.sorted(by: { $0.sortOrder < $1.sortOrder })) { state in
                     HStack {
                         Circle()
                             .fill(colorFromHex(state.color))
@@ -85,7 +85,7 @@ struct ColumnEditorView: View {
             // State filter
             if !project.states.isEmpty {
                 Section("State Filter") {
-                    ForEach(project.states.sorted(by: { $0.order < $1.order })) { state in
+                    ForEach(project.states.sorted(by: { $0.sortOrder < $1.sortOrder })) { state in
                         Toggle(isOn: Binding(
                             get: { selectedStateIds.contains(state.id) },
                             set: { isOn in

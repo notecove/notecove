@@ -212,8 +212,8 @@ extension DatabaseManager {
             try db.execute(sql: "DELETE FROM notes")
             try db.execute(sql: "DELETE FROM folders")
             // Clear projects and related tables
-            try db.execute(sql: "DELETE FROM project_boards")
-            try db.execute(sql: "DELETE FROM project_board_columns")
+            try db.execute(sql: "DELETE FROM kanban_boards")
+            try db.execute(sql: "DELETE FROM kanban_columns")
             try db.execute(sql: "DELETE FROM project_types")
             try db.execute(sql: "DELETE FROM project_states")
             try db.execute(sql: "DELETE FROM projects")
