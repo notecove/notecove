@@ -1,0 +1,100 @@
+---
+const useCases = [
+  {
+    title: 'Your Personal Knowledge Base',
+    description:
+      'Keep all your notes, tasks, and projects in one place. Create a storage directory on your local drive or in your cloud storage, and everything stays organized with folders, tags, and powerful search.',
+    icon: '🏠',
+    detail: 'One storage directory. Your thoughts, your tasks, your way.',
+    screenshot: 'desktop-main-light',
+    alt: 'NoteCove light mode workspace with folders, note list, and rich text editor',
+  },
+  {
+    title: 'Share with Your Partner',
+    description:
+      'Create a shared storage directory in iCloud or Google Drive. Grocery lists, travel plans, household tasks, shared bookmarks — everything syncs automatically between your devices.',
+    icon: '💑',
+    detail: 'A shared storage directory that keeps you both in sync.',
+    screenshot: 'desktop-settings',
+    alt: 'NoteCove settings showing multiple storage directories including cloud storage',
+  },
+  {
+    title: 'Sync Across Work & Personal',
+    description:
+      'Use Google Drive for work notes that sync to your personal laptop. Use iCloud for everything Apple. Mix and match — each storage directory syncs independently through whatever cloud service works for that context.',
+    icon: '🔄',
+    detail: 'Different clouds for different contexts. You choose.',
+    screenshot: 'ipad-note-list',
+    alt: 'NoteCove on iPad showing two-column note list with tags and search',
+    isIpad: true,
+  },
+  {
+    title: 'For Writers & Creatives',
+    description:
+      'Character studies, world-building notes, research, and your manuscript — all in one place with rich formatting. Track your writing projects with tasks and kanban boards. Your creative work, stored where you control it.',
+    icon: '✍️',
+    detail: 'Rich editing meets project management for creative work.',
+    screenshot: 'desktop-project-light',
+    alt: 'NoteCove kanban board showing project tasks organized in columns',
+  },
+  {
+    title: 'Pair with AI Agents',
+    description:
+      'NoteCove has a full CLI that lets AI assistants create notes, manage tasks, and update projects alongside you. Your AI agent works in the same storage directory — no special integrations needed.',
+    icon: '🤖',
+    detail: 'The CLI makes human + AI collaboration natural.',
+    screenshot: 'cli-task-list',
+    alt: 'NoteCove CLI showing task list with project filtering',
+    isCli: true,
+  },
+];
+---
+
+<section id="use-cases" class="bg-navy-50 py-20 sm:py-28">
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div class="text-center">
+      <h2 class="section-heading">How people use NoteCove</h2>
+      <p class="section-subheading mx-auto max-w-2xl">
+        One app, many workflows. NoteCove adapts to how you actually work.
+      </p>
+    </div>
+
+    <div class="mt-16 space-y-20">
+      {useCases.map((uc, i) => (
+        <div class={`flex flex-col items-center gap-8 lg:flex-row ${i % 2 === 1 ? 'lg:flex-row-reverse' : ''}`}>
+          <!-- Text -->
+          <div class="flex-1 space-y-4">
+            <div class="flex items-center gap-3">
+              <span class="text-3xl">{uc.icon}</span>
+              <h3 class="text-2xl font-bold text-navy-900">{uc.title}</h3>
+            </div>
+            <p class="text-lg leading-relaxed text-navy-600">{uc.description}</p>
+            <p class="text-sm font-medium text-ocean-700">{uc.detail}</p>
+          </div>
+          <!-- Screenshot -->
+          <div class="flex-1">
+            <div class={`overflow-hidden rounded-xl border shadow-lg ${uc.isCli ? 'border-navy-700 bg-navy-900' : uc.isIpad ? 'border-navy-300 bg-navy-100 p-2' : 'border-navy-200 bg-white'}`}>
+              <picture>
+                <source
+                  srcset={`/images/screenshots/optimized/${uc.screenshot}-720w.webp 720w, /images/screenshots/optimized/${uc.screenshot}-1080w.webp 1080w`}
+                  sizes="(max-width: 768px) 720px, 540px"
+                  type="image/webp"
+                />
+                <img
+                  src={`/images/screenshots/optimized/${uc.screenshot}-1080w.png`}
+                  srcset={`/images/screenshots/optimized/${uc.screenshot}-720w.png 720w, /images/screenshots/optimized/${uc.screenshot}-1080w.png 1080w`}
+                  sizes="(max-width: 768px) 720px, 540px"
+                  alt={uc.alt}
+                  class={uc.isIpad ? 'w-full rounded-lg' : 'w-full'}
+                  width="1080"
+                  height={uc.isIpad ? '1567' : '675'}
+                  loading="lazy"
+                />
+              </picture>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

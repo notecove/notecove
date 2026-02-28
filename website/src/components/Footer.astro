@@ -1,0 +1,45 @@
+---
+const currentYear = new Date().getFullYear();
+---
+
+<footer class="border-t border-navy-100 bg-navy-950 text-navy-300">
+  <div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+    <div class="grid grid-cols-1 gap-8 md:grid-cols-4">
+      <!-- Brand -->
+      <div class="md:col-span-2">
+        <div class="flex items-center gap-2">
+          <img src="/images/logo-mark.svg" alt="NoteCove" class="h-8 w-8" />
+          <span class="text-xl font-bold text-white">NoteCove</span>
+        </div>
+        <p class="mt-3 max-w-md text-sm leading-relaxed text-navy-400">
+          A safe harbor for what matters. Local-first notes and tasks that sync
+          through your own cloud storage. No servers, no lock-in, your data stays yours.
+        </p>
+      </div>
+
+      <!-- Product -->
+      <div>
+        <h3 class="text-sm font-semibold uppercase tracking-wider text-navy-200">Product</h3>
+        <ul class="mt-4 space-y-2">
+          <li><a href="/#features" class="text-sm text-navy-400 hover:text-white transition-colors">Features</a></li>
+          <li><a href="/#use-cases" class="text-sm text-navy-400 hover:text-white transition-colors">Use Cases</a></li>
+          <li><a href="/blog" class="text-sm text-navy-400 hover:text-white transition-colors">Blog</a></li>
+          <li><a href="/docs/guide/getting-started" class="text-sm text-navy-400 hover:text-white transition-colors">Documentation</a></li>
+        </ul>
+      </div>
+
+      <!-- Legal -->
+      <div>
+        <h3 class="text-sm font-semibold uppercase tracking-wider text-navy-200">Legal</h3>
+        <ul class="mt-4 space-y-2">
+          <li><a href="/privacy-policy" class="text-sm text-navy-400 hover:text-white transition-colors">Privacy Policy</a></li>
+          <li><a href="/terms-of-service" class="text-sm text-navy-400 hover:text-white transition-colors">Terms of Service</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="mt-8 border-t border-navy-800 pt-8 text-center text-sm text-navy-500">
+      &copy; {currentYear} Drew Csillag. All rights reserved.
+    </div>
+  </div>
+</footer>

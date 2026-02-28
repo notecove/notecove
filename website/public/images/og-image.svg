@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="og-bg" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#0a2647"/>
+    </linearGradient>
+    <linearGradient id="og-wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="og-doc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f5f0e8"/>
+      <stop offset="100%" stop-color="#e8e0d0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#og-bg)"/>
+
+  <!-- Waves at bottom -->
+  <path d="M0 520 C100 490, 200 550, 300 520 S500 490, 600 520 S800 550, 900 520 S1100 490, 1200 520 V630 H0 Z" fill="url(#og-wave)" opacity="0.4"/>
+  <path d="M0 550 C80 525, 160 575, 250 550 S400 525, 500 550 S650 575, 750 550 S900 525, 1000 550 S1150 575, 1200 550 V630 H0 Z" fill="url(#og-wave)" opacity="0.3"/>
+
+  <!-- Logo icon (left side) -->
+  <g transform="translate(80, 140)">
+    <rect width="180" height="180" rx="40" fill="#162d50"/>
+    <path d="M53 34h50l25 25v87a8 8 0 0 1-8 8H53a8 8 0 0 1-8-8V42a8 8 0 0 1 8-8z" fill="url(#og-doc)"/>
+    <path d="M103 34l25 25h-17a8 8 0 0 1-8-8V34z" fill="#d4cbb8" opacity="0.6"/>
+    <rect x="59" y="70" width="54" height="5" rx="2.5" fill="#0f3460" opacity="0.25"/>
+    <rect x="59" y="81" width="42" height="5" rx="2.5" fill="#0f3460" opacity="0.20"/>
+    <circle cx="110" cy="120" r="20" fill="#1abc9c"/>
+    <path d="M101 120l6 6 12-13" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M0 145 C20 134, 40 156, 63 145 S105 134, 126 145 S168 156, 180 145 V180 H0 Z" fill="url(#og-wave)" opacity="0.35"/>
+  </g>
+
+  <!-- Text content (right side) -->
+  <text x="300" y="210" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="72" font-weight="800" fill="white">
+    <tspan>Note</tspan><tspan fill="#1abc9c">Cove</tspan>
+  </text>
+
+  <!-- Tagline -->
+  <text x="300" y="280" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="32" font-weight="400" fill="#b0c4d8">
+    A safe harbor for what matters
+  </text>
+
+  <!-- Subtitle -->
+  <text x="300" y="340" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="400" fill="#7a9ab8">
+    Local-first notes and tasks that sync on your terms
+  </text>
+
+  <!-- URL -->
+  <text x="300" y="460" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="24" font-weight="500" fill="#1abc9c">
+    notecove.io
+  </text>
+</svg>

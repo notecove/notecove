@@ -1,0 +1,103 @@
+---
+---
+
+<section id="signup" class="bg-gradient-to-b from-ocean-600 to-ocean-800 py-20 sm:py-28">
+  <div class="mx-auto max-w-2xl px-4 sm:px-6 lg:px-8 text-center">
+    <h2 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+      Get early access
+    </h2>
+    <p class="mt-4 text-lg text-ocean-100">
+      NoteCove is approaching public beta. Sign up to be among the first to try it.
+    </p>
+
+    <form id="signup-form" class="mt-10 space-y-4" novalidate>
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <input
+          type="text"
+          name="name"
+          placeholder="Your name"
+          required
+          class="flex-1 rounded-lg border border-ocean-400 bg-white/10 px-4 py-3 text-white placeholder-ocean-200 backdrop-blur-sm transition-colors focus:border-white focus:outline-none focus:ring-2 focus:ring-white/30"
+        />
+        <input
+          type="email"
+          name="email"
+          placeholder="you@example.com"
+          required
+          class="flex-1 rounded-lg border border-ocean-400 bg-white/10 px-4 py-3 text-white placeholder-ocean-200 backdrop-blur-sm transition-colors focus:border-white focus:outline-none focus:ring-2 focus:ring-white/30"
+        />
+      </div>
+      <button
+        type="submit"
+        class="w-full rounded-lg bg-white px-8 py-3 text-base font-semibold text-ocean-700 transition-colors hover:bg-ocean-50 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-ocean-700 sm:w-auto"
+      >
+        Sign Up for Early Access
+      </button>
+    </form>
+
+    <!-- Success message (hidden by default) -->
+    <div id="signup-success" class="mt-8 hidden rounded-lg bg-white/10 p-6 backdrop-blur-sm">
+      <div class="text-2xl">🎉</div>
+      <p class="mt-2 text-lg font-semibold text-white">You're on the list!</p>
+      <p class="mt-1 text-ocean-100">We'll be in touch when your invite is ready.</p>
+    </div>
+
+    <!-- Error message (hidden by default) -->
+    <div id="signup-error" class="mt-4 hidden text-sm text-red-200">
+      Something went wrong. Please try again.
+    </div>
+  </div>
+</section>
+
+<script>
+  const form = document.getElementById('signup-form') as HTMLFormElement;
+  const success = document.getElementById('signup-success')!;
+  const error = document.getElementById('signup-error')!;
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    error.classList.add('hidden');
+
+    const formData = new FormData(form);
+    const name = formData.get('name') as string;
+    const email = formData.get('email') as string;
+
+    if (!name?.trim() || !email?.trim()) {
+      error.textContent = 'Please fill in both fields.';
+      error.classList.remove('hidden');
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      error.textContent = 'Please enter a valid email address.';
+      error.classList.remove('hidden');
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/signup.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim(), email: email.trim() }),
+      });
+
+      if (response.ok) {
+        form.classList.add('hidden');
+        success.classList.remove('hidden');
+      } else {
+        const data = await response.json().catch(() => ({}));
+        error.textContent = data.error || 'Something went wrong. Please try again.';
+        error.classList.remove('hidden');
+      }
+    } catch {
+      // In local dev without PHP, show success anyway
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        form.classList.add('hidden');
+        success.classList.remove('hidden');
+      } else {
+        error.textContent = 'Could not connect to the server. Please try again.';
+        error.classList.remove('hidden');
+      }
+    }
+  });
+</script>

@@ -2648,6 +2648,7 @@
 		B3BED71AE96816883DF16B1A /* emoji_u1f468_200d_1f527.svg in Resources */ = {isa = PBXBuildFile; fileRef = 402A94B7E43D060BBEE4F06E /* emoji_u1f468_200d_1f527.svg */; };
 		B3F55F87CA5E1FF7F0C9848B /* woman feeding baby medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 81B2E24C9EF0275A4B524125 /* woman feeding baby medium-dark skin tone.svg */; };
 		B3FDF21F67258E2757C75503 /* TaskTrackingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80BBBD2A6F721D5F317A09BF /* TaskTrackingUITests.swift */; };
+		D4E5F6071829A1B2C3D40001 /* ScreenshotCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* ScreenshotCapture.swift */; };
 		B3FE7E0D265452DB5D24E2D1 /* singer light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = B5C30EB76C26223C1F701672 /* singer light skin tone.svg */; };
 		B40CF06E2449F6240AB09EA4 /* person raising hand medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5F98AD7AEB2C6B6F2B390789 /* person raising hand medium-light skin tone.svg */; };
 		B43DB27B310EAA6715783B7B /* person medium skin tone white hair.svg in Resources */ = {isa = PBXBuildFile; fileRef = 40851094D2080177A6273562 /* person medium skin tone white hair.svg */; };
@@ -5632,6 +5633,7 @@
 		807D038477494F778955FE7B /* emoji_u1f3a4.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f3a4.svg; sourceTree = "<group>"; };
 		80AB5D475C450144FDEDA8AB /* emoji_u1f57a_1f3fb.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f57a_1f3fb.svg; sourceTree = "<group>"; };
 		80BBBD2A6F721D5F317A09BF /* TaskTrackingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskTrackingUITests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* ScreenshotCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCapture.swift; sourceTree = "<group>"; };
 		80CB7BD660AEE3862FEEB429 /* handshake dark skin tone medium skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "handshake dark skin tone medium skin tone.svg"; sourceTree = "<group>"; };
 		80E1D1C5B14B237115B3BA90 /* emoji_u1f469_200d_1f469_200d_1f467_200d_1f467.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f469_200d_1f469_200d_1f467_200d_1f467.svg; sourceTree = "<group>"; };
 		80FBFB4363FB1F73737F6999 /* woman in tuxedo medium skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "woman in tuxedo medium skin tone.svg"; sourceTree = "<group>"; };
@@ -11282,6 +11284,7 @@
 				4AA39C45765887770F1A7354 /* Info.plist */,
 				077FDAF0EE06CBE21E01DD4E /* LinkUnfurlingUITests.swift */,
 				7B862C088E86BD2F092B1594 /* NoteCoveUITests.swift */,
+				A1B2C3D4E5F60718293A4B5C /* ScreenshotCapture.swift */,
 				80BBBD2A6F721D5F317A09BF /* TaskTrackingUITests.swift */,
 			);
 			path = NoteCoveUITests;
@@ -15339,6 +15342,7 @@
 			files = (
 				DE69AFADC1987CD05F52C83D /* LinkUnfurlingUITests.swift in Sources */,
 				8796B79499F416DB214CE3C7 /* NoteCoveUITests.swift in Sources */,
+				D4E5F6071829A1B2C3D40001 /* ScreenshotCapture.swift in Sources */,
 				B3FDF21F67258E2757C75503 /* TaskTrackingUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
