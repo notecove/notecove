@@ -88,7 +88,18 @@ When adding a new field/attribute to an existing entity type:
 
 ### 1. CRDT Schema
 
-- [ ] Update the CRDT document structure (Yjs map keys)
+For **NoteMetadata** fields (notes and tasks), the field registry automates CRDT propagation:
+
+- [ ] Add the field to the `NoteMetadata` interface in `packages/shared/src/types.ts`
+- [ ] Add a field descriptor to `NOTE_METADATA_FIELDS` in `packages/shared/src/crdt/field-registry.ts`
+  - The CRDT get/set/init are now automatic — no manual changes to `NoteDoc.getMetadata()`, `updateMetadata()`, or `initializeNote()`
+
+For other entity types (folders, projects, smart folders):
+
+- [ ] Update the CRDT document structure (Yjs map keys) manually
+
+### Common steps:
+
 - [ ] Update the IPC handler to read/write the new field
 - [ ] Update database cache schema if the field is cached
 

@@ -42,6 +42,14 @@ export {
   type PackFileMetadata,
 } from './pack-format.js';
 export { DEFAULT_GC_CONFIG, type GCConfig, type GCStats } from './gc-config.js';
+export {
+  NOTE_METADATA_FIELDS,
+  MUTABLE_FIELD_KEYS,
+  getMetadataFromMap,
+  setMetadataToMap,
+  updateMetadataInMap,
+  type MetadataFieldDescriptor,
+} from './field-registry.js';
 export { extractTitleFromFragment, extractTitleFromDoc } from './title-extractor.js';
 export {
   extractTextFromFragment,

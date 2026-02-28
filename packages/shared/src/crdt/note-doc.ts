@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { UUID, NoteMetadata, TaskPriority, TaskColor, TaskBoardPosition } from '../types.js';
+import type { UUID, NoteMetadata, TaskBoardPosition } from '../types.js';
 import {
   type CommentThread,
   type CommentReply,
@@ -7,6 +7,7 @@ import {
   generateCommentId,
 } from '../comments/types.js';
 import { extractHeadingsFromFragment, type HeadingInfo } from '../utils/heading-extractor.js';
+import { getMetadataFromMap, setMetadataToMap, updateMetadataInMap } from './field-registry.js';
 
 /**
  * Event types for comment changes detected by CRDT observers
@@ -52,26 +53,8 @@ export class NoteDoc {
    */
   initializeNote(meta: NoteMetadata): void {
     this.doc.transact(() => {
-      // Set metadata
-      this.metadata.set('id', meta.id);
-      this.metadata.set('created', meta.created);
-      this.metadata.set('modified', meta.modified);
-      this.metadata.set('sdId', meta.sdId);
-      this.metadata.set('folderId', meta.folderId);
-      this.metadata.set('deleted', meta.deleted);
-      this.metadata.set('pinned', meta.pinned);
-
-      // Task-specific fields
-      this.metadata.set('isTask', meta.isTask);
-      this.metadata.set('title', meta.title);
-      this.metadata.set('projectId', meta.projectId);
-      this.metadata.set('stateId', meta.stateId);
-      this.metadata.set('priority', meta.priority);
-      this.metadata.set('typeId', meta.typeId);
-      this.metadata.set('color', meta.color);
-      this.metadata.set('parentTaskId', meta.parentTaskId);
-      this.metadata.set('boardPositions', meta.boardPositions);
-      this.metadata.set('listPosition', meta.listPosition);
+      // Set all metadata fields from registry
+      setMetadataToMap(this.metadata, meta);
 
       // Initialize task relationships (if this is a task)
       if (meta.isTask) {
@@ -104,35 +87,7 @@ export class NoteDoc {
    * that must be set during note initialization.
    */
   getMetadata(): NoteMetadata {
-    const now = Date.now();
-    return {
-      id: this.metadata.get('id') as UUID,
-      // Fallback to current time if created/modified are undefined (partial sync)
-      created: (this.metadata.get('created') as number | undefined) ?? now,
-      modified: (this.metadata.get('modified') as number | undefined) ?? now,
-      sdId: this.metadata.get('sdId') as UUID,
-      folderId: (this.metadata.get('folderId') as UUID | null) ?? null,
-      // Fallback to false if deleted is undefined (common during cross-instance sync)
-      deleted: (this.metadata.get('deleted') as boolean | undefined) ?? false,
-      // Fallback to false if pinned is undefined (common during cross-instance sync)
-      pinned: (this.metadata.get('pinned') as boolean | undefined) ?? false,
-
-      // Task-specific fields with defaults for backward compatibility
-      isTask: (this.metadata.get('isTask') as boolean | undefined) ?? false,
-      title: (this.metadata.get('title') as string | null | undefined) ?? null,
-      projectId: (this.metadata.get('projectId') as UUID | null | undefined) ?? null,
-      stateId: (this.metadata.get('stateId') as string | null | undefined) ?? null,
-      priority: (this.metadata.get('priority') as TaskPriority | null | undefined) ?? null,
-      typeId: (this.metadata.get('typeId') as string | null | undefined) ?? null,
-      color: (this.metadata.get('color') as TaskColor | null | undefined) ?? null,
-      parentTaskId: (this.metadata.get('parentTaskId') as UUID | null | undefined) ?? null,
-      boardPositions:
-        (this.metadata.get('boardPositions') as
-          | Record<string, TaskBoardPosition>
-          | null
-          | undefined) ?? null,
-      listPosition: (this.metadata.get('listPosition') as string | null | undefined) ?? null,
-    };
+    return getMetadataFromMap(this.metadata);
   }
 
   /**
@@ -154,73 +109,8 @@ export class NoteDoc {
    * @param origin Optional origin to pass to the transaction (for preventing double writes)
    */
   updateMetadata(updates: Partial<Omit<NoteMetadata, 'id' | 'created'>>, origin?: unknown): void {
-    // Debug logging: show what fields are being updated
-    const noteId = this.metadata.get('id') as string | undefined;
-    const updatedFields = Object.keys(updates).filter(
-      (key) => updates[key as keyof typeof updates] !== undefined
-    );
-    console.log(
-      `[NoteDoc] updateMetadata(${noteId?.substring(0, 8)}...) updating fields:`,
-      updatedFields
-    );
-    if (updates.isTask) {
-      console.log(`[NoteDoc] Task metadata update:`, {
-        stateId: updates.stateId,
-        priority: updates.priority,
-        typeId: updates.typeId,
-        color: updates.color,
-        parentTaskId: updates.parentTaskId?.substring(0, 8),
-      });
-    }
-
     this.doc.transact(() => {
-      if (updates.modified !== undefined) {
-        this.metadata.set('modified', updates.modified);
-      }
-      if (updates.sdId !== undefined) {
-        this.metadata.set('sdId', updates.sdId);
-      }
-      if (updates.folderId !== undefined) {
-        this.metadata.set('folderId', updates.folderId);
-      }
-      if (updates.deleted !== undefined) {
-        this.metadata.set('deleted', updates.deleted);
-      }
-      if (updates.pinned !== undefined) {
-        this.metadata.set('pinned', updates.pinned);
-      }
-
-      // Task-specific fields
-      if (updates.isTask !== undefined) {
-        this.metadata.set('isTask', updates.isTask);
-      }
-      if (updates.title !== undefined) {
-        this.metadata.set('title', updates.title);
-      }
-      if (updates.projectId !== undefined) {
-        this.metadata.set('projectId', updates.projectId);
-      }
-      if (updates.stateId !== undefined) {
-        this.metadata.set('stateId', updates.stateId);
-      }
-      if (updates.priority !== undefined) {
-        this.metadata.set('priority', updates.priority);
-      }
-      if (updates.typeId !== undefined) {
-        this.metadata.set('typeId', updates.typeId);
-      }
-      if (updates.color !== undefined) {
-        this.metadata.set('color', updates.color);
-      }
-      if (updates.parentTaskId !== undefined) {
-        this.metadata.set('parentTaskId', updates.parentTaskId);
-      }
-      if (updates.boardPositions !== undefined) {
-        this.metadata.set('boardPositions', updates.boardPositions);
-      }
-      if (updates.listPosition !== undefined) {
-        this.metadata.set('listPosition', updates.listPosition);
-      }
+      updateMetadataInMap(this.metadata, updates);
     }, origin);
   }
 

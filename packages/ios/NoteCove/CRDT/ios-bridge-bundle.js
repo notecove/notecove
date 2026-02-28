@@ -8885,6 +8885,67 @@ ${err2.toString()}`);
     return text2;
   }
 
+  // src/crdt/field-registry.ts
+  var NOTE_METADATA_FIELDS = [
+    // Core required fields (no default — must be set during init)
+    { key: "id", defaultKind: "required", immutable: true },
+    { key: "sdId", defaultKind: "required" },
+    // Timestamp fields (fallback to Date.now() for cross-instance sync)
+    { key: "created", defaultKind: "timestamp", immutable: true },
+    { key: "modified", defaultKind: "timestamp" },
+    // Boolean fields (default false)
+    { key: "deleted", defaultKind: "value", defaultValue: false },
+    { key: "pinned", defaultKind: "value", defaultValue: false },
+    { key: "isTask", defaultKind: "value", defaultValue: false },
+    // Nullable fields (default null)
+    { key: "folderId", defaultKind: "value", defaultValue: null },
+    { key: "title", defaultKind: "value", defaultValue: null },
+    { key: "projectId", defaultKind: "value", defaultValue: null },
+    { key: "stateId", defaultKind: "value", defaultValue: null },
+    { key: "priority", defaultKind: "value", defaultValue: null },
+    { key: "typeId", defaultKind: "value", defaultValue: null },
+    { key: "color", defaultKind: "value", defaultValue: null },
+    { key: "parentTaskId", defaultKind: "value", defaultValue: null },
+    { key: "boardPositions", defaultKind: "value", defaultValue: null },
+    { key: "listPosition", defaultKind: "value", defaultValue: null }
+  ];
+  var MUTABLE_FIELD_KEYS = NOTE_METADATA_FIELDS.filter(
+    (f) => !f.immutable
+  ).map((f) => f.key);
+  function getMetadataFromMap(map2) {
+    const now = Date.now();
+    const result = {};
+    for (const field of NOTE_METADATA_FIELDS) {
+      const raw = map2.get(field.key);
+      switch (field.defaultKind) {
+        case "required":
+          result[field.key] = raw;
+          break;
+        case "timestamp":
+          result[field.key] = raw ?? now;
+          break;
+        case "value":
+          result[field.key] = raw ?? field.defaultValue;
+          break;
+      }
+    }
+    return result;
+  }
+  function setMetadataToMap(map2, meta) {
+    for (const field of NOTE_METADATA_FIELDS) {
+      map2.set(field.key, meta[field.key]);
+    }
+  }
+  function updateMetadataInMap(map2, updates) {
+    for (const field of NOTE_METADATA_FIELDS) {
+      if (field.immutable) continue;
+      const value = updates[field.key];
+      if (value !== void 0) {
+        map2.set(field.key, value);
+      }
+    }
+  }
+
   // src/crdt/note-doc.ts
   var NoteDoc = class _NoteDoc {
     constructor(noteId, existingDoc) {
@@ -8900,23 +8961,7 @@ ${err2.toString()}`);
      */
     initializeNote(meta) {
       this.doc.transact(() => {
-        this.metadata.set("id", meta.id);
-        this.metadata.set("created", meta.created);
-        this.metadata.set("modified", meta.modified);
-        this.metadata.set("sdId", meta.sdId);
-        this.metadata.set("folderId", meta.folderId);
-        this.metadata.set("deleted", meta.deleted);
-        this.metadata.set("pinned", meta.pinned);
-        this.metadata.set("isTask", meta.isTask);
-        this.metadata.set("title", meta.title);
-        this.metadata.set("projectId", meta.projectId);
-        this.metadata.set("stateId", meta.stateId);
-        this.metadata.set("priority", meta.priority);
-        this.metadata.set("typeId", meta.typeId);
-        this.metadata.set("color", meta.color);
-        this.metadata.set("parentTaskId", meta.parentTaskId);
-        this.metadata.set("boardPositions", meta.boardPositions);
-        this.metadata.set("listPosition", meta.listPosition);
+        setMetadataToMap(this.metadata, meta);
         if (meta.isTask) {
           const relationships = this.doc.getMap("relationships");
           if (!relationships.has("blockers")) {
@@ -8943,30 +8988,7 @@ ${err2.toString()}`);
      * that must be set during note initialization.
      */
     getMetadata() {
-      const now = Date.now();
-      return {
-        id: this.metadata.get("id"),
-        // Fallback to current time if created/modified are undefined (partial sync)
-        created: this.metadata.get("created") ?? now,
-        modified: this.metadata.get("modified") ?? now,
-        sdId: this.metadata.get("sdId"),
-        folderId: this.metadata.get("folderId") ?? null,
-        // Fallback to false if deleted is undefined (common during cross-instance sync)
-        deleted: this.metadata.get("deleted") ?? false,
-        // Fallback to false if pinned is undefined (common during cross-instance sync)
-        pinned: this.metadata.get("pinned") ?? false,
-        // Task-specific fields with defaults for backward compatibility
-        isTask: this.metadata.get("isTask") ?? false,
-        title: this.metadata.get("title") ?? null,
-        projectId: this.metadata.get("projectId") ?? null,
-        stateId: this.metadata.get("stateId") ?? null,
-        priority: this.metadata.get("priority") ?? null,
-        typeId: this.metadata.get("typeId") ?? null,
-        color: this.metadata.get("color") ?? null,
-        parentTaskId: this.metadata.get("parentTaskId") ?? null,
-        boardPositions: this.metadata.get("boardPositions") ?? null,
-        listPosition: this.metadata.get("listPosition") ?? null
-      };
+      return getMetadataFromMap(this.metadata);
     }
     /**
      * Check if this note has been initialized with metadata.
@@ -8981,69 +9003,8 @@ ${err2.toString()}`);
      * @param origin Optional origin to pass to the transaction (for preventing double writes)
      */
     updateMetadata(updates, origin) {
-      const noteId = this.metadata.get("id");
-      const updatedFields = Object.keys(updates).filter(
-        (key) => updates[key] !== void 0
-      );
-      console.log(
-        `[NoteDoc] updateMetadata(${noteId?.substring(0, 8)}...) updating fields:`,
-        updatedFields
-      );
-      if (updates.isTask) {
-        console.log(`[NoteDoc] Task metadata update:`, {
-          stateId: updates.stateId,
-          priority: updates.priority,
-          typeId: updates.typeId,
-          color: updates.color,
-          parentTaskId: updates.parentTaskId?.substring(0, 8)
-        });
-      }
       this.doc.transact(() => {
-        if (updates.modified !== void 0) {
-          this.metadata.set("modified", updates.modified);
-        }
-        if (updates.sdId !== void 0) {
-          this.metadata.set("sdId", updates.sdId);
-        }
-        if (updates.folderId !== void 0) {
-          this.metadata.set("folderId", updates.folderId);
-        }
-        if (updates.deleted !== void 0) {
-          this.metadata.set("deleted", updates.deleted);
-        }
-        if (updates.pinned !== void 0) {
-          this.metadata.set("pinned", updates.pinned);
-        }
-        if (updates.isTask !== void 0) {
-          this.metadata.set("isTask", updates.isTask);
-        }
-        if (updates.title !== void 0) {
-          this.metadata.set("title", updates.title);
-        }
-        if (updates.projectId !== void 0) {
-          this.metadata.set("projectId", updates.projectId);
-        }
-        if (updates.stateId !== void 0) {
-          this.metadata.set("stateId", updates.stateId);
-        }
-        if (updates.priority !== void 0) {
-          this.metadata.set("priority", updates.priority);
-        }
-        if (updates.typeId !== void 0) {
-          this.metadata.set("typeId", updates.typeId);
-        }
-        if (updates.color !== void 0) {
-          this.metadata.set("color", updates.color);
-        }
-        if (updates.parentTaskId !== void 0) {
-          this.metadata.set("parentTaskId", updates.parentTaskId);
-        }
-        if (updates.boardPositions !== void 0) {
-          this.metadata.set("boardPositions", updates.boardPositions);
-        }
-        if (updates.listPosition !== void 0) {
-          this.metadata.set("listPosition", updates.listPosition);
-        }
+        updateMetadataInMap(this.metadata, updates);
       }, origin);
     }
     /**
