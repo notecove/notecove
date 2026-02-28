@@ -6,13 +6,13 @@ import PhotosUI
 
 /// Detailed view of a task showing all metadata, content, relationships, and comments
 struct TaskDetailView: View {
-    let task: Task
+    let task: NCTask
     let project: Project
 
-    @State private var parentTask: Task?
-    @State private var childTasks: [Task] = []
-    @State private var blockerTasks: [Task] = []
-    @State private var discoveredFromTasks: [Task] = []
+    @State private var parentTask: NCTask?
+    @State private var childTasks: [NCTask] = []
+    @State private var blockerTasks: [NCTask] = []
+    @State private var discoveredFromTasks: [NCTask] = []
     @State private var commentCount: Int = 0
     @State private var commentThreads: [CommentThread] = []
     @State private var isLoading = true
@@ -56,7 +56,7 @@ struct TaskDetailView: View {
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
 
-    init(task: Task, project: Project) {
+    init(task: NCTask, project: Project) {
         self.task = task
         self.project = project
         _editableTitle = State(initialValue: task.title)
@@ -688,13 +688,13 @@ struct TaskDetailView: View {
         // Load parent task
         if let parentId = task.parentTaskId {
             if let parentRecord = try? DatabaseManager.shared.getTask(id: parentId) {
-                parentTask = Task(from: parentRecord)
+                parentTask = NCTask(from: parentRecord)
             }
         }
 
         // Load child tasks
         if let children = try? DatabaseManager.shared.getChildTasks(parentId: task.id) {
-            childTasks = children.map { Task(from: $0) }
+            childTasks = children.map { NCTask(from: $0) }
         }
 
         // Load blocker and discovered-from tasks from CRDT
@@ -705,7 +705,7 @@ struct TaskDetailView: View {
     }
 
     private func loadTaskForEditor() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -852,19 +852,19 @@ struct TaskDetailView: View {
             let discoveredFromIds = try dbManager.getDiscoveredFromTaskIds(taskId: task.id)
 
             // Load blocker tasks from database
-            var loadedBlockers: [Task] = []
+            var loadedBlockers: [NCTask] = []
             for blockerId in blockerIds {
                 if let record = try? dbManager.getTask(id: blockerId) {
-                    loadedBlockers.append(Task(from: record))
+                    loadedBlockers.append(NCTask(from: record))
                 }
             }
             blockerTasks = loadedBlockers
 
             // Load discovered-from tasks from database
-            var loadedDiscoveredFrom: [Task] = []
+            var loadedDiscoveredFrom: [NCTask] = []
             for sourceId in discoveredFromIds {
                 if let record = try? dbManager.getTask(id: sourceId) {
-                    loadedDiscoveredFrom.append(Task(from: record))
+                    loadedDiscoveredFrom.append(NCTask(from: record))
                 }
             }
             discoveredFromTasks = loadedDiscoveredFrom
@@ -938,7 +938,7 @@ struct TaskDetailView: View {
         let newTitle = editableTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard newTitle != task.title else { return }
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 try TaskDataBridge.shared.updateTaskTitle(taskId: task.id, title: newTitle)
                 NSLog("[TaskDetailView] Updated title to: \(newTitle)")
@@ -977,7 +977,7 @@ struct TaskDetailView: View {
     }
 
     private func handleSelectedPhoto(_ photo: PhotosPickerItem) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 guard let imageData = try await photo.loadTransferable(type: Data.self) else {
                     print("[TaskDetailView] Failed to load image data")
@@ -1032,7 +1032,7 @@ struct TaskDetailView: View {
             object: nil,
             userInfo: ["taskId": task.id]
         )
-        _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+        Task.detached { try? await BackgroundSyncService.shared.fullSync() }
     }
 
     // MARK: - Update Methods
@@ -1041,7 +1041,7 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1070,7 +1070,7 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1099,7 +1099,7 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1128,7 +1128,7 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1174,7 +1174,7 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1203,11 +1203,11 @@ struct TaskDetailView: View {
 
     // MARK: - Relationship Methods
 
-    private func setParentTask(_ selectedTask: Task) {
+    private func setParentTask(_ selectedTask: NCTask) {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1237,7 +1237,7 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1263,7 +1263,7 @@ struct TaskDetailView: View {
         }
     }
 
-    private func addBlocker(_ selectedTask: Task) {
+    private func addBlocker(_ selectedTask: NCTask) {
         // Check if already a blocker
         if blockerTasks.contains(where: { $0.id == selectedTask.id }) {
             return
@@ -1272,7 +1272,7 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1301,11 +1301,11 @@ struct TaskDetailView: View {
         }
     }
 
-    private func removeBlocker(_ blocker: Task) {
+    private func removeBlocker(_ blocker: NCTask) {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1334,7 +1334,7 @@ struct TaskDetailView: View {
         }
     }
 
-    private func addDiscoveredFrom(_ selectedTask: Task) {
+    private func addDiscoveredFrom(_ selectedTask: NCTask) {
         // Check if already in discovered-from list
         if discoveredFromTasks.contains(where: { $0.id == selectedTask.id }) {
             return
@@ -1343,7 +1343,7 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1372,11 +1372,11 @@ struct TaskDetailView: View {
         }
     }
 
-    private func removeDiscoveredFrom(_ source: Task) {
+    private func removeDiscoveredFrom(_ source: NCTask) {
         errorMessage = nil
         isUpdating = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
 
@@ -1436,7 +1436,7 @@ struct RelationshipGroup<Content: View>: View {
 
 /// Clickable task link with slug, title, and state color
 struct TaskLinkRow: View {
-    let task: Task
+    let task: NCTask
     let project: Project
 
     var state: StateConfig? {
@@ -1514,7 +1514,7 @@ struct MetadataRow: View {
 
 /// Sheet for moving a task to a different project with state/type mapping
 struct MoveToProjectSheet: View {
-    let task: Task
+    let task: NCTask
     let currentProject: Project
     let availableProjects: [Project]
     let onMove: (Project, String, String?) -> Void

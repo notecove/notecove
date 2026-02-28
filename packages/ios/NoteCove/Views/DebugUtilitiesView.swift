@@ -557,7 +557,7 @@ struct DebugPathRegistration: View {
         StorageDirectoryManager.shared.registerTestDirectory(at: url, id: sdId, name: name)
 
         // Trigger a full sync so notes/tasks are loaded
-        _Concurrency.Task {
+        Task {
             try? await BackgroundSyncService.shared.fullSync()
         }
 

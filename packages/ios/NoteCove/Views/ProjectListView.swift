@@ -199,11 +199,11 @@ struct ProjectListView: View {
     private func executePurge(_ project: Project) {
         guard !isPurging else { return }
         isPurging = true
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let deletedCount = try ProjectDataBridge.shared.purgeProject(sdId: project.sdId, projectId: project.id)
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
-                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                Task.detached { try? await BackgroundSyncService.shared.fullSync() }
                 NSLog("[ProjectListView] Purged project: \(project.name), deleted \(deletedCount) tasks")
             } catch {
                 NSLog("[ProjectListView] Error purging project: \(error)")
@@ -215,11 +215,11 @@ struct ProjectListView: View {
     }
 
     private func restoreProject(_ project: Project) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 try ProjectDataBridge.shared.restoreProject(sdId: project.sdId, projectId: project.id)
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
-                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                Task.detached { try? await BackgroundSyncService.shared.fullSync() }
                 NSLog("[ProjectListView] Restored project: \(project.name)")
             } catch {
                 NSLog("[ProjectListView] Error restoring project: \(error)")
@@ -241,7 +241,7 @@ struct ProjectListView: View {
             in: dbManager.pool,
             onError: { error in
                 NSLog("[ProjectListView] Observation error: \(error)")
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     self.errorMessage = "Failed to load projects: \(error.localizedDescription)"
                     self.isLoading = false
                 }
@@ -253,7 +253,7 @@ struct ProjectListView: View {
                     self.logToFile("  - Project: '\(record.name)' (id: \(record.id))")
                     NSLog("[ProjectListView]   - Project: '\(record.name)' (id: \(record.id))")
                 }
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     // Load each project with its states and types
                     self.projects = projectRecords.compactMap { record in
                         var project = Project(from: record)

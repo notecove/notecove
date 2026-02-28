@@ -291,7 +291,7 @@ struct CreateProjectView: View {
         isCreating = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let projectBridge = ProjectDataBridge.shared
 
@@ -335,7 +335,7 @@ struct CreateProjectView: View {
 
                 // Trigger UI refresh and sync
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
-                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                Task.detached { try? await BackgroundSyncService.shared.fullSync() }
 
                 isCreating = false
                 onCreated(projectId)

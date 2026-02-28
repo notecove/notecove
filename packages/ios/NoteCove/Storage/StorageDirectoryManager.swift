@@ -428,7 +428,7 @@ final class StorageDirectoryManager: ObservableObject {
                     // Write/update profile presence file
                     let capturedURL = url
                     let capturedID = info.id
-                    _Concurrency.Task { @MainActor [weak self] in
+                    Task { @MainActor [weak self] in
                         await self?.writeProfilePresence(to: capturedURL, sdId: capturedID)
                     }
                 }
@@ -450,7 +450,7 @@ final class StorageDirectoryManager: ObservableObject {
                     configureActivityMonitor(sdURL: url, sdId: firstSD.id)
                     let capturedURL = url
                     let capturedID = firstSD.id
-                    _Concurrency.Task { @MainActor [weak self] in
+                    Task { @MainActor [weak self] in
                         await self?.writeProfilePresence(to: capturedURL, sdId: capturedID)
                     }
                 }
@@ -475,7 +475,7 @@ final class StorageDirectoryManager: ObservableObject {
         // Sync projects for restored SDs
         if restoredAny {
             let directories = registeredDirectories
-            _Concurrency.Task { @MainActor in
+            Task { @MainActor in
                 for info in directories {
                     NSLog("[StorageDirectoryManager] Checking project sync for restored SD: %@", info.id)
                     do {
@@ -496,7 +496,7 @@ final class StorageDirectoryManager: ObservableObject {
         if restoredAny {
             let directories = registeredDirectories
             let ownProfileId = ProfileID.shared.id
-            _Concurrency.Task { @MainActor in
+            Task { @MainActor in
                 for info in directories {
                     guard let url = info.url else { continue }
                     NSLog("[StorageDirectoryManager] Reading profile presence files for SD: %@", info.id)
@@ -553,7 +553,7 @@ final class StorageDirectoryManager: ObservableObject {
 
         // Set up callback to sync changed notes
         ActivityMonitor.shared.onActivityDetected = { entries in
-            _Concurrency.Task.detached {
+            Task.detached {
                 await BackgroundSyncService.shared.syncFromActivity(entries)
             }
         }
@@ -589,7 +589,7 @@ final class StorageDirectoryManager: ObservableObject {
         // Check for project updates when resuming
         if resumedAny {
             let directories = registeredDirectories
-            _Concurrency.Task { @MainActor in
+            Task { @MainActor in
                 for info in directories {
                     do {
                         try await ProjectsSyncManager.shared.syncIfNeeded(sdId: info.id)
@@ -923,7 +923,7 @@ final class StorageDirectoryManager: ObservableObject {
 
             // Wait for download asynchronously (up to 5 seconds)
             for i in 0..<50 {
-                try await _Concurrency.Task.sleep(nanoseconds: 100_000_000) // 100ms
+                try await Task.sleep(nanoseconds: 100_000_000) // 100ms
                 if FileManager.default.fileExists(atPath: sdIdURL.path) {
                     NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID downloaded after %d retries", i)
                     fileExists = true
@@ -1123,7 +1123,7 @@ final class StorageDirectoryManager: ObservableObject {
 
         // Create timer that fires every 5 minutes
         profilePresenceRefreshTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
-            _Concurrency.Task { @MainActor [weak self] in
+            Task { @MainActor [weak self] in
                 await self?.refreshProfilePresences()
             }
         }

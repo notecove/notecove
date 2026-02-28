@@ -203,7 +203,7 @@ struct BoardEditorView: View {
         isSaving = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let boardBridge = BoardDataBridge.shared
                 if !boardBridge.isInitialized {
@@ -323,7 +323,7 @@ struct BoardEditorView: View {
         guard let board = board else { return }
         isSaving = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let boardBridge = BoardDataBridge.shared
                 if !boardBridge.isInitialized {

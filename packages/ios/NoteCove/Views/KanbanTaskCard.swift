@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Compact task card for Kanban board columns
 struct KanbanTaskCard: View {
-    let task: Task
+    let task: NCTask
     let project: Project
     var onMoveToState: ((String) -> Void)?
 

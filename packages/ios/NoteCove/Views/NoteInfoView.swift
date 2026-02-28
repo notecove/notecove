@@ -387,7 +387,7 @@ struct NoteInfoView: View {
     private func fetchFileStats(noteDirPath: String) async -> FileStats {
         guard !noteDirPath.isEmpty else { return FileStats() }
 
-        return await _Concurrency.Task.detached(priority: .utility) {
+        return await Task.detached(priority: .utility) {
             var stats = FileStats()
 
             let logsDir = URL(fileURLWithPath: noteDirPath).appendingPathComponent("logs")

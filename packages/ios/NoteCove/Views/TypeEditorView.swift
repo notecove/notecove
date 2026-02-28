@@ -137,7 +137,7 @@ struct TypeEditorView: View {
         isSaving = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let projectBridge = ProjectDataBridge.shared
                 let sdId = project.sdId

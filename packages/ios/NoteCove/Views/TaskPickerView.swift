@@ -16,11 +16,11 @@ enum TaskPickerMode {
 struct TaskPickerView: View {
     let mode: TaskPickerMode
     let currentProjectId: String?
-    let onSelect: (Task) -> Void
+    let onSelect: (NCTask) -> Void
     let onCancel: () -> Void
 
     @State private var searchText = ""
-    @State private var allTasks: [Task] = []
+    @State private var allTasks: [NCTask] = []
     @State private var isLoading = true
     @State private var selectedProjectFilter: String? = nil
     @State private var projects: [Project] = []
@@ -28,7 +28,7 @@ struct TaskPickerView: View {
     @ObservedObject private var dbManager = DatabaseManager.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
-    private var filteredTasks: [Task] {
+    private var filteredTasks: [NCTask] {
         var tasks = allTasks
 
         // Apply mode-specific filtering
@@ -85,9 +85,9 @@ struct TaskPickerView: View {
         return descendants
     }
 
-    private var groupedTasks: [(project: Project?, tasks: [Task])] {
+    private var groupedTasks: [(project: Project?, tasks: [NCTask])] {
         // Group tasks by project
-        var grouped: [String: [Task]] = [:]
+        var grouped: [String: [NCTask]] = [:]
         for task in filteredTasks {
             let key = task.projectId
             grouped[key, default: []].append(task)
@@ -200,7 +200,7 @@ struct TaskPickerView: View {
 
         // Load all tasks
         if let taskRecords = try? dbManager.getAllTasks() {
-            allTasks = taskRecords.map { Task(from: $0) }
+            allTasks = taskRecords.map { NCTask(from: $0) }
         }
 
         // Default to current project filter if provided
@@ -214,7 +214,7 @@ struct TaskPickerView: View {
 
 /// Row view for a task in the picker
 struct TaskPickerRow: View {
-    let task: Task
+    let task: NCTask
     let project: Project?
 
     private var state: StateConfig? {

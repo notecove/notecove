@@ -274,7 +274,7 @@ struct ProjectDetailView: View {
         isLoading = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 try ProjectDataBridge.shared.updateProject(
                     sdId: project.sdId,
@@ -283,7 +283,7 @@ struct ProjectDetailView: View {
                 )
                 isEditingName = false
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
-                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                Task.detached { try? await BackgroundSyncService.shared.fullSync() }
             } catch {
                 errorMessage = "Failed to update name: \(error.localizedDescription)"
                 projectName = project.name
@@ -303,7 +303,7 @@ struct ProjectDetailView: View {
         isLoading = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 try ProjectDataBridge.shared.updateProject(
                     sdId: project.sdId,
@@ -312,7 +312,7 @@ struct ProjectDetailView: View {
                 )
                 isEditingDescription = false
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
-                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                Task.detached { try? await BackgroundSyncService.shared.fullSync() }
             } catch {
                 errorMessage = "Failed to update description: \(error.localizedDescription)"
                 projectDescription = currentDesc
@@ -325,14 +325,14 @@ struct ProjectDetailView: View {
         isLoading = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 try ProjectDataBridge.shared.archiveProject(
                     sdId: project.sdId,
                     projectId: project.id
                 )
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
-                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                Task.detached { try? await BackgroundSyncService.shared.fullSync() }
                 dismiss()
             } catch {
                 errorMessage = "Failed to archive: \(error.localizedDescription)"

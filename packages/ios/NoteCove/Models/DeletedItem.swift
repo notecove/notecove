@@ -4,7 +4,7 @@ import Foundation
 /// Can represent either a deleted note or deleted task
 enum DeletedItem: Identifiable, Hashable {
     case note(Note)
-    case task(Task, project: Project?)
+    case task(NCTask, project: Project?)
 
     var id: String {
         switch self {

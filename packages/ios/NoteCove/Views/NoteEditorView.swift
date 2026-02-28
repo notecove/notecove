@@ -458,7 +458,7 @@ struct NoteEditorView: View {
     }
 
     private func handleSelectedPhoto(_ photo: PhotosPickerItem) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 // Load the image data
                 guard let imageData = try await photo.loadTransferable(type: Data.self) else {
@@ -564,7 +564,7 @@ struct NoteEditorView: View {
     }
 
     private func deleteNote() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let noteBridge = NoteDataBridge.shared
 
@@ -607,7 +607,7 @@ struct NoteEditorView: View {
         isLoading = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             #if DEBUG
             let tTotal = CFAbsoluteTimeGetCurrent()
             #endif
@@ -720,7 +720,7 @@ struct NoteEditorView: View {
         // Optimistic UI update
         displayIsPinned.toggle()
 
-        _Concurrency.Task {
+        Task {
             do {
                 try await NoteDataBridge.shared.togglePinNote(noteId: note.id, sdId: note.sdId)
                 print("[NoteEditorView] Pin toggled for note \(note.id)")
@@ -736,7 +736,7 @@ struct NoteEditorView: View {
 
     /// Build breadcrumb path showing SD name and folder hierarchy
     private func buildBreadcrumbPath() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             // Get SD name
             guard let sd = storageManager.getDirectory(id: note.sdId) else {
                 breadcrumbPath = ""

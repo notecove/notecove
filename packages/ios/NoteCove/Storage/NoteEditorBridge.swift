@@ -83,8 +83,8 @@ class NoteEditorBridge: ObservableObject {
             self.flushContinuation = continuation
 
             // Safety timeout — if flushComplete never arrives, don't hang forever
-            _Concurrency.Task { @MainActor in
-                try? await _Concurrency.Task.sleep(nanoseconds: 200_000_000) // 200ms
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 200_000_000) // 200ms
                 if let cont = self.flushContinuation {
                     self.flushContinuation = nil
                     cont.resume()
@@ -144,7 +144,7 @@ class NoteEditorBridge: ObservableObject {
             queue: .main
         ) { [weak self] notification in
             guard let taskId = notification.userInfo?["taskId"] as? String else { return }
-            _Concurrency.Task { @MainActor in
+            Task { @MainActor in
                 self?.pushTaskLinkUpdate(taskId: taskId)
             }
         }
@@ -156,7 +156,7 @@ class NoteEditorBridge: ObservableObject {
             queue: .main
         ) { [weak self] notification in
             guard let taskId = notification.userInfo?["taskId"] as? String else { return }
-            _Concurrency.Task { @MainActor in
+            Task { @MainActor in
                 self?.pushTaskLinkUpdate(taskId: taskId)
             }
         }

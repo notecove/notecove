@@ -108,7 +108,7 @@ class SnapshotManager {
             print("[SnapshotManager] Saved snapshot: \(filename) (\(data.count) → \(dataToWrite.count) bytes)")
 
             // Opportunistically clean up old snapshots after writing
-            _Concurrency.Task.detached(priority: .utility) { [weak self] in
+            Task.detached(priority: .utility) { [weak self] in
                 await self?.cleanupSnapshotsWithDecay(noteId: noteId, sdURL: sdURL, itemType: itemType)
             }
 

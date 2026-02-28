@@ -61,7 +61,7 @@ struct TaskSlug: Codable {
 
 /// Represents a task in the database cache
 /// Tasks extend notes with project management metadata
-struct Task: Identifiable, Hashable, Equatable {
+struct NCTask: Identifiable, Hashable, Equatable {
     // Note fields (tasks are notes)
     let id: String
     var sdId: String
@@ -141,14 +141,14 @@ struct Task: Identifiable, Hashable, Equatable {
         hasher.combine(id)
     }
 
-    static func == (lhs: Task, rhs: Task) -> Bool {
+    static func == (lhs: NCTask, rhs: NCTask) -> Bool {
         lhs.id == rhs.id
     }
 }
 
 // MARK: - Database Row Conversion
 
-extension Task {
+extension NCTask {
     /// Initialize from database row (GRDB)
     init(row: [String: Any]) {
         self.id = row["id"] as? String ?? ""
@@ -182,7 +182,7 @@ extension Task {
 
 // MARK: - CRDT Conversion
 
-extension Task {
+extension NCTask {
     /// Initialize from CRDT TaskInfo
     init(from taskInfo: TaskInfo, sdId: String) {
         self.id = taskInfo.id
@@ -222,7 +222,7 @@ extension Task {
 
 // MARK: - Database Record Conversion
 
-extension Task {
+extension NCTask {
     /// Initialize from database TaskRecord
     init(from record: TaskRecord) {
         self.id = record.id

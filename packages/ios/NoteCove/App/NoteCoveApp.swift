@@ -47,7 +47,7 @@ struct NoteCoveApp: App {
 
                     // Create test data if requested (for UI testing)
                     if CommandLine.arguments.contains("--create-test-data") {
-                        _Concurrency.Task {
+                        Task {
                             do {
                                 try await TestDataSetup.createTestData()
                             } catch {

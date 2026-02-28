@@ -3,7 +3,7 @@ import SwiftUI
 /// Wraps task + project for task link navigation (avoids Swift `Task` name conflict)
 struct TaskLinkDestination: Identifiable {
     let id: String
-    let task: Task
+    let task: NCTask
     let project: Project
 }
 
@@ -86,7 +86,7 @@ struct ContentView: View {
             // Database is empty - show sync progress
             NSLog("📊 [ContentView] Showing sync progress UI")
             showingSyncProgress = true
-            _Concurrency.Task {
+            Task {
                 do {
                     let synced = try await syncService.fullSync()
                     NSLog("✅ [ContentView] Initial sync complete: %d notes", synced)
@@ -102,7 +102,7 @@ struct ContentView: View {
         } else {
             // Database has notes - incremental sync only (warm start per ADR/storage/startup-sync-strategy.md)
             NSLog("🔄 [ContentView] Starting incremental sync (warm start, %d cached notes)", existingNotes.count)
-            _Concurrency.Task {
+            Task {
                 do {
                     try await syncService.incrementalSync()
                     NSLog("✅ [ContentView] Incremental sync complete")
@@ -371,7 +371,7 @@ struct ContentView: View {
                 return
             }
 
-            let task = Task(from: taskRecord)
+            let task = NCTask(from: taskRecord)
             let project = Project(from: projectRecord)
             taskLinkDestination = TaskLinkDestination(id: task.id, task: task, project: project)
             print("[ContentView] Successfully opening task: \(taskRecord.title)")

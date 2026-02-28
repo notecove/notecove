@@ -23,7 +23,7 @@ struct CreateTaskView: View {
 
     @ObservedObject private var dbManager = DatabaseManager.shared
     @State private var folders: [FolderItem] = []
-    @State private var potentialParents: [Task] = []
+    @State private var potentialParents: [NCTask] = []
 
     var body: some View {
         NavigationView {
@@ -148,7 +148,7 @@ struct CreateTaskView: View {
     }
 
     private func loadFolders() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 guard let activeSD = StorageDirectoryManager.shared.activeDirectory else {
                     return
@@ -162,12 +162,12 @@ struct CreateTaskView: View {
     }
 
     private func loadPotentialParents() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 // Load all non-deleted tasks in this project as potential parents
                 // getTasks already filters deleted=0
                 let taskRecords = try dbManager.getTasks(projectId: project.id)
-                potentialParents = taskRecords.map { Task(from: $0) }
+                potentialParents = taskRecords.map { NCTask(from: $0) }
             } catch {
                 NSLog("[CreateTaskView] Error loading potential parents: \(error)")
             }
@@ -184,7 +184,7 @@ struct CreateTaskView: View {
         isCreating = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let taskBridge = TaskDataBridge.shared
 
@@ -250,7 +250,7 @@ struct CreateTaskView: View {
 
                 // Trigger UI refresh and sync
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
-                _Concurrency.Task.detached { try? await BackgroundSyncService.shared.fullSync() }
+                Task.detached { try? await BackgroundSyncService.shared.fullSync() }
 
             } catch {
                 NSLog("[CreateTaskView] Error creating task: \(error)")

@@ -152,7 +152,7 @@ struct iCloudFileHelper {
             if isAvailableLocally(url) {
                 return try? Data(contentsOf: url)
             }
-            try? await _Concurrency.Task.sleep(nanoseconds: 100_000_000) // 100ms
+            try? await Task.sleep(nanoseconds: 100_000_000) // 100ms
         }
 
         print("[iCloudFileHelper] Timeout waiting for download: \(url.lastPathComponent)")

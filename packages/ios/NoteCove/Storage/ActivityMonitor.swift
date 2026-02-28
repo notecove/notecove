@@ -39,7 +39,7 @@ class ActivityMonitor: ObservableObject {
     private func setupLifecycleObservers() {
         NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
             .sink { [weak self] _ in
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     self?.stopPolling()
                 }
             }
@@ -47,7 +47,7 @@ class ActivityMonitor: ObservableObject {
 
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     self?.startPolling()
                 }
             }
@@ -87,7 +87,7 @@ class ActivityMonitor: ObservableObject {
 
         // Start periodic polling
         pollingTimer = Timer.scheduledTimer(withTimeInterval: pollingInterval, repeats: true) { [weak self] _ in
-            _Concurrency.Task { @MainActor in
+            Task { @MainActor in
                 self?.checkForChanges()
             }
         }

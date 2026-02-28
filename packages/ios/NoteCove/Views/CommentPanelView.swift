@@ -116,7 +116,7 @@ struct CommentPanelView: View {
             try? DatabaseManager.shared.upsertCommentThread(updatedRecord)
 
             // Refresh the list from DB
-            _Concurrency.Task { await loadComments() }
+            Task { await loadComments() }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -303,7 +303,7 @@ struct CommentThreadRow: View {
     private func loadReplies() {
         isLoadingReplies = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let records = try DatabaseManager.shared.getCommentReplies(threadId: thread.id)
                 replies = records.map { NoteDataBridge.recordToReply($0) }
@@ -326,7 +326,7 @@ struct CommentThreadRow: View {
             content: content
         )
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let replyId: String
                 if itemType == "task" {

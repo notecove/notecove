@@ -196,13 +196,12 @@ test.describe('Welcome Note Resurrection Bug', () => {
       console.log(`${E2E_LOG_PREFIX} [Renderer]:`, msg.text());
     });
 
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    // Wait for app to be ready — use notes-list instead of .ProseMirror because
+    // when there are 0 notes, no editor is rendered (ProseMirror requires a selectedNoteId)
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
     await page.waitForTimeout(1000);
 
     console.log(`${E2E_LOG_PREFIX} Step 8: Verify welcome note has NOT been recreated`);
-
-    // Wait for notes list
-    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 5000 });
 
     // Welcome note should NOT exist
     const resurrectedNote = page

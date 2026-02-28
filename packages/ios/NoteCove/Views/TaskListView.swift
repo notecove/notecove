@@ -18,12 +18,12 @@ struct TaskListView: View {
         self.projectId = project.id
     }
 
-    @State private var tasks: [Task] = []
+    @State private var tasks: [NCTask] = []
     @State private var selectedStateId: String?
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var observationCancellable: AnyDatabaseCancellable?
-    @State private var taskToDelete: Task?
+    @State private var taskToDelete: NCTask?
     @State private var showingDeleteConfirmation = false
     @State private var deletedTaskId: String?
     @State private var showingUndoToast = false
@@ -115,7 +115,7 @@ struct TaskListView: View {
                     }
 
                     Button(action: {
-                        _Concurrency.Task {
+                        Task {
                             do {
                                 let syncService = BackgroundSyncService.shared
                                 try await syncService.fullSync()
@@ -281,15 +281,15 @@ struct TaskListView: View {
             in: dbManager.pool,
             onError: { error in
                 NSLog("[TaskListView] Observation error: \(error)")
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     self.errorMessage = "Failed to load tasks: \(error.localizedDescription)"
                     self.isLoading = false
                 }
             },
             onChange: { taskRecords in
                 NSLog("[TaskListView] Received \(taskRecords.count) tasks for project \(project.id)")
-                _Concurrency.Task { @MainActor in
-                    self.tasks = taskRecords.map { Task(from: $0) }
+                Task { @MainActor in
+                    self.tasks = taskRecords.map { NCTask(from: $0) }
                     self.isLoading = false
                 }
             }
@@ -311,8 +311,8 @@ struct TaskListView: View {
         return Color(red: r, green: g, blue: b)
     }
 
-    private func deleteTask(_ task: Task) {
-        _Concurrency.Task { @MainActor in
+    private func deleteTask(_ task: NCTask) {
+        Task { @MainActor in
             do {
                 let taskBridge = TaskDataBridge.shared
 
@@ -334,8 +334,8 @@ struct TaskListView: View {
                 }
 
                 // Hide toast after 3 seconds
-                _Concurrency.Task {
-                    try? await _Concurrency.Task.sleep(nanoseconds: 3_000_000_000)
+                Task {
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
                     await MainActor.run {
                         withAnimation {
                             showingUndoToast = false
@@ -357,7 +357,7 @@ struct TaskListView: View {
     private func undoDelete() {
         guard let taskId = deletedTaskId else { return }
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let taskBridge = TaskDataBridge.shared
 
@@ -415,7 +415,7 @@ struct StateFilterButton: View {
 
 /// Row view for a single task
 struct TaskRowView: View {
-    let task: Task
+    let task: NCTask
     let project: Project
 
     var state: StateConfig? {

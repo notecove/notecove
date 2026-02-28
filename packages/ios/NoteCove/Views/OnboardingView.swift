@@ -137,7 +137,7 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
     nonisolated func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
 
-        _Concurrency.Task {
+        Task {
             await MainActor.run {
                 self.currentPicker = nil
             }
@@ -146,7 +146,7 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
     }
 
     nonisolated func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             self.currentPicker = nil
         }
     }
@@ -620,7 +620,7 @@ struct OnboardingView: View {
 
     /// Save user settings to database
     private func saveUserSettings() {
-        _Concurrency.Task {
+        Task {
             do {
                 if !username.isEmpty {
                     try DatabaseManager.shared.setAppState(key: .username, value: username)

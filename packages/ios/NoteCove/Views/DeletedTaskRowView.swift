@@ -3,7 +3,7 @@ import SwiftUI
 /// Row view for deleted tasks in Recently Deleted folder
 /// Simplified version of TaskRowView adapted for deleted context
 struct DeletedTaskRowView: View {
-    let task: Task
+    let task: NCTask
     let project: Project?
 
     var state: StateConfig? {

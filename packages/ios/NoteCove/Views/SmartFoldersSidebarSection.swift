@@ -137,7 +137,7 @@ struct SmartFoldersSidebarSection: View {
     // MARK: - Delete
 
     private func deleteSmartFolder(_ folder: SmartFolder) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 try FolderDataBridge.shared.deleteSmartFolder(sdId: sdId, folderId: folder.id)
                 try DatabaseManager.shared.deleteSmartFolder(id: folder.id)

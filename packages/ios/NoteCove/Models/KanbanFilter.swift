@@ -24,7 +24,7 @@ enum KanbanFilterMatcher {
     ///   - task: The task to check
     ///   - filter: The filter to match against (nil = match all)
     ///   - isTerminal: Whether the task's current state is terminal
-    static func matchesFilter(task: Task, filter: KanbanColumnFilter?, isTerminal: Bool) -> Bool {
+    static func matchesFilter(task: NCTask, filter: KanbanColumnFilter?, isTerminal: Bool) -> Bool {
         guard let filter = filter else { return true }
 
         // stateIds: OR within array
@@ -68,7 +68,7 @@ enum KanbanFilterMatcher {
 
     /// Count how many filter criteria match a task. Used for specificity scoring.
     /// - Returns: -1 if no match, 0 if empty/nil filter, 1-5 for number of matching criteria
-    static func countMatchingCriteria(task: Task, filter: KanbanColumnFilter?, isTerminal: Bool) -> Int {
+    static func countMatchingCriteria(task: NCTask, filter: KanbanColumnFilter?, isTerminal: Bool) -> Int {
         guard let filter = filter else { return 0 }
 
         if isFilterEmpty(filter) {
@@ -114,7 +114,7 @@ enum KanbanFilterMatcher {
     /// Columns are evaluated in order; the one with the highest score wins.
     /// Ties are broken by column order (lower order wins).
     static func bestMatchingColumn(
-        task: Task,
+        task: NCTask,
         columns: [KanbanColumnConfig],
         states: [StateConfig]
     ) -> KanbanColumnConfig? {

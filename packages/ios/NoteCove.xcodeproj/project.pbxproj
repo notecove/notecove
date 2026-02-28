@@ -3235,6 +3235,12 @@
 		A1B2C3D4E5F60001AAAA0003 /* FolderDataBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60002AAAA0003 /* FolderDataBridge.swift */; };
 		A1B2C3D4E5F60001AAAA0004 /* ProjectDataBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60002AAAA0004 /* ProjectDataBridge.swift */; };
 		A1B2C3D4E5F60001AAAA0005 /* BoardDataBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60002AAAA0005 /* BoardDataBridge.swift */; };
+		2581BA9DAA34C1A45D0621E5 /* DatabaseManager+Migrations.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAFE0704C2960F6F837389E6 /* DatabaseManager+Migrations.swift */; };
+		A2FBD7D9422EFC09C21AAD93 /* DatabaseManager+Notes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72DE9FFE73EEA235CA430234 /* DatabaseManager+Notes.swift */; };
+		D7DE62DEC07994AB7869C820 /* DatabaseManager+Tasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = E38310DE59C9DA0DFE3101C8 /* DatabaseManager+Tasks.swift */; };
+		A733B7BD37B1839DC1226482 /* DatabaseManager+Folders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A15EE243D17B78BB5DCF5E /* DatabaseManager+Folders.swift */; };
+		7B57B524B2381150BE756AA8 /* DatabaseManager+Projects.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58580173D086BA0DCFE9E42C /* DatabaseManager+Projects.swift */; };
+		9CD7D659106BEF65392718EF /* DatabaseManager+Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84891E16575798DAD4986E6C /* DatabaseManager+Sync.swift */; };
 		DD5F8C7C40E5914F605989CA /* emoji_u1f995.svg in Resources */ = {isa = PBXBuildFile; fileRef = 452BB31463E0B82DAA3F92B4 /* emoji_u1f995.svg */; };
 		DD6AC6BE2265E21A84EA4060 /* pregnant man medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5C3E84688ACAC26931450745 /* pregnant man medium-dark skin tone.svg */; };
 		DD8630F0C0CDF44EAA754238 /* man golfing medium skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 737D35E83F07D05D3E8727B9 /* man golfing medium skin tone.svg */; };
@@ -3766,6 +3772,12 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+				DAFE0704C2960F6F837389E6 /* DatabaseManager+Migrations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseManager+Migrations.swift"; sourceTree = "<group>"; };
+		72DE9FFE73EEA235CA430234 /* DatabaseManager+Notes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseManager+Notes.swift"; sourceTree = "<group>"; };
+		E38310DE59C9DA0DFE3101C8 /* DatabaseManager+Tasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseManager+Tasks.swift"; sourceTree = "<group>"; };
+		16A15EE243D17B78BB5DCF5E /* DatabaseManager+Folders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseManager+Folders.swift"; sourceTree = "<group>"; };
+		58580173D086BA0DCFE9E42C /* DatabaseManager+Projects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseManager+Projects.swift"; sourceTree = "<group>"; };
+		84891E16575798DAD4986E6C /* DatabaseManager+Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseManager+Sync.swift"; sourceTree = "<group>"; };
 		6EB7E5B9C8D7CF7BC8860549 /* DatabaseManager+SmartFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseManager+SmartFolders.swift"; sourceTree = "<group>"; };
 		CA6A4760A3856D9459D19676 /* SmartFolderQueryBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SmartFolderQueryBuilder.swift"; sourceTree = "<group>"; };
 		451E270ABFE199AD89E9A199 /* SmartFoldersSidebarSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SmartFoldersSidebarSection.swift"; sourceTree = "<group>"; };
@@ -11402,6 +11414,12 @@
 				753B754BA2E1B24FA88ACF63 /* DatabaseManager.swift */,
 				8A3CD2E8DAA5A6716F8A9CB9 /* Schema.swift */,				CA6A4760A3856D9459D19676 /* SmartFolderQueryBuilder.swift */,
 				6EB7E5B9C8D7CF7BC8860549 /* DatabaseManager+SmartFolders.swift */,
+				DAFE0704C2960F6F837389E6 /* DatabaseManager+Migrations.swift */,
+				72DE9FFE73EEA235CA430234 /* DatabaseManager+Notes.swift */,
+				E38310DE59C9DA0DFE3101C8 /* DatabaseManager+Tasks.swift */,
+				16A15EE243D17B78BB5DCF5E /* DatabaseManager+Folders.swift */,
+				58580173D086BA0DCFE9E42C /* DatabaseManager+Projects.swift */,
+				84891E16575798DAD4986E6C /* DatabaseManager+Sync.swift */,
 
 			);
 			path = Database;
@@ -15295,6 +15313,12 @@
 				982135456430713525851048 /* SmartFolderEditorView.swift in Sources */,
 				57567479157176867C6351EF /* SmartFolderQueryBuilder.swift in Sources */,
 				C22E99E1E3AD907F299A8F8E /* DatabaseManager+SmartFolders.swift in Sources */,
+				2581BA9DAA34C1A45D0621E5 /* DatabaseManager+Migrations.swift in Sources */,
+				A2FBD7D9422EFC09C21AAD93 /* DatabaseManager+Notes.swift in Sources */,
+				D7DE62DEC07994AB7869C820 /* DatabaseManager+Tasks.swift in Sources */,
+				A733B7BD37B1839DC1226482 /* DatabaseManager+Folders.swift in Sources */,
+				7B57B524B2381150BE756AA8 /* DatabaseManager+Projects.swift in Sources */,
+				9CD7D659106BEF65392718EF /* DatabaseManager+Sync.swift in Sources */,
 
 			);
 			runOnlyForDeploymentPostprocessing = 0;

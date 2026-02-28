@@ -498,7 +498,7 @@ struct FolderTreeView: View {
         let name = newFolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let folderBridge = FolderDataBridge.shared
 
@@ -538,7 +538,7 @@ struct FolderTreeView: View {
         let name = renameFolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let folderBridge = FolderDataBridge.shared
 
@@ -567,7 +567,7 @@ struct FolderTreeView: View {
         guard let folder = folderToDelete else { return }
         let sdId = folder.sdId
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let folderBridge = FolderDataBridge.shared
 
@@ -611,7 +611,7 @@ struct FolderTreeView: View {
     private func moveFolder(_ folder: Folder, to newParentId: String?) {
         let sdId = folder.sdId
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let folderBridge = FolderDataBridge.shared
 
@@ -651,7 +651,7 @@ struct FolderTreeView: View {
     private func reorderFolder(_ folder: Folder, toIndex newIndex: Int) {
         let sdId = folder.sdId
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let folderBridge = FolderDataBridge.shared
 
@@ -720,7 +720,7 @@ struct FolderTreeView: View {
         isLoading = true
         errorMessage = nil
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else {
                 print("[FolderTreeView] Database not initialized")
@@ -802,7 +802,7 @@ struct FolderTreeView: View {
     }
 
     private func loadDeletedNoteCount() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else {
                 deletedNoteCount = 0
@@ -821,7 +821,7 @@ struct FolderTreeView: View {
     }
 
     private func loadAllNotes() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else {
                 allNotes = []

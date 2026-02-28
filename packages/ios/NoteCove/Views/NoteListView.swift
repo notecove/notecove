@@ -41,7 +41,7 @@ struct NoteListView: View {
     // Deleted items state (for Recently Deleted view showing both notes and tasks)
     @State private var deletedItems: [DeletedItem] = []
     @State private var deletedTasksCancellable: AnyDatabaseCancellable?
-    @State private var deletedTasks: [Task] = []
+    @State private var deletedTasks: [NCTask] = []
     @State private var projectsCache: [String: Project] = [:]  // projectId -> Project
 
     // Tags filtering
@@ -416,7 +416,7 @@ struct NoteListView: View {
                         ProgressView()
                             .scaleEffect(0.8)
                     } else if let lastSync = syncMonitor.lastSyncTime {
-                        Button(action: { _Concurrency.Task { await refreshNotes() } }) {
+                        Button(action: { Task { await refreshNotes() } }) {
                             Image(systemName: "arrow.clockwise")
                                 .foregroundStyle(.secondary)
                         }
@@ -540,11 +540,11 @@ struct NoteListView: View {
 
         // Debounce: wait 300ms before searching
         isSearching = true
-        searchTask = _Concurrency.Task {
-            try? await _Concurrency.Task.sleep(nanoseconds: 300_000_000)  // 300ms
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)  // 300ms
 
             // Check if cancelled
-            guard !_Concurrency.Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
 
             // Perform FTS5 search
             let dbManager = DatabaseManager.shared
@@ -563,7 +563,7 @@ struct NoteListView: View {
                 )
 
                 // Check if cancelled again after database query
-                guard !_Concurrency.Task.isCancelled else { return }
+                guard !Task.isCancelled else { return }
 
                 await MainActor.run {
                     searchResults = results.map { Note(from: $0) }
@@ -643,14 +643,14 @@ struct NoteListView: View {
         observationCancellable = observation.start(
             in: dbManager.pool,
             onError: { error in
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     print("[NoteListView] Database observation error: \(error)")
                     errorMessage = "Could not load notes"
                     isLoading = false
                 }
             },
             onChange: { noteRecords in
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     if !firstCallbackReceived {
                         firstCallbackReceived = true
                         #if DEBUG
@@ -715,13 +715,13 @@ struct NoteListView: View {
         deletedTasksCancellable = observation.start(
             in: dbManager.pool,
             onError: { error in
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     print("[NoteListView] Deleted tasks observation error: \(error)")
                 }
             },
             onChange: { taskRecords in
-                _Concurrency.Task { @MainActor in
-                    let newTasks = taskRecords.map { Task(from: $0) }
+                Task { @MainActor in
+                    let newTasks = taskRecords.map { NCTask(from: $0) }
                     print("[NoteListView] Deleted tasks observation fired with \(newTasks.count) tasks")
                     self.deletedTasks = newTasks
 
@@ -733,7 +733,7 @@ struct NoteListView: View {
     }
 
     /// Load project data for deleted tasks
-    private func loadProjectsForDeletedTasks(_ tasks: [Task]) {
+    private func loadProjectsForDeletedTasks(_ tasks: [NCTask]) {
         let dbManager = DatabaseManager.shared
         guard dbManager.isInitialized else { return }
 
@@ -761,7 +761,7 @@ struct NoteListView: View {
             return
         }
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let noteBridge = NoteDataBridge.shared
 
@@ -911,7 +911,7 @@ struct NoteListView: View {
     }
 
     private func moveNote(_ note: Note, toFolder targetFolderId: String?) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
                     try NoteDataBridge.shared.initialize()
@@ -934,7 +934,7 @@ struct NoteListView: View {
     // MARK: - Pin Operation
 
     private func togglePinNote(_ note: Note) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
                     try NoteDataBridge.shared.initialize()
@@ -953,7 +953,7 @@ struct NoteListView: View {
     // MARK: - Delete/Restore Operations
 
     private func deleteNote(_ note: Note) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
                     try NoteDataBridge.shared.initialize()
@@ -979,7 +979,7 @@ struct NoteListView: View {
     }
 
     private func restoreNote(_ note: Note) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
                     try NoteDataBridge.shared.initialize()
@@ -1000,7 +1000,7 @@ struct NoteListView: View {
     }
 
     private func permanentlyDeleteNote(_ note: Note) {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
                     try NoteDataBridge.shared.initialize()
@@ -1025,8 +1025,8 @@ struct NoteListView: View {
         }
     }
 
-    private func restoreTask(_ task: Task) {
-        _Concurrency.Task { @MainActor in
+    private func restoreTask(_ task: NCTask) {
+        Task { @MainActor in
             do {
                 if !TaskDataBridge.shared.isInitialized {
                     try TaskDataBridge.shared.initialize()
@@ -1046,8 +1046,8 @@ struct NoteListView: View {
         }
     }
 
-    private func permanentlyDeleteTask(_ task: Task) {
-        _Concurrency.Task { @MainActor in
+    private func permanentlyDeleteTask(_ task: NCTask) {
+        Task { @MainActor in
             do {
                 if !TaskDataBridge.shared.isInitialized {
                     try TaskDataBridge.shared.initialize()
@@ -1068,7 +1068,7 @@ struct NoteListView: View {
     }
 
     private func emptyTrash() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
                     try NoteDataBridge.shared.initialize()
@@ -1114,7 +1114,7 @@ struct NoteListView: View {
     // MARK: - Folder Path Display
 
     private func loadFolderData() {
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             #if DEBUG
             let tTotal = CFAbsoluteTimeGetCurrent()
             #endif

@@ -91,7 +91,7 @@ extension CRDTManager {
         #if DEBUG
         let tLogIO = CFAbsoluteTimeGetCurrent()
         #endif
-        let preparedLogs = try await _Concurrency.Task.detached(priority: .userInitiated) {
+        let preparedLogs = try await Task.detached(priority: .userInitiated) {
             try prepareLogFilesForBridge(logsDir: logsDir)
         }.value
         #if DEBUG
@@ -490,7 +490,7 @@ extension CRDTManager {
         }
 
         // Read log files on background thread (file I/O: enumerate, read, decompress, base64)
-        let preparedLogs = try await _Concurrency.Task.detached(priority: .userInitiated) {
+        let preparedLogs = try await Task.detached(priority: .userInitiated) {
             try prepareLogFilesForBridge(logsDir: logsDir)
         }.value
 

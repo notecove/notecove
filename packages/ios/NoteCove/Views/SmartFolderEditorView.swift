@@ -519,7 +519,7 @@ struct SmartFolderEditorView: View {
         let filterJson = buildFilterJson()
         let sortJson = buildSortJson()
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let folderBridge = FolderDataBridge.shared
                 if let existing = existingFolder {

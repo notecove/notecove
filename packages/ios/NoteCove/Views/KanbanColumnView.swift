@@ -4,7 +4,7 @@ import SwiftUI
 struct KanbanColumnView: View {
     let columnName: String
     let columnColor: Color?
-    let tasks: [Task]
+    let tasks: [NCTask]
     let project: Project
     let onDrop: (String) -> Void
     var onMoveTaskToState: ((String, String) -> Void)?

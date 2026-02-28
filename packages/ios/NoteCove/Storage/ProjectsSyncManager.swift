@@ -135,7 +135,7 @@ final class ProjectsSyncManager: ObservableObject {
 
         do {
             let result = try crdtManager.loadTaskInfo(taskId: taskId)
-            var task = Task(from: result.taskInfo, sdId: sdId)
+            var task = NCTask(from: result.taskInfo, sdId: sdId)
 
             // If slug prefix is "unknown", try to fix it from database
             if task.slugShort.hasPrefix("unknown-") {

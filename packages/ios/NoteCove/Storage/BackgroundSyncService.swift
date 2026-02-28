@@ -219,7 +219,7 @@ final class BackgroundSyncService: ObservableObject {
                 pendingDownloads: pendingDownloadCount,
                 isDownloadingFromCloud: pendingDownloadCount > 0
             ))
-            try? await _Concurrency.Task.sleep(nanoseconds: 1_000_000) // 1ms yield for UI updates
+            try? await Task.sleep(nanoseconds: 1_000_000) // 1ms yield for UI updates
         }
         #if DEBUG
         let notesMs = (CFAbsoluteTimeGetCurrent() - tNotes) * 1000
@@ -291,7 +291,7 @@ final class BackgroundSyncService: ObservableObject {
 
         // Yield to main thread so GRDB observation callbacks can deliver
         // cached notes to the UI before we start any expensive work
-        await _Concurrency.Task.yield()
+        await Task.yield()
 
         // Discover and apply deletions from other instances before processing activity logs
         // This ensures deleted items aren't re-synced from activity entries
@@ -421,7 +421,7 @@ final class BackgroundSyncService: ObservableObject {
             for (taskId, entry) in taskEntriesById {
                 do {
                     let result = try crdtManager.loadTaskInfo(taskId: taskId)
-                    var task = Task(from: result.taskInfo, sdId: sdId)
+                    var task = NCTask(from: result.taskInfo, sdId: sdId)
 
                     if let projectId = result.taskInfo.projectId,
                        let slugPrefix = projectSlugPrefixes[projectId],
@@ -480,7 +480,7 @@ final class BackgroundSyncService: ObservableObject {
 
         // Layer 3: Reconciliation backstop (ADR/storage/startup-sync-strategy.md)
         // Compare items on disk vs DB to catch anything missed by activity log
-        _Concurrency.Task { await self.reconcile() }
+        Task { await self.reconcile() }
     }
 
     /// Sync folders from disk to the database
@@ -677,7 +677,7 @@ final class BackgroundSyncService: ObservableObject {
         let result = try crdtManager.loadTaskInfo(taskId: taskId)
 
         // Get project slug prefix for slug computation
-        var task = Task(from: result.taskInfo, sdId: sdId)
+        var task = NCTask(from: result.taskInfo, sdId: sdId)
 
         if let projectId = result.taskInfo.projectId {
             let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
@@ -1048,7 +1048,7 @@ final class BackgroundSyncService: ObservableObject {
                     // Files not here yet — trigger iCloud download off the main thread
                     let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
                     let logsDir = noteDir.appendingPathComponent("logs")
-                    _Concurrency.Task.detached(priority: .utility) {
+                    Task.detached(priority: .utility) {
                         iCloudFileHelper.startDownloadingDirectory(logsDir)
                     }
 
@@ -1087,7 +1087,7 @@ final class BackgroundSyncService: ObservableObject {
                             // File exists but is stale — trigger download and poll
                             let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
                             let logsDir = taskDir.appendingPathComponent("logs")
-                            _Concurrency.Task.detached(priority: .utility) {
+                            Task.detached(priority: .utility) {
                                 iCloudFileHelper.startDownloadingDirectory(logsDir)
                             }
 
@@ -1104,7 +1104,7 @@ final class BackgroundSyncService: ObservableObject {
                         // Files pending download — trigger and poll
                         let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
                         let logsDir = taskDir.appendingPathComponent("logs")
-                        _Concurrency.Task.detached(priority: .utility) {
+                        Task.detached(priority: .utility) {
                             iCloudFileHelper.startDownloadingDirectory(logsDir)
                         }
 
@@ -1219,7 +1219,7 @@ final class BackgroundSyncService: ObservableObject {
     private func startPollingGroupTimer() {
         guard pollingGroupTimer == nil else { return }
         pollingGroupTimer = Timer.scheduledTimer(withTimeInterval: pollingGroupInterval, repeats: true) { [weak self] _ in
-            _Concurrency.Task { @MainActor in
+            Task { @MainActor in
                 await self?.pollingGroupTick()
             }
         }
@@ -1254,7 +1254,7 @@ final class BackgroundSyncService: ObservableObject {
                 // Trigger iCloud downloads off the main thread
                 let noteDir = crdtManager.getNoteDirectory(noteId: itemId, sdURL: sdURL)
                 let noteLogsDir = noteDir.appendingPathComponent("logs")
-                _Concurrency.Task.detached(priority: .utility) {
+                Task.detached(priority: .utility) {
                     iCloudFileHelper.startDownloadingDirectory(noteLogsDir)
                 }
 
@@ -1301,7 +1301,7 @@ final class BackgroundSyncService: ObservableObject {
                 // Trigger iCloud downloads off the main thread
                 let taskDir = crdtManager.getTaskDirectory(taskId: itemId, sdURL: sdURL)
                 let taskLogsDir = taskDir.appendingPathComponent("logs")
-                _Concurrency.Task.detached(priority: .utility) {
+                Task.detached(priority: .utility) {
                     iCloudFileHelper.startDownloadingDirectory(taskLogsDir)
                 }
 
@@ -1349,7 +1349,7 @@ final class BackgroundSyncService: ObservableObject {
             }
 
             // Yield between items so the main run loop can process UI events
-            await _Concurrency.Task.yield()
+            await Task.yield()
         }
 
         if syncedNotes {
@@ -1392,7 +1392,7 @@ final class BackgroundSyncService: ObservableObject {
     private func startFullRepollTimer() {
         guard fullRepollTimer == nil else { return }
         fullRepollTimer = Timer.scheduledTimer(withTimeInterval: fullRepollInterval, repeats: true) { [weak self] _ in
-            _Concurrency.Task { @MainActor in
+            Task { @MainActor in
                 await self?.runFullRepoll()
             }
         }
@@ -1719,7 +1719,7 @@ final class BackgroundSyncService: ObservableObject {
                 let result = try crdtManager.loadTaskInfo(taskId: taskId)
 
                 // Create task from CRDT info
-                var task = Task(from: result.taskInfo, sdId: sdId)
+                var task = NCTask(from: result.taskInfo, sdId: sdId)
 
                 // Compute slug if we have a project slug prefix
                 if let projectId = result.taskInfo.projectId,
@@ -1825,7 +1825,7 @@ final class BackgroundSyncService: ObservableObject {
             }
 
             if (index + 1) % 5 == 0 {
-                await _Concurrency.Task.yield()
+                await Task.yield()
             }
         }
 
@@ -1840,7 +1840,7 @@ final class BackgroundSyncService: ObservableObject {
             for (index, taskId) in missingTaskIds.enumerated() {
                 do {
                     let result = try crdtManager.loadTaskInfo(taskId: taskId)
-                    var task = Task(from: result.taskInfo, sdId: sdId)
+                    var task = NCTask(from: result.taskInfo, sdId: sdId)
 
                     if let projectId = result.taskInfo.projectId,
                        let slugPrefix = projectSlugPrefixes[projectId],
@@ -1856,7 +1856,7 @@ final class BackgroundSyncService: ObservableObject {
                 }
 
                 if (index + 1) % 5 == 0 {
-                    await _Concurrency.Task.yield()
+                    await Task.yield()
                 }
             }
         }
@@ -1870,7 +1870,7 @@ final class BackgroundSyncService: ObservableObject {
         #endif
 
         // Auto-dismiss after 3 seconds
-        try? await _Concurrency.Task.sleep(nanoseconds: 3_000_000_000)
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
         reconciliationState = .idle
     }
 

@@ -13,7 +13,7 @@ struct KanbanBoardView: View {
         self.projectId = project.id
     }
 
-    @State private var tasks: [Task] = []
+    @State private var tasks: [NCTask] = []
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -41,15 +41,15 @@ struct KanbanBoardView: View {
     }
 
     /// Group tasks by stateId for state-based board columns
-    private var tasksByState: [String: [Task]] {
+    private var tasksByState: [String: [NCTask]] {
         Dictionary(grouping: tasks, by: { $0.stateId })
     }
 
     /// Group tasks into custom board columns using explicit positions + filter matching
-    private var tasksByColumn: [String: [Task]] {
+    private var tasksByColumn: [String: [NCTask]] {
         guard let board = activeBoard else { return [:] }
 
-        var result: [String: [Task]] = [:]
+        var result: [String: [NCTask]] = [:]
         for column in board.columns {
             result[column.id] = []
         }
@@ -290,14 +290,14 @@ struct KanbanBoardView: View {
             in: dbManager.pool,
             onError: { error in
                 NSLog("[KanbanBoardView] Observation error: \(error)")
-                _Concurrency.Task { @MainActor in
+                Task { @MainActor in
                     self.errorMessage = "Failed to load tasks: \(error.localizedDescription)"
                     self.isLoading = false
                 }
             },
             onChange: { taskRecords in
-                _Concurrency.Task { @MainActor in
-                    var newTasks = taskRecords.map { Task(from: $0) }
+                Task { @MainActor in
+                    var newTasks = taskRecords.map { NCTask(from: $0) }
 
                     // Apply pending state changes on top of DB results so optimistic
                     // updates aren't overwritten before the CRDT propagates to DB.
@@ -329,7 +329,7 @@ struct KanbanBoardView: View {
     private func loadTaskPositions() {
         guard let board = activeBoard, isCustomBoard else { return }
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let positions = try dbManager.getTaskBoardPositions(projectId: project.id, boardId: board.id)
                 var posMap: [String: TaskBoardPositionRecord] = [:]
@@ -353,7 +353,7 @@ struct KanbanBoardView: View {
 
         boardCreationAttempted = true
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let boardBridge = BoardDataBridge.shared
                 if !boardBridge.isInitialized {
@@ -415,7 +415,7 @@ struct KanbanBoardView: View {
             }
         }
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let taskBridge = TaskDataBridge.shared
                 if !taskBridge.isInitialized {
@@ -453,7 +453,7 @@ struct KanbanBoardView: View {
             )
         }
 
-        _Concurrency.Task { @MainActor in
+        Task { @MainActor in
             do {
                 let taskBridge = TaskDataBridge.shared
                 if !taskBridge.isInitialized {

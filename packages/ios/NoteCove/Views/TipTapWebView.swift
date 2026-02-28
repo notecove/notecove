@@ -588,7 +588,7 @@ struct TipTapWebView: UIViewRepresentable {
         /// Sync a linked note on-demand when it's not in the database yet
         /// This handles the case where a link replicates before the linked note's CRDT
         private func syncNoteOnDemand(noteId: String) {
-            _Concurrency.Task {
+            Task {
                 let storageManager = StorageDirectoryManager.shared
                 let dbManager = DatabaseManager.shared
 
@@ -919,7 +919,7 @@ struct TipTapWebView: UIViewRepresentable {
             // Note: When navigating away, NoteEditorView.saveCurrentNote() does a synchronous
             // save via syncAndGetUpdate to ensure content is persisted before navigation.
             let itemType = parent.itemType
-            _Concurrency.Task {
+            Task {
                 do {
                     if itemType == "task" {
                         try TaskDataBridge.shared.saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
@@ -1069,7 +1069,7 @@ struct TipTapWebView: UIViewRepresentable {
         }
 
         private func handleFetchOEmbed(url: String, requestId: String) {
-            _Concurrency.Task {
+            Task {
                 let result = await OEmbedService.shared.unfurl(url: url)
                 let resultDict = result.toDictionary()
 
@@ -1088,7 +1088,7 @@ struct TipTapWebView: UIViewRepresentable {
         }
 
         private func handleFetchChipMetadata(url: String, requestId: String) {
-            _Concurrency.Task {
+            Task {
                 let metadata = await OEmbedService.shared.fetchChipMetadata(url: url)
 
                 // Build response JSON - filter out nil values
