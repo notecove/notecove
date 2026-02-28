@@ -32,6 +32,7 @@ ADR/
 | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------- |
 | [data-flow.md](./architecture/data-flow.md)                                     | Data flow architecture: UI reads from DB, CRDT is write authority, DB is write-through cache                   | Active | architecture, data-flow, crdt, database, ui, cache    |
 | [cross-sd-move-state-machine.md](./architecture/cross-sd-move-state-machine.md) | Architecture for robust cross-Storage Directory note moves with crash recovery and multi-instance coordination | Active | architecture, state-machine, cross-sd, sync, recovery |
+| [ios-desktop-schema-alignment.md](./architecture/ios-desktop-schema-alignment.md) | iOS/Desktop SQLite schema alignment strategy, naming conventions, migration approach, and rollback strategy | Active | architecture, schema, ios, desktop, database, migration |
 
 ### Integration
 

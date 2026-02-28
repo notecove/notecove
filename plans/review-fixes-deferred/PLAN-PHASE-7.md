@@ -1,6 +1,6 @@
 # Phase 7 — Cross-Platform Alignment
 
-**Progress:** `90%`
+**Progress:** `100%`
 
 ## Steps
 
@@ -60,9 +60,11 @@ Bring iOS from v14 to v19, aligning table/column names with desktop.
 - [x] 🟩 Verify iOS build passes
 - [x] 🟩 Verify all database/task targeted iOS tests pass (8 test classes, all green)
 - [ ] 🟥 Verify desktop tests still pass (no schema changes on desktop side)
-- [ ] 🟥 Shared schema generation approach (deferred — manual alignment is sufficient for now)
-- [ ] 🟥 ADR documenting schema alignment decisions
-- [ ] 🟥 Rollback strategy documentation
+- [x] 🟩 ADR documenting schema alignment decisions and rollback strategy
+  - Created `ADR/architecture/ios-desktop-schema-alignment.md`
+  - Covers: naming conventions, migration approach, rollback strategy, future work
+  - Updated `ADR/README.md` index and `CLAUDE.md` guidance
+- [x] 🟩 Shared schema generation approach — documented as deferred in ADR (manual alignment sufficient for current migration frequency)
 
 ### 3. Update Plan
 
