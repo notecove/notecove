@@ -62,8 +62,8 @@ DREAMHOST_USER=myuser DREAMHOST_HOST=myhost.com DREAMHOST_PATH=~/mysite bash dep
 
 ## Scripts
 
-| Script | Purpose |
-| --- | --- |
-| `scripts/optimize-screenshots.mjs` | Generate responsive image sizes from source PNGs |
-| `scripts/capture-cli-screenshots.mjs` | Capture CLI terminal screenshots |
-| `scripts/responsive-audit.mjs` | Capture screenshots at mobile/tablet/desktop breakpoints |
+| Script                                | Purpose                                                  |
+| ------------------------------------- | -------------------------------------------------------- |
+| `scripts/optimize-screenshots.mjs`    | Generate responsive image sizes from source PNGs         |
+| `scripts/capture-cli-screenshots.mjs` | Capture CLI terminal screenshots                         |
+| `scripts/responsive-audit.mjs`        | Capture screenshots at mobile/tablet/desktop breakpoints |

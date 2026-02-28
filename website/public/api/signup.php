@@ -52,18 +52,20 @@ $email = filter_var($email, FILTER_SANITIZE_EMAIL);
 
 // --- Store in SQLite ---
 $dbPath = __DIR__ . '/signups.db';
+$dbError = null;
 
 try {
     $db = new PDO('sqlite:' . $dbPath);
     $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-    $db->exec('CREATE TABLE IF NOT EXISTS signups (
+    // Create table — use single quotes inside SQL to avoid PHP escaping issues
+    $db->exec("CREATE TABLE IF NOT EXISTS signups (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
-        created_at TEXT NOT NULL DEFAULT (datetime("now")),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
         ip_address TEXT
-    )');
+    )");
 
     $stmt = $db->prepare('INSERT OR IGNORE INTO signups (name, email, ip_address) VALUES (:name, :email, :ip)');
     $stmt->execute([
@@ -74,13 +76,13 @@ try {
 
     $isNew = $stmt->rowCount() > 0;
 } catch (PDOException $e) {
-    // Log error but don't fail the request — email notification is the primary path
     error_log('NoteCove signup DB error: ' . $e->getMessage());
+    $dbError = $e->getMessage();
     $isNew = true; // Assume new for email purposes
 }
 
 // --- Send email notification ---
-$notifyEmail = 'drew@notecove.io'; // Change this to your actual notification address
+$notifyEmail = 'support@notecove.io';
 $subject = 'NoteCove Beta Signup: ' . $name;
 $body = "New beta signup!\n\n"
     . "Name: $name\n"
@@ -96,7 +98,11 @@ $headers = "From: noreply@notecove.io\r\n"
 $emailSent = @mail($notifyEmail, $subject, $body, $headers);
 
 // Respond
-echo json_encode([
+$response = [
     'success' => true,
     'message' => $isNew ? 'Welcome! You\'re on the list.' : 'You\'re already signed up!',
-]);
+];
+if ($dbError) {
+    $response['dbWarning'] = $dbError;
+}
+echo json_encode($response);

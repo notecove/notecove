@@ -23,8 +23,8 @@ struct LegalURLs {
     /// at https://notecove.io
     static func current() -> LegalURLs {
         return LegalURLs(
-            termsOfService: URL(string: "https://notecove.io/termsofservice.html")!,
-            privacyPolicy: URL(string: "https://notecove.io/privacypolicy.html")!
+            termsOfService: URL(string: "https://notecove.io/terms-of-service")!,
+            privacyPolicy: URL(string: "https://notecove.io/privacy-policy")!
         )
     }
 }

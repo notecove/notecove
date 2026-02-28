@@ -1,5 +1,5 @@
 ---
-layout: ../layouts/BaseLayout.astro
+layout: ../layouts/LegalLayout.astro
 title: Terms of Service — NoteCove
 ---
 

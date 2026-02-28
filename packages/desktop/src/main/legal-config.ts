@@ -17,8 +17,8 @@ export interface LegalUrls {
  */
 export function getLegalUrls(): LegalUrls {
   return {
-    termsOfService: 'https://notecove.io/termsofservice.html',
-    privacyPolicy: 'https://notecove.io/privacypolicy.html',
+    termsOfService: 'https://notecove.io/terms-of-service',
+    privacyPolicy: 'https://notecove.io/privacy-policy',
   };
 }
 

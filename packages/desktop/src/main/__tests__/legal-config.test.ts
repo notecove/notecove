@@ -8,8 +8,8 @@ describe('getLegalUrls', () => {
   it('should always return production URLs', () => {
     const urls = getLegalUrls();
 
-    expect(urls.termsOfService).toBe('https://notecove.io/termsofservice.html');
-    expect(urls.privacyPolicy).toBe('https://notecove.io/privacypolicy.html');
+    expect(urls.termsOfService).toBe('https://notecove.io/terms-of-service');
+    expect(urls.privacyPolicy).toBe('https://notecove.io/privacy-policy');
   });
 });
 

@@ -1,0 +1,23 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<BaseLayout title={title}>
+  <article class="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+    <div class="prose prose-lg prose-navy max-w-none
+      prose-headings:font-bold prose-headings:text-navy-900
+      prose-a:text-ocean-600 prose-a:no-underline hover:prose-a:underline
+      prose-strong:text-navy-900
+      prose-code:text-ocean-700 prose-code:bg-ocean-50 prose-code:rounded prose-code:px-1
+      prose-blockquote:border-ocean-300 prose-blockquote:text-navy-600
+      prose-th:text-navy-900 prose-td:text-navy-700">
+      <slot />
+    </div>
+  </article>
+</BaseLayout>
