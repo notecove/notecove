@@ -509,6 +509,5 @@ These tools are for debugging and understanding, not for making changes.
 
 ## Related Documentation
 
-- [Storage Architecture](/architecture/storage-architecture) - How data is stored
-- [Storage Migration](/guide/storage-migration) - Migration process and verification
-- [Backup & Recovery](/guide/backup-recovery) - Protecting your data
+- [Offline Sync](/docs/features/offline-sync) - How sync and storage works
+- [Backup & Recovery](/docs/guide/backup-recovery) - Protecting your data

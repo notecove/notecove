@@ -132,5 +132,4 @@ NoteCove supports markdown-style shortcuts while typing:
 
 ## Next Steps
 
-- [Explore features](/features/)
-- [Learn about architecture](/architecture/)
+- [Explore features](/docs/features/)

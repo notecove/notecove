@@ -116,7 +116,7 @@ Dates appear as clickable chips. Click any date to edit it.
 2. Enter your Name and @handle in User Settings
 3. Others can now @mention you in shared notes
 
-[Learn more about @mentions →](/features/mentions)
+[Learn more about @mentions →](/docs/features/mentions)
 
 ## Search
 
@@ -210,6 +210,6 @@ NoteCove works perfectly offline. All features are available without internet:
 
 ## Next Steps
 
-- [Configure sync settings](/guide/sync-configuration)
-- [Learn keyboard shortcuts](/guide/keyboard-shortcuts)
-- [Explore advanced features](/features/)
+- [Configure sync settings](/docs/guide/sync-configuration)
+- [Learn keyboard shortcuts](/docs/guide/keyboard-shortcuts)
+- [Explore advanced features](/docs/features/)

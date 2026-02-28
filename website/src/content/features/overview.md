@@ -16,7 +16,7 @@ Work anywhere, anytime. NoteCove is designed to work perfectly offline:
 - Automatic sync when connection is restored
 - No cloud servers required
 
-[Learn more about offline sync →](/features/offline-sync)
+[Learn more about offline sync →](/docs/features/offline-sync)
 
 ### ⚡ Conflict-Free Synchronization
 
@@ -27,7 +27,7 @@ Edit the same note on multiple devices simultaneously:
 - No "last write wins" - true collaborative editing
 - Mathematically guaranteed convergence
 
-[Learn more about sync mechanism →](/architecture/sync-mechanism)
+[Learn more about offline sync →](/docs/features/offline-sync)
 
 ### 🎨 Rich Text Editing
 
@@ -39,7 +39,7 @@ Express yourself with powerful formatting tools:
 - Syntax highlighting for code
 - Full image support with drag-and-drop
 
-[Learn more about rich text editing →](/features/rich-text-editing)
+[Learn more about rich text editing →](/docs/features/rich-text-editing)
 
 ### 🔗 Link Unfurling
 
@@ -50,7 +50,7 @@ Paste URLs and see rich previews instantly:
 - Interactive preview cards with copy and refresh actions
 - Smart caching for fast performance
 
-[Learn more about link unfurling →](/features/link-unfurling)
+[Learn more about link unfurling →](/docs/features/link-unfurling)
 
 ### 🖼️ Images
 
@@ -82,7 +82,7 @@ Add threaded discussions to your notes:
 - **Emoji reactions**: Quick feedback with reactions
 - **Mentions**: Tag notes, dates, and people
 
-[Learn more about comments →](/features/collaboration)
+[Learn more about comments →](/docs/features/collaboration)
 
 ### 🏷️ @Mentions
 
@@ -94,7 +94,7 @@ Reference dates and people naturally in your notes:
 - **Mention popover**: Click mentions to see details and search
 - **Profile presence**: Automatic sync of user profiles
 
-[Learn more about mentions →](/features/mentions)
+[Learn more about mentions →](/docs/features/mentions)
 
 ### 📁 Smart Organization
 
@@ -105,7 +105,7 @@ Organize notes your way:
 - **Inter-note links**: Connect related notes with wiki-style links
 - **Full-text search**: Find anything instantly with SQLite FTS5
 
-[Learn more about organization →](/features/folders-organization)
+[Learn more about organization →](/docs/features/folders-organization)
 
 ### ✅ Tasks & Project Management
 
@@ -119,7 +119,7 @@ Built-in task management with Kanban boards and custom workflows:
 - **Rich task cards**: Description previews, metadata, and relationship indicators
 - **Multi-window workflow**: Work on multiple projects simultaneously in separate windows
 
-[Learn more about tasks & projects →](/features/tasks-projects)
+[Learn more about tasks & projects →](/docs/features/tasks-projects)
 
 ### 🖥️ Cross-Platform
 
@@ -148,7 +148,7 @@ Separate note collections with different privacy levels:
 - **Paranoid mode**: Maximum privacy with all network features disabled
 - **Cloud mode**: Start with synced storage from day one
 
-[Learn more about profiles →](/features/profiles)
+[Learn more about profiles →](/docs/features/profiles)
 
 ## Advanced Features
 
@@ -161,7 +161,7 @@ Power users and developers can access NoteCove from the terminal:
 - **Full access**: Create notes, manage tasks, search content
 - **Desktop only**: Bundled with the NoteCove desktop app
 
-[Learn more about the CLI →](/features/cli)
+[Learn more about the CLI →](/docs/features/cli)
 
 ### Multi-Window Support
 
@@ -186,7 +186,7 @@ Lightning-fast search powered by SQLite FTS5:
 - Fuzzy matching
 - Instant results
 
-[Learn more about search →](/features/search)
+[Learn more about search →](/docs/features/search)
 
 ### Activity Logging
 
@@ -215,7 +215,7 @@ Bring your notes from other apps:
 - **Inter-note links**: Links to `.md` files are converted automatically
 - **Migration ready**: Import from Obsidian, Bear, Notion, and more
 
-[Learn more about importing →](/features/import-export)
+[Learn more about importing →](/docs/features/import-export)
 
 ### 🖨️ Print
 
@@ -226,7 +226,7 @@ Print your notes with full formatting:
 - **Comments as endnotes**: Threaded comments appear as numbered endnotes
 - **Smart styling**: Light mode, proportional fonts, intelligent page breaks
 
-[Learn more about printing →](/features/import-export#print)
+[Learn more about printing →](/docs/features/import-export#print)
 
 ## Coming Soon
 
@@ -267,5 +267,4 @@ Native Android experience:
 
 ## Next Steps
 
-- [Get started with NoteCove](/guide/getting-started)
-- [Learn about the architecture](/architecture/)
+- [Get started with NoteCove](/docs/guide/getting-started)

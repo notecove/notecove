@@ -120,5 +120,4 @@ If a note isn't syncing correctly, you can reload it from the CRDT logs:
 
 ## Next Steps
 
-- [Learn keyboard shortcuts](/guide/keyboard-shortcuts)
-- [Understand sync mechanism](/architecture/sync-mechanism)
+- [Learn keyboard shortcuts](/docs/guide/keyboard-shortcuts)

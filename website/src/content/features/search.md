@@ -157,6 +157,5 @@ NoteCove automatically indexes:
 
 ## Next Steps
 
-- [Learn organization features](/features/folders-organization)
-- [Understand storage architecture](/architecture/storage-architecture)
-- [View keyboard shortcuts](/guide/keyboard-shortcuts)
+- [Learn organization features](/docs/features/folders-organization)
+- [View keyboard shortcuts](/docs/guide/keyboard-shortcuts)

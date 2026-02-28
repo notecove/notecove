@@ -45,5 +45,5 @@ If notes aren't syncing:
 
 ## Next Steps
 
-- [Learn basic usage](/guide/basic-usage)
-- [Configure sync](/guide/sync-configuration)
+- [Learn basic usage](/docs/guide/basic-usage)
+- [Configure sync](/docs/guide/sync-configuration)

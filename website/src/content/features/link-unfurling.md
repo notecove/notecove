@@ -210,6 +210,6 @@ Preview cards are lightweight, but for notes with many links you can:
 
 ## Next Steps
 
-- [Learn about rich text editing](/features/rich-text-editing)
-- [Explore keyboard shortcuts](/guide/keyboard-shortcuts)
-- [Configure sync settings](/guide/sync-configuration)
+- [Learn about rich text editing](/docs/features/rich-text-editing)
+- [Explore keyboard shortcuts](/docs/guide/keyboard-shortcuts)
+- [Configure sync settings](/docs/guide/sync-configuration)

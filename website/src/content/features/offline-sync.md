@@ -70,7 +70,7 @@ NoteCove syncs through your cloud storage:
 4. **Device B** detects new file
 5. **CRDT merge** applies changes to Device B's local database
 
-[Learn more about sync configuration →](/guide/sync-configuration)
+[Learn more about sync configuration →](/docs/guide/sync-configuration)
 
 ### Conflict Resolution
 
@@ -81,7 +81,7 @@ NoteCove uses **CRDTs** (Conflict-free Replicated Data Types) for automatic conf
 - Mathematically guaranteed convergence
 - No conflict dialogs or manual resolution
 
-[Learn more about sync mechanism →](/architecture/sync-mechanism)
+[Learn more about sync configuration →](/docs/guide/sync-configuration)
 
 ## Sync Features
 
@@ -160,7 +160,7 @@ NoteCove works with popular cloud storage:
 - No extra app needed
 - Great for Apple-only users
 
-[Learn more about configuring sync →](/guide/sync-configuration)
+[Learn more about configuring sync →](/docs/guide/sync-configuration)
 
 ## Troubleshooting
 
@@ -228,6 +228,4 @@ Protect your synced data:
 
 ## Next Steps
 
-- [Configure sync settings](/guide/sync-configuration)
-- [Understand sync mechanism](/architecture/sync-mechanism)
-- [Learn about storage architecture](/architecture/storage-architecture)
+- [Configure sync settings](/docs/guide/sync-configuration)

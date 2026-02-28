@@ -199,7 +199,7 @@ The formatting toolbar provides quick access to common operations:
 
 ## Keyboard Shortcuts
 
-See the complete [keyboard shortcuts reference](/guide/keyboard-shortcuts) for all editing shortcuts.
+See the complete [keyboard shortcuts reference](/docs/guide/keyboard-shortcuts) for all editing shortcuts.
 
 ## Advanced Features
 
@@ -255,7 +255,7 @@ NoteCove's editor is built on CRDTs (Conflict-free Replicated Data Types):
 - **Offline-capable**: Edits sync when connection is restored
 - **Guaranteed convergence**: All devices reach the same state
 
-Learn more about [sync mechanism](/architecture/sync-mechanism).
+Learn more about [offline sync](/docs/features/offline-sync).
 
 ## Performance
 
@@ -280,6 +280,6 @@ NoteCove follows accessibility best practices:
 
 ## Next Steps
 
-- [Learn organization features](/features/folders-organization)
-- [Understand sync mechanism](/architecture/sync-mechanism)
-- [View keyboard shortcuts](/guide/keyboard-shortcuts)
+- [Learn organization features](/docs/features/folders-organization)
+- [Understand offline sync](/docs/features/offline-sync)
+- [View keyboard shortcuts](/docs/guide/keyboard-shortcuts)

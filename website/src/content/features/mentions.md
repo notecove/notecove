@@ -256,7 +256,7 @@ Like all NoteCove features, mentions use CRDTs:
 
 ## Next Steps
 
-- [Learn about comments & collaboration](/features/collaboration)
-- [Set up profiles & privacy modes](/features/profiles)
-- [Understand the sync mechanism](/architecture/sync-mechanism)
-- [View all keyboard shortcuts](/guide/keyboard-shortcuts)
+- [Learn about comments & collaboration](/docs/features/collaboration)
+- [Set up profiles & privacy modes](/docs/features/profiles)
+- [Understand offline sync](/docs/features/offline-sync)
+- [View all keyboard shortcuts](/docs/guide/keyboard-shortcuts)

@@ -461,12 +461,11 @@ NoteCove's task system is built for scale:
 
 ## Related Features
 
-- [Import & Export](/features/import-export) - Export tasks with markdown export
-- [Folders & Organization](/features/folders-organization) - Organize tasks in folders
-- [Search](/features/search) - Full-text search across tasks
-- [Offline Sync](/features/offline-sync) - Task sync mechanism
+- [Import & Export](/docs/features/import-export) - Export tasks with markdown export
+- [Folders & Organization](/docs/features/folders-organization) - Organize tasks in folders
+- [Search](/docs/features/search) - Full-text search across tasks
+- [Offline Sync](/docs/features/offline-sync) - Task sync mechanism
 
 ## Technical Details
 
-- [Storage Architecture](/architecture/storage-architecture) - How tasks are stored
-- [Storage Migration Guide](/guide/storage-migration) - Migrating to new task storage format
+- [Offline Sync](/docs/features/offline-sync) - How sync and storage works

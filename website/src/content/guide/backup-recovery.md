@@ -128,6 +128,5 @@ When running multiple NoteCove instances (different computers):
 
 ## Next Steps
 
-- [Learn about sync configuration](/guide/sync-configuration)
-- [Understand sync mechanism](/architecture/sync-mechanism)
-- [Explore advanced features](/features/)
+- [Learn about sync configuration](/docs/guide/sync-configuration)
+- [Explore advanced features](/docs/features/)

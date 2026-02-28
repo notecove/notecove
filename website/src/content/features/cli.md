@@ -343,5 +343,5 @@ notecove task search "authentication"
 
 ## Related Documentation
 
-- [Developer Tools](/features/developer-tools) - Debugging and inspection tools
-- [Tasks & Projects](/features/tasks-projects) - Task management features
+- [Developer Tools](/docs/features/developer-tools) - Debugging and inspection tools
+- [Tasks & Projects](/docs/features/tasks-projects) - Task management features

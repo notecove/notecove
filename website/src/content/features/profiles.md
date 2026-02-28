@@ -181,6 +181,6 @@ Use clear, descriptive names:
 
 ## Next Steps
 
-- [Learn about folders and organization](/features/folders-organization)
-- [Configure sync settings](/guide/sync-configuration)
-- [View keyboard shortcuts](/guide/keyboard-shortcuts)
+- [Learn about folders and organization](/docs/features/folders-organization)
+- [Configure sync settings](/docs/guide/sync-configuration)
+- [View keyboard shortcuts](/docs/guide/keyboard-shortcuts)

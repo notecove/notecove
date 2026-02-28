@@ -34,6 +34,6 @@ NoteCove consists of:
 
 ## Next Steps
 
-- [Install NoteCove](/guide/installation)
-- [Learn basic usage](/guide/basic-usage)
-- [Explore features](/features/)
+- [Install NoteCove](/docs/guide/installation)
+- [Learn basic usage](/docs/guide/basic-usage)
+- [Explore features](/docs/features/)

@@ -244,7 +244,7 @@ NoteCove provides powerful search capabilities:
 - **Filter by Tags**: Use the Tag Panel to filter notes
 - **Filter by Folder**: Select a folder to narrow results
 
-[Learn more about search →](/features/search)
+[Learn more about search →](/docs/features/search)
 
 ## Inter-Note Links
 
@@ -413,6 +413,6 @@ Archive (completed/inactive)
 
 ## Next Steps
 
-- [Learn about search](/features/search)
-- [Understand offline sync](/features/offline-sync)
-- [View keyboard shortcuts](/guide/keyboard-shortcuts)
+- [Learn about search](/docs/features/search)
+- [Understand offline sync](/docs/features/offline-sync)
+- [View keyboard shortcuts](/docs/guide/keyboard-shortcuts)

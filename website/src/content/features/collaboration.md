@@ -67,7 +67,7 @@ Mention people in your notes and comments:
 
 To be mentionable, set up your @handle in Settings.
 
-[Learn more about @mentions →](/features/mentions)
+[Learn more about @mentions →](/docs/features/mentions)
 
 ## Use Cases
 
@@ -117,6 +117,6 @@ Comments are stored alongside your notes:
 
 ## Next Steps
 
-- [Learn about rich text editing](/features/rich-text-editing)
-- [Understand the sync mechanism](/architecture/sync-mechanism)
-- [View all keyboard shortcuts](/guide/keyboard-shortcuts)
+- [Learn about rich text editing](/docs/features/rich-text-editing)
+- [Understand offline sync](/docs/features/offline-sync)
+- [View all keyboard shortcuts](/docs/guide/keyboard-shortcuts)
