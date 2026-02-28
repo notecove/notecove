@@ -661,7 +661,7 @@ describe('ProjectsStorage', () => {
       expect(result.doc).toBeInstanceOf(Y.Doc);
       expect(consoleWarnSpy).toHaveBeenCalledWith(
         expect.stringContaining('[ProjectsStorage] Error reading log file'),
-        expect.any(Error)
+        expect.objectContaining({ error: expect.stringContaining('Some other error') })
       );
 
       consoleWarnSpy.mockRestore();

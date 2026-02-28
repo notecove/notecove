@@ -14,6 +14,7 @@ import * as Y from 'yjs';
 import { SnapshotReader } from './snapshot-reader.js';
 import { LogReader } from './log-reader.js';
 import type { FileSystemAdapter } from './types.js';
+import type { Logger } from '../logging/types.js';
 
 /** Vector clock format */
 interface VectorClock {
@@ -39,9 +40,11 @@ export interface LogValidationResult {
 
 export class CrashRecovery {
   private readonly fs: FileSystemAdapter;
+  private readonly logger: Logger | undefined;
 
-  constructor(fs: FileSystemAdapter) {
+  constructor(fs: FileSystemAdapter, logger?: Logger) {
     this.fs = fs;
+    this.logger = logger;
   }
 
   /**
@@ -254,10 +257,17 @@ export class CrashRecovery {
         }
       } catch (error) {
         // Log file may be truncated - continue with what we got
-        console.warn(
-          `[CrashRecovery] Error reading log file ${logFile.filename} (may be partially synced):`,
-          error
-        );
+        if (this.logger) {
+          this.logger.warn(
+            `[CrashRecovery] Error reading log file ${logFile.filename} (may be partially synced)`,
+            { error: String(error) }
+          );
+        } else {
+          console.warn(
+            `[CrashRecovery] Error reading log file ${logFile.filename} (may be partially synced):`,
+            error
+          );
+        }
       }
 
       if (lastSequence > startSequence) {

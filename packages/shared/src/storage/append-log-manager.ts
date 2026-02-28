@@ -23,6 +23,7 @@ import { SnapshotReader } from './snapshot-reader.js';
 import { SnapshotWriter } from './snapshot-writer.js';
 import type { FileSystemAdapter } from './types.js';
 import { getShardedPath } from '../utils/sharding.js';
+import { AppError } from '../logging/types.js';
 
 /** Storage Directory registration */
 interface SDRegistration {
@@ -114,7 +115,12 @@ export class AppendLogManager {
   getSDPath(sdId: string): string {
     const sd = this.registeredSDs.get(sdId);
     if (!sd) {
-      throw new Error(`Storage Directory not registered: ${sdId}`);
+      throw new AppError(`Storage Directory not registered: ${sdId}`, {
+        operation: 'getSDPath',
+        component: 'AppendLogManager',
+        recoverable: false,
+        data: { sdId },
+      });
     }
     return sd.path;
   }

@@ -89,13 +89,16 @@ export interface ErrorContext {
  * Application error with structured context
  */
 export class AppError extends Error {
+  readonly errorCause: Error | undefined;
+
   constructor(
     message: string,
     public readonly context: ErrorContext,
-    public override readonly cause?: Error
+    cause?: Error
   ) {
     super(message);
     this.name = 'AppError';
+    this.errorCause = cause;
 
     // Maintain proper stack trace
     if (Error.captureStackTrace) {
@@ -111,11 +114,11 @@ export class AppError extends Error {
       name: this.name,
       message: this.message,
       context: this.context,
-      cause: this.cause
+      cause: this.errorCause
         ? {
-            name: this.cause.name,
-            message: this.cause.message,
-            stack: this.cause.stack,
+            name: this.errorCause.name,
+            message: this.errorCause.message,
+            stack: this.errorCause.stack,
           }
         : undefined,
       stack: this.stack,

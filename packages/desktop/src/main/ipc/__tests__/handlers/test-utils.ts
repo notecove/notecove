@@ -548,6 +548,14 @@ export function buildHandlerDeps(
     storageManager: realMocks.appendLogManager,
     diagnosticsManager: realMocks.diagnosticsManager,
     backupManager: realMocks.backupManager,
+    logger: {
+      debug: jest.fn(),
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+      setLevel: jest.fn(),
+      getLevel: jest.fn().mockReturnValue('info'),
+    },
     profileId: 'test-profile-id',
     ...overrides,
   } as import('../../handlers/types').HandlerDependencies;

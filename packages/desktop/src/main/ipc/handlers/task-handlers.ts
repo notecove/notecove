@@ -175,7 +175,7 @@ function handleCreateTask(ctx: HandlerContext) {
         });
       }
     } else {
-      console.error(`[Task] Failed to get NoteDoc/Document for ${task.id} after loading`);
+      ctx.logger.error(`[Task] Failed to get NoteDoc/Document for ${task.id} after loading`);
     }
 
     // Unload the note since we're done initializing
@@ -257,13 +257,13 @@ function handleUpdateTask(ctx: HandlerContext) {
     const noteDoc = crdtManager.getNoteDoc(taskId);
     const doc = crdtManager.getDocument(taskId);
     if (!noteDoc || !doc) {
-      console.error(`[Task] Failed to get NoteDoc for ${taskId.substring(0, 8)}`);
+      ctx.logger.error(`[Task] Failed to get NoteDoc for ${taskId.substring(0, 8)}`);
       throw new Error(`Failed to load task CRDT: ${taskId}`);
     }
 
     // Check if task has CRDT metadata (handle legacy tasks with lazy initialization)
     if (!noteDoc.hasMetadata()) {
-      console.warn(
+      ctx.logger.warn(
         `[Task] Task ${taskId.substring(0, 8)} has no CRDT metadata - initializing from SQL (lazy init)`
       );
       noteDoc.initializeNote({
@@ -337,7 +337,7 @@ function handleUpdateTask(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully for ${taskId.substring(0, 8)}`);
     } catch (error) {
-      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
       // Note: We don't rollback SQL here because the CRDT update is in memory
       // and will be lost when we unload. The SQL update is the source of truth
       // until CRDT save succeeds.
@@ -384,7 +384,7 @@ function handleDeleteTask(ctx: HandlerContext) {
       }
       await crdtManager.unloadNote(taskId);
     } catch (error) {
-      console.error(`[Task] Failed to update CRDT for task deletion ${taskId}:`, error);
+      ctx.logger.error(`[Task] Failed to update CRDT for task deletion ${taskId}`, error instanceof Error ? error : undefined);
       // Continue with local deletion even if CRDT update fails
     }
 
@@ -460,7 +460,7 @@ function handleMoveTask(ctx: HandlerContext) {
         }
         loadedNoteDoc.updateMetadata(updates);
       } else {
-        console.error(`[Task] Failed to load NoteDoc for ${taskId}`);
+        ctx.logger.error(`[Task] Failed to load NoteDoc for ${taskId}`);
       }
     }
 
@@ -568,7 +568,7 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
 
       await crdtManager.unloadNote(taskId);
     } catch (error) {
-      console.error(`[Task] Failed to update CRDT for moveToProject ${taskId}:`, error);
+      ctx.logger.error(`[Task] Failed to update CRDT for moveToProject ${taskId}`, error instanceof Error ? error : undefined);
       // SQL already updated, CRDT will catch up on next sync
     }
 
@@ -711,7 +711,7 @@ function handleEmptyTaskTrash(ctx: HandlerContext) {
         await permanentlyDeleteTask(ctx, task.id, true); // Skip deleted check since we know they're deleted
         deletedCount++;
       } catch (err) {
-        console.error(`[EmptyTaskTrash] Failed to permanently delete task ${task.id}:`, err);
+        ctx.logger.error(`[EmptyTaskTrash] Failed to permanently delete task ${task.id}`, err instanceof Error ? err : undefined);
         // Continue with other tasks even if one fails
       }
     }
@@ -916,7 +916,7 @@ function handleAddBlocker(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully`);
     } catch (error) {
-      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
       throw new Error(
         `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -975,7 +975,7 @@ function handleRemoveBlocker(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully`);
     } catch (error) {
-      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
       throw new Error(
         `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -1052,7 +1052,7 @@ function handleAddDiscoveredFrom(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully`);
     } catch (error) {
-      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
       throw new Error(
         `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -1102,7 +1102,7 @@ function handleRemoveDiscoveredFrom(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully`);
     } catch (error) {
-      console.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}:`, error);
+      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
       throw new Error(
         `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -1149,7 +1149,7 @@ function handleSetBoardPosition(ctx: HandlerContext) {
     // Get task to find sdId
     const task = await taskRepo.getTask(input.taskId);
     if (!task) {
-      console.error(`[Task] Task not found: ${input.taskId}`);
+      ctx.logger.error(`[Task] Task not found: ${input.taskId}`);
       return;
     }
 

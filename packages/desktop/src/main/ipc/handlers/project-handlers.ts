@@ -354,7 +354,7 @@ function handlePurgeProject(ctx: HandlerContext) {
         await permanentlyDeleteTask(ctx, taskId, true); // skipDeletedCheck=true
         deletedCount++;
       } catch (err) {
-        console.error(`[PurgeProject] Failed to permanently delete task ${taskId}:`, err);
+        ctx.logger.error(`[PurgeProject] Failed to permanently delete task ${taskId}`, err instanceof Error ? err : undefined);
         // Continue with other tasks even if one fails
       }
     }

@@ -103,7 +103,7 @@ function handleImagePickAndSave(ctx: HandlerContext) {
         const mimeType = getMimeTypeFromExtension(ext);
 
         if (!mimeType || !isSupportedMimeType(mimeType)) {
-          console.warn(`[IPCHandlers] Skipping unsupported file type: ${filePath}`);
+          ctx.logger.warn(`[IPCHandlers] Skipping unsupported file type: ${filePath}`);
           continue;
         }
 
@@ -133,7 +133,7 @@ function handleImagePickAndSave(ctx: HandlerContext) {
 
         imageIds.push(saveResult.imageId);
       } catch (err) {
-        console.error(`[IPCHandlers] Failed to save image from ${filePath}:`, err);
+        ctx.logger.error(`[IPCHandlers] Failed to save image from ${filePath}`, err instanceof Error ? err : undefined);
       }
     }
 

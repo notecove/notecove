@@ -10,6 +10,7 @@ import type {
   Database,
   AppendLogManager,
   DeletionLogger,
+  Logger,
   PollingGroupStatus,
 } from '@notecove/shared';
 import type { ConfigManager } from '../../config/manager';
@@ -124,6 +125,7 @@ export interface HandlerDependencies {
   storageManager: AppendLogManager;
   diagnosticsManager: DiagnosticsManager;
   backupManager: BackupManager;
+  logger: Logger;
   profileId: string;
   createWindowFn?: CreateWindowFn;
   projectWindowManager?: ProjectWindowManager;

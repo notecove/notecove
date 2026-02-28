@@ -24,6 +24,7 @@ import {
 } from '@notecove/shared';
 import { IPCHandlers } from './ipc';
 import type { SyncStatus } from './ipc/types';
+import { mainLogger } from './logger';
 import { CRDTManagerImpl, CRDTCommentObserver, type CRDTManager } from './crdt';
 import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
 import * as fs from 'fs/promises';
@@ -780,6 +781,7 @@ void app.whenReady().then(async () => {
       storageManager,
       diagnosticsManager,
       backupManager,
+      logger: mainLogger,
       profileId: selectedProfileId ?? instanceId, // profileId for @-mentions
       createWindowFn: createWindow,
       onStorageDirCreated: handleNewStorageDir,

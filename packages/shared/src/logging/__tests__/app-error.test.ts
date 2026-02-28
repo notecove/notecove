@@ -34,7 +34,7 @@ describe('AppError', () => {
       );
 
       expect(error.message).toBe('Wrapped error');
-      expect(error.cause).toBe(cause);
+      expect(error.errorCause).toBe(cause);
     });
 
     it('should capture stack trace', () => {

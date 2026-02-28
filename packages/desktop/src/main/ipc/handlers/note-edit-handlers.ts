@@ -405,7 +405,7 @@ function handleMoveNote(ctx: HandlerContext) {
           modified: Date.now(),
         });
       } else {
-        console.error(`[Note] Failed to load NoteDoc for ${noteId}`);
+        ctx.logger.error(`[Note] Failed to load NoteDoc for ${noteId}`);
       }
     }
 
@@ -570,7 +570,7 @@ function handleUpdateTitle(ctx: HandlerContext) {
 
     const note = await database.getNote(noteId);
     if (!note) {
-      console.error(`[IPC] Note ${noteId} not found in database`);
+      ctx.logger.error(`[IPC] Note ${noteId} not found in database`);
       throw new Error(`Note ${noteId} not found`);
     }
 
@@ -632,7 +632,7 @@ function handleUpdateTitle(ctx: HandlerContext) {
         try {
           const backlinkNote = backlinkNoteMap.get(backlinkId);
           if (!backlinkNote) {
-            console.warn(`[IPC] Backlink note ${backlinkId} not found, skipping`);
+            ctx.logger.warn(`[IPC] Backlink note ${backlinkId} not found, skipping`);
             continue;
           }
 
@@ -667,7 +667,7 @@ function handleUpdateTitle(ctx: HandlerContext) {
 
           console.log(`[IPC] Re-indexed backlink ${backlinkId}`);
         } catch (err) {
-          console.error(`[IPC] Failed to re-index backlink ${backlinkId}:`, err);
+          ctx.logger.error(`[IPC] Failed to re-index backlink ${backlinkId}`, err instanceof Error ? err : undefined);
         }
       }
 
@@ -679,7 +679,7 @@ function handleUpdateTitle(ctx: HandlerContext) {
       try {
         await syncNoteIndexes(database, noteId, contentText);
       } catch (err) {
-        console.error(`[IPC] Failed to update tags/links for note ${noteId}:`, err);
+        ctx.logger.error(`[IPC] Failed to update tags/links for note ${noteId}`, err instanceof Error ? err : undefined);
       }
     }
 

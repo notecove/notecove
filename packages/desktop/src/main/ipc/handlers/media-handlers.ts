@@ -548,7 +548,7 @@ function handleMediaPickAndSaveForNote(
         const mimeType = getMimeTypeFromExtension(ext);
 
         if (!mimeType || !isSupportedMimeType(mimeType)) {
-          console.warn(`[Media] Skipping unsupported file type: ${filePath}`);
+          ctx.logger.warn(`[Media] Skipping unsupported file type: ${filePath}`);
           continue;
         }
 
@@ -577,7 +577,7 @@ function handleMediaPickAndSaveForNote(
 
         console.log(`[Media] Picked and saved for note: ${mediaRef}`);
       } catch (err) {
-        console.error(`[Media] Failed to save picked file ${filePath}:`, err);
+        ctx.logger.error(`[Media] Failed to save picked file ${filePath}`, err instanceof Error ? err : undefined);
       }
     }
 
@@ -629,7 +629,7 @@ function handleMediaPickAndSaveForTask(
         const mimeType = getMimeTypeFromExtension(ext);
 
         if (!mimeType || !isSupportedMimeType(mimeType)) {
-          console.warn(`[Media] Skipping unsupported file type: ${filePath}`);
+          ctx.logger.warn(`[Media] Skipping unsupported file type: ${filePath}`);
           continue;
         }
 
@@ -658,7 +658,7 @@ function handleMediaPickAndSaveForTask(
 
         console.log(`[Media] Picked and saved for task: ${mediaRef}`);
       } catch (err) {
-        console.error(`[Media] Failed to save picked file ${filePath}:`, err);
+        ctx.logger.error(`[Media] Failed to save picked file ${filePath}`, err instanceof Error ? err : undefined);
       }
     }
 

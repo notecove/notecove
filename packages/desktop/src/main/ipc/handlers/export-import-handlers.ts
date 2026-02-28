@@ -76,7 +76,7 @@ function handleSelectExportDirectory(_ctx: HandlerContext) {
   };
 }
 
-function handleWriteExportFile(_ctx: HandlerContext) {
+function handleWriteExportFile(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     filePath: string,
@@ -87,13 +87,13 @@ function handleWriteExportFile(_ctx: HandlerContext) {
       return { success: true };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[Export] Failed to write file ${filePath}:`, message);
+      ctx.logger.error(`[Export] Failed to write file ${filePath}`, error instanceof Error ? error : undefined);
       return { success: false, error: message };
     }
   };
 }
 
-function handleCreateExportDirectory(_ctx: HandlerContext) {
+function handleCreateExportDirectory(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     dirPath: string
@@ -103,7 +103,7 @@ function handleCreateExportDirectory(_ctx: HandlerContext) {
       return { success: true };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[Export] Failed to create directory ${dirPath}:`, message);
+      ctx.logger.error(`[Export] Failed to create directory ${dirPath}`, error instanceof Error ? error : undefined);
       return { success: false, error: message };
     }
   };
@@ -176,7 +176,7 @@ function handleGetNotesForExport(ctx: HandlerContext) {
           modified: note.modified || Date.now(),
         });
       } catch (error) {
-        console.error(`[Export] Failed to get note ${noteId}:`, error);
+        ctx.logger.error(`[Export] Failed to get note ${noteId}`, error instanceof Error ? error : undefined);
         // Skip this note but continue with others
       }
     }
@@ -208,7 +208,7 @@ function handleGetFolderPath(ctx: HandlerContext) {
 
       return pathParts.length > 0 ? '/' + pathParts.join('/') : null;
     } catch (error) {
-      console.error(`[Export] Failed to build folder path for ${folderId}:`, error);
+      ctx.logger.error(`[Export] Failed to build folder path for ${folderId}`, error instanceof Error ? error : undefined);
       return null;
     }
   };
@@ -298,7 +298,7 @@ function handleCopyImageForExport(ctx: HandlerContext) {
             };
             originalFilename = metadata.originalFilename;
           } catch {
-            console.warn(
+            ctx.logger.warn(
               `[Export] Failed to read metadata for ${mediaRef}, using ordinal as filename`
             );
             originalFilename = undefined;
@@ -381,7 +381,7 @@ function handleCopyImageForExport(ctx: HandlerContext) {
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[Export] Failed to copy media ${mediaRef}:`, message);
+      ctx.logger.error(`[Export] Failed to copy media ${mediaRef}`, error instanceof Error ? error : undefined);
       return { success: false, error: message };
     }
   };
@@ -451,7 +451,7 @@ function handleSelectImportSource(_ctx: HandlerContext) {
   };
 }
 
-function handleScanImportSource(_ctx: HandlerContext) {
+function handleScanImportSource(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     sourcePath: string
@@ -463,7 +463,7 @@ function handleScanImportSource(_ctx: HandlerContext) {
       return { success: true, result };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[Import] Scan failed: ${message}`);
+      ctx.logger.error(`[Import] Scan failed: ${message}`);
       return { success: false, error: message };
     }
   };
@@ -545,7 +545,7 @@ function handleExecuteImport(ctx: HandlerContext) {
     } catch (error) {
       currentImport = undefined;
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[Import] Import error: ${message}`);
+      ctx.logger.error(`[Import] Import error: ${message}`);
       return { success: false, error: message };
     }
   };

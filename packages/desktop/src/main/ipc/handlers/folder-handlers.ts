@@ -269,7 +269,7 @@ async function moveNoteToFolder(
       modified: Date.now(),
     });
   } else {
-    console.error(`[Folder] Failed to load NoteDoc for ${note.id}`);
+    ctx.logger.error(`[Folder] Failed to load NoteDoc for ${note.id}`);
   }
 
   // Update database

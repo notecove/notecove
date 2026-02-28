@@ -210,7 +210,7 @@ function handleImageGetDataUrl(ctx: HandlerContext) {
         const base64 = Buffer.from(data).toString('base64');
         return `data:${image.mimeType};base64,${base64}`;
       } catch (err) {
-        console.error(`[IPC] Failed to read image ${imageId}:`, err);
+        ctx.logger.error(`[IPC] Failed to read image ${imageId}`, err instanceof Error ? err : undefined);
         return null;
       }
     }
@@ -246,7 +246,7 @@ function handleImageGetDataUrl(ctx: HandlerContext) {
       const base64 = Buffer.from(data).toString('base64');
       return `data:${discovered.mimeType};base64,${base64}`;
     } catch (err) {
-      console.error(`[IPC] Failed to read discovered image ${imageId}:`, err);
+      ctx.logger.error(`[IPC] Failed to read discovered image ${imageId}`, err instanceof Error ? err : undefined);
       return null;
     }
   };
@@ -314,7 +314,7 @@ function handleImageDelete(ctx: HandlerContext) {
     // Get image metadata from database
     const image = await database.getImage(imageId);
     if (!image) {
-      console.warn(`[IPC] Image not found in database, skipping delete: ${imageId}`);
+      ctx.logger.warn(`[IPC] Image not found in database, skipping delete: ${imageId}`);
       return;
     }
 
@@ -323,7 +323,7 @@ function handleImageDelete(ctx: HandlerContext) {
     try {
       await fs.unlink(imagePath);
     } catch (err) {
-      console.warn(`[IPC] Failed to delete image file ${imagePath}:`, err);
+      ctx.logger.warn(`[IPC] Failed to delete image file ${imagePath}`, { detail: String(err) });
       // Continue to remove from database
     }
 
@@ -351,7 +351,7 @@ function handleImageExists(ctx: HandlerContext) {
           return true;
         } catch {
           // File doesn't exist, but db record does - might be out of sync
-          console.warn(`[IPC] Image ${imageId} in database but file not found at ${imagePath}`);
+          ctx.logger.warn(`[IPC] Image ${imageId} in database but file not found at ${imagePath}`);
         }
       }
     }
@@ -497,7 +497,7 @@ function handleThumbnailGet(ctx: HandlerContext) {
       console.log(`[IPC] Generated thumbnail for ${imageId}: ${result.path}`);
       return result;
     } catch (error) {
-      console.error(`[IPC] Failed to generate thumbnail for ${imageId}:`, error);
+      ctx.logger.error(`[IPC] Failed to generate thumbnail for ${imageId}`, error instanceof Error ? error : undefined);
       return null;
     }
   };

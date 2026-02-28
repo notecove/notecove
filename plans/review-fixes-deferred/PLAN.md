@@ -1,6 +1,6 @@
 # Review Fixes — Deferred Items Plan
 
-**Overall Progress:** `71%` (Phases 1-5 complete, 2 phases remaining)
+**Overall Progress:** `86%` (Phases 1-6 complete, 1 phase remaining)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -100,14 +100,14 @@ iOS-specific cleanup. LOW-13 first (unblocks cleaner Swift code), then decomposi
 
 ## Phase 6 — Tooling & Infrastructure
 
-**Progress:** `0%` | **Details:** [PLAN-PHASE-6.md](./PLAN-PHASE-6.md)
+**Progress:** `100%` ✅ | **Details:** [PLAN-PHASE-6.md](./PLAN-PHASE-6.md)
 
 Cross-cutting improvements. Commit after this phase.
 
-- [ ] 🟥 **MED-4**: Upgrade `@tiptap/suggestion` in shared to v3
-- [ ] 🟥 **MED-6**: Adopt `AppError`/`ConsoleLogger` in storage managers + IPC handlers (scoped, not codebase-wide)
-- [ ] 🟥 **MED-3**: End-to-end IPC type safety (typed channels — must encode Promise returns, Uint8Array transfers, ref counting, `on<EventName>` patterns per ADR)
-- [ ] 🟥 Update PLAN.md
+- [x] 🟩 **MED-4**: Upgraded `@tiptap/suggestion` 2.11.5 → 3.14.0 (same API surface, matches desktop)
+- [x] 🟩 **MED-6**: Adopted `AppError`/`ConsoleLogger` — Logger interface on storage managers + 64 IPC handler calls, `mainLogger` singleton, structured error context
+- [x] 🟩 **MED-3**: End-to-end IPC type safety — `IPCCommandContract` (32 channels), `IPCEventContract` (11 events), `typedHandle`/`typedInvoke` wrappers, compile-time type test with 6 `@ts-expect-error` assertions
+- [x] 🟩 Update PLAN.md
 
 ## Phase 7 — Cross-Platform Alignment
 

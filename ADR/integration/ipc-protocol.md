@@ -358,6 +358,25 @@ The main process maintains a reference count for each loaded note. Multiple rend
 
 All events are broadcast to all renderer windows. It's the renderer's responsibility to filter events by note/folder ID if needed.
 
+## Type Safety
+
+The IPC contract is defined in `packages/desktop/src/main/ipc/contract.ts` and provides compile-time type safety for channel signatures.
+
+### Key Files
+
+- **`contract.ts`** — `IPCCommandContract` and `IPCEventContract` interfaces mapping channel names to typed params + returns
+- **`typed-ipc.ts`** — `typedHandle()` wrapper for main-process handler registration
+- **`src/preload/typed-invoke.ts`** — `typedInvoke()` wrapper for renderer-side invocations
+- **`__tests__/ipc-contract.typetest.ts`** — Compile-time tests verifying type safety
+
+### Migration Status
+
+Channels are migrated incrementally to the typed contract. The note and folder namespaces are covered. New channels should be added to `IPCCommandContract` or `IPCEventContract` when created.
+
+### Decision: Separate ADR?
+
+No separate ADR warranted — this is an implementation detail of the existing IPC protocol, not an architectural decision. The typed contract enhances the protocol without changing its semantics.
+
 ## Future Enhancements
 
 Planned additions to the IPC protocol:

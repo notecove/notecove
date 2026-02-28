@@ -14,6 +14,19 @@ import { LogReader } from './log-reader.js';
 import { SnapshotReader } from './snapshot-reader.js';
 import type { FileSystemAdapter } from './types.js';
 import type { VectorClock, LogCompressionOptions, SaveUpdateResult } from './storage-types.js';
+import type { Logger } from '../logging/types.js';
+
+/** Minimal console-based logger fallback when no Logger is provided */
+const consoleLogger: Logger = {
+  debug: (msg: string) => console.log(msg),
+  info: (msg: string) => console.log(msg),
+  warn: (msg: string, ctx?: Record<string, unknown>) =>
+    ctx ? console.warn(msg, ctx) : console.warn(msg),
+  error: (msg: string, err?: Error, ctx?: Record<string, unknown>) =>
+    ctx ? console.error(msg, err, ctx) : err ? console.error(msg, err) : console.error(msg),
+  setLevel: () => {},
+  getLevel: () => 'info' as import('../logging/types.js').LogLevel,
+};
 
 /** Parameters for applyLogRecords */
 export interface ApplyLogRecordsParams {
@@ -23,6 +36,7 @@ export interface ApplyLogRecordsParams {
   fs: FileSystemAdapter;
   compressionOptions: LogCompressionOptions | undefined;
   logTag: string;
+  logger?: Logger;
 }
 
 /**
@@ -34,7 +48,8 @@ export interface ApplyLogRecordsParams {
  * from iCloud sync merging files from different instances.
  */
 export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<void> {
-  const { doc, vectorClock, logsDir, fs, compressionOptions, logTag } = params;
+  const { doc, vectorClock, logsDir, fs, compressionOptions, logTag, logger: log = consoleLogger } =
+    params;
   const logFiles = await LogReader.listLogFiles(logsDir, fs);
 
   for (const logFile of logFiles) {
@@ -79,13 +94,14 @@ export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<vo
     } catch (error) {
       const errorMessage = (error as Error).message || '';
       if (errorMessage.includes('Truncated record') || errorMessage.includes('Truncated header')) {
-        console.warn(
-          `[${logTag}] Truncated log file ${logFile.filename} (cloud sync in progress), will retry:`,
-          errorMessage
+        log.warn(
+          `[${logTag}] Truncated log file ${logFile.filename} (cloud sync in progress), will retry: ${errorMessage}`
         );
         throw error;
       }
-      console.warn(`[${logTag}] Error reading log file ${logFile.filename}:`, error);
+      log.warn(`[${logTag}] Error reading log file ${logFile.filename}`, {
+        error: String(error),
+      });
     }
 
     if (maxSequence > startSequence) {
@@ -106,13 +122,14 @@ export interface CreateLogWriterParams {
   fs: FileSystemAdapter;
   compressionOptions: LogCompressionOptions | undefined;
   logTag: string;
+  logger?: Logger;
 }
 
 /**
  * Create a new LogWriter with optional compression rotation callback.
  */
 export function createLogWriter(params: CreateLogWriterParams): LogWriter {
-  const { logsDir, profileId, instanceId, fs, compressionOptions, logTag } = params;
+  const { logsDir, profileId, instanceId, fs, compressionOptions, logTag, logger: log = consoleLogger } = params;
   const compress = compressionOptions?.compress;
 
   return new LogWriter(
@@ -130,9 +147,11 @@ export function createLogWriter(params: CreateLogWriterParams): LogWriter {
                 const compressedPath = oldFilePath + '.zst';
                 await fs.writeFile(compressedPath, compressed);
                 await fs.deleteFile(oldFilePath);
-                console.log(`[${logTag}] Compressed ${oldFilePath} -> ${compressedPath}`);
+                log.info(`[${logTag}] Compressed ${oldFilePath} -> ${compressedPath}`);
               } catch (error) {
-                console.warn(`[${logTag}] Failed to compress ${oldFilePath}:`, error);
+                log.warn(`[${logTag}] Failed to compress ${oldFilePath}`, {
+                  error: String(error),
+                });
               }
             }
           },
@@ -170,8 +189,9 @@ export async function loadFromDisk(params: {
   fs: FileSystemAdapter;
   compressionOptions: LogCompressionOptions | undefined;
   logTag: string;
+  logger?: Logger;
 }): Promise<{ doc: Y.Doc; vectorClock: VectorClock }> {
-  const { snapshotsDir, logsDir, fs, compressionOptions, logTag } = params;
+  const { snapshotsDir, logsDir, fs, compressionOptions, logTag, logger } = params;
   const doc = new Y.Doc();
   const vectorClock: VectorClock = {};
 
@@ -198,6 +218,7 @@ export async function loadFromDisk(params: {
     fs,
     compressionOptions,
     logTag,
+    ...(logger ? { logger } : {}),
   });
 
   return { doc, vectorClock };
@@ -214,15 +235,23 @@ export async function loadFromCache(params: {
   fs: FileSystemAdapter;
   compressionOptions: LogCompressionOptions | undefined;
   logTag: string;
+  logger?: Logger;
 }): Promise<{ doc: Y.Doc; vectorClock: VectorClock }> {
-  const { cachedDocumentState, cachedVectorClockJson, logsDir, fs, compressionOptions, logTag } =
-    params;
+  const {
+    cachedDocumentState,
+    cachedVectorClockJson,
+    logsDir,
+    fs,
+    compressionOptions,
+    logTag,
+    logger: log = consoleLogger,
+  } = params;
   const doc = new Y.Doc();
   let vectorClock: VectorClock;
   try {
     vectorClock = JSON.parse(cachedVectorClockJson) as VectorClock;
   } catch {
-    console.warn(`[${logTag}] Failed to parse cached vector clock, starting fresh`);
+    log.warn(`[${logTag}] Failed to parse cached vector clock, starting fresh`);
     vectorClock = {};
   }
 
@@ -235,6 +264,7 @@ export async function loadFromCache(params: {
     fs,
     compressionOptions,
     logTag,
+    logger: log,
   });
 
   return { doc, vectorClock };

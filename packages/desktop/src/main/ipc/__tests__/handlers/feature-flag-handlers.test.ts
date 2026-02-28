@@ -58,6 +58,7 @@ describe('Feature Flag Handlers', () => {
       storageManager: {} as any,
       diagnosticsManager: {} as any,
       backupManager: {} as any,
+      logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn(), setLevel: jest.fn(), getLevel: jest.fn() } as any,
       profileId: 'test-profile',
       discoverImageAcrossSDs: jest.fn() as any,
     };

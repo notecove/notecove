@@ -165,7 +165,7 @@ export class IPCHandlers {
   } | null> {
     // Validate imageId format for security
     if (!isValidImageId(imageId)) {
-      console.warn(`[Image] Invalid imageId format rejected: ${imageId}`);
+      this.ctx.logger.warn(`[Image] Invalid imageId format rejected: ${imageId}`);
       return null;
     }
 
@@ -205,7 +205,7 @@ export class IPCHandlers {
       const imageStorage = new ImageStorage(fsAdapter, sdStructure);
       const result: DiscoveredImage | null = await imageStorage.discoverImageOnDisk(imageId);
       if (result) {
-        console.warn(`[Image] Found image ${imageId} in SD ${sd.id} instead of ${primarySdId}`);
+        this.ctx.logger.warn(`[Image] Found image ${imageId} in SD ${sd.id} instead of ${primarySdId}`);
         return {
           sdId: sd.id,
           sdPath: sd.path,

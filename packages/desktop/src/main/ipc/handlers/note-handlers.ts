@@ -238,7 +238,7 @@ function handleApplyUpdate(ctx: HandlerContext) {
         }
       }
     } catch (err) {
-      console.error(`[IPC] Failed to sync CRDT metadata to SQLite for note ${noteId}:`, err);
+      ctx.logger.error(`[IPC] Failed to sync CRDT metadata to SQLite for note ${noteId}`, err instanceof Error ? err : undefined);
     }
 
     // Reindex tags after applying update
@@ -274,10 +274,7 @@ function handleApplyUpdate(ctx: HandlerContext) {
         }
       }
     } catch (err) {
-      console.error(
-        `[IPC] Failed to reindex tags/links after CRDT update for note ${noteId}:`,
-        err
-      );
+      ctx.logger.error(`[IPC] Failed to reindex tags/links after CRDT update for note ${noteId}`, err instanceof Error ? err : undefined);
     }
 
     // Broadcast update to all other windows
@@ -334,7 +331,7 @@ function handleCreateNote(ctx: HandlerContext) {
         listPosition: null,
       });
     } else {
-      console.error(`[Note] Failed to get NoteDoc for ${noteId} after loading`);
+      ctx.logger.error(`[Note] Failed to get NoteDoc for ${noteId} after loading`);
     }
 
     if (initialContent) {
@@ -387,7 +384,7 @@ function handleDeleteNote(ctx: HandlerContext) {
           loadedNoteDoc.updateMetadata({ pinned: false, modified: now });
         }
       } else {
-        console.error(`[Note] Failed to load NoteDoc for ${noteId}`);
+        ctx.logger.error(`[Note] Failed to load NoteDoc for ${noteId}`);
       }
     }
 
@@ -425,7 +422,7 @@ function handleRestoreNote(ctx: HandlerContext) {
       if (loadedNoteDoc) {
         loadedNoteDoc.markRestored();
       } else {
-        console.error(`[Note] Failed to load NoteDoc for ${noteId}`);
+        ctx.logger.error(`[Note] Failed to load NoteDoc for ${noteId}`);
       }
     }
 
@@ -666,7 +663,7 @@ function handleEmptyTrash(ctx: HandlerContext) {
         await permanentlyDeleteNote(ctx, item.id, true); // Skip deleted check since we know they're deleted
         deletedCount++;
       } catch (err) {
-        console.error(`[EmptyTrash] Failed to permanently delete item ${item.id}:`, err);
+        ctx.logger.error(`[EmptyTrash] Failed to permanently delete item ${item.id}`, err instanceof Error ? err : undefined);
         // Continue with other items even if one fails
       }
     }

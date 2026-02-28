@@ -220,7 +220,7 @@ function handleSearchNotesForAutocomplete(ctx: HandlerContext) {
               folderPath = folder.name;
             }
           } catch (err) {
-            console.error(`Failed to get folder path for note ${note.id}:`, err);
+            ctx.logger.error(`Failed to get folder path for note ${note.id}`, err instanceof Error ? err : undefined);
           }
         }
 
@@ -252,7 +252,7 @@ function handleGetHeadingsForNote(ctx: HandlerContext) {
       await crdtManager.loadNote(noteId);
       const loadedDoc = crdtManager.getNoteDoc(noteId);
       if (!loadedDoc) {
-        console.warn(`[IPC] Note ${noteId} not found for heading extraction`);
+        ctx.logger.warn(`[IPC] Note ${noteId} not found for heading extraction`);
         return [];
       }
       return loadedDoc.getHeadings();
@@ -367,7 +367,7 @@ function handleGetMentionUsers(ctx: HandlerContext) {
         }
       }
     } catch (error) {
-      console.error('[IPC] Failed to get profile presences for mentions:', error);
+      ctx.logger.error('[IPC] Failed to get profile presences for mentions', error instanceof Error ? error : undefined);
       // Return what we have (at least current user)
     }
 

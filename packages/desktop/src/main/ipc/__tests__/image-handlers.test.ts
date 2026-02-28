@@ -415,6 +415,7 @@ describe('IPCHandlers - Image Operations', () => {
       storageManager: mockAppendLogManager as never,
       diagnosticsManager: mockDiagnosticsManager as never,
       backupManager: mockBackupManager as never,
+      logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn(), setLevel: jest.fn(), getLevel: jest.fn() } as never,
       profileId: 'test-profile-id',
     });
   });
