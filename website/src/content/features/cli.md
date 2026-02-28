@@ -48,6 +48,71 @@ notecove --version
 
 You should see the version number matching your NoteCove desktop app.
 
+## Authentication & Access Control
+
+The CLI uses a per-directory authentication model. Before using commands, you must initialize access for each directory where you want to use the CLI.
+
+### Initializing Access
+
+```bash
+# Basic: single project access (tasks only)
+notecove init --profile <profile-id> --project MYPROJ
+
+# Multiple projects
+notecove init --profile <profile-id> --project PROJ1 --project PROJ2
+
+# All projects
+notecove init --profile <profile-id> --all-projects
+
+# With notes access (SD-scoped to your project)
+notecove init --profile <profile-id> --project MYPROJ --notes
+
+# With folder-scoped notes access (by path or ID)
+notecove init --profile <profile-id> --project MYPROJ --notes --folder "Documents"
+notecove init --profile <profile-id> --project MYPROJ --notes --folder "Work/Projects"
+
+# Disambiguate when folder exists in multiple SDs (prefix with /sdname/)
+notecove init --profile <profile-id> --project MYPROJ --notes --folder "/My SD/Documents"
+
+# Full access to all notes across all SDs
+notecove init --profile <profile-id> --all-projects --all-notes
+```
+
+When you run `init`, the desktop app will show an approval dialog describing exactly what access is being requested. Access is only granted after approval.
+
+### Access Scoping
+
+The CLI enforces server-side access scoping. You only see and can modify resources within your authorized scope:
+
+| Scope        | What It Controls                                     |
+| ------------ | ---------------------------------------------------- |
+| **Projects** | Which task projects you can access                   |
+| **Notes**    | Whether you can access notes at all (off by default) |
+| **SDs**      | Which storage directories your notes access covers   |
+| **Folders**  | Optionally restrict notes to specific folders        |
+
+### Multi-Project Usage
+
+When authorized for multiple projects, task commands require the `--project` flag:
+
+```bash
+# Single-project auth: --project is optional
+notecove task list
+
+# Multi-project auth: --project is required
+notecove task list --project MYPROJ
+notecove task create "New task" --project MYPROJ
+notecove task show MYPROJ-42 --project MYPROJ
+```
+
+### Checking Your Configuration
+
+```bash
+notecove debug
+```
+
+This shows your current scope, connection status, and authentication details.
+
 ## Available Commands
 
 ### Notes
@@ -171,71 +236,6 @@ notecove project list
 notecove add "Quick thought to capture"
 echo "Piped content" | notecove add
 ```
-
-## Authentication & Access Control
-
-The CLI uses a per-directory authentication model. Before using commands, you must initialize access for each directory where you want to use the CLI.
-
-### Initializing Access
-
-```bash
-# Basic: single project access (tasks only)
-notecove init --profile <profile-id> --project MYPROJ
-
-# Multiple projects
-notecove init --profile <profile-id> --project PROJ1 --project PROJ2
-
-# All projects
-notecove init --profile <profile-id> --all-projects
-
-# With notes access (SD-scoped to your project)
-notecove init --profile <profile-id> --project MYPROJ --notes
-
-# With folder-scoped notes access (by path or ID)
-notecove init --profile <profile-id> --project MYPROJ --notes --folder "Documents"
-notecove init --profile <profile-id> --project MYPROJ --notes --folder "Work/Projects"
-
-# Disambiguate when folder exists in multiple SDs (prefix with /sdname/)
-notecove init --profile <profile-id> --project MYPROJ --notes --folder "/My SD/Documents"
-
-# Full access to all notes across all SDs
-notecove init --profile <profile-id> --all-projects --all-notes
-```
-
-When you run `init`, the desktop app will show an approval dialog describing exactly what access is being requested. Access is only granted after approval.
-
-### Access Scoping
-
-The CLI enforces server-side access scoping. You only see and can modify resources within your authorized scope:
-
-| Scope        | What It Controls                                     |
-| ------------ | ---------------------------------------------------- |
-| **Projects** | Which task projects you can access                   |
-| **Notes**    | Whether you can access notes at all (off by default) |
-| **SDs**      | Which storage directories your notes access covers   |
-| **Folders**  | Optionally restrict notes to specific folders        |
-
-### Multi-Project Usage
-
-When authorized for multiple projects, task commands require the `--project` flag:
-
-```bash
-# Single-project auth: --project is optional
-notecove task list
-
-# Multi-project auth: --project is required
-notecove task list --project MYPROJ
-notecove task create "New task" --project MYPROJ
-notecove task show MYPROJ-42 --project MYPROJ
-```
-
-### Checking Your Configuration
-
-```bash
-notecove debug
-```
-
-This shows your current scope, connection status, and authentication details.
 
 ## Configuration
 

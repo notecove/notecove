@@ -129,7 +129,7 @@ After creation, you can modify some profile settings:
 
 Profiles store notes in a designated folder:
 
-```
+```text
 ~/Documents/NoteCove/           # Default for Local/Paranoid
 ~/Library/Mobile Documents/     # iCloud
 ~/Dropbox/                       # Dropbox
@@ -141,7 +141,7 @@ Profiles store notes in a designated folder:
 
 Profile configuration is stored in:
 
-```
+```text
 ~/Library/Application Support/NoteCove/profiles.json
 ```
 

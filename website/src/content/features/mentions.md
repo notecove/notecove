@@ -203,24 +203,6 @@ When mentioning others:
 
 ## Technical Details
 
-### Profile Format
-
-Profile presence files are JSON:
-
-```json
-{
-  "profileId": "a1b2c3d4...",
-  "instanceId": "e5f6g7h8...",
-  "profileName": "Alice Smith",
-  "user": "alice",
-  "username": "alice",
-  "hostname": "Alices-MacBook-Pro",
-  "platform": "darwin",
-  "appVersion": "0.3.0",
-  "lastUpdated": 1738087200000
-}
-```
-
 ### CRDT Sync
 
 Like all NoteCove features, mentions use CRDTs:
@@ -228,10 +210,6 @@ Like all NoteCove features, mentions use CRDTs:
 - **Conflict-free**: Multiple users can add mentions simultaneously
 - **Offline support**: Add mentions offline, sync later
 - **Guaranteed consistency**: All devices see the same mentions
-
-### UUID Normalization
-
-Profile IDs are normalized to compact format (hyphens removed) for consistent lookups across platforms.
 
 ## Troubleshooting
 

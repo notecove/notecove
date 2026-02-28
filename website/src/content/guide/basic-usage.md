@@ -155,6 +155,38 @@ NoteCove uses CRDTs to merge changes from multiple devices:
 - Changes merge automatically without conflicts
 - Works offline - syncs when connection is restored
 
+## Tasks
+
+NoteCove includes full task management alongside your notes.
+
+### Creating Tasks
+
+- **From toolbar**: Click the task button in the editor toolbar
+- **From note**: Type `[] ` at the start of a line for inline task checkboxes
+- **From CLI**: `notecove task create "Task title" --project MYPROJ`
+
+### Task Links
+
+Reference tasks directly in your notes:
+
+- Type `[[` and search for a task by its ID or title (e.g., `PROJ-42`)
+- Task links appear as clickable chips showing the task ID, title, and current status
+- Click a task link to open the task details panel
+- Task status updates are reflected in real-time wherever the task is linked
+
+This makes it easy to connect notes and tasks — reference a task in meeting notes, link related tasks from a project brief, or embed task status in a progress report.
+
+### Projects & Kanban
+
+Tasks are organized into projects with customizable workflows:
+
+- Each project has a prefix (e.g., `PROJ`) and tasks get sequential IDs (`PROJ-1`, `PROJ-2`, etc.)
+- Define custom workflow states (e.g., "Backlog", "In Progress", "Review", "Done")
+- View tasks as a kanban board by opening a project window
+- Tasks support priorities, parent-child relationships, and blocking dependencies
+
+[Learn more about tasks & projects →](/docs/features/tasks-projects)
+
 ## Tips & Tricks
 
 ### Multi-Window Support

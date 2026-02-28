@@ -74,31 +74,6 @@ sync-folder/
 
 NoteCove will automatically detect existing sync data and download all notes.
 
-### Sync Status
-
-Monitor sync status in the status bar:
-
-- **Synced**: All changes uploaded and downloaded
-- **Syncing**: Changes are being processed
-- **Error**: Problem with sync (see activity log)
-
-## Conflict Resolution
-
-NoteCove uses CRDTs (Conflict-free Replicated Data Types) to handle conflicts automatically:
-
-- **Simultaneous edits**: Merges changes from all devices
-- **No "last write wins"**: All edits are preserved
-- **No conflict dialogs**: Everything merges automatically
-
-### How CRDTs Work
-
-When you edit a note on multiple devices:
-
-1. Each device records its changes as CRDT operations
-2. Changes sync via your cloud storage
-3. Each device applies operations in causal order
-4. Result is mathematically guaranteed to converge
-
 ## Troubleshooting
 
 ### Sync Not Working
@@ -110,14 +85,6 @@ When you edit a note on multiple devices:
 3. Internet connection is active
 4. Check Tools → Advanced → Sync Status for diagnostics
 
-### Duplicate Notes
-
-If you see duplicate notes:
-
-1. This shouldn't happen with CRDTs, but if it does:
-2. Check that all devices are using the same sync folder
-3. Verify all devices point to the same storage directory in Settings
-
 ### Slow Sync
 
 **Optimize:**
@@ -125,6 +92,7 @@ If you see duplicate notes:
 - Ensure cloud storage app isn't rate-limited
 - Check network bandwidth
 - Check your cloud storage isn't paused or quota-limited
+- On iCloud drive, check that the sync folder has Keep Downloaded set byt right clicking or long pressing the folder and it will show if Keep Downloaded is on or off. On ensures quicker syncing
 
 ### Reload Note from CRDT Logs
 
@@ -135,26 +103,6 @@ If a note isn't syncing correctly, you can reload it from the CRDT logs:
 3. NoteCove will rebuild the note state from the sync data
 
 ## Advanced Configuration
-
-### Sync Frequency
-
-(Coming soon)
-
-Adjust how often NoteCove checks for new updates:
-
-- Real-time (default): Check every few seconds
-- Balanced: Check every 30 seconds
-- Conservative: Check every few minutes
-
-### Selective Sync
-
-(Coming soon)
-
-Choose which folders to sync on each device:
-
-- Sync all folders (default)
-- Sync specific folders only
-- Exclude folders from sync
 
 ## Privacy & Security
 

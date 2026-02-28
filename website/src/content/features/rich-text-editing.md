@@ -146,6 +146,22 @@ Add images to enhance your notes:
 - Images are stored locally alongside your notes
 - Automatic deduplication saves storage space
 
+### File Attachments
+
+Embed files directly in your notes:
+
+- **Videos**: MP4, WebM, MOV — plays inline with native video controls
+- **PDFs**: Embedded with a viewer for quick reference
+- **Other files**: Any file type can be attached and downloaded later
+
+**Adding Attachments:**
+
+- Drag and drop files into the editor
+- Paste from clipboard
+- Use the attach button in the toolbar
+
+All attachments are stored locally in your storage directory alongside your notes and sync across devices.
+
 ## Markdown Support
 
 NoteCove supports markdown-style shortcuts for fast typing:

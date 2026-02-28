@@ -112,45 +112,16 @@ Choose what to sync on each device:
 - Sync specific folders only
 - Exclude large folders on mobile
 
-## Sync Status
-
-### Status Indicator
-
-Monitor sync status in the app:
-
-- **Green dot**: Synced and up to date
-- **Yellow dot**: Syncing in progress
-- **Red dot**: Sync error (check activity log)
-
-### Activity Log
-
-View detailed sync activity:
-
-1. Help → View Activity Log
-2. See all sync operations
-3. Filter by type (send/receive)
-4. Export logs for debugging
-
-### Sync Statistics
-
-(Coming soon)
-
-Track sync performance:
-
-- Updates sent/received
-- Sync latency
-- Storage used
-- Error rate
-
 ## Offline Capabilities
 
 ### What Works Offline
 
 Everything works without internet:
 
-✅ Create and edit notes
+✅ Create and edit notes and tasks
 ✅ Rich text formatting
 ✅ Organize folders
+✅ Kanban boards
 ✅ Search notes (FTS5)
 ✅ Multi-window support
 ✅ Keyboard shortcuts
@@ -175,7 +146,6 @@ NoteCove works with popular cloud storage:
 **Dropbox:**
 
 - Fast sync
-- Good conflict handling
 - Cross-platform support
 
 **Google Drive:**
@@ -191,85 +161,6 @@ NoteCove works with popular cloud storage:
 - Great for Apple-only users
 
 [Learn more about configuring sync →](/guide/sync-configuration)
-
-### Local Network Sync
-
-(Coming soon)
-
-Sync directly between devices on same network:
-
-- Faster than cloud sync
-- No internet required
-- Peer-to-peer CRDT sync
-- Falls back to cloud sync
-
-### USB Sync
-
-(Coming soon)
-
-Sync via USB drive for air-gapped environments:
-
-- Copy sync folder to USB
-- Import updates on other device
-- No internet required
-- Perfect for high-security environments
-
-## Advanced Sync
-
-### Sync Algorithms
-
-NoteCove uses efficient sync algorithms:
-
-**Change Detection:**
-
-- File system watching for new updates
-- Periodic polling as fallback
-- SHA-256 hashing to detect changes
-
-**Update Processing:**
-
-- Sequential processing by timestamp
-- Batch processing for performance
-- Duplicate detection and deduplication
-
-**Error Handling:**
-
-- Automatic retry with exponential backoff
-- Conflict detection and logging
-- Manual recovery tools
-
-### Sync Data Format
-
-Sync data stored as JSON files:
-
-```json
-{
-  "noteId": "note-123",
-  "timestamp": 1234567890,
-  "update": "<binary CRDT update>",
-  "checksum": "sha256..."
-}
-```
-
-### Performance Optimization
-
-**Incremental Sync:**
-
-- Only changed data syncs
-- No full database transfers
-- Efficient bandwidth usage
-
-**Compression:**
-
-- CRDT updates compressed
-- Reduces storage and bandwidth
-- Transparent to users
-
-**Deduplication:**
-
-- Identical updates detected
-- Prevents redundant processing
-- Saves storage space
 
 ## Troubleshooting
 
@@ -291,6 +182,11 @@ Sync data stored as JSON files:
 - Close unused devices
 - Check network speed
 
+On iCloud:
+
+- On Mac, right click the folder and select "Keep Downloaded"
+- On iOS, long press on the folder and select "Keep Downloaded"
+
 ### Sync Conflicts
 
 **Note:** CRDTs should prevent conflicts, but if you see issues:
@@ -300,34 +196,18 @@ Sync data stored as JSON files:
 3. Check activity log for errors
 4. Contact support with logs
 
-### Reset Sync
-
-**Last resort** - re-downloads all notes:
-
-1. File → Preferences → Sync
-2. "Reset Sync State"
-3. Confirm
-4. NoteCove rebuilds from sync data
-
-[Learn more troubleshooting →](/guide/sync-configuration#troubleshooting)
-
 ## Best Practices
 
 ### Sync Setup
 
 **Do:**
 
-- Use same cloud provider on all devices
-- Test sync with a few notes first
-- Monitor activity log initially
 - Keep cloud storage app updated
 
 **Don't:**
 
-- Use multiple cloud providers simultaneously
 - Delete sync folder manually
 - Edit sync data files directly
-- Share sync folder with other users
 
 ### Backup
 
@@ -345,28 +225,6 @@ Protect your synced data:
 2. **2FA**: Enable two-factor auth on cloud account
 3. **Local encryption**: Use FileVault (Mac) or BitLocker (Windows)
 4. **Access control**: Don't share sync folder publicly
-
-## Future Enhancements
-
-### Planned Features
-
-**End-to-End Encryption:**
-
-- Encrypt sync data before cloud upload
-- Only you can decrypt your notes
-- Zero-knowledge architecture
-
-**P2P Sync:**
-
-- Direct device-to-device sync
-- No cloud storage required
-- WebRTC or local network
-
-**Git-Based Sync:**
-
-- Use Git for version control
-- Full history and branching
-- Self-hosted Git servers
 
 ## Next Steps
 
