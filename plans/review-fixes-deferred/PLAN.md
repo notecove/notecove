@@ -1,6 +1,6 @@
 # Review Fixes — Deferred Items Plan
 
-**Overall Progress:** `93%` (Phases 1-6 complete, Phase 7 ARCH-6 complete, ARCH-5 remaining)
+**Overall Progress:** `98%` (Phases 1-7 complete, minor docs remaining)
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 **Questions:** [QUESTIONS-1.md](./QUESTIONS-1.md)
@@ -111,12 +111,12 @@ Cross-cutting improvements. Commit after this phase.
 
 ## Phase 7 — Cross-Platform Alignment
 
-**Progress:** `50%` | **Details:** [PLAN-PHASE-7.md](./PLAN-PHASE-7.md)
+**Progress:** `95%` | **Details:** [PLAN-PHASE-7.md](./PLAN-PHASE-7.md)
 
 Biggest design work — done last after codebase is cleaner. Separate commits per item.
 
 - [x] 🟩 **ARCH-6**: Field propagation codegen — Created `field-registry.ts` with `NOTE_METADATA_FIELDS` array driving `getMetadata()`, `updateMetadata()`, `initializeNote()` automatically. Reduced field addition from ~12+ touch points to 2-5.
-- [ ] 🟥 **ARCH-5**: Unify iOS/desktop schemas (iOS v14 → v26, shared SQL generation)
+- [x] 🟩 **ARCH-5**: Unify iOS/desktop schemas — Migrations v15-v19 (11 missing tables, kanban renames, tasks PK id→note_id, order→sort_order, UNIQUE constraint). Updated 25 source/test files.
 - [x] 🟩 Update PLAN.md
 
 ## Design Compliance Audit
