@@ -305,7 +305,7 @@ describe('NoteMetadata Field Registry', () => {
           typeId: 'type-1',
           color: '#00ff00',
           parentTaskId: 'parent-1' as UUID,
-          boardPositions: { 'b1': { columnId: 'c1', position: 100 } },
+          boardPositions: { b1: { columnId: 'c1', position: 100 } },
           listPosition: 'bbb',
           modified: 3000,
         });
@@ -320,7 +320,7 @@ describe('NoteMetadata Field Registry', () => {
       expect(result.typeId).toBe('type-1');
       expect(result.color).toBe('#00ff00');
       expect(result.parentTaskId).toBe('parent-1');
-      expect(result.boardPositions).toEqual({ 'b1': { columnId: 'c1', position: 100 } });
+      expect(result.boardPositions).toEqual({ b1: { columnId: 'c1', position: 100 } });
       expect(result.listPosition).toBe('bbb');
       expect(result.modified).toBe(3000);
 

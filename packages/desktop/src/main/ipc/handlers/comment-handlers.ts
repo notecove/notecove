@@ -110,7 +110,10 @@ function handleAddCommentThread(ctx: HandlerContext) {
 
       return { success: true, threadId };
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to add comment thread', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to add comment thread',
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -162,7 +165,10 @@ function handleUpdateCommentThread(ctx: HandlerContext) {
 
       return { success: true };
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to update comment thread', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to update comment thread',
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -197,7 +203,10 @@ function handleDeleteCommentThread(ctx: HandlerContext) {
 
       return { success: true };
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to delete comment thread', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to delete comment thread',
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -244,7 +253,10 @@ function handleAddCommentReply(ctx: HandlerContext) {
 
       return { success: true, replyId };
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to add comment reply', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to add comment reply',
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -292,7 +304,10 @@ function handleUpdateCommentReply(ctx: HandlerContext) {
 
       return { success: true };
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to update comment reply', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to update comment reply',
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -326,7 +341,10 @@ function handleDeleteCommentReply(ctx: HandlerContext) {
 
       return { success: true };
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to delete comment reply', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to delete comment reply',
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -424,7 +442,10 @@ function handleAddCommentReaction(ctx: HandlerContext) {
 
       return { success: true, reactionId };
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to add comment reaction', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to add comment reaction',
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -458,7 +479,10 @@ function handleRemoveCommentReaction(ctx: HandlerContext) {
 
       return { success: true };
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to remove comment reaction', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to remove comment reaction',
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',

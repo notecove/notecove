@@ -577,7 +577,10 @@ function handleMediaPickAndSaveForNote(
 
         console.log(`[Media] Picked and saved for note: ${mediaRef}`);
       } catch (err) {
-        ctx.logger.error(`[Media] Failed to save picked file ${filePath}`, err instanceof Error ? err : undefined);
+        ctx.logger.error(
+          `[Media] Failed to save picked file ${filePath}`,
+          err instanceof Error ? err : undefined
+        );
       }
     }
 
@@ -658,7 +661,10 @@ function handleMediaPickAndSaveForTask(
 
         console.log(`[Media] Picked and saved for task: ${mediaRef}`);
       } catch (err) {
-        ctx.logger.error(`[Media] Failed to save picked file ${filePath}`, err instanceof Error ? err : undefined);
+        ctx.logger.error(
+          `[Media] Failed to save picked file ${filePath}`,
+          err instanceof Error ? err : undefined
+        );
       }
     }
 

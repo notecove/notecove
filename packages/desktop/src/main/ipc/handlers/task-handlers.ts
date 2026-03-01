@@ -337,7 +337,10 @@ function handleUpdateTask(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully for ${taskId.substring(0, 8)}`);
     } catch (error) {
-      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[Task] CRDT save failed for ${taskId.substring(0, 8)}`,
+        error instanceof Error ? error : undefined
+      );
       // Note: We don't rollback SQL here because the CRDT update is in memory
       // and will be lost when we unload. The SQL update is the source of truth
       // until CRDT save succeeds.
@@ -384,7 +387,10 @@ function handleDeleteTask(ctx: HandlerContext) {
       }
       await crdtManager.unloadNote(taskId);
     } catch (error) {
-      ctx.logger.error(`[Task] Failed to update CRDT for task deletion ${taskId}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[Task] Failed to update CRDT for task deletion ${taskId}`,
+        error instanceof Error ? error : undefined
+      );
       // Continue with local deletion even if CRDT update fails
     }
 
@@ -568,7 +574,10 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
 
       await crdtManager.unloadNote(taskId);
     } catch (error) {
-      ctx.logger.error(`[Task] Failed to update CRDT for moveToProject ${taskId}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[Task] Failed to update CRDT for moveToProject ${taskId}`,
+        error instanceof Error ? error : undefined
+      );
       // SQL already updated, CRDT will catch up on next sync
     }
 
@@ -711,7 +720,10 @@ function handleEmptyTaskTrash(ctx: HandlerContext) {
         await permanentlyDeleteTask(ctx, task.id, true); // Skip deleted check since we know they're deleted
         deletedCount++;
       } catch (err) {
-        ctx.logger.error(`[EmptyTaskTrash] Failed to permanently delete task ${task.id}`, err instanceof Error ? err : undefined);
+        ctx.logger.error(
+          `[EmptyTaskTrash] Failed to permanently delete task ${task.id}`,
+          err instanceof Error ? err : undefined
+        );
         // Continue with other tasks even if one fails
       }
     }
@@ -916,7 +928,10 @@ function handleAddBlocker(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully`);
     } catch (error) {
-      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[Task] CRDT save failed for ${taskId.substring(0, 8)}`,
+        error instanceof Error ? error : undefined
+      );
       throw new Error(
         `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -975,7 +990,10 @@ function handleRemoveBlocker(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully`);
     } catch (error) {
-      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[Task] CRDT save failed for ${taskId.substring(0, 8)}`,
+        error instanceof Error ? error : undefined
+      );
       throw new Error(
         `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -1052,7 +1070,10 @@ function handleAddDiscoveredFrom(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully`);
     } catch (error) {
-      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[Task] CRDT save failed for ${taskId.substring(0, 8)}`,
+        error instanceof Error ? error : undefined
+      );
       throw new Error(
         `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -1102,7 +1123,10 @@ function handleRemoveDiscoveredFrom(ctx: HandlerContext) {
       await crdtManager.unloadNote(taskId);
       console.log(`[Task] CRDT update saved successfully`);
     } catch (error) {
-      ctx.logger.error(`[Task] CRDT save failed for ${taskId.substring(0, 8)}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[Task] CRDT save failed for ${taskId.substring(0, 8)}`,
+        error instanceof Error ? error : undefined
+      );
       throw new Error(
         `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
       );

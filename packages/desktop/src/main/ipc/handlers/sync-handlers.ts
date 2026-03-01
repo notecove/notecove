@@ -169,7 +169,10 @@ function handleExportSyncDiagnostics(ctx: HandlerContext) {
 
       return { success: true, filePath };
     } catch (err) {
-      ctx.logger.error('[IPCHandlers] Failed to export sync diagnostics', err instanceof Error ? err : undefined);
+      ctx.logger.error(
+        '[IPCHandlers] Failed to export sync diagnostics',
+        err instanceof Error ? err : undefined
+      );
       return { success: false, error: err instanceof Error ? err.message : 'Unknown error' };
     }
   };

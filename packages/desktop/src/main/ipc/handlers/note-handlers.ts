@@ -238,7 +238,10 @@ function handleApplyUpdate(ctx: HandlerContext) {
         }
       }
     } catch (err) {
-      ctx.logger.error(`[IPC] Failed to sync CRDT metadata to SQLite for note ${noteId}`, err instanceof Error ? err : undefined);
+      ctx.logger.error(
+        `[IPC] Failed to sync CRDT metadata to SQLite for note ${noteId}`,
+        err instanceof Error ? err : undefined
+      );
     }
 
     // Reindex tags after applying update
@@ -274,7 +277,10 @@ function handleApplyUpdate(ctx: HandlerContext) {
         }
       }
     } catch (err) {
-      ctx.logger.error(`[IPC] Failed to reindex tags/links after CRDT update for note ${noteId}`, err instanceof Error ? err : undefined);
+      ctx.logger.error(
+        `[IPC] Failed to reindex tags/links after CRDT update for note ${noteId}`,
+        err instanceof Error ? err : undefined
+      );
     }
 
     // Broadcast update to all other windows
@@ -663,7 +669,10 @@ function handleEmptyTrash(ctx: HandlerContext) {
         await permanentlyDeleteNote(ctx, item.id, true); // Skip deleted check since we know they're deleted
         deletedCount++;
       } catch (err) {
-        ctx.logger.error(`[EmptyTrash] Failed to permanently delete item ${item.id}`, err instanceof Error ? err : undefined);
+        ctx.logger.error(
+          `[EmptyTrash] Failed to permanently delete item ${item.id}`,
+          err instanceof Error ? err : undefined
+        );
         // Continue with other items even if one fails
       }
     }

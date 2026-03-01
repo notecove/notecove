@@ -205,7 +205,9 @@ export class IPCHandlers {
       const imageStorage = new ImageStorage(fsAdapter, sdStructure);
       const result: DiscoveredImage | null = await imageStorage.discoverImageOnDisk(imageId);
       if (result) {
-        this.ctx.logger.warn(`[Image] Found image ${imageId} in SD ${sd.id} instead of ${primarySdId}`);
+        this.ctx.logger.warn(
+          `[Image] Found image ${imageId} in SD ${sd.id} instead of ${primarySdId}`
+        );
         return {
           sdId: sd.id,
           sdPath: sd.path,

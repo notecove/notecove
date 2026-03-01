@@ -220,7 +220,10 @@ function handleSearchNotesForAutocomplete(ctx: HandlerContext) {
               folderPath = folder.name;
             }
           } catch (err) {
-            ctx.logger.error(`Failed to get folder path for note ${note.id}`, err instanceof Error ? err : undefined);
+            ctx.logger.error(
+              `Failed to get folder path for note ${note.id}`,
+              err instanceof Error ? err : undefined
+            );
           }
         }
 
@@ -367,7 +370,10 @@ function handleGetMentionUsers(ctx: HandlerContext) {
         }
       }
     } catch (error) {
-      ctx.logger.error('[IPC] Failed to get profile presences for mentions', error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        '[IPC] Failed to get profile presences for mentions',
+        error instanceof Error ? error : undefined
+      );
       // Return what we have (at least current user)
     }
 

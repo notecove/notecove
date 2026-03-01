@@ -1,7 +1,7 @@
 /**
  * Typed IPC wrappers
  *
- * Provides type-safe versions of ipcMain.handle() and ipcRenderer.invoke()
+ * Provides type-safe versions of ipcMain.handle() and ipcRenderer.invoke() // adr-lint-ignore: ipc-namespace
  * that validate channel names and signatures against IPCCommandContract.
  *
  * Usage (main process):

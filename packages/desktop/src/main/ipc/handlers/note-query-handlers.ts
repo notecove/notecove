@@ -190,7 +190,10 @@ function handleCreateSnapshot(ctx: HandlerContext) {
       console.log(`[IPC] Manual snapshot created for note ${noteId}`);
       return { success: true, filename: 'db-snapshot' };
     } catch (error) {
-      ctx.logger.error(`[IPC] Failed to create snapshot for note ${noteId}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[IPC] Failed to create snapshot for note ${noteId}`,
+        error instanceof Error ? error : undefined
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : String(error),
@@ -409,7 +412,10 @@ function handleGetNoteInfo(ctx: HandlerContext) {
               .digest('hex')
               .substring(0, 16);
           } catch (err) {
-            ctx.logger.error('[NoteInfo] Failed to parse document state from sync cache', err instanceof Error ? err : undefined);
+            ctx.logger.error(
+              '[NoteInfo] Failed to parse document state from sync cache',
+              err instanceof Error ? err : undefined
+            );
           }
         }
       } else {
@@ -439,7 +445,10 @@ function handleGetNoteInfo(ctx: HandlerContext) {
 
           loadResult.doc.destroy();
         } catch (err) {
-          ctx.logger.error(`[NoteInfo] Failed to load note ${noteId} from disk`, err instanceof Error ? err : undefined);
+          ctx.logger.error(
+            `[NoteInfo] Failed to load note ${noteId} from disk`,
+            err instanceof Error ? err : undefined
+          );
           // Leave vectorClock as empty - the load failed so we have no reliable source
         }
       }

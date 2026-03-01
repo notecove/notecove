@@ -48,8 +48,15 @@ export interface ApplyLogRecordsParams {
  * from iCloud sync merging files from different instances.
  */
 export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<void> {
-  const { doc, vectorClock, logsDir, fs, compressionOptions, logTag, logger: log = consoleLogger } =
-    params;
+  const {
+    doc,
+    vectorClock,
+    logsDir,
+    fs,
+    compressionOptions,
+    logTag,
+    logger: log = consoleLogger,
+  } = params;
   const logFiles = await LogReader.listLogFiles(logsDir, fs);
 
   for (const logFile of logFiles) {
@@ -129,7 +136,15 @@ export interface CreateLogWriterParams {
  * Create a new LogWriter with optional compression rotation callback.
  */
 export function createLogWriter(params: CreateLogWriterParams): LogWriter {
-  const { logsDir, profileId, instanceId, fs, compressionOptions, logTag, logger: log = consoleLogger } = params;
+  const {
+    logsDir,
+    profileId,
+    instanceId,
+    fs,
+    compressionOptions,
+    logTag,
+    logger: log = consoleLogger,
+  } = params;
   const compress = compressionOptions?.compress;
 
   return new LogWriter(

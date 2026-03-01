@@ -56,12 +56,7 @@ export function _handlerSignatures(): void {
   const badReturnHandler: (
     event: IpcMainInvokeEvent,
     ...args: IPCParams<'note:create'>
-  ) => Promise<IPCResult<'note:create'>> = async (
-    _event,
-    _sdId,
-    _folderId,
-    _initialContent
-  ) => {
+  ) => Promise<IPCResult<'note:create'>> = async (_event, _sdId, _folderId, _initialContent) => {
     return 42;
   };
   void badReturnHandler;

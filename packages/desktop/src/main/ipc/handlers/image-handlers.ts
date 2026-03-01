@@ -210,7 +210,10 @@ function handleImageGetDataUrl(ctx: HandlerContext) {
         const base64 = Buffer.from(data).toString('base64');
         return `data:${image.mimeType};base64,${base64}`;
       } catch (err) {
-        ctx.logger.error(`[IPC] Failed to read image ${imageId}`, err instanceof Error ? err : undefined);
+        ctx.logger.error(
+          `[IPC] Failed to read image ${imageId}`,
+          err instanceof Error ? err : undefined
+        );
         return null;
       }
     }
@@ -246,7 +249,10 @@ function handleImageGetDataUrl(ctx: HandlerContext) {
       const base64 = Buffer.from(data).toString('base64');
       return `data:${discovered.mimeType};base64,${base64}`;
     } catch (err) {
-      ctx.logger.error(`[IPC] Failed to read discovered image ${imageId}`, err instanceof Error ? err : undefined);
+      ctx.logger.error(
+        `[IPC] Failed to read discovered image ${imageId}`,
+        err instanceof Error ? err : undefined
+      );
       return null;
     }
   };
@@ -497,7 +503,10 @@ function handleThumbnailGet(ctx: HandlerContext) {
       console.log(`[IPC] Generated thumbnail for ${imageId}: ${result.path}`);
       return result;
     } catch (error) {
-      ctx.logger.error(`[IPC] Failed to generate thumbnail for ${imageId}`, error instanceof Error ? error : undefined);
+      ctx.logger.error(
+        `[IPC] Failed to generate thumbnail for ${imageId}`,
+        error instanceof Error ? error : undefined
+      );
       return null;
     }
   };

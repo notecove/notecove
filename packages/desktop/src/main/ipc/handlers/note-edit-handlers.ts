@@ -667,7 +667,10 @@ function handleUpdateTitle(ctx: HandlerContext) {
 
           console.log(`[IPC] Re-indexed backlink ${backlinkId}`);
         } catch (err) {
-          ctx.logger.error(`[IPC] Failed to re-index backlink ${backlinkId}`, err instanceof Error ? err : undefined);
+          ctx.logger.error(
+            `[IPC] Failed to re-index backlink ${backlinkId}`,
+            err instanceof Error ? err : undefined
+          );
         }
       }
 
@@ -679,7 +682,10 @@ function handleUpdateTitle(ctx: HandlerContext) {
       try {
         await syncNoteIndexes(database, noteId, contentText);
       } catch (err) {
-        ctx.logger.error(`[IPC] Failed to update tags/links for note ${noteId}`, err instanceof Error ? err : undefined);
+        ctx.logger.error(
+          `[IPC] Failed to update tags/links for note ${noteId}`,
+          err instanceof Error ? err : undefined
+        );
       }
     }
 

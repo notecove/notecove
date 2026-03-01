@@ -133,7 +133,10 @@ function handleImagePickAndSave(ctx: HandlerContext) {
 
         imageIds.push(saveResult.imageId);
       } catch (err) {
-        ctx.logger.error(`[IPCHandlers] Failed to save image from ${filePath}`, err instanceof Error ? err : undefined);
+        ctx.logger.error(
+          `[IPCHandlers] Failed to save image from ${filePath}`,
+          err instanceof Error ? err : undefined
+        );
       }
     }
 

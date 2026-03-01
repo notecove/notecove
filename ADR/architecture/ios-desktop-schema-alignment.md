@@ -14,14 +14,14 @@ NoteCove maintains two SQLite database schemas: one for desktop (Electron/better
 
 The desktop schema evolved to v26 while iOS remained at v14. Over time, naming divergences accumulated:
 
-| Aspect | Desktop (v26) | iOS (pre-alignment, v14) |
-|--------|--------------|-------------------------|
-| Kanban board table | `kanban_boards` | `project_boards` |
-| Kanban column table | `kanban_columns` | `project_board_columns` |
-| Task primary key | `note_id` | `id` |
-| State/type ordering | `sort_order` | `order` |
-| Project uniqueness | UNIQUE(sd_id, slug_prefix) | No constraint |
-| Missing tables | — | 11 tables absent |
+| Aspect              | Desktop (v26)              | iOS (pre-alignment, v14) |
+| ------------------- | -------------------------- | ------------------------ |
+| Kanban board table  | `kanban_boards`            | `project_boards`         |
+| Kanban column table | `kanban_columns`           | `project_board_columns`  |
+| Task primary key    | `note_id`                  | `id`                     |
+| State/type ordering | `sort_order`               | `order`                  |
+| Project uniqueness  | UNIQUE(sd_id, slug_prefix) | No constraint            |
+| Missing tables      | —                          | 11 tables absent         |
 
 These divergences created maintenance burden and sync confusion. The schemas are caches (CRDT is the source of truth), so alignment is safe — a full cache rebuild from CRDT recovers any data.
 
@@ -62,17 +62,17 @@ Foreign keys are disabled during reconstruction (`PRAGMA foreign_keys = OFF`) an
 
 Creates 11 tables that exist on desktop but were absent from iOS:
 
-| Table | Purpose |
-|-------|---------|
-| `note_links` | Note-to-note link tracking |
-| `checkboxes` | Checkbox state cache |
-| `users` | User identity for comments |
-| `note_moves` | Cross-SD move state machine |
-| `sequence_state` | Activity log consumption offsets |
-| `comment_reactions` | Emoji reactions on comments |
-| `task_sync_state` | Task-level sync tracking |
-| `tasks_fts` | Full-text search for tasks |
-| `attachments` | Attachment metadata cache |
+| Table                         | Purpose                          |
+| ----------------------------- | -------------------------------- |
+| `note_links`                  | Note-to-note link tracking       |
+| `checkboxes`                  | Checkbox state cache             |
+| `users`                       | User identity for comments       |
+| `note_moves`                  | Cross-SD move state machine      |
+| `sequence_state`              | Activity log consumption offsets |
+| `comment_reactions`           | Emoji reactions on comments      |
+| `task_sync_state`             | Task-level sync tracking         |
+| `tasks_fts`                   | Full-text search for tasks       |
+| `attachments`                 | Attachment metadata cache        |
 | `smart_folder_item_positions` | Manual ordering in smart folders |
 
 Also adds `list_position TEXT` column to `notes` table.
@@ -104,12 +104,12 @@ Adds `UNIQUE(sd_id, slug_prefix)` to `projects` table via reconstruction.
 
 ### Swift model property renames
 
-| Model | Property change | DB column |
-|-------|----------------|-----------|
-| `StateConfig` | `order` → `sortOrder` | `sort_order` |
-| `TypeConfig` | `order` → `sortOrder` | `sort_order` |
-| `KanbanColumnConfig` | `order` → `sortOrder` | `sort_order` |
-| `TaskRecord` (CodingKey) | `id` maps to `note_id` | `note_id` |
+| Model                    | Property change        | DB column    |
+| ------------------------ | ---------------------- | ------------ |
+| `StateConfig`            | `order` → `sortOrder`  | `sort_order` |
+| `TypeConfig`             | `order` → `sortOrder`  | `sort_order` |
+| `KanbanColumnConfig`     | `order` → `sortOrder`  | `sort_order` |
+| `TaskRecord` (CodingKey) | `id` maps to `note_id` | `note_id`    |
 
 Bridge function signatures (e.g., `addProjectState(... order:)`) retain the `order:` external parameter label because they pass to JavaScript which uses `"order"` as the dictionary key.
 
@@ -123,20 +123,21 @@ Since the database is a cache of CRDT data, rollback is straightforward:
 If a migration fails mid-way, SQLite's transaction semantics ensure the database remains in its pre-migration state (each migration runs in an implicit transaction via GRDB's `DatabaseMigrator`).
 
 For users who downgrade the app to a version with older schema:
+
 - GRDB will refuse to open a database with a newer schema version than expected
 - The app should detect this and offer to reset the cache (delete + rebuild)
 - No CRDT data is lost in this scenario
 
 ## Schema Version Map
 
-| iOS Version | Desktop Equivalent | What Changed |
-|-------------|-------------------|--------------|
-| v1-v14 | v1-v14 (partial) | Original iOS schema |
-| v15 | — | Missing tables + notes.list_position |
-| v16 | — | Kanban table renames |
-| v17 | — | sort_order column renames |
-| v18 | — | Tasks PK id→note_id, timestamps |
-| v19 | — | Projects UNIQUE constraint |
+| iOS Version | Desktop Equivalent | What Changed                         |
+| ----------- | ------------------ | ------------------------------------ |
+| v1-v14      | v1-v14 (partial)   | Original iOS schema                  |
+| v15         | —                  | Missing tables + notes.list_position |
+| v16         | —                  | Kanban table renames                 |
+| v17         | —                  | sort_order column renames            |
+| v18         | —                  | Tasks PK id→note_id, timestamps      |
+| v19         | —                  | Projects UNIQUE constraint           |
 
 Note: iOS migrations v15-v19 bring iOS into alignment with desktop naming conventions. They do not correspond 1:1 with specific desktop migration versions — instead they represent the cumulative delta between iOS v14 and desktop v26.
 
