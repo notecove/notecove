@@ -84,6 +84,7 @@ describe('Note Metadata Update', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -149,6 +150,7 @@ describe('Note Metadata Update', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -208,6 +210,7 @@ describe('Note Metadata Update', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -284,6 +287,7 @@ describe('Note Metadata Update', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -370,6 +374,7 @@ describe('Note Metadata Update', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -447,6 +452,7 @@ describe('Note Metadata Update', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -533,6 +539,7 @@ describe('Note Metadata Update', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -607,6 +614,7 @@ describe('Note Metadata Update', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       const noteUpdate = Y.encodeStateAsUpdate(noteDoc.doc);

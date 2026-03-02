@@ -299,6 +299,9 @@ export const webClient: typeof window.electronAPI = {
     updateListPosition: async (noteId: string, position: string | null) => {
       await apiRequest('POST', `/api/notes/${noteId}/list-position`, { position });
     },
+    updateFolderListPosition: async (noteId: string, position: string | null) => {
+      await apiRequest('POST', `/api/notes/${noteId}/folder-list-position`, { position });
+    },
     list: async (sdId: string, folderId?: string | null) => {
       try {
         const params = new URLSearchParams({ sdId });

@@ -29,6 +29,7 @@ export function registerNoteEditHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:move', handleMoveNote(ctx));
   ipcMain.handle('note:updateTitle', handleUpdateTitle(ctx));
   ipcMain.handle('note:updateListPosition', handleUpdateListPosition(ctx));
+  ipcMain.handle('note:updateFolderListPosition', handleUpdateFolderListPosition(ctx));
 }
 
 /**
@@ -40,6 +41,7 @@ export function unregisterNoteEditHandlers(): void {
   ipcMain.removeHandler('note:move');
   ipcMain.removeHandler('note:updateTitle');
   ipcMain.removeHandler('note:updateListPosition');
+  ipcMain.removeHandler('note:updateFolderListPosition');
 }
 
 // =============================================================================
@@ -149,6 +151,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
           parentTaskId: null,
           boardPositions: null,
           listPosition: null,
+          folderListPosition: null,
         });
       }
 
@@ -553,6 +556,39 @@ function handleUpdateListPosition(ctx: HandlerContext) {
     await database.upsertNote({
       ...note,
       listPosition: position,
+    });
+  };
+}
+
+function handleUpdateFolderListPosition(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    position: string | null
+  ): Promise<void> => {
+    const { crdtManager, database } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      throw new Error(`Note ${noteId} not found`);
+    }
+
+    // Update CRDT metadata
+    const noteDoc = crdtManager.getNoteDoc(noteId);
+    if (noteDoc) {
+      noteDoc.updateMetadata({ folderListPosition: position });
+    } else {
+      await crdtManager.loadNote(noteId, note.sdId);
+      const loadedNoteDoc = crdtManager.getNoteDoc(noteId);
+      if (loadedNoteDoc) {
+        loadedNoteDoc.updateMetadata({ folderListPosition: position });
+      }
+    }
+
+    // Update database cache
+    await database.upsertNote({
+      ...note,
+      folderListPosition: position,
     });
   };
 }

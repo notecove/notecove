@@ -83,6 +83,7 @@ export const mockElectronAPI = {
     duplicate: jest.fn().mockResolvedValue('new-note-id'),
     togglePin: jest.fn().mockResolvedValue(undefined),
     updateListPosition: jest.fn().mockResolvedValue(undefined),
+    updateFolderListPosition: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onRestored: jest.fn().mockReturnValue(noop),
@@ -233,6 +234,7 @@ export function setupMocks(): void {
   mockElectronAPI.note.duplicate.mockResolvedValue('new-note-id');
   mockElectronAPI.note.togglePin.mockResolvedValue(undefined);
   mockElectronAPI.note.updateListPosition.mockResolvedValue(undefined);
+  mockElectronAPI.note.updateFolderListPosition.mockResolvedValue(undefined);
   mockElectronAPI.note.onCreated.mockReturnValue(noop);
   mockElectronAPI.note.onDeleted.mockReturnValue(noop);
   mockElectronAPI.note.onRestored.mockReturnValue(noop);

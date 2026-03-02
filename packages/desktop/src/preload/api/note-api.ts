@@ -38,6 +38,8 @@ export const noteApi = {
     ipcRenderer.invoke('note:updateTitle', noteId, title, contentText) as Promise<void>,
   updateListPosition: (noteId: string, position: string | null): Promise<void> =>
     ipcRenderer.invoke('note:updateListPosition', noteId, position) as Promise<void>,
+  updateFolderListPosition: (noteId: string, position: string | null): Promise<void> =>
+    ipcRenderer.invoke('note:updateFolderListPosition', noteId, position) as Promise<void>,
   list: (
     sdId: string,
     folderId?: string | null,

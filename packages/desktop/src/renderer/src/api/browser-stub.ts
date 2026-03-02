@@ -45,6 +45,7 @@ export const browserApiStub: typeof window.electronAPI = {
     getMetadata: notImplemented('note.getMetadata'),
     updateTitle: notImplemented('note.updateTitle'),
     updateListPosition: notImplemented('note.updateListPosition'),
+    updateFolderListPosition: notImplemented('note.updateFolderListPosition'),
     list: notImplemented('note.list'),
     search: notImplemented('note.search'),
     searchUnified: notImplemented('note.searchUnified'),

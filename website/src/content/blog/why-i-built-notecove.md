@@ -55,10 +55,10 @@ I built NoteCove for myself first. I needed something that worked the way I want
 - **Small workgroups:** While I originally wrote it for me, I realized that it would work for small work groups to share notes, tasks, and so forth with ease. If you're using something like iCloud or Google Drive while connected to the network, sync happens in a few seconds.
 - **Creatives and Academics:** Another angle I'm thinking about: proving human authorship. In the age of AI, writers and academics and other creatives might need to show they actually wrote something over time, not just dumped it from ChatGPT. NoteCove tracks document history naturally as part of its CRDT sync. The data is there to prove "I typed this over three weeks" if you need it. That feature isn't built yet, but the foundation and the data already needed to power it is.
 - **People who want to pair with AI Agents:** NoteCove has a CLI specifically so humans and AI agents can collaborate naturally.
- Your AI assistant can create and update tasks and notes alongside you, all stored in your own cloud storage.
- In particular: I've used NoteCove to help build NoteCove.
- But I want to enable people to use agents with NoteCove, but not feel forced to.
- And when NoteCove grows better AI interactions, you'll get to use your model and agent that you already know and pay for (or if you're using ollama or lmstudio, etc. you don't pay for).
+  Your AI assistant can create and update tasks and notes alongside you, all stored in your own cloud storage.
+  In particular: I've used NoteCove to help build NoteCove.
+  But I want to enable people to use agents with NoteCove, but not feel forced to.
+  And when NoteCove grows better AI interactions, you'll get to use your model and agent that you already know and pay for (or if you're using ollama or lmstudio, etc. you don't pay for).
 - **People who need a solid organziation tool:** Like I said before, it started because that's what I needed, and what I had didn't cut it.
 
 ## Why Spend Nights, Weekends, and _Vacation_ on This?

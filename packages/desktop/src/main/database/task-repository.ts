@@ -130,6 +130,7 @@ interface TaskRow {
   parent_task_id: string | null;
   position: string | null;
   list_position: string | null;
+  folder_list_position: string | null;
   task_created: number;
   task_modified: number;
   state_name: string;
@@ -277,8 +278,8 @@ export class TaskRepository {
 
     // Insert task record
     await this.adapter.exec(
-      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, list_position, created, modified)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, list_position, folder_list_position, created, modified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         noteId,
         input.projectId,
@@ -289,6 +290,7 @@ export class TaskRepository {
         input.parentTaskId ?? null,
         initialPosition,
         initialListPosition,
+        null, // folder_list_position - set when manually sorted in folder view
         now,
         now,
       ]
@@ -453,6 +455,11 @@ export class TaskRepository {
       params.push(input.listPosition);
     }
 
+    if (input.folderListPosition !== undefined) {
+      updates.push('folder_list_position = ?');
+      params.push(input.folderListPosition);
+    }
+
     if (updates.length > 0) {
       updates.push('modified = ?');
       params.push(now);
@@ -546,7 +553,7 @@ export class TaskRepository {
 
     // Update the task (clear position/list_position since they're project-specific)
     await this.adapter.exec(
-      `UPDATE tasks SET project_id = ?, state_id = ?, type_id = ?, parent_task_id = ?, position = NULL, list_position = NULL, modified = ?
+      `UPDATE tasks SET project_id = ?, state_id = ?, type_id = ?, parent_task_id = ?, position = NULL, list_position = NULL, folder_list_position = NULL, modified = ?
        WHERE note_id = ?`,
       [targetProjectId, newStateId, newTypeId, newParentTaskId, now, taskId]
     );
@@ -617,6 +624,7 @@ export class TaskRepository {
     color: TaskColor | null;
     parentTaskId: UUID | null;
     listPosition: string | null;
+    folderListPosition?: string | null;
     boardPositions: Record<string, TaskBoardPosition> | null;
   }): Promise<TaskCache | null> {
     const existingTask = await this.getTask(input.id);
@@ -692,8 +700,8 @@ export class TaskRepository {
 
       // Insert task record
       await this.adapter.exec(
-        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, list_position, created, modified)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, list_position, folder_list_position, created, modified)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.id,
           input.projectId,
@@ -704,6 +712,7 @@ export class TaskRepository {
           input.parentTaskId,
           position,
           listPosition,
+          input.folderListPosition ?? null,
           input.created,
           input.modified,
         ]
@@ -794,6 +803,10 @@ export class TaskRepository {
       if (input.listPosition !== null) {
         taskUpdates.push('list_position = ?');
         taskParams.push(input.listPosition);
+      }
+      if (input.folderListPosition !== undefined && input.folderListPosition !== null) {
+        taskUpdates.push('folder_list_position = ?');
+        taskParams.push(input.folderListPosition);
       }
       if (input.boardPositions !== null) {
         taskUpdates.push('position = ?');
@@ -1833,6 +1846,7 @@ export class TaskRepository {
         t.parent_task_id,
         t.position,
         t.list_position,
+        t.folder_list_position,
         t.created as task_created,
         t.modified as task_modified,
         ps.name as state_name,
@@ -1965,6 +1979,8 @@ export class TaskRepository {
       parentTaskId: row.parent_task_id,
       position: row.position !== null ? String(row.position) : null,
       listPosition: row.list_position !== null ? String(row.list_position) : null,
+      folderListPosition:
+        row.folder_list_position !== null ? String(row.folder_list_position) : null,
       stateName: row.state_name,
       stateColor: row.state_color,
       isTerminal: row.is_terminal === 1,

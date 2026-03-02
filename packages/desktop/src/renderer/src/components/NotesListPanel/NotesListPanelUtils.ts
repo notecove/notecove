@@ -20,6 +20,7 @@ export interface Note {
   contentPreview: string;
   contentText: string;
   listPosition?: string | null;
+  folderListPosition?: string | null;
 }
 
 /** View filter for showing notes, tasks, or both */

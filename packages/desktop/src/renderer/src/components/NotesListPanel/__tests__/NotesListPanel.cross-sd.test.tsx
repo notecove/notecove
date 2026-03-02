@@ -28,6 +28,7 @@ const mockElectronAPI = {
     list: jest.fn(),
     listAll: jest.fn(),
     onSelected: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
   },
   note: {
     list: jest.fn(),

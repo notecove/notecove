@@ -37,6 +37,7 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   typeId: null,
   position: 'a0',
   listPosition: null,
+  folderListPosition: null,
   ...overrides,
 });
 

@@ -20,8 +20,8 @@ export class NoteRepository {
   async upsertNote(note: NoteCache): Promise<void> {
     // Insert/update the notes table
     await this.adapter.exec(
-      `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text, list_position)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text, list_position, folder_list_position)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          title = excluded.title,
          sd_id = excluded.sd_id,
@@ -32,7 +32,8 @@ export class NoteRepository {
          pinned = excluded.pinned,
          content_preview = excluded.content_preview,
          content_text = excluded.content_text,
-         list_position = excluded.list_position`,
+         list_position = excluded.list_position,
+         folder_list_position = excluded.folder_list_position`,
       [
         note.id,
         note.title,
@@ -45,6 +46,7 @@ export class NoteRepository {
         note.contentPreview,
         note.contentText,
         note.listPosition ?? null,
+        note.folderListPosition ?? null,
       ]
     );
 
@@ -697,6 +699,7 @@ export class NoteRepository {
     content_preview: string;
     content_text: string;
     list_position?: string | null;
+    folder_list_position?: string | null;
   }): NoteCache {
     return {
       id: row.id,
@@ -710,6 +713,7 @@ export class NoteRepository {
       contentPreview: row.content_preview,
       contentText: row.content_text,
       listPosition: row.list_position ?? null,
+      folderListPosition: row.folder_list_position ?? null,
     };
   }
 }

@@ -156,6 +156,7 @@ function handleCreateTask(ctx: HandlerContext) {
         parentTaskId: task.parentTaskId,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
 
       // If content was provided, add it to the CRDT content
@@ -284,6 +285,7 @@ function handleUpdateTask(ctx: HandlerContext) {
         parentTaskId: existingTask.parentTaskId,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
     }
 
@@ -316,6 +318,9 @@ function handleUpdateTask(ctx: HandlerContext) {
     }
     if (updates.listPosition !== undefined) {
       crdtUpdates.listPosition = updates.listPosition;
+    }
+    if (updates.folderListPosition !== undefined) {
+      crdtUpdates.folderListPosition = updates.folderListPosition;
     }
     if (updates.position !== undefined) {
       // Note: position is stored separately in boardPositions, not as a flat field
@@ -557,6 +562,7 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
             parentTaskId: null,
             boardPositions: null,
             listPosition: null,
+            folderListPosition: null,
           });
         } else {
           noteDoc.updateMetadata({
@@ -566,6 +572,7 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
             parentTaskId: null,
             boardPositions: null,
             listPosition: null,
+            folderListPosition: null,
             folderId: movedTask.folderId,
             modified: Date.now(),
           });

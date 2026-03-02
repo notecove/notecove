@@ -227,6 +227,7 @@ declare global {
         getMetadata: (noteId: string) => Promise<NoteMetadata>;
         updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
         updateListPosition: (noteId: string, position: string | null) => Promise<void>;
+        updateFolderListPosition: (noteId: string, position: string | null) => Promise<void>;
         list: (
           sdId: string,
           folderId?: string | null,
@@ -1039,6 +1040,7 @@ declare global {
             parentTaskId?: string | null;
             position?: string | null;
             listPosition?: string | null;
+            folderListPosition?: string | null;
           }
         ) => Promise<TaskCache>;
         delete: (taskId: string) => Promise<void>;

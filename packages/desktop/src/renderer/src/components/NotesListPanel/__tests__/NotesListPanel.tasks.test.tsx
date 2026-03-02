@@ -345,7 +345,7 @@ describe('NotesListPanel - Task Integration', () => {
     unmount();
   });
 
-  it('should show divider between notes and tasks', async () => {
+  it('should intermix notes and tasks in the same list', async () => {
     jest.useRealTimers();
 
     const mockNotes = [
@@ -376,8 +376,8 @@ describe('NotesListPanel - Task Integration', () => {
       expect(screen.getByText('Test Task')).toBeInTheDocument();
     });
 
-    // Should show "Tasks" divider
-    expect(screen.getByText('Tasks')).toBeInTheDocument();
+    // Should NOT show "Tasks" divider - notes and tasks are intermixed
+    expect(screen.queryByText('Tasks')).not.toBeInTheDocument();
 
     unmount();
   });

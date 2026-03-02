@@ -158,6 +158,9 @@ export interface Task {
   /** Position for ordering in list view (fractional index string) */
   listPosition: string | null;
 
+  /** Position for unified folder manual sort (fractional index string) */
+  folderListPosition: string | null;
+
   /** Content preview */
   contentPreview: string;
 }
@@ -227,4 +230,7 @@ export interface UpdateTaskInput {
 
   /** New position for list view ordering (fractional index string, use null to clear) */
   listPosition?: string | null;
+
+  /** New position for unified folder manual sort (fractional index string, use null to clear) */
+  folderListPosition?: string | null;
 }

@@ -36,6 +36,7 @@ Currently notes have `note.listPosition` and tasks have `task.listPosition` — 
 I lean toward option 1 since `listPosition` already exists on both types and the fractional indexing library should handle interleaving. Any preference?
 
 option 2 sounds like a more consistent way of dealing with this and potentially future items
+
 ### Q7: Smart folder temporary sort state
 
 When the user changes the sort in a smart folder view, should that preference persist (saved per smart folder) or reset when they navigate away and come back?
@@ -45,6 +46,7 @@ persist
 ### Q8: Scope confirmation
 
 To confirm the full scope:
+
 1. **Fix folder rename → chip update bug** (StorageDirectoryContext event listener)
 2. **Intermix notes and tasks** in regular folder lists (unified sort, remove divider, keep distinct visuals)
 3. **Add controls to smart folders** (All/Notes/Tasks, sort, date filter, search, Cmd+Shift+F)

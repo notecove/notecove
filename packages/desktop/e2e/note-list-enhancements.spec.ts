@@ -140,7 +140,12 @@ async function navigateToFolder(
   page: import('@playwright/test').Page,
   folderName: string
 ): Promise<void> {
-  const folderButton = page.getByRole('button', { name: new RegExp(folderName) });
+  // Use the folder tree node testid prefix to target sidebar folders specifically
+  const folderButton = page
+    .locator('[data-testid^="folder-tree-node-"]', {
+      hasText: folderName,
+    })
+    .first();
   await folderButton.click();
   await page.waitForTimeout(500);
 }
@@ -187,14 +192,18 @@ test.describe('Folder rename updates chips', () => {
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
     // Verify we can see the original folder name in chips
-    await expect(notesList.getByText('Original Folder Name').first()).toBeVisible({ timeout: 10000 });
+    await expect(notesList.getByText('Original Folder Name').first()).toBeVisible({
+      timeout: 10000,
+    });
 
     // Rename the folder via IPC
     await renameFolder(page, sdId, folderId, 'Renamed Folder Name');
     await page.waitForTimeout(2000); // Wait for event propagation
 
     // Verify the chips now show the new folder name
-    await expect(notesList.getByText('Renamed Folder Name').first()).toBeVisible({ timeout: 10000 });
+    await expect(notesList.getByText('Renamed Folder Name').first()).toBeVisible({
+      timeout: 10000,
+    });
     // Old name should no longer appear in the notes list
     await expect(notesList.getByText('Original Folder Name')).not.toBeVisible();
   });
@@ -247,28 +256,29 @@ test.describe('Intermixed notes and tasks', () => {
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
-    // The items should be intermixed (not notes-first-then-tasks)
-    // With "modified desc" sort (default), the most recently modified should be first
-    // If items are intermixed, we should NOT see a "Tasks" divider
-    const divider = notesList.getByText('Tasks', { exact: true }).locator('xpath=ancestor::hr');
-    await expect(divider).not.toBeVisible();
-
     // Verify all items are present
     await expect(notesList.getByText('Note Alpha')).toBeVisible({ timeout: 5000 });
     await expect(notesList.getByText('Task Beta')).toBeVisible({ timeout: 5000 });
     await expect(notesList.getByText('Note Gamma')).toBeVisible({ timeout: 5000 });
     await expect(notesList.getByText('Task Delta')).toBeVisible({ timeout: 5000 });
 
-    // Verify the order is by modified date (newest first)
-    // Task Delta was created last, so it should appear first
-    // We check this by getting all text content and verifying order
+    // Verify the order is by modified date (newest first), and items are intermixed
+    // (not notes-first-then-tasks). Since we created them in order:
+    // Note Alpha, Task Beta, Note Gamma, Task Delta
+    // With "modified desc" sort, it should be: Task Delta, Note Gamma, Task Beta, Note Alpha
     const allText = await notesList.textContent();
     const deltaIdx = allText?.indexOf('Task Delta') ?? -1;
     const gammaIdx = allText?.indexOf('Note Gamma') ?? -1;
     const betaIdx = allText?.indexOf('Task Beta') ?? -1;
     const alphaIdx = allText?.indexOf('Note Alpha') ?? -1;
 
-    // Most recently modified should come first
+    // All should be found
+    expect(deltaIdx).toBeGreaterThan(-1);
+    expect(gammaIdx).toBeGreaterThan(-1);
+    expect(betaIdx).toBeGreaterThan(-1);
+    expect(alphaIdx).toBeGreaterThan(-1);
+
+    // Most recently modified should come first, intermixed
     expect(deltaIdx).toBeLessThan(gammaIdx);
     expect(gammaIdx).toBeLessThan(betaIdx);
     expect(betaIdx).toBeLessThan(alphaIdx);

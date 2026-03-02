@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { Box, Typography, List, Button, Divider } from '@mui/material';
+import { Box, Typography, List, Button } from '@mui/material';
 import {
   DeleteNoteDialog,
   DeleteTaskDialog,
@@ -353,7 +353,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     if (pendingNotePositionRef.current) {
       const { itemId, position } = pendingNotePositionRef.current;
       const item = filteredNotes.find((n) => n.id === itemId);
-      if (item?.listPosition === position) {
+      if (item?.folderListPosition === position) {
         pendingNotePositionRef.current = null;
         noteReorderInProgressRef.current = false;
         setReorderedNotes(null);
@@ -366,7 +366,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     if (pendingTaskPositionRef.current) {
       const { itemId, position } = pendingTaskPositionRef.current;
       const item = filteredTasks.find((t) => t.id === itemId);
-      if (item?.listPosition === position) {
+      if (item?.folderListPosition === position) {
         pendingTaskPositionRef.current = null;
         taskReorderInProgressRef.current = false;
         setReorderedTasks(null);
@@ -378,6 +378,57 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
   const displayedNotes = reorderedNotes ?? filteredNotes;
   const displayedTasks = reorderedTasks ?? filteredTasks;
+
+  // Intermixed list: merge notes and tasks into a single sorted list
+  // Each item is tagged with its type so we can render the right component
+  type IntermixedItem =
+    | { type: 'note'; item: Note; index: number }
+    | { type: 'task'; item: TaskCache; index: number };
+
+  const intermixedItems = useMemo((): IntermixedItem[] => {
+    if (viewFilter !== 'all' || isSpecial) return [];
+    const merged: IntermixedItem[] = [
+      ...displayedNotes.map((item, index) => ({ type: 'note' as const, item, index })),
+      ...displayedTasks.map((item, index) => ({ type: 'task' as const, item, index })),
+    ];
+    // Sort using the same logic as useNotesListFiltering.sortItems
+    merged.sort((a, b) => {
+      // Pinned items always first
+      if (a.item.pinned !== b.item.pinned) return a.item.pinned ? -1 : 1;
+
+      switch (sortOption) {
+        case 'modified-desc':
+          return b.item.modified - a.item.modified;
+        case 'modified-asc':
+          return a.item.modified - b.item.modified;
+        case 'created-desc':
+          return b.item.created - a.item.created;
+        case 'created-asc':
+          return a.item.created - b.item.created;
+        case 'title-asc':
+          return a.item.title.localeCompare(b.item.title, undefined, { sensitivity: 'base' });
+        case 'title-desc':
+          return b.item.title.localeCompare(a.item.title, undefined, { sensitivity: 'base' });
+        case 'manual': {
+          const aPos = (a.item as Record<string, unknown>)['folderListPosition'] as
+            | string
+            | null
+            | undefined;
+          const bPos = (b.item as Record<string, unknown>)['folderListPosition'] as
+            | string
+            | null
+            | undefined;
+          if (aPos && bPos) return aPos.localeCompare(bPos);
+          if (aPos && !bPos) return -1;
+          if (!aPos && bPos) return 1;
+          return b.item.modified - a.item.modified;
+        }
+        default:
+          return b.item.modified - a.item.modified;
+      }
+    });
+    return merged;
+  }, [displayedNotes, displayedTasks, viewFilter, isSpecial, sortOption]);
 
   // Reorder hover handler for folder-view notes (visual only — no IPC).
   // Uses ID-based lookup instead of index mutation.
@@ -420,8 +471,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         return;
       }
 
-      const before = idx > 0 ? (items[idx - 1]?.listPosition ?? null) : null;
-      const after = idx < items.length - 1 ? (items[idx + 1]?.listPosition ?? null) : null;
+      const before = idx > 0 ? (items[idx - 1]?.folderListPosition ?? null) : null;
+      const after = idx < items.length - 1 ? (items[idx + 1]?.folderListPosition ?? null) : null;
 
       let newPosition: string;
       try {
@@ -431,7 +482,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       }
 
       pendingNotePositionRef.current = { itemId, position: newPosition };
-      void window.electronAPI.note.updateListPosition(itemId, newPosition).catch(() => {
+      void window.electronAPI.note.updateFolderListPosition(itemId, newPosition).catch(() => {
         pendingNotePositionRef.current = null;
         noteReorderInProgressRef.current = false;
       });
@@ -479,8 +530,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         return;
       }
 
-      const before = idx > 0 ? (items[idx - 1]?.listPosition ?? null) : null;
-      const after = idx < items.length - 1 ? (items[idx + 1]?.listPosition ?? null) : null;
+      const before = idx > 0 ? (items[idx - 1]?.folderListPosition ?? null) : null;
+      const after = idx < items.length - 1 ? (items[idx + 1]?.folderListPosition ?? null) : null;
 
       let newPosition: string;
       try {
@@ -490,7 +541,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       }
 
       pendingTaskPositionRef.current = { itemId, position: newPosition };
-      void window.electronAPI.task.update(itemId, { listPosition: newPosition }).catch(() => {
+      void window.electronAPI.task.update(itemId, { folderListPosition: newPosition }).catch(() => {
         pendingTaskPositionRef.current = null;
         taskReorderInProgressRef.current = false;
       });
@@ -1042,11 +1093,75 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           </Box>
         ) : (
           <>
-            {/* Notes Section */}
-            {(viewFilter === 'all' || viewFilter === 'notes') && (
+            {/* Intermixed view: notes and tasks sorted together */}
+            {viewFilter === 'all' && !isSpecial && (
               <>
-                {/* For special folders, always show "No notes" when empty since tasks aren't available */}
-                {displayedNotes.length === 0 && (isSpecial || viewFilter === 'notes') ? (
+                {intermixedItems.length === 0 ? (
+                  <Box sx={{ padding: 2 }}>
+                    <Typography variant="body2" color="text.secondary">
+                      {isSearching
+                        ? 'No results found'
+                        : dateFilter !== 'any'
+                          ? 'No items match the date filter'
+                          : 'No items in this folder'}
+                    </Typography>
+                  </Box>
+                ) : (
+                  intermixedItems.map((entry) =>
+                    entry.type === 'note' ? (
+                      <List key={entry.item.id} disablePadding>
+                        <DraggableNoteItem
+                          note={entry.item}
+                          isMultiSelected={selectedNoteIds.has(entry.item.id)}
+                          isSingleSelected={selectedNoteId === entry.item.id}
+                          selectedNoteIds={selectedNoteIds}
+                          onClick={(event) => {
+                            handleNoteClick(entry.item.id, entry.index, event);
+                          }}
+                          onContextMenu={(e) => {
+                            handleContextMenu(e, entry.item.id);
+                          }}
+                          truncatePreview={truncatePreview}
+                          formatDate={formatDate}
+                          folderPath={getNoteFolderPath(entry.item.folderId, entry.item.sdId)}
+                          isManualSort={isFolderManualSort}
+                          onReorder={handleNoteReorder}
+                          onReorderEnd={handleNoteReorderEnd}
+                        />
+                      </List>
+                    ) : (
+                      <Box key={entry.item.id} sx={{ px: 1, py: 0.5 }}>
+                        <DraggableTaskCard
+                          task={{
+                            ...entry.item,
+                            sdId: entry.item.sdId,
+                            folderId: entry.item.folderId,
+                            folderPath: getNoteFolderPath(entry.item.folderId, entry.item.sdId),
+                          }}
+                          selected={selectedTaskId === entry.item.id}
+                          isMultiSelected={selectedTaskIds.has(entry.item.id)}
+                          selectedTaskIds={selectedTaskIds}
+                          onClick={(event) => {
+                            rawHandleTaskMultiClick(entry.item.id, entry.index, event);
+                          }}
+                          onContextMenu={(e) => {
+                            handleTaskContextMenu(e, entry.item.id);
+                          }}
+                          isManualSort={isFolderManualSort}
+                          onReorder={handleTaskReorder}
+                          onReorderEnd={handleTaskReorderEnd}
+                        />
+                      </Box>
+                    )
+                  )
+                )}
+              </>
+            )}
+
+            {/* Notes-only view */}
+            {viewFilter === 'notes' && (
+              <>
+                {displayedNotes.length === 0 ? (
                   <Box sx={{ padding: 2 }}>
                     <Typography variant="body2" color="text.secondary">
                       {isSearching
@@ -1056,7 +1171,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           : 'No notes in this folder'}
                     </Typography>
                   </Box>
-                ) : displayedNotes.length > 0 ? (
+                ) : (
                   <List disablePadding>
                     {displayedNotes.map((note, index) => {
                       const isMultiSelected = selectedNoteIds.has(note.id);
@@ -1084,22 +1199,14 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                       );
                     })}
                   </List>
-                ) : null}
+                )}
               </>
             )}
 
-            {/* Tasks Section - only show for regular folders */}
-            {!isSpecial && (viewFilter === 'all' || viewFilter === 'tasks') && (
+            {/* Tasks-only view - only for regular folders */}
+            {!isSpecial && viewFilter === 'tasks' && (
               <>
-                {/* Divider between notes and tasks when showing all */}
-                {viewFilter === 'all' && displayedNotes.length > 0 && displayedTasks.length > 0 && (
-                  <Divider sx={{ my: 1 }}>
-                    <Typography variant="caption" color="text.secondary">
-                      Tasks
-                    </Typography>
-                  </Divider>
-                )}
-                {displayedTasks.length === 0 && viewFilter === 'tasks' ? (
+                {displayedTasks.length === 0 ? (
                   <Box sx={{ padding: 2 }}>
                     <Typography variant="body2" color="text.secondary">
                       {dateFilter !== 'any'
@@ -1107,7 +1214,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                         : 'No tasks in this folder'}
                     </Typography>
                   </Box>
-                ) : displayedTasks.length > 0 ? (
+                ) : (
                   <Box sx={{ px: 1, py: 0.5 }}>
                     {displayedTasks.map((task, index) => (
                       <Box key={task.id} sx={{ mb: 1 }}>
@@ -1134,25 +1241,54 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                       </Box>
                     ))}
                   </Box>
-                ) : null}
+                )}
               </>
             )}
 
-            {/* Show empty message when both are empty in 'all' filter (regular folders only) */}
-            {!isSpecial &&
-              viewFilter === 'all' &&
-              displayedNotes.length === 0 &&
-              displayedTasks.length === 0 && (
-                <Box sx={{ padding: 2 }}>
-                  <Typography variant="body2" color="text.secondary">
-                    {isSearching
-                      ? 'No results found'
-                      : dateFilter !== 'any'
-                        ? 'No items match the date filter'
-                        : 'No items in this folder'}
-                  </Typography>
-                </Box>
-              )}
+            {/* Special folders (All Notes, Recently Deleted) - notes only */}
+            {viewFilter === 'all' && isSpecial && (
+              <>
+                {displayedNotes.length === 0 ? (
+                  <Box sx={{ padding: 2 }}>
+                    <Typography variant="body2" color="text.secondary">
+                      {isSearching
+                        ? 'No results found'
+                        : dateFilter !== 'any'
+                          ? 'No notes match the date filter'
+                          : 'No notes in this folder'}
+                    </Typography>
+                  </Box>
+                ) : (
+                  <List disablePadding>
+                    {displayedNotes.map((note, index) => {
+                      const isMultiSelected = selectedNoteIds.has(note.id);
+                      const isSingleSelected = selectedNoteId === note.id;
+                      return (
+                        <DraggableNoteItem
+                          key={note.id}
+                          note={note}
+                          isMultiSelected={isMultiSelected}
+                          isSingleSelected={isSingleSelected}
+                          selectedNoteIds={selectedNoteIds}
+                          onClick={(event) => {
+                            handleNoteClick(note.id, index, event);
+                          }}
+                          onContextMenu={(e) => {
+                            handleContextMenu(e, note.id);
+                          }}
+                          truncatePreview={truncatePreview}
+                          formatDate={formatDate}
+                          folderPath={getNoteFolderPath(note.folderId, note.sdId)}
+                          isManualSort={isFolderManualSort}
+                          onReorder={handleNoteReorder}
+                          onReorderEnd={handleNoteReorderEnd}
+                        />
+                      );
+                    })}
+                  </List>
+                )}
+              </>
+            )}
           </>
         )}
       </Box>

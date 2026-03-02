@@ -30,6 +30,7 @@ describe('NoteMetadata Field Registry', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       };
 
       const interfaceKeys = Object.keys(fullMetadata).sort();
@@ -84,6 +85,7 @@ describe('NoteMetadata Field Registry', () => {
         parentTaskId: 'parent-1' as UUID,
         boardPositions: { 'board-1': { columnId: 'col-1', position: 512 } },
         listPosition: 'aaa',
+        folderListPosition: null,
       };
 
       doc.transact(() => {
@@ -138,6 +140,7 @@ describe('NoteMetadata Field Registry', () => {
         parentTaskId: 'parent-1' as UUID,
         boardPositions: { 'board-1': { columnId: 'col-1', position: 512 } },
         listPosition: 'aaa',
+        folderListPosition: null,
       };
 
       doc.transact(() => {
@@ -215,6 +218,7 @@ describe('NoteMetadata Field Registry', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       };
 
       doc.transact(() => {
@@ -288,6 +292,7 @@ describe('NoteMetadata Field Registry', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       };
 
       doc.transact(() => {
@@ -354,6 +359,7 @@ describe('NoteMetadata Field Registry', () => {
           'board-2': { columnId: 'col-b', position: 200 },
         },
         listPosition: 'zzz',
+        folderListPosition: null,
       };
 
       doc.transact(() => {
@@ -388,6 +394,7 @@ describe('NoteMetadata Field Registry', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       };
 
       doc.transact(() => {
@@ -425,6 +432,7 @@ describe('NoteMetadata Field Registry', () => {
         parentTaskId: null,
         boardPositions: null,
         listPosition: 'abc',
+        folderListPosition: null,
       };
 
       doc1.transact(() => {

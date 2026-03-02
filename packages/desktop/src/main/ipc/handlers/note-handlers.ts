@@ -335,6 +335,7 @@ function handleCreateNote(ctx: HandlerContext) {
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
+        folderListPosition: null,
       });
     } else {
       ctx.logger.error(`[Note] Failed to get NoteDoc for ${noteId} after loading`);

@@ -56,6 +56,8 @@ export interface NoteMetadata {
   boardPositions: Record<string, TaskBoardPosition> | null;
   /** Position in task list view (fractional index string for lexicographic ordering) */
   listPosition: string | null;
+  /** Position in folder list view for unified manual sort (fractional index string) */
+  folderListPosition: string | null;
 }
 
 /**

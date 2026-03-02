@@ -22,6 +22,7 @@ export interface TaskCache {
   parentTaskId: string | null;
   position: string | null;
   listPosition: string | null;
+  folderListPosition: string | null;
   contentPreview: string;
   stateName: string;
   stateColor: string;

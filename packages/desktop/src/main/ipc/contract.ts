@@ -62,6 +62,10 @@ export interface IPCCommandContract {
     params: [noteId: string, position: string | null];
     result: void;
   };
+  'note:updateFolderListPosition': {
+    params: [noteId: string, position: string | null];
+    result: void;
+  };
 
   // --- Note queries ---
   'note:list': {

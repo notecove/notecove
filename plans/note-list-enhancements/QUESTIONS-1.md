@@ -9,11 +9,13 @@
 ## Current State Summary
 
 ### Regular Folders
+
 - **Header**: Full controls — All/Notes/Tasks toggle, sort dropdown (Modified/Created/Title/Manual), date filter, search box, create note/task buttons
 - **List**: Notes shown first, then a "Tasks" divider, then tasks. Separated into two groups.
 - **Folder path chip**: Both `DraggableNoteItem` and `TaskCard` show `folderPath` (e.g., "Projects / Work")
 
 ### Smart Folders
+
 - **Header**: Minimal — just the smart folder name + item count. **No controls at all** (no All/Notes/Tasks toggle, no sort, no date filter, no search, no create buttons)
 - **List**: Mixed notes & tasks rendered as `DraggableSmartFolderItem` — each shows a "Note" or "Task" type badge. No divider. No folder path chips.
 - **Sort**: Determined by smart folder metadata only; no user-facing sort control
@@ -33,7 +35,6 @@ yes
 2. **Manual sort with intermixed items**: Currently notes and tasks have separate `listPosition` fields. If intermixed, should the user be able to manually drag a note above a task (or vice versa)? This would require a unified position tracking system. Or should manual sort remain separate (notes manual order, then tasks manual order)?
 
 yes - should be able to manually sort intermixed
-
 
 3. **The "Tasks" divider**: Since items will be intermixed, the divider between notes and tasks should be removed entirely. Correct?
 
@@ -62,6 +63,7 @@ That's a good question -- what do you suggest?
 4. **Date filter**: Smart folders already have date filter criteria in their definition (`createdAfter`, `modifiedAfter`, etc.). Should the UI date filter be additive (narrow further within the smart folder results)?
 
 yes
+
 ### Q3: Folder rename propagation to chips (Feature #1)
 
 The folder path in note/task chips is already reactively computed via `getNoteFolderPath()` which reads from the current folder data. When a folder is renamed, the path should automatically update.
@@ -80,15 +82,14 @@ Since smart folders should "show tasks and notes the same way as regular folders
 
 1. **Should both regular and smart folders use the same rendering approach?** Currently they use different components (`DraggableNoteItem`/`DraggableTaskCard` vs `DraggableSmartFolderItem`). Unifying to one approach would be more consistent but is a bigger change.
 
-yes, unify
----
+## yes, unify
 
 ## Verification Strategy
 
-| Strategy | Tests | Status |
-|----------|-------|--------|
+| Strategy         | Tests                                                                  | Status   |
+| ---------------- | ---------------------------------------------------------------------- | -------- |
 | E2E (Playwright) | New test file `note-list-enhancements.spec.ts` covering all 3 features | 🟥 To Do |
-| Unit Tests | Update existing `NotesListPanel` unit tests for intermixed rendering | 🟥 To Do |
+| Unit Tests       | Update existing `NotesListPanel` unit tests for intermixed rendering   | 🟥 To Do |
 
 ### E2E Tests Planned
 
@@ -99,6 +100,6 @@ yes, unify
 
 ### Manual Verification
 
-| Check | Why Manual? | Status |
-|-------|-------------|--------|
-| (none expected) | | |
+| Check           | Why Manual? | Status |
+| --------------- | ----------- | ------ |
+| (none expected) |             |        |

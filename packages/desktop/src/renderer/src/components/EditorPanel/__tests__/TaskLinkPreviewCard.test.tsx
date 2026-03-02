@@ -26,6 +26,7 @@ const mockTask = {
   parentTaskId: null,
   position: null,
   listPosition: null,
+  folderListPosition: null,
   contentPreview: 'Add OAuth2 support with Google and GitHub providers...',
   stateName: 'In Progress',
   stateColor: '#3B82F6',

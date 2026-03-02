@@ -219,12 +219,12 @@ export function useNotesListFiltering({
           case 'title-desc':
             return b.title.localeCompare(a.title, undefined, { sensitivity: 'base' });
           case 'manual': {
-            // Sort by listPosition (fractional index strings) for manual ordering
-            const aPos = (a as Record<string, unknown>)['listPosition'] as
+            // Sort by folderListPosition (fractional index strings) for unified folder manual ordering
+            const aPos = (a as Record<string, unknown>)['folderListPosition'] as
               | string
               | null
               | undefined;
-            const bPos = (b as Record<string, unknown>)['listPosition'] as
+            const bPos = (b as Record<string, unknown>)['folderListPosition'] as
               | string
               | null
               | undefined;

@@ -412,6 +412,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           parentTaskId: task.parentTaskId,
           boardPositions: null,
           listPosition: task.listPosition,
+          folderListPosition: task.folderListPosition ?? null,
         });
 
         // Add content to CRDT (title is stored as metadata, NOT in content)
@@ -1923,6 +1924,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           parentTaskId: null,
           boardPositions: null,
           listPosition: null,
+          folderListPosition: null,
         });
 
         // Add content if provided

@@ -264,6 +264,7 @@ export async function ensureDefaultNote(
       parentTaskId: null,
       boardPositions: null,
       listPosition: null,
+      folderListPosition: null,
     });
   }
 

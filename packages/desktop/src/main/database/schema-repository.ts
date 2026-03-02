@@ -266,6 +266,11 @@ export class SchemaRepository {
       await this.migrateToVersion26();
     }
 
+    // Migration v26 -> v27: Add folder_list_position column to notes and tasks
+    if (fromVersion < 27) {
+      await this.migrateToVersion27();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -854,6 +859,21 @@ export class SchemaRepository {
 
     await this.recordVersion(26, 'Added smart folder tables and notes list_position');
     console.log('[Database] Migration to v26 complete');
+  }
+
+  /**
+   * Migration to version 27:
+   * - Add folder_list_position column to notes table for unified folder manual sort
+   * - Add folder_list_position column to tasks table for unified folder manual sort
+   */
+  private async migrateToVersion27(): Promise<void> {
+    console.log('[Database] Migrating to v27: Adding folder_list_position to notes and tasks');
+
+    await this.addColumnIfNotExists('notes', 'folder_list_position', 'TEXT');
+    await this.addColumnIfNotExists('tasks', 'folder_list_position', 'TEXT');
+
+    await this.recordVersion(27, 'Added folder_list_position to notes and tasks');
+    console.log('[Database] Migration to v27 complete');
   }
 
   // ===========================================================================
