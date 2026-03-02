@@ -1,0 +1,1 @@
+for the cli authentication, there's a secret issued from the app, but there's no way I see right now to be able to review/remove/etc those keys and what authentication they have. I'd like to see a tab in the settings panel for this

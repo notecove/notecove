@@ -62,6 +62,16 @@ Each task has rich metadata:
 
 ## Projects and Workflows
 
+### Creating and Managing Projects
+
+Projects are managed directly from the **Projects** section in the left sidebar:
+
+- **Create**: Click the `+` button in the Projects section header
+- **Edit**: Click the three-dot menu (⋮) on any project and select "Edit" to configure its name, description, workflow states, and task types
+- **Delete**: Click the three-dot menu and select "Delete" to archive a project (reversible)
+- **Show Deleted**: Click the `...` overflow menu on the Projects heading to toggle visibility of archived projects
+- **Restore/Purge**: Archived projects show "Restore" and "Purge Forever" options in their three-dot menu
+
 ### Custom Projects
 
 Create projects with:
@@ -95,7 +105,7 @@ Projects can be archived (soft-deleted) when no longer active, and purged when y
 **Archive** (reversible):
 
 - Removes project from the active project list
-- Tasks remain accessible if you "Show Archived" in the project list
+- Tasks remain accessible if you enable "Show Deleted" from the Projects section overflow menu
 - Project can be restored at any time
 - On desktop, archiving a project automatically closes its window if open
 

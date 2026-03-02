@@ -60,6 +60,10 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
   },
+  cliAuth: {
+    listAuthorizations: jest.fn().mockResolvedValue([]),
+    revokeAuthorization: jest.fn().mockResolvedValue(undefined),
+  },
   featureFlags: {
     get: jest.fn().mockResolvedValue(true),
     getAll: jest.fn().mockResolvedValue([
@@ -166,10 +170,10 @@ describe('SettingsDialog', () => {
     });
 
     expect(screen.getByRole('tab', { name: 'Storage Directories' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Projects' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'User' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Appearance' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Web Server' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'CLI Keys' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Recovery' })).toBeInTheDocument();
   });
 

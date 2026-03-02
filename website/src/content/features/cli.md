@@ -113,6 +113,21 @@ notecove debug
 
 This shows your current scope, connection status, and authentication details.
 
+### Managing CLI Keys
+
+You can review and revoke CLI authorization keys from the desktop app:
+
+**Settings > CLI Keys**
+
+This tab shows all issued CLI keys with their:
+
+- Working directory path
+- Creation date
+- Project and notes access scope
+- Shared secret (masked, click to reveal)
+
+You can revoke individual keys or all keys at once. See the [Settings guide](/docs/guide/settings#cli-keys) for details.
+
 ## Available Commands
 
 ### Notes

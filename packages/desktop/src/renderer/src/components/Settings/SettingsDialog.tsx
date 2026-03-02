@@ -30,7 +30,7 @@ import { RecoverySettings } from './RecoverySettings';
 import { WebServerSettings } from './WebServerSettings';
 import { OEmbedSettings } from './OEmbedSettings';
 import { AdvancedSettings } from './AdvancedSettings';
-import { ProjectsSettings } from './ProjectsSettings';
+import { CLIAuthSettings } from './CLIAuthSettings';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
@@ -105,11 +105,6 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         component: <StorageDirectorySettings />,
       },
       {
-        label: 'Projects',
-        electronOnly: true,
-        component: <ProjectsSettings />,
-      },
-      {
         label: 'User',
         electronOnly: false,
         component: <UserSettings />,
@@ -136,6 +131,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         electronOnly: true,
         featureFlag: 'webServer',
         component: <WebServerSettings />,
+      },
+      {
+        label: 'CLI Keys',
+        electronOnly: true,
+        component: <CLIAuthSettings />,
       },
       {
         label: 'Recovery',
