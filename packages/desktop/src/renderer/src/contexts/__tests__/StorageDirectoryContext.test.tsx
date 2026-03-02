@@ -21,6 +21,7 @@ const mockElectronAPI = {
   folder: {
     listAll: jest.fn(),
     onSelected: jest.fn(),
+    onUpdated: jest.fn(),
   },
 };
 
@@ -77,6 +78,7 @@ beforeEach(() => {
   // Default event listener mocks (return unsubscribe functions)
   mockElectronAPI.sd.onUpdated.mockReturnValue(() => {});
   mockElectronAPI.folder.onSelected.mockReturnValue(() => {});
+  mockElectronAPI.folder.onUpdated.mockReturnValue(() => {});
 });
 
 describe('StorageDirectoryContext', () => {

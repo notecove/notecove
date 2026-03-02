@@ -133,6 +133,7 @@ export const mockElectronAPI = {
         folderSelectedCallbacks = folderSelectedCallbacks.filter((cb) => cb !== callback);
       };
     }),
+    onUpdated: jest.fn().mockReturnValue(noop),
   },
   tag: {
     getAll: jest.fn().mockResolvedValue([]),

@@ -168,7 +168,19 @@ export function StorageDirectoryProvider({ children }: { children: React.ReactNo
     void loadData();
   }, [loadData]);
 
-  // TODO: Set up event listeners in Phase 4.3 (after researching available events)
+  // Refresh when folders are created, renamed, deleted, moved, or reordered
+  useEffect(() => {
+    const unsubscribeFolder = window.electronAPI.folder.onUpdated(() => {
+      void loadData();
+    });
+    const unsubscribeSd = window.electronAPI.sd.onUpdated(() => {
+      void loadData();
+    });
+    return () => {
+      unsubscribeFolder();
+      unsubscribeSd();
+    };
+  }, [loadData]);
 
   // Helper functions (minimal implementations)
   const getSdName = useCallback(
